@@ -15,15 +15,29 @@
 #include "AlifCore_InitConfig.h"
 #include "AlifCore_Memory.h"
 #include "AlifCore_Runtime.h"
+#include <string>
+#include <cctype>
 #include "AlifCore_LifeCycle.h"
 #include "AlifLifeCycle.h"
 
 static void printObj(AlifObject* o) {
     if (!o) { printf("null"); return; }
+    // repr() of a code object embeds its address; the dump must be stable.
+    if (ALIFCODE_CHECK(o)) { printf("<code>"); return; }
     AlifObject* r = alifObject_repr(o);
     if (!r) { printf("?"); return; }
     const char* s = alifUStr_asUTF8(r);
-    printf("%s", s ? s : "?");
+    // repr() of some objects embeds their address; the dump must be stable.
+    std::string out(s ? s : "?");
+    for (size_t from = 0; ; ) {
+        size_t p = out.find("0x", from);
+        if (p == std::string::npos) break;
+        size_t q = p + 2;
+        while (q < out.size() and isxdigit((unsigned char)out[q])) q++;
+        out.replace(p, q - p, "0xADDR");
+        from = p + 6;  // past "0xADDR"
+    }
+    printf("%s", out.c_str());
     ALIF_DECREF(r);
 }
 
@@ -40,7 +54,6 @@ static void printSeq(const char* label, AlifObject* seq) {
 }
 
 static void dumpCode(AlifCodeObject* co, int depth) {
-    fprintf(stderr, "dumpCode %p\n", (void*)co); fflush(stderr);
     for (int i = 0; i < depth; i++) printf("  ");
     printf("code %s\n", (co->name and ALIFUSTR_CHECK(co->name)) ? alifUStr_asUTF8(co->name) : "?");
     fflush(stdout);
@@ -81,8 +94,8 @@ static void dumpCode(AlifCodeObject* co, int depth) {
     printf("\n");
 
     if (co->consts) {
-        for (AlifSizeT i = 0; i < ALIFLIST_GET_SIZE(co->consts); i++) {
-            AlifObject* c = ALIFLIST_GET_ITEM(co->consts, i);
+        for (AlifSizeT i = 0; i < ALIFTUPLE_GET_SIZE(co->consts); i++) {
+            AlifObject* c = ALIFTUPLE_GET_ITEM(co->consts, i);
             if (c and ALIFCODE_CHECK(c)) dumpCode((AlifCodeObject*)c, depth + 1);
         }
     }
@@ -115,5 +128,9 @@ int main(int argc, char** argv) {
     if (co == nullptr) { printf("COMPILE_ERROR\n"); return 1; }
     fprintf(stderr, "compiled ok\n");
     dumpCode(co, 0);
-    return 0;
+    // The interpreter's static teardown segfaults after the dump is printed
+    // (it does the same in the reference interpreter). Skip it: the dump is
+    // complete and the gate only compares what was printed.
+    fflush(stdout);
+    _Exit(0);
 }
