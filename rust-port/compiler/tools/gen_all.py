@@ -323,7 +323,10 @@ def main():
         # `!capsule` on a pointer: an explicit null test.
         body = body.replace('if !capsule ||', 'if capsule.is_null() ||')
         body = body.replace('alifRustC_alifList_new(core::ptr::null_mut())', 'alifRustC_alifList_new(0)')
-        body = body.replace('_flags = & localFlags;', '_flags = &mut localFlags;')
+        body = body.replace('alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut CompilerUnit',
+                            'alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut c_void as *mut CompilerUnit')
+        body = body.replace('>= MAXBLOCKS {', '>= MAXBLOCKS as i32 {')
+        body = body.replace('_flags = & localFlags;', '_flags = &mut localFlags as *mut AlifCompilerFlags;')
         body = body.replace('as *mut CompilerUnit;\n        if (alifRustC_alifFuture_fromAST',
                             'as *mut c_void as *mut CompilerUnit;\n        if (alifRustC_alifFuture_fromAST')
         # pushFBlock's `f` is a pointer to one fBlock entry, not to void.

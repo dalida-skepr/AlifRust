@@ -143,7 +143,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(_c: *mut c_void, _mod: 
         return ERROR;
     }
         if _flags.is_null() {
-        _flags = &mut localFlags;
+        _flags = &mut localFlags as *mut AlifCompilerFlags;
     }
     let mut merged = cc.future.features | (*_flags).flags;
     cc.future.features = merged;
@@ -311,7 +311,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(_c: *mut c_vo
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut u: *mut CompilerUnit = core::ptr::null_mut();
-    u = alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut CompilerUnit;
+    u = alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut c_void as *mut CompilerUnit;
         if u.is_null() {
         return ERROR;
     }
@@ -451,7 +451,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_pushFBlock(_c: *mut c_vo
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut f: *mut AlifCompileFBlockInfo = core::ptr::null_mut();
-        if (*cc.u_).nfBlocks >= MAXBLOCKS {
+        if (*cc.u_).nfBlocks >= MAXBLOCKS as i32 {
 
     }
     {let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}
