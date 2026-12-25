@@ -24,18 +24,7 @@ if ! ( cd linuxBuild && make release -j4 > /tmp/alif-build.log 2>&1 ); then
 fi
 
 echo "== tests"
-fail=0
-for t in tests/*.alif; do
-    exp="${t%.alif}.expected"
-    [ -f "$exp" ] || continue
-    out=$(./linuxBuild/build/alif "$t" 2>&1) || true
-    if [ "$out" != "$(cat "$exp")" ]; then
-        echo "TEST FAILED: $t"
-        printf '%s\n' "$out" | head -5
-        fail=1
-    fi
-done
-if [ "$fail" -ne 0 ]; then
+if ! ./scripts/run-tests.sh linuxBuild/build/alif cpp; then
     echo "TESTS FAILED - nothing committed"
     exit 1
 fi

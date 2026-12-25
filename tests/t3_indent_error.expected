@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/t3_indent_error.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/t3_indent_error.alif', 4, 0, '  اطبع(2)\n', 4, 0))

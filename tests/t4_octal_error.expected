@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/t4_octal_error.alif", السطر 0
+خطأ_نسق: ("رقم ثماني غير صحيح '57'", ('<repo>/tests/t4_octal_error.alif', 2, 16, 'عدد = 0م00000019', 2, 16))
