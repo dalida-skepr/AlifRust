@@ -4,6 +4,9 @@
 #include "AlifCore_SymTable.h"
 #include "AlifCore_Code.h"
 #include "AlifCore_UStrObject.h"
+#include "AlifCore_FlowGraph.h"
+#include "AlifCore_SetObject.h"
+#include "AlifCore_State.h"
 
 extern "C" void* alifRustC__alifCode_constantKey(void* a0) { return (void*)_alifCode_constantKey((AlifObject*)a0); }
 extern "C" int alifRustC__alifCodegen_addReturnAtEnd(void* a0, int a1) { return (int)_alifCodegen_addReturnAtEnd((AlifCompiler*)a0, a1); }

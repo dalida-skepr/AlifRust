@@ -27,4 +27,10 @@ echo "== cargo: lexer"
 ( cd "$HERE/abiport" && cargo build --release )
 echo "== cargo: parser"
 ( cd "$HERE/parser" && cargo build --release )
+echo "== bridges (compiler)"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/compiler/bridges.cpp"           -o "$HERE/compiler/bridges.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/compiler/bridges_extra.cpp"     -o "$HERE/compiler/bridges_extra.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/compiler/bridges_extra_gen.cpp" -o "$HERE/compiler/bridges_extra_gen.o"
+echo "== cargo: compiler"
+( cd "$HERE/compiler" && cargo build --release )
 echo "== done"

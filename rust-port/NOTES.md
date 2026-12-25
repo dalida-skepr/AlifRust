@@ -87,6 +87,43 @@ What is left, and what it is really about:
 2. alifErr_format x2 - the variadic bridge that would not compile (see above).
 
 Lesson repeated: a count that rises after a fix is usually newly visible work, not a regression.
+## Codegen wiring: DONE, gate NOT passed (crashes)
+
+Wiring is in place behind `USE_RUST_COMPILER=1`:
+
+* `compiler/tools/gen_switch.py` generates `compiler/compiler_switch.cpp` from the
+  headers, but only for the symbols the crate actually exports (`extern "C" fn
+  alifRustCompiler_*` in `src/`). 24 of the 29 symbols AlifCompile.o defines are
+  forwarded. Five stay C++: `_alifAST_compile`, `_alifCompiler_error` (variadic),
+  `_alifCompile_astOptimize`, `_alifCompiler_dictAddObj`,
+  `_alifCompiler_constCacheMergeOne`.
+* `compiler/switch_prep.sh OBJ OUT CXX [flags]` copies AlifCompile.o and
+  `objcopy --redefine-sym`s each forwarded symbol to `<name>_cpp`, then compiles
+  the switch. Same trick as the lexer switch: the C++ copy stays in the binary.
+  Trap: `c++filt` prints the signature, so strip at `(` before matching.
+* `linuxBuild/Makefile.in` has the `USE_RUST_COMPILER` block: filters
+  `AlifCompile.o` out of the link, adds `build/AlifCompile_rustc.o` (the renamed
+  copy), the three bridge objects and `libalif_compiler.a`.
+* Linking two Rust staticlibs duplicates `std` symbols, so the link line carries
+  `-Wl,--allow-multiple-definition`. Both copies are the same rustc std.
+* `bridges_extra_gen.cpp` needed `AlifCore_FlowGraph.h`, `AlifCore_SetObject.h`
+  and `AlifCore_State.h` added to its includes to compile at all.
+
+State: builds and links cleanly (35 `alifRustCompiler_*` symbols in `build/alif`,
+25 `*_cpp`). An empty .alif file compiles and runs. **Any file with a statement
+segfaults**, so the codegen gate has NOT run and the stage is not closed.
+
+Fixed on the way: `alifRustCompiler__alifCompiler_resolveNameOp` took
+`_arg: *mut i64` while the C++ signature is `AlifIntT*` (int32_t*) and wrote 8
+bytes into a 4-byte slot. Now `*mut i32`. Not the only crash.
+
+Next: find the remaining crash. No gdb on the box; bisect by calling the crate's
+entry points from a small C++ driver against the real binary, or add a temporary
+`fprintf(stderr, ...)` trace at each switch forwarder (they are generated, so
+regenerate with tracing on). Suspects, in order: pointer-typed enum arguments,
+`AlifCompileCodeUnitMetadata` layout, `_alifCompiler_pushFBlock` taking two
+`AlifJumpTargetLabel`s by value.
+
 ## Codegen wiring: next step (crate builds as of 25 Dec evening)
 The compiler crate compiles and produces libalif_compiler.a. To run the codegen stage gate it has to
 be linked in place of AlifCompile.o, the same way the lexer is switched:
