@@ -661,7 +661,8 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_tweakInlinedComprehensio
     let mut k: *mut AlifObject = core::ptr::null_mut();
     let mut v: *mut AlifObject = core::ptr::null_mut();
     let mut pos = 0;
-    while (alifRustC_alifDict_next(alifRustC_steSymbols(_entry),(&mut pos as *mut _ as *mut c_void),(&mut k as *mut _ as *mut c_void),(&mut v as *mut _ as *mut c_void)) != 0) {
+    let mut hash: i64 = 0;
+    while (alifRustC_alifDict_next(alifRustC_steSymbols(_entry),(&mut pos as *mut _ as *mut c_void),(&mut k as *mut _ as *mut c_void),(&mut v as *mut _ as *mut c_void),(&mut hash as *mut _ as *mut c_void)) != 0) {
         let mut symbol = alifRustC_alifLong_asLong(v);
         if symbol == -1 { return ERROR; }
         let mut scope = alifRustC_symbolToScope(symbol as i64);
@@ -722,7 +723,8 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_revertInlinedComprehensi
         let mut k: *mut AlifObject = core::ptr::null_mut();
         let mut v: *mut AlifObject = core::ptr::null_mut();
         let mut pos = 0;
-        while (alifRustC_alifDict_next((*_state).tempSymbols,(&mut pos as *mut _ as *mut c_void),(&mut k as *mut _ as *mut c_void),(&mut v as *mut _ as *mut c_void)) != 0) {
+        let mut hash2: i64 = 0;
+        while (alifRustC_alifDict_next((*_state).tempSymbols,(&mut pos as *mut _ as *mut c_void),(&mut k as *mut _ as *mut c_void),(&mut v as *mut _ as *mut c_void),(&mut hash2 as *mut _ as *mut c_void)) != 0) {
                         if (alifRustC_alifDict_setItem(alifRustC_steSymbols((*cc.u_).ste),k,v) != 0) {
                 return ERROR;
             }

@@ -25,7 +25,7 @@ extern "C" {
     pub fn alifRustC_alifDict_getItemWithError(a0: *mut c_void, a1: *mut c_void) -> *mut c_void;
     pub fn alifRustC_alifDict_keys(a0: *mut c_void) -> *mut c_void;
     pub fn alifRustC_alifDict_new() -> *mut c_void;
-    pub fn alifRustC_alifDict_next(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void, a3: *mut c_void) -> i32;
+    pub fn alifRustC_alifDict_next(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void, a3: *mut c_void, a4: *mut c_void) -> i32;
     pub fn alifRustC_alifDict_setDefaultRef(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void, a3: *mut c_void) -> i32;
     pub fn alifRustC_alifDict_setItem(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void) -> i32;
     pub fn alifRustC_alifErr_getRaisedException() -> *mut c_void;

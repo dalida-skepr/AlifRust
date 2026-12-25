@@ -4,6 +4,7 @@
 #include "AlifCore_SymTable.h"
 #include "AlifCore_Code.h"
 #include "AlifCore_UStrObject.h"
+#include "AlifCore_Dict.h"
 #include "AlifCore_FlowGraph.h"
 #include "AlifCore_SetObject.h"
 #include "AlifCore_State.h"
@@ -33,7 +34,7 @@ extern "C" int alifRustC_alifDict_getItemRef(void* a0, void* a1, void* a2) { ret
 extern "C" void* alifRustC_alifDict_getItemWithError(void* a0, void* a1) { return (void*)alifDict_getItemWithError((AlifObject*)a0, (AlifObject*)a1); }
 extern "C" void* alifRustC_alifDict_keys(void* a0) { return (void*)alifDict_keys((AlifObject*)a0); }
 extern "C" void* alifRustC_alifDict_new(void) { return (void*)alifDict_new(); }
-extern "C" int alifRustC_alifDict_next(void* a0, void* a1, void* a2, void* a3) { return (int)alifDict_next((AlifObject*)a0, (AlifSizeT*)a1, (AlifObject**)a2, (AlifObject**)a3); }
+extern "C" int alifRustC_alifDict_next(void* a0, void* a1, void* a2, void* a3, void* a4) { return (int)_alifDict_next((AlifObject*)a0, (AlifSizeT*)a1, (AlifObject**)a2, (AlifObject**)a3, (AlifHashT*)a4); }
 extern "C" int alifRustC_alifDict_setDefaultRef(void* a0, void* a1, void* a2, void* a3) { return (int)alifDict_setDefaultRef((AlifObject*)a0, (AlifObject*)a1, (AlifObject*)a2, (AlifObject**)a3); }
 extern "C" int alifRustC_alifDict_setItem(void* a0, void* a1, void* a2) { return (int)alifDict_setItem((AlifObject*)a0, (AlifObject*)a1, (AlifObject*)a2); }
 extern "C" void* alifRustC_alifErr_getRaisedException(void) { return (void*)alifErr_getRaisedException(); }

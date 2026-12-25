@@ -146,6 +146,15 @@ Wiring is in place behind `USE_RUST_COMPILER=1`:
   identically (was 0/20), and `scripts/run-tests.sh` is 6/6 with lexer+parser+
   compiler all Rust.
 
+* **Second root cause of the name-table diffs:** the generated bridge for
+  `alifDict_next` had four parameters, but the function the C++ compiler calls
+  (`_alifDict_next`) takes five - the last is the `AlifHashT*` scratch. Without
+  it, `tweakInlinedComprehensionScopes`'s iteration produced nothing, so
+  `fasthidden` stayed empty and comprehension locals were compiled as names
+  instead of fast locals. The bridge now calls `_alifDict_next` with five
+  arguments and `bridges_extra_gen.cpp` includes `AlifCore_Dict.h`.
+  With that, `benchmarks/codegen/check.sh` reports **0 of 20 files differ**.
+
 * `layoutcheck.cpp` compares the C++ compiler structs with the Rust mirrors and
   `alifRustCompiler_layout` exports the Rust sizes; it has NOT been run in this
   session and is the first thing to try on the enterScope crash.
