@@ -141,7 +141,8 @@ unsafe fn dict_byType(_src: *mut c_void, _scopeType: AlifIntT, _flag: AlifIntT, 
 
 
 EXTRA_FUNCS = ['const_cacheInsert', 'merge_constsRecursive', 'optimizeAndAssemble_codeUnit']
-EXTRA_SIG = {'_alifCompiler_pushFBlock': 'AlifCompiler* _c, Location _loc, AlifCompileFBlockType _t, AlifJumpTargetLabel _blockLabel, AlifJumpTargetLabel _exit, void* _datum',
+EXTRA_SIG = {'_alifCompiler_tweakInlinedComprehensionScopes': 'AlifCompiler* _c, Location _loc, AlifSTEntryObject* _entry, AlifCompilerInlinedComprehensionState* _state',
+             '_alifCompiler_pushFBlock': 'AlifCompiler* _c, Location _loc, AlifCompileFBlockType _t, AlifJumpTargetLabel _blockLabel, AlifJumpTargetLabel _exit, void* _datum',
              '_alifCompiler_popFBlock': 'AlifCompiler* _c, AlifCompileFBlockType _t, AlifJumpTargetLabel _blockLabel',
              'const_cacheInsert': 'AlifObject* _constCache, AlifObject* _o, bool _recursive',
              'merge_constsRecursive': 'AlifObject* _constCache, AlifObject* _o',
@@ -395,6 +396,7 @@ def main():
         # Final pass over the assembled file: per-function rules run before the
         # function is wrapped, so a few fixes have to happen after assembly.
         FINAL_FIXUPS = [
+            ('_entry.symbols', 'alifRustC_steSymbols(_entry)'),
             ('alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64)',
              'alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64 as *mut c_void)'),
             ('(alifRustC__alifUStr_equalToASCIIString(_name, b"__class__\\0".as_ptr())|| alifRustC__alifUStr_equalToASCIIString(_name, b"__classDict__\\0".as_ptr()))',
