@@ -84,6 +84,10 @@ Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expe
 ## Known problems
 `problems-لغة-ألف.md` - every defect in the language itself and its status.
 
+### No Android build exists
+There is no Android build in this repo at all: no Android project files, no NDK configuration and no
+CMake target for it. Adding one is new work, not a CI change.
+
 ### Known gap: CI covers Linux only
 CI builds and tests three paths on Linux: the C++ one, `USE_RUST_LEXER=1` and `USE_RUST_PARSER=1`,
 each running every test against its `.expected`. The macOS job builds the C++ path only and the

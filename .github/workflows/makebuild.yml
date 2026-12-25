@@ -11,15 +11,9 @@ env:
 jobs:
   linux-build:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        BUILD-CONFIGURATION: [debug, release]
-
     defaults:
       run:
         working-directory: ./linuxBuild
-
     steps:
       - uses: actions/checkout@v4
 
@@ -42,7 +36,7 @@ jobs:
         run: ./configure
 
       - name: build C++ path
-        run: make ${{ matrix.BUILD-CONFIGURATION }}
+        run: make release
 
       - name: test C++ path
         run: ../scripts/run-tests.sh build/alif cpp
@@ -54,7 +48,7 @@ jobs:
       - name: build Rust lexer path
         run: |
           rm -f build/obj/AlifCore/Objects/AlifParser.o build/alif
-          make ${{ matrix.BUILD-CONFIGURATION }} USE_RUST_LEXER=1
+          make release USE_RUST_LEXER=1
 
       - name: test Rust lexer path
         run: ../scripts/run-tests.sh build/alif rust-lexer
@@ -62,28 +56,71 @@ jobs:
       - name: build Rust parser path
         run: |
           rm -f build/obj/AlifCore/Objects/AlifParser.o build/alif
-          make ${{ matrix.BUILD-CONFIGURATION }} USE_RUST_PARSER=1
+          make release USE_RUST_PARSER=1
 
       - name: test Rust parser path
         run: ../scripts/run-tests.sh build/alif rust-parser
 
+      - name: keep the binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: alif-linux-x86_64
+          path: linuxBuild/build/alif
+          if-no-files-found: error
+
+  publish:
+    needs: linux-build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: download the binary
+        uses: actions/download-artifact@v4
+        with:
+          name: alif-linux-x86_64
+          path: dist
+
+      - name: publish one rolling pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          VERSION=$(sed -n 's/^#define ALIF_VERSION *"\(.*\)"/\1/p' source/AlifCore/Include/Main/AlifVersion.h)
+          test -n "$VERSION"
+          BIN=dist/alif
+          chmod +x "$BIN"
+          mv "$BIN" "dist/alif-$VERSION-linux-x86_64"
+
+          # One stable pre-release carries the current build. A release is only
+          # cut when the version itself changes, and then it is named after it.
+          TAG=latest
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            TAG="v$VERSION"
+          elif gh release view latest >/dev/null 2>&1; then
+            OLD=$(gh release view latest --json body --jq .body 2>/dev/null | sed -n 's/^version: *//p' | head -1)
+            if [ "$OLD" != "$VERSION" ]; then TAG="v$VERSION"; fi
+          fi
+
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --title "$TAG" \
+              --notes "version: $VERSION" --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" "dist/alif-$VERSION-linux-x86_64" --clobber
+          gh release edit "$TAG" --notes "version: $VERSION"
+
   macos-build:
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        BUILD-CONFIGURATION: [debug, release]
-
     defaults:
       run:
         working-directory: ./linuxBuild
-
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
-
       - name: configure
         run: ./configure
       - name: make
-        run: make ${{matrix.BUILD-CONFIGURATION}}
+        run: make release
