@@ -2381,6 +2381,58 @@ static AlifMappingMethods _listAsMapping_ = { // 3728
 	//.assSubscript = list_assSubScript
 };
 
+//* alif: مقارنة المصفوفات عنصراً بعنصر (كانت == تقارن الهوية فقط)
+static AlifObject* list_richCompare(AlifObject* _v, AlifObject* _w, AlifIntT _op) { // 2680
+	AlifSizeT i_{};
+	AlifIntT cmp_{};
+
+	if (!ALIFLIST_CHECK(_v) or !ALIFLIST_CHECK(_w)) {
+		return ALIF_NOTIMPLEMENTED;
+	}
+
+	if (_v == _w) {
+		switch (_op) {
+		case ALIF_EQ:
+		case ALIF_LE:
+		case ALIF_GE:
+			ALIF_RETURN_TRUE;
+		case ALIF_NE:
+		case ALIF_LT:
+		case ALIF_GT:
+			ALIF_RETURN_FALSE;
+		default:
+			return nullptr;
+		}
+	}
+
+	for (i_ = 0; ; i_++) {
+		AlifIntT vItem = i_ < ALIFLIST_GET_SIZE(_v);
+		AlifIntT wItem = i_ < ALIFLIST_GET_SIZE(_w);
+		if (!vItem and !wItem) {
+			ALIF_RETURN_RICHCOMPARE(0, 0, _op);
+		}
+		if (!vItem) {
+			ALIF_RETURN_RICHCOMPARE(-1, 0, _op);
+		}
+		if (!wItem) {
+			ALIF_RETURN_RICHCOMPARE(1, 0, _op);
+		}
+		AlifObject* vItemObj = ((AlifListObject*)_v)->item[i_];
+		AlifObject* wItemObj = ((AlifListObject*)_w)->item[i_];
+		if (vItemObj == wItemObj) {
+			continue;
+		}
+		cmp_ = alifObject_richCompareBool(vItemObj, wItemObj, ALIF_EQ);
+		if (cmp_ < 0) {
+			return nullptr;
+		}
+		if (!cmp_) {
+			ALIF_RETURN_RICHCOMPARE(0, 0, _op);
+		}
+	}
+}
+
+
 AlifTypeObject _alifListType_ = { // 3737
 	.objBase = ALIFVAROBJECT_HEAD_INIT(&_alifTypeType_, 0),
 	.name = "مصفوفة",
@@ -2393,6 +2445,7 @@ AlifTypeObject _alifListType_ = { // 3737
 	.flags = ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_HAVE_GC |
 		ALIF_TPFLAGS_BASETYPE | ALIF_TPFLAGS_LIST_SUBCLASS |
 		_ALIF_TPFLAGS_MATCH_SELF | ALIF_TPFLAGS_SEQUENCE,
+	.richCompare = list_richCompare,
 	.methods = _listMethods_,
 	.alloc = alifType_genericAlloc,
 	.free = alifObject_gcDel,

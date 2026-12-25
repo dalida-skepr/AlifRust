@@ -2559,6 +2559,50 @@ static AlifObject* dict_iter(AlifObject* _self) { // 4742
 }
 
 
+//* alif: مقارنة الفهرس عنصراً بعنصر (كانت == تقارن الهوية فقط)
+static AlifIntT dict_equal(AlifObject* _a, AlifObject* _b) {
+	AlifObject* key{};
+	AlifObject* value{};
+	AlifSizeT pos{};
+	if (alifDict_size(_a) != alifDict_size(_b)) {
+		return 0;
+	}
+	while (alifDict_next(_b, &pos, &key, &value)) {
+		AlifObject* bval = alifDict_getItemWithError(_a, key);
+		if (bval == nullptr) {
+			if (alifErr_occurred()) {
+				return -1;
+			}
+			return 0;
+		}
+		AlifIntT cmp = alifObject_richCompareBool(bval, value, ALIF_EQ);
+		if (cmp <= 0) {
+			return cmp;
+		}
+	}
+	return 1;
+}
+
+static AlifObject* dict_richCompare(AlifObject* _v, AlifObject* _w, AlifIntT _op) {
+	if (!ALIFDICT_CHECK(_v) or !ALIFDICT_CHECK(_w)
+		or (_op != ALIF_EQ and _op != ALIF_NE)) {
+		return ALIF_NOTIMPLEMENTED;
+	}
+	if (_v == _w) {
+		if (_op == ALIF_EQ) ALIF_RETURN_TRUE;
+		ALIF_RETURN_FALSE;
+	}
+	AlifIntT eq = dict_equal(_v, _w);
+	if (eq < 0) {
+		return nullptr;
+	}
+	if (_op == ALIF_NE) {
+		eq = !eq;
+	}
+	return alifBool_fromLong(eq);
+}
+
+
 AlifTypeObject _alifDictType_ = { // 4760
 	.objBase = ALIFVAROBJECT_HEAD_INIT(&_alifTypeType_, 0),
 	.name = "فهرس",
@@ -2571,6 +2615,7 @@ AlifTypeObject _alifDictType_ = { // 4760
 	.flags = ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_HAVE_GC |
 		ALIF_TPFLAGS_BASETYPE | ALIF_TPFLAGS_DICT_SUBCLASS |
 		_ALIF_TPFLAGS_MATCH_SELF | ALIF_TPFLAGS_MAPPING,
+	.richCompare = dict_richCompare,
 	.iter = dict_iter,
 	.methods = _dictMethods_,
 	//.init = dict_init,
