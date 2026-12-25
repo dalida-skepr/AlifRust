@@ -606,7 +606,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_staticAttributesTuple(mu
 
 #[no_mangle]
 #[inline]
-pub unsafe extern "C" fn alifRustCompiler__alifCompiler_resolveNameOp(mut _c: *mut c_void, mut _mangled: *mut c_void, mut _scope: i32, mut _optype: *mut AlifCompilerOpType, mut _arg: *mut i32) -> i32 {
+pub unsafe extern "C" fn alifRustCompiler__alifCompiler_resolveNameOp(mut _c: *mut c_void, mut _mangled: *mut c_void, mut _scope: i32, mut _optype: *mut AlifCompilerOpType, mut _arg: *mut i64) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut dict = (*cc.u_).metadata.names;
@@ -645,7 +645,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_resolveNameOp(mut _c: *m
         }
     }
         if * _optype!= Compiler_Op_Fast {
-        * _arg = alifRustC__alifCompiler_dictAddObj(dict,_mangled) as i32;
+        * _arg = alifRustC__alifCompiler_dictAddObj(dict,_mangled);
         if * _arg == -1 { return ERROR; }
     }
     SUCCESS

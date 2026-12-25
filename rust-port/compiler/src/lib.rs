@@ -117,7 +117,9 @@ pub const SUCCESS: AlifIntT = 0;
 // compiler flag masks.
 pub const NameK: i32 = 25;            // AlifCore_AST.h: ExprK_ (BoolOpK = 1 ... SliceK = 27)
 pub const ExpressionK: i32 = 3;       // AlifCore_AST.h: ModK_ (ModuleK = 1)
+pub const LOCAL: i32 = 1;             // AlifCore_SymTable.h
 pub const GLOBAL_EXPLICIT: i32 = 2;   // AlifCore_SymTable.h
+pub const GLOBAL_IMPLICIT: i32 = 3;   // AlifCore_SymTable.h
 pub const CO_HAS_DOCSTRING: i32 = 0x4000000;   // Code.h
 pub const ALIFCF_MASK: i32 = 0x1FE0000;        // AlifCompile.h: the CO_FUTURE_* bits
 

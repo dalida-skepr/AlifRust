@@ -134,6 +134,18 @@ Wiring is in place behind `USE_RUST_COMPILER=1`:
   is the code object the Rust compiler produced (consts/names dicts, instruction
   stream) against the C++ one, not the compiler's own state.
 
+* **The codegen crash, root cause:** `rules.rs`'s `resolveNameOp` match used `LOCAL`
+  and `GLOBAL_IMPLICIT` as patterns, but neither was defined as a constant in the
+  crate. In Rust an undefined identifier in a pattern is a *binding*, not a
+  comparison, so `LOCAL => ...` became a catch-all and every global name was
+  compiled as LOAD_FAST instead of LOAD_GLOBAL. Adding `LOCAL = 1` and
+  `GLOBAL_IMPLICIT = 3` (AlifCore_SymTable.h) fixed it. Watch the "unreachable
+  pattern" warnings: they are how this class of bug announces itself.
+  After the fix: `codedump_rust` runs, the instruction trace matches the C++
+  compiler line for line on the init module, 15/20 baseline files dump
+  identically (was 0/20), and `scripts/run-tests.sh` is 6/6 with lexer+parser+
+  compiler all Rust.
+
 * `layoutcheck.cpp` compares the C++ compiler structs with the Rust mirrors and
   `alifRustCompiler_layout` exports the Rust sizes; it has NOT been run in this
   session and is the first thing to try on the enterScope crash.
