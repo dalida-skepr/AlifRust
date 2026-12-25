@@ -16,6 +16,8 @@
 #include "AlifCore_LifeCycle.h"
 #include "AlifLifeCycle.h"
 #include "AlifParserEngine.h"
+#include "AlifCore_Compile.h"
+#include "AlifCore_Code.h"
 #include "AlifLexer.h"
 #include "Tokenizer.h"
 
@@ -55,7 +57,13 @@ extern "C" void alifRustP_initKeywords(AlifParser*);
 
 int main(int argc, char** argv) {
     int rustMode = 0;
-    if (argc >= 2 and strcmp(argv[1], "--rust") == 0) { rustMode = 1; argc--; argv++; }
+    int compileMode = 0;
+    while (argc >= 2 and argv[1][0] == '-') {
+        if (strcmp(argv[1], "--rust") == 0) { rustMode = 1; }
+        else if (strcmp(argv[1], "--compile") == 0) { compileMode = 1; }
+        else { fprintf(stderr, "unknown flag %s\n", argv[1]); return 2; }
+        argc--; argv++;
+    }
     if (argc < 3) { fprintf(stderr, "usage: parsebench [--rust] <file> <reps>\n"); return 2; }
     int reps = atoi(argv[2]);
     if (ALIFSTATUS_EXCEPTION(_alifRuntime_initialize())) { fprintf(stderr, "runtime init failed\n"); return 2; }
@@ -96,6 +104,13 @@ int main(int argc, char** argv) {
         auto t1 = std::chrono::steady_clock::now();
         double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
         if (mod == nullptr) { printf("run %d: PARSE_ERROR\n", r + 1); return 1; }
+        if (compileMode) {
+            AlifCompilerFlags cflags{};
+            AlifCodeObject* co = _alifAST_compile((Module*)mod, name, &cflags, 1, astMem);
+            if (co == nullptr) { printf("run %d: COMPILE_ERROR\n", r + 1); return 1; }
+            mix((unsigned long long)co->stackSize);
+            mix((unsigned long long)co->frameSize);
+        }
         walkStmtSeq(mod->V.module.body, 0);
         stmts = mod->V.module.body ? mod->V.module.body->size : 0;
         printf("run %d: %.1f ms, %ld statements, asthash=%llu\n", r + 1, ms, stmts, g_hash);

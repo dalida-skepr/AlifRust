@@ -47,6 +47,14 @@ C++ stays a reference for comparison only and is never chosen for new code.
    (`ALIF_LEX_BENCH=1 ./alif-lex <file>` for Rust, `/workspace/tokdump/tokbench <file> 5` for C++), and the parse-only
    benchmark on the same file (`benchmarks/parsebench/`, `./parsebench <file> 5` from `linuxBuild/build`).
 
+## Codegen stage gates (built before the port starts)
+1. **Code dump**: `codedump <file>` (built like the tree dump, see `benchmarks/codegen/README.md`) prints the
+   generated code in a normalized form - flags, stack size, consts and names, the bytecode as raw code units,
+   the exception table - with no addresses. The C++ compiler and the Rust compiler must print identical output.
+2. **Program output**: the same 14-program comparison used for the parser.
+3. **Measurement**: `codebench --compile <file>` (parse plus compile, no execution), C++ first, then Rust,
+   reported as a delta per part.
+
 ## What is ported and what is not
 - **Lexer: fully ported to Rust**, equivalent on 14 programs plus 4 error tests (identical token dumps, identical program output).
   Measured: lexbench 596,201 tokens - C++ 502.7 ms (mean) against Rust 17.7 ms.
