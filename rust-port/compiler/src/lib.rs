@@ -255,6 +255,9 @@ extern "C" {
     pub fn alifRustC_symbolToScope(s: i64) -> i32;
     pub fn alifRustC_steSymbols(s: *mut c_void) -> *mut c_void;
     pub fn alifRustC_steVarNames(s: *mut c_void) -> *mut c_void;
+    pub fn alifRustC_steVarArgs(_ste: *mut c_void) -> i32;
+    pub fn alifRustC_steVarKeywords(_ste: *mut c_void) -> i32;
+    pub fn alifRustC_steHasDocstring(_ste: *mut c_void) -> i32;
     pub fn alifRustC_steName(s: *mut c_void) -> *mut c_void;
     pub fn alifRustC_steId(s: *mut c_void) -> *mut c_void;
     pub fn alifRustC_steChildren(s: *mut c_void) -> *mut c_void;

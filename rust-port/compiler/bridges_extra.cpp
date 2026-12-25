@@ -105,3 +105,8 @@ extern "C" void* alifRustC_constsDictKeysInorder(void* _dict) {
     }
     return consts;
 }
+
+// AlifSTEntryObject bitfields a Rust mirror cannot reproduce.
+extern "C" int alifRustC_steVarArgs(void* _ste) { return ((AlifSTEntryObject*)_ste)->varArgs; }
+extern "C" int alifRustC_steVarKeywords(void* _ste) { return ((AlifSTEntryObject*)_ste)->varKeywords; }
+extern "C" int alifRustC_steHasDocstring(void* _ste) { return ((AlifSTEntryObject*)_ste)->hasDocstring; }

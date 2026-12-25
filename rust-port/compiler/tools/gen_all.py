@@ -406,6 +406,9 @@ def main():
         # Final pass over the assembled file: per-function rules run before the
         # function is wrapped, so a few fixes have to happen after assembly.
         FINAL_FIXUPS = [
+            ('if ste.varArgs {', 'if alifRustC_steVarArgs(ste as *mut c_void) != 0 {'),
+            ('if ste.varKeywords {', 'if alifRustC_steVarKeywords(ste as *mut c_void) != 0 {'),
+            ('if ste.hasDocstring {', 'if alifRustC_steHasDocstring(ste as *mut c_void) != 0 {'),
             ('&&!(*cc.u_).inInlinedComp', '&&((*cc.u_).inInlinedComp == 0)'),
             ('|| in_class_block {', '|| in_class_block != 0 {'),
             ('alifRustC_alifST_isFunctionLike((*cc.u_).ste).is_null()', 'alifRustC_alifST_isFunctionLike((*cc.u_).ste) == 0'),

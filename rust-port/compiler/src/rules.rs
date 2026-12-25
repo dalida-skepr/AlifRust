@@ -839,9 +839,9 @@ pub unsafe extern "C" fn alifRustCompiler_compute_codeFlags(mut _c: *mut c_void)
                 if (alifRustC_steNested(ste) != 0) != 0 { flags |= CO_NESTED; }
                 if (alifRustC_steGenerator(ste) != 0) &&(alifRustC_steCoroutine(ste) == 0) { flags |= CO_GENERATOR; }
                 if (alifRustC_steGenerator(ste) != 0) && alifRustC_steCoroutine(ste) { flags |= CO_ASYNC_GENERATOR; }
-                if ste.varArgs { flags |= CO_VARARGS; }
-                if ste.varKeywords { flags |= CO_VARKEYWORDS; }
-                if ste.hasDocstring { flags |= CO_HAS_DOCSTRING; }
+                if alifRustC_steVarArgs(ste as *mut c_void) != 0 { flags |= CO_VARARGS; }
+                if alifRustC_steVarKeywords(ste as *mut c_void) != 0 { flags |= CO_VARKEYWORDS; }
+                if alifRustC_steHasDocstring(ste as *mut c_void) != 0 { flags |= CO_HAS_DOCSTRING; }
     }
         if (alifRustC_steCoroutine(ste) != 0) &&(alifRustC_steGenerator(ste) == 0) {
         flags |= CO_COROUTINE;
