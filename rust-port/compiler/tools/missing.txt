@@ -40,6 +40,8 @@ _alifST_getSymbol
 _alifSet_nextEntry
 _alifSymtable_lookup
 _alifUStr_equalToASCIIString
+_alif_getConfig
+alifAST_optimize
 alifAssemble_makeCodeObject
 alifCFGBuilder_free
 alifCFG_fromInstructionSequence
@@ -59,6 +61,7 @@ alifErr_getRaisedException
 alifErr_occurred
 alifErr_setObject
 alifErr_setRaisedException
+alifErr_setString
 alifFrozenSet_new
 alifFuture_fromAST
 alifInstructionSequence_fini
@@ -73,6 +76,7 @@ alifMem_dataAlloc
 alifMem_dataFree
 alifRustAST_compVal
 alifRustAST_nameOf
+alifRustAST_optimize
 alifRustP_alifFalse
 alifRustP_errOccurred
 alifST_getScope
@@ -84,6 +88,7 @@ alifSet_add
 alifSet_new
 alifSet_pop
 alifSet_size
+alifSymtable_build
 alifSymtable_free
 alifTuple_new
 alifUStr_append

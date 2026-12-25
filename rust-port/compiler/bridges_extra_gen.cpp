@@ -17,6 +17,8 @@ extern "C" int alifRustC__alifST_getSymbol(void* a0, void* a1) { return (int)_al
 extern "C" int alifRustC__alifSet_nextEntry(void* a0, void* a1, void* a2, void* a3) { return (int)_alifSet_nextEntry((AlifObject*)a0, (AlifSizeT*)a1, (AlifObject**)a2, (AlifHashT*)a3); }
 extern "C" void* alifRustC__alifSymtable_lookup(void* a0, void* a1) { return (void*)_alifSymtable_lookup((AlifSymTable*)a0, (void*)a1); }
 extern "C" int alifRustC__alifUStr_equalToASCIIString(void* a0, const char* a1) { return (int)_alifUStr_equalToASCIIString((AlifObject*)a0, a1); }
+extern "C" void* alifRustC__alif_getConfig(void) { return (void*)_alif_getConfig(); }
+extern "C" int alifRustC_alifAST_optimize(void* a0, void* a1, int a2, int a3) { return (int)alifAST_optimize((Module*)a0, (AlifASTMem*)a1, a2, a3); }
 extern "C" void* alifRustC_alifAssemble_makeCodeObject(void* a0, void* a1, void* a2, int a3, void* a4, int a5, int a6, void* a7) { return (void*)alifAssemble_makeCodeObject((AlifCompileCodeUnitMetadata*)a0, (AlifObject*)a1, (AlifObject*)a2, a3, (AlifInstructionSequence*)a4, a5, a6, (AlifObject*)a7); }
 extern "C" void alifRustC_alifCFGBuilder_free(void* a0) { alifCFGBuilder_free((AlifCFGBuilder*)a0); }
 extern "C" void* alifRustC_alifCFG_fromInstructionSequence(void* a0) { return (void*)alifCFG_fromInstructionSequence((AlifInstructionSequence*)a0); }
@@ -35,6 +37,7 @@ extern "C" void* alifRustC_alifErr_getRaisedException(void) { return (void*)alif
 extern "C" void* alifRustC_alifErr_occurred(void) { return (void*)alifErr_occurred(); }
 extern "C" void alifRustC_alifErr_setObject(void* a0, void* a1) { alifErr_setObject((AlifObject*)a0, (AlifObject*)a1); }
 extern "C" void alifRustC_alifErr_setRaisedException(void* a0) { alifErr_setRaisedException((AlifObject*)a0); }
+extern "C" void alifRustC_alifErr_setString(void* a0, const char* a1) { alifErr_setString((AlifObject*)a0, a1); }
 extern "C" void* alifRustC_alifFrozenSet_new(void* a0) { return (void*)alifFrozenSet_new((AlifObject*)a0); }
 extern "C" int alifRustC_alifFuture_fromAST(void* a0, void* a1, void* a2) { return (int)alifFuture_fromAST((Module*)a0, (AlifObject*)a1, (AlifFutureFeatures*)a2); }
 extern "C" void alifRustC_alifInstructionSequence_fini(void* a0) { alifInstructionSequence_fini((InstrSequence*)a0); }
@@ -56,6 +59,7 @@ extern "C" int alifRustC_alifSet_add(void* a0, void* a1) { return (int)alifSet_a
 extern "C" void* alifRustC_alifSet_new(void* a0) { return (void*)alifSet_new((AlifObject*)a0); }
 extern "C" void* alifRustC_alifSet_pop(void* a0) { return (void*)alifSet_pop((AlifObject*)a0); }
 extern "C" long long alifRustC_alifSet_size(void* a0) { return (long long)alifSet_size((AlifObject*)a0); }
+extern "C" void* alifRustC_alifSymtable_build(void* a0, void* a1, void* a2) { return (void*)alifSymtable_build((Module*)a0, (AlifObject*)a1, (AlifFutureFeatures*)a2); }
 extern "C" void alifRustC_alifSymtable_free(void* a0) { alifSymtable_free((AlifSymTable*)a0); }
 extern "C" void* alifRustC_alifTuple_new(long long a0) { return (void*)alifTuple_new(a0); }
 extern "C" void alifRustC_alifUStr_append(void* a0, void* a1) { alifUStr_append((AlifObject**)a0, (AlifObject*)a1); }

@@ -378,8 +378,13 @@ def extramap():
     global _EXTRAMAP
     if _EXTRAMAP is None:
         try:
-            import json
-            _EXTRAMAP=json.load(open('/tmp/extramap.json'))
+            import json, os
+            for _cand in ('extramap.json', '../extramap.json', '/tmp/extramap.json'):
+                if os.path.exists(_cand):
+                    _EXTRAMAP=json.load(open(_cand))
+                    break
+            else:
+                _EXTRAMAP={}
         except Exception:
             _EXTRAMAP={}
     return _EXTRAMAP

@@ -149,15 +149,15 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(mut _c: *mut c_void, mu
     cc.future.features = merged;
     (*_flags).flags = merged;
     cc.flags = * _flags;
-    cc.optimize =(_optimize == - 1)? _alif_getConfig().optimizationLevel : _optimize;
+    cc.optimize = if _optimize == - 1 { alifRustC_getConfigOptimizationLevel() } else { _optimize };
     cc.saveNestedSeqs = false;
-        if (alifRustAST_optimize(_mod,_astMem,cc.optimize,merged) == 0) {
+        if (alifRustC_alifAST_optimize(_mod,_astMem,cc.optimize,merged) == 0) {
         return ERROR;
     }
-    cc.st = alifSymtable_build(_mod,_filename,&mut cc.future as *mut _ as *mut c_void);
+    cc.st = alifRustC_alifSymtable_build(_mod,_filename,&mut cc.future as *mut _ as *mut c_void);
         if cc.st == core::ptr::null_mut() {
                 if (alifRustP_errOccurred() == 0) {
-            alifErr_setString(alifRustC_excSystemError(),"لا يوجد جدول اسماء");
+            alifRustC_alifErr_setString(alifRustC_excSystemError(),"لا يوجد جدول اسماء");
         }
         return ERROR;
     }
@@ -550,7 +550,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_getRefType(mut _c: *mut 
     let mut ste = (*cc.u_).ste;
     let mut scope = alifRustC_alifST_getScope(ste,_name);
         if scope == 0 {
-        alifErr_format(alifRustC_excSystemError(),"alifST_getScope(الاسم=%R)فشل: نطاق غير معروف في الوحدة %S(%R);الاسماء: %R;الاسماء-المحلية: %R;الاسماء-العامة: %R",_name,(*cc.u_).metadata.name,alifRustC_steId(ste),alifRustC_steSymbols(ste),(*cc.u_).metadata.varnames,(*cc.u_).metadata.names);
+        alifErr_format(alifRustC_excSystemError(),"alifRustC_alifST_getScope(الاسم=%R)فشل: نطاق غير معروف في الوحدة %S(%R);الاسماء: %R;الاسماء-المحلية: %R;الاسماء-العامة: %R",_name,(*cc.u_).metadata.name,alifRustC_steId(ste),alifRustC_steSymbols(ste),(*cc.u_).metadata.varnames,(*cc.u_).metadata.names);
         return ERROR;
     }
     scope

@@ -110,3 +110,6 @@ extern "C" void* alifRustC_constsDictKeysInorder(void* _dict) {
 extern "C" int alifRustC_steVarArgs(void* _ste) { return ((AlifSTEntryObject*)_ste)->varArgs; }
 extern "C" int alifRustC_steVarKeywords(void* _ste) { return ((AlifSTEntryObject*)_ste)->varKeywords; }
 extern "C" int alifRustC_steHasDocstring(void* _ste) { return ((AlifSTEntryObject*)_ste)->hasDocstring; }
+
+// The optimization level from the global config, without exposing the config struct.
+extern "C" int alifRustC_getConfigOptimizationLevel(void) { return _alif_getConfig()->optimizationLevel; }

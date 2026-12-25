@@ -12,6 +12,8 @@ extern "C" {
     pub fn alifRustC__alifSet_nextEntry(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void, a3: *mut c_void) -> i32;
     pub fn alifRustC__alifSymtable_lookup(a0: *mut c_void, a1: *mut c_void) -> *mut c_void;
     pub fn alifRustC__alifUStr_equalToASCIIString(a0: *mut c_void, a1: *const u8) -> i32;
+    pub fn alifRustC__alif_getConfig() -> *mut c_void;
+    pub fn alifRustC_alifAST_optimize(a0: *mut c_void, a1: *mut c_void, a2: i32, a3: i32) -> i32;
     pub fn alifRustC_alifAssemble_makeCodeObject(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void, a3: i32, a4: *mut c_void, a5: i32, a6: i32, a7: *mut c_void) -> *mut c_void;
     pub fn alifRustC_alifCFGBuilder_free(a0: *mut c_void);
     pub fn alifRustC_alifCFG_fromInstructionSequence(a0: *mut c_void) -> *mut c_void;
@@ -30,6 +32,7 @@ extern "C" {
     pub fn alifRustC_alifErr_occurred() -> *mut c_void;
     pub fn alifRustC_alifErr_setObject(a0: *mut c_void, a1: *mut c_void);
     pub fn alifRustC_alifErr_setRaisedException(a0: *mut c_void);
+    pub fn alifRustC_alifErr_setString(a0: *mut c_void, a1: *const u8);
     pub fn alifRustC_alifFrozenSet_new(a0: *mut c_void) -> *mut c_void;
     pub fn alifRustC_alifFuture_fromAST(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void) -> i32;
     pub fn alifRustC_alifInstructionSequence_fini(a0: *mut c_void);
@@ -51,6 +54,7 @@ extern "C" {
     pub fn alifRustC_alifSet_new(a0: *mut c_void) -> *mut c_void;
     pub fn alifRustC_alifSet_pop(a0: *mut c_void) -> *mut c_void;
     pub fn alifRustC_alifSet_size(a0: *mut c_void) -> i64;
+    pub fn alifRustC_alifSymtable_build(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void) -> *mut c_void;
     pub fn alifRustC_alifSymtable_free(a0: *mut c_void);
     pub fn alifRustC_alifTuple_new(a0: i64) -> *mut c_void;
     pub fn alifRustC_alifUStr_append(a0: *mut c_void, a1: *mut c_void);

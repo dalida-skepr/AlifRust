@@ -5,7 +5,7 @@ Usage: python3 gen_all.py [--keep]
 Writes /tmp/all_rules.rs, compiles with rustc --emit=metadata, and prints an
 error profile (class -> count) plus the distinct unresolved function names.
 """
-import os, re, subprocess, sys
+import json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CXX2RUST = '/workspace/alif-port/parser/tools/cxx2rust.py'
@@ -406,6 +406,9 @@ def main():
         # Final pass over the assembled file: per-function rules run before the
         # function is wrapped, so a few fixes have to happen after assembly.
         FINAL_FIXUPS = [
+            ('alifRustAST_optimize(', 'alifRustC_alifAST_optimize('),
+            ('cc.optimize =(_optimize == - 1)? _alif_getConfig().optimizationLevel : _optimize;',
+             'cc.optimize = if _optimize == - 1 { alifRustC_getConfigOptimizationLevel() } else { _optimize };'),
             ('return & (*cc.u_).metadata;', 'return &mut (*cc.u_).metadata as *mut _ as *mut c_void;'),
             ('while alifRustC__alifSet_nextEntry(_o,', 'while alifRustC__alifSet_nextEntry(_o,'),
             ('if alifRustC_frozenSetCheckExact(_o) {', 'if alifRustC_frozenSetCheckExact(_o) != 0 {'),
@@ -452,9 +455,20 @@ def main():
             "        let mut consts: *mut c_void = core::ptr::null_mut();\n    'done: loop {",
             "        let mut consts: *mut c_void = core::ptr::null_mut();\n"
             "    let mut optimizedInstrs: [u64; 16] = [0u64; 16];\n    'done: loop {")
+        text = re.sub(r'alifRustC_alifErr_setString\(([^,]+),"([^"]*)"\)',
+                      r'alifRustC_alifErr_setString(\1,"\2\\0".as_ptr() as *const u8)', text)
         text = re.sub(r'while alifRustC__alifSet_nextEntry\((.*)\) \{', r'while (alifRustC__alifSet_nextEntry(\1)) != 0 {', text)
         for a, b in FINAL_FIXUPS:
             text = text.replace(a, b)
+        # apply the bridge name map to everything still carrying a C name
+        try:
+            _emap = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'extramap.json')))
+        except Exception:
+            _emap = {}
+        for _c, _v in _emap.items():
+            _r = (_v or {}).get('rust')
+            if _r:
+                text = re.sub(r'(?<![\w])' + re.escape(_c) + r'\(', _r + '(', text)
         open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'rules.rs'), 'w').write(text)
         print('wrote compiler/src/rules.rs')
         return
