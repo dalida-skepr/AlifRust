@@ -93,9 +93,9 @@ AlifIntT _alif_checkRecursiveCall(AlifThread* _thread, const char* _where) { // 
 	else {
 		if (_thread->cppRecursionRemaining <= 0) {
 			_thread->recursionHeadroom++;
-			//alifErr_format(_thread, _alifExcRecursionError_,
-			//	"maximum recursion depth exceeded%s",
-			//	where);
+			// لا يوجد صنف خطأ تكرار مخصص في اللغة، لذا نرفع خطأ_تشغيل برسالة واضحة
+			_alifErr_setString(_thread, _alifExcRuntimeError_,
+				"تجاوز الحد الأقصى لعمق التكرار (مكدس الاستدعاءات ممتلئ)");
 			_thread->recursionHeadroom--;
 			++_thread->cppRecursionRemaining;
 			return -1;
@@ -216,8 +216,9 @@ AlifIntT _alif_checkRecursiveCallAlif(AlifThread* _thread) { // 643
 	else {
 		if (_thread->alifRecursionRemaining <= 0) {
 			_thread->recursionHeadroom++;
-			//_alifErr_format(_thread, _alifExcRecursionError_,
-			//	"maximum recursion depth exceeded");
+			// لا يوجد صنف خطأ تكرار مخصص في اللغة، لذا نرفع خطأ_تشغيل برسالة واضحة
+			_alifErr_setString(_thread, _alifExcRuntimeError_,
+				"تجاوز الحد الأقصى لعمق التكرار");
 			_thread->recursionHeadroom--;
 			return -1;
 		}
