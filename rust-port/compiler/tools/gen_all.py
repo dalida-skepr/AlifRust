@@ -406,6 +406,7 @@ def main():
         # Final pass over the assembled file: per-function rules run before the
         # function is wrapped, so a few fixes have to happen after assembly.
         FINAL_FIXUPS = [
+            ('cc.flags = * _flags;', 'cc.flags = core::ptr::read(_flags);'),
             ('alifRustAST_optimize(', 'alifRustC_alifAST_optimize('),
             ('cc.optimize =(_optimize == - 1)? _alif_getConfig().optimizationLevel : _optimize;',
              'cc.optimize = if _optimize == - 1 { alifRustC_getConfigOptimizationLevel() } else { _optimize };'),
@@ -455,7 +456,7 @@ def main():
             "        let mut consts: *mut c_void = core::ptr::null_mut();\n    'done: loop {",
             "        let mut consts: *mut c_void = core::ptr::null_mut();\n"
             "    let mut optimizedInstrs: [u64; 16] = [0u64; 16];\n    'done: loop {")
-        text = re.sub(r'alifRustC_alifErr_setString\(([^,]+),"([^"]*)"\)',
+        text = re.sub(r'(?:alifRustC_)?alifErr_setString\(([^,]+),"([^"]*)"\)',
                       r'alifRustC_alifErr_setString(\1,"\2\\0".as_ptr() as *const u8)', text)
         text = re.sub(r'while alifRustC__alifSet_nextEntry\((.*)\) \{', r'while (alifRustC__alifSet_nextEntry(\1)) != 0 {', text)
         for a, b in FINAL_FIXUPS:

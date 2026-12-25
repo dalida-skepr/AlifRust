@@ -148,7 +148,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(mut _c: *mut c_void, mu
     let mut merged = cc.future.features | (*_flags).flags;
     cc.future.features = merged;
     (*_flags).flags = merged;
-    cc.flags = * _flags;
+    cc.flags = core::ptr::read(_flags);
     cc.optimize = if _optimize == - 1 { alifRustC_getConfigOptimizationLevel() } else { _optimize };
     cc.saveNestedSeqs = false;
         if (alifRustC_alifAST_optimize(_mod,_astMem,cc.optimize,merged) == 0) {
@@ -157,7 +157,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(mut _c: *mut c_void, mu
     cc.st = alifRustC_alifSymtable_build(_mod,_filename,&mut cc.future as *mut _ as *mut c_void);
         if cc.st == core::ptr::null_mut() {
                 if (alifRustP_errOccurred() == 0) {
-            alifRustC_alifErr_setString(alifRustC_excSystemError(),"لا يوجد جدول اسماء");
+            alifRustC_alifErr_setString(alifRustC_excSystemError(),"لا يوجد جدول اسماء\0".as_ptr() as *const u8);
         }
         return ERROR;
     }
