@@ -656,7 +656,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_resolveNameOp(mut _c: *m
 pub unsafe extern "C" fn alifRustCompiler__alifCompiler_tweakInlinedComprehensionScopes(mut _c: *mut c_void, mut _loc: AlifSourceLocation, mut _entry: *mut c_void, mut _state: *mut AlifCompilerInlinedComprehensionState) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
-    let mut in_class_block: i32 = if (alifRustC_steType((*cc.u_).ste) == Class_Block)&&!(*cc.u_).inInlinedComp { 1 } else { 0 };
+    let mut in_class_block: i32 = if (alifRustC_steType((*cc.u_).ste) == Class_Block)&&((*cc.u_).inInlinedComp == 0) { 1 } else { 0 };
     (*cc.u_).inInlinedComp += 1;
     let mut k: *mut AlifObject = core::ptr::null_mut();
     let mut v: *mut AlifObject = core::ptr::null_mut();
@@ -686,8 +686,8 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_tweakInlinedComprehensio
             alifRustC_decref(outv);
             if res == -1 { return ERROR; }
         }
-                if (((symbol & DEF_LOCAL) != 0) &&!(((symbol & DEF_NONLOCAL) != 0)))|| in_class_block {
-                        if (alifRustC_alifST_isFunctionLike((*cc.u_).ste).is_null()) {
+                if (((symbol & DEF_LOCAL) != 0) &&!(((symbol & DEF_NONLOCAL) != 0)))|| in_class_block != 0 {
+                        if (alifRustC_alifST_isFunctionLike((*cc.u_).ste) == 0) {
                 let mut orig: *mut c_void = core::ptr::null_mut();
                                 if alifRustC_alifDict_getItemRef((*cc.u_).metadata.fasthidden,k,(&mut orig as *mut _ as *mut c_void))< 0 {
                     return ERROR;

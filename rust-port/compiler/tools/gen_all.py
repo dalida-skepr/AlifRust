@@ -398,6 +398,9 @@ def main():
         # Final pass over the assembled file: per-function rules run before the
         # function is wrapped, so a few fixes have to happen after assembly.
         FINAL_FIXUPS = [
+            ('&&!(*cc.u_).inInlinedComp', '&&((*cc.u_).inInlinedComp == 0)'),
+            ('|| in_class_block {', '|| in_class_block != 0 {'),
+            ('alifRustC_alifST_isFunctionLike((*cc.u_).ste).is_null()', 'alifRustC_alifST_isFunctionLike((*cc.u_).ste) == 0'),
             ('alifRustC_symbolToScope(symbol)', 'alifRustC_symbolToScope(symbol as i64)'),
             ('alifRustC_symbolToScope(outsymbol)', 'alifRustC_symbolToScope(outsymbol as i64)'),
             ('alifRustC_alifLong_fromLong(outsymbol)', 'alifRustC_alifLong_fromLong(outsymbol as i64 as *mut c_void)'),
