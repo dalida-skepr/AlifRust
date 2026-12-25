@@ -406,6 +406,12 @@ def main():
         # Final pass over the assembled file: per-function rules run before the
         # function is wrapped, so a few fixes have to happen after assembly.
         FINAL_FIXUPS = [
+            ('return & (*cc.u_).metadata;', 'return &mut (*cc.u_).metadata as *mut _ as *mut c_void;'),
+            ('while alifRustC__alifSet_nextEntry(_o,', 'while alifRustC__alifSet_nextEntry(_o,'),
+            ('nlocals = alifRustC_dictGetSize((*(u as *mut CompilerUnit)).metadata.varnames);',
+             'nlocals = alifRustC_dictGetSize((*(u as *mut CompilerUnit)).metadata.varnames) as i32;'),
+            ('nparams = alifRustC_listGetSize(alifRustC_steVarNames((*(u as *mut CompilerUnit)).ste));',
+             'nparams = alifRustC_listGetSize(alifRustC_steVarNames((*(u as *mut CompilerUnit)).ste)) as i32;'),
             ('if alifRustC_frozenSetCheckExact(_o) {', 'if alifRustC_frozenSetCheckExact(_o) != 0 {'),
             ('while alifRustC__alifSet_nextEntry(', 'while alifRustC__alifSet_nextEntry('),
             ('if alifRustC_tupleCheckExact(k_) {', 'if alifRustC_tupleCheckExact(k_) != 0 {'),

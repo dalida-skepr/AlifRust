@@ -823,7 +823,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_qualname(mut _c: *mut c_
 pub unsafe extern "C" fn alifRustCompiler__alifCompiler_metadata(mut _c: *mut c_void) -> *mut c_void {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
-    return & (*cc.u_).metadata;
+    return &mut (*cc.u_).metadata as *mut _ as *mut c_void;
     core::ptr::null_mut()
 }
 
