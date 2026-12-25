@@ -385,6 +385,10 @@ def main():
         # Final pass over the assembled file: per-function rules run before the
         # function is wrapped, so a few fixes have to happen after assembly.
         FINAL_FIXUPS = [
+            ('alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64)',
+             'alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64 as *mut c_void)'),
+            ('(alifRustC__alifUStr_equalToASCIIString(_name, b"__class__\\0".as_ptr())|| alifRustC__alifUStr_equalToASCIIString(_name, b"__classDict__\\0".as_ptr()))',
+             '((alifRustC__alifUStr_equalToASCIIString(_name, b"__class__\\0".as_ptr()) != 0)|| (alifRustC__alifUStr_equalToASCIIString(_name, b"__classDict__\\0".as_ptr()) != 0))'),
             ('{let _i = (*cc.u_).nfBlocks - 1; return &mut (*cc.u_).fBlock[_i as usize];}',
              '{let _i = (*cc.u_).nfBlocks - 1; return &mut (*cc.u_).fBlock[_i as usize] as *mut _ as *mut c_void;}'),
             ('{let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}',

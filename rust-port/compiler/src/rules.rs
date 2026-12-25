@@ -311,7 +311,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(_c: *mut c_vo
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut u: *mut CompilerUnit = core::ptr::null_mut();
-    u = alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut c_void as *mut CompilerUnit;
+    u = alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64 as *mut c_void) as *mut c_void as *mut CompilerUnit;
         if u.is_null() {
         return ERROR;
     }
@@ -544,7 +544,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_mod(_c: *mut c_void, _mod: *m
 pub unsafe extern "C" fn alifRustCompiler__alifCompiler_getRefType(_c: *mut c_void, _name: *mut c_void) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
-        if (*cc.u_).scopeType == Compiler_Scope_Class &&(alifRustC__alifUStr_equalToASCIIString(_name, b"__class__\0".as_ptr())|| alifRustC__alifUStr_equalToASCIIString(_name, b"__classDict__\0".as_ptr())) {
+        if (*cc.u_).scopeType == Compiler_Scope_Class &&((alifRustC__alifUStr_equalToASCIIString(_name, b"__class__\0".as_ptr()) != 0)|| (alifRustC__alifUStr_equalToASCIIString(_name, b"__classDict__\0".as_ptr()) != 0)) {
         return CELL;
     }
     let mut ste = (*cc.u_).ste;
