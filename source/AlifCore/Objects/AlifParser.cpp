@@ -15270,3 +15270,10 @@ void* alifParserEngine_parse(AlifParser* _p) {
 
 
 //* assignment_rule
+
+//* alif: جسر للمحلل المكتوب بلغة رست - تهيئة الكلمات المفتاحية كما يفعل alifParserEngine_parse
+extern "C" void alifRustP_initKeywords(AlifParser* _p) {
+	_p->keywords = reservedKeywords;
+	_p->nKeywordList = nKeywordList;
+	_p->softKeyword = softKeywords;
+}
