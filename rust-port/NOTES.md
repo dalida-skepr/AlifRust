@@ -1,7 +1,7 @@
 ## STATUS (top of file)
 - Lexer stage: CLOSED and gated (token dumps identical, 14/14 programs, 28x faster on lexbench).
 - Parser stage: CLOSED and gated (trees identical on 19 files + the 3 MB lexbench file; 14/14 programs).
-- Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 61 rustc
+- Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 37 rustc
   errors (see the count history further down - read it as "errors visible now", not "work left").
   121 -> 61 this stretch, all from name resolution and macro bridges, no semantics changed:
   * gen_extra.py now collapses multi-line C declarations before matching, so statics declared across
@@ -59,6 +59,17 @@ Planned fix: stop filtering/renaming objects. Compile a tiny C++ wrapper that de
 `alifTokenizer_get` (C++ ABI name) and forwards to an `extern "C" alifTokenizer_get_rust` provided by
 the crate, exclude the original AlifLexer.o from the link, and add a CI assertion that
 `alifRustTokenizer_get` is in the binary and the C++ one is not, so a silent fallback fails the job.
+
+## Generator failure lesson (25 Dec)
+`check.sh` used to send gen_all.py's output to /dev/null, so when the generator crashed on a bad
+format string it kept rebuilding a STALE rules.rs and printing a stale error count. Fixed both ways:
+gen_all.py's bug is repaired, and check.sh now exits non-zero with the generator's own traceback if
+gen_extra.py or gen_all.py fails. Never quote a count without a fresh generation.
+
+Remaining 37 (from 61) are the last handful of type fixes: the ternary at compiler_setup, the
+`optimizedInstrs` buffer in optimizeAndAssemble_codeUnit, one mutability site, and the variadic
+`alifErr_format` (two call shapes: one int vararg, five object varargs) which needs hand-written
+bridges alifRustC_errFormat1 / alifRustC_errFormat5.
 
 ## Layout
 - C++ source (git clone, dev 392f987): /workspace/alif  (repo: https://github.com/Shad7ows/Alif, alif 5.4.0)
