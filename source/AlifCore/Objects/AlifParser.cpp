@@ -15304,18 +15304,26 @@ extern "C" void* alifRustAST_callArgs(void* e) {
 extern "C" void* alifRustAST_callKeywords(void* e) {
     return (void*)((ExprTy)e)->V.call.keywords;
 }
-extern "C" void alifRustP_raiseSyntax(AlifParser* p, const char* msg) {
+extern "C" void* alifRustP_raiseSyntax(AlifParser* p, const char* msg) {
     _alifParserEngine_raiseError(p, _alifExcSyntaxError_, 0, msg);
+    return nullptr;
 }
-extern "C" void alifRustP_raiseIndent(AlifParser* p, const char* msg) {
+extern "C" void* alifRustP_raiseIndent(AlifParser* p, const char* msg) {
     _alifParserEngine_raiseError(p, _alifExcIndentationError_, 0, msg);
+    return nullptr;
 }
-extern "C" void alifRustP_raiseInvalidTarget(AlifParser* p, int type, void* e) {
+extern "C" void* alifRustP_raiseInvalidTarget(AlifParser* p, int type, void* e) {
     _raiseSyntaxError_invalidTarget(p, (TargetsType_)type, (ExprTy)e);
+    return nullptr;
 }
-extern "C" void alifRustP_raiseSyntax1(AlifParser* p, const char* msg, int n) {
+extern "C" void* alifRustP_raiseSyntax1(AlifParser* p, const char* msg, int n) {
     _alifParserEngine_raiseError(p, _alifExcSyntaxError_, 0, msg, n);
+    return nullptr;
 }
-extern "C" void alifRustP_raiseIndent1(AlifParser* p, const char* msg, int n) {
+extern "C" void* alifRustP_raiseIndent1(AlifParser* p, const char* msg, int n) {
     _alifParserEngine_raiseError(p, _alifExcIndentationError_, 0, msg, n);
+    return nullptr;
 }
+extern "C" void* alifRustP_dummyName(AlifParser* p) { return alifParserEngine_dummyName(p); }
+extern "C" void* alifRustAST_compKey(void* c) { return (void*)((KeyValuePair*)c)->key; }
+extern "C" void* alifRustAST_compVal(void* c) { return (void*)((KeyValuePair*)c)->val; }
