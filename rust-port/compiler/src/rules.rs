@@ -664,10 +664,10 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_tweakInlinedComprehensio
     while (alifRustC_alifDict_next(alifRustC_steSymbols(_entry),(&mut pos as *mut _ as *mut c_void),(&mut k as *mut _ as *mut c_void),(&mut v as *mut _ as *mut c_void)) != 0) {
         let mut symbol = alifRustC_alifLong_asLong(v);
         if symbol == -1 { return ERROR; }
-        let mut scope = alifRustC_symbolToScope(symbol);
+        let mut scope = alifRustC_symbolToScope(symbol as i64);
         let mut outsymbol = alifRustC__alifST_getSymbol((*cc.u_).ste,k);
         if outsymbol == -1 { return ERROR; }
-        let mut outsc = alifRustC_symbolToScope(outsymbol);
+        let mut outsc = alifRustC_symbolToScope(outsymbol as i64);
                 if (scope!= outsc&&scope!= FREE&&!(scope == CELL&&outsc == FREE))|| in_class_block != 0 {
                         if (*_state).tempSymbols == core::ptr::null_mut() {
                 (*_state).tempSymbols = alifRustC_alifDict_new();
@@ -678,7 +678,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_tweakInlinedComprehensio
                         if alifRustC_alifDict_setItem(alifRustC_steSymbols((*cc.u_).ste),k,v)< 0 {
                 return ERROR;
             }
-            let mut outv = alifRustC_alifLong_fromLong(outsymbol);
+            let mut outv = alifRustC_alifLong_fromLong(outsymbol as i64 as *mut c_void);
                         if outv == core::ptr::null_mut() {
                 return ERROR;
             }
