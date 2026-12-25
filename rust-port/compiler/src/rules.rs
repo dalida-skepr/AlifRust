@@ -143,7 +143,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(_c: *mut c_void, _mod: 
         return ERROR;
     }
         if _flags.is_null() {
-        _flags = &mut localFlags as *mut AlifCompilerFlags;
+        _flags = localFlags;
     }
     let mut merged = cc.future.features | (*_flags).flags;
     cc.future.features = merged;

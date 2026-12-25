@@ -326,7 +326,7 @@ def main():
         body = body.replace('alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut CompilerUnit',
                             'alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut c_void as *mut CompilerUnit')
         body = body.replace('>= MAXBLOCKS {', '>= MAXBLOCKS as i32 {')
-        body = body.replace('_flags = & localFlags;', '_flags = &mut localFlags as *mut AlifCompilerFlags;')
+        body = body.replace('_flags = & localFlags;', '_flags = localFlags;')
         body = body.replace('as *mut CompilerUnit;\n        if (alifRustC_alifFuture_fromAST',
                             'as *mut c_void as *mut CompilerUnit;\n        if (alifRustC_alifFuture_fromAST')
         # pushFBlock's `f` is a pointer to one fBlock entry, not to void.
