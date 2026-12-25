@@ -15311,7 +15311,7 @@ extern "C" void alifRustP_raiseIndent(AlifParser* p, const char* msg) {
     _alifParserEngine_raiseError(p, _alifExcIndentationError_, 0, msg);
 }
 extern "C" void alifRustP_raiseInvalidTarget(AlifParser* p, int type, void* e) {
-    _raiseSyntaxError_invalidTarget(p, type, (ExprTy)e);
+    _raiseSyntaxError_invalidTarget(p, (TargetsType_)type, (ExprTy)e);
 }
 extern "C" void alifRustP_raiseSyntax1(AlifParser* p, const char* msg, int n) {
     _alifParserEngine_raiseError(p, _alifExcSyntaxError_, 0, msg, n);
