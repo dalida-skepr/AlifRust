@@ -114,8 +114,9 @@ jobs:
 
           NOTES="version: $VERSION
           linux-x86_64: C++ path and both Rust paths (lexer, parser), tests compared on each.
-          macos-x86_64, macos-arm64: C++ path only (no Rust path on macOS yet).
-          windows-x86_64: C++ path only (no Rust path on Windows yet)."
+          android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
+          windows-x86_64: C++ path only (no Rust path on Windows yet).
+          macOS: no asset, macOS runners are not being allocated to this repo (see the macOS probe workflow)."
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --prerelease --title "$TAG" \
               --notes "$NOTES" --target "$GITHUB_SHA"
@@ -232,5 +233,6 @@ jobs:
           gh release upload "$TAG" "alif-$VERSION-macos-${{ matrix.arch }}" --clobber
           gh release edit "$TAG" --notes "version: $VERSION
           linux-x86_64: C++ path and both Rust paths (lexer, parser), tests compared on each.
-          macos-${{ matrix.arch }}: C++ path only (no Rust path on macOS yet).
-          windows-x86_64: C++ path only (no Rust path on Windows yet)."
+          android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
+          windows-x86_64: C++ path only (no Rust path on Windows yet).
+          macos-${{ matrix.arch }}: C++ path only (no Rust path on macOS yet)."
