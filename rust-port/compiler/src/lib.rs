@@ -256,6 +256,10 @@ extern "C" {
     pub fn alifRustC_steSymbols(s: *mut c_void) -> *mut c_void;
     pub fn alifRustC_steVarNames(s: *mut c_void) -> *mut c_void;
     pub fn alifRustC_getConfigOptimizationLevel() -> i32;
+    pub fn alifRustC_errFormat1(_exc: *mut c_void, _fmt: *const u8, _a1: i32) -> i32;
+    pub fn alifRustC_errFormat6(_exc: *mut c_void, _fmt: *const u8,
+                                _a1: *mut c_void, _a2: *mut c_void, _a3: *mut c_void,
+                                _a4: *mut c_void, _a5: *mut c_void, _a6: *mut c_void) -> i32;
     pub fn alifRustC_steVarArgs(_ste: *mut c_void) -> i32;
     pub fn alifRustC_steVarKeywords(_ste: *mut c_void) -> i32;
     pub fn alifRustC_steHasDocstring(_ste: *mut c_void) -> i32;

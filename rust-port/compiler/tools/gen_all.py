@@ -241,6 +241,16 @@ def _fix_err_format(text):
     return re.sub(r'alifErr_format\(([^,]+),("(?:[^"\\]|\\.)*"),([^;]*)\)', repl, text)
 
 
+def _err_format_pass(text):
+    """alifErr_format is variadic: route each call to a fixed-arity bridge."""
+    def repl(m):
+        exc, fmt, rest = m.group(1), m.group(2), m.group(3)
+        args = [a.strip() for a in rest.split(',') if a.strip()]
+        fmt_c = fmt[:-1] + '\\0".as_ptr() as *const u8'
+        return 'alifRustC_errFormat%d(%s,%s,%s)' % (len(args), exc, fmt_c, ','.join(args))
+    return re.sub(r'alifErr_format\(([^,]+),("(?:[^"\\]|\\.)*"),([^;]*)\)', repl, text)
+
+
 def wrap_goto(body):
     """C `goto label; ... label:` -> one-shot loop plus the label's code after it.
 
@@ -466,10 +476,17 @@ def main():
             _emap = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'extramap.json')))
         except Exception:
             _emap = {}
+        _strs = []
+        def _stash(m):
+            _strs.append(m.group(0))
+            return '\x00STR%d\x00' % (len(_strs) - 1)
+        text = re.sub(r'"(?:[^"\\]|\\.)*"', _stash, text)
         for _c, _v in _emap.items():
             _r = (_v or {}).get('rust')
             if _r:
                 text = re.sub(r'(?<![\w])' + re.escape(_c) + r'\(', _r + '(', text)
+        text = re.sub(r'\x00STR(\d+)\x00', lambda m: _strs[int(m.group(1))], text)
+        text = _err_format_pass(text)
         open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'rules.rs'), 'w').write(text)
         print('wrote compiler/src/rules.rs')
         return

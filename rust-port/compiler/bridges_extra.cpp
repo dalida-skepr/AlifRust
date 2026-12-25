@@ -113,3 +113,16 @@ extern "C" int alifRustC_steHasDocstring(void* _ste) { return ((AlifSTEntryObjec
 
 // The optimization level from the global config, without exposing the config struct.
 extern "C" int alifRustC_getConfigOptimizationLevel(void) { return _alif_getConfig()->optimizationLevel; }
+
+// alifErr_format is variadic, so it cannot be declared in Rust. Each call site
+// gets a fixed-arity bridge; the arguments after the format are objects for %R.
+extern "C" int alifRustC_errFormat1(void* _exc, const char* _fmt, int _a1) {
+    return alifErr_format(reinterpret_cast<AlifObject*>(_exc), _fmt, _a1) == nullptr ? -1 : 0;
+}
+extern "C" int alifRustC_errFormat6(void* _exc, const char* _fmt,
+        void* _a1, void* _a2, void* _a3, void* _a4, void* _a5, void* _a6) {
+    return alifErr_format(reinterpret_cast<AlifObject*>(_exc), _fmt,
+                          reinterpret_cast<AlifObject*>(_a1), reinterpret_cast<AlifObject*>(_a2),
+                          reinterpret_cast<AlifObject*>(_a3), reinterpret_cast<AlifObject*>(_a4),
+                          reinterpret_cast<AlifObject*>(_a5), reinterpret_cast<AlifObject*>(_a6)) == nullptr ? -1 : 0;
+}
