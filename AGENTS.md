@@ -32,7 +32,11 @@ C++ stays a reference for comparison only and is never chosen for new code.
 ## Build
 - C++ path: `cd linuxBuild && make release -j4` -> `build/alif`
 - Rust-lexer path: `cd linuxBuild && rm -f build/alif && make USE_RUST_LEXER=1 -j4` -> `build/alif` (Rust lexer; the C++ one stays available as `alifTokenizer_get_cpp`)
-- Rust lexer library: `/workspace/alif-port/abiport` (staticlib+cdylib); Rust parser: `/workspace/alif-port/parser` (work in progress)
+- Rust lexer library: `/workspace/alif-port/abiport` (staticlib+cdylib); Rust parser: `/workspace/alif-port/parser`
+- Rust-parser path: build the crate (`cargo build --release` in `/workspace/alif-port/parser`, then compile
+  `bridges.cpp` to `parser/bridges.o`), then `cd linuxBuild && rm -f build/obj/AlifCore/Objects/AlifParser.o && make USE_RUST_PARSER=1 -j4`.
+  Removing that object is required when switching the flag: make does not track it, and a stale object leaves the
+  link either undefined or pointed at the wrong parser.
 - If the numbers look 5-6x slower than they should: check `nm build/obj/Alif/Alif.o | grep mcount` (stale profiling objects left in the tree).
 
 ## Gates (nothing counts as ported until it passes)
@@ -46,13 +50,16 @@ C++ stays a reference for comparison only and is never chosen for new code.
 ## What is ported and what is not
 - **Lexer: fully ported to Rust**, equivalent on 14 programs plus 4 error tests (identical token dumps, identical program output).
   Measured: lexbench 596,201 tokens - C++ 502.7 ms (mean) against Rust 17.7 ms.
-- **Parser: work in progress.** The structs (AlifPToken/AlifParser) match, the `extern "C"` bridges are in place, and the first rules run and match the C++ AST
-  (`atom` alternatives, `alif15`). Next step: an automatic translator for the parser rules (249 functions) in `parser/tools/cxx2rust.py` - state and steps in `alif-port/NOTES.md`.
+- **Parser: ported to Rust and equivalent.** All 250 rule functions are translated by `parser/tools/cxx2rust.py`; the Rust parser
+  produces a tree identical to the C++ one on every file in the repo, and the whole interpreter built with
+  `USE_RUST_PARSER=1` prints identical output on all 14 programs. Measured on parsebench: see the numbers below.
 - **Standard library: work in progress in Alif.** The inventory is in `documents/مخزون_المكتبة_في_ألف.md`.
 
 ## Measured numbers
 - lexbench (596,201 tokens): C++ 502.7 ms, Rust 17.7 ms (mean of 5 runs).
-- parsebench, same file (48,400 statements): C++ 744.0 ms mean, best 695.8 ms (5 runs). Rust pending.
+- parsebench, same file (48,400 statements): C++ best 699.0 ms, Rust best 728.1 ms (5 runs each, after tuning).
+  Lexing is about 500 ms of the C++ total and about 18 ms of the Rust one, so the Rust parser itself is roughly
+  710 ms against the C++ ~200 ms: about 3.5x slower, which is the number the parser stage starts from.
 - The six benchmarks (ms, mean of 3 runs, Rust/C++): b1 742/773, b2 1481/1502, b3 782/805, b4 797/770, b5 902/883, b6 942/941.
 - Cost of writing it in Alif: a sum loop 2.25x, a sort with slicing and calls 30x.
 

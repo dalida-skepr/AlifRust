@@ -15242,11 +15242,22 @@ done:
 	return res;
 }
 
+#if defined(ALIF_RUST_PARSER)
+extern "C" void* alifRustParser_parseFile(AlifParser*);
+#endif
+
 void* alifParserEngine_parse(AlifParser* _p) {
 	// تهيئة الكلمات المفتاحية
 	_p->keywords = reservedKeywords;
 	_p->nKeywordList = nKeywordList;
 	_p->softKeyword = softKeywords;
+
+#if defined(ALIF_RUST_PARSER)
+	// مسار رست: نفس القواعد منقولة إلى رست، والقواعد C++ تبقى مرجعاً
+	if (_p->startRule == ALIF_FILE_INPUT) {
+		return alifRustParser_parseFile(_p);
+	}
+#endif
 
 	// بدأ تحليل النص
 	void* result{};

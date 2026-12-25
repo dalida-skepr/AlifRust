@@ -42,6 +42,17 @@ else
 	RUSTLEX_PREP = true
 endif
 
+# USE_RUST_PARSER=1: run the parser rules ported to Rust (alif-parser crate).
+# The C++ rules stay in the binary; only the file-input entry point switches.
+PARSER_DIR = /workspace/alif-port/parser
+ifeq ($(USE_RUST_PARSER), 1)
+	RUSTPARSE_DEF = -DALIF_RUST_PARSER=1
+	RUSTPARSE_LIBS = $(PARSER_DIR)/bridges.o -Wl,--start-group $(PARSER_DIR)/target/release/libalif_parser.a -Wl,--end-group
+else
+	RUSTPARSE_DEF =
+	RUSTPARSE_LIBS =
+endif
+
 # اكتشاف النظام
 OS_NAME := $(shell uname -s)
 
@@ -106,6 +117,7 @@ OBJECTS = $(OBJS:$(SOURCE_DIR)/%.o=$(OBJ_DIR)/%.o)
 
 # تقوم هذه التعليمة بإضافة أمر جديد الى المتغير CPPFLAGS
 CPPFLAGS += $(addprefix ,$(INCLUDES))
+CPPFLAGS += $(RUSTPARSE_DEF)
 
 
 # تقوم هذه التعليمة
@@ -152,7 +164,7 @@ frozen_modules_folder:
 $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER), $^) $(RUSTLEX_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"
@@ -171,7 +183,7 @@ $(TARGET_ALIF): $(OBJECTS) | $(BUILD_DIR)
 	@echo "جاري ربط لغة ألف..."
 	@$(RUSTLEX_PREP)
 	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER), $^)	\
-	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS)
+	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
 
