@@ -836,9 +836,9 @@ pub unsafe extern "C" fn alifRustCompiler_compute_codeFlags(mut _c: *mut c_void)
     let mut flags = 0;
         if (alifRustC_alifST_isFunctionLike(ste) != 0) {
         flags |= CO_NEWLOCALS | CO_OPTIMIZED;
-                if (alifRustC_steNested(ste) != 0) != 0 { flags |= CO_NESTED; }
+                if alifRustC_steNested(ste) != 0 { flags |= CO_NESTED; }
                 if (alifRustC_steGenerator(ste) != 0) &&(alifRustC_steCoroutine(ste) == 0) { flags |= CO_GENERATOR; }
-                if (alifRustC_steGenerator(ste) != 0) && alifRustC_steCoroutine(ste) { flags |= CO_ASYNC_GENERATOR; }
+                if (alifRustC_steGenerator(ste) != 0) && alifRustC_steCoroutine(ste) != 0 { flags |= CO_ASYNC_GENERATOR; }
                 if alifRustC_steVarArgs(ste as *mut c_void) != 0 { flags |= CO_VARARGS; }
                 if alifRustC_steVarKeywords(ste as *mut c_void) != 0 { flags |= CO_VARKEYWORDS; }
                 if alifRustC_steHasDocstring(ste as *mut c_void) != 0 { flags |= CO_HAS_DOCSTRING; }
@@ -889,7 +889,7 @@ pub unsafe extern "C" fn alifRustCompiler_const_cacheInsert(mut _constCache: *mu
         if _recursive == false {
         return key_;
     }
-        if alifRustC_tupleCheckExact(_o) {
+        if alifRustC_tupleCheckExact(_o) != 0 {
         let mut len_ = alifRustC_tupleGetSize(_o);
         {
         let mut i = 0;
@@ -901,7 +901,7 @@ pub unsafe extern "C" fn alifRustCompiler_const_cacheInsert(mut _constCache: *mu
                 return core::ptr::null_mut();
             }
             let mut v_: *mut c_void = core::ptr::null_mut();
-                        if alifRustC_tupleCheckExact(u_) {
+                        if alifRustC_tupleCheckExact(u_) != 0 {
                 v_ = alifRustC_tupleGetItem(u_,1);
             } else {
                 v_ = u_;
