@@ -315,6 +315,9 @@ def main():
         body = body.replace('alifRustCompiler_compiler_unitFree(cc.u_);', 'alifRustCompiler_compiler_unitFree(cc.u_ as *mut c_void);')
         body = body.replace('cc.u_ =alifRustC_alifCapsule_getPointer(capsule,capsule_name());',
                             'cc.u_ = alifRustC_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;')
+        # pushFBlock's `f` is a pointer to one fBlock entry, not to void.
+        body = body.replace('let mut f: *mut c_void = core::ptr::null_mut();',
+                            'let mut f: *mut AlifCompileFBlockInfo = core::ptr::null_mut();')
         body = body.replace('let mut consts = 0;', 'let mut consts: *mut c_void = core::ptr::null_mut();')
         body = body.replace('constsDict_keysInorder(', 'alifRustC_constsDictKeysInorder(')
         body = body.replace('alifRustAST_compVal(attribute)', 'alifRustAST_compVal(_e)')

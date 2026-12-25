@@ -450,7 +450,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_exitScope(_c: *mut c_voi
 pub unsafe extern "C" fn alifRustCompiler__alifCompiler_pushFBlock(_c: *mut c_void, _loc: *mut c_void, _t: *mut c_void, _blockLabel: *mut c_void, _exit: *mut c_void, _datum: *mut c_void) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
-    let mut f: *mut c_void = core::ptr::null_mut();
+    let mut f: *mut AlifCompileFBlockInfo = core::ptr::null_mut();
         if (*cc.u_).nfBlocks >= MAXBLOCKS {
 
     }
