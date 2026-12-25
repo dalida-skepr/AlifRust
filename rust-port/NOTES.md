@@ -68,8 +68,11 @@ gen_extra.py or gen_all.py fails. Never quote a count without a fresh generation
 
 Remaining 37 (from 61) are the last handful of type fixes: the ternary at compiler_setup, the
 `optimizedInstrs` buffer in optimizeAndAssemble_codeUnit, one mutability site, and the variadic
-`alifErr_format` (two call shapes: one int vararg, five object varargs) which needs hand-written
-bridges alifRustC_errFormat1 / alifRustC_errFormat5.
+`alifErr_format` (two call shapes: one int vararg, six object varargs). An attempt to bridge it with
+alifRustC_errFormat1/5/6 was REVERTED: in the bridge TU the compiler insists the second parameter is
+`int`, so passing an AlifObject* is rejected, even though the preprocessed header shows
+`_alifErr_format(AlifThread*, AlifObject*, const char*, ...)` and `alifErr_format(AlifObject*, const char*, ...)`.
+The next attempt should find out what that TU actually sees before writing more bridges.
 
 ## Layout
 - C++ source (git clone, dev 392f987): /workspace/alif  (repo: https://github.com/Shad7ows/Alif, alif 5.4.0)

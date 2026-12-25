@@ -512,7 +512,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_codegen(_c: *mut c_void, _mod
         }
         _ => {
         {
-            alifRustC_errFormat1(alifRustC_excSystemError(),"نوع الوحدة %d غير صحيح\0".as_ptr() as *const u8,alifRustC_astModuleType(_mod));
+            alifErr_format(alifRustC_excSystemError(),"نوع الوحدة %d غير صحيح",alifRustC_astModuleType(_mod));
             return ERROR;
         }
         }
@@ -550,7 +550,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_getRefType(_c: *mut c_vo
     let mut ste = (*cc.u_).ste;
     let mut scope = alifRustC_alifST_getScope(ste,_name);
         if scope == 0 {
-        alifRustC_errFormat6(alifRustC_excSystemError(),"alifST_getScope(الاسم=%R)فشل: نطاق غير معروف في الوحدة %S(%R);الاسماء: %R;الاسماء-المحلية: %R;الاسماء-العامة: %R\0".as_ptr() as *const u8,_name,(*cc.u_).metadata.name,alifRustC_steId(ste),alifRustC_steSymbols(ste),(*cc.u_).metadata.varnames,(*cc.u_).metadata.names);
+        alifErr_format(alifRustC_excSystemError(),"alifST_getScope(الاسم=%R)فشل: نطاق غير معروف في الوحدة %S(%R);الاسماء: %R;الاسماء-المحلية: %R;الاسماء-العامة: %R",_name,(*cc.u_).metadata.name,alifRustC_steId(ste),alifRustC_steSymbols(ste),(*cc.u_).metadata.varnames,(*cc.u_).metadata.names);
         return ERROR;
     }
     scope

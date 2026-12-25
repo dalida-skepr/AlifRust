@@ -105,17 +105,3 @@ extern "C" void* alifRustC_constsDictKeysInorder(void* _dict) {
     }
     return consts;
 }
-
-// alifErr_format is variadic and cannot be declared in Rust. The two call sites
-// in AlifCompile.cpp pass one int and five objects respectively.
-extern "C" int alifRustC_errFormat1(void* _exc, const char* _fmt, int _a1) {
-    return alifErr_format((AlifObject*)_exc, _fmt, _a1);
-}
-extern "C" int alifRustC_errFormat5(void* _exc, const char* _fmt,
-        void* _a1, void* _a2, void* _a3, void* _a4, void* _a5) {
-    return alifErr_format((AlifObject*)_exc, _fmt, _a1, _a2, _a3, _a4, _a5);
-}
-extern "C" int alifRustC_errFormat6(void* _exc, const char* _fmt,
-        void* _a1, void* _a2, void* _a3, void* _a4, void* _a5, void* _a6) {
-    return alifErr_format((AlifObject*)_exc, _fmt, _a1, _a2, _a3, _a4, _a5, _a6);
-}

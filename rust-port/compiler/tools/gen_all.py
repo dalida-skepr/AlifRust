@@ -406,7 +406,6 @@ def main():
         ]
         for a, b in FINAL_FIXUPS:
             text = text.replace(a, b)
-        text = _fix_err_format(text)
         open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'rules.rs'), 'w').write(text)
         print('wrote compiler/src/rules.rs')
         return
