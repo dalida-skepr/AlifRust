@@ -1,8 +1,8 @@
 ## STATUS (top of file)
 - Lexer stage: CLOSED and gated (token dumps identical, 14/14 programs, 28x faster on lexbench).
 - Parser stage: CLOSED and gated (trees identical on 19 files + the 3 MB lexbench file; 14/14 programs).
-- Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 4 rustc
-  errors (see the count history further down - read it as "errors visible now", not "work left").
+- Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 0 rustc
+  errors (the crate BUILDS) (see the count history further down - read it as "errors visible now", not "work left").
   121 -> 61 this stretch, all from name resolution and macro bridges, no semantics changed:
   * gen_extra.py now collapses multi-line C declarations before matching, so statics declared across
     lines (alifCFG_*, alifAssemble_*, alif_mangle, ...) finally get bridged. tools/missing.txt is the
@@ -87,6 +87,23 @@ What is left, and what it is really about:
 2. alifErr_format x2 - the variadic bridge that would not compile (see above).
 
 Lesson repeated: a count that rises after a fix is usually newly visible work, not a regression.
+## Codegen wiring: next step (crate builds as of 25 Dec evening)
+The compiler crate compiles and produces libalif_compiler.a. To run the codegen stage gate it has to
+be linked in place of AlifCompile.o, the same way the lexer is switched:
+
+1. AlifCompile.o exports exactly 29 C++ symbols (nm ... | grep ' T '). The crate exports 35
+   alifRustCompiler_<name> functions.
+2. Write tools/gen_switch.py that parses the declarations of those 29 from the headers and emits
+   compiler_switch.cpp: for each, a C++ definition with the ORIGINAL signature (so the mangled name
+   matches every caller) forwarding to extern "C" alifRustCompiler_<name>. Struct-by-value params
+   (Location, AlifJumpTargetLabel, AlifCompileFBlockType) need the same treatment pushFBlock already
+   needed.
+3. Makefile.in: USE_RUST_COMPILER=1 -> filter out $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o, add
+   compiler_switch.o + the crate archive. Same trap as the parser: rm the stale AlifCompile.o.
+4. Gate: benchmarks/codegen/check.sh against the committed baselines (20 files), identical program
+   output on the 14 programs, then codebench for the delta. Also assert the Rust side is really in the
+   binary (nm for alifRustCompiler_ symbols) so a silent fallback cannot pass.
+
 ## Layout
 - C++ source (git clone, dev 392f987): /workspace/alif  (repo: https://github.com/Shad7ows/Alif, alif 5.4.0)
 - Release binary: /workspace/alif/linuxBuild/build/alif  (also /workspace/alif/alif-release-baseline)
