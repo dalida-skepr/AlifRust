@@ -207,7 +207,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_maybeAddStaticAttributeT
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut attr_value = alifRustAST_compVal(_e);
-        if (*(attr_value as *mut AlifPToken)).type_!= NameK || alifRustC_astAttrCtx(_e)!= Store ||(alifRustC_alifUStr_equalToUTF8(alifRustAST_nameOf(attr_value),"هذا") == 0) {
+        if (*(attr_value as *mut AlifPToken)).type_!= NameK || alifRustC_astAttrCtx(_e)!= Store ||(alifRustC_alifUStr_equalToUTF8(alifRustAST_nameOf(attr_value),"هذا\0".as_ptr()) == 0) {
         return SUCCESS;
     }
     let mut stackSize = alifRustC_listGetSize(cc.stack);
@@ -395,7 +395,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(_c: *mut c_vo
     }
         if (!cc.u_.is_null()) {
         let mut capsule = alifRustC_alifCapsule_new(cc.u_ as *mut c_void,capsule_name(),core::ptr::null_mut());
-                if !capsule || alifRustC_alifList_append(cc.stack,capsule)< 0 {
+                if capsule.is_null() || alifRustC_alifList_append(cc.stack,capsule)< 0 {
             alifRustC_xdecref(capsule);
             alifRustCompiler_compiler_unitFree(u as *mut c_void);
             return ERROR;
@@ -456,10 +456,10 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_pushFBlock(_c: *mut c_vo
     }
     {let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}
     (*(f as *mut AlifPToken)).type_ = _t;
-    f.block = _blockLabel;
-    f.loc = _loc;
-    f.exit = _exit;
-    f.datum = _datum;
+    (*f).block = _blockLabel;
+    (*f).loc = _loc;
+    (*f).exit = _exit;
+    (*f).datum = _datum;
     SUCCESS
 }
 

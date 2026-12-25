@@ -315,6 +315,13 @@ def main():
         body = body.replace('alifRustCompiler_compiler_unitFree(cc.u_);', 'alifRustCompiler_compiler_unitFree(cc.u_ as *mut c_void);')
         body = body.replace('cc.u_ =alifRustC_alifCapsule_getPointer(capsule,capsule_name());',
                             'cc.u_ = alifRustC_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;')
+        # Bridge calls that take a C string: pass the bytes with their terminator.
+        body = re.sub(r'(alifRustC_(?:alifUStr_equalToUTF8|__alifUStr_equalToASCIIString)\([^,]+,\s*)"([^"]*)"',
+                      lambda m: m.group(1) + '"' + m.group(2) + '\\0".as_ptr()', body)
+        # `f->x` where f is a raw pointer to the fBlock entry.
+        body = re.sub(r'\bf\.(block|loc|exit|datum)\b', r'(*f).\1', body)
+        # `!capsule` on a pointer: an explicit null test.
+        body = body.replace('if !capsule ||', 'if capsule.is_null() ||')
         # pushFBlock's `f` is a pointer to one fBlock entry, not to void.
         body = body.replace('let mut f: *mut c_void = core::ptr::null_mut();',
                             'let mut f: *mut AlifCompileFBlockInfo = core::ptr::null_mut();')
