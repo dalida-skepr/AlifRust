@@ -4,6 +4,12 @@
 Alif 5.4.0: an Arabic programming language written in C++, with a lexer, a parser, an interpreter and a standard library.
 Current direction: move parts of the language to **Rust**, and move whatever Alif can express into **Alif**, keeping C++ only as the reference to compare against.
 
+## Two rules that sit next to the governing rule
+
+**1. Every finished part ships with a test.** A runnable program in `tests/` plus its `.expected` output, added in the same commit as the part itself. Nothing counts as done without one.
+
+**2. Clean, short, no repetition.** One implementation per behaviour: shared helpers instead of copies, no duplicated rule living on both the C++ and the Rust side, and no dead or commented-out code left behind. While a part is being ported the C++ copy stays only as the reference, and it is deleted in the same change that makes the Rust one pass its gate. This applies to new code and to anything being touched.
+
 ## The governing rule
 Write in Alif anything the language can express, even if it is slower today (it gets faster as the runtime improves).
 What Alif cannot reach (libm, system calls, the lexer core, the object model, what the interpreter itself needs) is written in Rust.
