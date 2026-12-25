@@ -17,7 +17,7 @@ env:
   SOLUTION_FILE_PATH: "winBuild/Alif.sln"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -39,3 +39,22 @@ jobs:
       - name: Build
         working-directory: ${{env.GITHUB_WORKSPACE}}
         run: msbuild /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} ${{env.SOLUTION_FILE_PATH}}
+
+      - name: publish the Windows asset
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          VERSION=$(sed -n 's/^#define ALIF_VERSION *"\(.*\)"/\1/p' source/AlifCore/Include/Main/AlifVersion.h)
+          test -n "$VERSION"
+          BIN="winBuild/x64/${{matrix.BUILD-CONFIGURATION}}/Alif.exe"
+          test -f "$BIN"
+          TAG=latest
+          if gh release view "v$VERSION" >/dev/null 2>&1; then TAG="v$VERSION"; fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --title "$TAG" --notes "version: $VERSION" --target "$GITHUB_SHA"
+          fi
+          cp "$BIN" "alif-$VERSION-windows-x86_64.exe"
+          gh release upload "$TAG" "alif-$VERSION-windows-x86_64.exe" --clobber

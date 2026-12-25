@@ -112,15 +112,27 @@ jobs:
             if [ "$OLD" != "$VERSION" ]; then TAG="v$VERSION"; fi
           fi
 
+          NOTES="version: $VERSION
+          linux-x86_64: C++ path and both Rust paths (lexer, parser), tests compared on each.
+          macos-x86_64, macos-arm64: C++ path only (no Rust path on macOS yet).
+          windows-x86_64: C++ path only (no Rust path on Windows yet)."
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --prerelease --title "$TAG" \
-              --notes "version: $VERSION" --target "$GITHUB_SHA"
+              --notes "$NOTES" --target "$GITHUB_SHA"
           fi
           gh release upload "$TAG" "dist/alif-$VERSION-linux-x86_64" --clobber
-          gh release edit "$TAG" --notes "version: $VERSION"
+          gh release edit "$TAG" --notes "$NOTES"
 
   macos-build:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-13
+            arch: x86_64
+          - runner: macos-14
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         working-directory: ./linuxBuild
@@ -132,3 +144,26 @@ jobs:
         run: ./configure
       - name: make
         run: make release
+
+      - name: publish the macOS asset
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          VERSION=$(sed -n 's/^#define ALIF_VERSION *"\(.*\)"/\1/p' source/AlifCore/Include/Main/AlifVersion.h)
+          test -n "$VERSION"
+          BIN=linuxBuild/build/alif
+          test -x "$BIN"
+          TAG=latest
+          if gh release view "v$VERSION" >/dev/null 2>&1; then TAG="v$VERSION"; fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --title "$TAG" --notes "version: $VERSION" --target "$GITHUB_SHA"
+          fi
+          cp "$BIN" "alif-$VERSION-macos-${{ matrix.arch }}"
+          gh release upload "$TAG" "alif-$VERSION-macos-${{ matrix.arch }}" --clobber
+          gh release edit "$TAG" --notes "version: $VERSION
+          linux-x86_64: C++ path and both Rust paths (lexer, parser), tests compared on each.
+          macos-${{ matrix.arch }}: C++ path only (no Rust path on macOS yet).
+          windows-x86_64: C++ path only (no Rust path on Windows yet)."
