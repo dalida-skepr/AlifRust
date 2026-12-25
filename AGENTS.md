@@ -1,47 +1,47 @@
-# AGENTS.md — دليل من يعمل على هذا المستودع
+# AGENTS.md - guide for anyone working on this repo
 
-## ما هذا المستودع
-لغة ألف (Alif) 5.4.0: لغة برمجة عربية مكتوبة بـ C++، مع مدقق ومحلل ومفسّر ومكتبة قياسية.
-الاتجاه الحالي: نقل أجزاء اللغة إلى **رست**، ونقل ما يمكن كتابته بألف إلى **ألف**، مع إبقاء C++ مرجعاً للمقارنة.
+## What this repo is
+Alif 5.4.0: an Arabic programming language written in C++, with a lexer, a parser, an interpreter and a standard library.
+Current direction: move parts of the language to **Rust**, and move whatever Alif can express into **Alif**, keeping C++ only as the reference to compare against.
 
-## القاعدة الحاكمة
-اكتب بألف كل ما تستطيع اللغة التعبير عنه، ولو كان أبطأ اليوم (يسرع بسرعة وقت التشغيل).
-ما لا تصله ألف (libm، نداءات النظام، نواة المدقق، نموذج الكائنات، ما يحتاجه المفسّر نفسه) يُكتب برست.
-C++ يبقى مرجعاً للمقارنة فقط، ولا يُختار لكتابة جديدة.
+## The governing rule
+Write in Alif anything the language can express, even if it is slower today (it gets faster as the runtime improves).
+What Alif cannot reach (libm, system calls, the lexer core, the object model, what the interpreter itself needs) is written in Rust.
+C++ stays a reference for comparison only and is never chosen for new code.
 
-## البناء
-- مسار C++: `cd linuxBuild && make release -j4` → `build/alif`
-- مسار المدقق برست: `cd linuxBuild && rm -f build/alif && make USE_RUST_LEXER=1 -j4` → `build/alif` (المدقق برست، و C++ يبقى باسم `alifTokenizer_get_cpp`)
-- مكتبة المدقق برست: `/workspace/alif-port/abiport` (staticlib+cdylib) و `/workspace/alif-port/parser` (المحلل، قيد العمل)
-- إن بدت الأرقام أبطأ 5-6 مرات: تحقق من `nm build/obj/Alif/Alif.o | grep mcount` (كائنات تنميط قديمة).
+## Build
+- C++ path: `cd linuxBuild && make release -j4` -> `build/alif`
+- Rust-lexer path: `cd linuxBuild && rm -f build/alif && make USE_RUST_LEXER=1 -j4` -> `build/alif` (Rust lexer; the C++ one stays available as `alifTokenizer_get_cpp`)
+- Rust lexer library: `/workspace/alif-port/abiport` (staticlib+cdylib); Rust parser: `/workspace/alif-port/parser` (work in progress)
+- If the numbers look 5-6x slower than they should: check `nm build/obj/Alif/Alif.o | grep mcount` (stale profiling objects left in the tree).
 
-## البوابات (لا شيء يُعدّ منقولاً قبلها)
-1. **تفريغ الرموز**: `/workspace/tokdump/tokdump <ملف>` مقابل `/tmp/rdump <ملف>` (نسخة رست من نفس المدخل) — يجب أن يتطابقا حرفياً.
-2. **تفريغ الشجرة**: `/tmp/astdump <ملف>` (المحلل C++) — مرجع المحلل برست.
-3. **مخرجات البرامج**: نفس مخرجات البرنامج بين بناء C++ وبناء رست، مع تطبيع عناوين الذاكرة `0x[0-9a-f]*`.
-4. **القياس**: `benchmarks/b1..b6` ثلاثة أشواط، و`/workspace/lexbench/lexbench.alif` خمسة أشواط
-   (`ALIF_LEX_BENCH=1 ./alif-lex <ملف>` لرست، و`/workspace/tokdump/tokbench <ملف> 5` لـ C++).
+## Gates (nothing counts as ported until it passes)
+1. **Token dump**: `/workspace/tokdump/tokdump <file>` against `/tmp/rdump <file>` (the Rust lexer on the same input) - must match byte for byte.
+2. **AST dump**: `/tmp/astdump <file>` (the C++ parser) - the reference for the Rust parser.
+3. **Program output**: identical output from the C++ build and the Rust build, with memory addresses normalised (`0x[0-9a-f]*`), error messages included.
+4. **Measurement**: `benchmarks/b1..b6`, three runs each, and `/workspace/lexbench/lexbench.alif`, five runs
+   (`ALIF_LEX_BENCH=1 ./alif-lex <file>` for Rust, `/workspace/tokdump/tokbench <file> 5` for C++).
 
-## ما نُقل وما لم يُنقل
-- **المدقق: منقول بالكامل إلى رست** ومكافئ على 14 برنامجاً + 4 اختبارات خطأ (تفريغ رموز متطابق، ومخرجات برامج متطابقة).
-  قياس: lexbench 596,201 رمز — C++ 502.7 مللي (متوسط) مقابل رست 17.7 مللي.
-- **المحلل: قيد العمل.** الهياكل (AlifPToken/AlifParser) مطابقة، وجسور extern "C" جاهزة، وأول قاعدة (atom) تعمل وتطابق شجرة C++.
-  الخطوة التالية: محوّل آلي لقواعد المحلل (249 دالة) في `parser/tools/cxx2rust.py` — الحالة والخطوات في `alif-port/NOTES.md`.
-- **المكتبة القياسية: قيد العمل بألف.** المخزون في `documents/مخزون_المكتبة_في_ألف.md`.
+## What is ported and what is not
+- **Lexer: fully ported to Rust**, equivalent on 14 programs plus 4 error tests (identical token dumps, identical program output).
+  Measured: lexbench 596,201 tokens - C++ 502.7 ms (mean) against Rust 17.7 ms.
+- **Parser: work in progress.** The structs (AlifPToken/AlifParser) match, the `extern "C"` bridges are in place, and the first rules run and match the C++ AST
+  (`atom` alternatives, `alif15`). Next step: an automatic translator for the parser rules (249 functions) in `parser/tools/cxx2rust.py` - state and steps in `alif-port/NOTES.md`.
+- **Standard library: work in progress in Alif.** The inventory is in `documents/مخزون_المكتبة_في_ألف.md`.
 
-## الأرقام المقاسة
-- lexbench (596,201 رمز): C++ 502.7 مللي، رست 17.7 مللي (متوسط 5 أشواط).
-- البرامج الستة (مللي، متوسط 3 أشواط، رست/سي++): b1 742/773، b2 1481/1502، b3 782/805، b4 797/770، b5 902/883، b6 942/941.
-- كلفة الكتابة بألف: حلقة جمع 2.25×، دالة ترتيب فيها تقطيع واستدعاءات 30×.
+## Measured numbers
+- lexbench (596,201 tokens): C++ 502.7 ms, Rust 17.7 ms (mean of 5 runs).
+- The six benchmarks (ms, mean of 3 runs, Rust/C++): b1 742/773, b2 1481/1502, b3 782/805, b4 797/770, b5 902/883, b6 942/941.
+- Cost of writing it in Alif: a sum loop 2.25x, a sort with slicing and calls 30x.
 
-## الاختبارات
-`tests/` فيها برامج بمخرجات متوقعة (`.expected`)، و`defects/` فيها إعادة لكل عيب.
-شغّلها بـ: `./linuxBuild/build/alif tests/tN_*.alif` وقارن مع الملف المتوقع.
+## Tests
+`tests/` holds programs with expected output (`.expected`), and `defects/` holds a reproduction of each defect.
+Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expected file.
 
-## المشاكل المعروفة
-`problems-لغة-ألف.md` — كل عيب في اللغة نفسها وحالته.
+## Known problems
+`problems-لغة-ألف.md` - every defect in the language itself and its status.
 
-## ملاحظات عملية
-- لا تعدّل `/memory`، ولا تدفع إلى المستودع البعيد.
-- المستودع فيه ملفات معدّلة سابقة ليست من عملنا: أضف مساراتك فقط إلى git، ولا تستخدم `git add -A`.
-- تفاصيل الحيل والقياسات وخطوات العمل محفوظة في `/workspace/alif-port/NOTES.md`.
+## Practical notes
+- Do not edit `/memory`, and do not push to the remote repository.
+- The repo contains earlier modified files that are not our work: add only your own paths to git, never `git add -A`.
+- Traps, measurements and working steps are kept in `/workspace/alif-port/NOTES.md`.
