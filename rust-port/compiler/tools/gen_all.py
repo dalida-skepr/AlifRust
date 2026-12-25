@@ -341,7 +341,8 @@ def main():
         if m:
             body = body[:m.start()].rstrip()
         if not re.search(r'\bres\b', body) and ret == 'res':
-            ret = 'core::ptr::null_mut()'
+            # A void function ends with (), not with a null pointer.
+            ret = '()' if (rust_ret(n) or '()') == '()' else 'core::ptr::null_mut()'
         parts.append(
             '#[no_mangle]\n#[inline]\n'
             f'pub unsafe extern "C" fn alifRustCompiler_{n}(' + ', '.join(f'{nm}: {ty}' for nm, ty in rust_params(SIG.get(n, ''))) + ') -> ' + (rust_ret(n) or '()') + ' {\n'

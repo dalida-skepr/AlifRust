@@ -176,7 +176,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_free(_c: *mut c_void) -> () {
     alifRustC_xdecref(cc.constCache);
     alifRustC_xdecref(cc.stack);
     alifRustC_alifMem_dataFree(c);
-    core::ptr::null_mut()
+    ()
 }
 
 #[no_mangle]
@@ -198,7 +198,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_unitFree(_u: *mut c_void) -> 
     alifRustC_clearObj(&mut (uu.staticAttributes) as *mut *mut c_void as *mut c_void);
     alifRustC_clearObj(&mut (uu.deferredAnnotations) as *mut *mut c_void as *mut c_void);
     alifRustC_alifMem_dataFree(u as *mut c_void);
-    core::ptr::null_mut()
+    ()
 }
 
 #[no_mangle]
@@ -442,7 +442,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_exitScope(_c: *mut c_voi
     }
     alifRustC_xdecref(nestedSeq);
     alifRustC_alifErr_setRaisedException(exc);
-    core::ptr::null_mut()
+    ()
 }
 
 #[no_mangle]
@@ -470,7 +470,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_popFBlock(_c: *mut c_voi
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut u = cc.u_ as *mut CompilerUnit;
     (*u).nfBlocks -= 1;
-    core::ptr::null_mut()
+    ()
 }
 
 #[no_mangle]
