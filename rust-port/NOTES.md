@@ -30,6 +30,21 @@
 
 # Alif -> Rust port: working notes (survive compaction)
 
+## Repo integration (CI)
+- The canonical location of this tree is now inside the repo: `rust-port/` (this file moved with it).
+  /workspace/alif-port is the old standalone copy and is no longer what the build reads.
+- `rust-port/build.sh` compiles abiport/shim.cpp and parser/bridges.cpp and runs cargo for both
+  crates, with every path derived from the script's own location. `linuxBuild/Makefile` points at
+  `../rust-port`, so nothing depends on /workspace any more.
+- Tests: `scripts/run-tests.sh <binary> [label]` runs every `tests/*.alif` that has a `.expected`,
+  normalising the checkout root to `<repo>` on both sides (the error messages embed absolute paths).
+  `scripts/commit-if-green.sh` calls it, so local and CI compare the same way.
+- CI: `.github/workflows/makebuild.yml` builds C++, tests, builds the Rust libs, then tests the
+  USE_RUST_LEXER and USE_RUST_PARSER builds in turn. Rust is pinned to 1.83.0.
+- Trap confirmed again: switching USE_RUST_PARSER needs
+  `rm -f build/obj/AlifCore/Objects/AlifParser.o`, or the link fails with
+  `undefined reference to alifRustParser_parseFile` (the stale object was compiled with the flag).
+
 ## Layout
 - C++ source (git clone, dev 392f987): /workspace/alif  (repo: https://github.com/Shad7ows/Alif, alif 5.4.0)
 - Release binary: /workspace/alif/linuxBuild/build/alif  (also /workspace/alif/alif-release-baseline)
