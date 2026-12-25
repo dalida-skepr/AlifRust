@@ -443,6 +443,15 @@ def main():
             ('{let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}',
              '{let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}'),
         ]
+        # hoist optimizedInstrs: the C declares it at function scope, the goto wrap
+        # put the declaration inside the loop body where the later use cannot see it.
+        text = text.replace(
+            "        let mut optimizedInstrs: *mut c_void = core::ptr::null_mut();\n"
+            "        let mut optimizedInstrs: [u64; 16] = [0u64; 16];\n", "")
+        text = text.replace(
+            "        let mut consts: *mut c_void = core::ptr::null_mut();\n    'done: loop {",
+            "        let mut consts: *mut c_void = core::ptr::null_mut();\n"
+            "    let mut optimizedInstrs: [u64; 16] = [0u64; 16];\n    'done: loop {")
         text = re.sub(r'while alifRustC__alifSet_nextEntry\((.*)\) \{', r'while (alifRustC__alifSet_nextEntry(\1)) != 0 {', text)
         for a, b in FINAL_FIXUPS:
             text = text.replace(a, b)

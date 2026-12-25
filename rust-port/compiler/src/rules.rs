@@ -970,10 +970,9 @@ pub unsafe extern "C" fn alifRustCompiler_optimizeAndAssemble_codeUnit(mut u: *m
         let mut g = core::ptr::null_mut();
         let mut co = core::ptr::null_mut();
         let mut consts: *mut c_void = core::ptr::null_mut();
+    let mut optimizedInstrs: [u64; 16] = [0u64; 16];
     'done: loop {
         g = core::ptr::null_mut();
-        let mut optimizedInstrs: *mut c_void = core::ptr::null_mut();
-        let mut optimizedInstrs: [u64; 16] = [0u64; 16];
         let mut nlocals: i32 = 0;
         let mut nparams: i32 = 0;
         let mut stackDepth: i32 = 0;
