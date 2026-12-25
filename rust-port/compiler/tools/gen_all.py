@@ -141,7 +141,9 @@ unsafe fn dict_byType(_src: *mut c_void, _scopeType: AlifIntT, _flag: AlifIntT, 
 
 
 EXTRA_FUNCS = ['const_cacheInsert', 'merge_constsRecursive', 'optimizeAndAssemble_codeUnit']
-EXTRA_SIG = {'const_cacheInsert': 'AlifObject* _constCache, AlifObject* _o, bool _recursive',
+EXTRA_SIG = {'_alifCompiler_pushFBlock': 'AlifCompiler* _c, Location _loc, AlifCompileFBlockType _t, AlifJumpTargetLabel _blockLabel, AlifJumpTargetLabel _exit, void* _datum',
+             '_alifCompiler_popFBlock': 'AlifCompiler* _c, AlifCompileFBlockType _t, AlifJumpTargetLabel _blockLabel',
+             'const_cacheInsert': 'AlifObject* _constCache, AlifObject* _o, bool _recursive',
              'merge_constsRecursive': 'AlifObject* _constCache, AlifObject* _o',
              'optimizeAndAssemble_codeUnit': 'CompilerUnit* u, AlifObject* const_cache, AlifIntT _codeFlags, AlifObject* filename'}
 
@@ -207,6 +209,8 @@ def rust_params(sig):
             out.append((nm, 'bool'))
         elif ty.replace(' ', '') == 'AlifSizeT':
             out.append((nm, 'i64'))
+        elif ty.replace(' ', '') in ('AlifCompileFBlockType', 'AlifCompileOpType'):
+            out.append((nm, 'i32'))
         elif ty.replace(' ', '') in ('Location', 'AlifSourceLocation'):
             out.append((nm, 'AlifSourceLocation'))
         elif ty.replace(' ', '') == 'AlifJumpTargetLabel':

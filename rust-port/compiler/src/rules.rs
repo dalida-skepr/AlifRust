@@ -447,7 +447,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_exitScope(_c: *mut c_voi
 
 #[no_mangle]
 #[inline]
-pub unsafe extern "C" fn alifRustCompiler__alifCompiler_pushFBlock(_c: *mut c_void, _loc: AlifSourceLocation, _t: *mut c_void, _blockLabel: *mut c_void, _exit: *mut c_void, _datum: *mut c_void) -> i32 {
+pub unsafe extern "C" fn alifRustCompiler__alifCompiler_pushFBlock(_c: *mut c_void, _loc: AlifSourceLocation, _t: i32, _blockLabel: AlifJumpTargetLabel, _exit: AlifJumpTargetLabel, _datum: *mut c_void) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut f: *mut AlifCompileFBlockInfo = core::ptr::null_mut();
@@ -465,7 +465,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_pushFBlock(_c: *mut c_vo
 
 #[no_mangle]
 #[inline]
-pub unsafe extern "C" fn alifRustCompiler__alifCompiler_popFBlock(_c: *mut c_void, _t: *mut c_void, _blockLabel: *mut c_void) -> () {
+pub unsafe extern "C" fn alifRustCompiler__alifCompiler_popFBlock(_c: *mut c_void, _t: i32, _blockLabel: AlifJumpTargetLabel) -> () {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut u = cc.u_ as *mut CompilerUnit;
