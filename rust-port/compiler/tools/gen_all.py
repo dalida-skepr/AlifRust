@@ -208,6 +208,8 @@ def rust_params(sig):
             out.append((nm, 'i32'))
         elif ty.replace(' ', '') == 'bool':
             out.append((nm, 'bool'))
+        elif ty.replace(' ', '') == 'AlifSizeT*':
+            out.append((nm, '*mut i64'))
         elif ty.replace(' ', '') == 'AlifSizeT':
             out.append((nm, 'i64'))
         elif ty.replace(' ', '') in ('AlifCompileFBlockType', 'AlifCompileOpType'):

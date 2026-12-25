@@ -606,7 +606,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_staticAttributesTuple(_c
 
 #[no_mangle]
 #[inline]
-pub unsafe extern "C" fn alifRustCompiler__alifCompiler_resolveNameOp(_c: *mut c_void, _mangled: *mut c_void, _scope: i32, _optype: *mut AlifCompilerOpType, _arg: *mut c_void) -> i32 {
+pub unsafe extern "C" fn alifRustCompiler__alifCompiler_resolveNameOp(_c: *mut c_void, _mangled: *mut c_void, _scope: i32, _optype: *mut AlifCompilerOpType, _arg: *mut i64) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut dict = (*cc.u_).metadata.names;
