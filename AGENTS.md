@@ -61,6 +61,10 @@ C++ stays a reference for comparison only and is never chosen for new code.
 - **Parser: ported to Rust and equivalent.** All 250 rule functions are translated by `parser/tools/cxx2rust.py`; the Rust parser
   produces a tree identical to the C++ one on every file in the repo, and the whole interpreter built with
   `USE_RUST_PARSER=1` prints identical output on all 14 programs. Measured on parsebench: see the numbers below.
+- **Codegen: work in progress.** The gates exist (codedump and codebench above), the compiler's state structs are mirrored in
+  Rust and verified 33/33 against the C++ layout, the 26 `_alifCompiler_*` accessors are bridged and compile, and the
+  translator emits all 30 of AlifCompile.cpp's functions. 264 compiler errors remain in the generated code; nothing
+  is swapped in yet, so the C++ compiler still produces all bytecode.
 - **Standard library: work in progress in Alif.** The inventory is in `documents/مخزون_المكتبة_في_ألف.md`.
 
 ## Measured numbers
