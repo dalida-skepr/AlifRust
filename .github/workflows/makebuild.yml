@@ -127,6 +127,8 @@ jobs:
     name: Build & verify Android (arm64)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: ./linuxBuild
@@ -196,6 +198,8 @@ jobs:
           - runner: macos-14
             arch: arm64
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: write
     defaults:
       run:
         working-directory: ./linuxBuild
