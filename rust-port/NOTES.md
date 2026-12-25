@@ -45,6 +45,21 @@
   `rm -f build/obj/AlifCore/Objects/AlifParser.o`, or the link fails with
   `undefined reference to alifRustParser_parseFile` (the stale object was compiled with the flag).
 
+## OPEN BUG: the make-level lexer switch does not switch
+`USE_RUST_LEXER=1` links the Rust lexer archive but the C++ lexer still runs. Verified 25 Dec:
+- binary grows 2.7 MB -> 8.3 MB, but `nm build/alif | grep alifRustTokenizer_get` is empty while
+  `_Z17alifTokenizer_getP10TokenStateP9AlifToken` is present.
+- Cause: the Makefile copies AlifLexer.o and runs
+  `objcopy --redefine-sym alifTokenizer_get=alifTokenizer_get_cpp`, but the symbol in that object is
+  mangled C++, so the rename matches nothing and every call site still binds to the C++ lexer.
+- Consequence: tests on that path prove nothing. The parser switch is real
+  (`alifRustParser_parseFile` is in the binary, size 4.7 MB), the lexer switch is not.
+
+Planned fix: stop filtering/renaming objects. Compile a tiny C++ wrapper that defines
+`alifTokenizer_get` (C++ ABI name) and forwards to an `extern "C" alifTokenizer_get_rust` provided by
+the crate, exclude the original AlifLexer.o from the link, and add a CI assertion that
+`alifRustTokenizer_get` is in the binary and the C++ one is not, so a silent fallback fails the job.
+
 ## Layout
 - C++ source (git clone, dev 392f987): /workspace/alif  (repo: https://github.com/Shad7ows/Alif, alif 5.4.0)
 - Release binary: /workspace/alif/linuxBuild/build/alif  (also /workspace/alif/alif-release-baseline)
