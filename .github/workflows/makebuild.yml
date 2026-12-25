@@ -123,6 +123,66 @@ jobs:
           gh release upload "$TAG" "dist/alif-$VERSION-linux-x86_64" --clobber
           gh release edit "$TAG" --notes "$NOTES"
 
+  android-build:
+    name: Build & verify Android (arm64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ./linuxBuild
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      # Same mechanism as the upstream iskepr/Alif release workflow: the NDK that
+      # ships on ubuntu-latest, the aarch64-linux-android24 clang++, and the C++ tree.
+      - name: Build Android arm64 via NDK
+        run: |
+          set -euo pipefail
+          NDK_DIR="${ANDROID_NDK_HOME:-$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n1)}"
+          if [ -z "$NDK_DIR" ] || [ ! -d "$NDK_DIR" ]; then
+            echo "::error ::Android NDK is not present on this runner."
+            exit 1
+          fi
+          TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64"
+          CXX_BIN="$TOOLCHAIN/bin/aarch64-linux-android24-clang++"
+          ./configure
+          make -j"$(nproc)" build/freezemodule
+          find build -name '*.o' -delete
+          make -j"$(nproc)" release CPP="${CXX_BIN}"
+
+      - name: Verify the result really is aarch64
+        working-directory: .
+        run: |
+          set -euo pipefail
+          BIN=linuxBuild/build/alif
+          test -x "$BIN"
+          file "$BIN"
+          file "$BIN" | grep -q "ARM aarch64"
+
+      - name: publish the Android asset
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          VERSION=$(sed -n 's/^#define ALIF_VERSION *"\(.*\)"/\1/p' source/AlifCore/Include/Main/AlifVersion.h)
+          test -n "$VERSION"
+          NDK_DIR="${ANDROID_NDK_HOME:-$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n1)}"
+          STRIP_BIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip"
+          OUT="alif-$VERSION-android-arm64"
+          cp linuxBuild/build/alif "$OUT"
+          "$STRIP_BIN" --strip-unneeded "$OUT" || true
+          chmod +x "$OUT"
+          TAG=latest
+          if gh release view "v$VERSION" >/dev/null 2>&1; then TAG="v$VERSION"; fi
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --prerelease --title "$TAG" --notes "version: $VERSION" --target "$GITHUB_SHA"
+          fi
+          gh release upload "$TAG" "$OUT" --clobber
+
   macos-build:
     strategy:
       fail-fast: false
