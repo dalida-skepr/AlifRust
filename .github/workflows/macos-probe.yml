@@ -1,5 +1,8 @@
 name: macOS probe
 on:
+  push:
+    paths:
+      - '.github/workflows/macos-probe.yml'
   workflow_dispatch:
 jobs:
   probe:
