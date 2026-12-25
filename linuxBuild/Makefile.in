@@ -33,10 +33,10 @@ endif
 RUSTPORT_DIR = ../rust-port
 RUSTLEX_DIR = $(RUSTPORT_DIR)/abiport
 ifeq ($(USE_RUST_LEXER), 1)
-	RUSTLEX_OBJ = $(BUILD_DIR)/AlifLexer_rustlex.o
 	RUSTLEX_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o
-	RUSTLEX_LIBS = $(RUSTLEX_DIR)/shim.o $(RUSTLEX_OBJ) -Wl,--start-group $(RUSTLEX_DIR)/target/release/libalif_lexer_abi.a -Wl,--end-group
-	RUSTLEX_PREP = cp -f $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o $(RUSTLEX_OBJ) && objcopy --redefine-sym alifTokenizer_get=alifTokenizer_get_cpp $(RUSTLEX_OBJ)
+	RUSTLEX_OBJ = $(BUILD_DIR)/AlifLexer_rustlex.o
+	RUSTLEX_LIBS = $(RUSTLEX_DIR)/shim.o $(RUSTLEX_OBJ) $(RUSTLEX_DIR)/lexer_switch.o -Wl,--start-group $(RUSTLEX_DIR)/target/release/libalif_lexer_abi.a -Wl,--end-group
+	RUSTLEX_PREP = cp -f $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o $(RUSTLEX_OBJ) && objcopy --redefine-sym _Z17alifTokenizer_getP10TokenStateP9AlifToken=alifTokenizer_get_cpp $(RUSTLEX_OBJ) && $(CPP) $(CPPFLAGS) $(INCLUDES) -c $(RUSTLEX_DIR)/lexer_switch.cpp -o $(RUSTLEX_DIR)/lexer_switch.o
 else
 	RUSTLEX_FILTER =
 	RUSTLEX_LIBS =

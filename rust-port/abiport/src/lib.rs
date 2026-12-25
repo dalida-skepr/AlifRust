@@ -768,26 +768,26 @@ unsafe fn number_token(s: &mut TokenState, t: &mut AlifToken, c0: i32, _p0: *con
                 loop {
                     if c == b'_' as i32 { c = tok_next_char(s); }
                     if c < b'0' as i32 || c >= b'8' as i32 {
-                        if is_digit(c) { return err_tok(s, t, &format!("رقم ثماني غير صحيح '{}'", (c & 0xff) as u8 as char)); }
+                        if is_digit(c) { return err_tok(s, t, &format!("رقم ثماني غير صحيح '{}'", c)); }
                         tok_backup(s, c);
                         return err_tok(s, t, "رقم ثماني غير صحيح");
                     }
                     loop { c = tok_next_char(s); if !(c >= b'0' as i32 && c < b'8' as i32) { break; } }
                     if c != b'-' as i32 { break; }
                 }
-                if is_digit(c) { return err_tok(s, t, &format!("رقم ثماني غير صحيح '{}'", (c & 0xff) as u8 as char)); }
+                if is_digit(c) { return err_tok(s, t, &format!("رقم ثماني غير صحيح '{}'", c)); }
             } else {
                 loop {
                     if c == b'_' as i32 { c = tok_next_char(s); }
                     if c != b'0' as i32 && c != b'1' as i32 {
-                        if is_digit(c) { return err_tok(s, t, &format!("رقم ثنائي غير صحيح '{}'", (c & 0xff) as u8 as char)); }
+                        if is_digit(c) { return err_tok(s, t, &format!("رقم ثنائي غير صحيح '{}'", c)); }
                         tok_next_char(s);
                         return err_tok(s, t, "رقم ثنائي غير صحيح");
                     }
                     loop { c = tok_next_char(s); if !(c == b'0' as i32 || c == b'1' as i32) { break; } }
                     if c != b'_' as i32 { break; }
                 }
-                if is_digit(c) { return err_tok(s, t, &format!("رقم ثنائي غير صحيح '{}'", (c & 0xff) as u8 as char)); }
+                if is_digit(c) { return err_tok(s, t, &format!("رقم ثنائي غير صحيح '{}'", c)); }
             }
             let kind = if base == b'x' as i32 { "ستعشري" } else if base == b'o' as i32 { "ثماني" } else { "ثنائي" };
             if verify_end_of_number(s, c, kind) == 0 { return setup_token(s, t, ERRORTOKEN, null(), null()); }

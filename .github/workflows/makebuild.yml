@@ -50,6 +50,11 @@ jobs:
           rm -f build/obj/AlifCore/Objects/AlifParser.o build/alif
           make release USE_RUST_LEXER=1
 
+      - name: prove the Rust lexer is the one running
+        run: |
+          nm build/alif | grep -q alifRustTokenizer_get
+          nm build/alif | grep -q alifTokenizer_get_cpp
+
       - name: test Rust lexer path
         run: ../scripts/run-tests.sh build/alif rust-lexer
 
@@ -57,6 +62,9 @@ jobs:
         run: |
           rm -f build/obj/AlifCore/Objects/AlifParser.o build/alif
           make release USE_RUST_PARSER=1
+
+      - name: prove the Rust parser is the one running
+        run: nm build/alif | grep -q alifRustParser_parseFile
 
       - name: test Rust parser path
         run: ../scripts/run-tests.sh build/alif rust-parser
