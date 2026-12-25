@@ -125,6 +125,15 @@ Wiring is in place behind `USE_RUST_COMPILER=1`:
   `build/AlifCompile_rustc.o`, the three bridge objects, `compiler_switch.o` and
   `libalif_compiler.a`, with `-Wl,--allow-multiple-definition`.
 
+* Where the crash is now: NOT in the compiler. A `SIGSEGV` backtrace (built with
+  `LD_PRELOAD` of a small `backtrace()` handler, since there is no gdb) lands in
+  `alifException_getTraceback` <- `alifTraceBack_here` <- `alifEval_evalFrameDefault`:
+  compilation finishes, the interpreter runs the code object, something raises,
+  and building the traceback crashes. `س = 1`, `اطبع("مرحبا")` and a one-line
+  `اذا` all crash the same way; an empty module runs. So the next thing to check
+  is the code object the Rust compiler produced (consts/names dicts, instruction
+  stream) against the C++ one, not the compiler's own state.
+
 * `layoutcheck.cpp` compares the C++ compiler structs with the Rust mirrors and
   `alifRustCompiler_layout` exports the Rust sizes; it has NOT been run in this
   session and is the first thing to try on the enterScope crash.
