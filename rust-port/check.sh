@@ -8,8 +8,16 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 export PATH=/workspace/toolchain/cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo
 cd "$HERE/compiler" || exit 1
 if [ "${1:-}" != "--no-gen" ]; then
-  python3 tools/gen_extra.py >/dev/null 2>&1
-  python3 tools/gen_all.py --crate >/dev/null 2>&1
+  if ! python3 tools/gen_extra.py > /tmp/gen_extra.log 2>&1; then
+    echo "GENERATION FAILED (gen_extra.py) - the count below would be stale"
+    tail -5 /tmp/gen_extra.log
+    exit 1
+  fi
+  if ! python3 tools/gen_all.py --crate > /tmp/gen_all.log 2>&1; then
+    echo "GENERATION FAILED (gen_all.py) - the count below would be stale"
+    tail -5 /tmp/gen_all.log
+    exit 1
+  fi
 fi
 lines=$(wc -l < src/rules.rs)
 if [ "$lines" -lt 800 ]; then

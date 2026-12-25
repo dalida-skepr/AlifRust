@@ -300,11 +300,12 @@ def main():
         # instead of a mirrored struct, since the C struct is only ever passed on.
         # start_location is a C static: fill a location first, then pass its address.
         for flag in ('false', 'true'):
+            arg4 = 'core::ptr::null_mut()' if flag == 'false' else '1 as *mut c_void'
             body = body.replace(
-                'alifRustC__alifCodegen_body(c,start_location(stmts),stmts,%s)' % flag,
+                'alifRustC__alifCodegen_body(c,start_location(stmts),stmts,' + flag + ')',
                 '{let mut _loc: AlifSourceLocation = core::mem::zeroed();'
                 ' alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void);'
-                ' alifRustC__alifCodegen_body(c,&_loc as *const _ as *const c_void,stmts,%s)}' % flag)
+                ' alifRustC__alifCodegen_body(c,&_loc as *const _ as *const c_void,stmts,' + arg4 + ')}')
         body = re.sub(r'memset\(\(&mut (\w+) as \*mut _ as \*mut c_void\),0,sizeof\(InstrSequence\)\);',
                       r'let mut \1: [u64; 16] = [0u64; 16];', body)
         # `!steX(...)`: the ste accessors return ints, so negate against zero.
@@ -314,7 +315,7 @@ def main():
         body = body.replace('f = & (*cc.u_).fBlock [(*cc.u_).nfBlocks += 1];',
                             '{let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}')
         body = body.replace('return & (*cc.u_).fBlock [(*cc.u_).nfBlocks - 1];',
-                            '{let _i = (*cc.u_).nfBlocks - 1; return &mut (*cc.u_).fBlock[_i as usize];}')
+                            '{let _i = (*cc.u_).nfBlocks - 1; return &mut (*cc.u_).fBlock[_i as usize] as *mut _ as *mut c_void;}')
         # A struct literal cast to a pointer: take its address instead.
         body = body.replace('AlifCompilerFlags{flags:0,featureVersion:0} as *mut AlifCompilerFlags',
                             '&mut AlifCompilerFlags{flags:0,featureVersion:0} as *mut AlifCompilerFlags')
@@ -378,8 +379,18 @@ def main():
                 '         unreachable_code, unused_assignments, unused_parens, unused_braces)]\n'
                 'use core::ffi::c_void;\n'
                 'use crate::*;\n')
-        open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'rules.rs'), 'w').write(
-            head + shims + '\n'.join(parts))
+        text = head + shims + '\n'.join(parts)
+        # Final pass over the assembled file: per-function rules run before the
+        # function is wrapped, so a few fixes have to happen after assembly.
+        FINAL_FIXUPS = [
+            ('{let _i = (*cc.u_).nfBlocks - 1; return &mut (*cc.u_).fBlock[_i as usize];}',
+             '{let _i = (*cc.u_).nfBlocks - 1; return &mut (*cc.u_).fBlock[_i as usize] as *mut _ as *mut c_void;}'),
+            ('{let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}',
+             '{let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}'),
+        ]
+        for a, b in FINAL_FIXUPS:
+            text = text.replace(a, b)
+        open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'rules.rs'), 'w').write(text)
         print('wrote compiler/src/rules.rs')
         return
     open(OUT, 'w').write(open(PRELUDE).read() + open(CONSTS).read() + EXTRAS + shims + enums + '\n'.join(parts))
