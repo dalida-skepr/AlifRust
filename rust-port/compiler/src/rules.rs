@@ -103,7 +103,7 @@ unsafe fn dict_byType(_src: *mut c_void, _scopeType: AlifIntT, _flag: AlifIntT, 
             alifRustC_decref(dest);
             return core::ptr::null_mut();
         }
-        if alifRustC_symbolToScope(vi as i64) == _scopeType as i64 || (vi as i64 & _flag as i64) != 0 {
+        if alifRustC_symbolToScope(vi as i64) == _scopeType || (vi as i64 & _flag as i64) != 0 {
             let item = alifRustC_alifLong_fromSizeT(i);
             if item.is_null() {
                 alifRustC_decref(sortedKeys);
