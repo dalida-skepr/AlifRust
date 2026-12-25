@@ -1,0 +1,986 @@
+## STATUS (top of file)
+- Lexer stage: CLOSED and gated (token dumps identical, 14/14 programs, 28x faster on lexbench).
+- Parser stage: CLOSED and gated (trees identical on 19 files + the 3 MB lexbench file; 14/14 programs).
+- Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 61 rustc
+  errors (see the count history further down - read it as "errors visible now", not "work left").
+  121 -> 61 this stretch, all from name resolution and macro bridges, no semantics changed:
+  * gen_extra.py now collapses multi-line C declarations before matching, so statics declared across
+    lines (alifCFG_*, alifAssemble_*, alif_mangle, ...) finally get bridged. tools/missing.txt is the
+    input list; append newly-unresolved names there and rerun it.
+  * Macro-only helpers bridged in bridges_extra.cpp: ALIF_STR(DotLocals) (needs `&`, ALIF_STR is an
+    lvalue), ALIF_LATIN1_CHR (already a pointer, no `&`), ALIF_INCREF/ALIF_XNEWREF (newref exists),
+    ALIFFROZENSET_CHECKEXACT, ALIFSET_GET_SIZE, start_location (static; four lines repeated with the
+    same macros), constsDict_keysInorder (static; body repeated the same way).
+  * Constants added to lib.rs from the headers: NameK=25, ExpressionK=3, GLOBAL_EXPLICIT=2,
+    CO_HAS_DOCSTRING=0x4000000, ALIFCF_MASK=0x1FE0000; `_alifExcKeyError_` as an extern static.
+  * Translator fixes (all in compiler/tools/gen_all.py post, one at a time): `!alifErr_occurred()`
+    was emitted as `.is_null()` on an i32; `(*_state).tempSymbols` needed `.is_null()`; `_e->V.attribute.val`
+    lost its receiver; `InstrSequence x{}; memset(...)` becomes an over-sized `[u64; 16]` buffer because
+    the struct is only ever passed on; `let mut consts = 0;` was an integer where a pointer belongs.
+  * Type fixes: `.is_null()` on an i32/bool/struct value (three sites), `fBlock[nfBlocks++]`
+    (index with the old value, then bump), a struct literal cast to a pointer, and `!steX(...)`
+    on int-returning accessors.
+  * Two bridge-signature facts worth remembering: the generated bridge for `_alifCodegen_body` takes
+    Location by POINTER (it dereferences internally), so a Location must be filled first and its address
+    passed - never a value; and `alifRustC_str_dotLocals`/`latin1Chr` differ on `&` for the reason above.
+  No stage gate has run for codegen yet; the gate tooling itself is ready and verified (codedump is
+  deterministic and address-free, baselines committed, benchmarks/codegen/check.sh compares against them).
+- Port tree is a local git repo: `git -C /workspace/alif-port log`. Commit after every green ./check.sh.
+- `/workspace/alif-port/check.sh` rebuilds both crates and prints the two numbers that matter.
+
+# Alif -> Rust port: working notes (survive compaction)
+
+## Layout
+- C++ source (git clone, dev 392f987): /workspace/alif  (repo: https://github.com/Shad7ows/Alif, alif 5.4.0)
+- Release binary: /workspace/alif/linuxBuild/build/alif  (also /workspace/alif/alif-release-baseline)
+- -pg profiling binary: /workspace/alif/alif-profile-pg
+- Benchmarks: /workspace/alif/benchmarks/ (b1..b6 + README.md with parameters and baselines)
+- Token oracle: /workspace/tokdump/tokdump (source /workspace/tokdump/dump.cpp)
+- Rust toolchain: /workspace/toolchain/cargo/bin (RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo)
+- FFI probe crate: /workspace/ffi-probe (measured: 1.58 ns/call trivial i64 add, 4.42 ns/call 14-byte hash)
+
+## Build commands
+- Configure: cd /workspace/alif/linuxBuild && ./configure
+- Build:      cd /workspace/alif/linuxBuild && make -j4   (output: build/alif)
+- Profiling:  make -j4 release RELEASE_FLAGS="-O2 -w -pg" LDFLAGS="-pg"
+- Oracle build (link against objects, exclude alif.o, FreezeModule*, GetPathFreeze.o):
+  INC="-I source/Alif -I source/AlifCore/Include/Core -I source/AlifCore/Include/Main -I source/AlifCore/Include/Main/Atomics -I source/AlifCore/Include/Main/mimalloc -I source/AlifCore/Include/Main/StringLib -I source/AlifCore/Include/Main/FrozenModules -I source/AlifCore/Objects/clinic -I source/Modules/_io -I source/Modules/_io/clinic"
+  g++ -std=c++20 -O1 $INC /workspace/tokdump/dump.cpp $(find linuxBuild/build/obj -name '*.o' ! -name 'alif.o' ! -path '*FreezeModule*' ! -name 'GetPathFreeze.o') -o /workspace/tokdump/tokdump
+
+## Oracle output format
+`<type> <startLine> <startCol> <endLine> <endCol> |<source slice>|` one per token, stops at ENDMARKER or ERRORTOKEN.
+Requires full runtime init first: _alifRuntime_initialize(), alif_mainMemoryInit(), alifConfig_initAlifConfig, alifConfig_setBytesArgv, alif_initFromConfig.
+
+## Lexer files (C++), sizes
+AlifLexer.cpp 1326 | AlifToken.cpp 171 | AlifTokenState.cpp 110 | UTF8Tokenizer.cpp 56 | StringTokenizer.cpp 117 | FileTokenizer.cpp 235
+Function map in AlifLexer.cpp: tok_nextChar 41, tok_backup 72, set_fStringExpr 84, alifLexer_updateFStringExpr 141, verify_endOfNumber 193, tok_decimalTail 242, tok_continuationLine 262, tokGet_normalMode 281 (822 lines, the bulk), tokGet_fStringMode 1103, token_get 1309, alifTokenizer_get 1319.
+
+## ABI to reproduce (headers)
+- source/AlifCore/Include/Main/AlifTokenState.h : class AlifToken {level, lineNo, colOffset, endLineNo, endColOffset, const char* start, const char* end, AlifObject* data};
+  class TokenizerMode {type, curlyBracDepth, curlyBracExprStartDepth, fStringQuote, fStringQuoteSize, fStringRaw, fStringStart, fStringMultiLineStart, fStringLineStart, fStringStartOffset, fStringMultiLineStartOffset, lastExprSize, lastExprEnd, lastExprBuf, fStringDebug, inFormatSpec};
+  class TokenState {buf, cur, inp, interactive, interactiveSrcStart/End, start, end, done, fp, tabSize, indent, indStack[MAXINDENT=100], atBeginOfLine, pendInd, prompt, nextPrompt, lineNo, firstLineNo, startingColOffset, colOffset, level, parenStack[MAXLEVEL=200], parenLineNoStack, parenColStack, fn, alterIndStack, decodingState, decodingErred, encoding, contLine, lineStart, multiLineStart, decodingReadline, decodingBuffer, readline, enc, string, input, comment, interactiveUnderflow, underflow(fn ptr), tokModeStack[MAXFSTRING_LEVEL=150], tokModeStackIndex, tokExtraTokens, commentNewline, implicitNewline}
+- source/AlifCore/Include/Main/AlifLexer.h : alifTokenizer_get(TokenState*, AlifToken*); alifLexer_updateFStringExpr
+- source/AlifCore/Include/Main/Tokenizer.h : _alifTokenizer_fromString(const char*, AlifIntT, AlifIntT), _alifTokenizer_fromUTF8(...), alifTokenizerInfo_fromFile(FILE*, ...)
+- The parser reads TokenState fields directly => repr(C) mirror must match field order/offsets exactly.
+
+## Token constants (AlifCore_Token.h)
+ENDMARKER 0, NAME 1, NUMBER 2, STRING 3, NEWLINE 4, INDENT 5, DEDENT 6, LPAR 7, RPAR 8, LSQR 9, RSQR 10, COLON 11, COMMA 12, SEMI 13, PLUS 14, MINUS 15, STAR 16, DOT 17, EQUAL 18, AMPER 19, LSHIFTEQUAL 20, RSHIFTEQUAL 21, STARVBAREQUAL 22, VBAREQUAL 23, AMPEREQUAL 24, DOUBLESLASHEQUAL 25, SLASHSTAREQUAL 26, CIRCUMFLEXEQUAL 27, SLASHEQUAL 29, STAREQUAL 30, MINUSEQUAL 31, PLUSEQUAL 32, DOUBLESTAR 33, EQUALEQUAL 34, NOTEQUAL 35, LESSEQUAL 36, LESSTHAN 37, GREATEREQUAL 38, GREATERTHAN 39, VBAR 40, STARVBAR 41, RSHIFT 42, LSHIFT 43, TILDE 44, DOUBLESLASH 45, SLASH 46, SLASHSTAR 47, CIRCUMFLEX 48, SLASHCIRCUMFLEX 49, LBRACE 50, RBRACE 51, AT 52, EXCLAMATION 53, OP 54, ELLIPSIS 55, TYPE_COMMENT 56, COMMENT 57, FSTRINGSTART 58, FSTRINGMIDDLE 59, FSTRINGEND 60, NL 61, ERRORTOKEN 62, NTOFFSET 256.
+
+## Operator mapping quirks (AlifToken.cpp) - MUST be preserved
+- oneChar: ( ) [ ] * + - . : , ; -> their tokens; 140 -> COMMA (Arabic ، second byte 0x8C); 155 -> SEMI (Arabic ؛ second byte 0x9B); & -> AMPER; '>' -> LESSTHAN; '=' -> EQUAL; '<' -> GREATERTHAN; '!' -> EXCLAMATION; '\\' -> SLASH; '^' -> CIRCUMFLEX; { } | ~ @ ; default OP.
+  So comparison operators are SWAPPED (RTL convention) and backslash is the division operator.
+- twoChars: != &= ** *= *| += -= \\\\ ->DOUBLESLASH \\= ->SLASHEQUAL \\* ->SLASHSTAR << ->LSHIFT <= ->LESSEQUAL == >= >> ^= |=
+- threeChars: \\\\= <<= >>= *|=
+
+## Identifier rules (byte based, AlifLexer.cpp macros)
+IS_IDENTIFIER_START(c): (c>=161 && c<=191) || (c>=128 && c<=138) || c=='_'
+IS_IDENTIFIER_CHAR(c): same plus '0'-'9', 'A'-'Z', 'a'-'z'
+IS_2BYTE_IDENTIFIER(c): c==216 || c==217  (UTF-8 lead bytes 0xD8/0xD9 = Arabic letters)
+=> the tokenizer consumes the 2-byte Arabic letter as lead + second byte (variable `secondByte` in tokGet_normalMode).
+
+## Behaviour/defect notes found while benchmarking
+- Recursion depth ~2000 -> SIGSEGV, no message.
+- Negative list indices wrap silently.
+- ادخل() at EOF returns without setting an exception -> "خطأ_نظام: ... قام بالإرجاع بدون ضبط خطأ".
+- Error codes referenced: E_OK, E_COLUMNOVERFLOW, E_TOODEEP, E_DEDENT, E_... in ErrorCode.h.
+
+## Baseline (C++ release, 3 runs, /dev/null)
+b1_nested 1116 ms | b2_sort 1933 ms | b3_queens 1015 ms | b4_graph 1018 ms | b5_hash 1168 ms | b6_matmul 1266 ms (RSS 10.5-14.1 MB)
+
+## gprof (share of time)
+b1: eval 23.2%, alloc/free/refcount 55%+ (FreeSegments::dealloc_ 22.0%/39.7M, _alifLong_fromMedium 9.8%/34.2M, long_dealloc 6.1%, alifMem_alloc 4.9%, mergeZeroLocalRefcount 4.9%, _alif_newReference 3.7%), binary_op1 4.9%, long_mod 4.9%.
+b5: uStrKeys_lookupUStrThreadSafe 13.7%, critical sections 15.8%, dict get 8.4%, alloc/free ~15%, long_toDecimalStringInternal 5.3%/4.3M.
+b6: eval 27.6%, list subscript path ~26% (~46.9M calls), rangeIter_next 5.1%, boxing 5.1%.
+
+## Owner's instruction for the lexer stage (via main, Telegram 02:32)
+Port lexer fully to Rust as cdylib + C ABI, wired into the C++ build, identical behaviour (Arabic identifiers, UTF-8/RTL, token stream, error messages+positions). Prove equivalence on 14 programs (6 benchmarks + 8 bundled examples) with identical output/checksums, keep the original lexer behind a build flag. Then measure the 6 benchmarks x3 and report delta. Then the 3 defects as separate commits with before/after repro. Attach Rust source + patches, one file per item.
+
+## Next steps (in order)
+1. Rust crate: repr(C) mirrors + exported entry points + object-creation callbacks (names/numbers/strings via alifUStr_*/alifLong_*).
+2. Port tokGet_normalMode rules; validate token-by-token against the oracle on all 14 programs.
+3. Port f-string mode (needed: benchmarks and examples use م"..." f-strings).
+4. Wire into build behind a flag (e.g. make USE_RUST_LEXER=1), both lexers reachable.
+5. Equivalence run + benchmark delta report with attachments.
+
+## F-string rules (AlifLexer.cpp ~795-870, tokGet_fStringMode 1103-1308)
+- Prefix: "م" (D9 85) optionally followed by "خ" (D8 AE), then a quote -> FSTRINGSTART. Also "خ" alone before a quote -> FSTRINGSTART (raw). Quote size 1 or 3 (''' / """).
+- Pushes a TokenizerMode onto tokModeStack (max MAXFSTRING_LEVEL=150); error text if exceeded: "لقد تجاوزت الحد الاقصى للنص المنسق المتداخل".
+- Fields set: fStringQuote, fStringQuoteSize, fStringStart, fStringMultiLineStart, fStringLineStart, fStringRaw, curlyBracDepth=0, curlyBracExprStartDepth=-1, lastExprEnd=-1, inFormatSpec=0, fStringDebug=0.
+- Inside f-string: FSTRINGMIDDLE tokens for literal text, FSTRINGEND for the closing quote; '{' opens an expression (normal-mode tokenizing with curlyBracDepth), '}' closes it; ':' switches to format spec (inFormatSpec=1); '=' sets fStringDebug=1 (self-documenting expressions, set_fStringExpr rewrites the expression text); '#' inside an f-string expression is stripped by set_fStringExpr.
+- tokGet_fStringMode: reads quote chars, compares with fStringQuote/fStringQuoteSize; single-quote f-strings cannot span a newline (error at '\n').
+
+## Rust crate started
+/workspace/alif-port/lexer : Cargo.toml (bin alif-lex), src/token.rs (all token constants + one/two/three char tables + identifier byte rules). Next: src/main.rs scanner emitting the same line format as the oracle, then diff on the 14 programs.
+
+## Progress snapshot (Rust lexer, /workspace/alif-port/lexer)
+- src/token.rs: all token constants + one/two/three-char operator tables + identifier byte rules (done).
+- src/main.rs: scanner with indentation, NEWLINE/NL, comment skipping, NAME (Arabic two-byte), NUMBER, STRING, operators, ENDMARKER.
+- Verified IDENTICAL token stream vs the C++ oracle on benchmarks/b1_nested.alif (61 tokens, diff empty).
+  Compare with: /workspace/tokdump/tokdump <file> > /tmp/cc.txt ; ./target/release/alif-lex <file> > /tmp/rs.txt ; diff /tmp/rs.txt /tmp/cc.txt
+- Behaviours learned while matching the oracle (all now implemented):
+  * comment-only lines emit NO token at all (no NL); trailing comments after code still produce NEWLINE.
+  * blank lines emit no NL.
+  * NEWLINE token has an empty slice and end position (start_line, start_col+1).
+  * INDENT/DEDENT have empty slices and col -1.
+  * ENDMARKER sits at the last content line with col -1.
+  * ':' after a name is COLON; comparison ops are swapped (> is LESSTHAN, < is GREATERTHAN); '\\' is SLASH.
+- REMAINING: f-string mode (FSTRINGSTART 58 / FSTRINGMIDDLE 59 / FSTRINGEND 60, LBRACE/RBRACE nesting, ':' format spec, '=' debug). b5_hash differs only there: C++ gives `م"` FSTRINGSTART, `{` LBRACE, NAME, `}` RBRACE, `"` FSTRINGEND.
+- After f-strings: run the 14-file equivalence, then time the Rust lexer on /workspace/lexbench/lexbench.alif (596,201 tokens) against the C++ 1195 ms mean.
+
+## Lexer benchmark (done, reported)
+- File: /workspace/lexbench/lexbench.alif (3,048,803 bytes, 79,200 lines, 596,201 tokens), generator /workspace/lexbench/gen.py (SEED=20251225, 2,200 blocks), harness /workspace/lexbench/tokbench.cpp -> binary /workspace/tokdump/tokbench.
+- C++ numbers (5 runs): 1188.2, 1171.8, 1179.9, 1209.8, 1215.8 ms; mean 1195 ms; best 1171.8 ms; ~509k tokens/s.
+- Run the harness from /workspace/alif (the runtime looks for its platform library relative to the build tree); the stderr "لم يتم العثور على مكتبة المنصة المنفصلة" is harmless.
+
+## Where the f-string port stands (next session starts here)
+- FSTRINGSTART now matches the oracle exactly: slice `م"`, cols (5,11)-(5,14). Fixed the column arithmetic: `self.col += (qpos - self.pos); self.pos = qpos;` before consuming the quote.
+- LBRACE, the NAME inside the expression, and RBRACE also match.
+- REMAINING BUG: the closing quote is emitted as STRING (`3 5 18 ... |"...`) instead of FSTRINGEND (`60 5 18 5 19 |"|`). Diagnosis to run first: print `self.fstr.len()` and `curly_depth` at each get() while tokenizing b5_hash.alif around line 5; the mode stack is empty or curly_depth is not 0 when the quote is reached. Likely cause: the `{` was tokenized by the normal operator path (incrementing `level` but not `curly_depth`) because `in_fstring_text()` was false, so the RBRACE branch decremented nothing and `fstr` got popped earlier in scan_fstring_text's quote branch.
+- After that: format spec (':' inside expression) and '=' debug, then the 14-file diff, then lexbench timing.
+
+## Status: 8 of 14 token-identical (benchmarks 6/6 + PrimeNumbers + QuadraticEquationRoots)
+Re-run the check with:
+  cd /workspace/alif && for f in benchmarks/b*.alif examples/*.alif; do /workspace/tokdump/tokdump "$f" > /tmp/cc.txt 2>/dev/null; /workspace/alif-port/lexer/target/release/alif-lex "$f" > /tmp/rs.txt 2>/dev/null; diff -q /tmp/rs.txt /tmp/cc.txt >/dev/null && echo "OK $f" || echo "DIFF $f"; done
+
+Fixes that landed since the last note:
+- f-string mode works: in_fstring_text()/scan_fstring_text() are now actually inserted at the TOP of `pub fn get` (the earlier patch silently missed because the method is `pub fn get`, not `fn get` - that was the whole bug). /tmp/f1.alif (س = م"{س}") is now token-identical, and b5_hash is identical (85 tokens).
+- Implicit NEWLINE at EOF when the last line has tokens and level==0, ENDMARKER line = last content line (-1 col).
+
+Still different (6):
+- BallFallSim.alif: rust 218 vs cc 217 - one extra token, probably the implicit NEWLINE firing where C++ does not (check the last line of the file).
+- Statements.alif (4885 vs 4875), XOGame.alif (709 vs 704), زمن_شحن_المكثف.alif (186 vs 180), لعبة_اكس-او (2327 vs 2306): extra tokens in rust; start by diffing the first mismatch of each.
+- شريط_التقدم.alif: same count (119) but a content difference - find the first differing line.
+
+Next: fix those six, then wire the C ABI, then time lexbench.alif (596,201 tokens) against C++ 1195 ms mean.
+
+## Two remaining difference classes (found 02:59)
+1) F-string format spec: after ':' inside an f-string expression, everything up to '}' is FSTRINGMIDDLE text, not normal tokens.
+   Repro: examples/BallFallSim.alif line 27 - C++ gives ONE token `59 27 48 27 53 |5.2ف|` (FSTRINGMIDDLE "5.2ف"), my lexer gives NUMBER "5.2" + NAME "ف".
+   Fix: in the f-string expression, on ':' at depth>0 set in_format_spec=true and emit FSTRINGMIDDLE for the spec text until '}'.
+2) 3-byte UTF-8 symbols (e.g. block characters ░ █ U+2591/U+2588 = E2 96 91 / E2 96 88): C++ produces a different token sequence than my byte-by-byte OP tokens.
+   Repro: examples/شريط_التقدم.alif line 7 (the progress bar drawing line). Check the C++ output there and mirror it.
+After these two, re-run the 14-file check; expect the remaining big examples (Statements, XOGame, زمن_شحن, لعبة_اكس-او) to resolve with the same two fixes, then verify individually.
+
+## Status update 03:04: 10 of 14 token-identical
+OK: b1..b6 (benchmarks), BallFallSim, PrimeNumbers, QuadraticEquationRoots, زمن_شحن_المكثف.
+DIFF: Statements.alif (rs 4865 vs cc 4875), XOGame.alif (709 vs 704), شريط_التقدم.alif (113 vs 119), لعبة_اكس-او (2312 vs 2306).
+Format-spec fix landed: in_format_spec()/scan_format_spec() + ':' at curly_depth>0 sets in_format_spec, text until '}' becomes FSTRINGMIDDLE.
+Remaining classes to investigate: 3-byte UTF-8 symbols (░ █ etc. in شريط_التقدم - mine merges/splits differently) and whatever XOGame/Statements/لعبة use (diff the first mismatch of each; likely: Arabic-Indic digits, '؛' handling, or '=' debug inside f-strings).
+
+## Status 04:23 (25 Dec): 14/14 token-identical + lexbench timing
+- Rust lexer /workspace/alif-port/lexer (src/main.rs, src/token.rs) now produces a byte-identical token dump vs the C++ oracle on ALL 14 programs
+  (6 benchmarks + 8 examples) AND on /workspace/lexbench/lexbench.alif (596,201 tokens, 3,048,803 bytes).
+  Check loop: cd /workspace/alif && for f in benchmarks/b*.alif examples/*.alif; do /workspace/tokdump/tokdump "$f" > /tmp/cc.txt 2>/dev/null; /workspace/alif-port/lexer/target/release/alif-lex "$f" > /tmp/rs.txt 2>/dev/null; diff -q /tmp/rs.txt /tmp/cc.txt >/dev/null && echo "OK $f" || echo "DIFF $f"; done
+- Build: export RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo PATH=/workspace/toolchain/cargo/bin:$PATH && cd /workspace/alif-port/lexer && cargo build --release
+- Lexbench timing (ALIF_LEX_BENCH=1 <binary> <file>, 5 reps, tokenize-only loop, no output): 17.6/17.1/16.2/16.5/16.3 ms -> mean 16.7, best 16.2 ms.
+  C++ same file: 1195 ms mean (best 1171.8). ~71x faster. Caveat: C++ harness reads through the file tokenizer (buffered readline), Rust reads file into memory first.
+- Fixes that closed the last 6 files:
+  1. NL tokens: C++ never emits NL (0 in all 14 files) -> removed NL emission entirely (level>0 newline = no token).
+  2. Trailing comment on a code line: NEWLINE token spans the comment text (start = comment start, end = '\n' index, endCol = col of '\n' + 1).
+     Comment-only lines still emit nothing. Handled inside the comment branch (backing up over '\n' corrupts col because next_char resets col on '\n').
+  3. Arabic comma ، (D8 8C) / semicolon ؛ (D8 9B): 2-byte tokens. Lead byte 216/217 not followed by an identifier-start byte -> consume second byte, one_char(second).
+  4. Numbers with Arabic base letters: 0س hex (179), 0م octal (133), 0ث binary (171); hex also skips Arabic letter pairs inside the digits.
+  5. f-string state machine rewritten as a faithful transcription of tokGet_fStringMode (per-frame mode flag, curlyBracDepth, curlyBracExprStartDepth):
+     '{' in text (not '{{') -> expr_start++, mode=Regular, then LBRACE depth++; ':' when depth-1 == expr_start -> inFormatSpec, mode=FString;
+     '{' inside a format spec re-opens an expression; '}' decrements and when depth == expr_start -> expr_start--, mode=FString;
+     '[' and '(' also increment curlyBracDepth, ']' ')' decrement it (that was the b2_sort/BallFallSim/XOGame/لعبة bug); RBRACE with empty f-string stack must still decrement level (b5 bug).
+  6. Prefixed strings: ث"..." = STRING with prefix (bytes), خ"..." = STRING with prefix (raw) - NOT f-strings; only م"..." / مخ"..." are FSTRINGSTART.
+  7. Whitespace-only final line at EOF -> blank (no INDENT/DEDENT).
+
+## Corrected lexbench numbers (04:24, re-measured on idle machine)
+- tokbench already reads the file into memory BEFORE the timer and uses _alifTokenizer_fromUTF8 (in-memory path), so there is no read-path unfairness.
+- C++ 5 fresh reps: 437.7, 430.3, 433.3, 444.0, 452.0 ms -> mean 439, best 430.3, 1.39M tokens/s.
+  The earlier 1195 ms mean (reported to main at ~02:52) does NOT reproduce; it was almost certainly taken while builds were running. Main has been told to correct 71x -> ~26x.
+- Rust 5 reps: 17.1, 16.9, 16.3, 16.5, 16.7 -> mean 16.7, best 16.3, 35.7M tokens/s. Rust clones the 3 MB buffer inside its timed loop (~1 ms).
+- Re-run the C++ baseline at the end with nothing else building before writing the final report.
+
+## ABI stage plan (next session starts here)
+Facts needed for the repr(C) mirror (from source/AlifCore/Include/Main/AlifTokenState.h):
+- MAXINDENT 100, MAXLEVEL 200, MAXFSTRING_LEVEL 150, MAX_EXPR_NESTING 3.
+- class AlifToken { AlifIntT level, lineNo, colOffset, endLineNo, endColOffset; const char* start, end; AlifObject* data; }
+- class TokenizerMode { TokenizerModeType_ type; AlifIntT curlyBracDepth, curlyBracExprStartDepth; char fStringQuote; AlifIntT fStringQuoteSize, fStringRaw;
+    const char* fStringStart, fStringMultiLineStart; AlifIntT fStringLineStart; AlifSizeT fStringStartOffset, fStringMultiLineStartOffset;
+    AlifSizeT lastExprSize, lastExprEnd; char* lastExprBuff; AlifIntT fStringDebug, inFormatSpec; }
+- class TokenState field order (exact): buf, cur, inp (char*); interactive; interactiveSrcStart, interactiveSrcEnd (char*); start, end (const char*);
+  done; fp (FILE*); tabSize; indent; indStack[100]; atBeginOfLine(=1); pendInd; prompt, nextPrompt (const char*); lineNo; firstLineNo;
+  startingColOffset; colOffset; level; parenStack[200] (char); parenLineNoStack[200]; parenColStack[200]; fn (AlifObject*); alterIndStack[100];
+  decodingState (enum); decodingErred; encoding (char*); contLine; lineStart (const char*); multiLineStart (const char*);
+  decodingReadline, decodingBuffer, readline (AlifObject*); enc (const char*); string, input (char*); comment; interactiveUnderflow (enum);
+  underflow (AlifIntT(*)(TokenState*)); tokModeStack[150]; tokModeStackIndex; tokExtraTokens; commentNewline; implicitNewline.
+- alifLexer_setupToken (AlifTokenState.cpp:89): token->level = level; lineNo = (ISSTRINGLIT(type) ? firstLineNo : lineNo); endLineNo = lineNo;
+  colOffset = endColOffset = -1; start/end = pStart/pEnd; if both non-null: colOffset = startingColOffset, endColOffset = tokState->colOffset.
+- Entry points to export from the cdylib: alifTokenizer_get(TokenState*, AlifToken*), _alifTokenizer_fromString, _alifTokenizer_fromUTF8,
+  alifTokenizerInfo_fromFile (the last can stay in C++ and call into the Rust get).
+- Approach chosen: keep the C++ constructors/setupToken/underflow, implement only the tokenizer core (tok_nextChar/tok_backup/tokGet_normalMode/tokGet_fStringMode)
+  in Rust over the real TokenState pointers, writing fields through the mirror. Build flag: make USE_RUST_LEXER=1 (Rust .a linked, C++ AlifLexer.cpp excluded or its entry points renamed).
+- Verify the mirror first with a C++ program printing sizeof/offsetof for both structs.
+
+## ABI stage progress 04:31 (crate /workspace/alif-port/abiport)
+- Layout VERIFIED: repr(C) mirrors match the C++ classes on all 74 fields (AlifToken 48 B, TokenizerMode 96 B, TokenState 17264 B).
+  Checker: /tmp/cmp.cpp (prints C++ offsets and Rust offsets via alifRustLexer_layout) -> "LAYOUT MATCH". Keep that file, it is the gate for any struct change.
+- src/lib.rs now contains: mirrors, layout() export, and a full transcription of tok_nextChar / tok_backup / setupToken / normal_get / fstring_get /
+  letter_quote / number_token / number_fraction / fstring_quote, exported as `alifRustTokenizer_get(TokenState*, AlifToken*)`. It compiles clean (cargo build --release).
+- BLOCKER at link time: the Rust code calls alifTokenizer_syntaxError, _alifTokenizer_indentError, alifLexer_updateFStringExpr as extern "C", but those
+  C++ symbols are mangled (Helpers.h declares them as C++ functions). Fix: add a tiny shim.cpp with extern "C" wrappers, e.g.
+    extern "C" int alifRust_syntaxError(TokenState* s, const char* m) { return alifTokenizer_syntaxError(s, "%s", m); }
+    extern "C" int alifRust_indentError(TokenState* s) { return _alifTokenizer_indentError(s); }
+    extern "C" int alifRust_updateFStringExpr(TokenState* s, int c) { return alifLexer_updateFStringExpr(s, c); }
+  and declare those names in lib.rs instead. (The variadic message formatting is lost this way; for error paths that matters only for exact error text - revisit if a test needs it.)
+- Harness ready: /tmp/rdump.cpp = dump.cpp with alifTokenizer_get -> alifRustTokenizer_get plus its own extern "C" declaration.
+  Link line that works structurally (use --start-group so the .a and objects resolve each other):
+    g++ -std=c++20 -O1 $INC /tmp/rdump.cpp -Wl,--start-group /workspace/alif-port/abiport/target/release/libalif_lexer_abi.a $OBJS -Wl,--end-group -lpthread -ldl -lm -o /tmp/rdump
+- After the shim links, run the 14-file dump comparison with /tmp/rdump; then the build flag (make USE_RUST_LEXER=1) wiring into linuxBuild, then
+  the 14 programs through the real binary, 6 benchmarks x3, then the 3 defects.
+- Not yet ported (gaps to close before the real-binary run): token->data for f-string debug (`{x=}`) via set_fStringExpr (static in C++; needs a shim or a Rust port),
+  exact variadic error text, and the STRING escape/quote bookkeeping that letterQuote does with hasEscapedQuote (only affects error messages).
+
+## ABI stage DONE 04:41 (25 Dec)
+- /workspace/alif-port/abiport: crate (staticlib+cdylib) with repr(C) mirrors (verified 74/74 fields) + full Rust tokenizer, exporting alifTokenizer_get (and alifRustTokenizer_get).
+  shim.cpp wraps the three C++ helpers with extern "C" (alifRust_syntaxError, alifRust_indentError, alifRust_updateFStringExpr). Error codes: E_OK=10, E_EOF=11, E_DEDENT=21, E_TOODEEP=20, E_LINTCONT=25, E_COLUMNOVERFLOW=29 (from Include/Main/ErrorCode.h - I had them wrong at first).
+- Build flag: cd /workspace/alif/linuxBuild && make USE_RUST_LEXER=1 -j4
+  It copies AlifLexer.o to build/AlifLexer_rustlex.o, renames alifTokenizer_get->alifTokenizer_get_cpp there, filters the original object out of the link and adds shim.o + the Rust .a. The C++ entry point stays reachable as alifTokenizer_get_cpp; the original .o is never modified, so a plain `make` still builds the C++ version.
+- Validation: /tmp/rdump (dump.cpp calling alifRustTokenizer_get on a C++-created TokenState) = identical token dumps on all 14 programs.
+  Real binary: 6 benchmarks + 8 examples produce byte-identical output to the C++-lexer binary (examples differ only in the heap address inside the runtime error text; normalise 0x[0-9a-f]* to compare).
+- Benchmarks x3, same machine, same objects (mean ms): b1 719 vs 697 | b2 1495 vs 1439 | b3 808 vs 768 | b4 783 vs 764 | b5 913 vs 915 | b6 949 vs 922 (rust vs cpp).
+- Binaries kept: /workspace/alif/alif-rust-lexer, /workspace/alif/alif-cpp-lexer-clean, /workspace/alif/alif-cpp-lexer (older).
+- WARNING: the build tree had -pg objects from the profiling run until 04:41; a relink against them gives ~4.3 s instead of ~0.7 s on b1. The tree is now a clean `make -B release` build. If numbers look 5-6x slow, check `nm build/obj/Alif/alif.o | grep mcount`.
+- Still open before the final lexer report: f-string debug ({x=}) needs set_fStringExpr (static C++) via a shim or a Rust port; exact variadic error text through the shim.
+- NEXT: the three defects (recursion SIGSEGV ~2000 deep, negative list index wrapping silently, ادخل() at EOF returning without setting an exception), each as a separate commit with a before/after repro program.
+
+## Defects stage 04:45
+Repro programs: /workspace/alif/defects/d1_recursion.alif, d2_negative_index.alif, d3_edkhol_eof.alif
+- D1 (recursion SIGSEGV): FIXED in source/AlifCore/Objects/AlifEval.cpp - _alif_checkRecursiveCall and _alif_checkRecursiveCallAlif both had their
+  error-raising commented out and returned -1 with no exception. Now both call _alifErr_setString(_thread, _alifExcRuntimeError_, "تجاوز الحد الأقصى لعمق التكرار")
+  (note: alifErr_setString(thread,...) does NOT exist; the thread form is _alifErr_setString. There is no RecursionError class in the language.)
+  Before: `./alif defects/d1_recursion.alif` -> SIGSEGV, exit 139, no output (even "البدء" lost to buffering).
+  After: prints البدء, then a normal traceback ending "خطأ_اثناء_التشغيل: تجاوز الحد الأقصى لعمق التكرار", exit 1. Repeat line 996 times.
+- D2 (negative index wraps): NOT REPRODUCED with: list read ق[-1]/ق[-4] (correct last element / correct error), list write ق[-1]=99 (correct),
+  string س[-1] (correct), tuple ص[-1] (correct), slice ق[-2:] (correct). Huge indices 4294967296 / 2147483648 correctly raise خطأ_مؤشر.
+  Need the owner's exact case. Note slice assignment ق[-1:] = [9] fails with a different error ("مؤشر التكرار يجب أن يكون عدد صحيح, وليس 'قطع'") - separate issue.
+- D3 (ادخل() at EOF): reproduced. `printf '' | alif defects/d3_edkhol_eof.alif` -> prints "قبل", the prompt, then
+  "خطأ_نظام: <كائن ...> قام بالإرجاع بدون ضبط خطأ". Cause: the ادخل builtin returns NULL at EOF without setting an exception.
+
+## D3 fixed + commits 04:46
+- D3 fix in source/AlifCore/Objects/BltinModule.cpp: tty path (len==0) now sets خطأ_اثناء_التشغيل "ادخل(): نهاية الملف بدون بيانات (EOF)";
+  non-tty fallback wraps alifFile_getLine and sets the same error when it returns NULL with no exception. Normal input still works (printf 'مرحبا\n' | alif ...).
+- Commits in /workspace/alif (local clone, not pushed):
+  5d42465 D1 recursion error; 4d15385 D3 ادخل EOF; + Makefile USE_RUST_LEXER commit.
+  Only those paths were staged; the clone has many unrelated pre-existing modifications, do NOT `git add -A`.
+- Regression after the fixes: 6 benchmarks unchanged (1347257741, 31950-2147465837, 2680, 1520000, 40000, 0).
+- D2 still open: cannot reproduce; waiting for the owner's exact snippet via main.
+
+## D2 closed 04:47 (main's call)
+- Main confirmed the negative-index "defect" came from my own earlier note, not from the owner; he never saw a wrap. Closed as not-a-defect, nothing to ask the owner.
+  Evidence I gathered anyway: ق[-1] / ق[-4] / ق[-6] write / empty list [-1] / tuple / string / slicing / huge indices all behave correctly (error where expected).
+- Slice assignment ق[-1:] = [9] raises "مؤشر التكرار يجب أن يكون عدد صحيح, وليس 'قطع'" - separate small issue, worth listing, NOT part of the three defects.
+- Main is asking the owner whether the next step is the value representation + eval loop (big) or the two small lexer gaps. DO NOT start the big one until main relays the answer.
+
+## Lexer stage CLOSED 09:01 (25 Dec)
+Both open gaps closed, verified end to end:
+1. f-string debug form ({س=}): the C++ lexer itself does NOT support it - it returns ERRORTOKEN and the program dies with "خطأ_في_المحلل غير معروف".
+   The port now reproduces that exactly (is_punctuation must include '}' - C++ has (c==':' or c=='}' or c=='!' or c=='}'); set_fStringExpr is reached
+   through the extern "C" bridge alifRust_setFStringExpr added at the end of AlifLexer.cpp.
+2. Error messages keep their arguments: Rust formats the same texts ("عدم تطابق ']'", "الاقواس الغالقة ']' لم تطابق الاقواس البادئة '[' في السطر 2",
+   "رقم ثماني غير صحيح '57'", indent error, etc.) and token-returning errors go through setup_token with null start/end like MAKE_TOKEN.
+   Number base errors (hex/octal/binary) now raise exactly like C++; hex keeps consuming Arabic letter pairs inside the digits (that is what
+   Statements.alif needs: 0س0000001ت is ONE token).
+Tests: /workspace/alif/tests/t1_fstring_debug.alif, t2_syntax_error.alif, t3_indent_error.alif, t4_octal_error.alif.
+- Token dumps: 18/18 files identical (/tmp/rdump vs /workspace/tokdump/tokdump).
+- Real binaries: 14/14 programs identical output (addresses normalised) between alif-rust-lexer and alif-cpp-current (both built from the current tree).
+- lexbench.alif 596,201 tokens, 5 reps: C++ (tokbench, in-memory UTF8) 494.2/503.1/496.2/499.3/520.6 -> mean 502.7, best 494.2 (1.21M tok/s);
+  Rust 17.1/17.4/17.3/18.2/18.7 -> mean 17.7, best 17.1 (34.8M tok/s). ~28x on means.
+- Benchmarks x3 (rust-lexer binary vs cpp-lexer binary, same tree): b1 742/773, b2 1481/1502, b3 782/805, b4 797/770, b5 902/883, b6 942/941 - unchanged within noise, same output.
+Binaries: alif-rust-lexer (USE_RUST_LEXER=1), alif-cpp-current (plain release), alif-cpp-lexer-clean (older, pre-D3-fix - do not use for comparisons).
+Rebuild recipe: cd linuxBuild && make release -j4 (C++ path) ; rm -f build/alif && make USE_RUST_LEXER=1 -j4 (Rust path).
+
+## NEXT (standing instruction from the owner, 25 Dec 08:59): continue without stopping
+Order: parser -> compiler/codegen -> eval loop -> object model -> runtime services -> modules -> CLI, each ported to Rust, each gated on equivalence
+(token stream, program output on all 14 programs including error messages) and measured (6 benchmarks + lexbench), delta reported per stage.
+Never break the C++ build: keep the Rust path behind USE_RUST_LEXER-style flags.
+Report a milestone to main per stage; warn main in advance if the task agent's lifetime is about to expire so the tree can be handed over.
+
+## Handover checklist for a fresh worker (if this task agent is replaced)
+1. Read this whole file first. It has the layout, build commands, ABI facts and every trap found so far.
+2. Binaries: alif-rust-lexer (Rust lexer), alif-cpp-current (C++ lexer, current tree), alif-cpp-lexer-clean (stale, pre-D3).
+3. Gates: token-dump diff (/tmp/rdump vs /workspace/tokdump/tokdump) on benchmarks/*.alif examples/*.alif tests/*.alif; real-binary output diff
+   (normalise 0x[0-9a-f]*); benchmarks x3; lexbench 5 reps.
+4. /tmp/rdump and /tmp/shim.o are rebuilt by: g++ shim.cpp (INC from NOTES) then link rdump.cpp + shim.o + --start-group lib.a $OBJS --end-group.
+5. Commits so far: 5d42465 (D1 recursion), 4d15385 (D3 ادخل EOF), 884c98a (USE_RUST_LEXER flag), 39df95f (error-path tests + set_fStringExpr bridge).
+   Stage only your own paths - the clone has unrelated modified files.
+
+## Parser stage started 09:04
+- /workspace/alif-port/parser: crate with repr(C) mirrors of AlifPToken, KeywordToken, AlifParser (35 layout values verified against the C++ header with /tmp/pcmp -> "PARSER LAYOUT MATCH").
+- Key finding: the parser ENGINE primitives are already exported C++ API (alifParserEngine_fillToken, expectToken, lookahead*, insertMemo, nameToken/numberToken/stringToken,
+  seq helpers, raiseError...), and the 68 alifAST_* node constructors are exported too. So the rules can be transcribed into Rust calling those, exactly like the lexer did.
+- AST GATE READY: /workspace/tokdump/astdump.cpp -> /tmp/astdump <file> prints a normalized AST tree (Module/stmt/expr kinds, ctx, ops, constants via repr).
+  Build: g++ -std=c++20 -O1 $INC /workspace/tokdump/astdump.cpp $(find linuxBuild/build/obj -name '*.o' ! -name 'alif.o' ! -path '*FreezeModule*' ! -name 'GetPathFreeze.o') -o /tmp/astdump
+  Verified on benchmarks/b3_queens.alif (FunctionDef/For/If/Compare/Subscript/BinOp/Constant all print correctly).
+  NOTE: astdump links the C++ parser, so it is the oracle for the Rust parser stage; dump the same file from the Rust parser and diff.
+- Rule port order: expression atoms -> primary/unary/binop/compare/call/subscript/comprehensions/f-strings -> simple statements -> compound statements -> entry points.
+- AST node field map (union member name -> fields) extracted and stored in /tmp/ast_fields.txt; kind enums: StmtK 1..25 (ClassDef..Nonlocal), ExprK 1..27 (BoolOp..Slice), ModuleK/InteractiveK/ExpressionK for Module.
+
+## stdlib-in-Alif track (owner, 09:03)
+- Inventory written to documents/مخزون_المكتبة_في_ألف.md (committed 4f6ad1d): what is already .aliflib, what can move (random distributions layer, codecs, time formatting,
+  logical builtins), what cannot (posix, signal, _abc, interpreter-touching builtins) and why, plus expected cost and conversion order.
+
+## Stdlib track: first measured cost 09:04
+- /workspace/alif/stdlib/bench_sum.alif: اجمع() C++ 25.1 ms vs the same loop in Alif 56.4 ms over 2,000,000 ints -> 2.25x, identical result.
+  Much better than the "one to two orders of magnitude" guess; the inventory document now carries the measured number instead.
+- Builtin names matter: sum is اجمع, round is قرب, print اطبع, input ادخل; time has الان/غفوة/وقت/منسق (no الزمن).
+- _CodecsModule.cpp only exposes register() over the C codec registry - nothing meaningful to convert there; the convertible codec layer is already .aliflib.
+
+## Parser stage next steps (precise)
+1. Find/construct an AlifParser from Rust: check whether AlifParser allocation+keyword tables are exported (alifParserEngine_* or ParserEngineAPI); if not, add a small extern "C" bridge in AlifParser.cpp like the lexer's.
+2. Rust rule skeleton: level++/MAXSTACK guard, errorIndicator check, fillToken, mark/backtrack, EXTRA(startLineNo,startColOffset) -> alifAST_* with (startLineNo, startColOffset, endLineNo, endColOffset, astMem).
+3. Port atom_rule alternatives in order (name, صح, خطأ, عدم, number, string, ellipsis, None, tuple/list/dict/set displays, comprehensions, lambda, yield, star), gating each against /tmp/astdump on expression-only files.
+
+## Parser stage: first Rust rule works 09:05
+- /workspace/alif-port/parser: mirrors verified; shim.cpp (extern "C" bridges: alifRustP_fillToken, alifRustP_nameToken, alifRustP_parserNew, alifRustP_parserFree);
+  alifRustParser_atomName implements the NAME alternative of atom_rule (level guard, errorIndicator, fillToken, nameToken).
+- Proof harness /tmp/prtest.cpp: creates a TokenState over "س", parserNew(eval input), calls the Rust rule, prints the node:
+  "kind=25 name=س ctx=1" -> NameK / Load, exactly the C++ node. FFI pattern proven end to end.
+- Build: g++ -std=c++20 -O1 -c $INC parser/shim.cpp -o parser/shim.o ; then link prtest.cpp + shim.o + --start-group libalif_parser.a $OBJS --end-group.
+- Next: transcribe the remaining atom_rule alternatives (صح/خطأ/عدم/number/string/ellipsis/tuple/list/dict/set/comprehensions/lambda/yield/star),
+  then the expression chain up to expression_rule, then statements; each gated against /tmp/astdump.
+
+## STANDING RULE from the owner (Telegram 09:05, via main) - applies to every future decision
+Write it in Alif wherever Alif can express it, even if slower today (it speeds up with the runtime). What Alif cannot reach goes to Rust
+(libm, syscalls, tokenizer core, object model, anything the interpreter itself needs). C++ stays only as the reference implementation.
+Never choose C++ for new code. Report per stage: what went to Alif, what had to stay in Rust, and why.
+
+## Parser stage: RESOLVED 09:07 - keyword init was the missing piece
+- alifParserEngine_parse sets p->keywords/nKeywordList/softKeyword before dispatching to the rule; my harness called parserNew only, so
+  nKeywordList was -1 and every keyword fell through to NAME. Bridge added at the end of AlifParser.cpp (alifRustP_initKeywords) and called
+  from the Rust driver. Now the Rust rule matches the C++ AST for: س (Name ctx=1), 5 (Constant 5), صح, خطأ, عدم (Constant), 3.5 (Constant).
+- Commit in the repo: the AlifParser.cpp bridge.
+- Next alternatives to port in atom_rule: strings (needs strings_rule + lookahead), ellipsis, parenthesized tuple/genexp, list/set displays,
+  dict display, comprehensions, lambda, yield, star. Then the expression chain and statements.
+
+## OLD open question (kept for history)
+- alifRustParser_atom1 works for NAME / NUMBER / float (kind=25 name=س, kind=21 const=5, const=3.5) but returns Name for صح/عدم/خطأ,
+  while the C++ parser (astdump) yields Constant for those. alifParserEngine_nameToken calls expectToken(p, NAME), so expectToken is matching
+  a keyword token as NAME in my harness. Either the keyword table is not initialized the way the real entry point does it (parserNew is called
+  with flags=0, featureVersion=4, startRule 257 and 258 both tried), or atom_rule guards the NAME alternative with a token-type check before
+  calling nameToken. Next: instrument alifParserEngine_expectToken / dump p->keywords and nKeywordList right after parserNew in the harness
+  (/tmp/prtest.cpp) and compare with the token type of صح in the token buffer.
+- Everything else for the stage is ready: mirrors verified, shim bridges (fillToken/nameToken/numberToken/expectToken/lastNonWhitespace/constant/
+  parserNew/parserFree/alifTrue/alifFalse/alifNone), astdump oracle, harness build line in this file.
+
+## Parser stage: rule survey (09:08) - decides the approach
+/workspace/alif-port/parser/tools/transpile_rules.py surveys AlifParser.cpp:
+- 249 rule functions with the (AlifParser*) signature.
+- 193 use `goto done` (trivial: labelled block), 50 use loop helpers (_loop0/_loop1), 25 use memoization, 27 use lookahead,
+  6 raise errors directly, 18 touch AST unions directly.
+- Only 47 have none of those features, but the template is extremely regular: prologue (level guard + errorIndicator + fillToken),
+  mark/backtrack alternatives, constructor calls with EXTRA, and a single `done` label.
+DECISION: hand-transcribing 249 rules is ~10x more work than a small transpiler that rewrites this template to Rust
+(goto -> labelled block, _p-> -> pp., EXTRA -> the 5 args, rule calls -> alifRustParser_* exports, and/or/not -> &&/||/!).
+Plan: write tools/transpile_rules.py into a real emitter, transpile rule by rule, compile, and gate each against /tmp/astdump.
+Keep hand-written Rust only for the parts the emitter cannot express (memo/lookahead/loop helpers get small Rust runtime helpers first).
+
+## Transpiler state 09:10 (work in progress, continue here)
+/workspace/alif-port/parser/tools/cxxsub.py: a C++ subset lexer + recursive-descent statement parser that emits Rust.
+  Working: lexing, if/else with braces, return, goto->break 'done, declarations (partially), and/or/not, nullptr.
+  Current output for alif15 is structurally right but not compiling yet. Remaining fixes, in order:
+  1. token re-rendering without spaces around -> . ( ) , ; [ ] (join with a formatter, not ' '.join).
+  2. declarations: `Type name{}` -> `let mut name: *mut c_void = null();` (and AlifPToken* variant); `AlifIntT x = ...` -> `let x = ...;`
+  3. `! pp.errorIndicator != 0` -> `pp.errorIndicator == 0`.
+  4. `'done:` label: wrap the whole alternative section in `'done: { ... }` (C++ has the label near the end; emit the open right after the prologue and close before `pp.level -= 1; return res;`).
+  5. rule calls: `foo_rule(_p)` -> `alifRustParser_foo(p)`; engine calls -> `alifRustP_*`; `alifAST_x(... EXTRA)` -> extern constructor with the 5 position args.
+  6. prologue specialisation: MAXSTACK guard, errorIndicator guard, mark, fillToken, startLineNo/startColOffset.
+  Test target: alif15 must emit Rust that compiles; then delTAtom_rule; then atom_rule; then the expression chain.
+tools/emit_rule.py is the earlier line-based attempt - superseded by cxxsub.py, keep only as reference.
+
+## Parser transpiler (cxx2rust.py) - state as of the latest run
+Location: /workspace/alif-port/parser/tools/cxx2rust.py (translator), check_rule.py (one-rule compile gate).
+How to run: `python3 check_rule.py <rule> [<rule> ...]` -> writes /tmp/rcheck/<rule>.rs, prints COMPILES or FAIL + first errors.
+Prerequisite: /tmp/prelude.rs (struct mirrors, = head -195 of parser/src/lib.rs) and /tmp/consts.rs (generated token/grammar constants).
+Consts generation (rerun after a rule needs a new constant):
+  python3 - <<'EOF'  # extracts every "#define NAME N" from AlifParser.cpp + AlifCore_Token.h, drops names already in the prelude
+  ...
+  EOF
+  (the exact snippet is in this run's transcript; it produced 113 constants, EXTRA handled separately as a macro)
+
+Translator coverage (working):
+- if/else, including C++ assignment-in-condition (x = call()) and (x = call(), cond) -> nested ifs, short-circuit preserved
+- goto done / done: -> a real 'done: { } labelled block with break 'done
+- while, while ((x = call())), for(init;cond;step), break, continue
+- declarations (TYPES whitelist), AlifPArray{} -> Vec<*mut c_void>, push_back -> push, .size -> .len() as AlifIntT
+- arrow -> dot, _p -> pp, tokens[i] -> (**pp.tokens.add(i)).field, X.lineNo -> (*X).lineNo
+- EXTRA macro -> startLineNo, startColOffset, endLineNo, endColOffset, pp.astMem
+- rule calls: foo_rule( -> alifRustParser_foo(, alif12( -> alifRustParser_alif12(
+- error paths: alifParserEngineError_stackOverflow, alifErr_occurred, alifNew_genericSeq, ASDL_SEQ_SETUNTYPED,
+  alifParserEngine_isMemorized/insertMemo -> alifRustP_* bridges declared in check_rule.py EXTRA
+
+C++ bridges added at the end of source/AlifCore/Objects/AlifParser.cpp (needed because those functions are static there):
+alifRustParser_expression, alifRustP_stackOverflow, alifRustP_errOccurred, alifRustP_newGenericSeq,
+alifRustP_seqSetUntyped, alifRustParser_alif12, alifRustP_isMemorized, alifRustP_insertMemo
+
+Rule status: alif15 COMPILES. alif15_loop1 fails on one unclosed brace (for/loop emission). slice_rule and
+expression_rule fail only on things that are not in the translator yet: sibling rules not in the same file
+(alif15, disjunction), missing shims (getLastNonWhitespaceToken naming, alifAST_slice), and two type mismatches.
+
+Next step (in order):
+1. Emit the WHOLE rule set into one file instead of one rule at a time, so cross-rule calls resolve.
+2. Auto-generate the shim list: every alifRustP_*/alifAST_*/alifParserEngine_* referenced but not defined -> extern "C"
+   wrapper appended to AlifParser.cpp (or a new bridges.cpp compiled into the same target).
+3. Fix the unclosed-brace bug in loop emission and the type mismatches (AlifIntT vs i32 vs *mut).
+4. Then gate the Rust parser against /tmp/astdump file by file, then the 14 programs + error messages, then the benchmarks.
+
+## parsebench (parse-only measurement) - built and measured
+- Harness: /workspace/tokdump/parsebench.cpp, committed in the repo at benchmarks/parsebench/ with a README.
+- Build like astdump (link all objects except alif.o/FreezeModule/GetPathFreeze), BUT the binary must sit in
+  linuxBuild/build/ next to alif, or runtime init fails with "لم يتم العثور على مكتبة المنصة المنفصلة".
+- Input: /workspace/lexbench/lexbench.alif (seed 20251225, 2200 blocks, 3,048,803 bytes, 596,201 tokens, 48,400 statements).
+  Verified it parses to the end (astdump exit 0, no PARSE_ERROR, last lines are block 2199).
+- C++ release, 5 runs: 800.1 / 763.6 / 695.8 / 698.4 / 761.7 ms -> mean 744.0, best 695.8, asthash identical every run.
+- Lexing alone is 502.7 ms, so parse is ~241 ms on top.
+- Rust: run the same command once the Rust parser exists; report with token + tree dumps.
+
+## Whole-set pipeline (run these in order)
+1. `python3 tools/gen_shims.py` -> writes parser/bridges.cpp (C++ extern "C" wrappers for every alifAST_* and
+   alifParserEngine_* prototype in the headers) and /tmp/shims.rs (matching Rust declarations). 124 bridges.
+   Rule: C++ types map to void*/int, AlifParser*/AlifPToken* keep their Rust type.
+2. `python3 tools/gen_all.py` -> transpiles all 247 rules into /tmp/all_rules.rs, compiles with rustc, prints the
+   error profile (class -> count) and writes /tmp/unresolved.txt.
+3. `python3 tools/check_rule.py <rule>` -> single-rule compile gate.
+
+## Error profile trajectory (same 247 rules)
+start: 2772 null() + 105 + 62 + 59 + 44 + 44 + 43 ... (4243 errors, 278 unresolved)
+after name mapping for rules without the _rule suffix (RULES set from AlifParser.cpp): 238 unresolved
+after gen_shims: 90 unresolved -> 49 -> then type classes dominate
+current: 239 mismatched types, 183 unresolved functions, 170 unresolved values, 77+63 parse errors,
+71 unknown types, 44 index-by-i32, 29 wrong arity, 24 unknown structs, 15 field errors.
+
+Remaining work, in the order that clears the most first:
+- enums: `ExprContext_::Del`, `Operator_`, `CmpOp_` -> emit `pub const` or a Rust enum; 170 unresolved values are mostly these.
+- unknown types (71) and unknown structs (24): C++ type names appearing in casts (`(AlifPArray*)`, `ArgumentsTy`) ->
+  map to *mut c_void in the translator.
+- index by i32 (44): Vec index needs `as usize` in more places than the `children` pattern.
+- arity errors (29): bridges whose generated signature dropped an argument (check gen_shims param parsing).
+- parse errors (77+63): translator gaps, look at them one by one with check_rule.py on the offending rule.
+## Error profile trajectory (whole 247-rule set, rustc --emit=metadata)
+1. first attempt: 4243 errors, 278 unresolved functions
+2. rule-name set from AlifParser.cpp (names without a _rule suffix): 238 unresolved
+3. gen_shims.py (124 bridges for alifAST_*/alifParserEngine_*): 90 unresolved
+4. AlifParser*/AlifPToken* typed through the bridges, casts at field access: 507 -> 239 mismatched
+5. enums from AlifCore_AST.h (91 values, ExprContext_::Del -> ExprContext___Del): no change by itself
+   (a broken const line earlier had aborted rustc at parse time and faked a "3 errors" result - do not trust
+   a low count unless the error list has no parse errors in it)
+6. DECL regex now accepts a trailing ';' and any `T* x` declaration: 171 -> 28 unresolved values
+7. bare alifParserEngine_* -> alifRustP_*, alifAST_* -> alifRustAST_*: 183 unresolved functions -> 0
+CURRENT: 599 errors total. Classes: 283 mismatched types, 77+63+7 parse errors, 44 index-by-i32,
+29+8+6 wrong arity, 28 unresolved values (CompExprPair, TYPE_COMMENT, notInBitwise... more constants),
+15 field errors, 8 duplicate names.
+Next: `isMemorized` used as a bool (wrap `!= 0`), `& res` -> `&mut res`, arity mismatches in the generated
+bridges (check gen_shims param parsing for const char*), the remaining constants, then the parse errors one
+rule at a time with check_rule.py.
+## Error profile trajectory (whole 247-rule set, rustc --emit=metadata)
+4243 -> 238 -> 90 -> 599 -> 364 -> 257 -> 180 -> 164 -> 153 -> 141 -> 133 -> 109 errors. CURRENT: 109.
+Classes now: 98 mismatched types (28 bool/i32, 11 *mut AlifPToken vs c_void, rest small), 15 field errors
+(`b_.V.name.name` needs an Expr cast), 9 unresolved values, 15 parse errors, 8 duplicate names,
+5 ambiguous numeric, 5 unresolved functions.
+Fixes that moved the number, in order (each is in cxx2rust.py post() or emit_if):
+- RULES set from AlifParser.cpp so rules without a _rule suffix get renamed (238 -> 90 unresolved)
+- gen_shims.py: 124 bridges; AlifParser*/AlifPToken* keep their Rust type; function-pointer params split
+  depth-aware (fixed lookaheadWithInt arity)
+- typed token field access: (*(X as *mut AlifPToken)).lineNo
+- DECL accepts trailing ';' and any `T* x`
+- enums from AlifCore_AST.h (91), consts from both headers (128)
+- bare alifParserEngine_*/alifAST_* renamed to their bridges
+- C-style casts `(Type)` stripped before the identifier; `(void *(*)(AlifParser *))` stripped; fn pointers
+  passed as `F as *const () as *mut c_void`
+- `children[i]` -> `children[i as usize]` (also fixed the space-inside-brackets case)
+- emit_if handles mixed and-chains: assignment clauses become nested ifs, a trailing predicate becomes
+  `if (call(...) != 0)`
+- bool_cond: bare int locals need `!= 0` (INT_VARS set, cleared per function before parsing, not in post())
+- declarations with an initialiser are `let mut`
+- newGenericSeq first arg cast to i64
+TRAP: a broken const line aborts rustc at parse time and the error count collapses to a handful - never trust
+a sudden drop; check that /tmp/all.err has no parse errors before believing a low number.
+
+Fixes after that: EXTRAS no longer duplicates the generated shims; INT_VARS also covers declarations with an
+int initialiser (updateMemo/isMemorized/lookahead); `X.V.name.name` -> alifRustAST_nameOf(X);
+`X.V.call.args/keywords` -> alifRustAST_callArgs/callKeywords; C ternary `x ? a : b` -> an if-expression
+(restrict the else branch to alifRustAST_f(y)/null()/core::ptr::null_mut(), a looser pattern eats the `)`);
+`& res` -> `(&mut res as *mut *mut c_void as *mut c_void)`.
+C++ still builds and tests/t5_equality passes after the three new bridges.
+Next classes: 65 mismatched (19 bool/i32 left, 11 *mut AlifPToken vs c_void), 9 values, 6 duplicate names,
+5 ambiguous numeric, 5 unresolved functions, 8 parse errors.
+## Error profile trajectory (whole 247-rule set, rustc --emit=metadata)
+4243 -> ... -> 109 -> 85 -> 69 -> 66 -> 50 -> 49 -> 45 -> 42 -> 39 -> 36 -> 32 errors. CURRENT: 32.
+Remaining classes: 13 mismatched types, 5 ambiguous numeric (`!x.is_null()` on an int), 4 unresolved values,
+4 unresolved functions, 3 field errors.
+TRAP 1: a broken const line aborts rustc at parse time and the count collapses to a handful. Never trust a
+sudden drop; check /tmp/all.err for parse errors before believing a low number.
+TRAP 2: strip_comments must be string-aware (a `//` inside a message literal would eat the rest of the line).
+It now is; before that fix atom_rule hung forever, so gen_all.py runs each rule with a 10s subprocess timeout.
+TRAP 3: the rule wrapper must return the variable the body actually returns (`seq` for loop rules), not always `res`.
+
+Fixes that moved the number (all in cxx2rust.py post()/emit_if unless noted):
+- RULES set, gen_shims.py bridges, typed token access, DECL fixes, enums+consts, cast stripping,
+  `children[i as usize]`, mixed and-chain emit_if, bool_cond/wrap_predicates/wrap_pointers,
+  `let mut` declarations, newGenericSeq i64, `& res`, ternaries, X.V.name.name/call.args/call.keywords
+  via alifRustAST_* bridges, RAISE_* macros via alifRustP_raise* bridges, expectTokenForced/expectSoftKeyword
+  string literals as C strings, `pp.<int field>` and int locals as booleans, returning the real result var.
+
+C++ bridges now in source/AlifCore/Objects/AlifParser.cpp: expression, stackOverflow, errOccurred,
+newGenericSeq, seqSetUntyped, alif12, isMemorized, insertMemo, nameOf, callArgs, callKeywords,
+raiseSyntax, raiseIndent, raiseInvalidTarget, raiseSyntax1, raiseIndent1.
+NOTE: alifRustP_raiseInvalidTarget must cast to (TargetsType_) - without it the C++ build breaks
+(commit 662608e fixes that; c9fefb1 was committed with the build broken for about a minute).
+## MILESTONE: all 250 parser rules translate and compile
+`python3 tools/gen_all.py` -> "translated 250/250 rules" + "COMPILES" (rustc --emit=metadata, ~2000 warnings,
+mostly unused/unreachable in the generated code - that is fine for now, do not chase them).
+Trajectory: 4243 -> ... -> 164 -> 109 -> 69 -> 50 -> 42 -> 32 -> 24 -> 19 -> 16 -> 14 -> 9 -> 4 -> 0 errors.
+
+Last fixes that closed it:
+- body_of() brace scan must skip strings/chars/comments (it ran away on atom_rule, 226KB body)
+- rule-name regexes must accept `AlifParser *_p` and `void * alif33(...)` spellings
+- gen_shims: `const char*` -> `*const u8` (and `const char*` on the C++ side); variadic prototypes skipped,
+  so dummyName got a hand-written bridge
+- raise* bridges return void* so `res = RAISE_...` type-checks
+- emit_if: the comma branch must be checked BEFORE is_assign, otherwise `if ((a_ = f(p), cond))` emits
+  `a_ = f(p), cond` as one statement
+- int locals in loop/if assignment conditions compare `== 0`, not `.is_null()`
+- enums now come from both AlifCore_AST.h and AlifParserEngine.h (94 values); ALIF_TRUE/FALSE/NONE ->
+  alifRustP_alifTrue/False/None()
+- `.type` -> `.type_`; `X.key`/`X.val` -> alifRustAST_compKey/compVal (KeyValuePair, NOT Comprehension -
+  the first attempt cast to ComprehensionTy and broke the C++ build)
+- wrapper returns the body's own final `return X;`, and `core::ptr::null_mut()` when the body has no `res`
+
+Commit gate: `scripts/commit-if-green.sh "msg" <paths>` in the repo builds C++ + runs tests/*.alif before
+committing. It refused one commit for me already (the KeyValuePair cast), which is exactly its job.
+
+NEXT (the real gate): link the generated rules into the Rust parser crate and compare its AST against
+/tmp/astdump on the 14 programs and the test files, then parsebench on lexbench.alif.
+
+## Linking the Rust parser into a binary (works, first parse returns an error)
+Recipe that links today:
+1. `python3 tools/gen_shims.py` -> parser/bridges.cpp (+ /tmp/shims.rs)
+2. `python3 tools/gen_all.py --crate` -> parser/src/rules.rs (uses `use crate::{AlifParser, AlifPToken, AlifIntT,
+   MAXSTACK, COLON, TRUE_KW, FALSE_KW, NONE_KW};` so those consts must be `pub` in lib.rs)
+3. `cargo build --release` in /workspace/alif-port/parser -> target/release/libalif_parser.a
+4. compile bridges.cpp and link with astdump.cpp:
+   g++ -std=c++20 -O1 $INC /workspace/tokdump/astdump.cpp /tmp/bridges.o \
+       parser/target/release/libalif_parser.a $(find linuxBuild/build/obj -name '*.o' ! -name 'alif.o' \
+       ! -path '*FreezeModule*' ! -name 'GetPathFreeze.o') -lpthread -ldl -lm -o astdump_rust
+5. the binary must run from linuxBuild/build (platform library lookup), so copy it there
+6. `./astdump_rust --rust <file>` runs the Rust rules; `./astdump_rust <file>` runs the C++ ones
+
+Symbol traps hit while linking:
+- shim.cpp is now SUPERSEDED by bridges.cpp (duplicate symbols). Do not link both.
+- AlifParser.cpp must not define bridges that gen_shims already generates (isMemorized, insertMemo, alif12 were
+  removed there for that reason); it keeps only the ones that wrap static functions plus alifRustP_alifTrue/
+  False/None, alifRustP_lastNonWhitespace, alifRustP_constant, alifRustAST_nameOf/callArgs/callKeywords/compKey/compVal.
+- gen_shims must emit `void` bridges with no return, `void*` for any pointer return, and function-pointer params
+  as `RET (*)(ARGS)` casts.
+
+CURRENT: the binary links and runs, and the first parse of tests/t5_equality.alif returns PARSE_ERROR. So the rules
+compile and link but are not yet semantically right. Next: find the first rule that diverges (the C++ astdump tree
+vs the Rust one), likely in the entry path (fileRun_rule) or in the token-fill/backtracking helpers.
+
+## Where the Rust parser diverges (first finding, 25 Dec)
+Reproducers live in /workspace/alif-port/repro/ (small .alif files):
+  expr_name.alif    "س"        -> Rust OK, same tree as C++
+  expr_binop.alif   "س + 1"    -> Rust OK
+  call_noargs.alif  "اطبع()"   -> PARSE_ERROR (C++ fine)
+  call_onearg.alif  "اطبع(س)"  -> PARSE_ERROR
+  call_twoargs.alif "اطبع(س، ص)" -> PARSE_ERROR
+So: names and binary operators parse identically; ANY call with parentheses fails. Start from primary_rule/atom_rule's
+call handling, then arguments_rule -> args_rule -> arg_rule. arguments_rule's generated Rust reads correctly
+(the and-chain, the lookahead, the memo insert after the label), so look next at args_rule and at the token
+fill/backtracking helpers (alifParserEngine_fillToken / expectToken paths) rather than at the chain shape.
+How to test: cd linuxBuild/build && ./astdump_rust --rust <file>  vs  ./astdump_rust <file>
+
+## Parser equivalence: first real run (7/19 files identical)
+Fixed a real semantic bug in the translator that made every call fail:
+C++ `(x = f(), cond)` was translated as `x = f(); if !x.is_null() { if cond {...} }`, adding a null check that
+does not exist in the comma form. `arguments_rule` returns null for empty parens, so every call bailed out.
+Correct form: `x = f(); if cond { ... }`. Both the single-clause and the and-chain comma branches are fixed.
+After that fix: calls, subscripts and attributes parse, and 7 of 19 files produce a tree identical to C++
+(the 4 error tests, plus small examples).
+
+Next divergence, with reproducers:
+  "عدد = 1 / عدد += 2"  -> PARSE_ERROR   (also -=, *=, &=, |=)  => every augmented assignment fails
+  Statements.alif fails at line 38, which is the first `&=` line
+The augAssign_rule body itself reads correctly and alifRustP_augOperator is bridged with the right arity, so look
+next at how the statement dispatcher reaches augAssign (mark reset / alternative ordering) rather than at the rule.
+
+Command to re-check the whole set:
+  cd linuxBuild/build
+  for f in /workspace/alif/tests/*.alif /workspace/alif/benchmarks/*.alif /workspace/alif/examples/*.alif; do
+    a=$(./astdump_rust "$f" 2>&1 | md5sum); b=$(./astdump_rust --rust "$f" 2>&1 | md5sum)
+    [ "$a" = "$b" ] && echo "SAME $f" || echo "DIFF $f"; done
+
+## PARSER EQUIVALENT (25 Dec) - the AST gate passes on every file
+The bug that closed it: assignment-in-condition on an INT was translated as `if X == 0` (inverted). C++'s
+`(cutVar = 1)` is truthy, so the correct Rust is `if X != 0`. That single inversion broke every augmented
+assignment, because the augAssign alternative gates on `(cutVar = 1)`.
+After the fix:
+- identical trees on all 19 repo files (4 error tests, 6 benchmarks, 9 examples)
+- identical tree on the 3 MB lexbench.alif (48,400 statements, same asthash 1025893384610339337)
+- parsebench on lexbench.alif: C++ mean 714.6 ms (best 687.5), Rust mean 781.7 ms (best 766.8)
+  => whole pipeline ~9% slower, but lexing is 28x faster, so the RUST PARSER ITSELF is ~764 ms against
+     the C++ ~212 ms: the generated rules are ~3.6x slower. That is the parser stage's starting number.
+Binaries: linuxBuild/build/astdump_rust (--rust for Rust, no flag for C++), linuxBuild/build/parsebench_rust.
+Link command and traps are in the section above.
+
+## Parser stage: full gate passed + one tuning pass (25 Dec)
+Gate: the interpreter built with USE_RUST_PARSER=1 prints IDENTICAL output to the C++ build on all 14 programs
+(examples + benchmarks, addresses normalised), and the AST gate passes on every file. Token stream was already equal.
+Build: `make USE_RUST_PARSER=1` needs parser/bridges.o and target/release/libalif_parser.a; the Makefile has
+RUSTPARSE_DEF/RUSTPARSE_LIBS wired into both link rules. REMOVE build/obj/AlifCore/Objects/AlifParser.o when
+switching the flag - make does not track CPPFLAGS, so a stale object either fails the link or runs the wrong parser.
+
+Tuning pass (owner asked for one focused pass on call overhead; measured on parsebench, 5 reps, best):
+  baseline Rust            766.8 ms
+  + LTO fat, codegen-units=1, panic=abort (Cargo.toml) and #[inline] on every generated rule: 728.1 ms
+  bridges.cpp compiled -O2 instead of -O1: included in the same number
+  C++ for comparison      699.0 ms (unchanged)
+So ~5% off the Rust side; the pipeline is now within ~4% of C++ overall.
+Where the rest sits: lexing is ~500 ms of the C++ total and ~18 ms of the Rust one, so the RUST PARSER ITSELF is
+~710 ms against the C++ ~200 ms (about 3.5x). That gap is inside the generated rule code (per-rule bookkeeping and
+one FFI call per helper), not in the lexer. The ceiling for further tuning without changing the design is the
+per-helper FFI: a real fix means the object-model stage (build AST nodes in Rust, hand C++ a finished node).
+Machine noise is large: single runs vary by 10%+, so always compare best-of-5 in the same session.
+
+## Codegen stage: gates built (25 Dec)
+- codedump: /workspace/tokdump/codedump.cpp, committed at benchmarks/codegen/codedump.cpp + README.
+  Build like astdump; run from linuxBuild/build. Prints code name, flags, arg counts, stack size, first line,
+  locals/cells/frees/frameSize, consts and names (repr), localsPlusNames, bytecode as raw 16-bit code units
+  two per line, exception table bytes. NO addresses. Verified on tests/t5_equality.alif (298 bytes of bytecode).
+  Traps: co->consts/names are LISTS (guard with ALIFLIST_CHECK then ALIFTUPLE_CHECK - a tuple-only guard silently
+  prints 0); co->name needs ALIFUSTR_CHECK before alifUStr_asUTF8 or it segfaults; setvbuf stdout unbuffered or a
+  crash hides everything printed before it.
+- codebench: `./codebench --compile [--rust] <file> <reps>` = parse + compile, no execution. parsebench.cpp grew
+  the --compile flag; the checksum mixes the tree plus stackSize/frameSize.
+- First numbers on lexbench.alif (48,400 statements), 3 runs, best: C++ 698.1 ms, Rust parser + C++ compiler 757.7 ms.
+- AGENTS.md has the three codegen gates.
+
+## Next: the codegen port itself
+Order: AlifCompile.cpp (1412 lines) -> AlifAssemble.cpp (683) -> ASTOpt.cpp (1025), each gated on the codedump
+match plus identical program output, with codebench reported per part. Inventory: documents/مخزون_توليد_الشيفرة.md.
+Nothing of the compiler core can be written in Alif (it exposes no AST/instruction access); Rust for the core.
+
+## Codegen port started: compiler struct mirrors verified
+New crate: /workspace/alif-port/compiler (alif-compiler, staticlib+cdylib, same release profile as the parser).
+src/lib.rs holds repr(C) mirrors of AlifSourceLocation, AlifJumpTargetLabel, AlifFutureFeatures, AlifCompilerFlags,
+AlifCompileCodeUnitMetadata, AlifCompileFBlockInfo, CompilerUnit (with fBlock[21]) and AlifCompiler, plus
+alifRustCompiler_layout() which exports 33 sizes/offsets.
+layoutcheck.cpp repeats the two private structs (they are defined inside AlifCompile.cpp, not in a header) and
+compares: **33/33 match**. Build:
+  cargo build --release in /workspace/alif-port/compiler
+  g++ -std=c++20 -O1 $INC compiler/layoutcheck.cpp compiler/target/release/libalif_compiler.a \
+      $(find linuxBuild/build/obj -name '*.o' ! -name 'alif.o' ! -path '*FreezeModule*' ! -name 'GetPathFreeze.o') \
+      -lpthread -ldl -lm -o /tmp/layoutcheck && /tmp/layoutcheck
+
+## What the compiler port needs next (the shape is different from the parser)
+- The compiler's public API is accessor functions (_alifCompiler_scopeType, _alifCompiler_symTable, addConst,
+  enterScope, exitScope, pushFBlock/popFBlock, instrSequence, resolveNameOp ...), so state does not have to be
+  reached through mirrored fields the way the parser rules did.
+- But the bulk of the work is in STATIC functions inside AlifCompile.cpp (compiler_visitExpr*, compiler_visitStmt*,
+  compiler_* helpers) that take AlifCompiler*, not AlifParser*. cxx2rust.py is hard-wired to `AlifParser* _p`
+  signatures, so it needs a variant that takes the compiler pointer and the mirrored struct before it can help.
+- cxx2rust.py now accepts BOTH shapes: `AlifParser* _p` and `AlifCompiler* _c` (with `_c->` -> `cc.`), and the
+  body regex tolerates multi-line parameter lists. Verified: compiler_setup, compiler_free, compiler_setQualname
+  translate; the parser set still translates 250/250 and COMPILES (regression checked after the change).
+- Run it with ALIF_SRC=/workspace/alif/source/AlifCore/Objects/AlifCompile.cpp python3 cxx2rust.py <fn>
+- Bridge generator for the compiler: /workspace/alif-port/compiler/tools/gen_shims.py (a copy of the parser's,
+  retargeted to AlifCore_Compile.h + AlifCore_SymTable.h, names alifRustC_*). It emits 26 bridges into
+  /workspace/alif-port/compiler/bridges.cpp but they do NOT compile yet: 8 errors, all from parameters that are
+  structs or enums passed BY VALUE (Location, AlifJumpTargetLabel, AlifCompileFBlockType). The mapping needs
+  enums -> int and by-value structs -> const void* with a deref at the call site; my first attempt at that
+  rewrote the wrong argument. Fix that generator before generating anything else from it.
+- Bridges for the compiler: /workspace/alif-port/compiler/tools/gen_shims.py now generates 26 bridges for every
+  _alifCompiler_* accessor and THEY COMPILE (g++ -O2, /tmp/cbridges.o). Mapping that made it work: enums -> int,
+  Location -> const void* deref'd to AlifSourceLocation, AlifJumpTargetLabel -> int rebuilt into the struct,
+  pointers -> void* with a cast, AlifSizeT -> long long.
+- gen_all for the compiler: /workspace/alif-port/compiler/tools/gen_all.py (calls the parser's cxx2rust.py with
+  ALIF_SRC pointing at AlifCompile.cpp; the parser shims path had to change to /tmp/compiler_shims.rs or the file
+  is full of AlifParser types). It emits compiler/src/rules.rs and the crate builds: 30 functions, 282 compile errors.
+- Current error count for the compiler crate: 227 with 31 functions translated (the count moves with the set, so
+  compare like with like: the parser numbers were for its full set, this is not the compiler's full set yet).
+- Big structural fix: the wrapper now mirrors the C++ signature instead of always taking only the compiler pointer
+  (gen_all.rust_params + SIG). That alone took 294 -> 239 and fixed the whole "extra parameter" class. `_c` and
+  `_u` are bound to `c`/`cc` and `u`/`uu` inside the wrapper when the signature uses them. `ERROR`/`SUCCESS` are the compiler's own macros
+  (#define ERROR -1 / #define SUCCESS 0) - adding them as consts in compiler/src/lib.rs cleared 22.
+- Tried a general multi-declarator split for the DECL handling (`AlifIntT a,b = 0;`, `AlifObject *a{}, *b{};`):
+  it made the compiler count WORSE (282 -> 411) while leaving the parser at 250/250, so it was reverted and then
+  re-applied ONLY for the mirrored types (CompilerUnit/AlifPToken), which is neutral (265) and safe. The general
+  case still needs doing properly, scoped to statements that start with a type name and contain no assignment
+  before the first comma.
+- Fixed since: rule-name detection and call renaming now work for the compiler too (RULES was empty because
+  _rule_names() only matched AlifParser signatures; RULE_PREFIX picks alifRustCompiler_ when SRC is AlifCompile.cpp).
+  compiler_unitFree (CompilerUnit* _u shape) now translates.
+- Remaining classes: ~30 mismatched types, ALIF_CLEAR macro calls (14), `_name` (10), and field access on locals
+  that are still c_void. CompilerUnit* locals now get their real type; AlifPToken* locals must NOT (that change
+  costs the parser 300+ errors - keep the parser's c_void + cast-at-access approach).
+- ALIF_CLEAR: mapped to alifRustC_clearObj(&mut X) with a hand-written bridge in
+  /workspace/alif-port/compiler/bridges_extra.cpp (ALIF_CLEAR cannot be called as a function otherwise).
+  Both bridges.cpp and bridges_extra.cpp compile clean at -O2.
+- State to resume from: parser crate 250 functions / 0 errors / COMPILES; compiler crate 31 functions / 227 errors.
+  Every translator change must be re-checked against BOTH crates before it is kept - two changes that helped the
+  compiler cost the parser 300+ errors each and had to be reverted.
+- Note on judging progress: the error count moves with how many functions are in the set, so always report the pair
+  (functions, errors). Parser: 250 functions, 0 errors, COMPILES.
+- Coverage measured: AlifCompile.cpp has 30 top-level functions and ALL 30 (every one taking AlifCompiler* _c)
+  translate without failing. What they still need is the same treatment the parser got: a gen_all variant that
+  emits them as a crate, the bridges for the _alifCompiler_* accessors, and a compile pass to drive the error
+  count down from whatever it starts at.
+- Still to do for the compiler: `CompilerUnit* _u` style helpers (compiler_unitFree), the ALIFCOMPILERFLAGS_INIT
+  macro (expands to a designated initialiser), and a gen_all equivalent for AlifCompile once the rules translate.
+- Suggested order inside the file: compiler_setup / new_compiler / enterScope / exitScope / addConst first
+  (they are the state machinery), then the visitors, then compiler_mod.
+- The gate is ready: codedump must print identical output, and codebench gives the delta. Nothing of the compiler
+  is ported yet; only the mirrors exist and are verified.
+
+## TRAP: a duplicate definition masks the whole error count
+compiler/src/lib.rs ended up with TWO `pub struct AlifJumpTargetLabel` (one added by the mirror patch,
+one already there). rustc reports E0428 and stops resolving, so the error count read 46 when the real
+number was 134. Always grep for E0428 / duplicate definitions before trusting a sudden drop.
+Honest trajectory: 227 -> 190 -> 179 -> 167 -> 164 (all real) then, once the duplicate appeared, the
+numbers below 164 were masked. Real count after removing the duplicate: 134 -> 133 (bool_cond now turns
+`!f(...)` into `(f(...) == 0)`). Remaining: 55 mismatched types (8 `*mut c_void` vs usize, 7 bool vs
+i32, 3 `*const u8` vs &str), ~20 field accesses on c_void locals, 3 parse classes.
+A global string-literal -> b"...\0".as_ptr() rewrite in conv made it 134 -> 227: do NOT do it globally,
+only per call site.
+A multi-declarator int rule (AlifIntT a, b;) was added and is neutral (133 -> 133).
+`AlifSizeT res{};` (scalar with empty brace init) was the real `res` bug: a stmt() rule for
+`TYPE name { } ;` took 133 -> 126. CURRENT COUNT: 110.
+Since 119: more names added to tools/missing.txt (alifUStr_concat, alifErr_format, alifDict_next,
+alifDict_getItemRef, _alifCodegen_body, _alifCodegen_expression) and bridged by gen_extra (119 -> 112).
+alifErr_format is variadic so gen_extra skips it - it still shows as unresolved and needs a hand bridge
+with the exact arity of each call site.
+Then: SYMBOL_TO_SCOPE bridged as i32, `_flags.flags` dereferenced, and the REALVARS cast skips struct
+literals (112 -> 110).
+Earlier count: 119.
+Since 129: `_mod.type_` bridged, `AlifCompilerFlags*` parameters typed, the `_codeFlags` parameter name fixed
+in EXTRA_SIG (it is spelled with an underscore in the C source), ALIF_CLEAR accepts nested parens, and bare
+int-returning bridge calls are wrapped with `!= 0` when they start a compound condition (129 -> 119).
+Earlier count: 129.
+Since 134: the bit-test rule now actually fires - the text at post() time uses `and`/`or` with no spaces
+around them (`and!`, `)or`), so the guard had to be a regex, not `' and ' in line` (134 -> 132). Then the
+CompilerUnit deref rule moved AFTER the `.ste` rules: run before, `u.ste.symbols` came out as
+`(*alifRustC_steSymbolsu.ste)` (132 -> 129, and the line is now correct).
+RULE OF THUMB that has now paid five times: in post(), the specific rewrite must run before the generic one
+AND after the rewrite that produces the shape it looks for. Both directions have cost hours.
+Earlier count: 134.
+Since 154: CompilerUnit-typed locals get `(*x).field` (154 -> 150), `&var` arguments cast through
+`*mut _` instead of `*mut *mut c_void` and only at call-argument positions (150 -> 144; the old rule also
+hit binary `&`, which broke `symbol & DEF_NONLOCAL`), int locals used as `&& x`/`|| x` operands get
+`!= 0` (144 -> 143), and ALIF_NEWREF/DECREF/XDECREF now accept one level of nested parens, which they
+needed for `ALIF_NEWREF((*u).metadata.name)` (143 -> 140).
+Remaining top class: 46 type mismatches, then 3 `break` outside a loop (bodies with MORE THAN ONE goto
+label - wrap_goto only handles one per body) and a handful of single field errors.
+Then: switch arms drop their trailing `break;` (140 -> 137), the other two module bodies are bridged
+(137 -> 135), goto wrapping hoists `let` declarations out of the loop so variables stay visible after it
+(135 -> 134, and it fixes a real scoping bug: `co` was declared inside the loop and returned outside), and
+multi-declarators with an initialiser (`AlifIntT scope, forceGlobal = 0;`) work.
+Dead end: a text-level `x & FLAG` -> comparison rule never fires because post() sees `and`/`or` keywords at
+that point, not `&&`/`||`, and even with the keyword check it did not change the line - check the actual
+text at post() time before writing another rule.
+Earlier count: 154.
+The jump from 121 is the `T * a { }, * b { };` declaration finally translated (a post() text rule, 121 -> 167)
+and then AlifObject / alifTrue / alifFalse / alifNone bridged (167 -> 154). Both are correct; the numbers
+behind those parse errors had never been type-checked before.
+NEW TRAP, and check.sh now catches it: a syntax error in cxx2rust.py makes gen_all.py skip rules silently,
+so rules.rs shrinks to ~120 lines and rustc reports only 4 errors - the most dangerous kind of "good news".
+check.sh refuses to report a count when rules.rs is under 800 lines. `git -C /workspace/alif-port checkout
+parser/tools/cxx2rust.py` is the fastest way back.
+Earlier count: 121.
+CORRECTNESS BUG FOUND AND FIXED: the extramap name substitution was rewriting identifiers INSIDE string
+literals, so the compiler's Arabic error message `alifST_getScope(الاسم=%R)...` came out as
+`alifRustC_alifST_getScope(...)`. That would have failed the "identical error messages" half of the
+equivalence gate for a reason nobody would have spotted in a diff of 700 lines. The substitution now runs
+per text segment and skips quoted strings. Also fixed: `AlifCompilerOpType*` parameters get their real
+type (130 -> 122) and bare `alifRustC_ste*(..)` if-conditions get `!= 0` (122 -> 121), the latter only
+working once the rule was moved AFTER the rewrite that creates those calls.
+Earlier count: 130, and the rise from 117 is the switch translation landing: both `switch` statements in
+AlifCompile.cpp now become Rust `match` arms (compiler crate only, gated on ALIF_EXTRA_FUNCS so the parser
+is untouched), which means their bodies are finally type-checked instead of being swallowed by a parse
+error. AlifCompilerOpType and its four values are defined in lib.rs and `AlifCompilerOpType::X` becomes X.
+Then two plumbing fixes: `u.metadata`-style accesses on the `CompilerUnit* u` parameter now emit
+`(*(u as *mut CompilerUnit)).field` (139 -> 132) and a bare `ste.field` rewrite at the top of post()
+(132 -> 130). The `u` parameter itself must stay `*mut c_void` in the generated signature - giving it the
+real type raises the count, because call sites then need casts the translator does not add.
+Earlier: and this is the most truthful number yet: merge_constsRecursive and
+optimizeAndAssemble_codeUnit are now translated too (EXTRA_FUNCS), which unmasked the errors inside them
+(93 -> 122). They are real work remaining, not regressions. Every function in AlifCompile.cpp that the
+compiler needs is now translated; what is left is type plumbing, the goto/label emulation and two
+declaration forms.
+`flags | = X` is now `flags |= X` (a tokenizer artifact, the C source is `flags |= ...`), and the CO_*
+code flags are defined. That alone raised the count 90 -> 106 because a parse error aborts the parse of the
+REST of the file: fixing it exposed ~16 real type errors behind it, which came down to 98 once CO_* existed.
+Do not read "the count went up" as "worse" - check whether parse-level errors went down.
+The `.ste.<field>` rewrite had to move to the TOP of post(): further down, an earlier post rule had
+already mangled `cc.u_.ste.type` into `(*...).ste`. With it first, the line is correct and the count is 96.
+General rule: in post(), put the specific rewrites before the generic ones - the generic ones destroy the
+shapes the specific ones need.
+The `.ste.<field>` conditions now scalarise inside bool_cond itself (90), because conv() only rewrites
+`u.ste.x` into the accessor call LATER - post() and the extramap both run after bool_cond. Same lesson as
+the extramap: any rewrite a bool/condition rule depends on must happen before that rule runs.
+
+## codedump was NOT gate-ready (fixed today, repo commits 724f998 + a444115)
+Three defects in the tool itself, all now fixed:
+1. it printed a debug line with the code object's ADDRESS to stderr (removed);
+2. it used ALIFLIST_GET_SIZE/GET_ITEM on `co->consts`, which is a TUPLE - that was the segfault (exit 139)
+   on every file after the dump; now ALIFTUPLE_* and the tool exits 0;
+3. repr() of a code object and of a slice embeds their address, so two runs of the same file differed.
+   printObj now scrubs `0x<hex>` to `0xADDR` and prints `<code>` for code objects.
+Verified: t5, t6 and examples/Statements are byte-identical across two runs, rc=0, no addresses left.
+codebench also runs clean (`./codebench <file> 5`).
+The gate can be trusted now; before this it would have failed every comparison for reasons that had
+nothing to do with the port.
+Baselines are committed (repo commit fcbebea): benchmarks/codegen/baseline/*.dump for all 20 test/benchmark/
+example files, regenerated by make-baseline.sh, compared by `benchmarks/codegen/check.sh <dump-binary>`.
+Running it against the C++ binary gives "compared 20 files, 0 differ" - the harness itself is correct, so
+the first Rust comparison is a real result.
+Also landed: REALVARS (post() casts plain assignments to variables declared with a real type, 97 -> 96),
+tuple macros bridged (ALIFTUPLE_GET_ITEM/GET_SIZE/SET_ITEM/CHECKEXACT, 96 -> 92).
+The local port repo now exists: `git -C /workspace/alif-port log` - commit 7785cf5 is the first snapshot.
+Commit there after every green check.sh so hours of work survive an environment rebuild.
+Earlier:
+BIG ONE: every generated compiler function was declared `-> *mut c_void`, including the many that return
+AlifIntT/AlifSizeT. gen_all.py now derives the Rust return type from the C signature (rust_ret()):
+114 -> 97. The parser's generator is a different file and its rules genuinely all return AlifObject*, so
+it is unaffected - do not "fix" it the same way without re-running its gate.
+const_cacheInsert is now translated by the translator (EXTRA_FUNCS in gen_all.py + ALIF_EXTRA_FUNCS env
+passed to cxx2rust so call sites get the right prefix; body_of() falls back to a params-agnostic regex).
+Enum constants (BlockType_/ExprContext_/ExprK_/ModK_), DEF_* bit flags, ALIF_ELLIPSIS and the exception
+singletons are bridged or defined in lib.rs. The enum-prefix rewrite is gated on ALIF_EXTRA_FUNCS because
+it breaks the parser crate otherwise.
+Earlier:
+list2dict is ported (HANDWRITTEN) and alifList_size bridged: 116 -> 118 (more code type-checked) -> 107
+after rewriting the HANDWRITTEN block to use the BRIDGE names (alifRustC_*) - raw Rust text does not go
+through conv, so any C name written there must be the bridged one.
+NEXT static helper to port: const_cacheInsert (AlifCompile.cpp:303, ~90 lines) which merge_constsRecursive
+and _alifCompiler_addConst both call. After that the compiler crate should have no unbridged statics.
+
+KEY INSIGHT (cost several hours to find): conv() applied the /tmp/extramap.json name substitution LAST,
+so every rule that keys on a bridge name (`alifRustC_*`) ran BEFORE the name was rewritten and silently
+never fired. Moving the substitution to just after CAPSULE_NAME (early in the text stage) took 122 -> 120
+on its own and made the earlier `!bridge(...)` / bare-`bridge(...)` / `(0)` rules actually work
+(120 -> 116 with the ALIF_ID bridges). If a rule looks right but has no effect, CHECK THE NAME IS ALREADY
+REWRITTEN when the rule runs - that was the bug behind three separate "neutral" experiments.
+Also: ALIF_ID(__class__) needs `&` to become a void* (ALIF_SINGLETON yields the object, not a pointer).
+
+Earlier in this stretch:
+dict_byType is now PORTED (the HANDWRITTEN block is back in gen_all.py) and `sizeof(CompilerUnit)` /
+`sizeof(AlifCompiler)` map to core::mem::size_of. Enabling the port raised the count 117 -> 126 because
+rustc only type-checks a call's arguments once the function exists, so nine previously hidden type
+errors surfaced; sizeof took it to 125. LESSON: an unresolved function name MASKS its call site's type
+errors, exactly like the duplicate-definition trap. Never read the count as "work remaining" - read it
+as "errors visible right now".
+Earlier: adjacent C string literals merged in conv took 120 -> 117.
+
+## check.sh
+`/workspace/alif-port/check.sh` rebuilds both crates and prints exactly two lines:
+`compiler errors: N` and `parser: COMPILES|BROKEN`. Use it for EVERY translator change; it takes ~13s
+and it is what caught the truncated-output trap above. `./check.sh --no-gen` skips regeneration.
+
+Tried and reverted (all measured with check.sh):
+- a token-level rule for `AlifObject * k { },* v { };` (two of these still break the parse of whole
+  functions): fired in the parser crate too and took the compiler to 140 with the parser BROKEN. The
+  statement never reaches the DECL branch because DECL requires an `=`, and every broader guard I tried
+  also matched ordinary expressions. This one needs the structural statement parser, not another regex.
+- compound-assignment tokens in the lexer (`|=`, `&=`, `+=` ...) plus a stmt rule for them: 117 -> 134.
+  The lexer change is semantically right but the emitters treat the new token as a binary operator
+  everywhere else. Needs the structural fix in item 1 below before it can land.
+- shift tokens `<<` `>>`: no separate effect, same 134.
+- extending the multi-declarator DECL branch to any type with a `{ }` initialiser: 125 -> 183.
+- a compound `||`/`&&` scalariser inside bool_cond: 125 -> 125 (neutral). It works when called directly,
+  but `_alifCompiler_maybeAddStaticAttributeToClass`'s condition still comes out raw, so that statement
+  does not reach bool_cond at all. Find the emitter that produces it before trying again. C++ brace
+  initialisation `Type x { value }` is everywhere, so that branch must stay limited to empty braces.
+
+CONCRETE SYMPTOM to chase first (worth a dozen errors): in _alifCompiler_enterScope the statement
+`if (u->ste->needsClassClosure) { ... }` IS emitted, but its condition never reaches bool_cond
+(ALIF_DEBUG_BOOL prints the four preceding ifs and not this one), so it comes out as a raw C condition and
+rustc rejects it. It sits right after `u->metadata.cellvars = dict_byType(...);`, so the assignment looks
+like it swallows the following `if`. Reproduce:
+  cd parser/tools && ALIF_DEBUG_BOOL=1 ALIF_SRC=/workspace/alif/source/AlifCore/Objects/AlifCompile.cpp \
+    python3 cxx2rust.py _alifCompiler_enterScope
+
+NEXT-RUN PLAN for the compiler crate (the translator is at a local optimum; stop guessing):
+1. The three rules that repeatedly blow up when added (multi-declarator brace init, `flags | = X`,
+   broad `!expr` / call-in-condition wrapping) all fail for the SAME reason: stmt() sees a flat token
+   list with no statement-level structure, so a pattern that looks unique on one line fires on dozens of
+   others. Fix the CAUSE: give stmt() a proper declaration branch driven by a small token cursor
+   (TYPE, '*', NAME, brace/init, then ',' repeats), and a proper binary-operator branch that merges
+   `|` `=` into `|=` at TOKEN level (before any text is built), not with a regex on joined text.
+2. Then re-apply, one at a time, each with both crates verified.
+3. The Arabic format strings at rules.rs:440 need C adjacent-string-literal concatenation in fmt():
+   `"a" "b" "c"` -> one literal. That is a separate, safe fix.
+4. goto/labels: DONE (122 -> 117). gen_all.py wrap_goto() turns a body containing `break 'done;` into
+   `'done: loop { <code before the label> break 'done; } <label code>`. Breaking out lands exactly where
+   the label's code starts, and plain fallthrough lands there too, so both paths match the C original.
+   It handles the label shapes the translator actually emits (`finally : stmt;`, `error : ...`) and only
+   fires when a body has exactly one label; anything else is left alone and shows up as a compile error
+   rather than as silently wrong code. Lesson: `gen_all.py | head -2` HID a broken parser - the profile line printed
+"1 mismatched types" and the COMPILES line was cut off. Always check the tail of gen_all's output
+(the parser went 118 for the compiler but BROKE the parser: `if (alifRustP_expectToken(p,DOT) != 0)`
+because the new bool_cond rule wrapped a pointer-returning call). Narrowed the rule to alifRustC_*
+int-returning families; parser green again, compiler 120.
+History: the `_state` deref rule took 122 -> 120; before that the comprehension-state
+param got its real type and AlifCompilerFlags / AlifCompileFBlockInfo joined the local-type whitelist,
+which is neutral in count but removes the `no field flags/f.block` noise). Earlier in this stretch: with BOTH bridge files compiling clean at -O2 (bridges_extra.cpp and
+bridges_extra_gen.cpp). Fixes since 126: bridges_extra.cpp was actually BROKEN before (it called
+alifNew_dict, which does not exist - it is alifDict_new(); and it lacked the SymTable/Dict includes), so
+it had never really compiled. Added AlifSTEntryObject field accessors (steSymbols/steVarNames/steType/
+steNeedsClassDict/steNeedsClassClosure/... because the struct has bitfields a Rust mirror cannot
+reproduce) and ASDL union accessors (astAttrCtx/astAttrAttr/astModuleBody - Expr/Module expose the union
+as `V`, members `V.attribute`, `V.module`; ExprTy is `Expr*` so cast to Expr*, not ExprTy*).
+The transpiler rewrites `X.ste.FIELD` and `X.V.attribute.ctx` into those calls.
+alifSet_new takes AlifObject* (not a size) - the header is right and the C++ call passes 0/null. A
+PARAM_OVERRIDE that made it i64 got the Rust side to 125 but broke the C++ bridge, so it was removed;
+the remaining call `alifRustC_alifSet_new(0)` needs null() at the call site (conv's `(0)` -> null()
+rewrite only catches some paths - the assignment path is still missed).
+gen_extra now dedupes names (the list had duplicates and produced duplicate bridges).
+Tried and reverted: a broad `!<anything>` -> `<anything> == 0` in bool_cond (126 -> 127).
+Tried and reverted: string literal -> b"...\0".as_ptr() for call arguments only (126 -> 165).
+Next classes to attack at 125: 6 `bool` vs `i32` (compound conditions where `!f(...)` sits after a `||`),
+5 `*mut c_void` vs `usize`, 3 `*const u8` vs `&str` (string literals handed to bridges), ~20 field
+accesses on c_void locals (needs the local's real type - the AlifPToken/state mirrors pattern).
+
+## Codegen port progress (compiler crate error count)
+227 -> 190 (ALIF_* macro bridges) -> 179 (`!ptr` -> .is_null()) -> 167 (`u as *mut c_void` at call sites)
+-> 164 (AlifPToken mirror) -> 106 (AlifCompilerInlinedComprehensionState mirror + real local type)
+-> 93 (RETURN_IF_ERROR statement rule, CAPSULE_NAME -> capsule_name(), ScopeType___X -> X)
+-> 81 (tools/gen_extra.py auto-bridges remaining C helpers into bridges_extra_gen.cpp + /tmp/extramap.json)
+-> 54 (ALIFAPI_FUNC(...) declaration form picked up by gen_extra: 31 bridges) -> 49 (ALIFLIST_GET_SIZE/
+   GET_ITEM/ALIFDICT_GET_SIZE -> hand bridges alifRustC_listGetSize/listGetItem/dictGetSize)
+-> 47 (exclude ste/_mod from the ".type_" -> AlifPToken cast rule) -> 46 (dict_lookupArg ported by hand
+   into the generated file via gen_all.py's HANDWRITTEN block; its C dependencies were added to
+   /tmp/missing.txt so gen_extra bridges them)
+
+Things that made it WORSE and were reverted (do not retry blindly):
+- gluing `| =` back to `|=` in conv: 47 -> 54.
+- a `|=` statement rule in stmt(): 46 -> 53.
+- a generic "declaration with brace init" scan in stmt(): 46 -> 69.
+- rewriting ModK___X / ExprK___X / AlifCompilerOpType::X to bare X: no change on its own.
+Still open classes at 46: dict_byType (the second static helper - same HANDWRITTEN treatment as
+dict_lookupArg, needs alifDict_keys/sort/setItem/longFromSizeT bridges), ALIF_ID, `use of undeclared
+label` (goto - needs a loop/label emulation, the hardest item), `flags | = X` (the tokenizer splits
+`|=`), multi-declarator with brace init `AlifObject * k { },* v { };` (the DECL_BRACE rule added to
+stmt_from_tokens is inert because nested statements go straight to stmt()).
+
+dict_byType has been hand-ported to Rust already (HANDWRITTEN block, uses alifRustC_symbolToScope which is
+in bridges_extra.cpp + lib.rs). It is SAVED IN /tmp/gen_all_backup.py because enabling it raised the count
+46 -> 55: the 2 "cannot find dict_byType" errors go away but 9 parse-level errors surface behind them
+(ternary operator, `,`, `{`, `:` inside an expression, Arabic string literals used as arguments). Those
+parse errors are the real blocker and must be fixed in the translator FIRST; then re-enable the port from
+/tmp/gen_all_backup.py (copy its HANDWRITTEN += block back into tools/gen_all.py).
+
+Rule for the next run: change ONE thing at a time, rebuild, and revert anything that raises the count.
+The translator is at a local optimum; the remaining wins are hand-ports and macro mappings.
+
+Tooling added this stretch (all in compiler/tools or parser/tools):
+- compiler/tools/gen_extra.py: reads /tmp/missing.txt (names rustc could not resolve), finds each
+  declaration under Include/, emits extern "C" bridges to bridges_extra_gen.cpp and /tmp/extramap.json
+  (+ /tmp/extramap.rs, include!d from compiler/src/lib.rs). Skips macros; RET_OVERRIDE fixes header lies
+  (alifSymtable_free is declared int, really void).
+- cxx2rust.extramap(): substitutes those names in generated code. Regenerate extramap BEFORE gen_all.
+- Compiler crate consts added: CELL, Compiler_Scope_*, capsule_name().
+Order to rebuild after a translator change: gen_extra.py -> gen_all.py --crate -> cargo build.
+Verify the parser crate (gen_all.py) after EVERY translator change; it is 250/250 COMPILES as of 81 errors.

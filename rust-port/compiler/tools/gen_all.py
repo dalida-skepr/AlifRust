@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""Emit every translatable parser rule into one Rust file and compile it.
+
+Usage: python3 gen_all.py [--keep]
+Writes /tmp/all_rules.rs, compiles with rustc --emit=metadata, and prints an
+error profile (class -> count) plus the distinct unresolved function names.
+"""
+import os, re, subprocess, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CXX2RUST = '/workspace/alif-port/parser/tools/cxx2rust.py'
+SRC = '/workspace/alif/source/AlifCore/Objects/AlifCompile.cpp'
+PRELUDE = '/tmp/prelude.rs'
+CONSTS = '/tmp/consts.rs'
+OUT = '/tmp/all_rules.rs'
+ENV = dict(os.environ,
+           PATH='/workspace/toolchain/cargo/bin:' + os.environ.get('PATH', ''),
+           RUSTUP_HOME='/workspace/toolchain/rustup',
+           CARGO_HOME='/workspace/toolchain/cargo')
+
+EXTRAS = '''
+extern "C" {
+    fn alifRustP_stackOverflow(p: *mut AlifParser);
+    fn alifRustP_errOccurred() -> AlifIntT;
+    fn alifRustP_newGenericSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
+    fn alifRustP_seqSetUntyped(seq: *mut c_void, i: AlifIntT, v: *mut c_void);
+    fn alifRustAST_nameOf(e: *mut c_void) -> *mut c_void;
+    fn alifRustAST_callArgs(e: *mut c_void) -> *mut c_void;
+    fn alifRustAST_callKeywords(e: *mut c_void) -> *mut c_void;
+    fn alifRustP_raiseSyntax(p: *mut AlifParser, msg: *const u8) -> *mut c_void;
+    fn alifRustP_raiseIndent(p: *mut AlifParser, msg: *const u8) -> *mut c_void;
+    fn alifRustP_raiseInvalidTarget(p: *mut AlifParser, t: AlifIntT, e: *mut c_void) -> *mut c_void;
+    fn alifRustP_raiseSyntax1(p: *mut AlifParser, msg: *const u8, n: AlifIntT) -> *mut c_void;
+    fn alifRustP_raiseIndent1(p: *mut AlifParser, msg: *const u8, n: AlifIntT) -> *mut c_void;
+    fn alifRustP_dummyName(p: *mut AlifParser) -> *mut c_void;
+    fn alifRustP_alifTrue() -> *mut c_void;
+    fn alifRustP_alifFalse() -> *mut c_void;
+    fn alifRustP_alifNone() -> *mut c_void;
+    fn alifRustAST_compKey(c: *mut c_void) -> *mut c_void;
+    fn alifRustAST_compVal(c: *mut c_void) -> *mut c_void;
+}
+'''
+
+
+HANDWRITTEN = '''
+// Static helpers that live inside AlifCompile.cpp and therefore cannot be
+// bridged. Ported by hand, line for line, from the C++ source.
+#[inline]
+unsafe fn dict_lookupArg(_dict: *mut c_void, _name: *mut c_void) -> AlifIntT {
+    let v = alifRustC_alifDict_getItemWithError(_dict, _name);
+    if v.is_null() {
+        return ERROR;
+    }
+    alifRustC_alifLong_asLong(v)
+}
+'''
+
+
+HANDWRITTEN += '''
+// Static helper inside AlifCompile.cpp; ported by hand.
+#[inline]
+unsafe fn list2dict(_list: *mut c_void) -> *mut c_void {
+    let dict = alifRustC_alifDict_new();
+    if dict.is_null() { return core::ptr::null_mut(); }
+    let n = alifRustC_alifList_size(_list);
+    let mut i: i64 = 0;
+    while i < n {
+        let v = alifRustC_alifLong_fromSizeT(i);
+        if v.is_null() {
+            alifRustC_decref(dict);
+            return core::ptr::null_mut();
+        }
+        let k = alifRustC_listGetItem(_list, i);
+        if alifRustC_alifDict_setItem(dict, k, v) < 0 {
+            alifRustC_decref(v);
+            alifRustC_decref(dict);
+            return core::ptr::null_mut();
+        }
+        alifRustC_decref(v);
+        i += 1;
+    }
+    dict
+}
+
+#[inline]
+unsafe fn dict_byType(_src: *mut c_void, _scopeType: AlifIntT, _flag: AlifIntT, _offset: i64) -> *mut c_void {
+    let mut i = _offset;
+    let dest = alifRustC_alifDict_new();
+    if dest.is_null() { return core::ptr::null_mut(); }
+    let sortedKeys = alifRustC_alifDict_keys(_src);
+    if sortedKeys.is_null() {
+        alifRustC_decref(dest);
+        return core::ptr::null_mut();
+    }
+    if alifRustC_alifList_sort(sortedKeys) != 0 {
+        alifRustC_decref(sortedKeys);
+        alifRustC_decref(dest);
+        return core::ptr::null_mut();
+    }
+    let numKeys = alifRustC_listGetSize(sortedKeys);
+    let mut keyI: i64 = 0;
+    while keyI < numKeys {
+        let k = alifRustC_listGetItem(sortedKeys, keyI);
+        let v = alifRustC_alifDict_getItemWithError(_src, k);
+        if v.is_null() {
+            if alifRustC_alifErr_occurred().is_null() {
+                alifRustC_alifErr_setObject(_alifExcKeyError_, k);
+            }
+            alifRustC_decref(sortedKeys);
+            alifRustC_decref(dest);
+            return core::ptr::null_mut();
+        }
+        let vi = alifRustC_alifLong_asLong(v);
+        if vi == -1 && !alifRustC_alifErr_occurred().is_null() {
+            alifRustC_decref(sortedKeys);
+            alifRustC_decref(dest);
+            return core::ptr::null_mut();
+        }
+        if alifRustC_symbolToScope(vi as i64) == _scopeType as i64 || (vi as i64 & _flag as i64) != 0 {
+            let item = alifRustC_alifLong_fromSizeT(i);
+            if item.is_null() {
+                alifRustC_decref(sortedKeys);
+                alifRustC_decref(dest);
+                return core::ptr::null_mut();
+            }
+            i += 1;
+            if alifRustC_alifDict_setItem(dest, k, item) < 0 {
+                alifRustC_decref(sortedKeys);
+                alifRustC_decref(item);
+                alifRustC_decref(dest);
+                return core::ptr::null_mut();
+            }
+            alifRustC_decref(item);
+        }
+        keyI += 1;
+    }
+    alifRustC_decref(sortedKeys);
+    dest
+}
+'''
+
+
+EXTRA_FUNCS = ['const_cacheInsert', 'merge_constsRecursive', 'optimizeAndAssemble_codeUnit']
+EXTRA_SIG = {'const_cacheInsert': 'AlifObject* _constCache, AlifObject* _o, bool _recursive',
+             'merge_constsRecursive': 'AlifObject* _constCache, AlifObject* _o',
+             'optimizeAndAssemble_codeUnit': 'CompilerUnit* u, AlifObject* const_cache, AlifIntT _codeFlags, AlifObject* filename'}
+
+
+def rule_names():
+    src = open(SRC).read()
+    return re.findall(r'^(?:static\s+)?[\w\s\*]+?\b(\w+)\s*\([^;{]*?\b(?:AlifCompiler\s*\*\s*_c|CompilerUnit\s*\*\s*_u)\b[^;{]*?\)\s*\{', src, re.M)
+
+
+SIG = {}
+
+
+RET = {}
+
+
+def signatures():
+    src = open(SRC).read()
+    out = {}
+    for m in re.finditer(r'^(?:static\s+)?([\w\s\*]+?)\b(\w+)\s*\(([^;{]*?)\)\s*\{', src, re.M):
+        out[m.group(2)] = m.group(3)
+        RET[m.group(2)] = m.group(1).strip()
+    return out
+
+
+def rust_ret(name):
+    """Rust return type for a translated function, from its C return type."""
+    r = RET.get(name, '').replace('static', '').strip()
+    if r in ('void', ''):
+        return None
+    if r in ('AlifIntT', 'int'):
+        return 'i32'
+    if r == 'AlifSizeT':
+        return 'i64'
+    return '*mut c_void'
+
+
+def rust_params(sig):
+    """Map a C++ parameter list to Rust (name, type) pairs."""
+    if not sig.strip() or sig.strip() == 'void':
+        return []
+    parts, depth, cur = [], 0, ''
+    for ch in sig:
+        if ch == '(':
+            depth += 1
+        elif ch == ')':
+            depth -= 1
+        if ch == ',' and depth == 0:
+            parts.append(cur.strip()); cur = ''
+        else:
+            cur += ch
+    if cur.strip():
+        parts.append(cur.strip())
+    out = []
+    for i, p in enumerate(parts):
+        m = re.match(r'^(.*?[\w\*])\s+([A-Za-z_]\w*)$', p.strip())
+        if m:
+            ty, nm = m.group(1).strip(), m.group(2)
+        else:
+            ty, nm = p.strip(), f'a{i}'
+        if ty.replace(' ', '') in ('AlifIntT', 'int'):
+            out.append((nm, 'i32'))
+        elif ty.replace(' ', '') == 'bool':
+            out.append((nm, 'bool'))
+        elif ty.replace(' ', '') == 'AlifSizeT':
+            out.append((nm, 'i64'))
+        elif ty.replace(' ', '') == 'AlifCompilerFlags*':
+            out.append((nm, '*mut AlifCompilerFlags'))
+        elif ty.replace(' ', '') == 'AlifCompilerOpType*':
+            out.append((nm, '*mut AlifCompilerOpType'))
+        elif ty.replace(' ', '') == 'AlifCompilerInlinedComprehensionState*':
+            out.append((nm, '*mut AlifCompilerInlinedComprehensionState'))
+        else:
+            out.append((nm, '*mut c_void'))
+    return out
+
+
+def wrap_goto(body):
+    """C `goto label; ... label:` -> one-shot loop plus the label's code after it.
+
+    AlifCompile.cpp uses this shape for cleanup tails (`goto finally`, `goto error`).
+    Everything before the label runs inside `'done: loop { }`; breaking out of the
+    loop lands exactly where the label's code starts, which is also where plain
+    fallthrough lands, so both paths behave like the C original.
+    """
+    if "break 'done;" not in body:
+        return body
+    lines = body.split('\n')
+    idx = [i for i, l in enumerate(lines)
+           if re.match(r'^\s*[A-Za-z_]\w* : ', l) or l.strip() == '// done:']
+    if len(idx) != 1:
+        return body
+    i = idx[0]
+    pre = ['    ' + l if l.strip() else l for l in lines[:i]]
+    # Variables declared before the label are used after it (the C code relies on
+    # function scope), so hoist the declarations and keep the assignments in place.
+    hoisted = []
+    for k, l in enumerate(pre):
+        m = re.match(r'^(\s*)let mut (\w+) = (.*);$', l)
+        if not m:
+            continue
+        ind, name, expr = m.group(1), m.group(2), m.group(3)
+        zero = 'core::ptr::null_mut()' if 'null_mut()' in expr else '0'
+        hoisted.append(f'{ind}let mut {name} = {zero};')
+        pre[k] = f'{ind}{name} = {expr};'
+    post = lines[i + 1:]
+    if re.match(r'^\s*[A-Za-z_]\w* : ', lines[i]):
+        _m = re.match(r'^(\s*)[A-Za-z_]\w* : (.*)$', lines[i])
+        post = [_m.group(1) + _m.group(2)] + post
+    return ('\n'.join(hoisted) + "\n    'done: loop {\n" + '\n'.join(pre) + "\n        break 'done;\n    }\n"
+            + '\n'.join(post))
+
+
+def rustify(body):
+    body = re.sub(r'\band\b', '&&', body)
+    body = re.sub(r'(?<!is_)null\(\)', 'core::ptr::null_mut()', body)
+    body = body.rstrip()
+    if body.endswith('return res;'):
+        body = body[:-len('return res;')].rstrip()
+    return body
+
+
+def main():
+    SIG.update(signatures())
+    SIG.update(EXTRA_SIG)
+    names = rule_names() + EXTRA_FUNCS
+    ok, failed = [], []
+    parts = []
+    for n in names:
+        try:
+            r = subprocess.run([sys.executable, CXX2RUST, n],
+                               capture_output=True, text=True, timeout=10,
+                               env=dict(os.environ, ALIF_SRC=SRC, ALIF_EXTRA_FUNCS=','.join(EXTRA_FUNCS)))
+        except subprocess.TimeoutExpired:
+            failed.append(n + '(timeout)')
+            continue
+        if r.returncode != 0:
+            failed.append(n)
+            continue
+        ok.append(n)
+        body = wrap_goto(rustify(r.stdout))
+        # `!alifErr_occurred()` on an i32-returning helper: == 0, not is_null().
+        body = body.replace('alifRustP_errOccurred().is_null()', 'alifRustP_errOccurred() == 0')
+        # C macros with no Rust equivalent: route them through their bridges.
+        # `_e->V.attribute.val` lost its receiver: compVal takes the expression.
+        # `InstrSequence x{}; memset(&x,0,sizeof)`: an opaque, over-sized buffer
+        # instead of a mirrored struct, since the C struct is only ever passed on.
+        # start_location is a C static: fill a location first, then pass its address.
+        for flag in ('false', 'true'):
+            body = body.replace(
+                'alifRustC__alifCodegen_body(c,start_location(stmts),stmts,%s)' % flag,
+                '{let mut _loc: AlifSourceLocation = core::mem::zeroed();'
+                ' alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void);'
+                ' alifRustC__alifCodegen_body(c,&_loc as *const _ as *const c_void,stmts,%s)}' % flag)
+        body = re.sub(r'memset\(\(&mut (\w+) as \*mut _ as \*mut c_void\),0,sizeof\(InstrSequence\)\);',
+                      r'let mut \1: [u64; 16] = [0u64; 16];', body)
+        # `!steX(...)`: the ste accessors return ints, so negate against zero.
+        body = re.sub(r'!alifRustC_(ste\w+)\(([^()]*)\)', r'(alifRustC_\1(\2) == 0)', body)
+        # `.is_null()` on things that are not pointers.
+        # `fBlock[nfBlocks++]`: index with the old value, then bump.
+        body = body.replace('f = & (*cc.u_).fBlock [(*cc.u_).nfBlocks += 1];',
+                            '{let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}')
+        body = body.replace('return & (*cc.u_).fBlock [(*cc.u_).nfBlocks - 1];',
+                            '{let _i = (*cc.u_).nfBlocks - 1; return &mut (*cc.u_).fBlock[_i as usize];}')
+        # A struct literal cast to a pointer: take its address instead.
+        body = body.replace('AlifCompilerFlags{flags:0,featureVersion:0} as *mut AlifCompilerFlags',
+                            '&mut AlifCompilerFlags{flags:0,featureVersion:0} as *mut AlifCompilerFlags')
+        body = body.replace('(!(*cc.u_).is_null())', '(!cc.u_.is_null())')
+        body = re.sub(r'(alifRustC_alifST_isFunctionLike\([^)]*\))\.is_null\(\)', r'(\1 == 0)', body)
+        body = body.replace('if _recursive.is_null()', 'if _recursive == false')
+        body = body.replace('let mut consts = 0;', 'let mut consts: *mut c_void = core::ptr::null_mut();')
+        body = body.replace('constsDict_keysInorder(', 'alifRustC_constsDictKeysInorder(')
+        body = body.replace('alifRustAST_compVal(attribute)', 'alifRustAST_compVal(_e)')
+        body = body.replace('& ALIF_STR(DotLocals)', 'alifRustC_str_dotLocals()')
+        body = re.sub(r"ALIF_LATIN1_CHR\('(.)'\)", r"alifRustC_latin1Chr(b'\1' as i8)", body)
+        body = re.sub(r'ALIF_XNEWREF\(', 'alifRustC_newref(', body)
+        body = re.sub(r'ALIF_INCREF\(', 'alifRustC_increfOnly(', body)
+        body = re.sub(r'ALIFFROZENSET_CHECKEXACT\(', 'alifRustC_frozenSetCheckExact(', body)
+        body = re.sub(r'ALIFSET_GET_SIZE\(', 'alifRustC_setGetSize(', body)
+        body = re.sub(r'\bif \((\*\w+)\)\.(tempSymbols|fastHidden|pushedLocals) \{',
+                      r'if !(\1).\2.is_null() {', body)
+        m = re.search(r'return (\w+);\s*$', body)
+        ret = m.group(1) if m else 'res'
+        if m:
+            body = body[:m.start()].rstrip()
+        if not re.search(r'\bres\b', body) and ret == 'res':
+            ret = 'core::ptr::null_mut()'
+        parts.append(
+            '#[no_mangle]\n#[inline]\n'
+            f'pub unsafe extern "C" fn alifRustCompiler_{n}(' + ', '.join(f'{nm}: {ty}' for nm, ty in rust_params(SIG.get(n, ''))) + ') -> ' + (rust_ret(n) or '()') + ' {\n'
+            + ('    let cc = &mut *(a0 as *mut AlifCompiler);\n' if False else '')
+            + (f'    let c = _c;\n    let cc = &mut *(_c as *mut AlifCompiler);\n' if '_c' in [nm for nm, _ in rust_params(SIG.get(n, ''))] else '')
+            + ('    let u = _u;\n    let uu = &mut *(_u as *mut CompilerUnit);\n' if '_u' in [nm for nm, _ in rust_params(SIG.get(n, ''))] else '')
+            + f'{body}\n'
+            f'    {ret}\n}}\n')
+    shims = (open('/tmp/compiler_shims.rs').read() if os.path.exists('/tmp/compiler_shims.rs') else '') + HANDWRITTEN
+    enums = ''
+    crate_mode = '--crate' in sys.argv
+    if crate_mode:
+        head = ('// Generated by tools/gen_all.py - the compiler functions, for the compiler crate.\n'
+                '#![allow(non_snake_case, non_camel_case_types, dead_code, unused_mut, unused_variables,\n'
+                '         unreachable_code, unused_assignments, unused_parens, unused_braces)]\n'
+                'use core::ffi::c_void;\n'
+                'use crate::*;\n')
+        open('/workspace/alif-port/compiler/src/rules.rs', 'w').write(
+            head + shims + '\n'.join(parts))
+        print('wrote compiler/src/rules.rs')
+        return
+    open(OUT, 'w').write(open(PRELUDE).read() + open(CONSTS).read() + EXTRAS + shims + enums + '\n'.join(parts))
+    print(f'translated {len(ok)}/{len(names)} rules; translator failures: {failed}')
+
+    c = subprocess.run(['rustc', '--edition', '2021', '--crate-type', 'lib', '--emit=metadata',
+                        '-o', '/tmp/all.meta', OUT], capture_output=True, text=True, env=ENV)
+    err = c.stderr
+    open('/tmp/all.err', 'w').write(err)
+    if c.returncode == 0:
+        print('COMPILES')
+        return
+    classes = {}
+    for line in err.splitlines():
+        if line.startswith('error'):
+            key = re.sub(r'^error(\[E\d+\])?: ', '', line)
+            key = re.sub(r'`[^`]*`', '`X`', key)
+            classes[key] = classes.get(key, 0) + 1
+    for k, v in sorted(classes.items(), key=lambda kv: -kv[1])[:12]:
+        print(f'{v:5d}  {k[:110]}')
+    unresolved = sorted(set(re.findall(r'cannot find function `(\w+)`', err)))
+    print(f'distinct unresolved functions: {len(unresolved)}')
+    own = [u for u in unresolved if u.startswith('alifRustParser_')]
+    ext = [u for u in unresolved if not u.startswith('alifRustParser_')]
+    print(f'  rules not yet in the set: {len(own)}')
+    print(f'  external shims needed: {len(ext)}')
+    open('/tmp/unresolved.txt', 'w').write('\n'.join(ext))
+    for u in ext[:20]:
+        print('   ', u)
+
+
+if __name__ == '__main__':
+    main()

@@ -30,7 +30,8 @@ endif
 # USE_RUST_LEXER=1: use the Rust port of the lexer (alif-lexer-abi) instead of
 # the C++ alifTokenizer_get. The C++ one stays in the binary as
 # alifTokenizer_get_cpp, so both lexers remain reachable.
-RUSTLEX_DIR = /workspace/alif-port/abiport
+RUSTPORT_DIR = ../rust-port
+RUSTLEX_DIR = $(RUSTPORT_DIR)/abiport
 ifeq ($(USE_RUST_LEXER), 1)
 	RUSTLEX_OBJ = $(BUILD_DIR)/AlifLexer_rustlex.o
 	RUSTLEX_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o
@@ -44,7 +45,7 @@ endif
 
 # USE_RUST_PARSER=1: run the parser rules ported to Rust (alif-parser crate).
 # The C++ rules stay in the binary; only the file-input entry point switches.
-PARSER_DIR = /workspace/alif-port/parser
+PARSER_DIR = $(RUSTPORT_DIR)/parser
 ifeq ($(USE_RUST_PARSER), 1)
 	RUSTPARSE_DEF = -DALIF_RUST_PARSER=1
 	RUSTPARSE_LIBS = $(PARSER_DIR)/bridges.o -Wl,--start-group $(PARSER_DIR)/target/release/libalif_parser.a -Wl,--end-group

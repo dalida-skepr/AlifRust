@@ -1,0 +1,30 @@
+#!/bin/bash
+# Build what linuxBuild needs for the Rust paths:
+#   USE_RUST_LEXER=1  -> abiport/shim.o + abiport/target/release/libalif_lexer_abi.a
+#   USE_RUST_PARSER=1 -> parser/bridges.o  + parser/target/release/libalif_parser.a
+# Paths are relative to this file, so the tree builds anywhere it is checked out.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+SRC="$ROOT/source"
+INC="-I $SRC/Alif
+ -I $SRC/AlifCore/Include/Core
+ -I $SRC/AlifCore/Include/Main
+ -I $SRC/AlifCore/Include/Main/Atomics
+ -I $SRC/AlifCore/Include/Main/mimalloc
+ -I $SRC/AlifCore/Include/Main/StringLib
+ -I $SRC/AlifCore/Include/Main/FrozenModules
+ -I $SRC/AlifCore/Objects/clinic
+ -I $SRC/Modules/_io
+ -I $SRC/Modules/_io/clinic"
+CXX="${CXX:-c++}"
+
+echo "== bridges (C++ side)"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/abiport/shim.cpp"   -o "$HERE/abiport/shim.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/parser/bridges.cpp" -o "$HERE/parser/bridges.o"
+
+echo "== cargo: lexer"
+( cd "$HERE/abiport" && cargo build --release )
+echo "== cargo: parser"
+( cd "$HERE/parser" && cargo build --release )
+echo "== done"
