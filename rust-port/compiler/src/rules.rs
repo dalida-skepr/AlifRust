@@ -562,7 +562,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_lookupCellVar(mut _c: *m
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     return dict_lookupArg((*cc.u_).metadata.cellvars,_name);
-    core::ptr::null_mut()
+    0
 }
 
 #[no_mangle]
@@ -788,7 +788,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_optimizationLevel(mut _c
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     return cc.optimize;
-    core::ptr::null_mut()
+    0
 }
 
 #[no_mangle]
@@ -797,7 +797,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompile_scopeType(mut _c: *mut c_
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     return (*cc.u_).scopeType;
-    core::ptr::null_mut()
+    0
 }
 
 #[no_mangle]
@@ -806,7 +806,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_isInInlinedComp(mut _c: 
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     return (*cc.u_).inInlinedComp;
-    core::ptr::null_mut()
+    0
 }
 
 #[no_mangle]

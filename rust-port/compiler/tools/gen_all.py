@@ -376,7 +376,15 @@ def main():
             body = body.replace('return ERROR;', 'return ERROR as i64;')
         if not re.search(r'\bres\b', body) and ret == 'res':
             # A void function ends with (), not with a null pointer.
-            ret = '()' if (rust_ret(n) or '()') == '()' else 'core::ptr::null_mut()'
+            rt = rust_ret(n) or '()'
+            if rt == '()':
+                ret = '()'
+            elif rt.startswith('*mut') or rt.startswith('*const'):
+                ret = 'core::ptr::null_mut()'
+            elif rt == 'bool':
+                ret = 'false'
+            else:
+                ret = '0'
         parts.append(
             '#[no_mangle]\n#[inline]\n'
             f'pub unsafe extern "C" fn alifRustCompiler_{n}(' + ', '.join(f'mut {nm}: {ty}' for nm, ty in rust_params(SIG.get(n, ''))) + ') -> ' + (rust_ret(n) or '()') + ' {\n'
