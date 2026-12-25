@@ -15288,13 +15288,6 @@ extern "C" void* alifRustP_newGenericSeq(long long size, void* astMem) {
 extern "C" void alifRustP_seqSetUntyped(void* seq, int i, void* v) {
     ASDL_SEQ_SETUNTYPED((ASDLSeq*)seq, i, v);
 }
-extern "C" void* alifRustParser_alif12(AlifParser* p) { return (void*)alif12(p); }
-extern "C" int alifRustP_isMemorized(AlifParser* p, int type, void* res) {
-    return alifParserEngine_isMemorized(p, type, res);
-}
-extern "C" void alifRustP_insertMemo(AlifParser* p, int mark, int type, void* res) {
-    alifParserEngine_insertMemo(p, mark, type, res);
-}
 extern "C" void* alifRustAST_nameOf(void* e) {
     return (void*)((ExprTy)e)->V.name.name;
 }
@@ -15327,3 +15320,12 @@ extern "C" void* alifRustP_raiseIndent1(AlifParser* p, const char* msg, int n) {
 extern "C" void* alifRustP_dummyName(AlifParser* p) { return alifParserEngine_dummyName(p); }
 extern "C" void* alifRustAST_compKey(void* c) { return (void*)((KeyValuePair*)c)->key; }
 extern "C" void* alifRustAST_compVal(void* c) { return (void*)((KeyValuePair*)c)->val; }
+extern "C" void* alifRustP_alifTrue() { return (void*)ALIF_TRUE; }
+extern "C" void* alifRustP_alifFalse() { return (void*)ALIF_FALSE; }
+extern "C" void* alifRustP_alifNone() { return (void*)ALIF_NONE; }
+extern "C" void* alifRustP_lastNonWhitespace(AlifParser* p) {
+    return (void*)alifParserEngine_getLastNonWhitespaceToken(p);
+}
+extern "C" void* alifRustP_constant(void* val, void* type, int a, int b, int c, int d, void* astMem) {
+    return (void*)alifAST_constant((Constant)val, (String)type, a, b, c, d, (AlifASTMem*)astMem);
+}
