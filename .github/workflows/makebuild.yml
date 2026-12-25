@@ -148,9 +148,12 @@ jobs:
           TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64"
           CXX_BIN="$TOOLCHAIN/bin/aarch64-linux-android24-clang++"
           ./configure
+          # freezemodule has to run on the runner, so it stays a host binary; only
+          # the interpreter's objects are rebuilt with the NDK compiler.
           make -j"$(nproc)" build/freezemodule
-          find build -name '*.o' -delete
-          make -j"$(nproc)" release CPP="${CXX_BIN}"
+          find build/obj -name '*.o' ! -path '*FreezeModule*' -delete
+          rm -f build/alif
+          make -j"$(nproc)" alif_release CPP="${CXX_BIN}"
 
       - name: Verify the result really is aarch64
         working-directory: .
