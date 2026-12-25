@@ -139,7 +139,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(_c: *mut c_void, _mod: 
         return ERROR;
     }
     cc.filename = alifRustC_newref(_filename);
-        if (alifRustC_alifFuture_fromAST(_mod,_filename,& cc.future) == 0) {
+        if (alifRustC_alifFuture_fromAST(_mod,_filename,&mut cc.future as *mut _ as *mut c_void) == 0) {
         return ERROR;
     }
         if _flags.is_null() {
@@ -154,7 +154,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(_c: *mut c_void, _mod: 
         if (alifRustAST_optimize(_mod,_astMem,cc.optimize,merged) == 0) {
         return ERROR;
     }
-    cc.st = alifSymtable_build(_mod,_filename,& cc.future);
+    cc.st = alifSymtable_build(_mod,_filename,&mut cc.future as *mut _ as *mut c_void);
         if cc.st == core::ptr::null_mut() {
                 if (alifRustP_errOccurred() == 0) {
             alifErr_setString(alifRustC_excSystemError(),"لا يوجد جدول اسماء");
@@ -317,7 +317,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(_c: *mut c_vo
     }
     (*u).scopeType = _scopeType;
         if _umd!= core::ptr::null_mut() {
-        (*u).metadata = * _umd;
+        (*u).metadata = *(_umd as *mut AlifCompileCodeUnitMetadata);
     } else {
         (*u).metadata.argCount = 0;
         (*u).metadata.posOnlyArgCount = 0;

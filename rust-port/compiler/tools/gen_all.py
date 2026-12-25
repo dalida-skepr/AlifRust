@@ -396,6 +396,8 @@ def main():
         # Final pass over the assembled file: per-function rules run before the
         # function is wrapped, so a few fixes have to happen after assembly.
         FINAL_FIXUPS = [
+            ('& cc.future', '&mut cc.future as *mut _ as *mut c_void'),
+            ('(*u).metadata = * _umd;', '(*u).metadata = *(_umd as *mut AlifCompileCodeUnitMetadata);'),
             ('_entry.symbols', 'alifRustC_steSymbols(_entry)'),
             ('alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64)',
              'alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64 as *mut c_void)'),
