@@ -84,7 +84,15 @@ Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expe
 ## Known problems
 `problems-لغة-ألف.md` - every defect in the language itself and its status.
 
+### Known gap: CI covers Linux only
+CI builds and tests three paths on Linux: the C++ one, `USE_RUST_LEXER=1` and `USE_RUST_PARSER=1`,
+each running every test against its `.expected`. The macOS job builds the C++ path only and the
+Windows job is unchanged: neither has a Rust path wired up yet (the bridges would have to be built
+with clang-cl and the MSVC toolchain respectively). This is a gap, not a decision to keep them
+C++-only forever.
+
 ## Practical notes
 - Do not edit `/memory`, and do not push to the remote repository.
 - The repo contains earlier modified files that are not our work: add only your own paths to git, never `git add -A`.
-- Traps, measurements and working steps are kept in `/workspace/alif-port/NOTES.md`.
+- Traps, measurements and working steps are kept in `rust-port/NOTES.md` (the Rust crates live in
+  `rust-port/`; `rust-port/build.sh` builds the libraries the Rust make paths need).
