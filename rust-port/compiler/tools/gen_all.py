@@ -207,6 +207,12 @@ def rust_params(sig):
             out.append((nm, 'bool'))
         elif ty.replace(' ', '') == 'AlifSizeT':
             out.append((nm, 'i64'))
+        elif ty.replace(' ', '') in ('Location', 'AlifSourceLocation'):
+            out.append((nm, 'AlifSourceLocation'))
+        elif ty.replace(' ', '') == 'AlifJumpTargetLabel':
+            out.append((nm, 'AlifJumpTargetLabel'))
+        elif ty.replace(' ', '') == 'AlifCompileCodeUnitMetadata*':
+            out.append((nm, '*mut AlifCompileCodeUnitMetadata'))
         elif ty.replace(' ', '') == 'AlifCompilerFlags*':
             out.append((nm, '*mut AlifCompilerFlags'))
         elif ty.replace(' ', '') == 'AlifCompilerOpType*':
@@ -322,6 +328,7 @@ def main():
         body = re.sub(r'\bf\.(block|loc|exit|datum)\b', r'(*f).\1', body)
         # `!capsule` on a pointer: an explicit null test.
         body = body.replace('if !capsule ||', 'if capsule.is_null() ||')
+        body = body.replace('(*(f as *mut AlifPToken)).type_ = _t;', '(*f).type_ = _t;')
         body = body.replace('alifRustC_alifList_new(core::ptr::null_mut())', 'alifRustC_alifList_new(0)')
         body = body.replace('alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut CompilerUnit',
                             'alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut c_void as *mut CompilerUnit')

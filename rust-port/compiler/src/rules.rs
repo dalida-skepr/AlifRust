@@ -307,7 +307,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_addConst(_c: *mut c_void
 
 #[no_mangle]
 #[inline]
-pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(_c: *mut c_void, _name: *mut c_void, _scopeType: i32, _key: *mut c_void, _lineno: i32, _private: *mut c_void, _umd: *mut c_void) -> i32 {
+pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(_c: *mut c_void, _name: *mut c_void, _scopeType: i32, _key: *mut c_void, _lineno: i32, _private: *mut c_void, _umd: *mut AlifCompileCodeUnitMetadata) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut u: *mut CompilerUnit = core::ptr::null_mut();
@@ -447,7 +447,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_exitScope(_c: *mut c_voi
 
 #[no_mangle]
 #[inline]
-pub unsafe extern "C" fn alifRustCompiler__alifCompiler_pushFBlock(_c: *mut c_void, _loc: *mut c_void, _t: *mut c_void, _blockLabel: *mut c_void, _exit: *mut c_void, _datum: *mut c_void) -> i32 {
+pub unsafe extern "C" fn alifRustCompiler__alifCompiler_pushFBlock(_c: *mut c_void, _loc: AlifSourceLocation, _t: *mut c_void, _blockLabel: *mut c_void, _exit: *mut c_void, _datum: *mut c_void) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut f: *mut AlifCompileFBlockInfo = core::ptr::null_mut();
@@ -455,7 +455,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_pushFBlock(_c: *mut c_vo
 
     }
     {let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}
-    (*(f as *mut AlifPToken)).type_ = _t;
+    (*f).type_ = _t;
     (*f).block = _blockLabel;
     (*f).loc = _loc;
     (*f).exit = _exit;
@@ -653,7 +653,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_resolveNameOp(_c: *mut c
 
 #[no_mangle]
 #[inline]
-pub unsafe extern "C" fn alifRustCompiler__alifCompiler_tweakInlinedComprehensionScopes(_c: *mut c_void, _loc: *mut c_void, _entry: *mut c_void, _state: *mut AlifCompilerInlinedComprehensionState) -> i32 {
+pub unsafe extern "C" fn alifRustCompiler__alifCompiler_tweakInlinedComprehensionScopes(_c: *mut c_void, _loc: AlifSourceLocation, _entry: *mut c_void, _state: *mut AlifCompilerInlinedComprehensionState) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut in_class_block: i32 = if (alifRustC_steType((*cc.u_).ste) == Class_Block)&&!(*cc.u_).inInlinedComp { 1 } else { 0 };
@@ -714,7 +714,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_tweakInlinedComprehensio
 
 #[no_mangle]
 #[inline]
-pub unsafe extern "C" fn alifRustCompiler__alifCompiler_revertInlinedComprehensionScopes(_c: *mut c_void, _loc: *mut c_void, _state: *mut AlifCompilerInlinedComprehensionState) -> i32 {
+pub unsafe extern "C" fn alifRustCompiler__alifCompiler_revertInlinedComprehensionScopes(_c: *mut c_void, _loc: AlifSourceLocation, _state: *mut AlifCompilerInlinedComprehensionState) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     (*cc.u_).inInlinedComp -= 1;
