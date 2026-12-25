@@ -1319,7 +1319,9 @@ static AlifObject* builtin_inputImpl(AlifObject* module, AlifObject* prompt) { /
 
 		len = strlen(s);
 		if (len == 0) {
-			//alifErr_setNone(_alifExcEOFError_);
+			// لا يوجد صنف خطأ نهاية ملف في اللغة، لذا نرفع خطأ_تشغيل برسالة واضحة
+			alifErr_setString(_alifExcRuntimeError_,
+				"ادخل(): نهاية الملف بدون بيانات (EOF)");
 			result = nullptr;
 		}
 		else {
@@ -1369,7 +1371,13 @@ _readline_errors:
 	if (_alifFile_flush(fout) < 0) {
 		alifErr_clear();
 	}
-	return alifFile_getLine(fin, -1);
+	AlifObject* line = alifFile_getLine(fin, -1);
+	if (line == nullptr and !alifErr_occurred()) {
+		// نهاية الملف: كان المرجع يعود فارغاً بلا استثناء، فيظهر خطأ_نظام مبهم
+		alifErr_setString(_alifExcRuntimeError_,
+			"ادخل(): نهاية الملف بدون بيانات (EOF)");
+	}
+	return line;
 }
 
 
