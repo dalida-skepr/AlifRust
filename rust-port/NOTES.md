@@ -1,7 +1,7 @@
 ## STATUS (top of file)
 - Lexer stage: CLOSED and gated (token dumps identical, 14/14 programs, 28x faster on lexbench).
 - Parser stage: CLOSED and gated (trees identical on 19 files + the 3 MB lexbench file; 14/14 programs).
-- Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 37 rustc
+- Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 4 rustc
   errors (see the count history further down - read it as "errors visible now", not "work left").
   121 -> 61 this stretch, all from name resolution and macro bridges, no semantics changed:
   * gen_extra.py now collapses multi-line C declarations before matching, so statics declared across
@@ -74,6 +74,19 @@ alifRustC_errFormat1/5/6 was REVERTED: in the bridge TU the compiler insists the
 `_alifErr_format(AlifThread*, AlifObject*, const char*, ...)` and `alifErr_format(AlifObject*, const char*, ...)`.
 The next attempt should find out what that TU actually sees before writing more bridges.
 
+## Down to 4 (25 Dec, later)
+Fixes that landed after the 37 mark: mutable parameters in generated signatures, `AlifSizeT*` as
+`*mut i64`, `core::ptr::read` instead of moving out of a raw pointer, default return values chosen by
+return type (not always null_mut), ste bitfield accessors (varArgs/varKeywords/hasDocstring), hoisting
+`optimizedInstrs` out of the goto-wrap loop to function scope, and several bool-context fixes.
+
+What is left, and what it is really about:
+1. The ternary at compiler_setup. Rewriting it as an if-expression makes the function compile far
+   enough to reveal FOUR more unresolved names behind it: _alif_getConfig, alifRustAST_optimize,
+   alifSymtable_build, alifErr_setString. So this is not one error, it is a gateway to four.
+2. alifErr_format x2 - the variadic bridge that would not compile (see above).
+
+Lesson repeated: a count that rises after a fix is usually newly visible work, not a regression.
 ## Layout
 - C++ source (git clone, dev 392f987): /workspace/alif  (repo: https://github.com/Shad7ows/Alif, alif 5.4.0)
 - Release binary: /workspace/alif/linuxBuild/build/alif  (also /workspace/alif/alif-release-baseline)
