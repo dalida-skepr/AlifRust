@@ -19,7 +19,7 @@ Every instruction the owner gives is appended here as a rule, in English, in his
 
 **1. Every finished part ships with a test.** A runnable program in `tests/` plus its `.expected` output, added in the same commit as the part itself. Nothing counts as done without one.
 
-**2. Clean, short, no repetition.** One implementation per behaviour: shared helpers instead of copies, no duplicated rule living on both the C++ and the Rust side, and no dead or commented-out code left behind. While a part is being ported the C++ copy stays only as the reference, and it is deleted in the same change that makes the Rust one pass its gate. This applies to new code and to anything being touched.
+**2. Clean, short, no repetition.** One implementation per behaviour: shared helpers instead of copies, no duplicated rule living on both the C++ and the Rust side, and no dead or commented-out code left behind. His instruction: when Rust is done, the C++ is removed, not kept. While a part is being ported the C++ copy stands as the reference, and it is deleted in the same change that makes the Rust one pass its gate. The equivalence evidence - the token and AST dumps and the recorded numbers - is committed before the C++ side is removed, because after the removal that evidence is the only thing left to compare against. This applies to new code and to anything being touched.
 
 ## The governing rule
 Write in Alif anything the language can express, even if it is slower today (it gets faster as the runtime improves).
