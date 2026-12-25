@@ -112,6 +112,19 @@ Wiring is in place behind `USE_RUST_COMPILER=1`:
   inside the Rust `enterScope` or in the first C++ helper it calls
   (`alifRustC_alifMem_dataAlloc`, `alifRustC__alifSymtable_lookup`). An empty
   .alif file never reaches it.
+* Two real port bugs found by tracing (both fixed in the crate):
+  1. `_alifCompiler_resolveNameOp` wrote an i64 through an `AlifIntT*` (int32_t*).
+  2. `enterScope` used `alifRustC_newref(_private)` where C++ has `ALIF_XNEWREF`;
+     at module scope `_private` is null and INCREF(NULL) segfaults. Now guarded.
+     This was the crash on every statement.
+  After both, a whole module compiles: ~1800 forwarder calls on `اطبع(1)` and the
+  crash has moved past enterScope into codegen (last trace lines are repeated
+  `_alifCompiler_instrSequence`). Layout is fine: `layoutcheck.cpp` prints 33/33.
+  To build layoutcheck: compile it, then link with every object in
+  `linuxBuild/build/obj` except `alif.o` and `AlifCompile.o`, plus
+  `build/AlifCompile_rustc.o`, the three bridge objects, `compiler_switch.o` and
+  `libalif_compiler.a`, with `-Wl,--allow-multiple-definition`.
+
 * `layoutcheck.cpp` compares the C++ compiler structs with the Rust mirrors and
   `alifRustCompiler_layout` exports the Rust sizes; it has NOT been run in this
   session and is the first thing to try on the enterScope crash.
