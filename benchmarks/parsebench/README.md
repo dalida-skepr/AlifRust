@@ -52,4 +52,24 @@ this only catches a parse that silently changed shape.
 For comparison, the lexer alone on the same file is 502.7 ms (C++, mean of 5), so parsing costs
 about 241 ms on top of lexing.
 
-The Rust parser will be measured on the identical file with the same command once it is ready.
+## Measured (Rust parser, 3 runs, same file)
+
+    run 1: 801.8 ms
+    run 2: 766.8 ms
+    run 3: 776.6 ms
+    mean 781.7 ms, best 766.8 ms, same 48,400 statements and the same asthash
+    (1025893384610339337) as the C++ runs
+
+So the whole pipeline is about 9% slower than C++ on this file, while the lexer alone is 28x faster.
+That means the generated Rust parser costs roughly 764 ms against the C++ parser's ~212 ms: the ported
+rules are about 3.6x slower than the C++ they came from. That is expected of code generated straight from
+the C++ (no tuning, bounds checks on every pointer walk) and is the number the parser stage starts from.
+
+Run it with `--rust` for the Rust parser and without for the C++ one:
+
+    ./parsebench_rust --rust /workspace/lexbench/lexbench.alif 5
+    ./parsebench_rust /workspace/lexbench/lexbench.alif 5
+
+## Equivalence
+The two parsers produce identical trees on every file in the repo: the 4 error tests, the 6 benchmarks,
+the 9 examples, and the 3 MB lexbench.alif itself (compared with `astdump --rust` against `astdump`).

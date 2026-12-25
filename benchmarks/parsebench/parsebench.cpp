@@ -15,6 +15,9 @@
 #include "AlifCore_Runtime.h"
 #include "AlifCore_LifeCycle.h"
 #include "AlifLifeCycle.h"
+#include "AlifParserEngine.h"
+#include "AlifLexer.h"
+#include "Tokenizer.h"
 
 static unsigned long long g_hash = 1469598103934665603ULL;   // FNV-1a
 static void mix(unsigned long long v) {
@@ -47,8 +50,13 @@ static void walkStmtSeq(ASDLStmtSeq* seq, int depth) {
     }
 }
 
+extern "C" void* alifRustParser_parseFile(AlifParser*);
+extern "C" void alifRustP_initKeywords(AlifParser*);
+
 int main(int argc, char** argv) {
-    if (argc < 3) { fprintf(stderr, "usage: parsebench <file> <reps>\n"); return 2; }
+    int rustMode = 0;
+    if (argc >= 2 and strcmp(argv[1], "--rust") == 0) { rustMode = 1; argc--; argv++; }
+    if (argc < 3) { fprintf(stderr, "usage: parsebench [--rust] <file> <reps>\n"); return 2; }
     int reps = atoi(argv[2]);
     if (ALIFSTATUS_EXCEPTION(_alifRuntime_initialize())) { fprintf(stderr, "runtime init failed\n"); return 2; }
     if (alif_mainMemoryInit() < 1) { fprintf(stderr, "mem init failed\n"); return 2; }
@@ -72,7 +80,19 @@ int main(int argc, char** argv) {
         AlifASTMem* astMem = alifASTMem_new();
         g_hash = 1469598103934665603ULL;
         auto t0 = std::chrono::steady_clock::now();
-        ModuleTy mod = _alifParser_astFromString(buf, name, 257 /*file input*/, nullptr, astMem);
+        ModuleTy mod{};
+        if (rustMode) {
+            TokenState* tok = _alifTokenizer_fromUTF8(buf, size, 0);
+            if (!tok) { fprintf(stderr, "tokenizer init failed\n"); return 2; }
+            AlifParser* p = (AlifParser*)alifParserEngine_parserNew(tok, 257, 0, 4, nullptr, astMem);
+            alifRustP_initKeywords(p);
+            mod = (ModuleTy)alifRustParser_parseFile(p);
+            alifParserEngine_parserFree(p);
+            alifTokenizer_free(tok);
+        }
+        else {
+            mod = _alifParser_astFromString(buf, name, 257 /*file input*/, nullptr, astMem);
+        }
         auto t1 = std::chrono::steady_clock::now();
         double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
         if (mod == nullptr) { printf("run %d: PARSE_ERROR\n", r + 1); return 1; }
