@@ -134,7 +134,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(_c: *mut c_void, _mod: 
         if (cc.constCache.is_null()) {
         return ERROR;
     }
-    cc.stack = alifRustC_alifList_new(core::ptr::null_mut());
+    cc.stack = alifRustC_alifList_new(0);
         if (cc.stack.is_null()) {
         return ERROR;
     }
@@ -143,7 +143,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(_c: *mut c_void, _mod: 
         return ERROR;
     }
         if _flags.is_null() {
-        _flags = & localFlags;
+        _flags = &mut localFlags;
     }
     let mut merged = cc.future.features | (*_flags).flags;
     cc.future.features = merged;

@@ -322,6 +322,10 @@ def main():
         body = re.sub(r'\bf\.(block|loc|exit|datum)\b', r'(*f).\1', body)
         # `!capsule` on a pointer: an explicit null test.
         body = body.replace('if !capsule ||', 'if capsule.is_null() ||')
+        body = body.replace('alifRustC_alifList_new(core::ptr::null_mut())', 'alifRustC_alifList_new(0)')
+        body = body.replace('_flags = & localFlags;', '_flags = &mut localFlags;')
+        body = body.replace('as *mut CompilerUnit;\n        if (alifRustC_alifFuture_fromAST',
+                            'as *mut c_void as *mut CompilerUnit;\n        if (alifRustC_alifFuture_fromAST')
         # pushFBlock's `f` is a pointer to one fBlock entry, not to void.
         body = body.replace('let mut f: *mut c_void = core::ptr::null_mut();',
                             'let mut f: *mut AlifCompileFBlockInfo = core::ptr::null_mut();')
