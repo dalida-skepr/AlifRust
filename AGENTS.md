@@ -15,6 +15,9 @@ Every instruction the owner gives is appended here as a rule, in English, in his
 - `problems-لغة-ألف.md` lists every defect in the language itself, one or two lines each (symptom, file/function, status, repro). It stays in Arabic.
 - Commit messages stay in Arabic.
 
+## Never commit on a red build
+Every commit goes through `scripts/commit-if-green.sh "message" <paths>`. It builds the C++ interpreter, runs every `tests/*.alif` against its `.expected`, and commits only if both pass; a red build or a failing test commits nothing. Use it instead of `git commit` so the check is not something anyone has to remember.
+
 ## Two rules that sit next to the governing rule
 
 **1. Every finished part ships with a test.** A runnable program in `tests/` plus its `.expected` output, added in the same commit as the part itself. Nothing counts as done without one.
