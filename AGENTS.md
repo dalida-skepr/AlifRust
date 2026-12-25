@@ -36,8 +36,9 @@ C++ stays a reference for comparison only and is never chosen for new code.
 1. **Token dump**: `/workspace/tokdump/tokdump <file>` against `/tmp/rdump <file>` (the Rust lexer on the same input) - must match byte for byte.
 2. **AST dump**: `/tmp/astdump <file>` (the C++ parser) - the reference for the Rust parser.
 3. **Program output**: identical output from the C++ build and the Rust build, with memory addresses normalised (`0x[0-9a-f]*`), error messages included.
-4. **Measurement**: `benchmarks/b1..b6`, three runs each, and `/workspace/lexbench/lexbench.alif`, five runs
-   (`ALIF_LEX_BENCH=1 ./alif-lex <file>` for Rust, `/workspace/tokdump/tokbench <file> 5` for C++).
+4. **Measurement**: `benchmarks/b1..b6`, three runs each, `/workspace/lexbench/lexbench.alif`, five runs
+   (`ALIF_LEX_BENCH=1 ./alif-lex <file>` for Rust, `/workspace/tokdump/tokbench <file> 5` for C++), and the parse-only
+   benchmark on the same file (`benchmarks/parsebench/`, `./parsebench <file> 5` from `linuxBuild/build`).
 
 ## What is ported and what is not
 - **Lexer: fully ported to Rust**, equivalent on 14 programs plus 4 error tests (identical token dumps, identical program output).
@@ -48,6 +49,7 @@ C++ stays a reference for comparison only and is never chosen for new code.
 
 ## Measured numbers
 - lexbench (596,201 tokens): C++ 502.7 ms, Rust 17.7 ms (mean of 5 runs).
+- parsebench, same file (48,400 statements): C++ 744.0 ms mean, best 695.8 ms (5 runs). Rust pending.
 - The six benchmarks (ms, mean of 3 runs, Rust/C++): b1 742/773, b2 1481/1502, b3 782/805, b4 797/770, b5 902/883, b6 942/941.
 - Cost of writing it in Alif: a sum loop 2.25x, a sort with slicing and calls 30x.
 
