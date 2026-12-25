@@ -246,7 +246,7 @@ pub extern "C" fn alifRustCompiler_layout(out: *mut usize) {
 pub mod rules;
 
 // extramap generated: bridges for the remaining C helpers.
-include!("/tmp/extramap.rs");
+include!("extramap.rs");
 
 extern "C" {
     pub fn alifRustC_listGetSize(l: *mut c_void) -> i64;

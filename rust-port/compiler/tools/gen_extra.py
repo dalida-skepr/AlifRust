@@ -10,8 +10,9 @@ sys.path.insert(0, os.path.dirname(__file__))
 from gen_shims import split_params, BY_VALUE_STRUCT, LABEL
 
 INC = '/workspace/alif/source/AlifCore/Include'
-OUT_CPP = '/workspace/alif-port/compiler/bridges_extra_gen.cpp'
-MAP = '/tmp/extramap.json'
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT_CPP = os.path.join(HERE, '..', 'bridges_extra_gen.cpp')
+MAP = os.path.join(HERE, '..', 'extramap.json')
 
 
 def decls():
@@ -142,7 +143,7 @@ def main():
         ret = '' if v['ret'] is None else f" -> {v['ret']}"
         rs.append(f'    pub fn {v["rust"]}({args}){ret};')
     rs.append('}')
-    open('/tmp/extramap.rs', 'w').write('\n'.join(rs) + '\n')
+    open(os.path.join(HERE, '..', 'src', 'extramap.rs'), 'w').write('\n'.join(rs) + '\n')
     print(f'bridged {len(rsm)} of {len(names)} missing names')
 
 

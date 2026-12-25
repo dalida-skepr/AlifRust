@@ -394,7 +394,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(_c: *mut c_vo
         return ERROR;
     }
         if (!cc.u_.is_null()) {
-        let mut capsule = alifRustC_alifCapsule_new(cc.u_,capsule_name(),core::ptr::null_mut());
+        let mut capsule = alifRustC_alifCapsule_new(cc.u_ as *mut c_void,capsule_name(),core::ptr::null_mut());
                 if !capsule || alifRustC_alifList_append(cc.stack,capsule)< 0 {
             alifRustC_xdecref(capsule);
             alifRustCompiler_compiler_unitFree(u as *mut c_void);
@@ -424,11 +424,11 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_exitScope(_c: *mut c_voi
         nestedSeq = (*cc.u_).instrSequence;
         alifRustC_increfOnly(nestedSeq);
     }
-    alifRustCompiler_compiler_unitFree(cc.u_);
+    alifRustCompiler_compiler_unitFree(cc.u_ as *mut c_void);
     let mut n = alifRustC_listGetSize(cc.stack)- 1;
         if n >= 0 {
         let mut capsule = alifRustC_listGetItem(cc.stack,n);
-        cc.u_ =alifRustC_alifCapsule_getPointer(capsule,capsule_name());
+        cc.u_ = alifRustC_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;
                 if alifRustC_alifSequence_delItem(cc.stack,n)< 0 {
 
         }

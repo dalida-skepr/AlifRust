@@ -311,6 +311,10 @@ def main():
         body = body.replace('(!(*cc.u_).is_null())', '(!cc.u_.is_null())')
         body = re.sub(r'(alifRustC_alifST_isFunctionLike\([^)]*\))\.is_null\(\)', r'(\1 == 0)', body)
         body = body.replace('if _recursive.is_null()', 'if _recursive == false')
+        body = body.replace('alifRustC_alifCapsule_new(cc.u_,', 'alifRustC_alifCapsule_new(cc.u_ as *mut c_void,')
+        body = body.replace('alifRustCompiler_compiler_unitFree(cc.u_);', 'alifRustCompiler_compiler_unitFree(cc.u_ as *mut c_void);')
+        body = body.replace('cc.u_ =alifRustC_alifCapsule_getPointer(capsule,capsule_name());',
+                            'cc.u_ = alifRustC_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;')
         body = body.replace('let mut consts = 0;', 'let mut consts: *mut c_void = core::ptr::null_mut();')
         body = body.replace('constsDict_keysInorder(', 'alifRustC_constsDictKeysInorder(')
         body = body.replace('alifRustAST_compVal(attribute)', 'alifRustAST_compVal(_e)')
@@ -345,7 +349,7 @@ def main():
                 '         unreachable_code, unused_assignments, unused_parens, unused_braces)]\n'
                 'use core::ffi::c_void;\n'
                 'use crate::*;\n')
-        open('/workspace/alif-port/compiler/src/rules.rs', 'w').write(
+        open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'rules.rs'), 'w').write(
             head + shims + '\n'.join(parts))
         print('wrote compiler/src/rules.rs')
         return
