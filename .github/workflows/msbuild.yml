@@ -25,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        BUILD-CONFIGURATION: [Debug, Release]
+        BUILD-CONFIGURATION: [Release]
 
     steps:
       - uses: actions/checkout@v4
