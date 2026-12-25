@@ -51,6 +51,8 @@ C++ stays a reference for comparison only and is never chosen for new code.
 1. **Code dump**: `codedump <file>` (built like the tree dump, see `benchmarks/codegen/README.md`) prints the
    generated code in a normalized form - flags, stack size, consts and names, the bytecode as raw code units,
    the exception table - with no addresses. The C++ compiler and the Rust compiler must print identical output.
+   The dump must also be deterministic and exit 0: two runs on the same file have to be byte-identical, and
+   any pointer or address that reaches the output is a bug in the dump, not noise to tolerate.
 2. **Program output**: the same 14-program comparison used for the parser.
 3. **Measurement**: `codebench --compile <file>` (parse plus compile, no execution), C++ first, then Rust,
    reported as a delta per part.
