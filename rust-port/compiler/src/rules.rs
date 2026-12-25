@@ -405,7 +405,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(mut _c: *mut 
             _private = (*cc.u_).private_;
         }
     }
-    (*u).private_ = alifRustC_newref(_private);
+    (*u).private_ = if _private.is_null() { core::ptr::null_mut() } else { alifRustC_newref(_private) };
     cc.u_ = u;
         if _scopeType!= Compiler_Scope_Module {
         if alifRustCompiler_compiler_setQualname(c) == -1 { return ERROR; }
