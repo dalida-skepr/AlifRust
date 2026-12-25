@@ -987,8 +987,8 @@ pub unsafe extern "C" fn alifRustCompiler_optimizeAndAssemble_codeUnit(mut u: *m
             if g == core::ptr::null_mut() {
             break 'done;
         }
-        nlocals = alifRustC_dictGetSize((*(u as *mut CompilerUnit)).metadata.varnames);
-        nparams = alifRustC_listGetSize(alifRustC_steVarNames((*(u as *mut CompilerUnit)).ste));
+        nlocals = alifRustC_dictGetSize((*(u as *mut CompilerUnit)).metadata.varnames) as i32;
+        nparams = alifRustC_listGetSize(alifRustC_steVarNames((*(u as *mut CompilerUnit)).ste)) as i32;
             if alifRustC_alifCFG_optimizeCodeUnit(g,consts,const_cache,nlocals,nparams,(*(u as *mut CompilerUnit)).metadata.firstLineno)< 0 {
             break 'done;
         }
