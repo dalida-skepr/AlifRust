@@ -5,124 +5,157 @@
 #include "AlifCore_SymTable.h"
 #include "AlifCompile.h"
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+
+static int alifRustTrace_ = -1;
+static inline bool alifRustTraceOn_() {
+    if (alifRustTrace_ < 0) alifRustTrace_ = std::getenv("ALIF_RUST_TRACE") ? 1 : 0;
+    return alifRustTrace_ != 0;
+}
+#define ALIF_RUST_TRACE(name) do { if (alifRustTraceOn_()) std::fprintf(stderr, "[rust] %s\n", name); } while (0)
 
 extern "C" int alifRustCompiler__alifCompile_scopeType(void* a0);
 AlifIntT _alifCompile_scopeType(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompile_scopeType");
     return (AlifIntT)alifRustCompiler__alifCompile_scopeType((void*)a0);
 }
 
 extern "C" long long alifRustCompiler__alifCompiler_addConst(void* a0, void* a1);
 AlifSizeT _alifCompiler_addConst(AlifCompiler* a0, AlifObject* a1) {
+    ALIF_RUST_TRACE("_alifCompiler_addConst");
     return (AlifSizeT)alifRustCompiler__alifCompiler_addConst((void*)a0, (void*)a1);
 }
 
 extern "C" void* alifRustCompiler__alifCompiler_metadata(void* a0);
 AlifCompileCodeUnitMetadata* _alifCompiler_metadata(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompiler_metadata");
     return (AlifCompileCodeUnitMetadata*)alifRustCompiler__alifCompiler_metadata((void*)a0);
 }
 
 extern "C" void* alifRustCompiler__alifCompiler_qualname(void* a0);
 AlifObject* _alifCompiler_qualname(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompiler_qualname");
     return (AlifObject*)alifRustCompiler__alifCompiler_qualname((void*)a0);
 }
 
 extern "C" void* alifRustCompiler__alifCompiler_symTable(void* a0);
 AlifSymTable* _alifCompiler_symTable(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompiler_symTable");
     return (AlifSymTable*)alifRustCompiler__alifCompiler_symTable((void*)a0);
 }
 
 extern "C" void alifRustCompiler__alifCompiler_exitScope(void* a0);
 void _alifCompiler_exitScope(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompiler_exitScope");
     alifRustCompiler__alifCompiler_exitScope((void*)a0);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_lookupArg(void* a0, void* a1, void* a2);
 AlifIntT _alifCompiler_lookupArg(AlifCompiler* a0, AlifCodeObject* a1, AlifObject* a2) {
+    ALIF_RUST_TRACE("_alifCompiler_lookupArg");
     return (AlifIntT)alifRustCompiler__alifCompiler_lookupArg((void*)a0, (void*)a1, (void*)a2);
 }
 
 extern "C" void alifRustCompiler__alifCompiler_popFBlock(void* a0, int a1, AlifJumpTargetLabel a2);
 void _alifCompiler_popFBlock(AlifCompiler* a0, AlifCompileFBlockType a1, AlifJumpTargetLabel a2) {
+    ALIF_RUST_TRACE("_alifCompiler_popFBlock");
     alifRustCompiler__alifCompiler_popFBlock((void*)a0, (int)a1, a2);
 }
 
 extern "C" void* alifRustCompiler__alifCompiler_topFBlock(void* a0);
 class AlifCompileFBlockInfo* _alifCompiler_topFBlock(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompiler_topFBlock");
     return (class AlifCompileFBlockInfo*)alifRustCompiler__alifCompiler_topFBlock((void*)a0);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_enterScope(void* a0, void* a1, int a2, void* a3, int a4, void* a5, void* a6);
 AlifIntT _alifCompiler_enterScope(AlifCompiler* a0, Identifier a1, AlifIntT a2, void* a3, AlifIntT a4, AlifObject* a5, AlifCompileCodeUnitMetadata* a6) {
+    ALIF_RUST_TRACE("_alifCompiler_enterScope");
     return (AlifIntT)alifRustCompiler__alifCompiler_enterScope((void*)a0, (void*)a1, a2, (void*)a3, a4, (void*)a5, (void*)a6);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_getRefType(void* a0, void* a1);
 AlifIntT _alifCompiler_getRefType(AlifCompiler* a0, AlifObject* a1) {
+    ALIF_RUST_TRACE("_alifCompiler_getRefType");
     return (AlifIntT)alifRustCompiler__alifCompiler_getRefType((void*)a0, (void*)a1);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_pushFBlock(void* a0, AlifSourceLocation a1, int a2, AlifJumpTargetLabel a3, AlifJumpTargetLabel a4, void* a5);
 AlifIntT _alifCompiler_pushFBlock(AlifCompiler* a0, Location a1, AlifCompileFBlockType a2, AlifJumpTargetLabel a3, AlifJumpTargetLabel a4, void* a5) {
+    ALIF_RUST_TRACE("_alifCompiler_pushFBlock");
     return (AlifIntT)alifRustCompiler__alifCompiler_pushFBlock((void*)a0, a1, (int)a2, a3, a4, (void*)a5);
 }
 
 extern "C" void* alifRustCompiler__alifCompiler_maybeMangle(void* a0, void* a1);
 AlifObject* _alifCompiler_maybeMangle(AlifCompiler* a0, AlifObject* a1) {
+    ALIF_RUST_TRACE("_alifCompiler_maybeMangle");
     return (AlifObject*)alifRustCompiler__alifCompiler_maybeMangle((void*)a0, (void*)a1);
 }
 
 extern "C" void* alifRustCompiler__alifCompiler_instrSequence(void* a0);
 AlifInstructionSequence* _alifCompiler_instrSequence(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompiler_instrSequence");
     return (AlifInstructionSequence*)alifRustCompiler__alifCompiler_instrSequence((void*)a0);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_lookupCellVar(void* a0, void* a1);
 AlifIntT _alifCompiler_lookupCellVar(AlifCompiler* a0, AlifObject* a1) {
+    ALIF_RUST_TRACE("_alifCompiler_lookupCellVar");
     return (AlifIntT)alifRustCompiler__alifCompiler_lookupCellVar((void*)a0, (void*)a1);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_resolveNameOp(void* a0, void* a1, int a2, void* a3, void* a4);
 AlifIntT _alifCompiler_resolveNameOp(AlifCompiler* a0, AlifObject* a1, AlifIntT a2, AlifCompilerOpType* a3, AlifSizeT* a4) {
+    ALIF_RUST_TRACE("_alifCompiler_resolveNameOp");
     return (AlifIntT)alifRustCompiler__alifCompiler_resolveNameOp((void*)a0, (void*)a1, a2, (void*)a3, (void*)a4);
 }
 
 extern "C" void* alifRustCompiler__alifCompiler_symTableEntry(void* a0);
 AlifSTEntryObject* _alifCompiler_symTableEntry(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompiler_symTableEntry");
     return (AlifSTEntryObject*)alifRustCompiler__alifCompiler_symTableEntry((void*)a0);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_isInInlinedComp(void* a0);
 AlifIntT _alifCompiler_isInInlinedComp(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompiler_isInInlinedComp");
     return (AlifIntT)alifRustCompiler__alifCompiler_isInInlinedComp((void*)a0);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_optimizationLevel(void* a0);
 AlifIntT _alifCompiler_optimizationLevel(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompiler_optimizationLevel");
     return (AlifIntT)alifRustCompiler__alifCompiler_optimizationLevel((void*)a0);
 }
 
 extern "C" void* alifRustCompiler__alifCompiler_optimizeAndAssemble(void* a0, int a1);
 AlifCodeObject* _alifCompiler_optimizeAndAssemble(AlifCompiler* a0, AlifIntT a1) {
+    ALIF_RUST_TRACE("_alifCompiler_optimizeAndAssemble");
     return (AlifCodeObject*)alifRustCompiler__alifCompiler_optimizeAndAssemble((void*)a0, a1);
 }
 
 extern "C" void* alifRustCompiler__alifCompiler_staticAttributesTuple(void* a0);
 AlifObject* _alifCompiler_staticAttributesTuple(AlifCompiler* a0) {
+    ALIF_RUST_TRACE("_alifCompiler_staticAttributesTuple");
     return (AlifObject*)alifRustCompiler__alifCompiler_staticAttributesTuple((void*)a0);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_maybeAddStaticAttributeToClass(void* a0, void* a1);
 AlifIntT _alifCompiler_maybeAddStaticAttributeToClass(AlifCompiler* a0, ExprTy a1) {
+    ALIF_RUST_TRACE("_alifCompiler_maybeAddStaticAttributeToClass");
     return (AlifIntT)alifRustCompiler__alifCompiler_maybeAddStaticAttributeToClass((void*)a0, (void*)a1);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_tweakInlinedComprehensionScopes(void* a0, AlifSourceLocation a1, void* a2, void* a3);
 AlifIntT _alifCompiler_tweakInlinedComprehensionScopes(AlifCompiler* a0, AlifSourceLocation a1, AlifSTEntryObject* a2, AlifCompilerInlinedComprehensionState* a3) {
+    ALIF_RUST_TRACE("_alifCompiler_tweakInlinedComprehensionScopes");
     return (AlifIntT)alifRustCompiler__alifCompiler_tweakInlinedComprehensionScopes((void*)a0, a1, (void*)a2, (void*)a3);
 }
 
 extern "C" int alifRustCompiler__alifCompiler_revertInlinedComprehensionScopes(void* a0, AlifSourceLocation a1, void* a2);
 AlifIntT _alifCompiler_revertInlinedComprehensionScopes(AlifCompiler* a0, AlifSourceLocation a1, AlifCompilerInlinedComprehensionState* a2) {
+    ALIF_RUST_TRACE("_alifCompiler_revertInlinedComprehensionScopes");
     return (AlifIntT)alifRustCompiler__alifCompiler_revertInlinedComprehensionScopes((void*)a0, a1, (void*)a2);
 }
 

@@ -106,6 +106,16 @@ Wiring is in place behind `USE_RUST_COMPILER=1`:
   copy), the three bridge objects and `libalif_compiler.a`.
 * Linking two Rust staticlibs duplicates `std` symbols, so the link line carries
   `-Wl,--allow-multiple-definition`. Both copies are the same rustc std.
+* Trace switch: `ALIF_RUST_TRACE=1 ./alif prog.alif` prints `[rust] <name>` for
+  every forwarder as it is entered (built into the generated switch). On
+  `اطبع(1)` the last line is `[rust] _alifCompiler_enterScope`, so the crash is
+  inside the Rust `enterScope` or in the first C++ helper it calls
+  (`alifRustC_alifMem_dataAlloc`, `alifRustC__alifSymtable_lookup`). An empty
+  .alif file never reaches it.
+* `layoutcheck.cpp` compares the C++ compiler structs with the Rust mirrors and
+  `alifRustCompiler_layout` exports the Rust sizes; it has NOT been run in this
+  session and is the first thing to try on the enterScope crash.
+
 * `bridges_extra_gen.cpp` needed `AlifCore_FlowGraph.h`, `AlifCore_SetObject.h`
   and `AlifCore_State.h` added to its includes to compile at all.
 
