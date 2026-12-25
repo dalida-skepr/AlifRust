@@ -379,7 +379,7 @@ def main():
             ret = '()' if (rust_ret(n) or '()') == '()' else 'core::ptr::null_mut()'
         parts.append(
             '#[no_mangle]\n#[inline]\n'
-            f'pub unsafe extern "C" fn alifRustCompiler_{n}(' + ', '.join(f'{nm}: {ty}' for nm, ty in rust_params(SIG.get(n, ''))) + ') -> ' + (rust_ret(n) or '()') + ' {\n'
+            f'pub unsafe extern "C" fn alifRustCompiler_{n}(' + ', '.join(f'mut {nm}: {ty}' for nm, ty in rust_params(SIG.get(n, ''))) + ') -> ' + (rust_ret(n) or '()') + ' {\n'
             + ('    let cc = &mut *(a0 as *mut AlifCompiler);\n' if False else '')
             + (f'    let c = _c;\n    let cc = &mut *(_c as *mut AlifCompiler);\n' if '_c' in [nm for nm, _ in rust_params(SIG.get(n, ''))] else '')
             + ('    let u = _u;\n    let uu = &mut *(_u as *mut CompilerUnit);\n' if '_u' in [nm for nm, _ in rust_params(SIG.get(n, ''))] else '')
@@ -399,7 +399,7 @@ def main():
         # function is wrapped, so a few fixes have to happen after assembly.
         FINAL_FIXUPS = [
             ('& cc.future', '&mut cc.future as *mut _ as *mut c_void'),
-            ('(*u).metadata = * _umd;', '(*u).metadata = *(_umd as *mut AlifCompileCodeUnitMetadata);'),
+            ('(*u).metadata = * _umd;', '(*u).metadata = core::ptr::read(_umd as *mut AlifCompileCodeUnitMetadata);'),
             ('_entry.symbols', 'alifRustC_steSymbols(_entry)'),
             ('alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64)',
              'alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64 as *mut c_void)'),
