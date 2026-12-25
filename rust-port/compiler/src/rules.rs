@@ -914,7 +914,7 @@ pub unsafe extern "C" fn alifRustCompiler_const_cacheInsert(mut _constCache: *mu
                 i += 1;
             }
         }
-    } else { if alifRustC_frozenSetCheckExact(_o) {
+    } else { if alifRustC_frozenSetCheckExact(_o) != 0 {
         let mut len_ = alifRustC_setGetSize(_o);
                 if len_ == 0 {
             return key_;
@@ -936,7 +936,7 @@ pub unsafe extern "C" fn alifRustCompiler_const_cacheInsert(mut _constCache: *mu
                 return core::ptr::null_mut();
             }
             let mut u_: *mut c_void = core::ptr::null_mut();
-                        if alifRustC_tupleCheckExact(k_) {
+                        if alifRustC_tupleCheckExact(k_) != 0 {
                 u_ = alifRustC_newref(alifRustC_tupleGetItem(k_,1));
                 alifRustC_decref(k_);
             } else {
@@ -987,15 +987,15 @@ pub unsafe extern "C" fn alifRustCompiler_optimizeAndAssemble_codeUnit(mut u: *m
             if g == core::ptr::null_mut() {
             break 'done;
         }
-        nlocals =alifRustC_dictGetSize((*(u as *mut CompilerUnit)).metadata.varnames);
-        nparams =alifRustC_listGetSize(alifRustC_steVarNames((*(u as *mut CompilerUnit)).ste));
+        nlocals = alifRustC_dictGetSize((*(u as *mut CompilerUnit)).metadata.varnames);
+        nparams = alifRustC_listGetSize(alifRustC_steVarNames((*(u as *mut CompilerUnit)).ste));
             if alifRustC_alifCFG_optimizeCodeUnit(g,consts,const_cache,nlocals,nparams,(*(u as *mut CompilerUnit)).metadata.firstLineno)< 0 {
             break 'done;
         }
-            if alifRustC_alifCFG_optimizedCFGToInstructionSequence(g,& (*(u as *mut CompilerUnit)).metadata,_codeFlags,(&mut stackDepth as *mut _ as *mut c_void),(&mut nLocalsPlus as *mut _ as *mut c_void),(&mut optimizedInstrs as *mut _ as *mut c_void))< 0 {
+            if alifRustC_alifCFG_optimizedCFGToInstructionSequence(g,&mut (*(u as *mut CompilerUnit)).metadata as *mut _ as *mut c_void,_codeFlags,(&mut stackDepth as *mut _ as *mut c_void),(&mut nLocalsPlus as *mut _ as *mut c_void),(&mut optimizedInstrs as *mut _ as *mut c_void))< 0 {
             break 'done;
         }
-        co = alifRustC_alifAssemble_makeCodeObject(& (*(u as *mut CompilerUnit)).metadata,const_cache,consts,stackDepth,(&mut optimizedInstrs as *mut _ as *mut c_void),nLocalsPlus,_codeFlags,filename);
+        co = alifRustC_alifAssemble_makeCodeObject(&mut (*(u as *mut CompilerUnit)).metadata as *mut _ as *mut c_void,const_cache,consts,stackDepth,(&mut optimizedInstrs as *mut _ as *mut c_void),nLocalsPlus,_codeFlags,filename);
         break 'done;
     }
     alifRustC_xdecref(consts);
