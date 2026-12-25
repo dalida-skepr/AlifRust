@@ -3,7 +3,7 @@
 
 printf "بدأ تحديد SOABI... \n"
 
-VERSION=5.40
+VERSION=0.1.0
 ABIFLAGS=""
 
 case $ac_sys_system in #(
