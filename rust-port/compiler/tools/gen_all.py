@@ -305,7 +305,7 @@ def main():
                 'alifRustC__alifCodegen_body(c,start_location(stmts),stmts,' + flag + ')',
                 '{let mut _loc: AlifSourceLocation = core::mem::zeroed();'
                 ' alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void);'
-                ' alifRustC__alifCodegen_body(c,&_loc as *const _ as *const c_void,stmts,' + arg4 + ')}')
+                ' alifRustC__alifCodegen_body(c,&_loc as *const _ as *const u8,stmts,' + arg4 + ')}')
         body = re.sub(r'memset\(\(&mut (\w+) as \*mut _ as \*mut c_void\),0,sizeof\(InstrSequence\)\);',
                       r'let mut \1: [u64; 16] = [0u64; 16];', body)
         # `!steX(...)`: the ste accessors return ints, so negate against zero.
@@ -359,6 +359,8 @@ def main():
         ret = m.group(1) if m else 'res'
         if m:
             body = body[:m.start()].rstrip()
+        if (rust_ret(n) or '') == 'i64':
+            body = body.replace('return ERROR;', 'return ERROR as i64;')
         if not re.search(r'\bres\b', body) and ret == 'res':
             # A void function ends with (), not with a null pointer.
             ret = '()' if (rust_ret(n) or '()') == '()' else 'core::ptr::null_mut()'

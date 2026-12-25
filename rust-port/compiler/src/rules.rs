@@ -298,7 +298,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_addConst(_c: *mut c_void
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut key = alifRustCompiler_merge_constsRecursive(cc.constCache,_o);
         if key == core::ptr::null_mut() {
-        return ERROR;
+        return ERROR as i64;
     }
     let mut arg = alifRustC__alifCompiler_dictAddObj((*cc.u_).metadata.consts,key);
     alifRustC_decref(key);
@@ -495,14 +495,14 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_codegen(_c: *mut c_void, _mod
         ModuleK => {
         {
             let mut stmts = alifRustC_astModuleBody(_mod);
-            if {let mut _loc: AlifSourceLocation = core::mem::zeroed(); alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void); alifRustC__alifCodegen_body(c,&_loc as *const _ as *const c_void,stmts,core::ptr::null_mut())} == -1 { return ERROR; }
+            if {let mut _loc: AlifSourceLocation = core::mem::zeroed(); alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void); alifRustC__alifCodegen_body(c,&_loc as *const _ as *const u8,stmts,core::ptr::null_mut())} == -1 { return ERROR; }
         }
         }
         InteractiveK => {
         {
             cc.interactive = 1;
             let mut stmts = alifRustC_astInteractiveBody(_mod);
-            if {let mut _loc: AlifSourceLocation = core::mem::zeroed(); alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void); alifRustC__alifCodegen_body(c,&_loc as *const _ as *const c_void,stmts,1 as *mut c_void)} == -1 { return ERROR; }
+            if {let mut _loc: AlifSourceLocation = core::mem::zeroed(); alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void); alifRustC__alifCodegen_body(c,&_loc as *const _ as *const u8,stmts,1 as *mut c_void)} == -1 { return ERROR; }
         }
         }
         ExpressionK => {
