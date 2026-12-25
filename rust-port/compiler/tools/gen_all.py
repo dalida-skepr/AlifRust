@@ -228,6 +228,16 @@ def rust_params(sig):
     return out
 
 
+def _fix_err_format(text):
+    """alifErr_format is variadic: route each call to a fixed-arity bridge."""
+    def repl(m):
+        exc, fmt, rest = m.group(1), m.group(2), m.group(3)
+        args = [a.strip() for a in rest.split(',') if a.strip()]
+        fmt_c = fmt[:-1] + '\\0".as_ptr() as *const u8'
+        return 'alifRustC_errFormat%d(%s,%s,%s)' % (len(args), exc, fmt_c, ','.join(args))
+    return re.sub(r'alifErr_format\(([^,]+),("(?:[^"\\]|\\.)*"),([^;]*)\)', repl, text)
+
+
 def wrap_goto(body):
     """C `goto label; ... label:` -> one-shot loop plus the label's code after it.
 
@@ -396,6 +406,7 @@ def main():
         ]
         for a, b in FINAL_FIXUPS:
             text = text.replace(a, b)
+        text = _fix_err_format(text)
         open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'rules.rs'), 'w').write(text)
         print('wrote compiler/src/rules.rs')
         return

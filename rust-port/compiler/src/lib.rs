@@ -95,6 +95,13 @@ extern "C" {
     /// Macro-only helpers, bridged because Rust cannot expand the C macros.
     pub fn alifRustC_str_dotLocals() -> *mut c_void;
     pub fn alifRustC_startLocation(_stmts: *mut c_void, out: *mut c_void);
+    pub fn alifRustC_errFormat1(_exc: *mut c_void, _fmt: *const u8, _a1: i32) -> i32;
+    pub fn alifRustC_errFormat5(_exc: *mut c_void, _fmt: *const u8,
+                                _a1: *mut c_void, _a2: *mut c_void, _a3: *mut c_void,
+                                _a4: *mut c_void, _a5: *mut c_void) -> i32;
+    pub fn alifRustC_errFormat6(_exc: *mut c_void, _fmt: *const u8,
+                                _a1: *mut c_void, _a2: *mut c_void, _a3: *mut c_void,
+                                _a4: *mut c_void, _a5: *mut c_void, _a6: *mut c_void) -> i32;
     pub fn alifRustC_constsDictKeysInorder(_dict: *mut c_void) -> *mut c_void;
     pub fn alifRustC_latin1Chr(c: i8) -> *mut c_void;
     pub fn alifRustC_increfOnly(o: *mut c_void);
