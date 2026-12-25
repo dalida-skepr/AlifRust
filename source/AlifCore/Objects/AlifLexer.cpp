@@ -1324,3 +1324,9 @@ AlifIntT alifTokenizer_get(TokenState* _tokState, AlifToken* _token) { // 1492
 	}
 	return result;
 }
+
+//* alif: جسر للمدقق المكتوب بلغة رست (alif-lexer-abi) للوصول إلى set_fStringExpr
+extern "C" AlifIntT alifRust_setFStringExpr(TokenState* _tokState,
+	AlifToken* _token, AlifIntT _c) {
+	return set_fStringExpr(_tokState, _token, _c);
+}
