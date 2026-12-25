@@ -6,12 +6,22 @@
 # Output paths differ per checkout, so both sides are normalised: any occurrence
 # of the repository root becomes <repo>. Exit status is non-zero on any mismatch.
 set -u
+ORIG="$(pwd)"
 cd "$(dirname "$0")/.." || exit 2
 ROOT="$(pwd)"
 BIN="${1:-}"
 LABEL="${2:-alif}"
-if [ -z "$BIN" ] || [ ! -x "$BIN" ]; then
+if [ -z "$BIN" ]; then
     echo "usage: scripts/run-tests.sh <alif binary> [label]" >&2
+    exit 2
+fi
+# The binary path is relative to the caller's directory, not to the repo root.
+case "$BIN" in
+    /*) ;;
+    *) BIN="$ORIG/$BIN" ;;
+esac
+if [ ! -x "$BIN" ]; then
+    echo "run-tests: no executable at $BIN" >&2
     exit 2
 fi
 BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
