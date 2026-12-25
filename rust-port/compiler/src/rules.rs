@@ -928,7 +928,7 @@ pub unsafe extern "C" fn alifRustCompiler_const_cacheInsert(mut _constCache: *mu
         let mut pos_: i64 = 0;
         let mut item: *mut c_void = core::ptr::null_mut();
         let mut hash: *mut c_void = core::ptr::null_mut();
-        while alifRustC__alifSet_nextEntry(_o,(&mut pos_ as *mut _ as *mut c_void),(&mut item as *mut _ as *mut c_void),(&mut hash as *mut _ as *mut c_void)) {
+        while (alifRustC__alifSet_nextEntry(_o,(&mut pos_ as *mut _ as *mut c_void),(&mut item as *mut _ as *mut c_void),(&mut hash as *mut _ as *mut c_void))) != 0 {
             let mut k_ = alifRustCompiler_const_cacheInsert(_constCache,item,_recursive);
                         if k_ == core::ptr::null_mut() {
                 alifRustC_decref(tuple);

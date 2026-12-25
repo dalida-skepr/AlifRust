@@ -443,6 +443,7 @@ def main():
             ('{let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}',
              '{let _i = (*cc.u_).nfBlocks; (*cc.u_).nfBlocks += 1; f = &mut (*cc.u_).fBlock[_i as usize];}'),
         ]
+        text = re.sub(r'while alifRustC__alifSet_nextEntry\((.*)\) \{', r'while (alifRustC__alifSet_nextEntry(\1)) != 0 {', text)
         for a, b in FINAL_FIXUPS:
             text = text.replace(a, b)
         open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'rules.rs'), 'w').write(text)
