@@ -15295,3 +15295,12 @@ extern "C" int alifRustP_isMemorized(AlifParser* p, int type, void* res) {
 extern "C" void alifRustP_insertMemo(AlifParser* p, int mark, int type, void* res) {
     alifParserEngine_insertMemo(p, mark, type, res);
 }
+extern "C" void* alifRustAST_nameOf(void* e) {
+    return (void*)((ExprTy)e)->V.name.name;
+}
+extern "C" void* alifRustAST_callArgs(void* e) {
+    return (void*)((ExprTy)e)->V.call.args;
+}
+extern "C" void* alifRustAST_callKeywords(void* e) {
+    return (void*)((ExprTy)e)->V.call.keywords;
+}
