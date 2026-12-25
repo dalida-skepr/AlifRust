@@ -15277,3 +15277,21 @@ extern "C" void alifRustP_initKeywords(AlifParser* _p) {
 	_p->nKeywordList = nKeywordList;
 	_p->softKeyword = softKeywords;
 }
+
+// ---- Rust parser port bridges (stage 2) ----
+extern "C" void* alifRustParser_expression(AlifParser* p) { return (void*)expression_rule(p); }
+extern "C" void alifRustP_stackOverflow(AlifParser* p) { alifParserEngineError_stackOverflow(p); }
+extern "C" int alifRustP_errOccurred() { return alifErr_occurred() ? 1 : 0; }
+extern "C" void* alifRustP_newGenericSeq(long long size, void* astMem) {
+    return (void*)alifNew_genericSeq((AlifSizeT)size, (AlifASTMem*)astMem);
+}
+extern "C" void alifRustP_seqSetUntyped(void* seq, int i, void* v) {
+    ASDL_SEQ_SETUNTYPED((ASDLSeq*)seq, i, v);
+}
+extern "C" void* alifRustParser_alif12(AlifParser* p) { return (void*)alif12(p); }
+extern "C" int alifRustP_isMemorized(AlifParser* p, int type, void* res) {
+    return alifParserEngine_isMemorized(p, type, res);
+}
+extern "C" void alifRustP_insertMemo(AlifParser* p, int mark, int type, void* res) {
+    alifParserEngine_insertMemo(p, mark, type, res);
+}
