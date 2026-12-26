@@ -18,6 +18,8 @@
 #include "AlifCore_Optimizer.h"
 #include "AlifCore_OpcodeMetaData.h"
 #include "AlifCore_Function.h"
+#include "AlifCore_SliceObject.h"
+#include "Abstract.h"
 #include <cstdio>
 #include <unistd.h>
 #include "AlifCore_List.h"
@@ -58,6 +60,20 @@ extern "C" void* alifRustC_eval_binaryOpTable(int _oparg, void* _lhs, void* _rhs
 
 extern "C" void* alifRustC_eval_binaryOp(int _oparg, void* _lhs, void* _rhs) {
 	return alifRustC_eval_binaryOpTable(_oparg, _lhs, _rhs);
+}
+
+// BINARY_SLICE builds the slice from two stack refs it consumes, then indexes.
+// The stack refs are passed as their raw bits so Rust does not have to know the
+// union layout beyond the 8-byte word it already mirrors.
+extern "C" void* alifRustC_eval_buildSliceConsume(size_t _startBits, size_t _stopBits) {
+	AlifStackRef start{.bits = _startBits};
+	AlifStackRef stop{.bits = _stopBits};
+	return (void*)_alifBuildSlice_consumeRefs(alifStackRef_asAlifObjectSteal(start),
+		alifStackRef_asAlifObjectSteal(stop));
+}
+
+extern "C" int alifRustC_eval_delItem(void* _container, void* _sub) {
+	return alifObject_delItem((AlifObject*)_container, (AlifObject*)_sub);
 }
 
 // ALIFSTACKREF_FALSE: the tagged bits of the False singleton.

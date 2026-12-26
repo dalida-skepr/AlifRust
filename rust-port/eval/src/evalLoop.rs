@@ -30,6 +30,8 @@ extern "C" {
     fn alifRustC_eval_falseBits() -> usize;
     fn alifRustC_eval_numberNegative(v: *mut c_void) -> usize;
     fn alifRustC_eval_numberInvert(v: *mut c_void) -> usize;
+    fn alifRustC_eval_buildSliceConsume(startBits: usize, stopBits: usize) -> *mut c_void;
+    fn alifRustC_eval_delItem(container: *mut c_void, sub: *mut c_void) -> i32;
     fn alifRustC_eval_trueBits() -> usize;
     fn alifRustC_eval_refFromSteal(o: *mut c_void) -> usize;
     fn alifRustC_eval_richCompare(l: *mut c_void, r: *mut c_void, op: i32) -> *mut c_void;
@@ -358,6 +360,54 @@ pub unsafe fn run(
                 };
                 stackPointer = stackPointer.sub(1);
             }
+            // ---- slicing and deletion -------------------------------------------
+            opcodes::BINARY_SLICE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let stop = *stackPointer.sub(1);
+                let start = *stackPointer.sub(2);
+                let container = *stackPointer.sub(3);
+                (*frame).stackPointer = stackPointer;
+                let slice = alifRustC_eval_buildSliceConsume(start.bits, stop.bits);
+                stackPointer = (*frame).stackPointer;
+                let resObj = if slice.is_null() {
+                    core::ptr::null_mut()
+                } else {
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
+                    let r = alifRustC_eval_getItem(container.asObjectBorrow(), slice);
+                    stackPointer = (*frame).stackPointer;
+                    alifRustC_eval_decref(slice);
+                    stackPointer = stackPointer.add(2);
+                    r
+                };
+                stackRefClose(container);
+                if resObj.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(3);
+                    break 'dispatch;
+                }
+                *stackPointer.sub(3) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(resObj),
+                };
+                stackPointer = stackPointer.sub(2);
+            }
+            opcodes::DELETE_SUBSCR => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let sub = *stackPointer.sub(1);
+                let container = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_delItem(container.asObjectBorrow(), sub.asObjectBorrow());
+                stackPointer = (*frame).stackPointer;
+                stackRefClose(container);
+                stackRefClose(sub);
+                if err != 0 {
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    break 'dispatch;
+                }
+                stackPointer = stackPointer.sub(2);
+            }
+
             // ---- unary ----------------------------------------------------------
             opcodes::UNARY_NEGATIVE | opcodes::UNARY_INVERT => {
                 (*frame).instrPtr = nextInstr;
