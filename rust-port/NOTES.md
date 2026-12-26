@@ -1167,3 +1167,26 @@ Tooling added this stretch (all in compiler/tools or parser/tools):
 - Compiler crate consts added: CELL, Compiler_Scope_*, capsule_name().
 Order to rebuild after a translator change: gen_extra.py -> gen_all.py --crate -> cargo build.
 Verify the parser crate (gen_all.py) after EVERY translator change; it is 250/250 COMPILES as of 81 errors.
+
+## وحدة الرياضيات: منقولة إلى رست خلف USE_RUST_MODULES=1 (26 ديسمبر)
+- الشجرة: `rust-port/modules/` (حزمة `alif-modules`، staticlib). المنطق كله في `src/math.rs`،
+  والجسور في `bridges.cpp` (58 جسرًا: كائنات، أعداد، أخطاء، وسائط، مترابطات، وحدة، ومكتبة الرياضيات)،
+  و`math_def.cpp` وصف ABI فقط: جدول الدوال ووصف الوحدة و`alifInit_math`.
+- البناء: `cd rust-port/modules && cargo build --release` ثم ترجمة `bridges.cpp` و`math_def.cpp`
+  بنفس ترويسات `rust-port/build.sh`، ثم `cd linuxBuild && rm -f build/alif && make alif_release USE_RUST_MODULES=1 -j4`.
+  الميكفيل يستبعد `build/obj/Modules/MathModule.o` من الربط؛ كائن ++C يبقى في الشجرة مرجعًا.
+- البوابة: `tests/t7_math.alif` + `.expected` (46 سطرًا، كل نداء بالاسم الكامل `الرياضيات.الدالة`،
+  وسبعة مسارات خطأ عبر `حاول/خلل`). الناتج متطابق حرفيًا بين البناءين، والاختبارات السبعة كلها خضراء.
+- إثبات أن الاختبار يقيس رست فعلًا: تحويل `alifRustMath_sqrt` إلى `x + 1` يجعل `t7` يفشل (6 ناجح، 1 فاشل).
+- القياس (`benchmarks/modules/mathbench.alif`، 300000 نداء، متوسط 3 تشغيلات، زمن الحلقة وحدها):
+  الأساس (حلقة بلا نداء) 23.54 مللي مقابل 23.62؛ جذر 66.68 مقابل 67.96؛ حد_اعلى 74.80 مقابل 75.54؛
+  جيب 66.25 مقابل 67.86. الكلفة الحدية للنداء 143.8 نانو مقابل 147.8 (جذر)، أي أن الزيادة 1.3%–3.6%
+  من زمن النداء، وبضع نانوثانية لكل نداء؛ حلقة التقييم هي الكلفة الغالبة.
+- مصائد:
+  * مسار المكتبة يُحسب من موضع الملف التنفيذي. نسخة من `build/alif` إلى `/tmp` تطبع
+    «لم يتم العثور على مكتبة المنصة المنفصلة» وتفشل في استيراد ما يحتاج مكتبة ألف (`استورد الوقت`).
+    لذلك كل مقارنة تُجرى والملفان في `linuxBuild/build/`.
+  * `/` ليست عملية قسمة في ألف؛ استخدم `* 0.001`.
+  * عيب قائم في ++C لم يُصلح هنا: `الرياضيات.لوغ(-1)` (ولوغ لعدد صحيح غير موجب) يرجع بلا ضبط خطأ
+    فينهار المفسر بـ«قام بالإرجاع بدون ضبط خطأ»، لأن `alifErr_setString` معلَّقة في `logHelper`.
+    النقل يحافظ على السلوك نفسه، والعيب يحتاج قرارًا مستقلًا.

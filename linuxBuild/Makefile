@@ -54,6 +54,18 @@ else
 	RUSTPARSE_LIBS =
 endif
 
+# USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات الآن).
+# يُستبعد كائن ++C للوحدة من الربط، ويأتي alifInit_math من modules/math_def.o
+# الذي ينادي دوال رست. النسخة ++C تبقى في الشجرة كمرجع للمقارنة.
+MODULES_DIR = $(RUSTPORT_DIR)/modules
+ifeq ($(USE_RUST_MODULES), 1)
+	MODULES_FILTER = $(OBJ_DIR)/Modules/MathModule.o
+	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o -Wl,--start-group $(MODULES_DIR)/target/release/libalif_modules.a -Wl,--end-group
+else
+	MODULES_FILTER =
+	MODULES_LIBS =
+endif
+
 # اكتشاف النظام
 OS_NAME := $(shell uname -s)
 
@@ -165,7 +177,7 @@ frozen_modules_folder:
 $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(MODULES_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(MODULES_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"
@@ -183,8 +195,8 @@ $(TARGET_ALIF): $(OBJECTS) | $(BUILD_DIR)
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp -o $(OBJ_DIR)/AlifCore/Objects/Frozen.o
 	@echo "جاري ربط لغة ألف..."
 	@$(RUSTLEX_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER), $^)	\
-	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(MODULES_FILTER), $^)	\
+	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(MODULES_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
 

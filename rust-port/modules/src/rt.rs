@@ -1,0 +1,98 @@
+//! جسور وقت التشغيل التي تحتاجها الوحدات المنقولة إلى رست.
+//!
+//! كل دالة هنا تقابل دالة في AlifCore أو في مكتبة الرياضيات في النظام،
+//! معرَّفة في bridges.cpp بترابط C حتى تبقى الأنواع على حدود اللغة واحدة.
+
+use std::ffi::{c_char, c_void};
+
+/// كائن ألف مبهم: لا نعرف تركيبه الداخلي من رست، ولا نحتاج.
+#[repr(C)]
+pub struct AlifObject {
+    _private: [u8; 0],
+}
+
+pub type P = *mut AlifObject;
+
+extern "C" {
+    // ---- الكائنات ----
+    pub fn alifRustC_floatFromDouble(v: f64) -> P;
+    pub fn alifRustC_floatAsDouble(o: P) -> f64;
+    pub fn alifRustC_floatValue(o: P) -> f64;
+    pub fn alifRustC_floatCheckExact(o: P) -> i32;
+
+    pub fn alifRustC_longCheck(o: P) -> i32;
+    pub fn alifRustC_longCheckExact(o: P) -> i32;
+    pub fn alifRustC_longFromLong(v: i64) -> P;
+    pub fn alifRustC_longFromUnsignedLong(v: u64) -> P;
+    pub fn alifRustC_longFromDouble(v: f64) -> P;
+    pub fn alifRustC_longAsDouble(o: P) -> f64;
+    pub fn alifRustC_longAsLongAndOverflow(o: P, overflow: *mut i32) -> i64;
+    pub fn alifRustC_longGcd(a: P, b: P) -> P;
+    pub fn alifRustC_longLShift(o: P, shift: i64) -> P;
+    pub fn alifRustC_longFrexp(o: P, exponent: *mut i64) -> f64;
+    pub fn alifRustC_longIsZero(o: P) -> i32;
+    pub fn alifRustC_longIsPositive(o: P) -> i32;
+    pub fn alifRustC_longOne() -> P;
+    pub fn alifRustC_longZero() -> P;
+
+    pub fn alifRustC_numberIndex(o: P) -> P;
+    pub fn alifRustC_numberAbsolute(o: P) -> P;
+    pub fn alifRustC_numberFloorDivide(a: P, b: P) -> P;
+    pub fn alifRustC_numberMultiply(a: P, b: P) -> P;
+    pub fn alifRustC_numberTrueDivide(a: P, b: P) -> P;
+
+    pub fn alifRustC_incref(o: P);
+    pub fn alifRustC_decref(o: P);
+
+    // ---- الأخطاء ----
+    pub fn alifRustC_errSetString(exc: P, message: *const c_char);
+    pub fn alifRustC_errOccurred() -> P;
+    pub fn alifRustC_errClear();
+    pub fn alifRustC_errExceptionMatches(exc: P) -> i32;
+    pub fn alifRustC_excValueError() -> P;
+    pub fn alifRustC_excOverflowError() -> P;
+
+    // ---- الوسائط ----
+    pub fn alifRustC_argCheckPositional(
+        name: *const c_char,
+        nargs: i64,
+        min: i64,
+        max: i64,
+    ) -> i32;
+
+    // ---- البحث والنداء ----
+    pub fn alifRustC_lookupSpecial(o: P, name: P) -> P;
+    pub fn alifRustC_callNoArgs(func: P) -> P;
+    pub fn alifRustC_internFromString(s: *const c_char) -> P;
+
+    // ---- المترابطات ----
+    pub fn alifRustC_tupleCheck(o: P) -> i32;
+    pub fn alifRustC_tupleSize(o: P) -> i64;
+    pub fn alifRustC_tupleItem(o: P, index: i64) -> P;
+    pub fn alifRustC_sequenceTuple(o: P) -> P;
+
+    // ---- الوحدة ----
+    pub fn alifRustC_moduleState(module: P) -> *mut c_void;
+    pub fn alifRustC_moduleAdd(module: P, name: *const c_char, value: P) -> i32;
+
+    // ---- متفرقات ----
+    pub fn alifRustC_bitLength(v: u64) -> i32;
+    pub fn alifRustC_errno() -> i32;
+    pub fn alifRustC_setErrno(v: i32);
+    pub fn alifRustC_edom() -> i32;
+    pub fn alifRustC_erange() -> i32;
+
+    // ---- مكتبة الرياضيات في النظام (نفس دوال ++C حتى يتصرف errno بالمثل) ----
+    pub fn alifRustC_sin(x: f64) -> f64;
+    pub fn alifRustC_cos(x: f64) -> f64;
+    pub fn alifRustC_tan(x: f64) -> f64;
+    pub fn alifRustC_exp(x: f64) -> f64;
+    pub fn alifRustC_sqrt(x: f64) -> f64;
+    pub fn alifRustC_fabs(x: f64) -> f64;
+    pub fn alifRustC_log(x: f64) -> f64;
+    pub fn alifRustC_ceil(x: f64) -> f64;
+    pub fn alifRustC_floor(x: f64) -> f64;
+    pub fn alifRustC_fma(x: f64, y: f64, z: f64) -> f64;
+    pub fn alifRustC_frexp(x: f64, e: *mut i32) -> f64;
+    pub fn alifRustC_ldexp(x: f64, e: i32) -> f64;
+}
