@@ -1703,3 +1703,18 @@ measurement: print the raised exception pointer at both points (the C++ label an
 and check that the entries land on the same object. If they do, the difference is in the
 traceback printer's walk (`__context__` vs `__cause__`, or `__suppress_context__`), which is
 library code and can be read directly.
+
+### 00:31 — the printer, and what the output shape actually says
+
+The traceback printer is `source/AlifCore/Objects/AlifRun.cpp`. `print_exception` prints the
+traceback of the raised value, then its type and message. `printException_causeAndContext`
+walks `__cause__` first (message `_causeMessage_`), then `__context__` unless
+`suppressContext` is set (message `_contextMessage_`), and each chained exception is printed
+through `print_chained`.
+
+The Rust output for `PrimeNumbers.alif` shows the ValueError's two entries and its
+`خلل خطأ_قيمة:` line **without** the `_contextMessage_` separator text, and without the blank
+line `print_chained` writes. So either the ValueError is being printed as the same exception's
+traceback rather than as a chained one, or the entries are landing on the raised exception's
+own traceback chain. Read `printException_causeAndContext` and `print_chained` against that
+output first; it is library code and it is short. That is where the next run starts.
