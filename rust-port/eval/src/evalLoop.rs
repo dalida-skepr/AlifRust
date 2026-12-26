@@ -78,6 +78,12 @@ extern "C" {
     fn alifRustC_eval_isExactUStr(o: *mut c_void) -> i32;
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_noneBits() -> usize;
+    fn alifRustC_eval_buildMap(values: *mut AlifStackRef, n: i32) -> *mut c_void;
+    fn alifRustC_eval_buildSet(values: *mut AlifStackRef, n: i32) -> *mut c_void;
+    fn alifRustC_eval_copyFreeVars(frame: *mut AlifInterpreterFrame, n: i32);
+    fn alifRustC_eval_cellGetRef(cell: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_cellNew(initial: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_cellSetTakeRef(cell: *mut c_void, vBits: usize);
     fn alifRustC_eval_emptyLocalsError(t: *mut c_void) -> i32;
     fn alifRustC_eval_buildString(pieces: *mut AlifStackRef, n: i32) -> *mut c_void;
     fn alifRustC_eval_dictSetItem(dict: *mut c_void, key: *mut c_void, v: *mut c_void) -> i32;
@@ -919,6 +925,81 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 }
                 *pieces = AlifStackRef {
                     bits: alifRustC_eval_refFromSteal(strO),
+                };
+                stackPointer = stackPointer.add(1 - oparg);
+            }
+
+            opcodes::COPY_FREE_VARS => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                alifRustC_eval_copyFreeVars(frame, oparg as i32);
+            }
+            opcodes::LOAD_DEREF => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let cell = (*(*frame).localsPlus().add(oparg)).asObjectBorrow();
+                let valueO = alifRustC_eval_cellGetRef(cell);
+                if valueO.is_null() {
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *stackPointer = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(valueO),
+                };
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::STORE_DEREF => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let v = *stackPointer.sub(1);
+                let cell = (*(*frame).localsPlus().add(oparg)).asObjectBorrow();
+                (*frame).stackPointer = stackPointer;
+                alifRustC_eval_cellSetTakeRef(cell, v.bits);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackPointer = stackPointer.sub(1);
+            }
+            opcodes::MAKE_CELL => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let initial = (*(*frame).localsPlus().add(oparg)).asObjectBorrow();
+                let cell = alifRustC_eval_cellNew(initial);
+                if cell.is_null() {
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                setLocal(frame, oparg, AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(cell),
+                });
+            }
+
+            opcodes::BUILD_MAP => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let values = stackPointer.sub(oparg * 2);
+                let mapObj = alifRustC_eval_buildMap(values, oparg as i32);
+                if mapObj.is_null() {
+                    stackPointer = stackPointer.sub(oparg * 2);
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *values = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(mapObj),
+                };
+                stackPointer = stackPointer.add(1 - oparg * 2);
+            }
+            opcodes::BUILD_SET => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let values = stackPointer.sub(oparg);
+                let setObj = alifRustC_eval_buildSet(values, oparg as i32);
+                if setObj.is_null() {
+                    stackPointer = stackPointer.sub(oparg);
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *values = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(setObj),
                 };
                 stackPointer = stackPointer.add(1 - oparg);
             }

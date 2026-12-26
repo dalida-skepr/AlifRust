@@ -6,6 +6,7 @@
 #include "AlifCore_Long.h"
 #include "AlifCore_Eval.h"
 #include "AlifCore_Call.h"
+#include "AlifCore_Cell.h"
 #include "AlifCore_ThreadState.h"
 #include "AlifCore_Frame.h"
 #include "AlifEvalMacros.h"
@@ -467,4 +468,68 @@ extern "C" void* alifRustC_eval_buildString(AlifStackRef* _pieces, int _n) {
 
 extern "C" int alifRustC_eval_dictSetItem(void* _dict, void* _key, void* _v) {
 	return (int)alifDict_setItem((AlifObject*)_dict, (AlifObject*)_key, (AlifObject*)_v);
+}
+
+// COPY_FREE_VARS: closure tuple -> free-variable slots in the frame.
+extern "C" void alifRustC_eval_copyFreeVars(AlifInterpreterFrame* _frame, int _n) {
+	AlifCodeObject* co = _alifFrame_getCode(_frame);
+	AlifFunctionObject* func = (AlifFunctionObject*)alifStackRef_asAlifObjectBorrow(_frame->funcObj);
+	AlifObject* closure = func->closure;
+	AlifIntT offset = co->nLocalsPlus - _n;
+	for (AlifIntT i = 0; i < _n; ++i) {
+		AlifObject* o = ALIFTUPLE_GET_ITEM(closure, i);
+		_frame->localsPlus[offset + i] = ALIFSTACKREF_FROMALIFOBJECTNEW(o);
+	}
+}
+
+extern "C" void* alifRustC_eval_cellGetRef(void* _cell) {
+	return (void*)alifCell_getRef((AlifCellObject*)_cell);
+}
+
+extern "C" void* alifRustC_eval_cellNew(void* _initial) {
+	return (void*)alifCell_new((AlifObject*)_initial);
+}
+
+extern "C" void alifRustC_eval_cellSetTakeRef(void* _cell, size_t _vBits) {
+	AlifStackRef v;
+	v.bits = _vBits;
+	alifCell_setTakeRef((AlifCellObject*)_cell, alifStackRef_asAlifObjectSteal(v));
+}
+
+extern "C" void* alifRustC_eval_buildMap(AlifStackRef* _values, int _n) {
+	STACKREFS_TO_ALIFOBJECTS(_values, _n * 2, valuesObj);
+	if (CONVERSION_FAILED(valuesObj)) {
+		for (AlifIntT i = _n * 2; --i >= 0;) {
+			ALIFSTACKREF_CLOSE(_values[i]);
+		}
+		return nullptr;
+	}
+	AlifObject* mapObj = _alifDict_fromItems(valuesObj, 2, valuesObj + 1, 2, _n);
+	STACKREFS_TO_ALIFOBJECTS_CLEANUP(valuesObj);
+	for (AlifIntT i = _n * 2; --i >= 0;) {
+		ALIFSTACKREF_CLOSE(_values[i]);
+	}
+	return (void*)mapObj;
+}
+
+extern "C" void* alifRustC_eval_buildSet(AlifStackRef* _values, int _n) {
+	AlifObject* setObj = alifSet_new(nullptr);
+	if (setObj == nullptr) {
+		for (AlifIntT i = _n; --i >= 0;) {
+			ALIFSTACKREF_CLOSE(_values[i]);
+		}
+		return nullptr;
+	}
+	AlifIntT err = 0;
+	for (AlifIntT i = 0; i < _n; i++) {
+		if (err == 0) {
+			err = alifSet_add(setObj, alifStackRef_asAlifObjectBorrow(_values[i]));
+		}
+		ALIFSTACKREF_CLOSE(_values[i]);
+	}
+	if (err != 0) {
+		ALIF_DECREF(setObj);
+		return nullptr;
+	}
+	return (void*)setObj;
 }
