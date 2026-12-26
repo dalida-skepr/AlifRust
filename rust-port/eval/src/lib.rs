@@ -87,6 +87,24 @@ pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
     if _throwFlag != 0 || !rustLoopEnabled() {
         return alifEval_evalFrameDefault_cpp(_thread, _frame, _throwFlag);
     }
+    // Take over the interpreter's own frame evaluator, so calls made from inside
+    // AlifEval.cpp come here too instead of running the C++ loop directly.
+    // Separate flag: with the hook installed the loop runs real program frames,
+    // which it cannot do yet (see rust-port/NOTES.md), so the gate keeps using
+    // the old path until that is fixed.
+    if std::env::var("ALIF_RUST_HOOK").is_ok() {
+        use std::sync::atomic::{AtomicU8, Ordering};
+        static INSTALLED: AtomicU8 = AtomicU8::new(0);
+        if INSTALLED.load(Ordering::Relaxed) == 0 {
+            extern "C" {
+                fn alifRustC_eval_installEvalFrame(f: *mut c_void) -> i32;
+            }
+            let f = alifRustEval_alifEval_evalFrameDefault as *mut c_void;
+            if alifRustC_eval_installEvalFrame(f) == 0 {
+                INSTALLED.store(1, Ordering::Relaxed);
+            }
+        }
+    }
     extern "C" {
         fn alifRustC_eval_enterFrame(
             thread: *mut c_void,

@@ -119,6 +119,21 @@ extern "C" void* alifRustC_eval_stopIterationValue(void* _exc) {
 	return (void*)ALIF_NEWREF(v);
 }
 
+// Installs the Rust loop as the interpreter's frame evaluator. `alifEval_evalFrame`
+// checks `interpreter->evalFrame` before falling back to the C++ loop, and it is
+// a static inline, so every translation unit - AlifEval.cpp included - goes
+// through that check. This is the only hook that catches the interpreter's own
+// internal calls; renaming the symbol with objcopy does not, because it rewrites
+// AlifEval.o's internal call sites too and they then call the C++ loop directly.
+extern "C" int alifRustC_eval_installEvalFrame(void* _fn) {
+	AlifThread* thread = _alifThread_get();
+	if (thread == nullptr or thread->interpreter == nullptr) {
+		return -1;
+	}
+	thread->interpreter->evalFrame = (AlifFrameEvalFunction)_fn;
+	return 0;
+}
+
 // ALIFSTACKREF_FALSE: the tagged bits of the False singleton.
 extern "C" size_t alifRustC_eval_falseBits(void) {
 	return (size_t)(((uintptr_t)&_alifFalseClass_) | ALIF_TAG_DEFERRED);
