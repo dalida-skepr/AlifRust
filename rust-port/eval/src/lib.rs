@@ -19,9 +19,11 @@
 
 use core::ffi::c_void;
 
+pub mod call_handlers;
 pub mod frame;
 pub mod evalLoop;
 pub mod opcodes;
+pub mod state;
 mod handlers;
 
 /// Result of one handler.
