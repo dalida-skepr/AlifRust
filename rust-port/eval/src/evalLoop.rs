@@ -90,6 +90,7 @@ extern "C" {
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_noneBits() -> usize;
     fn alifRustC_eval_excInfoSwap(t: *mut c_void, newValue: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_doRaise(t: *mut c_void, exc: *mut c_void, cause: *mut c_void) -> i32;
     fn alifRustC_eval_checkExcMatch(t: *mut c_void, left: *mut c_void, right: *mut c_void) -> i32;
     fn alifRustC_eval_buildClass(frame: *mut AlifInterpreterFrame) -> *mut c_void;
     fn alifRustC_eval_genFromFrame(frame: *mut AlifInterpreterFrame) -> *mut c_void;
@@ -350,6 +351,31 @@ pub unsafe fn run(
                 *stackPointer.sub(1) = prev;
                 *stackPointer = exc;
                 stackPointer = stackPointer.add(1);
+            }
+
+            // RAISE_VARARGS: 0 re-raises, 1 raises one value, 2 raises a value and
+            // its cause. The values are stolen from the stack, then the raise
+            // either sets the error state (unwind) or fails.
+            opcodes::RAISE_VARARGS => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let args = stackPointer.sub(oparg);
+                let cause = if oparg == 2 {
+                    alifRustC_eval_asObjectSteal((*args.add(1)).bits)
+                } else {
+                    core::ptr::null_mut()
+                };
+                let exc = if oparg > 0 {
+                    alifRustC_eval_asObjectSteal((*args).bits)
+                } else {
+                    core::ptr::null_mut()
+                };
+                stackPointer = stackPointer.sub(oparg);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_doRaise(thread, exc, cause);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                break 'dispatch;
             }
 
             // POP_EXCEPT: hand the stack's exception value back to the thread,

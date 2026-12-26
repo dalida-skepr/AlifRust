@@ -1489,3 +1489,14 @@ With that in place `t1.alif` under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1` no longer
 It now stops on the next real frontier: `alif-eval: opcode 30 is not ported yet`, which is
 PUSH_EXC_INFO — the exception family is the next block of work (RAISE_VARARGS,
 PUSH_EXC_INFO, POP_EXCEPT, RERAISE, CHECK_EXC_MATCH, CLEANUP_THROW).
+
+## 2026-12-26 22:08 — the Rust eval loop runs whole programs
+
+RAISE_VARARGS landed, and with it `t1.alif` runs end to end through the Rust loop
+(`ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 ./linuxBuild/build/alif /tmp/t1.alif` -> `1`, exit 0).
+
+Test sweep under the hook, comparing against the default (C++ eval) build:
+13 of 15 files in `tests/` print exactly the same output.
+- `tests/t11_containers.alif` stops on `opcode 13` = FORMAT_WITH_SPEC (not ported).
+- `tests/t9_delete.alif` still segfaults under the hook while the default build prints
+  `صح` / `7`. Next target: DELETE_SUBSCR / STORE_SUBSCR stack handling.
