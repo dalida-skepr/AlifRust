@@ -921,6 +921,35 @@ extern "C" int alifRustC_eval_isLongExact(void* _o) {
 	return ALIFLONG_CHECKEXACT((AlifObject*)_o);
 }
 
+// --- the exception surface WITH_EXCEPT_START and the async handlers need ------
+// The traceback of an exception instance: NEW reference, or null with no error set
+// when the exception has none. Borrowed would be wrong here - the caller stores it.
+extern "C" void* alifRustC_eval_getTraceback(void* _exc) {
+	if (_exc == nullptr) {
+		return nullptr;
+	}
+	return (void*)alifException_getTraceback((AlifObject*)_exc);
+}
+
+// Which builtin exception a value is an instance of. The ids are fixed here so the
+// Rust side never reads a type object by guessing an offset.
+enum {
+	ALIF_RUST_EXC_STOP_ITERATION = 1,
+	ALIF_RUST_EXC_STOP_ASYNC_ITERATION = 2,
+	ALIF_RUST_EXC_SYSTEM_ERROR = 3,
+};
+
+extern "C" int alifRustC_eval_excMatchesBuiltin(void* _exc, int _which) {
+	AlifObject* type = nullptr;
+	switch (_which) {
+		case ALIF_RUST_EXC_STOP_ITERATION: type = _alifExcStopIteration_; break;
+		case ALIF_RUST_EXC_STOP_ASYNC_ITERATION: type = _alifExcStopAsyncIteration_; break;
+		case ALIF_RUST_EXC_SYSTEM_ERROR: type = _alifExcSystemError_; break;
+		default: return 0;
+	}
+	return alifErr_givenExceptionMatches((AlifObject*)_exc, type);
+}
+
 extern "C" int alifRustC_eval_kwCount(void* _kwNames) {
 	if (_kwNames == nullptr) return 0;
 	return (int)ALIFTUPLE_GET_SIZE((AlifObject*)_kwNames);

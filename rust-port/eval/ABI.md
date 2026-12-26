@@ -10,7 +10,7 @@ These are the ones that matter for the exception family, with their exact owners
 
 | symbol | Rust declaration | ownership |
 |---|---|---|
-| `alifRustC_eval_doRaise` | `fn alifRustC_eval_doRaise(thread: *mut c_void, exc: *mut c_void, cause: *mut c_void) -> i32` | exc and cause borrowed; returns 0 or -1 with the error set |
+| `alifRustC_eval_doRaise` | `fn alifRustC_eval_doRaise(thread: *mut c_void, exc: *mut c_void, cause: *mut c_void) -> i32` | **exc and cause are STOLEN** (do_raise decrefs each on every branch, and the bare-reraise branch never touches them); returns **1 = reraise done**, **0 = error set**. Never -1. Do not incref before the call. |
 | `alifRustC_eval_excInfoSwap` | `fn alifRustC_eval_excInfoSwap(t: *mut c_void, newValue: *mut c_void) -> *mut c_void` | STEALS newValue (the thread owns it afterwards); returns the previous exception as a reference you own, or null; decref the returned value if it is not null |
 | `alifRustC_eval_stopIterationValue` | `fn alifRustC_eval_stopIterationValue(exc: *mut c_void) -> *mut c_void` | returns a NEW reference to the exception value, or null; you own it |
 | `alifRustC_eval_getRaisedException` | `fn alifRustC_eval_getRaisedException(t: *mut c_void) -> *mut c_void` | returns a NEW reference, or null; you own it |
@@ -165,3 +165,5 @@ These are the ones that matter for the exception family, with their exact owners
 | `alifRustC_eval_longAsLong` | `fn alifRustC_eval_longAsLong(o: *mut c_void) -> i64` | borrowed; no reference involved |
 | `alifRustC_eval_setLastiTypeError` | `fn alifRustC_eval_setLastiTypeError(t: *mut c_void)` | no ownership; sets the SystemError the C++ uses |
 | `alifRustTraceOn` | `fn alifRustTraceOn() -> i32` | no ownership; 1 when `ALIF_RUST_TRACE` is set |
+| `alifRustC_eval_getTraceback` | `fn alifRustC_eval_getTraceback(exc: *mut c_void) -> *mut c_void` | exc borrowed; result is a NEW reference to the traceback, or null with no error set when the exception has none. You own the result. |
+| `alifRustC_eval_excMatchesBuiltin` | `fn alifRustC_eval_excMatchesBuiltin(exc: *mut c_void, which: i32) -> i32` | both borrowed; 0/1. `which`: 1 = StopIteration, 2 = StopAsyncIteration, 3 = SystemError. Use this rather than reading a type by hand. |
