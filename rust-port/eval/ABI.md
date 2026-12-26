@@ -159,3 +159,9 @@ These are the ones that matter for the exception family, with their exact owners
 | `alifRustC_eval_trueBits` | `fn alifRustC_eval_trueBits() -> usize` | no ownership; the bits of the TRUE stack ref (immortal) |
 | `alifRustC_eval_tryFramePushAndInit` | `fn alifRustC_eval_tryFramePushAndInit(thread: *mut c_void, previous: *mut AlifInterpreterFrame, function: AlifStackRef, args: *const AlifStackRef, total_args: i32, kw_names: *mut c_void, out_frame: *mut *mut AlifInterpreterFrame,) -> i32` | borrowed args; returns 1 when the frame was pushed (out_frame owns the args), 0 when the caller must use callVector, -1 on error |
 | `alifRustC_eval_unpackSequence` | `fn alifRustC_eval_unpackSequence(t: *mut c_void, seqBits: usize, n: i32, top: *mut AlifStackRef,) -> i32` | STEALS the sequence stack ref; returns 0 or -1 with the error set |
+| `alifRustC_eval_formatWithSpec` | `fn alifRustC_eval_formatWithSpec(value: *mut c_void, spec: *mut c_void) -> *mut c_void` | both borrowed; result is a NEW reference |
+| `alifRustC_eval_setUpdate` | `fn alifRustC_eval_setUpdate(set: *mut c_void, iterable: *mut c_void) -> i32` | both borrowed; no result reference; 0 ok, -1 with the error set |
+| `alifRustC_eval_isLong` | `fn alifRustC_eval_isLong(o: *mut c_void) -> i32` | no ownership; 0/1 |
+| `alifRustC_eval_longAsLong` | `fn alifRustC_eval_longAsLong(o: *mut c_void) -> i64` | borrowed; no reference involved |
+| `alifRustC_eval_setLastiTypeError` | `fn alifRustC_eval_setLastiTypeError(t: *mut c_void)` | no ownership; sets the SystemError the C++ uses |
+| `alifRustTraceOn` | `fn alifRustTraceOn() -> i32` | no ownership; 1 when `ALIF_RUST_TRACE` is set |
