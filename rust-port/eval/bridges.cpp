@@ -5,6 +5,9 @@
 #include "AlifCore_StackRef.h"
 #include "AlifCore_Long.h"
 #include "AlifCore_Eval.h"
+#include "AlifCore_Call.h"
+#include "AlifCore_ThreadState.h"
+#include "AlifCore_Frame.h"
 #include "AlifEvalMacros.h"
 #include "AlifCore_Errors.h"
 #include "AlifCore_Object.h"
@@ -294,3 +297,144 @@ extern "C" void* alifRustC_eval_longFromLong(int _v) {
 extern "C" void* alifRustC_eval_getRaisedException(AlifThread* _thread) {
 	return (void*)_alifErr_getRaisedException(_thread);
 }
+
+// --- call family bridges (from the call-family branch, signatures checked
+// against AlifCore_Call.h, AlifCore_Frame.h and the Atomics headers) -------
+
+extern "C" int alifRustC_eval_tryFramePushAndInit(
+    AlifThread* thread, AlifInterpreterFrame* previous, AlifStackRef function,
+    AlifStackRef const* args, int total_args, AlifObject* kw_names,
+    AlifInterpreterFrame** out_frame) {
+    *out_frame = nullptr;
+    AlifObject* callable = alifStackRef_asAlifObjectBorrow(function);
+    if (callable == nullptr || ALIF_TYPE(callable) != &_alifFunctionType_ ||
+        thread->interpreter->evalFrame != nullptr ||
+        ((AlifFunctionObject*)callable)->vectorCall != alifFunction_vectorCall) return 0;
+    AlifSizeT kw_count = kw_names == nullptr ? 0 : ALIFTUPLE_GET_SIZE(kw_names);
+    AlifSizeT positional_args = total_args - kw_count;
+    if (positional_args < 0) return 0;
+    AlifCodeObject* code = (AlifCodeObject*)ALIFFUNCTION_GET_CODE(callable);
+    AlifObject* locals = (code->flags & CO_OPTIMIZED) ? nullptr :
+        ALIF_NEWREF(ALIFFUNCTION_GET_GLOBALS(callable));
+    *out_frame = _alifEval_framePushAndInit(thread, function, locals, args,
+        positional_args, kw_names, previous);
+    return *out_frame == nullptr ? -1 : 1;
+}
+
+extern "C" void* alifRustC_eval_callVector(
+    AlifThread* thread, void* callable, AlifStackRef* args, int total_args,
+    void* kw_names) {
+    AlifInterpreterFrame* caller = thread->currentFrame;
+    AlifStackRef* saved_sp = caller == nullptr ? nullptr : caller->stackPointer;
+    AlifObject* result = nullptr;
+    STACKREFS_TO_ALIFOBJECTS(args, total_args, argsObj);
+    if (!CONVERSION_FAILED(argsObj)) {
+        result = alifObject_vectorCall((AlifObject*)callable, argsObj,
+            total_args | ALIF_VECTORCALL_ARGUMENTS_OFFSET, (AlifObject*)kw_names);
+        STACKREFS_TO_ALIFOBJECTS_CLEANUP(argsObj);
+    }
+    if (caller != nullptr) caller->stackPointer = saved_sp;
+    return (void*)result;
+}
+
+extern "C" int alifRustC_eval_callFunctionEx(
+    AlifThread* thread, AlifInterpreterFrame* frame, AlifStackRef function_ref,
+    AlifStackRef callargs_ref, AlifStackRef kwargs_ref,
+    AlifStackRef** stack_pointer, AlifInterpreterFrame** out_frame,
+    void** out_result) {
+    *out_frame = nullptr; *out_result = nullptr;
+    AlifStackRef* saved_sp = *stack_pointer;
+    AlifObject* function = alifStackRef_asAlifObjectBorrow(function_ref);
+    AlifObject* callargs = alifStackRef_asAlifObjectBorrow(callargs_ref);
+    AlifObject* kwargs = ALIFSTACKREF_ISNULL(kwargs_ref) ? nullptr :
+        alifStackRef_asAlifObjectBorrow(kwargs_ref);
+    AlifObject* converted_tuple = nullptr;
+    if (!ALIFTUPLE_CHECKEXACT(callargs)) {
+        frame->stackPointer = saved_sp;
+        AlifIntT err = _alifCheck_argsIterable(thread, function, callargs);
+        frame->stackPointer = saved_sp; *stack_pointer = saved_sp;
+        if (err < 0) return -1;
+        converted_tuple = alifSequence_tuple(callargs);
+        frame->stackPointer = saved_sp; *stack_pointer = saved_sp;
+        if (converted_tuple == nullptr) return -1;
+        callargs = converted_tuple;
+    }
+    if (ALIF_TYPE(function) == &_alifFunctionType_ &&
+        thread->interpreter->evalFrame == nullptr &&
+        ((AlifFunctionObject*)function)->vectorCall == alifFunction_vectorCall) {
+        AlifSizeT nargs = ALIFTUPLE_GET_SIZE(callargs);
+        AlifObject* kw_names = nullptr;
+        AlifObject* const* source_args = ALIFTUPLE_ITEMS(callargs);
+        bool has_dict = kwargs != nullptr && ALIFDICT_GET_SIZE(kwargs) > 0;
+        if (has_dict) {
+            source_args = _alifStack_unpackDict(thread, ALIFTUPLE_ITEMS(callargs),
+                nargs, kwargs, &kw_names);
+            if (source_args == nullptr) { ALIF_XDECREF(converted_tuple); return -1; }
+        }
+        AlifSizeT kw_count = kw_names == nullptr ? 0 : ALIFTUPLE_GET_SIZE(kw_names);
+        AlifSizeT total = nargs + kw_count;
+        AlifStackRef* stack_args = total == 0 ? nullptr :
+            (AlifStackRef*)alifMem_dataAlloc(sizeof(AlifStackRef) * total);
+        if (total != 0 && stack_args == nullptr) {
+            if (has_dict) _alifStack_unpackDictFree(source_args, nargs, kw_names);
+            ALIF_XDECREF(converted_tuple); return -1;
+        }
+        for (AlifSizeT i = 0; i < total; ++i)
+            stack_args[i] = has_dict ? ALIFSTACKREF_FROMALIFOBJECTSTEAL(source_args[i]) :
+                ALIFSTACKREF_FROMALIFOBJECTNEW(source_args[i]);
+        AlifCodeObject* code = (AlifCodeObject*)ALIFFUNCTION_GET_CODE(function);
+        AlifObject* locals = (code->flags & CO_OPTIMIZED) ? nullptr :
+            ALIF_NEWREF(ALIFFUNCTION_GET_GLOBALS(function));
+        AlifInterpreterFrame* new_frame = _alifEval_framePushAndInit(thread,
+            ALIFSTACKREF_FROMALIFOBJECTNEW(function), locals, stack_args, nargs,
+            kw_names, frame);
+        if (stack_args != nullptr) alifMem_dataFree(stack_args);
+        if (has_dict) _alifStack_unpackDictFreeNoDecRef(source_args, kw_names);
+        ALIF_XDECREF(converted_tuple);
+        *stack_pointer = saved_sp; frame->stackPointer = saved_sp;
+        if (new_frame == nullptr) return -1;
+        *out_frame = new_frame; return 1;
+    }
+    frame->stackPointer = saved_sp;
+    AlifObject* result = alifObject_call(function, callargs, kwargs);
+    frame->stackPointer = saved_sp; *stack_pointer = saved_sp;
+    ALIF_XDECREF(converted_tuple);
+    if (result == nullptr) return -1;
+    *out_result = (void*)result; return 0;
+}
+
+extern "C" int alifRustC_eval_resume(
+    AlifThread* thread, AlifInterpreterFrame* frame, AlifCodeUnit* this_instr,
+    AlifCodeUnit** next_instr, AlifStackRef** stack_pointer) {
+    AlifStackRef* saved_sp = *stack_pointer;
+    frame->stackPointer = saved_sp;
+    if (frame->tlbcIndex != ((AlifThreadImpl*)thread)->tlbcIndex) {
+        AlifCodeUnit* bytecode = _alifEval_getExecutableCode(thread,
+            _alifFrame_getCode(frame));
+        frame->stackPointer = saved_sp; *stack_pointer = saved_sp;
+        if (bytecode == nullptr) return -1;
+        ptrdiff_t offset = this_instr - _alifFrame_getBytecode(frame);
+        frame->tlbcIndex = ((AlifThreadImpl*)thread)->tlbcIndex;
+        frame->instrPtr = bytecode + offset; *next_instr = frame->instrPtr;
+        return 1;
+    }
+    if (thread->tracing == 0) {
+        uintptr_t global_version = alifAtomic_loadUintptrRelaxed(&thread->evalBreaker) &
+            ~ALIF_EVAL_EVENTS_MASK;
+        uintptr_t code_version = alifAtomic_loadUintptrAcquire(
+            &_alifFrame_getCode(frame)->instrumentationVersion);
+        if (code_version != global_version) {
+            AlifIntT err = _alif_instrument(_alifFrame_getCode(frame), thread->interpreter);
+            frame->stackPointer = saved_sp; *stack_pointer = saved_sp;
+            if (err) return -1;
+            *next_instr = this_instr; return 1;
+        }
+    }
+#if ENABLE_SPECIALIZATION_FT
+    if (thread->tracing == 0 && this_instr->op.code == RESUME)
+        alifAtomic_storeUint8Relaxed(&this_instr->op.code, RESUME_CHECK);
+#endif
+    frame->stackPointer = saved_sp; *stack_pointer = saved_sp;
+    return 0;
+}
+
