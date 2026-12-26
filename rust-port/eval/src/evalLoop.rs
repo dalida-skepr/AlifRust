@@ -78,6 +78,14 @@ extern "C" {
     fn alifRustC_eval_isExactUStr(o: *mut c_void) -> i32;
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_noneBits() -> usize;
+    fn alifRustC_eval_buildClass(frame: *mut AlifInterpreterFrame) -> *mut c_void;
+    fn alifRustC_eval_intrinsic1(t: *mut c_void, oparg: i32, value: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_lookupSpecial(
+        t: *mut c_void,
+        owner: *mut c_void,
+        oparg: i32,
+        self_: *mut *mut c_void,
+    ) -> *mut c_void;
     fn alifRustC_eval_dictMergeEx(dict: *mut c_void, update: *mut c_void, override_: i32) -> i32;
     fn alifRustC_eval_importName(
         t: *mut c_void,
@@ -1124,6 +1132,69 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                     bits: alifRustC_eval_refFromSteal(resObj),
                 };
                 stackPointer = stackPointer.add(1);
+            }
+
+            opcodes::LOAD_BUILD_CLASS => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                (*frame).stackPointer = stackPointer;
+                let bcO = alifRustC_eval_buildClass(frame);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                if bcO.is_null() {
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *stackPointer = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(bcO),
+                };
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::CALL_INTRINSIC_1 => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let value = *stackPointer.sub(1);
+                (*frame).stackPointer = stackPointer;
+                let resObj = alifRustC_eval_intrinsic1(thread, oparg as i32, value.asObjectBorrow());
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(value);
+                if resObj.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(1);
+                    break 'dispatch;
+                }
+                *stackPointer.sub(1) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(resObj),
+                };
+            }
+            opcodes::LOAD_SPECIAL => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let owner = *stackPointer.sub(1);
+                let ownerObj = alifRustC_eval_asObjectSteal(owner.bits);
+                stackPointer = stackPointer.sub(1);
+                let mut selfObj: *mut c_void = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
+                let attrObj = alifRustC_eval_lookupSpecial(thread, ownerObj, oparg as i32, &mut selfObj);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                if attrObj.is_null() {
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *stackPointer = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(attrObj),
+                };
+                *stackPointer.add(1) = if selfObj.is_null() {
+                    AlifStackRef {
+                        bits: alifRustC_eval_nullBits(),
+                    }
+                } else {
+                    AlifStackRef {
+                        bits: alifRustC_eval_refFromSteal(selfObj),
+                    }
+                };
+                stackPointer = stackPointer.add(2);
             }
 
             other => unported(other),

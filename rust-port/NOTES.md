@@ -1231,7 +1231,7 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   LOAD_GLOBAL, LOAD_ATTR, STORE_SUBSCR, TO_BOOL, POP_JUMP_IF_TRUE, LOAD_CONST, LOAD_CONST_IMMORTAL,
   GET_ITER, BUILD_LIST, BUILD_TUPLE, COPY, SWAP, IS_OP, STORE_NAME, RETURN_VALUE,
   INTERPRETER_EXIT, CONTAINS_OP, LIST_EXTEND, STORE_ATTR, UNPACK_SEQUENCE, SET_ADD, MAKE_FUNCTION
-  (64 of 101, and **86.9% of all dispatches**). The loop mirrors the
+  (67 of 101, and **86.9% of all dispatches**). The loop mirrors the
   C++ exactly: record `instrPtr`, advance, re-read. Unported opcodes abort with the opcode number, so
   a half-ported loop can never return a plausible wrong answer. Bridges in `eval/bridges.cpp`:
   incref/decref, small-int immortal, evalBreaker, QSBR quiescent state.

@@ -7,6 +7,7 @@
 #include "AlifCore_Eval.h"
 #include "AlifCore_Call.h"
 #include "AlifCore_Cell.h"
+#include "AlifCore_Intrinsics.h"
 #include "AlifCore_ThreadState.h"
 #include "AlifCore_Frame.h"
 #include "AlifEvalMacros.h"
@@ -554,4 +555,32 @@ extern "C" void* alifRustC_eval_importName(AlifThread* _thread, AlifInterpreterF
 
 extern "C" void* alifRustC_eval_importFrom(AlifThread* _thread, void* _from, void* _name) {
 	return (void*)_alifEval_importFrom(_thread, (AlifObject*)_from, (AlifObject*)_name);
+}
+
+extern "C" void* alifRustC_eval_buildClass(AlifInterpreterFrame* _frame) {
+	AlifObject* bc = nullptr;
+	AlifIntT err = alifMapping_getOptionalItem(_frame->builtins, &ALIF_ID(__buildClass__), &bc);
+	if (err < 0) return nullptr;
+	if (bc == nullptr) return nullptr;
+	return (void*)bc;
+}
+
+extern "C" void* alifRustC_eval_intrinsic1(AlifThread* _thread, int _oparg, void* _value) {
+	return (void*)_alifIntrinsicsUnaryFunctions_[_oparg].func(_thread, (AlifObject*)_value);
+}
+
+// LOAD_SPECIAL: the special-method table and its error messages live in AlifEval.cpp.
+extern "C" void* alifRustC_eval_lookupSpecial(AlifThread* _thread, void* _owner, int _oparg, void** _self) {
+	AlifObject* selfOrNull = nullptr;
+	AlifObject* name = _alifSpecialMethods_[_oparg].name;
+	AlifObject* attrObj = _alifObject_lookupSpecialMethod((AlifObject*)_owner, name, &selfOrNull);
+	*_self = (void*)selfOrNull;
+	if (attrObj == nullptr) {
+		if (!_alifErr_occurred(_thread)) {
+			_alifErr_format(_thread, _alifExcTypeError_, _alifSpecialMethods_[_oparg].error,
+				ALIF_TYPE((AlifObject*)_owner)->name);
+		}
+		return nullptr;
+	}
+	return (void*)attrObj;
 }
