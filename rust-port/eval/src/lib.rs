@@ -105,10 +105,12 @@ pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
     if entry.is_null() {
         return core::ptr::null_mut();
     }
+    let tracing = std::env::var("ALIF_RUST_TRACE").is_ok();
     evalLoop::run(
         _thread,
         _frame as *mut frame::AlifInterpreterFrame,
         entry as *mut frame::AlifInterpreterFrame,
+        tracing,
     ) as *mut AlifObject
 }
 

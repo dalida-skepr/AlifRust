@@ -1288,3 +1288,11 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   opcode trace line, i.e. between reading the frame and dispatching instruction 1. No gdb on the box
   (permission denied), so the next step is finer-grained tracing or a SIGBUS handler that prints the
   faulting address.
+- SIGBUS/SIGSEGV hunt on the first run (26 Dec, unfinished): the entry works (frame 0x…4f0, entry frame on
+  the Rust stack, ip delta 2 code units, i.e. inside the bytecode), then the process dies before the first
+  loop-body statement executes - a raw `write(2, ...)` at the top of the loop never appears, and neither
+  does the opcode trace, so it is not the dispatch. Ruled out so far: env lookup inside the loop (moved to a
+  parameter, same crash), `eprintln!` (replaced with raw write, same crash), a stale instrPtr (delta is 2,
+  valid), the link (fixed by exporting the two internal-linkage tables). Next tool: a SIGSEGV/SIGBUS handler
+  with SA_SIGINFO that prints `si_addr` and the faulting RIP, or a debugger if one can be installed - gdb is
+  present but not executable on this box.

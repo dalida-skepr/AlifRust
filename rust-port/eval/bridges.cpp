@@ -668,3 +668,9 @@ extern "C" void* alifRustC_eval_enterFrame(AlifThread* _thread, AlifInterpreterF
 extern "C" int alifRustC_eval_frameBufferBytes(void) {
 	return (int)sizeof(AlifInterpreterFrame) + (int)(sizeof(AlifObject*) * 8);
 }
+
+// Diagnostic for the first real run: how far instrPtr is from the bytecode base.
+extern "C" long alifRustC_eval_ipDelta(AlifInterpreterFrame* _frame) {
+	AlifCodeUnit* base = _alifFrame_getBytecode(_frame);
+	return (long)(_frame->instrPtr - base);
+}

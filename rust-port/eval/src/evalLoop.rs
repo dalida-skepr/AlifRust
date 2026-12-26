@@ -91,6 +91,7 @@ extern "C" {
     fn alifRustC_eval_loadIpAt(frame: *mut AlifInterpreterFrame, offset: i32) -> *mut AlifCodeUnit;
     fn alifRustC_eval_inlineCacheEntriesSend() -> i32;
     fn alifRustC_eval_frameFunc(frame: *mut AlifInterpreterFrame, out: *mut *mut c_void);
+    fn alifRustC_eval_ipDelta(frame: *mut AlifInterpreterFrame) -> core::ffi::c_long;
     fn alifRustC_eval_intrinsic1(t: *mut c_void, oparg: i32, value: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_lookupSpecial(
         t: *mut c_void,
@@ -142,6 +143,17 @@ extern "C" {
     ) -> *mut c_void;
 }
 
+/// Raw stderr write for tracing: no formatting, no locks, nothing that can
+/// allocate while the interpreter state is half-built.
+pub fn trace(msg: &[u8]) {
+    extern "C" {
+        fn write(fd: i32, buf: *const u8, n: usize) -> isize;
+    }
+    unsafe {
+        write(2, msg.as_ptr(), msg.len());
+    }
+}
+
 /// `ALIF_EVAL_EVENTS_MASK` from AlifCore_Eval.h.
 const ALIF_EVAL_EVENTS_MASK: usize = 0xFF;
 
@@ -185,12 +197,10 @@ pub unsafe fn run(
     thread: *mut c_void,
     frame: *mut AlifInterpreterFrame,
     entryFrame: *mut AlifInterpreterFrame,
+    tracing: bool,
 ) -> *mut c_void {
     let mut frame = frame;
     let mut nextInstr: *mut AlifCodeUnit = (*frame).instrPtr;
-    if std::env::var("ALIF_RUST_TRACE").is_ok() {
-        eprintln!("[run] frame={:p} instrPtr={:p} sp={:p}", frame, nextInstr, (*frame).stackPointer);
-    }
     // resume_frame: the stack pointer is taken out of the frame, which clears it
     let mut stackPointer: *mut AlifStackRef = (*frame).stackPointer;
     (*frame).stackPointer = core::ptr::null_mut();
