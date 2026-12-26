@@ -93,8 +93,11 @@ pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
             buf: *mut c_void,
         ) -> *mut c_void;
     }
-    // Room for the trampoline frame the C++ builds on its own stack.
-    let mut buf = [0u64; 48];
+    // The trampoline frame must not live on the Rust stack: the interpreter
+    // pushes onto its localsPlus, and an overflow there would corrupt the Rust
+    // frame. A leaked heap block is generous and never freed, which is right for
+    // something that has to outlive every frame in the call stack.
+    let buf: &'static mut [u64] = Box::leak(vec![0u64; 512].into_boxed_slice());
     if std::env::var("ALIF_RUST_TRACE").is_ok() {
         eprintln!("[rustentry] frame={:p} buf={:p}", _frame, buf.as_mut_ptr());
     }

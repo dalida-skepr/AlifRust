@@ -717,3 +717,19 @@ extern "C" AlifCodeUnit* alifRustC_eval_instrPtr(AlifInterpreterFrame* _frame) {
 extern "C" AlifStackRef* alifRustC_eval_stackPointerOf(AlifInterpreterFrame* _frame) {
 	return _frame->stackPointer;
 }
+
+// Reads the next instruction from C++ and prints it: if this faults, the frame
+// or the bytecode is bad; if it prints and the Rust read then faults, the two
+// disagree about the same address.
+extern "C" int alifRustC_eval_peekOpcode(AlifInterpreterFrame* _frame) {
+	AlifCodeUnit* ip = _frame->instrPtr;
+	unsigned op = ip->op.code;
+	unsigned arg = ip->op.arg;
+	char buf[64];
+	int n = snprintf(buf, sizeof buf, "[peek] ip=%p op=%u arg=%u\n", (void*)ip, op, arg);
+	if (n > 0) {
+		ssize_t ignored = write(2, buf, (size_t)n);
+		(void)ignored;
+	}
+	return (int)op;
+}

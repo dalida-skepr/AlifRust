@@ -92,6 +92,7 @@ extern "C" {
     fn alifRustC_eval_inlineCacheEntriesSend() -> i32;
     fn alifRustC_eval_frameFunc(frame: *mut AlifInterpreterFrame, out: *mut *mut c_void);
     fn alifRustC_eval_ipDelta(frame: *mut AlifInterpreterFrame) -> core::ffi::c_long;
+    fn alifRustC_eval_peekOpcode(frame: *mut AlifInterpreterFrame) -> i32;
     fn alifRustC_eval_instrPtr(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
     fn alifRustC_eval_stackPointerOf(frame: *mut AlifInterpreterFrame) -> *mut AlifStackRef;
     fn alifRustC_eval_intrinsic1(t: *mut c_void, oparg: i32, value: *mut c_void) -> *mut c_void;
@@ -209,6 +210,24 @@ pub unsafe fn run(
         trace(b"[run] frame local\n");
     }
     let mut nextInstr: *mut AlifCodeUnit = (*frame).instrPtr;
+    if tracing {
+        let viaC = alifRustC_eval_instrPtr(frame) as usize;
+        let viaRust = nextInstr as usize;
+        let hex = b"0123456789abcdef";
+        let mut b = [b' '; 48];
+        b[0] = b'C';
+        b[1] = b'=';
+        let mut i = 2;
+        let mut shift = 60i32;
+        while shift >= 0 { b[i] = hex[(viaC >> shift) & 0xF]; i += 1; shift -= 4; }
+        b[i] = b' '; i += 1;
+        b[i] = b'R'; i += 1;
+        b[i] = b'='; i += 1;
+        let mut shift = 60i32;
+        while shift >= 0 { b[i] = hex[(viaRust >> shift) & 0xF]; i += 1; shift -= 4; }
+        b[i] = b'\n';
+        trace(&b[..i + 1]);
+    }
     // resume_frame: the stack pointer is taken out of the frame, which clears it
     let mut stackPointer: *mut AlifStackRef = alifRustC_eval_stackPointerOf(frame);
     (*frame).stackPointer = core::ptr::null_mut();

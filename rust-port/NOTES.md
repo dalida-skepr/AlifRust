@@ -1305,3 +1305,11 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   means the fault is inside the region the compiler emitted between them. Next: disassemble around
   `alifRustFaultHandler + 8320` (the rel offset the handler prints) to see the exact instruction, or get a
   working debugger.
+- Fault localised further (26 Dec, still open): the frame and the instruction pointer are fine (C++ and Rust
+  reads of `instrPtr` agree: 0x…4414), the trampoline frame now lives on the heap instead of the Rust stack
+  (a leaked 4 KB block, so an interpreter push into `localsPlus` cannot corrupt a Rust frame) - same crash.
+  Disassembling at the reported RIP puts the fault on `mov 0x8(%rsp), %rax`, i.e. a read from the Rust
+  stack, which should be impossible unless the stack pointer itself is bad. Next things to try, in order:
+  build the crate with `-C opt-level=0 -C force-frame-pointers=yes` (if the crash moves, it is UB in the
+  port, not in the C++), then check the `#[no_mangle] extern "C"` entry for an ABI mismatch by giving it a
+  plain `extern "C" fn` test harness that calls `run` with a synthetic frame.
