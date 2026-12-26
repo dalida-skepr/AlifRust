@@ -1598,3 +1598,21 @@ bridges: `alifRustC_eval_isLong`, `alifRustC_eval_longAsLong`, `alifRustC_eval_s
 handler. Both builds print `داخل المعالج` / `أعيد الإطلاق` / `بعد`.
 
 Gate, four phases, 35 programs: 35/35 in every phase.
+
+## 2026-12-26 23:56 — the Rust object paths are broken when the loop runs everywhere
+
+Gate phase 3 (`ALIF_RUST_LOOP=1 ALIF_RUST_OBJ=1`, no hook) is green, but that only exercises
+the object paths in the outermost frame. Adding the hook turns them on for every frame and
+nothing passes:
+
+`ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 ALIF_RUST_OBJ=1 ./linuxBuild/build/alif tests/t7_unary.alif`
+
+fails during interpreter bootstrap with
+`خطأ_نوع: اول معامل في يبدا_ب() يجب ان يكون نص او مترابطة من النصوص, وليس صحيح`
+(a boolean where a string belongs), so one of the Rust object slices returns the wrong
+object rather than the wrong truth value. All 16 files in `tests/` differ that way.
+
+That is the object-model stage's real starting point: the slices were written when the loop
+never ran, and now they can be exercised. Next: bisect which slice (`isTrue`,
+`compactValue`, the unary and binary paths) hands back a boolean where the operand is
+expected, starting from that startswith call.
