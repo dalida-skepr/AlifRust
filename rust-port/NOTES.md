@@ -168,6 +168,12 @@ Wiring is in place behind `USE_RUST_COMPILER=1`:
   `alifErr_getRaisedException`, `alifErr_occurred`) and AlifCompile.cpp uses the
   public form of all four, so they are correct as written.
 
+* `benchmarks/codegen/codebench.cpp` times parse+compile in one process (start-up
+  excluded), `codebench <reps> <file>...`. Best-of-10 over the six benchmarks:
+  C++ 0.744 ms, Rust 0.771 ms (+3.6%). Per file the two are inside noise, and the
+  workloads are tiny (0.04-0.27 ms), so this is a sanity number, not a benchmark
+  of a real program.
+
 * `layoutcheck.cpp` compares the C++ compiler structs with the Rust mirrors and
   `alifRustCompiler_layout` exports the Rust sizes; it has NOT been run in this
   session and is the first thing to try on the enterScope crash.
