@@ -1569,3 +1569,16 @@ Result: `tests/` is 15 of 15 identical to the C++ build under the hook.
 `benchmarks/b3_queens.alif` is the last one: it gets OOM-killed in about a second
 (the C++ build answers 2680 in 0.74s). That is a leak or a runaway recursion, not a
 wrong answer, and it is the next thing to chase.
+
+## 2026-12-26 23:20 — full equivalence under the Rust loop
+
+The b3_queens failure was a leak, not an interpreter bug: the entry trampoline buffer was
+`Box::leak`ed on every entry, and every nested call makes its own entry, so a recursive
+program grew the process until the OOM killer took it. The buffer now lives exactly as
+long as its entry (dropped after `evalLoop::run` returns; the loop has already popped the
+entry frame by then).
+
+Result, under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1` compared against the default build:
+- `tests/`: 15 of 15 identical.
+- `benchmarks/b1..b6`: 6 of 6 identical. b3_queens prints 2680 in 2.03s against the C++
+  0.74s, so the Rust loop is about 2.7x slower on that workload, not wrong.

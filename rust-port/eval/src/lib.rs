@@ -114,9 +114,10 @@ pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
     }
     // The trampoline frame must not live on the Rust stack: the interpreter
     // pushes onto its localsPlus, and an overflow there would corrupt the Rust
-    // frame. A leaked heap block is generous and never freed, which is right for
-    // something that has to outlive every frame in the call stack.
-    let buf: &'static mut [u64] = Box::leak(vec![0u64; 512].into_boxed_slice());
+    // frame. It is a heap block that lives exactly as long as this entry: every
+    // nested call makes its own entry, so leaking it grew without bound and a
+    // recursive program ran the process out of memory.
+    let mut buf: Box<[u64]> = vec![0u64; 512].into_boxed_slice();
     if std::env::var("ALIF_RUST_TRACE").is_ok() {
         eprintln!("[rustentry] frame={:p} buf={:p}", _frame, buf.as_mut_ptr());
     }
@@ -134,12 +135,16 @@ pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
         }
         alifRustC_eval_installFaultHandler();
     }
-    evalLoop::run(
+    let result = evalLoop::run(
         _thread,
         _frame as *mut frame::AlifInterpreterFrame,
         entry as *mut frame::AlifInterpreterFrame,
         tracing,
-    ) as *mut AlifObject
+    ) as *mut AlifObject;
+    // The entry frame has been popped by the loop, so nothing refers to the
+    // buffer any more.
+    drop(buf);
+    result
 }
 
 /// Which stage of the port this crate is at. Read by the Makefile assertion so
