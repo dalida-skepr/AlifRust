@@ -1251,3 +1251,9 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
 - NOT ported yet: the error path (`pop_N_error` -> `error` -> `exception_unwind`, including the
   static `get_exceptionHandler` varint walk). Every handler that can fail currently returns null with
   the frame still live, which is only correct once the unwind is ported. That is the next block.
+- List equality was broken in the C++ object model and is fixed (26 Dec): `list_richCompare` returned
+  "equal" on the first differing pair, so any two lists of the same length compared equal. That is why
+  a keyed-sort mutation could not fail a test that used `==` to compare results, and why
+  `tests/t5_equality.expected` encoded wrong output. Fixed by letting the first differing pair decide,
+  the way CPython does; the six benchmark checksums are unchanged. Anyone verifying library work by
+  `==`-comparing lists should re-run after this commit.
