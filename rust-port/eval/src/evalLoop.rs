@@ -89,6 +89,8 @@ extern "C" {
     fn alifRustC_eval_isExactUStr(o: *mut c_void) -> i32;
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_noneBits() -> usize;
+    fn alifRustC_eval_excInfoSwap(t: *mut c_void, newValue: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_checkExcMatch(t: *mut c_void, left: *mut c_void, right: *mut c_void) -> i32;
     fn alifRustC_eval_buildClass(frame: *mut AlifInterpreterFrame) -> *mut c_void;
     fn alifRustC_eval_genFromFrame(frame: *mut AlifInterpreterFrame) -> *mut c_void;
     fn alifRustC_eval_genSetFrameState(gen: *mut c_void, state: i32);
@@ -329,6 +331,71 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(1);
                 stackPointer = stackPointer.sub(1);
                 stackRefClose(*stackPointer);
+            }
+
+            // ---- exceptions ------------------------------------------------------
+            // PUSH_EXC_INFO: swap the exception on top of the stack with the
+            // one the thread is handling, and leave both on the stack.
+            opcodes::PUSH_EXC_INFO => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let exc = *stackPointer.sub(1);
+                let forInfo = stackRefDup(exc);
+                let old = alifRustC_eval_excInfoSwap(thread, forInfo.asObjectBorrow());
+                let prev = if old.is_null() {
+                    AlifStackRef { bits: alifRustC_eval_noneBits() }
+                } else {
+                    AlifStackRef { bits: alifRustC_eval_refFromSteal(old) }
+                };
+                *stackPointer.sub(1) = prev;
+                *stackPointer = exc;
+                stackPointer = stackPointer.add(1);
+            }
+
+            // POP_EXCEPT: hand the stack's exception value back to the thread,
+            // or clear it when the handler left NONE behind.
+            opcodes::POP_EXCEPT => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let excValue = *stackPointer.sub(1);
+                let isNone = excValue.bits == alifRustC_eval_noneBits();
+                let newValue = if isNone {
+                    core::ptr::null_mut()
+                } else {
+                    excValue.asObjectBorrow()
+                };
+                let old = alifRustC_eval_excInfoSwap(thread, newValue);
+                if !old.is_null() {
+                    alifRustC_eval_decref(old);
+                }
+                stackPointer = stackPointer.sub(1);
+            }
+
+            // CHECK_EXC_MATCH: does the exception match the type tuple?
+            opcodes::CHECK_EXC_MATCH => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let right = *stackPointer.sub(1);
+                let left = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let res = alifRustC_eval_checkExcMatch(
+                    thread,
+                    left.asObjectBorrow(),
+                    right.asObjectBorrow(),
+                );
+                stackPointer = (*frame).stackPointer;
+                stackRefClose(right);
+                if res < 0 {
+                    (*frame).stackPointer = stackPointer.sub(1);
+                    break 'dispatch;
+                }
+                *stackPointer.sub(1) = AlifStackRef {
+                    bits: if res != 0 {
+                        alifRustC_eval_trueBits()
+                    } else {
+                        alifRustC_eval_falseBits()
+                    },
+                };
             }
 
             // ---- locals ---------------------------------------------------------

@@ -850,6 +850,39 @@ extern "C" void* alifRustC_eval_callVectorKw(
     return (void*)result;
 }
 
+// CHECK_EXC_MATCH: the type check raises on a bad type, then the match result
+// decides the boolean pushed back on the stack.
+extern "C" int alifRustC_eval_checkExcMatch(AlifThread* thread, void* left, void* right) {
+	if (_alifEval_checkExceptTypeValid(thread, (AlifObject*)right) < 0) {
+		return -1;
+	}
+	return alifErr_givenExceptionMatches((AlifObject*)left, (AlifObject*)right);
+}
+
+// --- error and exception surface for the exception handlers ------------------
+// Ownership: setRaisedException STEALS its argument (the C++ owns the reference
+// afterwards); getRaisedException returns a NEW reference; setObject/setString
+// borrow their object argument and copy the message.
+extern "C" void alifRustC_eval_setRaisedException(void* _exc) {
+	alifErr_setRaisedException((AlifObject*)_exc);
+}
+
+extern "C" void alifRustC_eval_setObject(void* _exc, void* _value) {
+	alifErr_setObject((AlifObject*)_exc, (AlifObject*)_value);
+}
+
+extern "C" void alifRustC_eval_setString(void* _exc, const char* _message) {
+	alifErr_setString((AlifObject*)_exc, _message);
+}
+
+extern "C" int alifRustC_eval_givenExceptionMatches(void* _exc, void* _type) {
+	return alifErr_givenExceptionMatches((AlifObject*)_exc, (AlifObject*)_type);
+}
+
+extern "C" int alifRustC_eval_exceptionMatches(void* _type) {
+	return alifErr_exceptionMatches((AlifObject*)_type);
+}
+
 extern "C" int alifRustC_eval_kwCount(void* _kwNames) {
 	if (_kwNames == nullptr) return 0;
 	return (int)ALIFTUPLE_GET_SIZE((AlifObject*)_kwNames);
