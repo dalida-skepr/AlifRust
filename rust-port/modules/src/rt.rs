@@ -75,6 +75,10 @@ extern "C" {
     pub fn alifRustC_moduleState(module: P) -> *mut c_void;
     pub fn alifRustC_moduleAdd(module: P, name: *const c_char, value: P) -> i32;
 
+    // ---- الترميزات ----
+    pub fn alifRustC_codecRegister(searchFunction: P) -> i32;
+    pub fn alifRustC_none() -> P;
+
     // ---- متفرقات ----
     pub fn alifRustC_bitLength(v: u64) -> i32;
     pub fn alifRustC_errno() -> i32;

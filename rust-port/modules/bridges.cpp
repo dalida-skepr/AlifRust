@@ -6,6 +6,7 @@
 
 #include "AlifCore_Abstract.h"
 #include "AlifCore_BitUtils.h"
+#include "AlifCore_Codecs.h"
 #include "AlifCore_Call.h"
 #include "AlifCore_Long.h"
 #include "AlifCore_ModSupport.h"
@@ -197,6 +198,16 @@ void* alifRustC_moduleState(AlifObject* _module) {
 
 int alifRustC_moduleAdd(AlifObject* _module, const char* _name, AlifObject* _value) {
 	return (int)alifModule_add(_module, _name, _value);
+}
+
+/* ---- الترميزات ---- */
+
+int alifRustC_codecRegister(AlifObject* _searchFunction) {
+	return (int)alifCodec_register(_searchFunction);
+}
+
+AlifObject* alifRustC_none(void) {
+	return ALIF_NONE;
 }
 
 /* ---- متفرقات ---- */
