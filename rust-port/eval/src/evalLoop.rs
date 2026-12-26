@@ -238,6 +238,22 @@ unsafe fn singletons() -> (usize, usize, usize) {
     )
 }
 
+/// Stack-ref bits for an integer: the cached small-int table when it fits
+/// (immortal, so the deferred tag stands in for a refcount), a new object
+/// otherwise. 0 means the construction failed.
+unsafe fn intBits(v: isize) -> usize {
+    if crate::object::isSmallInt(v) {
+        (alifRustC_eval_smallInt(v as i32) as usize) | 1
+    } else {
+        let o = alifRustC_eval_longFromSizeT(v as usize);
+        if o.is_null() {
+            0
+        } else {
+            alifRustC_eval_refFromSteal(o)
+        }
+    }
+}
+
 /// `alifObject_isTrue`, from Rust or from C++ depending on `ALIF_RUST_OBJ`.
 unsafe fn objIsTrue(o: *mut c_void) -> i32 {
     if rustObjectEnabled() {
@@ -393,6 +409,36 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(2);
                 let rhs = *stackPointer.sub(1);
                 let lhs = *stackPointer.sub(2);
+                // Integer fast path: both operands compact and the result
+                // cannot overflow. Everything else - big integers, strings,
+                // sequences - falls through to the C++ type slots.
+                let mut done = false;
+                if rustObjectEnabled() {
+                    if let (Some(a), Some(b)) = (
+                        crate::object::compactValue(lhs.asObjectBorrow()),
+                        crate::object::compactValue(rhs.asObjectBorrow()),
+                    ) {
+                        let r = match oparg as i32 {
+                            crate::object::NB_ADD => a.checked_add(b),
+                            crate::object::NB_MULTIPLY => a.checked_mul(b),
+                            crate::object::NB_SUBTRACT => a.checked_sub(b),
+                            _ => None,
+                        };
+                        if let Some(v) = r {
+                            let bits = intBits(v);
+                            if bits != 0 {
+                                stackRefClose(lhs);
+                                stackRefClose(rhs);
+                                *stackPointer.sub(2) = AlifStackRef { bits };
+                                stackPointer = stackPointer.sub(1);
+                                done = true;
+                            }
+                        }
+                    }
+                }
+                if done {
+                    continue;
+                }
                 (*frame).stackPointer = stackPointer;
                 let res = alifRustC_eval_binaryOp(
                     oparg as i32,

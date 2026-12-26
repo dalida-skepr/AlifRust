@@ -65,6 +65,11 @@ pub unsafe fn compactValue(o: *mut c_void) -> Option<isize> {
     Some(sign * digit)
 }
 
+/// The binary-op codes `BINARY_OP`'s oparg carries (`Opcode.h`).
+pub const NB_ADD: i32 = 0;
+pub const NB_MULTIPLY: i32 = 5;
+pub const NB_SUBTRACT: i32 = 10;
+
 /// Whether a value can come from the cached small-integer table.
 #[inline]
 pub fn isSmallInt(v: isize) -> bool {
