@@ -198,3 +198,45 @@ extern "C" AlifCodeUnit* alifRustC_eval_bytecode(AlifInterpreterFrame* _frame) {
 extern "C" AlifStackRef* alifRustC_eval_stackBase(AlifInterpreterFrame* _frame) {
 	return _alifFrame_stackBase(_frame);
 }
+
+extern "C" int alifRustC_eval_contains(void* _right, void* _left) {
+	return (int)alifSequence_contains((AlifObject*)_right, (AlifObject*)_left);
+}
+
+// LIST_EXTEND, including the "value after * is not iterable" TypeError.
+extern "C" void* alifRustC_eval_listExtend(AlifThread* _thread, void* _list, void* _iterable) {
+	AlifObject* noneVal = _alifList_extend((AlifListObject*)_list, (AlifObject*)_iterable);
+	if (noneVal == nullptr) {
+		AlifIntT matches = _alifErr_exceptionMatches(_thread, _alifExcTypeError_);
+		if (matches and (ALIF_TYPE((AlifObject*)_iterable)->iter == nullptr
+				and !alifSequence_check((AlifObject*)_iterable))) {
+			_alifErr_clear(_thread);
+			_alifErr_format(_thread, _alifExcTypeError_,
+				"القيمة بعد * يجب أن تكون قابلة للتكرار, وليس %.200s",
+				ALIF_TYPE((AlifObject*)_iterable)->name);
+		}
+	}
+	return (void*)noneVal;
+}
+
+extern "C" int alifRustC_eval_setAttr(void* _owner, void* _name, void* _v) {
+	return (int)alifObject_setAttr((AlifObject*)_owner, (AlifObject*)_name, (AlifObject*)_v);
+}
+
+extern "C" int alifRustC_eval_unpackSequence(AlifThread* _thread, size_t _seqBits, int _n, AlifStackRef* _top) {
+	AlifStackRef seq;
+	seq.bits = _seqBits;
+	return (int)_alifEval_unpackIterableStackRef(_thread, seq, _n, -1, _top);
+}
+
+extern "C" int alifRustC_eval_setAdd(void* _set, void* _v) {
+	return (int)alifSet_add((AlifObject*)_set, (AlifObject*)_v);
+}
+
+extern "C" void* alifRustC_eval_newFunction(void* _code, void* _globals) {
+	return (void*)alifFunction_new((AlifObject*)_code, (AlifObject*)_globals);
+}
+
+extern "C" void alifRustC_eval_setFunctionVersion(void* _func, void* _code) {
+	_alifFunction_setVersion((AlifFunctionObject*)_func, ((AlifCodeObject*)_code)->version);
+}
