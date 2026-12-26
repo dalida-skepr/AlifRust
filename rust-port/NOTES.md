@@ -1526,3 +1526,23 @@ so the null is in what the handler itself did. The Frame.cpp print has been reve
 
 Next: trace the handler body that re-raises. `t9_delete` is the only test that unwinds out
 of a function frame, so it is also the only coverage of that path right now.
+
+## 2026-12-26 22:55 — 14/15 tests and 5/6 benchmarks run through the Rust loop
+
+Two more handlers landed: FORMAT_WITH_SPEC and SET_UPDATE (new bridges
+`alifRustC_eval_formatWithSpec`, `alifRustC_eval_setUpdate`; the set header had to be
+included in bridges.cpp).
+
+Under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1`:
+- `tests/`: 14 of 15 files print exactly what the C++ build prints. No file stops on an
+  unported opcode any more. Only `t9_delete.alif` still crashes.
+- `benchmarks/b1..b6`: b1_nested, b2_sort, b4_graph, b5_hash, b6_matmul all print the same
+  checksum as the C++ build. `b3_queens` gets killed (exit 137) instead of printing 2680.
+
+Also fixed the traceback placement: the C++ logs the traceback once on the way out of the
+error path and `resume_with_error` jumps straight back to the unwind, so the call no
+longer sits inside the unwind loop. That did not clear t9, which re-raises on the same
+frame, but the placement now matches the C++.
+
+Next: t9_delete and b3_queens are the same class of failure (unwinding out of a function
+frame). Both need the re-raise path looked at.

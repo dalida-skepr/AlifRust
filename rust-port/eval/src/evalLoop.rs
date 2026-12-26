@@ -88,6 +88,8 @@ extern "C" {
     fn alifRustC_eval_getRaisedException(t: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_isExactUStr(o: *mut c_void) -> i32;
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_formatWithSpec(value: *mut c_void, spec: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_setUpdate(set: *mut c_void, iterable: *mut c_void) -> i32;
     fn alifRustC_eval_noneBits() -> usize;
     fn alifRustC_eval_excInfoSwap(t: *mut c_void, newValue: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_doRaise(t: *mut c_void, exc: *mut c_void, cause: *mut c_void) -> i32;
@@ -309,7 +311,7 @@ pub unsafe fn run(
         if tracing {
             unsafe {
                 TRACE_N += 1;
-                if TRACE_N <= 40 {
+                if TRACE_N <= 400 {
                     eprintln!("[op] {:p} code={} arg={}", nextInstr, opcode, oparg);
                 }
             }
@@ -332,6 +334,48 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(1);
                 stackPointer = stackPointer.sub(1);
                 stackRefClose(*stackPointer);
+            }
+
+            // SET_UPDATE: add every element of the iterable on top of the stack
+            // into the set below it, then drop the iterable.
+            opcodes::SET_UPDATE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let iterable = *stackPointer.sub(1);
+                let set = *stackPointer.sub(1 + oparg);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_setUpdate(set.asObjectBorrow(), iterable.asObjectBorrow());
+                stackPointer = (*frame).stackPointer;
+                stackRefClose(iterable);
+                if err < 0 {
+                    (*frame).stackPointer = stackPointer.sub(1);
+                    break 'dispatch;
+                }
+                stackPointer = stackPointer.sub(1);
+            }
+
+            // FORMAT_WITH_SPEC: format the value with the format spec below it.
+            opcodes::FORMAT_WITH_SPEC => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let fmtSpec = *stackPointer.sub(1);
+                let value = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let resObj = alifRustC_eval_formatWithSpec(
+                    value.asObjectBorrow(),
+                    fmtSpec.asObjectBorrow(),
+                );
+                stackPointer = (*frame).stackPointer;
+                stackRefClose(value);
+                stackRefClose(fmtSpec);
+                if resObj.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    break 'dispatch;
+                }
+                *stackPointer.sub(2) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(resObj),
+                };
+                stackPointer = stackPointer.sub(1);
             }
 
             // ---- exceptions ------------------------------------------------------
@@ -1633,10 +1677,14 @@ pub unsafe fn run(
         }
 
         // ---- error: -> exception_unwind -------------------------------------
+        // The C++ logs the traceback once on the way out of the error path
+        // (`error:` -> `exception_unwind`), never inside the unwind loop:
+        // `resume_with_error` jumps straight back to the unwind, so a caller
+        // reached that way does not get a second entry for the same frame.
+        if alifRustC_eval_frameIncomplete(frame) == 0 {
+            alifRustC_eval_tracebackHere(frame);
+        }
         'unwind: loop {
-            if alifRustC_eval_frameIncomplete(frame) == 0 {
-                alifRustC_eval_tracebackHere(frame);
-            }
             let bytecode = alifRustC_eval_bytecode(frame);
             let unit = core::mem::size_of::<AlifCodeUnit>() as isize;
             let offset = ((nextInstr as isize - bytecode as isize) / unit) as i32 - 1;

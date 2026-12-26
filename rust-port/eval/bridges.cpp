@@ -6,6 +6,7 @@
 #include "AlifCore_Long.h"
 #include "AlifCore_Eval.h"
 #include "AlifCore_Call.h"
+#include "AlifCore_SetObject.h"
 #include "AlifCore_Cell.h"
 #include "AlifCore_Intrinsics.h"
 #include "AlifCore_ThreadState.h"
@@ -888,6 +889,16 @@ extern "C" int alifRustC_eval_givenExceptionMatches(void* _exc, void* _type) {
 
 extern "C" int alifRustC_eval_exceptionMatches(void* _type) {
 	return alifErr_exceptionMatches((AlifObject*)_type);
+}
+
+// FORMAT_WITH_SPEC: both arguments borrowed, result is a NEW reference.
+extern "C" void* alifRustC_eval_formatWithSpec(void* _value, void* _spec) {
+	return (void*)alifObject_format((AlifObject*)_value, (AlifObject*)_spec);
+}
+
+// SET_UPDATE: both borrowed, no result reference; 0 ok, -1 with the error set.
+extern "C" int alifRustC_eval_setUpdate(void* _set, void* _iterable) {
+	return _alifSet_update((AlifObject*)_set, (AlifObject*)_iterable);
 }
 
 extern "C" int alifRustC_eval_kwCount(void* _kwNames) {
