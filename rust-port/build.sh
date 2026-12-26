@@ -35,6 +35,9 @@ echo "== cargo: compiler"
 ( cd "$HERE/compiler" && cargo build --release )
 echo "== bridges (eval)"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/eval/bridges.cpp" -o "$HERE/eval/bridges.o"
+# The switch object owns the original symbol name; linuxBuild links it when
+# USE_RUST_EVAL=1, so it has to exist before that build runs.
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/eval/eval_switch.cpp" -o "$HERE/eval/eval_switch.o"
 echo "== cargo: eval"
 ( cd "$HERE/eval" && cargo build --release )
 echo "== done"
