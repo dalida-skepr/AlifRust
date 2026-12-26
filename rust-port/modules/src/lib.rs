@@ -6,4 +6,5 @@
 pub mod codecs;
 pub mod math;
 pub mod random;
+pub mod time;
 pub mod rt;

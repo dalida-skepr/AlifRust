@@ -114,6 +114,36 @@ extern "C" {
     pub fn alifRustC_noKeywords(name: *const c_char, kwds: P) -> i32;
     pub fn alifRustC_moduleAddType(module: P, type_object: P) -> i32;
 
+    // ---- الوقت ----
+    pub fn alifRustC_secondsDouble(t: i64) -> f64;
+    pub fn alifRustC_fromSecondsObject(o: P, out: *mut i64) -> i32;
+    pub fn alifRustC_asTimeSpec(t: i64, sec: *mut i64, nsec: *mut i64) -> i32;
+    pub fn alifRustC_clockNanosleepAbs(sec: i64, nsec: i64) -> i32;
+    pub fn alifRustC_eintr() -> i32;
+    pub fn alifRustC_parseTimeTArg(args: P, out: *mut i64) -> i32;
+    pub fn alifRustC_localtime(when: i64, tm: *mut c_void) -> i32;
+    pub fn alifRustC_tmSize() -> i64;
+    pub fn alifRustC_tmZero(tm: *mut c_void);
+    pub fn alifRustC_tmField(tm: *mut c_void, field: i32) -> i64;
+    pub fn alifRustC_tmSet(tm: *mut c_void, field: i32, value: i64);
+    pub fn alifRustC_tmSetRaw(tm: *mut c_void, field: i32, value: i64);
+    pub fn alifRustC_tmZone(tm: *mut c_void) -> P;
+    pub fn alifRustC_tmGmtoff(tm: *mut c_void) -> i64;
+    pub fn alifRustC_unpackOneArg(args: P, name: *const c_char, out: *mut P) -> i32;
+    pub fn alifRustC_unpackTmFields(args: P, out: *mut i32, withMessage: i32) -> i32;
+    pub fn alifRustC_isStructTime(args: P) -> i32;
+    pub fn alifRustC_structSeqItem(args: P, index: i64) -> P;
+    pub fn alifRustC_tmSetZone(tm: *mut c_void, o: P) -> i32;
+    pub fn alifRustC_tmSetGmtoff(tm: *mut c_void, o: P) -> i32;
+    pub fn alifRustC_dictNew() -> P;
+    pub fn alifRustC_dictSetItemString(d: P, key: *const c_char, value: P) -> i32;
+    pub fn alifRustC_uStrFromRustStr(ptr: *const c_char, len: i64) -> P;
+    pub fn alifRustC_timeStructTimeType() -> P;
+    pub fn alifRustC_tmZoneName(tm: *mut c_void) -> P;
+    pub fn alifRustC_tmGmtoffDiff(tm: *mut c_void, when: i64) -> i64;
+    pub fn alifRustC_hasTmZone() -> i32;
+    pub fn alifRustC_tmRawField(tm: *mut c_void, field: i32) -> i64;
+
     // ---- متفرقات ----
     pub fn alifRustC_bitLength(v: u64) -> i32;
     pub fn alifRustC_errno() -> i32;
