@@ -63,6 +63,18 @@ extern "C" {
     fn alifRustC_eval_loadIp(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
     fn alifRustC_eval_bytecode(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
     fn alifRustC_eval_stackBase(frame: *mut AlifInterpreterFrame) -> *mut AlifStackRef;
+    fn alifRustC_eval_exceptionHandler(
+        code: *mut c_void,
+        index: i32,
+        level: *mut i32,
+        handler: *mut i32,
+        lasti: *mut i32,
+    ) -> i32;
+    fn alifRustC_eval_frameCode(frame: *mut AlifInterpreterFrame) -> *mut c_void;
+    fn alifRustC_eval_frameIncomplete(frame: *mut AlifInterpreterFrame) -> i32;
+    fn alifRustC_eval_tracebackHere(frame: *mut AlifInterpreterFrame);
+    fn alifRustC_eval_longFromLong(v: i32) -> *mut c_void;
+    fn alifRustC_eval_getRaisedException(t: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_isExactUStr(o: *mut c_void) -> i32;
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_setAdd(set: *mut c_void, v: *mut c_void) -> i32;
@@ -137,7 +149,8 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
     let mut stackPointer: *mut AlifStackRef = (*frame).stackPointer;
     (*frame).stackPointer = core::ptr::null_mut();
 
-    loop {
+    'run: loop {
+        'dispatch: loop {
         let word = *nextInstr;
         let opcode = word.code();
         let oparg = word.arg() as usize;
@@ -240,7 +253,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(sub);
                 if res.is_null() {
                     (*frame).stackPointer = stackPointer.sub(2);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 *stackPointer.sub(2) = AlifStackRef {
                     bits: res as usize,
@@ -264,7 +277,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(rhs);
                 if res.is_null() {
                     (*frame).stackPointer = stackPointer.sub(2);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 *stackPointer.sub(2) = AlifStackRef {
                     bits: res as usize,
@@ -303,7 +316,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(right);
                 if resObj.is_null() {
                     (*frame).stackPointer = stackPointer.sub(2);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 let res: AlifStackRef;
                 if oparg & 16 != 0 {
@@ -315,7 +328,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                     (*frame).stackPointer = core::ptr::null_mut();
                     alifRustC_eval_decref(resObj);
                     if resBool < 0 {
-                        return core::ptr::null_mut();
+                        break 'dispatch;
                     }
                     res = AlifStackRef {
                         bits: if resBool != 0 {
@@ -350,7 +363,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                         (*frame).stackPointer = core::ptr::null_mut();
                         if matches == 0 {
                             (*frame).stackPointer = stackPointer;
-                            return core::ptr::null_mut();
+                            break 'dispatch;
                         }
                         (*frame).stackPointer = stackPointer;
                         alifRustC_eval_errClear(thread);
@@ -378,7 +391,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 (*frame).stackPointer = core::ptr::null_mut();
                 if vObj.is_null() {
                     (*frame).stackPointer = stackPointer;
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 *stackPointer = AlifStackRef {
                     bits: alifRustC_eval_refFromSteal(vObj),
@@ -398,7 +411,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 if err < 0 {
                     stackPointer = stackPointer.sub(1);
                     (*frame).stackPointer = stackPointer;
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(1);
             }
@@ -418,7 +431,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 (*frame).stackPointer = core::ptr::null_mut();
                 if res == alifRustC_eval_nullBits() {
                     (*frame).stackPointer = stackPointer;
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 *stackPointer = AlifStackRef { bits: res };
                 if oparg & 1 != 0 {
@@ -452,7 +465,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                         if attrObj.is_null() {
                             stackPointer = stackPointer.sub(1);
                             (*frame).stackPointer = stackPointer;
-                            return core::ptr::null_mut();
+                            break 'dispatch;
                         }
                         selfOrNull = AlifStackRef {
                             bits: alifRustC_eval_nullBits(),
@@ -467,7 +480,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                     if attrObj.is_null() {
                         stackPointer = stackPointer.sub(1);
                         (*frame).stackPointer = stackPointer;
-                        return core::ptr::null_mut();
+                        break 'dispatch;
                     }
                 }
                 *stackPointer.sub(1) = AlifStackRef {
@@ -498,7 +511,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(sub);
                 if err != 0 {
                     (*frame).stackPointer = stackPointer.sub(3);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(3);
             }
@@ -513,7 +526,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(value);
                 if err < 0 {
                     (*frame).stackPointer = stackPointer.sub(1);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 *stackPointer.sub(1) = AlifStackRef {
                     bits: if err != 0 {
@@ -562,7 +575,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(iterable);
                 if iterObj.is_null() {
                     (*frame).stackPointer = stackPointer.sub(1);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 *stackPointer.sub(1) = AlifStackRef {
                     bits: alifRustC_eval_refFromSteal(iterObj),
@@ -580,7 +593,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 if obj.is_null() {
                     stackPointer = stackPointer.sub(oparg);
                     (*frame).stackPointer = stackPointer;
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 *values = AlifStackRef {
                     bits: alifRustC_eval_refFromSteal(obj),
@@ -631,7 +644,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(v);
                 if err != 0 {
                     (*frame).stackPointer = stackPointer.sub(1);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(1);
             }
@@ -676,7 +689,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(right);
                 if res < 0 {
                     (*frame).stackPointer = stackPointer.sub(2);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 let truth = (res as usize ^ oparg) != 0;
                 *stackPointer.sub(2) = AlifStackRef {
@@ -704,7 +717,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(iterableSt);
                 if noneVal.is_null() {
                     (*frame).stackPointer = stackPointer.sub(1);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(1);
             }
@@ -722,7 +735,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(owner);
                 if err != 0 {
                     (*frame).stackPointer = stackPointer.sub(2);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(2);
             }
@@ -739,7 +752,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(seq);
                 if res == 0 {
                     (*frame).stackPointer = stackPointer.sub(1);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 stackPointer = stackPointer.add(oparg - 1);
             }
@@ -756,7 +769,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(v);
                 if err != 0 {
                     (*frame).stackPointer = stackPointer.sub(1);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(1);
             }
@@ -772,7 +785,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 stackRefClose(codeObjSt);
                 if funcObj.is_null() {
                     (*frame).stackPointer = stackPointer.sub(1);
-                    return core::ptr::null_mut();
+                    break 'dispatch;
                 }
                 alifRustC_eval_setFunctionVersion(funcObj, codeobj);
                 *stackPointer.sub(1) = AlifStackRef {
@@ -801,7 +814,7 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                     stackRefClose(value);
                     if resObj.is_null() {
                         (*frame).stackPointer = stackPointer.sub(1);
-                        return core::ptr::null_mut();
+                        break 'dispatch;
                     }
                     res = AlifStackRef {
                         bits: alifRustC_eval_refFromSteal(resObj),
@@ -813,6 +826,71 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
             }
 
             other => unported(other),
+        }
+        }
+
+        // ---- error: -> exception_unwind -------------------------------------
+        'unwind: loop {
+            if alifRustC_eval_frameIncomplete(frame) == 0 {
+                alifRustC_eval_tracebackHere(frame);
+            }
+            let bytecode = alifRustC_eval_bytecode(frame);
+            let unit = core::mem::size_of::<AlifCodeUnit>() as isize;
+            let offset = ((nextInstr as isize - bytecode as isize) / unit) as i32 - 1;
+            let mut level = 0i32;
+            let mut handler = 0i32;
+            let mut lasti = 0i32;
+            let code = alifRustC_eval_frameCode(frame);
+            if alifRustC_eval_exceptionHandler(code, offset, &mut level, &mut handler, &mut lasti) == 0 {
+                // no handler here: drop the rest of the stack and unwind the frame
+                let base = alifRustC_eval_stackBase(frame);
+                while stackPointer > base {
+                    stackPointer = stackPointer.sub(1);
+                    stackRefClose(*stackPointer);
+                }
+                (*frame).stackPointer = stackPointer;
+                alifRustC_eval_leaveRecursiveCall(thread);
+                let dying = frame;
+                frame = alifRustC_eval_previousFrame(dying) as *mut AlifInterpreterFrame;
+                alifRustC_eval_setCurrentFrame(thread, frame);
+                alifRustC_eval_frameClearAndPop(thread, dying);
+                (*frame).returnOffset = 0;
+                if frame == entryFrame {
+                    let prev = alifRustC_eval_previousFrame(frame);
+                    alifRustC_eval_setCurrentFrame(thread, prev as *mut AlifInterpreterFrame);
+                    alifRustC_eval_bumpCppRecursion(thread);
+                    return core::ptr::null_mut();
+                }
+                // resume_with_error: carry on unwinding in the caller
+                nextInstr = (*frame).instrPtr;
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                continue 'unwind;
+            }
+            // a handler was found: cut the stack back to it and enter it
+            let newTop = alifRustC_eval_stackBase(frame).add(level as usize);
+            while stackPointer > newTop {
+                stackPointer = stackPointer.sub(1);
+                stackRefClose(*stackPointer);
+            }
+            if lasti != 0 {
+                let frameLasti = ((nextInstr as isize - alifRustC_eval_bytecode(frame) as isize) / unit) as i32;
+                let obj = alifRustC_eval_longFromLong(frameLasti);
+                if obj.is_null() {
+                    continue 'unwind;
+                }
+                *stackPointer = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(obj),
+                };
+                stackPointer = stackPointer.add(1);
+            }
+            let exc = alifRustC_eval_getRaisedException(thread);
+            *stackPointer = AlifStackRef {
+                bits: alifRustC_eval_refFromSteal(exc),
+            };
+            stackPointer = stackPointer.add(1);
+            nextInstr = alifRustC_eval_bytecode(frame).add(handler as usize);
+            continue 'run;
         }
     }
 }

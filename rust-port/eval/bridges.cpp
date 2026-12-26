@@ -5,6 +5,19 @@
 #include "AlifCore_StackRef.h"
 #include "AlifCore_Long.h"
 #include "AlifCore_Eval.h"
+#include "AlifEvalMacros.h"
+#include "AlifCore_Errors.h"
+#include "AlifCore_Object.h"
+#include "AlifCore_Abstract.h"
+#include "AlifCore_Code.h"
+#include "AlifCore_Optimizer.h"
+#include "AlifCore_OpcodeMetaData.h"
+#include "AlifCore_Function.h"
+#include "AlifCore_List.h"
+#include "AlifCore_Tuple.h"
+#include "AlifCore_Dict.h"
+#include "AlifCore_Long.h"
+#include "AlifCore_Memory.h"
 
 extern "C" void alifRustC_eval_incref(void* _o) {
 	ALIF_INCREF((AlifObject*)_o);
@@ -30,6 +43,10 @@ extern "C" void alifRustC_eval_qsbrQuiescent(AlifThread* _thread) {
 extern "C" void* alifRustC_eval_getItem(void* _container, void* _sub) {
 	return (void*)alifObject_getItem((AlifObject*)_container, (AlifObject*)_sub);
 }
+
+// The generic BINARY_OP table. It is a non-static global in AlifEval.cpp with
+// no header declaration, so it is declared here.
+extern BinaryFunc _alifEvalBinaryOps_[];
 
 // _alifEvalBinaryOps_[oparg](lhs, rhs) - the generic BINARY_OP table.
 extern "C" void* alifRustC_eval_binaryOp(int _oparg, void* _lhs, void* _rhs) {
@@ -65,7 +82,7 @@ extern "C" void* alifRustC_eval_iterNext(void* _o) {
 }
 
 extern "C" int alifRustC_eval_errOccurred(AlifThread* _thread) {
-	return (int)_alifErr_occurred(_thread);
+	return _alifErr_occurred(_thread) != nullptr;
 }
 
 extern "C" int alifRustC_eval_excMatchesStopIter(AlifThread* _thread) {
@@ -179,7 +196,7 @@ extern "C" void alifRustC_eval_leaveRecursiveCall(AlifThread* _thread) {
 }
 
 extern "C" void alifRustC_eval_bumpCppRecursion(AlifThread* _thread) {
-	_thread->cppRecursionRemaining += ALIF_EVAL_CPP_STACK_UNITS;
+	_thread->cppRecursionRemaining += 2; // ALIF_EVAL_CPP_STACK_UNITS, defined in AlifEval.cpp
 }
 
 extern "C" void alifRustC_eval_frameClearAndPop(AlifThread* _thread, AlifInterpreterFrame* _frame) {
@@ -247,4 +264,33 @@ extern "C" int alifRustC_eval_isExactUStr(void* _o) {
 
 extern "C" void* alifRustC_eval_format(void* _o) {
 	return (void*)alifObject_format((AlifObject*)_o, nullptr);
+}
+
+// --- exception unwind --------------------------------------------------------
+
+extern "C" int alifRustC_eval_exceptionHandler(void* _code, int _index, int* _level, int* _handler, int* _lasti) {
+	return (int)alifRustC_eval_exceptionHandler((AlifCodeObject*)_code, _index, _level, _handler, _lasti);
+}
+
+extern "C" void* alifRustC_eval_frameCode(AlifInterpreterFrame* _frame) {
+	return (void*)_alifFrame_getCode(_frame);
+}
+
+extern "C" int alifRustC_eval_frameIncomplete(AlifInterpreterFrame* _frame) {
+	return (int)_alifFrame_isIncomplete(_frame);
+}
+
+extern "C" void alifRustC_eval_tracebackHere(AlifInterpreterFrame* _frame) {
+	AlifFrameObject* f = _alifFrame_getFrameObject(_frame);
+	if (f != nullptr) {
+		alifTraceBack_here(f);
+	}
+}
+
+extern "C" void* alifRustC_eval_longFromLong(int _v) {
+	return (void*)alifLong_fromLong(_v);
+}
+
+extern "C" void* alifRustC_eval_getRaisedException(AlifThread* _thread) {
+	return (void*)_alifErr_getRaisedException(_thread);
 }

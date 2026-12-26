@@ -23,6 +23,22 @@ if ! ( cd linuxBuild && make release -j4 > /tmp/alif-build.log 2>&1 ); then
     exit 1
 fi
 
+echo "== rust crates"
+# The Rust crates are part of the build too: a C++ green build with a crate that
+# does not compile still ships a red CI run. This is the hole that let three
+# commits through on 26 Dec with build.sh failing on eval/bridges.cpp.
+export PATH=/workspace/toolchain/cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo
+if ! ./rust-port/build.sh > /tmp/alif-rust-build.log 2>&1; then
+    echo "RUST BUILD FAILED - nothing committed"
+    grep -E "error" /tmp/alif-rust-build.log | head -20
+    exit 1
+fi
+if ! ./rust-port/eval/layoutcheck.sh > /tmp/alif-layout.log 2>&1; then
+    echo "LAYOUT CHECK FAILED - nothing committed"
+    tail -5 /tmp/alif-layout.log
+    exit 1
+fi
+
 echo "== tests"
 if ! ./scripts/run-tests.sh linuxBuild/build/alif cpp; then
     echo "TESTS FAILED - nothing committed"

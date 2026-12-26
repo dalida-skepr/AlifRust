@@ -23,13 +23,19 @@ build_both() {
     rm -f "$BUILD/alif"
     ( cd "$ROOT/linuxBuild" && USE_RUST_EVAL=1 make release -j4 >/tmp/alif-gate-eval.log 2>&1 ) || { echo "USE_RUST_EVAL build FAILED"; tail -15 /tmp/alif-gate-eval.log; return 1; }
     cp -f "$BUILD/alif" "$EVAL"
-    # the Rust entry point must really be in the binary, or the flag silently did nothing
-    if ! nm "$EVAL" | grep -q alifRustEval_alifEval_evalFrameDefault; then
-        echo "FAIL: alifRustEval_alifEval_evalFrameDefault is not in the binary"; return 1
-    fi
-    if ! nm "$EVAL" | grep -q alifEval_evalFrameDefault_cpp; then
-        echo "FAIL: the C++ interpreter is not reachable under _cpp"; return 1
-    fi
+    # The Rust entry point must really be in the binary, or the flag silently did
+    # nothing. Read the symbols into a variable first: under `set -o pipefail`,
+    # `nm | grep -q` fails on SIGPIPE even when the match is there.
+    local syms
+    syms=$(nm "$EVAL" 2>/dev/null)
+    case "$syms" in
+        *alifRustEval_alifEval_evalFrameDefault*) ;;
+        *) echo "FAIL: alifRustEval_alifEval_evalFrameDefault is not in the binary"; return 1 ;;
+    esac
+    case "$syms" in
+        *alifEval_evalFrameDefault_cpp*) ;;
+        *) echo "FAIL: the C++ interpreter is not reachable under _cpp"; return 1 ;;
+    esac
 }
 
 if [ "${1:-}" != "--fast" ]; then

@@ -4702,3 +4702,14 @@ AlifObject* _alifEval_loadName(AlifThread* _thread,
 	}
 	return value;
 }
+
+
+// Bridge for the Rust eval loop (USE_RUST_EVAL=1).
+//
+// `get_exceptionHandler` is static to this file, so the Rust loop cannot call
+// it. This is a one-line export of that function, nothing else: the search
+// itself stays exactly where it was written.
+extern "C" AlifIntT alifRustC_eval_exceptionHandler(AlifCodeObject* _code, AlifIntT _index,
+		AlifIntT* _level, AlifIntT* _handler, AlifIntT* _lasti) {
+	return get_exceptionHandler(_code, _index, _level, _handler, _lasti);
+}
