@@ -12,6 +12,16 @@
   frame has no real code object, so the wrong base came back null and the next dispatch dereferenced it.
   RESUME_CHECK (212) also had to be wired to the RESUME body: the compiler emits the quickened form, so
   the "specialization-only" opcodes are not all unreachable.
+- **OPEN QUESTION, and it invalidates part of the STATUS above.** On 26 Dec, tracing BINARY_SUBSCR
+  (the opcode the C++ dispatch histogram counts 111M times in b1_nested) showed the Rust arm is never
+  entered, even with an unconditional print in the handler; and an execution counter that prints every
+  million dispatched opcodes printed nothing for b1_nested, while `[rustentry]` still fired 38 times.
+  So `ALIF_RUST_LOOP=1` does not mean the Rust loop executed the benchmark: the identical output and
+  the identical timings come from the C++ path doing the work. What the gate's phases 2 and 3 prove is
+  only that turning the flag on does not change the output. The one hard piece of evidence that the
+  loop does run bytecode is the earlier abort on opcode 212 (RESUME_CHECK) for a one-line program.
+  Before any more object-model work: find which entry point runs the frame body - most likely a C++
+  path that reaches `alifEval_evalFrameDefault_cpp` directly instead of coming back through the switch.
 - Object model stage: STARTED. First slice done - `alifObject_isTrue` now runs in Rust behind
   `ALIF_RUST_OBJ=1` (object.rs mirrors the type pointer and the number/mapping/sequence slots as
   byte offsets, proven 7/7 by layoutcheck.sh before use). Gate has a third phase: `rust object
