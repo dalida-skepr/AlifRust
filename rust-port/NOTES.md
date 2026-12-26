@@ -1,4 +1,6 @@
 ## STATUS (top of file)
+- Eval loop stage: STARTED. Baseline written and committed (benchmarks/eval-baseline.md); 101 handlers
+  inventoried; crate `rust-port/eval` scaffolds the dispatch. Not linked into the binary yet.
 - Lexer stage: CLOSED and gated (token dumps identical, 14/14 programs, 28x faster on lexbench).
 - Parser stage: CLOSED and gated (trees identical on 19 files + the 3 MB lexbench file; 14/14 programs).
 - Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 0 rustc
@@ -1167,3 +1169,32 @@ Tooling added this stretch (all in compiler/tools or parser/tools):
 - Compiler crate consts added: CELL, Compiler_Scope_*, capsule_name().
 Order to rebuild after a translator change: gen_extra.py -> gen_all.py --crate -> cargo build.
 Verify the parser crate (gen_all.py) after EVERY translator change; it is 250/250 COMPILES as of 81 errors.
+
+## Eval loop stage: started (26 Dec)
+Baseline first, before any change: `benchmarks/eval-baseline.md`.
+- C++ interpreter, best of 3: b1 721.6 / b2 1425.5 / b3 824.8 / b4 774.5 / b5 859.6 / b6 926.1 ms,
+  total 5532.1 ms. Parse+compile of the same six is 0.744 ms, so execution is 99.99% of the time.
+- 1,049,902,656 opcodes in 5.53 s = **190M opcodes/s** (counter temporarily in `DISPATCH()`, reverted).
+- Top 12 opcodes are 88.5% of dispatches: LOAD_FAST_LOAD_FAST 13.4, LOAD_FAST 13.3,
+  BINARY_SUBSCR 10.6, STORE_FAST 9.3, LOAD_SMALL_INT 6.6, JUMP_BACKWARD 6.6, BINARY_OP_ADD_INT 6.0,
+  POP_JUMP_IF_FALSE 5.4, FOR_ITER 5.3, COMPARE_OP 5.1, BINARY_OP_SUBTRACT_INT 4.0,
+  BINARY_OP_MULTIPLY_INT 3.0. Local-variable traffic alone is 35.0%.
+- The gate: same six output lines as the C++ (1347257741 / 31950-2147465837 / 2680 / 1520000 / 40000 / 0),
+  identical output on all 14 programs plus the tests, and not slower than 190M opcodes/s.
+
+Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
+- `eval/tools/opcode_inventory.py` parses every `TARGET(NAME)` block in AlifEval.cpp and writes
+  `eval/INVENTORY.md`: **101 handlers, 2827 lines** of dispatch code, each with its opcode id, its
+  C++ size and how many `alif*` helpers it calls. That list is the port order (biggest first).
+- `eval/tools/gen_handlers.py` emits `eval/src/handlers.rs`, one stub per handler, carrying the C++
+  size in its doc comment.
+- `eval/src/lib.rs` fixes the shape: `Step {Next, Jump, Return, Error, Unimplemented}`, a dense
+  `match` on the opcode byte (rustc turns that into a jump table, the same shape as the C++ computed
+  goto) and a single dispatch site. `alifRustEval_stage()` returns 0 while it is a scaffold, so the
+  Makefile assertion can tell a half-wired build from a working one.
+- The crate is NOT in `rust-port/build.sh` and not linked yet: adding a crate that exports nothing
+  would only slow CI. It joins the build in the same commit that wires `USE_RUST_EVAL` into
+  `linuxBuild/Makefile.in`.
+- Trap to remember from the compiler stage: linking two Rust staticlibs duplicates `std`, so the
+  link line needs `-Wl,--allow-multiple-definition`, and `alifEval.o` must be filtered out of the
+  link with its symbols renamed `_cpp` (same `switch_prep.sh` trick) so the C++ path stays reachable.
