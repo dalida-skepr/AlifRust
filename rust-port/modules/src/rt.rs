@@ -79,6 +79,41 @@ extern "C" {
     pub fn alifRustC_codecRegister(searchFunction: P) -> i32;
     pub fn alifRustC_none() -> P;
 
+    // ---- عشوائي ----
+    pub fn alifRustC_randomState(self_: P) -> *mut u32;
+    pub fn alifRustC_randomIndex(self_: P) -> *mut i32;
+    pub fn alifRustC_randomWithLock(
+        self_: P,
+        func: unsafe extern "C" fn(P) -> P,
+    ) -> P;
+    pub fn alifRustC_randomSeedWithLock(
+        self_: P,
+        n: P,
+        func: unsafe extern "C" fn(P, P) -> P,
+    ) -> P;
+    pub fn alifRustC_randomBitsWithLock(
+        self_: P,
+        k: i32,
+        func: unsafe extern "C" fn(P, i32) -> P,
+    ) -> P;
+    pub fn alifRustC_randomTypeFromSpec(module: P) -> P;
+    pub fn alifRustC_randomTypeCheck(self_: P) -> i32;
+    pub fn alifRustC_randomLongAbs() -> P;
+    pub fn alifRustC_uRandomNonBlock(buf: *mut u8, size: i64) -> i32;
+    pub fn alifRustC_timeNow(out: *mut i64) -> i32;
+    pub fn alifRustC_monotonic(out: *mut i64) -> i32;
+    pub fn alifRustC_getpid() -> i32;
+    pub fn alifRustC_objectHash(o: P) -> i64;
+    pub fn alifRustC_callOneArg(func: P, arg: P) -> P;
+    pub fn alifRustC_longFromSizeT(v: i64) -> P;
+    pub fn alifRustC_longNumBits(o: P) -> i64;
+    pub fn alifRustC_longAsByteArrayLittle(o: P, buf: *mut u8, size: u64) -> i32;
+    pub fn alifRustC_longFromByteArray(buf: *const u8, size: u64, little: i32, signed: i32) -> P;
+    pub fn alifRustC_longAsInt(o: P) -> i32;
+    pub fn alifRustC_excTypeError() -> P;
+    pub fn alifRustC_noKeywords(name: *const c_char, kwds: P) -> i32;
+    pub fn alifRustC_moduleAddType(module: P, type_object: P) -> i32;
+
     // ---- متفرقات ----
     pub fn alifRustC_bitLength(v: u64) -> i32;
     pub fn alifRustC_errno() -> i32;

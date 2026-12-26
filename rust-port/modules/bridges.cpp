@@ -7,6 +7,8 @@
 #include "AlifCore_Abstract.h"
 #include "AlifCore_BitUtils.h"
 #include "AlifCore_Codecs.h"
+#include "AlifCore_LifeCycle.h"
+#include "AlifTime.h"
 #include "AlifCore_Call.h"
 #include "AlifCore_Long.h"
 #include "AlifCore_ModSupport.h"
@@ -17,6 +19,7 @@
 #include "LongObject.h"
 
 #include <cerrno>
+#include <unistd.h>
 #include <cmath>
 
 extern "C" {
@@ -208,6 +211,81 @@ int alifRustC_codecRegister(AlifObject* _searchFunction) {
 
 AlifObject* alifRustC_none(void) {
 	return ALIF_NONE;
+}
+
+/* ---- عشوائي ---- */
+
+int alifRustC_uRandomNonBlock(void* _buf, int64_t _size) {
+	return (int)_alifOS_uRandomNonBlock(_buf, (AlifSizeT)_size);
+}
+
+int alifRustC_timeNow(int64_t* _out) {
+	AlifTimeT now = 0;
+	if (alifTime_time(&now) < 0) {
+		return -1;
+	}
+	*_out = (int64_t)now;
+	return 0;
+}
+
+int alifRustC_monotonic(int64_t* _out) {
+	AlifTimeT now = 0;
+	if (alifTime_monotonic(&now) < 0) {
+		return -1;
+	}
+	*_out = (int64_t)now;
+	return 0;
+}
+
+int alifRustC_getpid(void) {
+#ifdef HAVE_GETPID
+	return (int)getpid();
+#else
+	return 0;
+#endif
+}
+
+int64_t alifRustC_objectHash(AlifObject* _o) {
+	return (int64_t)alifObject_hash(_o);
+}
+
+AlifObject* alifRustC_callOneArg(AlifObject* _func, AlifObject* _arg) {
+	return alifObject_callOneArg(_func, _arg);
+}
+
+AlifObject* alifRustC_longFromSizeT(int64_t _v) {
+	return alifLong_fromSizeT((AlifSizeT)_v);
+}
+
+int64_t alifRustC_longNumBits(AlifObject* _o) {
+	return (int64_t)_alifLong_numBits(_o);
+}
+
+int alifRustC_longAsByteArrayLittle(AlifObject* _o, unsigned char* _buf, uint64_t _size) {
+	return (int)_alifLong_asByteArray((AlifLongObject*)_o, _buf, (AlifUSizeT)_size,
+		ALIF_LITTLE_ENDIAN, 0, 1);
+}
+
+AlifObject* alifRustC_longFromByteArray(const unsigned char* _buf, uint64_t _size,
+		int _little, int _signed) {
+	return _alifLong_fromByteArray(_buf, (AlifUSizeT)_size,
+		_little ? ALIF_LITTLE_ENDIAN : 0, _signed);
+}
+
+int alifRustC_longAsInt(AlifObject* _o) {
+	return (int)alifLong_asInt(_o);
+}
+
+AlifObject* alifRustC_excTypeError(void) {
+	return _alifExcTypeError_;
+}
+
+int alifRustC_noKeywords(const char* _name, AlifObject* _kwds) {
+	return _ALIFARG_NOKEYWORDS(_name, _kwds) ? 1 : 0;
+}
+
+int alifRustC_moduleAddType(AlifObject* _module, AlifObject* _type) {
+	return (int)alifModule_addType(_module, (AlifTypeObject*)_type);
 }
 
 /* ---- متفرقات ---- */
