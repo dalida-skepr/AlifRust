@@ -1,0 +1,52 @@
+#!/bin/bash
+# Gate for the eval-loop stage.
+#
+# Builds the interpreter twice - C++ (default) and USE_RUST_EVAL=1 - and
+# compares their output on every program we have: the six benchmarks, the
+# tests, the examples and the repro cases. Identical output on all of them is
+# the first half of the gate; the second half is the timing budget in
+# benchmarks/eval-baseline.md (not slower than 190M opcodes/s).
+#
+#   benchmarks/eval/check.sh            build both, compare
+#   benchmarks/eval/check.sh --fast     reuse build/alif_cpp and build/alif_eval
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+BUILD="$ROOT/linuxBuild/build"
+CPP="$BUILD/alif_cpp"
+EVAL="$BUILD/alif_eval"
+
+build_both() {
+    ( cd "$ROOT/linuxBuild" && ./configure >/dev/null ) || return 1
+    rm -f "$BUILD/alif"
+    ( cd "$ROOT/linuxBuild" && make release -j4 >/tmp/alif-gate-cpp.log 2>&1 ) || { echo "C++ build FAILED"; tail -15 /tmp/alif-gate-cpp.log; return 1; }
+    cp -f "$BUILD/alif" "$CPP"
+    rm -f "$BUILD/alif"
+    ( cd "$ROOT/linuxBuild" && USE_RUST_EVAL=1 make release -j4 >/tmp/alif-gate-eval.log 2>&1 ) || { echo "USE_RUST_EVAL build FAILED"; tail -15 /tmp/alif-gate-eval.log; return 1; }
+    cp -f "$BUILD/alif" "$EVAL"
+    # the Rust entry point must really be in the binary, or the flag silently did nothing
+    if ! nm "$EVAL" | grep -q alifRustEval_alifEval_evalFrameDefault; then
+        echo "FAIL: alifRustEval_alifEval_evalFrameDefault is not in the binary"; return 1
+    fi
+    if ! nm "$EVAL" | grep -q alifEval_evalFrameDefault_cpp; then
+        echo "FAIL: the C++ interpreter is not reachable under _cpp"; return 1
+    fi
+}
+
+if [ "${1:-}" != "--fast" ]; then
+    build_both || exit 1
+fi
+
+pass=0; fail=0
+for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif "$ROOT"/rust-port/repro/*.alif; do
+    rel="${f#$ROOT/}"
+    dir="$(dirname "$f")"; base="$(basename "$f")"
+    a=$( cd "$dir" && timeout 60 "$CPP" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    b=$( cd "$dir" && timeout 60 "$EVAL" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    if [ "$a" == "$b" ]; then
+        pass=$((pass+1))
+    else
+        fail=$((fail+1)); echo "DIFF $rel"
+    fi
+done
+echo "identical: $pass  differ: $fail"
+[ "$fail" -eq 0 ] || exit 1

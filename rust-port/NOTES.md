@@ -1198,3 +1198,19 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
 - Trap to remember from the compiler stage: linking two Rust staticlibs duplicates `std`, so the
   link line needs `-Wl,--allow-multiple-definition`, and `alifEval.o` must be filtered out of the
   link with its symbols renamed `_cpp` (same `switch_prep.sh` trick) so the C++ path stays reachable.
+
+### Eval wiring: DONE and gated (passthrough)
+- `USE_RUST_EVAL=1` builds: `linuxBuild/Makefile.in` filters `AlifEval.o` out of the link, runs
+  `rust-port/eval/switch_prep.sh` (copy to `build/AlifEval_rustc.o`, `objcopy --redefine-sym`
+  `alifEval_evalFrameDefault` -> `alifEval_evalFrameDefault_cpp`), adds `eval_switch.o` and
+  `target/release/libalif_eval.a` with `-Wl,--allow-multiple-definition`.
+- Name convention that cost one failed build: the crate must export `alifRustEval_<plain C++ name>`,
+  i.e. `alifRustEval_alifEval_evalFrameDefault`, because `switch_prep.sh` strips the `alifRustEval_`
+  prefix and compares against the plain name. `alifRustEval_evalFrameDefault` renames nothing and the
+  script exits with "no symbols to rename".
+- `benchmarks/eval/check.sh` builds both paths and compares: 25/25 identical (6 benchmarks, 6 tests,
+  8 examples, 5 repro), and it asserts both symbols are present so an inactive flag cannot pass.
+- Passthrough cost, best of 3: b1 735 -> 749 ms (+1.9%), b2 1414 -> 1429 ms (+1.1%). That is the
+  extra call per frame and it goes away as the loop moves into Rust.
+- `rust-port/eval` is now built by `rust-port/build.sh`, so CI compiles it even though nothing links
+  it yet; a crate that stops compiling must not sit unnoticed.

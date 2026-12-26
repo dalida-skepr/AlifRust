@@ -17,6 +17,8 @@
 
 #![allow(dead_code)]
 
+use core::ffi::c_void;
+
 pub mod opcodes;
 mod handlers;
 
@@ -35,9 +37,32 @@ pub enum Step {
     Unimplemented,
 }
 
+pub type AlifIntT = i32;
+
 #[repr(C)]
 pub struct AlifObject {
     _opaque: [u8; 0],
+}
+
+/// The C++ interpreter, renamed by switch_prep.sh so it stays reachable.
+extern "C" {
+    fn alifEval_evalFrameDefault_cpp(
+        _thread: *mut c_void,
+        _frame: *mut c_void,
+        _throwFlag: AlifIntT,
+    ) -> *mut AlifObject;
+}
+
+/// Entry point the C++ switch calls. Until handlers are ported this is a
+/// passthrough to the C++ loop, which is what makes the wiring testable: the
+/// binary runs and prints exactly what the C++ build prints.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
+    _thread: *mut c_void,
+    _frame: *mut c_void,
+    _throwFlag: AlifIntT,
+) -> *mut AlifObject {
+    alifEval_evalFrameDefault_cpp(_thread, _frame, _throwFlag)
 }
 
 /// Which stage of the port this crate is at. Read by the Makefile assertion so

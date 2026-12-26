@@ -71,6 +71,24 @@ else
 	RUSTC_PREP = true
 endif
 
+# USE_RUST_EVAL=1: run the interpreter loop ported to Rust (alif-eval crate).
+# eval_switch.cpp owns alifEval_evalFrameDefault and forwards to the crate; the
+# C++ loop stays in the binary as alifEval_evalFrameDefault_cpp, so the C++ path
+# is still the default and still reachable by dropping the flag.
+# Right now the crate's entry point is a passthrough to that C++ function: the
+# wiring is real and gated, the handlers move across one at a time.
+EVAL_DIR = $(RUSTPORT_DIR)/eval
+ifeq ($(USE_RUST_EVAL), 1)
+	RUSTE_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifEval.o
+	RUSTE_OBJ = $(BUILD_DIR)/AlifEval_rustc.o
+	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
+	RUSTE_PREP = $(EVAL_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifEval.o $(RUSTE_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+else
+	RUSTE_FILTER =
+	RUSTE_LIBS =
+	RUSTE_PREP = true
+endif
+
 # اكتشاف النظام
 OS_NAME := $(shell uname -s)
 
@@ -183,7 +201,8 @@ $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) -o $@
+	@$(RUSTE_PREP)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"
@@ -202,8 +221,9 @@ $(TARGET_ALIF): $(OBJECTS) | $(BUILD_DIR)
 	@echo "جاري ربط لغة ألف..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER), $^)	\
-	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS)
+	@$(RUSTE_PREP)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER), $^)	\
+	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
 

@@ -88,6 +88,19 @@ Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expe
 There is no Android build in this repo at all: no Android project files, no NDK configuration and no
 CMake target for it. Adding one is new work, not a CI change.
 
+- **Eval loop (`USE_RUST_EVAL=1`)** - the interpreter loop is a separate switch, built on the same
+  pattern as the compiler one: `rust-port/eval/switch_prep.sh` copies `AlifEval.o`, renames
+  `alifEval_evalFrameDefault` to `alifEval_evalFrameDefault_cpp` with `objcopy`, and
+  `rust-port/eval/eval_switch.cpp` owns the original name and forwards to the crate. The C++ loop
+  stays in the binary and stays the default; dropping the flag restores it exactly. Today the crate's
+  entry point is a passthrough to that C++ function, which is what makes the wiring testable: the
+  binary runs and prints exactly what the C++ build prints. Gate: `benchmarks/eval/check.sh` builds
+  both and requires identical output on all 25 programs (6 benchmarks, 6 tests, 8 examples, 5 repro),
+  and it fails if `alifRustEval_alifEval_evalFrameDefault` or `alifEval_evalFrameDefault_cpp` is
+  missing from the binary, so a silently inactive flag cannot pass. The timing budget is in
+  `benchmarks/eval-baseline.md` (190M opcodes/s, top 12 opcodes are 88.5% of dispatches). The linux
+  release does NOT use this flag yet: it is not wired into CI until the handlers are actually ported.
+
 ### What each platform ships, and what the remaining gaps cost
 The published binary is whatever the last build step in the workflow leaves behind, so the step
 order is the decision:
