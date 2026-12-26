@@ -316,8 +316,15 @@ pub unsafe fn run(
     // which silently moves the stack pointer down to the bottom of the frame.
     (*frame).stackPointer = stackPointer;
 
+    // The C++ logs a traceback entry on the way out of `error:` and then falls
+    // into the unwind. RERAISE, CLEANUP_THROW and a completed bare reraise jump
+    // straight to `exception_unwind` and add no entry; this flag carries that
+    // difference across the dispatch loop.
+    let mut logTraceback = true;
+
     'run: loop {
         'dispatch: loop {
+        logTraceback = true;
         let word = *nextInstr;
         let opcode = word.code();
         let oparg = word.arg() as usize;
@@ -447,6 +454,8 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 alifRustC_eval_setRaisedException(exc);
                 stackPointer = (*frame).stackPointer;
+                // RERAISE goes straight to exception_unwind in the C++.
+                logTraceback = false;
                 break 'dispatch;
             }
 
@@ -472,6 +481,10 @@ pub unsafe fn run(
                 let err = alifRustC_eval_doRaise(thread, exc, cause);
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
+                // do_raise returns 1 when the reraise is done: the C++ jumps
+                // straight to exception_unwind there, and only the 0 path goes
+                // through `error:` and logs a traceback entry.
+                logTraceback = err == 0;
                 break 'dispatch;
             }
 
@@ -1744,7 +1757,7 @@ pub unsafe fn run(
         // (`error:` -> `exception_unwind`), never inside the unwind loop:
         // `resume_with_error` jumps straight back to the unwind, so a caller
         // reached that way does not get a second entry for the same frame.
-        if alifRustC_eval_frameIncomplete(frame) == 0 {
+        if logTraceback && alifRustC_eval_frameIncomplete(frame) == 0 {
             alifRustC_eval_tracebackHere(frame);
         }
         'unwind: loop {

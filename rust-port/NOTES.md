@@ -1718,3 +1718,20 @@ line `print_chained` writes. So either the ValueError is being printed as the sa
 traceback rather than as a chained one, or the entries are landing on the raised exception's
 own traceback chain. Read `printException_causeAndContext` and `print_chained` against that
 output first; it is library code and it is short. That is where the next run starts.
+
+## 2026-12-27 00:36 — the traceback difference was our routing, and it is fixed
+
+The C++ logs a traceback entry only on the `error:` path. RERAISE, CLEANUP_THROW and a
+completed bare reraise jump straight to `exception_unwind`, so they add **no** entry. Our
+loop sent every one of them through the same traceback call, so a program that reraises
+inside a handler accumulated entries the C++ never had — exactly the extra lines in the six
+examples.
+
+Fixed with one flag across the dispatch loop: `logTraceback`, set true at the top of every
+dispatch, cleared by RERAISE and CLEANUP_THROW, and set to `err == 0` by RAISE_VARARGS
+(do_raise returns 1 for a completed reraise, which is the direct path).
+
+Result against a freshly built reference, 35 programs: **34 identical, 1 differ**. The one
+left is `examples/لعبة_اكس-او_بالذكاء_الإصطناعي.alif`, and it differs only because the Rust
+loop stops with `alif-eval: opcode 91 is not ported yet` — LOAD_SUPER_ATTR, which `super()`
+in a class needs. That is the honest "not ported" abort, not a wrong answer.
