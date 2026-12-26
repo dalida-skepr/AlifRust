@@ -450,142 +450,42 @@ pub unsafe fn run(
             }
 
             // ---- exceptions ------------------------------------------------------
-            // PUSH_EXC_INFO: swap the exception on top of the stack with the
-            // one the thread is handling, and leave both on the stack.
-            opcodes::PUSH_EXC_INFO => {
-                (*frame).instrPtr = nextInstr;
-                nextInstr = nextInstr.add(1);
-                let exc = *stackPointer.sub(1);
-                let forInfo = stackRefDup(exc);
-                let old = alifRustC_eval_excInfoSwap(thread, forInfo.asObjectBorrow());
-                if tracing {
-                    eprintln!("[push_exc] exc={:x} stored={:p} prev={:p}", exc.bits, forInfo.asObjectBorrow(), old);
-                }
-                let prev = if old.is_null() {
-                    AlifStackRef { bits: alifRustC_eval_noneBits() }
-                } else {
-                    AlifStackRef { bits: alifRustC_eval_refFromSteal(old) }
-                };
-                *stackPointer.sub(1) = prev;
-                *stackPointer = exc;
-                stackPointer = stackPointer.add(1);
-            }
-
-            // RERAISE: the exception on top of the stack becomes the raised one,
-            // and with an oparg the saved instruction offset goes back into the
-            // frame before the unwind starts.
-            opcodes::RERAISE => {
-                (*frame).instrPtr = nextInstr;
-                nextInstr = nextInstr.add(1);
-                let excRef = *stackPointer.sub(1);
-                let exc = alifRustC_eval_asObjectSteal(excRef.bits);
-                if oparg != 0 {
-                    let lasti = (*stackPointer.sub(1 + oparg)).asObjectBorrow();
-                    if alifRustC_eval_isLong(lasti) != 0 {
-                        stackPointer = stackPointer.sub(1);
-                        (*frame).stackPointer = stackPointer;
-                        let offset = alifRustC_eval_longAsLong(lasti) as usize;
-                        (*frame).instrPtr = alifRustC_eval_bytecode(frame).add(offset);
-                        stackPointer = (*frame).stackPointer;
-                        stackPointer = stackPointer.add(1);
-                    } else {
-                        stackPointer = stackPointer.sub(1);
-                        (*frame).stackPointer = stackPointer;
-                        alifRustC_eval_setLastiTypeError(thread);
-                        stackPointer = (*frame).stackPointer;
-                        alifRustC_eval_decref(exc);
-                        (*frame).stackPointer = stackPointer;
-                        break 'dispatch;
-                    }
-                }
-                stackPointer = stackPointer.sub(1);
-                (*frame).stackPointer = stackPointer;
-                alifRustC_eval_setRaisedException(exc);
-                stackPointer = (*frame).stackPointer;
-                // RERAISE goes straight to exception_unwind in the C++.
-                logTraceback = false;
-                break 'dispatch;
-            }
-
-            // RAISE_VARARGS: 0 re-raises, 1 raises one value, 2 raises a value and
-            // its cause. The values are stolen from the stack, then the raise
-            // either sets the error state (unwind) or fails.
-            opcodes::RAISE_VARARGS => {
-                (*frame).instrPtr = nextInstr;
-                nextInstr = nextInstr.add(1);
-                let args = stackPointer.sub(oparg);
-                let cause = if oparg == 2 {
-                    alifRustC_eval_asObjectSteal((*args.add(1)).bits)
-                } else {
-                    core::ptr::null_mut()
-                };
-                let exc = if oparg > 0 {
-                    alifRustC_eval_asObjectSteal((*args).bits)
-                } else {
-                    core::ptr::null_mut()
-                };
-                stackPointer = stackPointer.sub(oparg);
-                (*frame).stackPointer = stackPointer;
-                let err = alifRustC_eval_doRaise(thread, exc, cause);
-                stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = stackPointer;
-                // do_raise returns 1 when the reraise is done: the C++ jumps
-                // straight to exception_unwind there, and only the 0 path goes
-                // through `error:` and logs a traceback entry.
-                logTraceback = err == 0;
-                break 'dispatch;
-            }
-
-            // POP_EXCEPT: hand the stack's exception value back to the thread,
-            // or clear it when the handler left NONE behind.
-            opcodes::POP_EXCEPT => {
-                (*frame).instrPtr = nextInstr;
-                nextInstr = nextInstr.add(1);
-                let excValue = *stackPointer.sub(1);
-                let isNone = excValue.bits == alifRustC_eval_noneBits();
-                let newValue = if isNone {
-                    core::ptr::null_mut()
-                } else {
-                    excValue.asObjectBorrow()
-                };
-                let old = alifRustC_eval_excInfoSwap(thread, newValue);
-                if tracing {
-                    eprintln!(
-                        "[pop_except] top={:x} isNone={} set={:p} old={:p}",
-                        excValue.bits, isNone, newValue, old
-                    );
-                }
-                if !old.is_null() {
-                    alifRustC_eval_decref(old);
-                }
-                stackPointer = stackPointer.sub(1);
-            }
-
-            // CHECK_EXC_MATCH: does the exception match the type tuple?
-            opcodes::CHECK_EXC_MATCH => {
-                (*frame).instrPtr = nextInstr;
-                nextInstr = nextInstr.add(1);
-                let right = *stackPointer.sub(1);
-                let left = *stackPointer.sub(2);
-                (*frame).stackPointer = stackPointer;
-                let res = alifRustC_eval_checkExcMatch(
+            // The whole exception family lives in exception_handlers.rs now, one
+            // handler per opcode, so a handler in its own file can be added without
+            // editing this loop. The traceback routing flag travels with it.
+            opcodes::PUSH_EXC_INFO
+            | opcodes::RERAISE
+            | opcodes::RAISE_VARARGS
+            | opcodes::POP_EXCEPT
+            | opcodes::CHECK_EXC_MATCH
+            | opcodes::CLEANUP_THROW
+            | opcodes::WITH_EXCEPT_START
+            | opcodes::END_ASYNC_FOR => {
+                let mut st = crate::state::LoopState {
                     thread,
-                    left.asObjectBorrow(),
-                    right.asObjectBorrow(),
-                );
-                stackPointer = (*frame).stackPointer;
-                stackRefClose(right);
-                if res < 0 {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    frame,
+                    nextInstr,
+                    stackPointer,
+                    oparg,
+                    logTraceback,
+                };
+                let flow = match opcode {
+                    opcodes::PUSH_EXC_INFO => crate::exception_handlers::push_exc_info(&mut st),
+                    opcodes::RERAISE => crate::exception_handlers::reraise(&mut st),
+                    opcodes::RAISE_VARARGS => crate::exception_handlers::raise_varargs(&mut st),
+                    opcodes::POP_EXCEPT => crate::exception_handlers::pop_except(&mut st),
+                    opcodes::CHECK_EXC_MATCH => crate::exception_handlers::check_exc_match(&mut st),
+                    opcodes::CLEANUP_THROW => crate::exception_handlers::cleanup_throw(&mut st),
+                    opcodes::WITH_EXCEPT_START => crate::exception_handlers::with_except_start(&mut st),
+                    _ => crate::exception_handlers::end_async_for(&mut st),
+                };
+                nextInstr = st.nextInstr;
+                stackPointer = st.stackPointer;
+                frame = st.frame;
+                logTraceback = st.logTraceback;
+                if flow == crate::state::Flow::Error {
                     break 'dispatch;
                 }
-                *stackPointer.sub(1) = AlifStackRef {
-                    bits: if res != 0 {
-                        alifRustC_eval_trueBits()
-                    } else {
-                        alifRustC_eval_falseBits()
-                    },
-                };
             }
 
             // ---- locals ---------------------------------------------------------

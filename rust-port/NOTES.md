@@ -1781,3 +1781,19 @@ before returning `Flow::Error`, and a handler that forgets gets the logged route
 entry you can see, not a missing one). The contract is in ABI.md; the proof is
 `tests/t17_traceback_call.alif` and `tests/t18_traceback_reraise.alif`, both compared
 against C++. Gate: 37/37 in all five phases.
+
+## 2026-12-27 01:39 — the crate is built by cargo, not by make, and I was fooled by it
+
+`make release USE_RUST_EVAL=1` links `rust-port/eval/target/release/libalif_eval.a`; it does
+not build it. Nothing in the Makefile does. So `rm -f build/alif && make` after editing a
+`.rs` file produces a fresh binary out of a stale library, and every test in it is a test of
+code you did not write. That happened here: the 01:18 gate ran on a library from 00:46, so
+the `logTraceback` field and the traceback tests were not actually exercised.
+
+The build for a `.rs` change is:
+
+    (cd rust-port/eval && cargo build --release)   # or rust-port/build.sh for everything
+    cd linuxBuild && rm -f build/alif && USE_RUST_EVAL=1 make release -j4
+
+`check.sh --fast` now refuses when `libalif_eval.a` is older than any file under
+`rust-port/eval/src`, so the mistake fails loudly instead of passing.

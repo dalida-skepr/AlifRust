@@ -71,6 +71,15 @@ else
             echo "FAIL: $(basename "$b") is older than $newer; run without --fast"
             exit 1
         fi
+        # A .rs change alone never reaches the binary: make links the cargo
+        # staticlib, it does not build it. So compare the staticlib itself, or a
+        # fresh relink of a stale library reads as green.
+        lib="$ROOT/rust-port/eval/target/release/libalif_eval.a"
+        newer=$(find "$ROOT/rust-port/eval/src" -newer "$lib" -type f -name '*.rs' -print -quit 2>/dev/null)
+        if [ -n "$newer" ]; then
+            echo "FAIL: libalif_eval.a is older than $newer; cargo build --release in rust-port/eval, then rebuild"
+            exit 1
+        fi
     done
 fi
 
