@@ -1446,3 +1446,29 @@ Next experiments, in order:
    `return null` at its head): if the crash disappears, the fault is inside the
    unwind tail after all and the counter is lying (e.g. the call is reached
    through a second entry into `bytecode` that skips the increment).
+
+## 2026-12-26 21:20 — hook crash narrowed: args count mismatch at a function call
+
+Under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1` the Rust loop now really runs: frames are
+entered (`[rustentry]`), opcodes dispatch, and calls go out through
+`alifRustC_eval_callVector` and come back (`enter`/`exit` pairs). `_MAYBE_EXPAND_METHOD`
+is in place and the loop survives method calls.
+
+Remaining crash (t1.alif): a call `type=دالة total=4 ip=56`. The bridge scans the
+stackrefs (0 nulls) and the converted array `argsObj` (0 nulls, `arr=0x7ffd...f48`), then
+the fault lands in `_alifEval_vector` with `r11 == arr` (the same array), `r8 == 4`,
+`rdx == arr + 0x20` (one slot PAST the 4 converted args) and `r10 == 0`, i.e. the
+callee's incref loop read a 5th element. So `_alifEval_vector` is being entered with
+`_argCount >= 5` while we passed `total_args | ALIF_VECTORCALL_ARGUMENTS_OFFSET` with
+`total_args == 4`.
+
+Next: check `_alifObject_vectorCallThread` / `alifVectorCall_call` for an `nargs + 1`
+adjustment when the OFFSET bit is set, and compare with what `alifFunction_vectorCall`
+then hands `_alifEval_vector`. Also re-check whether `total_args` should include the
+self slot at all on this path (the C++ CALL handler does `args--; totalArgs++` only when
+selfOrNull is non-null).
+
+Diagnostics available (all behind `ALIF_RUST_TRACE=1`): the fault handler prints
+`rip`, `base` (`&installFaultHandler`, so `nm` on the binary turns the delta into a
+function), and the full register set; the callVector bridge prints `enter` (callable
+type, pointer, total, null count, bytecode offset), `converted nulls`, and `exit`.

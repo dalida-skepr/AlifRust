@@ -455,6 +455,22 @@ extern "C" void* alifRustC_eval_callVector(
     AlifInterpreterFrame* caller = thread->currentFrame;
     AlifStackRef* saved_sp = caller == nullptr ? nullptr : caller->stackPointer;
     AlifObject* result = nullptr;
+    if (getenv("ALIF_RUST_TRACE") != nullptr && caller != nullptr) {
+        int nulls = 0;
+        for (int i = 0; i < total_args; i++) {
+            AlifObject* a = alifStackRef_asAlifObjectBorrow(args[i]);
+            if (a == nullptr) nulls++;
+        }
+        const char* tname = "NULL";
+        if (callable != nullptr) {
+            tname = "?";
+            AlifTypeObject* tp = ALIF_TYPE((AlifObject*)callable);
+            if (tp != nullptr && tp->name != nullptr) tname = tp->name;
+        }
+        fprintf(stderr, "[callVector] enter type=%s ptr=%p total=%d nulls=%d ip=%ld\n",
+            tname, callable, total_args, nulls,
+            (long)(caller->instrPtr - _alifFrame_getBytecode(caller)));
+    }
     if (callable == nullptr) {
         if (getenv("ALIF_RUST_TRACE") != nullptr)
             fprintf(stderr, "[callVector] NULL callable total=%d\n", total_args);
@@ -462,11 +478,18 @@ extern "C" void* alifRustC_eval_callVector(
         return nullptr;
     }
     STACKREFS_TO_ALIFOBJECTS(args, total_args, argsObj);
+    if (!CONVERSION_FAILED(argsObj) && getenv("ALIF_RUST_TRACE") != nullptr) {
+        int cnull = 0;
+        for (int i = 0; i < total_args; i++) if (argsObj[i] == nullptr) cnull++;
+        fprintf(stderr, "[callVector] converted nulls=%d total=%d arr=%p\n", cnull, total_args, (void*)argsObj);
+    }
     if (!CONVERSION_FAILED(argsObj)) {
         result = alifObject_vectorCall((AlifObject*)callable, argsObj,
             total_args | ALIF_VECTORCALL_ARGUMENTS_OFFSET, (AlifObject*)kw_names);
         STACKREFS_TO_ALIFOBJECTS_CLEANUP(argsObj);
     }
+    if (getenv("ALIF_RUST_TRACE") != nullptr)
+        fprintf(stderr, "[callVector] exit res=%p\n", (void*)result);
     if (caller != nullptr) caller->stackPointer = saved_sp;
     return (void*)result;
 }
@@ -818,13 +841,16 @@ extern "C" long alifRustC_eval_ipDelta(AlifInterpreterFrame* _frame) {
 #include <unistd.h>
 #include <ucontext.h>
 
+extern "C" void alifRustC_eval_installFaultHandler(void);
+
 static void alifRustFaultHandler(int _sig, siginfo_t* _info, void* _ctx) {
 	ucontext_t* uc = (ucontext_t*)_ctx;
 	unsigned long rip = (unsigned long)uc->uc_mcontext.gregs[REG_RIP];
 	unsigned long here = (unsigned long)&alifRustFaultHandler;
 	char buf[200];
-	int n = snprintf(buf, sizeof buf, "\n[fault] sig=%d addr=%p rip=%p rel=%ld\n",
-		_sig, _info->si_addr, (void*)rip, (long)(rip - here));
+	int n = snprintf(buf, sizeof buf, "\n[fault] sig=%d addr=%p rip=%p rel=%ld base=%p\n",
+		_sig, _info->si_addr, (void*)rip, (long)(rip - here),
+		(void*)&alifRustC_eval_installFaultHandler);
 	{
 		char b2[96];
 		int k = snprintf(b2, sizeof b2, "[fault] bytecodeCalls=%d\n", g_bcCalls);
@@ -833,6 +859,24 @@ static void alifRustFaultHandler(int _sig, siginfo_t* _info, void* _ctx) {
 	if (n > 0) {
 		ssize_t ignored = write(2, buf, (size_t)n);
 		(void)ignored;
+	}
+	{
+		char b3[260];
+		int k = snprintf(b3, sizeof b3,
+			"[fault] rax=%lx rbx=%lx rcx=%lx rdx=%lx rsi=%lx rdi=%lx r8=%lx r9=%lx r10=%lx r11=%lx r12=%lx r13=%lx\n",
+			(unsigned long)uc->uc_mcontext.gregs[REG_RAX],
+			(unsigned long)uc->uc_mcontext.gregs[REG_RBX],
+			(unsigned long)uc->uc_mcontext.gregs[REG_RCX],
+			(unsigned long)uc->uc_mcontext.gregs[REG_RDX],
+			(unsigned long)uc->uc_mcontext.gregs[REG_RSI],
+			(unsigned long)uc->uc_mcontext.gregs[REG_RDI],
+			(unsigned long)uc->uc_mcontext.gregs[REG_R8],
+			(unsigned long)uc->uc_mcontext.gregs[REG_R9],
+			(unsigned long)uc->uc_mcontext.gregs[REG_R10],
+			(unsigned long)uc->uc_mcontext.gregs[REG_R11],
+			(unsigned long)uc->uc_mcontext.gregs[REG_R12],
+			(unsigned long)uc->uc_mcontext.gregs[REG_R13]);
+		if (k > 0) { ssize_t ig2 = write(2, b3, (size_t)k); (void)ig2; }
 	}
 	_exit(139);
 }
