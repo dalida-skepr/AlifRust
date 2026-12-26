@@ -1689,3 +1689,17 @@ Next, and it is a five-minute measurement: print inside the C++ `error:` label i
 AlifEval.cpp (trace-gated) so both sides' entry counts can be compared directly, and print
 the lasti each entry gets. `السطر -1` in the Rust output says one of our entries has a bogus
 lasti, which is where the extra lines most likely come from.
+
+### 00:29 — both sides log traceback entries; the difference is which exception they land on
+
+Printed inside the C++ `error:` label (trace-gated, reverted after the measurement):
+`examples/PrimeNumbers.alif` takes **15** error transitions in the C++ build and adds a
+traceback entry on each. The Rust path never enters that label (it has its own loop), and its
+bridge is called 17 times for the same program. So both sides are logging entries; the count
+is not the difference.
+
+What is left is which exception each entry is attached to, or what the printer walks. The next
+measurement: print the raised exception pointer at both points (the C++ label and our unwind)
+and check that the entries land on the same object. If they do, the difference is in the
+traceback printer's walk (`__context__` vs `__cause__`, or `__suppress_context__`), which is
+library code and can be read directly.
