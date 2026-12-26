@@ -17,12 +17,32 @@ pub const TYPE_AS_NUMBER: usize = 104;
 pub const TYPE_AS_SEQUENCE: usize = 112;
 /// `offsetof(AlifTypeObject, asMapping)`.
 pub const TYPE_AS_MAPPING: usize = 120;
+/// `offsetof(AlifTypeObject, getAttr)`.
+pub const TYPE_GET_ATTR: usize = 80;
+/// `offsetof(AlifTypeObject, setAttr)`.
+pub const TYPE_SET_ATTR: usize = 88;
+/// `offsetof(AlifTypeObject, call)`.
+pub const TYPE_CALL: usize = 136;
+/// `offsetof(AlifTypeObject, richCompare)`.
+pub const TYPE_RICH_COMPARE: usize = 208;
 /// `offsetof(AlifNumberMethods, bool_)`.
 pub const NUMBER_BOOL: usize = 72;
 /// `offsetof(AlifSequenceMethods, length)`.
 pub const SEQUENCE_LENGTH: usize = 0;
 /// `offsetof(AlifMappingMethods, length)`.
 pub const MAPPING_LENGTH: usize = 0;
+/// `offsetof(AlifMappingMethods, subscript)`.
+pub const MAPPING_SUBSCRIPT: usize = 8;
+/// `offsetof(AlifMappingMethods, assSubscript)`.
+pub const MAPPING_ASS_SUBSCRIPT: usize = 16;
+/// `offsetof(AlifSequenceMethods, item)`.
+pub const SEQUENCE_ITEM: usize = 24;
+/// `offsetof(AlifLongObject, longValue)`: Alif integers carry a tagged word and
+/// the first digit inline, so reading one means understanding that tag, not just
+/// loading a number.
+pub const LONG_VALUE: usize = 32;
+/// `offsetof(AlifLongValue, digit)`.
+pub const LONG_DIGIT: usize = 8;
 
 #[inline]
 unsafe fn word(base: *const c_void, offset: usize) -> usize {
@@ -77,6 +97,15 @@ pub extern "C" fn alifRustEval_objectLayout(out: *mut usize) {
         NUMBER_BOOL,
         SEQUENCE_LENGTH,
         MAPPING_LENGTH,
+        TYPE_GET_ATTR,
+        TYPE_SET_ATTR,
+        TYPE_CALL,
+        TYPE_RICH_COMPARE,
+        MAPPING_SUBSCRIPT,
+        MAPPING_ASS_SUBSCRIPT,
+        SEQUENCE_ITEM,
+        LONG_VALUE,
+        LONG_DIGIT,
     ];
     unsafe {
         for (i, x) in v.iter().enumerate() {

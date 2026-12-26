@@ -3,6 +3,7 @@
 #include "alif.h"
 #include "AlifCore_Frame.h"
 #include "AlifCore_Code.h"
+#include "LongIntRepr.h"
 #include <cstdio>
 #include <cstddef>
 
@@ -38,7 +39,7 @@ int main() {
     printf("%d/%d match\n", 16 - bad, 16);
 
     // The object offsets the loop reads: type pointer and the three slots.
-    size_t oc[7];
+    size_t oc[16];
     size_t j = 0;
     oc[j++] = offsetof(AlifObject, type);
     oc[j++] = offsetof(AlifTypeObject, asNumber);
@@ -47,12 +48,21 @@ int main() {
     oc[j++] = offsetof(AlifNumberMethods, bool_);
     oc[j++] = offsetof(AlifSequenceMethods, length);
     oc[j++] = offsetof(AlifMappingMethods, length);
-    size_t orr[7] = {0};
+    oc[j++] = offsetof(AlifTypeObject, getAttr);
+    oc[j++] = offsetof(AlifTypeObject, setAttr);
+    oc[j++] = offsetof(AlifTypeObject, call);
+    oc[j++] = offsetof(AlifTypeObject, richCompare);
+    oc[j++] = offsetof(AlifMappingMethods, subscript);
+    oc[j++] = offsetof(AlifMappingMethods, assSubscript);
+    oc[j++] = offsetof(AlifSequenceMethods, item);
+    oc[j++] = offsetof(AlifLongObject, longValue);
+    oc[j++] = offsetof(AlifLongValue, digit);
+    size_t orr[16] = {0};
     alifRustEval_objectLayout(orr);
     int obad = 0;
-    for (size_t k = 0; k < 7; k++) {
+    for (size_t k = 0; k < 16; k++) {
         if (oc[k] != orr[k]) { printf("OBJ MISMATCH %zu: cpp=%zu rust=%zu\n", k, oc[k], orr[k]); obad++; }
     }
-    printf("%d/%d object match\n", 7 - obad, 7);
+    printf("%d/%d object match\n", 16 - obad, 16);
     return (bad != 0) || (obad != 0);
 }
