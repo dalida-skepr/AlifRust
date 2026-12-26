@@ -22,6 +22,14 @@
   loop does run bytecode is the earlier abort on opcode 212 (RESUME_CHECK) for a one-line program.
   Before any more object-model work: find which entry point runs the frame body - most likely a C++
   path that reaches `alifEval_evalFrameDefault_cpp` directly instead of coming back through the switch.
+
+  Update, same day: the entry is reached 38 times for b2_sort, always with the SAME frame pointer and
+  the same code object, with `instrPtr` advancing between entries (0x...fbc then 0x...fee). So the
+  loop runs a slice of one frame, returns, and the caller re-enters at a later instruction. A counter
+  that prints every 5M dispatched opcodes still prints nothing for b2_sort, b3_queens or b6_matmul,
+  while those programs execute hundreds of millions of opcodes. Next thing to instrument: what
+  `run()` returns and which opcode makes it leave the dispatch loop early - start by printing the
+  opcode at every `break 'dispatch` and the frame's completion state on return.
 - Object model stage: STARTED. First slice done - `alifObject_isTrue` now runs in Rust behind
   `ALIF_RUST_OBJ=1` (object.rs mirrors the type pointer and the number/mapping/sequence slots as
   byte offsets, proven 7/7 by layoutcheck.sh before use). Gate has a third phase: `rust object
