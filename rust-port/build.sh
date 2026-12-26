@@ -33,6 +33,8 @@ $CXX -std=c++20 -O2 -w $INC -c "$HERE/compiler/bridges_extra.cpp"     -o "$HERE/
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/compiler/bridges_extra_gen.cpp" -o "$HERE/compiler/bridges_extra_gen.o"
 echo "== cargo: compiler"
 ( cd "$HERE/compiler" && cargo build --release )
+echo "== bridges (eval)"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/eval/bridges.cpp" -o "$HERE/eval/bridges.o"
 echo "== cargo: eval"
 ( cd "$HERE/eval" && cargo build --release )
 echo "== done"

@@ -1,0 +1,89 @@
+# Opcodes the six benchmarks actually execute
+
+Measured with a counter in `DISPATCH()` (see `benchmarks/eval-baseline.md`). 78 distinct opcodes out of the 101 handlers in `rust-port/eval/INVENTORY.md`. This is the minimal set the Rust loop must have before it can run the gate at all; the
+handlers outside this list are still ported, but they cannot be exercised by the benchmarks.
+
+| opcode | id | count | share |
+|---|---|---|---|
+| `LOAD_FAST_LOAD_FAST` | 84 | 140,571,633 | 13.39% |
+| `LOAD_FAST` | 81 | 139,838,658 | 13.32% |
+| `BINARY_SUBSCR` | 2 | 111,051,853 | 10.58% |
+| `STORE_FAST` | 107 | 97,584,143 | 9.29% |
+| `LOAD_SMALL_INT` | 89 | 69,639,797 | 6.63% |
+| `JUMP_BACKWARD` | 72 | 69,189,690 | 6.59% |
+| `BINARY_OP_ADD_INT` | 151 | 62,676,852 | 5.97% |
+| `POP_JUMP_IF_FALSE` | 95 | 56,662,163 | 5.40% |
+| `FOR_ITER` | 67 | 55,355,535 | 5.27% |
+| `COMPARE_OP` | 54 | 53,700,962 | 5.11% |
+| `BINARY_OP_SUBTRACT_INT` | 156 | 42,111,735 | 4.01% |
+| `BINARY_OP_MULTIPLY_INT` | 154 | 31,103,486 | 2.96% |
+| `STORE_SUBSCR` | 36 | 19,859,684 | 1.89% |
+| `LOAD_NAME` | 88 | 15,124,128 | 1.44% |
+| `BINARY_OP` | 42 | 13,294,645 | 1.27% |
+| `TO_BOOL` | 37 | 10,928,296 | 1.04% |
+| `CALL` | 49 | 10,837,918 | 1.03% |
+| `STORE_NAME` | 111 | 8,642,102 | 0.82% |
+| `POP_JUMP_IF_TRUE` | 98 | 7,967,383 | 0.76% |
+| `LOAD_GLOBAL` | 87 | 6,361,123 | 0.61% |
+| `LOAD_CONST_IMMORTAL` | 207 | 5,040,511 | 0.48% |
+| `LOAD_ATTR` | 77 | 4,478,680 | 0.43% |
+| `FORMAT_SIMPLE` | 12 | 4,320,026 | 0.41% |
+| `POP_TOP` | 29 | 4,122,892 | 0.39% |
+| `GET_ITER` | 16 | 3,626,565 | 0.35% |
+| `RETURN_VALUE` | 33 | 1,975,530 | 0.19% |
+| `RESUME_CHECK` | 212 | 1,975,154 | 0.19% |
+| `LIST_APPEND` | 75 | 1,708,513 | 0.16% |
+| `STORE_FAST_LOAD_FAST` | 108 | 125,312 | 0.01% |
+| `JUMP_FORWARD` | 74 | 8,051 | 0.00% |
+| `BUILD_LIST` | 43 | 5,847 | 0.00% |
+| `SWAP` | 112 | 3,580 | 0.00% |
+| `PUSH_NULL` | 31 | 1,595 | 0.00% |
+| `LOAD_FAST_AND_CLEAR` | 82 | 1,268 | 0.00% |
+| `POP_JUMP_IF_NOT_NONE` | 97 | 810 | 0.00% |
+| `STORE_ATTR` | 105 | 762 | 0.00% |
+| `LOAD_CONST` | 79 | 682 | 0.00% |
+| `NOP` | 27 | 654 | 0.00% |
+| `MAKE_FUNCTION` | 23 | 580 | 0.00% |
+| `RESUME` | 149 | 490 | 0.00% |
+| `INTERPRETER_EXIT` | 20 | 438 | 0.00% |
+| `SET_FUNCTION_ATTRIBUTE` | 103 | 192 | 0.00% |
+| `BINARY_OP_ADD_UNICODE` | 152 | 174 | 0.00% |
+| `BUILD_MAP` | 44 | 163 | 0.00% |
+| `LOAD_DEREF` | 80 | 156 | 0.00% |
+| `UNPACK_SEQUENCE` | 114 | 150 | 0.00% |
+| `BUILD_TUPLE` | 48 | 138 | 0.00% |
+| `CALL_FUNCTION_EX` | 50 | 132 | 0.00% |
+| `MAKE_CELL` | 92 | 126 | 0.00% |
+| `STORE_DEREF` | 106 | 126 | 0.00% |
+| `STORE_FAST_STORE_FAST` | 109 | 126 | 0.00% |
+| `CALL_KW` | 53 | 114 | 0.00% |
+| `DICT_MERGE` | 64 | 108 | 0.00% |
+| `LOAD_BUILD_CLASS` | 21 | 96 | 0.00% |
+| `CONTAINS_OP` | 55 | 96 | 0.00% |
+| `COPY` | 57 | 96 | 0.00% |
+| `LOAD_LOCALS` | 22 | 90 | 0.00% |
+| `CONTAINS_OP_SET` | 189 | 90 | 0.00% |
+| `YIELD_VALUE` | 115 | 78 | 0.00% |
+| `IS_OP` | 71 | 72 | 0.00% |
+| `POP_JUMP_IF_NONE` | 96 | 72 | 0.00% |
+| `CONTAINS_OP_DICT` | 188 | 66 | 0.00% |
+| `IMPORT_NAME` | 70 | 60 | 0.00% |
+| `COPY_FREE_VARS` | 58 | 54 | 0.00% |
+| `CHECK_EXC_MATCH` | 5 | 48 | 0.00% |
+| `POP_EXCEPT` | 28 | 48 | 0.00% |
+| `PUSH_EXC_INFO` | 30 | 48 | 0.00% |
+| `RETURN_GENERATOR` | 32 | 42 | 0.00% |
+| `LOAD_SPECIAL` | 90 | 36 | 0.00% |
+| `STORE_GLOBAL` | 110 | 36 | 0.00% |
+| `CALL_INTRINSIC_1` | 51 | 24 | 0.00% |
+| `BUILD_STRING` | 47 | 19 | 0.00% |
+| `LIST_EXTEND` | 76 | 18 | 0.00% |
+| `IMPORT_FROM` | 69 | 12 | 0.00% |
+| `BUILD_SET` | 45 | 6 | 0.00% |
+| `JUMP_BACKWARD_NO_INTERRUPT` | 73 | 6 | 0.00% |
+| `RAISE_VARARGS` | 99 | 6 | 0.00% |
+| `SET_ADD` | 102 | 6 | 0.00% |
+
+## Handlers the benchmarks never execute
+
+`CACHE`, `BINARY_SLICE`, `BINARY_OP_INPLACE_ADD_UNICODE`, `CHECK_EG_MATCH`, `CLEANUP_THROW`, `DELETE_SUBSCR`, `END_ASYNC_FOR`, `END_FOR`, `END_SEND`, `FORMAT_WITH_SPEC`, `GET_AITER`, `GET_ANEXT`, `GET_YIELD_FROM_ITER`, `STORE_SLICE`, `UNARY_INVERT`, `UNARY_NEGATIVE`, `UNARY_NOT`, `WITH_EXCEPT_START`, `BUILD_SLICE`, `CALL_INTRINSIC_2`, `CONVERT_VALUE`, `DELETE_ATTR`, `DELETE_DEREF`, `DELETE_FAST`, `DELETE_GLOBAL`, `DELETE_NAME`, `DICT_UPDATE`, `EXTENDED_ARG`, `GET_AWAITABLE`, `LOAD_COMMON_CONSTANT`, `LOAD_FAST_CHECK`, `LOAD_FROM_DICT_OR_DEREF`, `LOAD_FROM_DICT_OR_GLOBALS`, `LOAD_SUPER_ATTR`, `MAP_ADD`, `MATCH_CLASS`, `RERAISE`, `SEND`, `SET_UPDATE`, `UNPACK_EX`, `BINARY_OP_ADD_FLOAT`, `BINARY_OP_MULTIPLY_FLOAT`, `BINARY_OP_SUBTRACT_FLOAT`, `MIN_INSTRUMENTED_OPCODE`, `INSTRUMENTED_CALL_KW`, `INSTRUMENTED_CALL_FUNCTION_EX`, `INSTRUMENTED_INSTRUCTION`, `INSTRUMENTED_CALL`, `INSTRUMENTED_LINE`, `ENTER_EXECUTOR`, `JUMP`, `JUMP_IF_FALSE`, `JUMP_IF_TRUE`, `JUMP_NO_INTERRUPT`, `LOAD_CLOSURE`, `POP_BLOCK`, `SETUP_CLEANUP`, `SETUP_FINALLY`, `SETUP_WITH`, `STORE_FAST_MAYBE_NULL`

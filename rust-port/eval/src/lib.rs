@@ -20,6 +20,7 @@
 use core::ffi::c_void;
 
 pub mod frame;
+pub mod evalLoop;
 pub mod opcodes;
 mod handlers;
 

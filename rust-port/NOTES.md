@@ -1222,3 +1222,13 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
 - The dispatch shape to port: `DISPATCH()` loads `opcode`/`oparg` from `*nextInstr`, then jumps;
   each handler first stores `_frame->instrPtr = nextInstr` (still pointing at its own word) and then
   does `nextInstr += 1`, so the loop is fetch at `nextInstr`, record it, advance, execute.
+- **78 of the 101 handlers are all the six benchmarks ever execute** (`benchmarks/eval/opcodes-used.md`,
+  measured, not guessed). That is the minimal set for the gate; the other 23 can only be exercised by
+  the tests and the examples.
+- First handler batch ported in `eval/src/evalLoop.rs`: CACHE, NOP, POP_TOP, END_FOR, LOAD_FAST,
+  STORE_FAST, LOAD_FAST_LOAD_FAST, LOAD_SMALL_INT, JUMP_FORWARD, JUMP_BACKWARD. The loop mirrors the
+  C++ exactly: record `instrPtr`, advance, re-read. Unported opcodes abort with the opcode number, so
+  a half-ported loop can never return a plausible wrong answer. Bridges in `eval/bridges.cpp`:
+  incref/decref, small-int immortal, evalBreaker, QSBR quiescent state.
+  Trap: the module cannot be called `loop` - it is a Rust keyword. It is `evalLoop.rs`.
+- `SETLOCAL` closes the previous value (`ALIFSTACKREF_XCLOSE`), so a store is not a plain assignment.
