@@ -38,7 +38,24 @@ build_both() {
     esac
 }
 
-if [ "${1:-}" != "--fast" ]; then
+ALL=0
+FAST=0
+for arg in "$@"; do
+    case "$arg" in
+        --fast) FAST=1 ;;
+        --all) ALL=1 ;;
+    esac
+done
+
+# Each phase stops on its first difference unless --all is given: a gate wants a
+# fast no, but "how many are behind the first one" needs the whole list.
+stop_or_continue() {
+    [ "$1" -eq 0 ] && return 0
+    [ "$ALL" -eq 1 ] && return 0
+    exit 1
+}
+
+if [ "$FAST" -ne 1 ]; then
     build_both || exit 1
 else
     # --fast reuses the copies from the last full run, which is only honest if
@@ -70,7 +87,7 @@ for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif
     fi
 done
 echo "identical: $pass  differ: $fail"
-[ "$fail" -eq 0 ] || exit 1
+stop_or_continue "$fail"
 
 # --- phase 2: the ported loop actually runs ----------------------------------
 # The phase above proves the wiring: without ALIF_RUST_LOOP the entry point is a
@@ -91,7 +108,7 @@ for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif
     fi
 done
 echo "rust loop identical: $rpass  differ: $rfail"
-[ "$rfail" -eq 0 ] || exit 1
+stop_or_continue "$rfail"
 
 # --- phase 3: the Rust object protocol ---------------------------------------
 # ALIF_RUST_OBJ=1 sends the object-protocol paths the port implements in Rust
@@ -109,7 +126,7 @@ for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif
     fi
 done
 echo "rust object identical: $opass  differ: $ofail"
-[ "$ofail" -eq 0 ] || exit 1
+stop_or_continue "$ofail"
 
 # --- phase 4: every frame goes through the Rust loop --------------------------
 # ALIF_RUST_HOOK=1 installs the Rust loop as the interpreter's evalFrame, so
@@ -128,7 +145,7 @@ for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif
     fi
 done
 echo "rust hook identical: $hpass  differ: $hfail"
-[ "$hfail" -eq 0 ] || exit 1
+stop_or_continue "$hfail"
 
 # --- phase 5: the Rust object paths, with every frame in Rust -----------------
 # Phase 3 runs the Rust object protocol without the hook, which only reaches the
@@ -146,4 +163,4 @@ for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif
     fi
 done
 echo "rust object + hook identical: $opass2  differ: $ofail2"
-[ "$ofail2" -eq 0 ] || exit 1
+stop_or_continue "$ofail2"

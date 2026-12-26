@@ -57,6 +57,7 @@ extern "C" {
     fn alifRustC_eval_nullBits() -> usize;
     fn alifRustC_eval_getMethod(o: *mut c_void, name: *mut c_void, out: *mut *mut c_void) -> i32;
     fn alifRustC_eval_getAttr(o: *mut c_void, name: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_callSuper(t: *mut c_void, callable: *mut c_void, class_: *mut c_void, self_: *mut c_void, argCount: i32) -> *mut c_void;
     fn alifRustC_eval_setItem(container: *mut c_void, sub: *mut c_void, v: *mut c_void) -> i32;
     fn alifRustC_eval_getIter(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_buildList(values: *mut AlifStackRef, n: i32) -> *mut c_void;
@@ -357,6 +358,53 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(1);
                 stackPointer = stackPointer.sub(1);
                 stackRefClose(*stackPointer);
+            }
+
+            // LOAD_SUPER_ATTR: build `super(class, self)`, then read the attribute
+            // named by the oparg out of it. Two code units, one cache.
+            opcodes::LOAD_SUPER_ATTR => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(2);
+                let selfRef = *stackPointer.sub(1);
+                let classRef = *stackPointer.sub(2);
+                let globalSuperRef = *stackPointer.sub(3);
+                (*frame).stackPointer = stackPointer;
+                let sup = alifRustC_eval_callSuper(
+                    thread,
+                    globalSuperRef.asObjectBorrow(),
+                    classRef.asObjectBorrow(),
+                    selfRef.asObjectBorrow(),
+                    (oparg & 2) as i32,
+                );
+                stackPointer = (*frame).stackPointer;
+                stackRefClose(globalSuperRef);
+                stackRefClose(classRef);
+                stackRefClose(selfRef);
+                if sup.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(3);
+                    break 'dispatch;
+                }
+                let name = alifRustC_eval_codeName(frame, (oparg >> 2) as i32);
+                stackPointer = stackPointer.sub(3);
+                (*frame).stackPointer = stackPointer;
+                let attrO = alifRustC_eval_getAttr(sup, name);
+                stackPointer = (*frame).stackPointer;
+                alifRustC_eval_decref(sup);
+                if attrO.is_null() {
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *stackPointer = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(attrO),
+                };
+                if oparg & 1 != 0 {
+                    *stackPointer.add(1) = AlifStackRef {
+                        bits: alifRustC_eval_nullBits(),
+                    };
+                    stackPointer = stackPointer.add(2);
+                } else {
+                    stackPointer = stackPointer.add(1);
+                }
             }
 
             // SET_UPDATE: add every element of the iterable on top of the stack

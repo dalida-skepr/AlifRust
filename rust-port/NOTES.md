@@ -1735,3 +1735,20 @@ Result against a freshly built reference, 35 programs: **34 identical, 1 differ*
 left is `examples/لعبة_اكس-او_بالذكاء_الإصطناعي.alif`, and it differs only because the Rust
 loop stops with `alif-eval: opcode 91 is not ported yet` — LOAD_SUPER_ATTR, which `super()`
 in a class needs. That is the honest "not ported" abort, not a wrong answer.
+
+## 2026-12-27 00:47 — LOAD_SUPER_ATTR, and where it was hiding
+
+`LOAD_SUPER_ATTR` (opcode 91) is ported: it builds `super(class, self)` through a new
+`alifRustC_eval_callSuper` bridge, reads the attribute the oparg names, and pushes it with
+the NULL marker when the oparg asks for a method. With it, the last example
+(`لعبة_اكس-او_بالذكاء_الإصطناعي.alif`) matches the C++ build byte for byte.
+
+Worth recording: that gap was found by `examples/`, not by the benchmarks. That is the
+second time tonight — the first was the traceback routing, which only the examples showed.
+The benchmarks are loops over numbers and lists; the examples are programs with classes,
+inheritance, input and error paths. A gate that only ran benchmarks would have called this
+port finished.
+
+The gate also has `--all` now: each phase still stops on its first difference by default,
+because a gate wants a fast no, but `--all` keeps going and lists every difference so "how
+many are behind the first one" has an answer.

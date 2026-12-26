@@ -950,6 +950,16 @@ extern "C" int alifRustC_eval_excMatchesBuiltin(void* _exc, int _which) {
 	return alifErr_givenExceptionMatches((AlifObject*)_exc, type);
 }
 
+// LOAD_SUPER_ATTR calls the `super` builtin with (class, self) and a count that
+// the oparg decides. Result is a NEW reference, or null with the error set.
+extern "C" void* alifRustC_eval_callSuper(AlifThread* thread, void* callable,
+	void* class_, void* self, int argCount) {
+	AlifObject* stack[2] = {(AlifObject*)class_, (AlifObject*)self};
+	(void)thread;
+	return (void*)alifObject_vectorCall((AlifObject*)callable, stack,
+		(AlifUSizeT)argCount, nullptr);
+}
+
 extern "C" int alifRustC_eval_kwCount(void* _kwNames) {
 	if (_kwNames == nullptr) return 0;
 	return (int)ALIFTUPLE_GET_SIZE((AlifObject*)_kwNames);
