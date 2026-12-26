@@ -114,3 +114,21 @@ for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif
 done
 echo "rust hook identical: $hpass  differ: $hfail"
 [ "$hfail" -eq 0 ] || exit 1
+
+# --- phase 5: the Rust object paths, with every frame in Rust -----------------
+# Phase 3 runs the Rust object protocol without the hook, which only reaches the
+# outermost frame. This phase turns on both, so the object paths run everywhere.
+opass2=0; ofail2=0
+for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif "$ROOT"/rust-port/repro/*.alif; do
+    rel="${f#$ROOT/}"
+    dir="$(dirname "$f")"; base="$(basename "$f")"
+    a=$( cd "$dir" && timeout 120 "$CPP" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    b=$( cd "$dir" && ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 ALIF_RUST_OBJ=1 timeout 120 "$EVAL" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    if [ "$a" == "$b" ]; then
+        opass2=$((opass2+1))
+    else
+        ofail2=$((ofail2+1)); echo "DIFF (rust object + hook) $rel"
+    fi
+done
+echo "rust object + hook identical: $opass2  differ: $ofail2"
+[ "$ofail2" -eq 0 ] || exit 1

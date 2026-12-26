@@ -1616,3 +1616,15 @@ That is the object-model stage's real starting point: the slices were written wh
 never ran, and now they can be exercised. Next: bisect which slice (`isTrue`,
 `compactValue`, the unary and binary paths) hands back a boolean where the operand is
 expected, starting from that startswith call.
+
+### 23:57 — the object paths work now, and the reason they did not
+
+`compactValue` read the compact-int tag off ANY object. `alifLong_isCompact` is only
+meaningful for a long (the C++ callers check `ALIFLONG_CHECKEXACT` first); without that
+check the Rust version read whatever bytes sat at the tag offset of a string or a bool and
+called them an integer. That is what handed a boolean to `يبدا_ب()`. New bridge
+`alifRustC_eval_isLongExact`, checked at the top of `compactValue`.
+
+With that, `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 ALIF_RUST_OBJ=1` matches the C++ build on all
+16 test files and all 6 benchmarks. Gate phase 5 now runs exactly that combination, so the
+object paths are enforced in every frame.

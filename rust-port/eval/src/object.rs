@@ -9,6 +9,11 @@
 
 use core::ffi::c_void;
 
+extern "C" {
+    /// `ALIFLONG_CHECKEXACT`: `alifLong_isCompact` may only be read on a long.
+    fn alifRustC_eval_isLongExact(o: *mut c_void) -> i32;
+}
+
 /// `offsetof(AlifObject, type)`.
 pub const TYPE_OFFSET: usize = 24;
 /// `offsetof(AlifTypeObject, asNumber)`.
@@ -56,6 +61,11 @@ pub const SMALL_POS: isize = 257;
 /// and the tag has to be decoded instead.
 #[inline]
 pub unsafe fn compactValue(o: *mut c_void) -> Option<isize> {
+    // The tag lives inside a long; reading it off any other object would read
+    // whatever bytes happen to sit at that offset and call them an integer.
+    if alifRustC_eval_isLongExact(o) == 0 {
+        return None;
+    }
     let tag = word(o as *const c_void, LONG_VALUE);
     if tag >= (2usize << LONG_NON_SIZE_BITS) {
         return None;

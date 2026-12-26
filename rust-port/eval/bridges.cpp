@@ -915,6 +915,12 @@ extern "C" void alifRustC_eval_setLastiTypeError(AlifThread* _thread) {
 	_alifErr_setString(_thread, _alifExcSystemError_, "lasti ليس رقم صحيح");
 }
 
+// `alifLong_isCompact` is only meaningful for a long: this is the check the C++
+// callers make before reading the tag, and the Rust side needs it too.
+extern "C" int alifRustC_eval_isLongExact(void* _o) {
+	return ALIFLONG_CHECKEXACT((AlifObject*)_o);
+}
+
 extern "C" int alifRustC_eval_kwCount(void* _kwNames) {
 	if (_kwNames == nullptr) return 0;
 	return (int)ALIFTUPLE_GET_SIZE((AlifObject*)_kwNames);
