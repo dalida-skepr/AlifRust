@@ -240,3 +240,11 @@ extern "C" void* alifRustC_eval_newFunction(void* _code, void* _globals) {
 extern "C" void alifRustC_eval_setFunctionVersion(void* _func, void* _code) {
 	_alifFunction_setVersion((AlifFunctionObject*)_func, ((AlifCodeObject*)_code)->version);
 }
+
+extern "C" int alifRustC_eval_isExactUStr(void* _o) {
+	return (int)ALIFUSTR_CHECKEXACT((AlifObject*)_o);
+}
+
+extern "C" void* alifRustC_eval_format(void* _o) {
+	return (void*)alifObject_format((AlifObject*)_o, nullptr);
+}

@@ -63,6 +63,8 @@ extern "C" {
     fn alifRustC_eval_loadIp(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
     fn alifRustC_eval_bytecode(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
     fn alifRustC_eval_stackBase(frame: *mut AlifInterpreterFrame) -> *mut AlifStackRef;
+    fn alifRustC_eval_isExactUStr(o: *mut c_void) -> i32;
+    fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_setAdd(set: *mut c_void, v: *mut c_void) -> i32;
     fn alifRustC_eval_newFunction(code: *mut c_void, globals: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_setFunctionVersion(func: *mut c_void, code: *mut c_void);
@@ -776,6 +778,38 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 *stackPointer.sub(1) = AlifStackRef {
                     bits: alifRustC_eval_refFromSteal(funcObj),
                 };
+            }
+
+            opcodes::PUSH_NULL => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                *stackPointer = AlifStackRef {
+                    bits: alifRustC_eval_nullBits(),
+                };
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::FORMAT_SIMPLE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let value = *stackPointer.sub(1);
+                let res: AlifStackRef;
+                if alifRustC_eval_isExactUStr(value.asObjectBorrow()) == 0 {
+                    (*frame).stackPointer = stackPointer;
+                    let resObj = alifRustC_eval_format(value.asObjectBorrow());
+                    stackPointer = (*frame).stackPointer;
+                    (*frame).stackPointer = core::ptr::null_mut();
+                    stackRefClose(value);
+                    if resObj.is_null() {
+                        (*frame).stackPointer = stackPointer.sub(1);
+                        return core::ptr::null_mut();
+                    }
+                    res = AlifStackRef {
+                        bits: alifRustC_eval_refFromSteal(resObj),
+                    };
+                } else {
+                    res = value;
+                }
+                *stackPointer.sub(1) = res;
             }
 
             other => unported(other),
