@@ -1648,3 +1648,15 @@ RuntimeError raised later at line 19. In the C++ the caught exception is not lef
 next raise picks it up as context. First place to look: POP_EXCEPT / PUSH_EXC_INFO leaving
 the handled exception in `excInfo` (which `_alifErr_setObject` uses for implicit chaining)
 when the C++ has cleared it. Do not suppress the lines; find the rule.
+
+**Where the chain comes from, from the code.** `_alifErr_setObject`
+(`source/AlifCore/Objects/Errors.cpp:186-207`) builds `__context__` from
+`_alifErr_getTopMostException(_thread)->excValue` — the exception stack, not the error state.
+So the extra ValueError entries mean `excInfo->excValue` still holds the caught ValueError at
+the moment the later RuntimeError is set. The C++ clears it in POP_EXCEPT
+(`ALIF_XSETREF(exc_info->excValue, IS(exc_value, NONE) ? nullptr : steal(exc_value))`), and
+our POP_EXCEPT does the same call through `alifRustC_eval_excInfoSwap`. So the open question
+is which value reaches our POP_EXCEPT: if the handler's stack top is not the exception our
+PUSH_EXC_INFO pushed, we restore the wrong thing and leave the ValueError in place.
+Instrument POP_EXCEPT to print the value it restores and compare it with what PUSH_EXC_INFO
+stored, on `examples/PrimeNumbers.alif`.
