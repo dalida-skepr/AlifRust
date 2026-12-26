@@ -1660,3 +1660,14 @@ is which value reaches our POP_EXCEPT: if the handler's stack top is not the exc
 PUSH_EXC_INFO pushed, we restore the wrong thing and leave the ValueError in place.
 Instrument POP_EXCEPT to print the value it restores and compare it with what PUSH_EXC_INFO
 stored, on `examples/PrimeNumbers.alif`.
+
+### 00:14 — the exception stack has one item, so the chain is not a stale item
+
+`excInfo` is only pushed/popped for generators (`giExcState.previousItem`,
+AlifEval.cpp:2803 and 3796). Frames do not push an exception item, so
+`_alifErr_getTopMostException` cannot walk to an older one and the "stale stack item"
+idea is out. With `excInfo->excValue` proven null after POP_EXCEPT, the remaining place
+`__context__` can come from is the moment `_alifErr_setObject` runs for the EOF error:
+print `_alifErr_getTopMostException(_thread)->excValue` at the top of `_alifErr_setObject`
+and compare it with what the C++ build has at the same point. That is a two-line,
+trace-gated print in Errors.cpp, and it settles which side sets the context.
