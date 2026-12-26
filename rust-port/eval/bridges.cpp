@@ -97,6 +97,28 @@ extern "C" void* alifRustC_eval_longFromSizeT(size_t _v) {
 	return (void*)alifLong_fromLong((AlifSizeT)_v);
 }
 
+// PUSH_EXC_INFO and POP_EXCEPT both swap the thread's current exception value.
+// One call covers both: it hands the old value to the caller (ownership
+// transferred, may be null) and stores the new one, taking over the reference
+// the caller passes (null clears it).
+extern "C" void* alifRustC_eval_excInfoSwap(AlifThread* _thread, void* _newValue) {
+	AlifObject* old = _thread->excInfo->excValue;
+	_thread->excInfo->excValue = (AlifObject*)_newValue;
+	return (void*)old;
+}
+
+// CLEANUP_THROW reads the value carried by a StopIteration. There is no public
+// accessor for it, so this is the one place that reaches into the struct, and it
+// returns a NEW reference (the C++ handler builds the stack ref with
+// ALIFSTACKREF_FROMALIFOBJECTNEW, so the same rule applies here).
+extern "C" void* alifRustC_eval_stopIterationValue(void* _exc) {
+	AlifObject* v = ((AlifStopIterationObject*)_exc)->value;
+	if (v == nullptr) {
+		return nullptr;
+	}
+	return (void*)ALIF_NEWREF(v);
+}
+
 // ALIFSTACKREF_FALSE: the tagged bits of the False singleton.
 extern "C" size_t alifRustC_eval_falseBits(void) {
 	return (size_t)(((uintptr_t)&_alifFalseClass_) | ALIF_TAG_DEFERRED);

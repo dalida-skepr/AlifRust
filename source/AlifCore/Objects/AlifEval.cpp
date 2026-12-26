@@ -4099,6 +4099,14 @@ raise_error:
 	return 0;
 }
 
+// Exported for the Rust port: do_raise is static to this file, and the
+// RAISE_VARARGS handler in Rust needs exactly this entry point. The C++
+// interpreter keeps calling do_raise directly, so nothing changes for it.
+extern "C" AlifIntT alifRustC_eval_doRaise(AlifThread* _thread, AlifObject* _exc,
+	AlifObject* _cause) {
+	return do_raise(_thread, _exc, _cause);
+}
+
 
 AlifIntT _alifEval_exceptionGroupMatch(AlifObject* _excValue, AlifObject* _matchType,
 	AlifObject** _match, AlifObject** _rest) { // 2040
