@@ -1797,3 +1797,26 @@ The build for a `.rs` change is:
 
 `check.sh --fast` now refuses when `libalif_eval.a` is older than any file under
 `rust-port/eval/src`, so the mistake fails loudly instead of passing.
+
+## 2026-12-27 01:54 — where the port stands before the speed work
+
+Baseline on the rebuilt binary, one run each, same box:
+
+| program | C++ | Rust | ratio |
+| --- | --- | --- | --- |
+| b1_nested | 0.756 | 0.986 | 1.30 |
+| b2_sort | 1.411 | 1.956 | 1.39 |
+| b3_queens | 0.793 | 1.804 | 2.27 |
+| b4_graph | 0.787 | 1.157 | 1.47 |
+| b5_hash | 0.900 | 1.063 | 1.18 |
+| b6_matmul | 0.947 | 1.232 | 1.30 |
+| total | 5.594 | 8.198 | 1.47 |
+
+b3 is the outlier: the innermost loop is function calls and comparisons, which is where a
+call into C++ for every incref/decref hurts most. That points at Step 0 of the speed plan:
+inline the refcount fast path (owned-by-this-thread increment and decrement) so the common
+case never leaves Rust, and keep the bridge call for the shared/immortal cases.
+
+Not reachable from source today, so not testable: END_ASYNC_FOR (needs an async iterator; no
+event loop in the tree) and CLEANUP_THROW (needs `انتج من`, which dies at opcode 19
+GET_YIELD_FROM_ITER in the C++ reference itself, recorded in problems-لغة-ألف.md).
