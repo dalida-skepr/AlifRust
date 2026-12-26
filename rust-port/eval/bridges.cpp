@@ -674,3 +674,46 @@ extern "C" long alifRustC_eval_ipDelta(AlifInterpreterFrame* _frame) {
 	AlifCodeUnit* base = _alifFrame_getBytecode(_frame);
 	return (long)(_frame->instrPtr - base);
 }
+
+// --- fault diagnostics --------------------------------------------------------
+// The first real run of the Rust loop dies with SIGSEGV/SIGBUS before executing
+// an instruction. gdb is not executable on this box, so the handler prints the
+// faulting address and the instruction pointer, relative to a known symbol, and
+// nm on the binary turns that back into a function name.
+#include <csignal>
+#include <cstdio>
+#include <unistd.h>
+#include <ucontext.h>
+
+static void alifRustFaultHandler(int _sig, siginfo_t* _info, void* _ctx) {
+	ucontext_t* uc = (ucontext_t*)_ctx;
+	unsigned long rip = (unsigned long)uc->uc_mcontext.gregs[REG_RIP];
+	unsigned long here = (unsigned long)&alifRustFaultHandler;
+	char buf[200];
+	int n = snprintf(buf, sizeof buf, "\n[fault] sig=%d addr=%p rip=%p rel=%ld\n",
+		_sig, _info->si_addr, (void*)rip, (long)(rip - here));
+	if (n > 0) {
+		ssize_t ignored = write(2, buf, (size_t)n);
+		(void)ignored;
+	}
+	_exit(139);
+}
+
+extern "C" void alifRustC_eval_installFaultHandler(void) {
+	struct sigaction sa{};
+	sa.sa_sigaction = alifRustFaultHandler;
+	sa.sa_flags = SA_SIGINFO;
+	sigemptyset(&sa.sa_mask);
+	sigaction(SIGSEGV, &sa, nullptr);
+	sigaction(SIGBUS, &sa, nullptr);
+}
+
+// The Rust mirror reads these fields directly; these accessors exist so a fault
+// can be told apart from a miscompiled mirror read.
+extern "C" AlifCodeUnit* alifRustC_eval_instrPtr(AlifInterpreterFrame* _frame) {
+	return _frame->instrPtr;
+}
+
+extern "C" AlifStackRef* alifRustC_eval_stackPointerOf(AlifInterpreterFrame* _frame) {
+	return _frame->stackPointer;
+}

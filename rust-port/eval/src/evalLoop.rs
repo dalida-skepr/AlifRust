@@ -92,6 +92,8 @@ extern "C" {
     fn alifRustC_eval_inlineCacheEntriesSend() -> i32;
     fn alifRustC_eval_frameFunc(frame: *mut AlifInterpreterFrame, out: *mut *mut c_void);
     fn alifRustC_eval_ipDelta(frame: *mut AlifInterpreterFrame) -> core::ffi::c_long;
+    fn alifRustC_eval_instrPtr(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
+    fn alifRustC_eval_stackPointerOf(frame: *mut AlifInterpreterFrame) -> *mut AlifStackRef;
     fn alifRustC_eval_intrinsic1(t: *mut c_void, oparg: i32, value: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_lookupSpecial(
         t: *mut c_void,
@@ -199,10 +201,16 @@ pub unsafe fn run(
     entryFrame: *mut AlifInterpreterFrame,
     tracing: bool,
 ) -> *mut c_void {
+    if tracing {
+        trace(b"[run] entered\n");
+    }
     let mut frame = frame;
+    if tracing {
+        trace(b"[run] frame local\n");
+    }
     let mut nextInstr: *mut AlifCodeUnit = (*frame).instrPtr;
     // resume_frame: the stack pointer is taken out of the frame, which clears it
-    let mut stackPointer: *mut AlifStackRef = (*frame).stackPointer;
+    let mut stackPointer: *mut AlifStackRef = alifRustC_eval_stackPointerOf(frame);
     (*frame).stackPointer = core::ptr::null_mut();
 
     'run: loop {

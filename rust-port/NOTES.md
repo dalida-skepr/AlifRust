@@ -1296,3 +1296,12 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   valid), the link (fixed by exporting the two internal-linkage tables). Next tool: a SIGSEGV/SIGBUS handler
   with SA_SIGINFO that prints `si_addr` and the faulting RIP, or a debugger if one can be installed - gdb is
   present but not executable on this box.
+- Fault tooling that works: `alifRustC_eval_installFaultHandler` (bridges.cpp) prints signal, si_addr and
+  RIP relative to a known symbol. Result on the first run: SIGSEGV/SIGBUS, **si_addr = nil**, faulting
+  instruction always at the same offset inside the inlined entry+run. Ruled out since: stack depth
+  (ulimit -s unlimited, same), optimisation level (opt-level 1, same crash), the Rust field reads
+  (swapped for C++ accessors `alifRustC_eval_instrPtr`/`_stackPointerOf`, same), env lookups, eprintln.
+  Raw `write(2,...)` traces placed between the last printing statement and the fault never appear, which
+  means the fault is inside the region the compiler emitted between them. Next: disassemble around
+  `alifRustFaultHandler + 8320` (the rel offset the handler prints) to see the exact instruction, or get a
+  working debugger.
