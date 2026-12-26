@@ -541,3 +541,17 @@ extern "C" void alifRustC_eval_setFunctionAttribute(void* _func, void* _attr, in
 	AlifObject** ptr = (AlifObject**)(((char*)_func) + offset);
 	*ptr = (AlifObject*)_attr;
 }
+
+extern "C" int alifRustC_eval_dictMergeEx(void* _dict, void* _update, int _override) {
+	return (int)_alifDict_mergeEx((AlifObject*)_dict, (AlifObject*)_update, _override);
+}
+
+extern "C" void* alifRustC_eval_importName(AlifThread* _thread, AlifInterpreterFrame* _frame,
+		void* _name, void* _fromList, void* _level) {
+	return (void*)_alifEval_importName(_thread, _frame, (AlifObject*)_name,
+		(AlifObject*)_fromList, (AlifObject*)_level);
+}
+
+extern "C" void* alifRustC_eval_importFrom(AlifThread* _thread, void* _from, void* _name) {
+	return (void*)_alifEval_importFrom(_thread, (AlifObject*)_from, (AlifObject*)_name);
+}

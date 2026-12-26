@@ -78,6 +78,15 @@ extern "C" {
     fn alifRustC_eval_isExactUStr(o: *mut c_void) -> i32;
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_noneBits() -> usize;
+    fn alifRustC_eval_dictMergeEx(dict: *mut c_void, update: *mut c_void, override_: i32) -> i32;
+    fn alifRustC_eval_importName(
+        t: *mut c_void,
+        frame: *mut AlifInterpreterFrame,
+        name: *mut c_void,
+        fromList: *mut c_void,
+        level: *mut c_void,
+    ) -> *mut c_void;
+    fn alifRustC_eval_importFrom(t: *mut c_void, from: *mut c_void, name: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_setFunctionAttribute(func: *mut c_void, attr: *mut c_void, oparg: i32);
     fn alifRustC_eval_buildMap(values: *mut AlifStackRef, n: i32) -> *mut c_void;
     fn alifRustC_eval_buildSet(values: *mut AlifStackRef, n: i32) -> *mut c_void;
@@ -1050,6 +1059,71 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 );
                 *stackPointer.sub(2) = funcIn;
                 stackPointer = stackPointer.sub(1);
+            }
+
+            opcodes::DICT_MERGE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let update = *stackPointer.sub(1);
+                let dict = *stackPointer.sub(2 + (oparg - 1));
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_dictMergeEx(dict.asObjectBorrow(), update.asObjectBorrow(), 2);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                if err < 0 {
+                    stackRefClose(update);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                stackRefClose(update);
+                stackPointer = stackPointer.sub(1);
+            }
+            opcodes::IMPORT_NAME => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let fromList = *stackPointer.sub(1);
+                let level = *stackPointer.sub(2);
+                let name = alifRustC_eval_codeName(frame, oparg as i32);
+                (*frame).stackPointer = stackPointer;
+                let resObj = alifRustC_eval_importName(
+                    thread,
+                    frame,
+                    name,
+                    fromList.asObjectBorrow(),
+                    level.asObjectBorrow(),
+                );
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(level);
+                stackRefClose(fromList);
+                if resObj.is_null() {
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *stackPointer.sub(2) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(resObj),
+                };
+                stackPointer = stackPointer.sub(1);
+            }
+            opcodes::IMPORT_FROM => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let from = *stackPointer.sub(1);
+                let name = alifRustC_eval_codeName(frame, oparg as i32);
+                (*frame).stackPointer = stackPointer;
+                let resObj = alifRustC_eval_importFrom(thread, from.asObjectBorrow(), name);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                if resObj.is_null() {
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *stackPointer = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(resObj),
+                };
+                stackPointer = stackPointer.add(1);
             }
 
             other => unported(other),
