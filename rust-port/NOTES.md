@@ -1229,8 +1229,8 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   STORE_FAST, LOAD_FAST_LOAD_FAST, LOAD_SMALL_INT, JUMP_FORWARD, JUMP_BACKWARD,
   BINARY_SUBSCR, BINARY_OP, POP_JUMP_IF_FALSE, COMPARE_OP, FOR_ITER, LOAD_NAME, LIST_APPEND,
   LOAD_GLOBAL, LOAD_ATTR, STORE_SUBSCR, TO_BOOL, POP_JUMP_IF_TRUE, LOAD_CONST, LOAD_CONST_IMMORTAL,
-  GET_ITER, BUILD_LIST, BUILD_TUPLE, COPY, SWAP, IS_OP, STORE_NAME (31 of 101, and
-  **85.2% of all dispatches**). The loop mirrors the
+  GET_ITER, BUILD_LIST, BUILD_TUPLE, COPY, SWAP, IS_OP, STORE_NAME, RETURN_VALUE,
+  INTERPRETER_EXIT (33 of 101, and **85.4% of all dispatches**). The loop mirrors the
   C++ exactly: record `instrPtr`, advance, re-read. Unported opcodes abort with the opcode number, so
   a half-ported loop can never return a plausible wrong answer. Bridges in `eval/bridges.cpp`:
   incref/decref, small-int immortal, evalBreaker, QSBR quiescent state.
@@ -1243,3 +1243,10 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
 - The ported handlers cannot be verified by running a program until the loop covers every opcode the
   benchmarks use (78). Until then the only checks are: the crate compiles, the layout check is 16/16,
   and the C++ path is untouched.
+- Frame switching is ported: RETURN_VALUE pops the dying frame, moves to `previous`, reloads the
+  instruction pointer from `returnOffset` and pushes the value onto the caller's stack; INTERPRETER_EXIT
+  hands the value back to C++ and restores `currentFrame`. The C++ does the same thing inline, which is
+  why the Rust loop runs the whole call stack rather than one frame.
+- NOT ported yet: the error path (`pop_N_error` -> `error` -> `exception_unwind`, including the
+  static `get_exceptionHandler` varint walk). Every handler that can fail currently returns null with
+  the frame still live, which is only correct once the unwind is ported. That is the next block.

@@ -55,6 +55,14 @@ extern "C" {
     fn alifRustC_eval_const(frame: *mut AlifInterpreterFrame, i: i32) -> *mut c_void;
     fn alifRustC_eval_refFromNew(o: *mut c_void) -> usize;
     fn alifRustC_eval_is(a: *mut c_void, b: *mut c_void) -> i32;
+    fn alifRustC_eval_setCurrentFrame(t: *mut c_void, frame: *mut AlifInterpreterFrame);
+    fn alifRustC_eval_previousFrame(frame: *mut AlifInterpreterFrame) -> *mut c_void;
+    fn alifRustC_eval_leaveRecursiveCall(t: *mut c_void);
+    fn alifRustC_eval_bumpCppRecursion(t: *mut c_void);
+    fn alifRustC_eval_frameClearAndPop(t: *mut c_void, frame: *mut AlifInterpreterFrame);
+    fn alifRustC_eval_loadIp(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
+    fn alifRustC_eval_bytecode(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
+    fn alifRustC_eval_stackBase(frame: *mut AlifInterpreterFrame) -> *mut AlifStackRef;
     fn alifRustC_eval_storeName(
         t: *mut c_void,
         frame: *mut AlifInterpreterFrame,
@@ -108,6 +116,8 @@ fn unported(op: u8) -> ! {
 /// Run one frame. Returns the frame's result, or null with an error set on the
 /// thread.
 pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut c_void {
+    let entryFrame = frame;
+    let mut frame = frame;
     let mut nextInstr: *mut AlifCodeUnit = (*frame).instrPtr;
     // resume_frame: the stack pointer is taken out of the frame, which clears it
     let mut stackPointer: *mut AlifStackRef = (*frame).stackPointer;
@@ -610,6 +620,33 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                     return core::ptr::null_mut();
                 }
                 stackPointer = stackPointer.sub(1);
+            }
+
+            opcodes::RETURN_VALUE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let retval = *stackPointer.sub(1);
+                stackPointer = stackPointer.sub(1);
+                (*frame).stackPointer = stackPointer;
+                alifRustC_eval_leaveRecursiveCall(thread);
+                let dying = frame;
+                frame = alifRustC_eval_previousFrame(dying) as *mut AlifInterpreterFrame;
+                alifRustC_eval_setCurrentFrame(thread, frame);
+                alifRustC_eval_frameClearAndPop(thread, dying);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                nextInstr = alifRustC_eval_loadIp(frame);
+                *stackPointer = retval;
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::INTERPRETER_EXIT => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let retval = *stackPointer.sub(1);
+                let prev = alifRustC_eval_previousFrame(frame);
+                alifRustC_eval_setCurrentFrame(thread, prev as *mut AlifInterpreterFrame);
+                alifRustC_eval_bumpCppRecursion(thread);
+                return alifRustC_eval_asObjectSteal(retval.bits);
             }
 
             other => unported(other),

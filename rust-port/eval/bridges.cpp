@@ -163,3 +163,38 @@ extern "C" int alifRustC_eval_storeName(AlifThread* _thread, AlifInterpreterFram
 	}
 	return (int)alifObject_setItem(ns, name, (AlifObject*)_v);
 }
+
+// --- frame switching (RETURN_VALUE / INTERPRETER_EXIT) -----------------------
+
+extern "C" void alifRustC_eval_setCurrentFrame(AlifThread* _thread, AlifInterpreterFrame* _frame) {
+	_thread->currentFrame = _frame;
+}
+
+extern "C" void* alifRustC_eval_previousFrame(AlifInterpreterFrame* _frame) {
+	return (void*)_frame->previous;
+}
+
+extern "C" void alifRustC_eval_leaveRecursiveCall(AlifThread* _thread) {
+	_alif_leaveRecursiveCallAlif(_thread);
+}
+
+extern "C" void alifRustC_eval_bumpCppRecursion(AlifThread* _thread) {
+	_thread->cppRecursionRemaining += ALIF_EVAL_CPP_STACK_UNITS;
+}
+
+extern "C" void alifRustC_eval_frameClearAndPop(AlifThread* _thread, AlifInterpreterFrame* _frame) {
+	_alifEval_frameClearAndPop(_thread, _frame);
+}
+
+// LOAD_IP(_frame->returnOffset): where the caller resumes.
+extern "C" AlifCodeUnit* alifRustC_eval_loadIp(AlifInterpreterFrame* _frame) {
+	return _alifFrame_getBytecode(_frame) + _frame->returnOffset;
+}
+
+extern "C" AlifCodeUnit* alifRustC_eval_bytecode(AlifInterpreterFrame* _frame) {
+	return _alifFrame_getBytecode(_frame);
+}
+
+extern "C" AlifStackRef* alifRustC_eval_stackBase(AlifInterpreterFrame* _frame) {
+	return _alifFrame_stackBase(_frame);
+}
