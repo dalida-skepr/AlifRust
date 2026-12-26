@@ -32,6 +32,11 @@ extern "C" {
     fn alifRustC_eval_numberInvert(v: *mut c_void) -> usize;
     fn alifRustC_eval_buildSliceConsume(startBits: usize, stopBits: usize) -> *mut c_void;
     fn alifRustC_eval_delItem(container: *mut c_void, sub: *mut c_void) -> i32;
+    fn alifRustC_eval_deleteName(
+        thread: *mut c_void,
+        frame: *mut AlifInterpreterFrame,
+        oparg: i32,
+    ) -> i32;
     fn alifRustC_eval_trueBits() -> usize;
     fn alifRustC_eval_refFromSteal(o: *mut c_void) -> usize;
     fn alifRustC_eval_richCompare(l: *mut c_void, r: *mut c_void, op: i32) -> *mut c_void;
@@ -360,6 +365,29 @@ pub unsafe fn run(
                 };
                 stackPointer = stackPointer.sub(1);
             }
+            // ---- deletion -------------------------------------------------------
+            opcodes::DELETE_FAST => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let slot = (*frame).localsPlus().add(oparg);
+                if (*slot).bits == 0 {
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *slot = AlifStackRef { bits: 0 };
+            }
+            opcodes::DELETE_NAME => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_deleteName(thread, frame, oparg as i32);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                if err != 0 {
+                    break 'dispatch;
+                }
+            }
+
             // ---- slicing and deletion -------------------------------------------
             opcodes::BINARY_SLICE => {
                 (*frame).instrPtr = nextInstr;

@@ -4,7 +4,7 @@
   `rust loop identical: 25  differ: 0` on the six benchmarks, six tests, eight examples and five repros.
   Speed is at parity with the C++ interpreter on all six benchmarks (b1 759 vs 752 ms, b2 1463 vs 1455,
   b3 782 vs 798, b4 773 vs 778, b5 891 vs 895, b6 993 vs 986 - best of three, same session, idle box),
-  i.e. still about 190M opcodes/s. 76 of 101 handlers are ported (UNARY_NEGATIVE, UNARY_INVERT, UNARY_NOT, BINARY_SLICE, DELETE_SUBSCR added, each with a runnable test: tests/t7_unary.alif, tests/t8_slice.alif); an unported one
+  i.e. still about 190M opcodes/s. 76 of 101 handlers are ported (UNARY_NEGATIVE, UNARY_INVERT, UNARY_NOT, BINARY_SLICE, DELETE_SUBSCR, DELETE_FAST, DELETE_NAME added, each with a runnable test: tests/t7_unary.alif, tests/t8_slice.alif, tests/t9_delete.alif); an unported one
   aborts loudly instead of guessing, which is what made this milestone safe to reach.
   The loop-entry crash that blocked this for several runs was a bridge bug, not an ABI or layout
   problem: `LOAD_IP` is `_frame->instrPtr + offset`, and the bridges computed `bytecode(frame) + offset`

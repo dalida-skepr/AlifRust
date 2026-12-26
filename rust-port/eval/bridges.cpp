@@ -76,6 +76,21 @@ extern "C" int alifRustC_eval_delItem(void* _container, void* _sub) {
 	return alifObject_delItem((AlifObject*)_container, (AlifObject*)_sub);
 }
 
+// DELETE_NAME: the locals mapping is not reachable from Rust as a macro, and the
+// SystemError it formats when locals is null is easier to keep in one place.
+extern "C" void* alifRustC_eval_codeName(AlifInterpreterFrame* _frame, int _i);
+
+extern "C" int alifRustC_eval_deleteName(AlifThread* _thread, AlifInterpreterFrame* _frame, int _oparg) {
+	AlifObject* name = (AlifObject*)alifRustC_eval_codeName(_frame, _oparg);
+	AlifObject* ns = _frame->locals;
+	if (ns == nullptr) {
+		_alifErr_format(_thread, _alifExcSystemError_,
+			"قيمة locals اصبحت فارغة عند حذف %R", name);
+		return -1;
+	}
+	return alifObject_delItem(ns, name) != 0 ? -1 : 0;
+}
+
 // ALIFSTACKREF_FALSE: the tagged bits of the False singleton.
 extern "C" size_t alifRustC_eval_falseBits(void) {
 	return (size_t)(((uintptr_t)&_alifFalseClass_) | ALIF_TAG_DEFERRED);
