@@ -116,3 +116,50 @@ extern "C" int alifRustC_eval_getMethod(void* _o, void* _name, void** _out) {
 extern "C" void* alifRustC_eval_getAttr(void* _o, void* _name) {
 	return (void*)alifObject_getAttr((AlifObject*)_o, (AlifObject*)_name);
 }
+
+extern "C" int alifRustC_eval_setItem(void* _container, void* _sub, void* _v) {
+	return (int)alifObject_setItem((AlifObject*)_container, (AlifObject*)_sub, (AlifObject*)_v);
+}
+
+extern "C" void* alifRustC_eval_getIter(void* _o) {
+	return (void*)alifObject_getIter((AlifObject*)_o);
+}
+
+extern "C" void* alifRustC_eval_buildList(AlifStackRef* _values, int _n) {
+	return (void*)_alifList_fromStackRefSteal(_values, _n);
+}
+
+extern "C" void* alifRustC_eval_buildTuple(AlifStackRef* _values, int _n) {
+	return (void*)_alifTuple_fromStackRefSteal(_values, _n);
+}
+
+// GETITEM(FRAME_CO_CONSTS, oparg)
+extern "C" void* alifRustC_eval_const(AlifInterpreterFrame* _frame, int _i) {
+	return (void*)ALIFTUPLE_GET_ITEM(_alifFrame_getCode(_frame)->consts, _i);
+}
+
+// ALIFSTACKREF_FROMALIFOBJECTNEW: a new reference, tagged if the object is immortal.
+extern "C" size_t alifRustC_eval_refFromNew(void* _o) {
+	ALIF_INCREF((AlifObject*)_o);
+	AlifStackRef r = _alifStackRef_fromAlifObjectSteal((AlifObject*)_o);
+	return (size_t)r.bits;
+}
+
+extern "C" int alifRustC_eval_is(void* _a, void* _b) {
+	return (int)ALIF_IS((AlifObject*)_a, (AlifObject*)_b);
+}
+
+// STORE_NAME: the locals-namespace store, including the SystemError path.
+extern "C" int alifRustC_eval_storeName(AlifThread* _thread, AlifInterpreterFrame* _frame, void* _name, void* _v) {
+	AlifObject* name = (AlifObject*)_name;
+	AlifObject* ns = _frame->locals;
+	if (ns == nullptr) {
+		_alifErr_format(_thread, _alifExcSystemError_,
+			"متغير locals اصبح فارغ عند تخزين %R", name);
+		return -1;
+	}
+	if (ALIFDICT_CHECKEXACT(ns)) {
+		return (int)alifDict_setItem(ns, name, (AlifObject*)_v);
+	}
+	return (int)alifObject_setItem(ns, name, (AlifObject*)_v);
+}

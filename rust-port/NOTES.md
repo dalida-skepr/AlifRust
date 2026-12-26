@@ -1228,7 +1228,9 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
 - First handler batch ported in `eval/src/evalLoop.rs`: CACHE, NOP, POP_TOP, END_FOR, LOAD_FAST,
   STORE_FAST, LOAD_FAST_LOAD_FAST, LOAD_SMALL_INT, JUMP_FORWARD, JUMP_BACKWARD,
   BINARY_SUBSCR, BINARY_OP, POP_JUMP_IF_FALSE, COMPARE_OP, FOR_ITER, LOAD_NAME, LIST_APPEND,
-  LOAD_GLOBAL, LOAD_ATTR (19 of 101, and **79.9% of all dispatches**). The loop mirrors the
+  LOAD_GLOBAL, LOAD_ATTR, STORE_SUBSCR, TO_BOOL, POP_JUMP_IF_TRUE, LOAD_CONST, LOAD_CONST_IMMORTAL,
+  GET_ITER, BUILD_LIST, BUILD_TUPLE, COPY, SWAP, IS_OP, STORE_NAME (31 of 101, and
+  **85.2% of all dispatches**). The loop mirrors the
   C++ exactly: record `instrPtr`, advance, re-read. Unported opcodes abort with the opcode number, so
   a half-ported loop can never return a plausible wrong answer. Bridges in `eval/bridges.cpp`:
   incref/decref, small-int immortal, evalBreaker, QSBR quiescent state.

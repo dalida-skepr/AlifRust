@@ -48,6 +48,19 @@ extern "C" {
     fn alifRustC_eval_nullBits() -> usize;
     fn alifRustC_eval_getMethod(o: *mut c_void, name: *mut c_void, out: *mut *mut c_void) -> i32;
     fn alifRustC_eval_getAttr(o: *mut c_void, name: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_setItem(container: *mut c_void, sub: *mut c_void, v: *mut c_void) -> i32;
+    fn alifRustC_eval_getIter(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_buildList(values: *mut AlifStackRef, n: i32) -> *mut c_void;
+    fn alifRustC_eval_buildTuple(values: *mut AlifStackRef, n: i32) -> *mut c_void;
+    fn alifRustC_eval_const(frame: *mut AlifInterpreterFrame, i: i32) -> *mut c_void;
+    fn alifRustC_eval_refFromNew(o: *mut c_void) -> usize;
+    fn alifRustC_eval_is(a: *mut c_void, b: *mut c_void) -> i32;
+    fn alifRustC_eval_storeName(
+        t: *mut c_void,
+        frame: *mut AlifInterpreterFrame,
+        name: *mut c_void,
+        v: *mut c_void,
+    ) -> i32;
     fn alifRustC_eval_loadName(
         t: *mut c_void,
         frame: *mut AlifInterpreterFrame,
@@ -440,6 +453,163 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                     *stackPointer = selfOrNull;
                 }
                 stackPointer = stackPointer.add(oparg & 1);
+            }
+
+            opcodes::STORE_SUBSCR => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(2);
+                let sub = *stackPointer.sub(1);
+                let container = *stackPointer.sub(2);
+                let v = *stackPointer.sub(3);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_setItem(
+                    container.asObjectBorrow(),
+                    sub.asObjectBorrow(),
+                    v.asObjectBorrow(),
+                );
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(v);
+                stackRefClose(container);
+                stackRefClose(sub);
+                if err != 0 {
+                    (*frame).stackPointer = stackPointer.sub(3);
+                    return core::ptr::null_mut();
+                }
+                stackPointer = stackPointer.sub(3);
+            }
+            opcodes::TO_BOOL => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(4);
+                let value = *stackPointer.sub(1);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_isTrue(value.asObjectBorrow());
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(value);
+                if err < 0 {
+                    (*frame).stackPointer = stackPointer.sub(1);
+                    return core::ptr::null_mut();
+                }
+                *stackPointer.sub(1) = AlifStackRef {
+                    bits: if err != 0 {
+                        alifRustC_eval_trueBits()
+                    } else {
+                        alifRustC_eval_falseBits()
+                    },
+                };
+            }
+            opcodes::POP_JUMP_IF_TRUE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(2);
+                let cond = *stackPointer.sub(1);
+                if cond.bits == alifRustC_eval_trueBits() {
+                    nextInstr = nextInstr.add(oparg);
+                }
+                stackPointer = stackPointer.sub(1);
+            }
+
+            opcodes::LOAD_CONST => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let obj = alifRustC_eval_const(frame, oparg as i32);
+                *stackPointer = AlifStackRef {
+                    bits: alifRustC_eval_refFromNew(obj),
+                };
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::LOAD_CONST_IMMORTAL => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let obj = alifRustC_eval_const(frame, oparg as i32);
+                *stackPointer = AlifStackRef {
+                    bits: obj as usize | 1,
+                };
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::GET_ITER => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let iterable = *stackPointer.sub(1);
+                (*frame).stackPointer = stackPointer;
+                let iterObj = alifRustC_eval_getIter(iterable.asObjectBorrow());
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(iterable);
+                if iterObj.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(1);
+                    return core::ptr::null_mut();
+                }
+                *stackPointer.sub(1) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(iterObj),
+                };
+            }
+            opcodes::BUILD_LIST | opcodes::BUILD_TUPLE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let values = stackPointer.sub(oparg);
+                let obj = if opcode == opcodes::BUILD_LIST {
+                    alifRustC_eval_buildList(values, oparg as i32)
+                } else {
+                    alifRustC_eval_buildTuple(values, oparg as i32)
+                };
+                if obj.is_null() {
+                    stackPointer = stackPointer.sub(oparg);
+                    (*frame).stackPointer = stackPointer;
+                    return core::ptr::null_mut();
+                }
+                *values = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(obj),
+                };
+                stackPointer = stackPointer.add(1 - oparg);
+            }
+            opcodes::COPY => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let bottom = *stackPointer.sub(1 + (oparg - 1));
+                *stackPointer = stackRefDup(bottom);
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::SWAP => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let top = *stackPointer.sub(1);
+                let bottom = *stackPointer.sub(2 + (oparg - 2));
+                *stackPointer.sub(2 + (oparg - 2)) = top;
+                *stackPointer.sub(1) = bottom;
+            }
+            opcodes::IS_OP => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let right = *stackPointer.sub(1);
+                let left = *stackPointer.sub(2);
+                let res = alifRustC_eval_is(left.asObjectBorrow(), right.asObjectBorrow()) ^ (oparg as i32);
+                stackRefClose(left);
+                stackRefClose(right);
+                *stackPointer.sub(2) = AlifStackRef {
+                    bits: if res != 0 {
+                        alifRustC_eval_trueBits()
+                    } else {
+                        alifRustC_eval_falseBits()
+                    },
+                };
+                stackPointer = stackPointer.sub(1);
+            }
+            opcodes::STORE_NAME => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let v = *stackPointer.sub(1);
+                let name = alifRustC_eval_codeName(frame, oparg as i32);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_storeName(thread, frame, name, v.asObjectBorrow());
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(v);
+                if err != 0 {
+                    (*frame).stackPointer = stackPointer.sub(1);
+                    return core::ptr::null_mut();
+                }
+                stackPointer = stackPointer.sub(1);
             }
 
             other => unported(other),
