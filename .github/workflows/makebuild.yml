@@ -140,6 +140,33 @@ jobs:
           name: alif-linux-x86_64
           path: dist
 
+      # The binary alone is not runnable: it finds the standard library by
+      # searching upward from its own directory for library/, so the asset ships
+      # the two together. This unpacks them into a clean directory, the way a
+      # user would, and runs a program there before anything is uploaded.
+      - name: build and prove the standalone tarball
+        run: |
+          set -eu
+          VERSION=$(sed -n 's/^#define ALIF_VERSION *"\(.*\)"/\1/p' source/AlifCore/Include/Main/AlifVersion.h)
+          test -n "$VERSION"
+          PKG="alif-$VERSION-linux-x86_64"
+          rm -rf "dist/$PKG" "dist/$PKG.tar.gz"
+          mkdir -p "dist/$PKG"
+          cp dist/alif "dist/$PKG/alif"
+          cp -r library "dist/$PKG/library"
+          tar -C dist -czf "dist/$PKG.tar.gz" "$PKG"
+          # Run it the way a user does: unpacked somewhere else, no repo around.
+          CLEAN=$(mktemp -d)
+          tar -C "$CLEAN" -xzf "dist/$PKG.tar.gz"
+          out=$("$CLEAN/$PKG/alif" tests/t7_unary.alif 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q '^صح$' || { echo "FAIL: the tarball does not run a program on its own"; exit 1; }
+          if echo "$out" | grep -q 'لم يتم العثور على مكتبة'; then
+            echo "FAIL: the tarball still cannot find its library"
+            exit 1
+          fi
+          rm -rf "$CLEAN"
+
       - name: publish one rolling pre-release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -162,7 +189,13 @@ jobs:
           fi
 
           NOTES="version: $VERSION
-          linux-x86_64: C++ path and both Rust paths (lexer, parser), tests compared on each.
+          linux-x86_64: the Rust interpreter is the default. Two assets: the bare binary
+          (alif-$VERSION-linux-x86_64) and a tarball (alif-$VERSION-linux-x86_64.tar.gz) that
+          contains the binary with library/ beside it - use the tarball unless you have a
+          checkout, because the binary finds the standard library by searching upward from its
+          own directory and the bare download has none. Set ALIF_CPP_EVAL=1 to run the C++
+          interpreter instead of Rust. Currently about 1.5x slower than the C++ build on the
+          six benchmarks (8,671 ms against 5,710 ms, measured on one machine).
           android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
           windows-x86_64: C++ path only (no Rust path on Windows yet).
           macOS: no asset, macOS runners are not being allocated to this repo (see the macOS probe workflow)."
@@ -171,6 +204,7 @@ jobs:
               --notes "$NOTES" --target "$GITHUB_SHA"
           fi
           gh release upload "$TAG" "dist/alif-$VERSION-linux-x86_64" --clobber
+          gh release upload "$TAG" "dist/alif-$VERSION-linux-x86_64.tar.gz" --clobber
           gh release edit "$TAG" --notes "$NOTES"
 
   android-build:

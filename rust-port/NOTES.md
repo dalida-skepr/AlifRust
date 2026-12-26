@@ -1752,3 +1752,22 @@ port finished.
 The gate also has `--all` now: each phase still stops on its first difference by default,
 because a gate wants a fast no, but `--all` keeps going and lists every difference so "how
 many are behind the first one" has an answer.
+
+## 2026-12-27 01:03 — the release binary was not runnable on its own
+
+`source/Modules/تحديد_المسارات.alif` resolves the standard library by searching upward from
+the executable's own directory for `library/نظام_التشغيل.aliflib`. The published bare binary
+sits alone, so that search finds nothing, prints `لم يتم العثور على مكتبة المنصة المنفصلة`
+and exits. The gate never saw it because every test in the repo runs from a checkout where
+`library/` is right there.
+
+What the release does now:
+- The bare binary is still published, for people who have a checkout.
+- A tarball `alif-<version>-linux-x86_64.tar.gz` is published with the binary and `library/`
+  beside it. That is the asset to download. It is 1,387,782 bytes for 0.1.0.
+- The publish job unpacks the tarball into a clean temporary directory, runs
+  `tests/t7_unary.alif` from there, requires the expected last line and requires the
+  "cannot find library" warning to be absent. It fails before uploading otherwise.
+
+Checked locally the same way: unpacked into a fresh directory with no repo around it, it
+prints `-5 / 5 / خطأ / صح`.
