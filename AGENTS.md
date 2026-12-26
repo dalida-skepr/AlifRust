@@ -29,6 +29,22 @@ Write in Alif anything the language can express, even if it is slower today (it 
 What Alif cannot reach (libm, system calls, the lexer core, the object model, what the interpreter itself needs) is written in Rust.
 C++ stays a reference for comparison only and is never chosen for new code.
 
+## Decision: coverage before representation
+Decided 26 Dec, by the owner through main, and not to be reopened by a later run.
+
+The port moves through the stages in order - lexer, parser, codegen, eval loop, object model, runtime
+services, modules, CLI - and the object model stage moves through its areas in the order in
+`benchmarks/objectmodel-baseline.md`. Changing the object representation (so that objects stop being
+allocated and refcounted C++ structs) is deliberately NOT part of that order.
+
+Reason: a representation change is a real design step, and doing it mid-port would put the
+identical-behaviour gate at risk while the port still covers only part of the language - a difference
+that shows up then cannot be told apart from a porting bug. It becomes its own stage, after the port
+covers the language, with its own baseline, and the owner decides on it when we get there.
+
+What this means in practice: when a slice moves code without moving a number, say so plainly. A
+correctness report that admits no speed was gained is worth more than an improvement story.
+
 ## Build
 - C++ path: `cd linuxBuild && make release -j4` -> `build/alif`
 - Rust-lexer path: `cd linuxBuild && rm -f build/alif && make USE_RUST_LEXER=1 -j4` -> `build/alif` (Rust lexer; the C++ one stays available as `alifTokenizer_get_cpp`)
