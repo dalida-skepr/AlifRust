@@ -9,8 +9,10 @@ env:
   RUST_TOOLCHAIN: "1.83.0"
 
 jobs:
+  # ubuntu-22.04, not latest: the published artifact must run on older distros.
+  # Building on 24.04 pins the binary to glibc 2.38, which Ubuntu 22.04 cannot load.
   linux-build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     defaults:
       run:
         working-directory: ./linuxBuild
