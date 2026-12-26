@@ -584,3 +584,57 @@ extern "C" void* alifRustC_eval_lookupSpecial(AlifThread* _thread, void* _owner,
 	}
 	return (void*)attrObj;
 }
+
+// --- generators (YIELD_VALUE / RETURN_GENERATOR) ------------------------------
+
+extern "C" void* alifRustC_eval_genFromFrame(AlifInterpreterFrame* _frame) {
+	return (void*)_alifGen_getGeneratorFromFrame(_frame);
+}
+
+extern "C" void alifRustC_eval_genSetFrameState(void* _gen, int _state) {
+	((AlifGenObject*)_gen)->giFrameState = (AlifFrameState_)_state;
+}
+
+// thread->excInfo <-> gen->giExcState.previousItem
+extern "C" void alifRustC_eval_genSwapExcState(AlifThread* _thread, void* _gen) {
+	AlifGenObject* gen = (AlifGenObject*)_gen;
+	_thread->excInfo = gen->giExcState.previousItem;
+	gen->giExcState.previousItem = nullptr;
+}
+
+extern "C" void* alifRustC_eval_makeCoro(void* _func) {
+	return (void*)_alif_makeCoro((AlifFunctionObject*)_func);
+}
+
+extern "C" void* alifRustC_eval_genFrame(void* _gen) {
+	return (void*)&((AlifGenObject*)_gen)->giIFrame;
+}
+
+extern "C" void alifRustC_eval_frameCopy(AlifInterpreterFrame* _src, AlifInterpreterFrame* _dst) {
+	_alifFrame_copy(_src, _dst);
+}
+
+extern "C" void alifRustC_eval_setFrameOwnerGenerator(void* _frame) {
+	((AlifInterpreterFrame*)_frame)->owner = (char)FrameOwner::FRAME_OWNED_BY_GENERATOR;
+}
+
+extern "C" void alifRustC_eval_popFrame(AlifThread* _thread, AlifInterpreterFrame* _frame) {
+	_alifThreadState_popFrame(_thread, _frame);
+}
+
+extern "C" void alifRustC_eval_setFramePrevious(void* _frame, void* _prev) {
+	((AlifInterpreterFrame*)_frame)->previous = (AlifInterpreterFrame*)_prev;
+}
+
+extern "C" AlifCodeUnit* alifRustC_eval_loadIpAt(AlifInterpreterFrame* _frame, int _offset) {
+	return _alifFrame_getBytecode(_frame) + _offset;
+}
+
+// INLINE_CACHE_ENTRIES_SEND, from the code-object cache layout.
+extern "C" int alifRustC_eval_inlineCacheEntriesSend(void) {
+	return (int)INLINE_CACHE_ENTRIES_SEND;
+}
+
+extern "C" void alifRustC_eval_frameFunc(AlifInterpreterFrame* _frame, void** _out) {
+	*_out = (void*)alifStackRef_asAlifObjectBorrow(_frame->funcObj);
+}

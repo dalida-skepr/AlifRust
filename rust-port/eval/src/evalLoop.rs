@@ -79,6 +79,18 @@ extern "C" {
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_noneBits() -> usize;
     fn alifRustC_eval_buildClass(frame: *mut AlifInterpreterFrame) -> *mut c_void;
+    fn alifRustC_eval_genFromFrame(frame: *mut AlifInterpreterFrame) -> *mut c_void;
+    fn alifRustC_eval_genSetFrameState(gen: *mut c_void, state: i32);
+    fn alifRustC_eval_genSwapExcState(t: *mut c_void, gen: *mut c_void);
+    fn alifRustC_eval_makeCoro(func: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_genFrame(gen: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_frameCopy(src: *mut AlifInterpreterFrame, dst: *mut AlifInterpreterFrame);
+    fn alifRustC_eval_setFrameOwnerGenerator(frame: *mut c_void);
+    fn alifRustC_eval_popFrame(t: *mut c_void, frame: *mut AlifInterpreterFrame);
+    fn alifRustC_eval_setFramePrevious(frame: *mut c_void, prev: *mut c_void);
+    fn alifRustC_eval_loadIpAt(frame: *mut AlifInterpreterFrame, offset: i32) -> *mut AlifCodeUnit;
+    fn alifRustC_eval_inlineCacheEntriesSend() -> i32;
+    fn alifRustC_eval_frameFunc(frame: *mut AlifInterpreterFrame, out: *mut *mut c_void);
     fn alifRustC_eval_intrinsic1(t: *mut c_void, oparg: i32, value: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_lookupSpecial(
         t: *mut c_void,
@@ -1195,6 +1207,62 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                     }
                 };
                 stackPointer = stackPointer.add(2);
+            }
+
+            opcodes::YIELD_VALUE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let retval = *stackPointer.sub(1);
+                (*frame).instrPtr = (*frame).instrPtr.add(1);
+                let gen = alifRustC_eval_genFromFrame(frame);
+                // Frame_Suspended (-2) + oparg
+                alifRustC_eval_genSetFrameState(gen, -2 + oparg as i32);
+                stackPointer = stackPointer.sub(1);
+                (*frame).stackPointer = stackPointer;
+                alifRustC_eval_genSwapExcState(thread, gen);
+                alifRustC_eval_leaveRecursiveCall(thread);
+                let genFrame = frame;
+                let prev = alifRustC_eval_previousFrame(genFrame);
+                frame = prev as *mut AlifInterpreterFrame;
+                alifRustC_eval_setCurrentFrame(thread, frame);
+                alifRustC_eval_setFramePrevious(genFrame as *mut c_void, core::ptr::null_mut());
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                nextInstr = alifRustC_eval_loadIpAt(frame, 1 + alifRustC_eval_inlineCacheEntriesSend());
+                *stackPointer = retval;
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::RETURN_GENERATOR => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let mut func: *mut c_void = core::ptr::null_mut();
+                alifRustC_eval_frameFunc(frame, &mut func);
+                (*frame).stackPointer = stackPointer;
+                let gen = alifRustC_eval_makeCoro(func);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                if gen.is_null() {
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                let genFrame = alifRustC_eval_genFrame(gen);
+                (*frame).instrPtr = (*frame).instrPtr.add(1);
+                alifRustC_eval_frameCopy(frame, genFrame as *mut AlifInterpreterFrame);
+                // Frame_Created (-3)
+                alifRustC_eval_genSetFrameState(gen, -3);
+                alifRustC_eval_setFrameOwnerGenerator(genFrame);
+                alifRustC_eval_leaveRecursiveCall(thread);
+                let prev = alifRustC_eval_previousFrame(frame);
+                alifRustC_eval_popFrame(thread, frame);
+                frame = prev as *mut AlifInterpreterFrame;
+                alifRustC_eval_setCurrentFrame(thread, frame);
+                nextInstr = alifRustC_eval_loadIp(frame);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                *stackPointer = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(gen),
+                };
+                stackPointer = stackPointer.add(1);
             }
 
             other => unported(other),

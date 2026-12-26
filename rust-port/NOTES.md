@@ -1231,7 +1231,7 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   LOAD_GLOBAL, LOAD_ATTR, STORE_SUBSCR, TO_BOOL, POP_JUMP_IF_TRUE, LOAD_CONST, LOAD_CONST_IMMORTAL,
   GET_ITER, BUILD_LIST, BUILD_TUPLE, COPY, SWAP, IS_OP, STORE_NAME, RETURN_VALUE,
   INTERPRETER_EXIT, CONTAINS_OP, LIST_EXTEND, STORE_ATTR, UNPACK_SEQUENCE, SET_ADD, MAKE_FUNCTION
-  (67 of 101, and **86.9% of all dispatches**). The loop mirrors the
+  (69 of 101, and **86.9% of all dispatches**). The loop mirrors the
   C++ exactly: record `instrPtr`, advance, re-read. Unported opcodes abort with the opcode number, so
   a half-ported loop can never return a plausible wrong answer. Bridges in `eval/bridges.cpp`:
   incref/decref, small-int immortal, evalBreaker, QSBR quiescent state.
@@ -1264,3 +1264,7 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   needed no change.
 - Reminder while the passthrough is still in place: benchmarks/eval/check.sh proves the wiring and the
   binary's symbols, NOT the ported handlers. The handlers only run once `run()` replaces the passthrough.
+- Generators are ported too (YIELD_VALUE, RETURN_GENERATOR), through field-access bridges rather than a
+  C++ reimplementation: gen state, exc-state swap, makeCoro, frame copy, popFrame, LOAD_IP with an
+  explicit offset. Frame states are the C++ enum values: Frame_Created -3, Frame_Suspended -2.
+- Benchmark opcodes still missing: ['BINARY_OP_ADD_INT', 'BINARY_OP_SUBTRACT_INT', 'BINARY_OP_MULTIPLY_INT', 'RESUME_CHECK', 'BINARY_OP_ADD_UNICODE', 'CONTAINS_OP_SET', 'CONTAINS_OP_DICT', 'CHECK_EXC_MATCH', 'POP_EXCEPT', 'PUSH_EXC_INFO', 'RAISE_VARARGS'].
