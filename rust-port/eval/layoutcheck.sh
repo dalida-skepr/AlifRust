@@ -1,0 +1,19 @@
+#!/bin/bash
+# Build and run the layout check: every number in src/frame.rs must equal the
+# C++ compiler's. The passthrough symbol needs a stub here because this check
+# links the crate on its own, without the interpreter.
+set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="$HERE/../../source"
+INC="-I $SRC/Alif -I $SRC/AlifCore/Include/Core -I $SRC/AlifCore/Include/Main
+ -I $SRC/AlifCore/Include/Main/Atomics -I $SRC/AlifCore/Include/Main/mimalloc
+ -I $SRC/AlifCore/Include/Main/StringLib -I $SRC/AlifCore/Include/Main/FrozenModules
+ -I $SRC/AlifCore/Objects/clinic -I $SRC/Modules/_io -I $SRC/Modules/_io/clinic"
+export PATH=/workspace/toolchain/cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo
+( cd "$HERE" && cargo build --release )
+STUB=$(mktemp --suffix=.cpp)
+printf 'extern "C" void* alifEval_evalFrameDefault_cpp(void*, void*, int) { return nullptr; }\n' > "$STUB"
+${CXX:-c++} -std=c++20 -O2 -w $INC "$HERE/layoutcheck.cpp" "$STUB" -o /tmp/layoutcheck_eval \
+  -Wl,--allow-multiple-definition -Wl,--start-group "$HERE/target/release/libalif_eval.a" -Wl,--end-group
+rm -f "$STUB"
+/tmp/layoutcheck_eval

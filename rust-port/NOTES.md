@@ -1214,3 +1214,11 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   extra call per frame and it goes away as the loop moves into Rust.
 - `rust-port/eval` is now built by `rust-port/build.sh`, so CI compiles it even though nothing links
   it yet; a crate that stops compiling must not sit unnoticed.
+- Frame mirrors are in `rust-port/eval/src/frame.rs` and verified: `eval/layoutcheck.sh` prints
+  **16/16 match** (sizeof AlifStackRef/AlifCodeUnit/AlifInterpreterFrame, then every offset through
+  `localsPlus`). Only the fields the loop reads are mirrored; everything else goes through a bridge.
+  `AlifStackRef` is `{ uintptr_t bits }` with the low bit as the deferred/immortal tag, and
+  `AlifCodeUnit` is one 16-bit word: code in the low byte, arg in the high byte.
+- The dispatch shape to port: `DISPATCH()` loads `opcode`/`oparg` from `*nextInstr`, then jumps;
+  each handler first stores `_frame->instrPtr = nextInstr` (still pointing at its own word) and then
+  does `nextInstr += 1`, so the loop is fetch at `nextInstr`, record it, advance, execute.

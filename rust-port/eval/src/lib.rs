@@ -19,6 +19,7 @@
 
 use core::ffi::c_void;
 
+pub mod frame;
 pub mod opcodes;
 mod handlers;
 
@@ -70,4 +71,36 @@ pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
 #[no_mangle]
 pub extern "C" fn alifRustEval_stage() -> i32 {
     0
+}
+
+/// Layout numbers for `layoutcheck.cpp`: the same 16 values, in the same order,
+/// computed by the C++ compiler. A mismatch means the mirror is wrong and the
+/// loop must not be trusted.
+#[no_mangle]
+pub extern "C" fn alifRustEval_layout(out: *mut usize) {
+    use core::mem::{offset_of, size_of};
+    use frame::{AlifCodeUnit, AlifInterpreterFrame, AlifStackRef};
+    unsafe {
+        let v = [
+            size_of::<AlifStackRef>(),
+            size_of::<AlifCodeUnit>(),
+            size_of::<AlifInterpreterFrame>(),
+            offset_of!(AlifInterpreterFrame, executable),
+            offset_of!(AlifInterpreterFrame, previous),
+            offset_of!(AlifInterpreterFrame, funcObj),
+            offset_of!(AlifInterpreterFrame, globals),
+            offset_of!(AlifInterpreterFrame, builtins),
+            offset_of!(AlifInterpreterFrame, locals),
+            offset_of!(AlifInterpreterFrame, frameObj),
+            offset_of!(AlifInterpreterFrame, instrPtr),
+            offset_of!(AlifInterpreterFrame, tlbcIndex),
+            offset_of!(AlifInterpreterFrame, stackPointer),
+            offset_of!(AlifInterpreterFrame, returnOffset),
+            offset_of!(AlifInterpreterFrame, owner),
+            offset_of!(AlifInterpreterFrame, localsPlus),
+        ];
+        for (i, x) in v.iter().enumerate() {
+            *out.add(i) = *x;
+        }
+    }
 }
