@@ -1628,3 +1628,23 @@ called them an integer. That is what handed a boolean to `يبدا_ب()`. New br
 With that, `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 ALIF_RUST_OBJ=1` matches the C++ build on all
 16 test files and all 6 benchmarks. Gate phase 5 now runs exactly that combination, so the
 object paths are enforced in every frame.
+
+## 2026-12-27 00:09 — the gate was comparing stale binaries, and the traceback differs
+
+**The gate trap.** `check.sh --fast` reuses `build/alif_cpp` and `build/alif_eval` instead
+of rebuilding them. Both were from 15:16 today, so every `--fast` run since then compared
+two nine-hour-old binaries and reported green. It now refuses to run when either copy is
+older than any source file under `source/` or `rust-port/`; a stale binary can no longer
+produce a pass. Use the full run when in doubt.
+
+**What the fresh gate says.** 29 of 35 identical, 6 differ, all six in `examples/`, and all
+six only in the traceback text: the Rust path prints two extra entries before the real one,
+for example in `PrimeNumbers.alif` an extra `السطر -1` and an extra `السطر 21`, the second
+tagged `خلل خطأ_قيمة:`. Same final error line, same exit code.
+
+That looks like exception chaining rather than a duplicated traceback: the extra entries are
+a ValueError that the program catches at line 21, and it is showing up as the context of the
+RuntimeError raised later at line 19. In the C++ the caught exception is not left where the
+next raise picks it up as context. First place to look: POP_EXCEPT / PUSH_EXC_INFO leaving
+the handled exception in `excInfo` (which `_alifErr_setObject` uses for implicit chaining)
+when the C++ has cleared it. Do not suppress the lines; find the rule.
