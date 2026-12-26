@@ -161,6 +161,13 @@ Wiring is in place behind `USE_RUST_COMPILER=1`:
   job is gone from makebuild.yml; `macos-probe.yml` stays as the standing probe
   and the release notes already say there is no macOS asset.
 
+* Bridge audit after the `alifDict_next` bug: every generated bridge compiles, so
+  argument counts are right; the remaining risk is calling a *public* `alifX_` where
+  the C++ compiler calls the private `_alifX_`. Checked all 81 bridge targets for a
+  `_`-prefixed sibling: four hits (`alifDict_getItemWithError`, `alifErr_format`,
+  `alifErr_getRaisedException`, `alifErr_occurred`) and AlifCompile.cpp uses the
+  public form of all four, so they are correct as written.
+
 * `layoutcheck.cpp` compares the C++ compiler structs with the Rust mirrors and
   `alifRustCompiler_layout` exports the Rust sizes; it has NOT been run in this
   session and is the first thing to try on the enterScope crash.
