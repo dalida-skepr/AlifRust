@@ -49,13 +49,13 @@ extern "C" void* alifRustC_eval_getItem(void* _container, void* _sub) {
 	return (void*)alifObject_getItem((AlifObject*)_container, (AlifObject*)_sub);
 }
 
-// The generic BINARY_OP table. It is a non-static global in AlifEval.cpp with
-// no header declaration, so it is declared here.
-extern BinaryFunc _alifEvalBinaryOps_[];
+// The generic BINARY_OP table is a namespace-scope const in AlifEval.cpp, which
+// means internal linkage in C++: it cannot be referenced from here at all, so
+// AlifEval.cpp exposes a call-through instead.
+extern "C" void* alifRustC_eval_binaryOpTable(int _oparg, void* _lhs, void* _rhs);
 
-// _alifEvalBinaryOps_[oparg](lhs, rhs) - the generic BINARY_OP table.
 extern "C" void* alifRustC_eval_binaryOp(int _oparg, void* _lhs, void* _rhs) {
-	return (void*)_alifEvalBinaryOps_[_oparg]((AlifObject*)_lhs, (AlifObject*)_rhs);
+	return alifRustC_eval_binaryOpTable(_oparg, _lhs, _rhs);
 }
 
 // ALIFSTACKREF_FALSE: the tagged bits of the False singleton.
@@ -535,12 +535,11 @@ extern "C" void* alifRustC_eval_buildSet(AlifStackRef* _values, int _n) {
 	return (void*)setObj;
 }
 
-// SET_FUNCTION_ATTRIBUTE: the offset table lives in AlifEval.cpp.
-extern AlifUSizeT _alifFunctionAttributeOffsets_[];
+// SET_FUNCTION_ATTRIBUTE: the offset table is also internal to AlifEval.cpp.
+extern "C" void alifRustC_eval_setFunctionAttributeImpl(void* _func, void* _attr, int _oparg);
+
 extern "C" void alifRustC_eval_setFunctionAttribute(void* _func, void* _attr, int _oparg) {
-	AlifUSizeT offset = _alifFunctionAttributeOffsets_[_oparg];
-	AlifObject** ptr = (AlifObject**)(((char*)_func) + offset);
-	*ptr = (AlifObject*)_attr;
+	alifRustC_eval_setFunctionAttributeImpl(_func, _attr, _oparg);
 }
 
 extern "C" int alifRustC_eval_dictMergeEx(void* _dict, void* _update, int _override) {

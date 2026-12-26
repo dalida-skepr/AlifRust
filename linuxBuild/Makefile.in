@@ -81,7 +81,7 @@ EVAL_DIR = $(RUSTPORT_DIR)/eval
 ifeq ($(USE_RUST_EVAL), 1)
 	RUSTE_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifEval.o
 	RUSTE_OBJ = $(BUILD_DIR)/AlifEval_rustc.o
-	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
+	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
 	RUSTE_PREP = $(EVAL_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifEval.o $(RUSTE_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	RUSTE_FILTER =

@@ -188,6 +188,9 @@ pub unsafe fn run(
 ) -> *mut c_void {
     let mut frame = frame;
     let mut nextInstr: *mut AlifCodeUnit = (*frame).instrPtr;
+    if std::env::var("ALIF_RUST_TRACE").is_ok() {
+        eprintln!("[run] frame={:p} instrPtr={:p} sp={:p}", frame, nextInstr, (*frame).stackPointer);
+    }
     // resume_frame: the stack pointer is taken out of the frame, which clears it
     let mut stackPointer: *mut AlifStackRef = (*frame).stackPointer;
     (*frame).stackPointer = core::ptr::null_mut();

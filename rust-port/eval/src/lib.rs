@@ -57,6 +57,23 @@ extern "C" {
     ) -> *mut AlifObject;
 }
 
+/// `ALIF_RUST_LOOP=1` runs the ported loop instead of the C++ interpreter. Off by
+/// default: until every opcode the benchmarks use is ported, an unported one
+/// aborts loudly rather than guessing.
+fn rustLoopEnabled() -> bool {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    static STATE: AtomicU8 = AtomicU8::new(0);
+    match STATE.load(Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => {
+            let on = std::env::var("ALIF_RUST_LOOP").map(|v| v == "1").unwrap_or(false);
+            STATE.store(if on { 1 } else { 2 }, Ordering::Relaxed);
+            on
+        }
+    }
+}
+
 /// Entry point the C++ switch calls. Until handlers are ported this is a
 /// passthrough to the C++ loop, which is what makes the wiring testable: the
 /// binary runs and prints exactly what the C++ build prints.
@@ -66,7 +83,33 @@ pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
     _frame: *mut c_void,
     _throwFlag: AlifIntT,
 ) -> *mut AlifObject {
-    alifEval_evalFrameDefault_cpp(_thread, _frame, _throwFlag)
+    if _throwFlag != 0 || !rustLoopEnabled() {
+        return alifEval_evalFrameDefault_cpp(_thread, _frame, _throwFlag);
+    }
+    extern "C" {
+        fn alifRustC_eval_enterFrame(
+            thread: *mut c_void,
+            frame: *mut c_void,
+            buf: *mut c_void,
+        ) -> *mut c_void;
+    }
+    // Room for the trampoline frame the C++ builds on its own stack.
+    let mut buf = [0u64; 48];
+    if std::env::var("ALIF_RUST_TRACE").is_ok() {
+        eprintln!("[rustentry] frame={:p} buf={:p}", _frame, buf.as_mut_ptr());
+    }
+    let entry = alifRustC_eval_enterFrame(_thread, _frame, buf.as_mut_ptr() as *mut c_void);
+    if std::env::var("ALIF_RUST_TRACE").is_ok() {
+        eprintln!("[rustentry] entry={:p}", entry);
+    }
+    if entry.is_null() {
+        return core::ptr::null_mut();
+    }
+    evalLoop::run(
+        _thread,
+        _frame as *mut frame::AlifInterpreterFrame,
+        entry as *mut frame::AlifInterpreterFrame,
+    ) as *mut AlifObject
 }
 
 /// Which stage of the port this crate is at. Read by the Makefile assertion so

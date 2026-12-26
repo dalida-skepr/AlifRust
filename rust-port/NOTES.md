@@ -1277,3 +1277,14 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   fails on `_alifEvalBinaryOps_` / `_alifFunctionAttributeOffsets_` even though `AlifEval_rustc.o`
   defines them. That is the next thing to sort out before `ALIF_RUST_LOOP=1` can be flipped; the
   Makefile and lib.rs changes were reverted so the tree stays green, and the work is captured here.
+- The link problem is solved and the cause was worth knowing: `_alifEvalBinaryOps_` and
+  `_alifFunctionAttributeOffsets_` are namespace-scope `const` in AlifEval.cpp, and in C++ a namespace-scope
+  const has INTERNAL linkage - no other TU can reference it, whatever `extern` says. bridges.cpp now calls
+  two one-line exports in AlifEval.cpp instead. bridges.o is part of the eval link again.
+- `ALIF_RUST_LOOP=1` is wired: it builds the trampoline entry frame and calls `evalLoop::run`. First real
+  run, 26 Dec: `اطبع(1)` prints 1 on the default path, and with the flag it dies with SIGBUS (exit 135)
+  after entering run() - the trace shows a valid frame (0x55d312ecf4f0), a valid instrPtr
+  (0x55d312edb414) and a valid stack pointer (0x55d312ecf570), and the crash happens before the first
+  opcode trace line, i.e. between reading the frame and dispatching instruction 1. No gdb on the box
+  (permission denied), so the next step is finer-grained tracing or a SIGBUS handler that prints the
+  faulting address.

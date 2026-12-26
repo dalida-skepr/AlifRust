@@ -12,7 +12,13 @@ INC="-I $SRC/Alif -I $SRC/AlifCore/Include/Core -I $SRC/AlifCore/Include/Main
 export PATH=/workspace/toolchain/cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo
 ( cd "$HERE" && cargo build --release )
 STUB=$(mktemp --suffix=.cpp)
-printf 'extern "C" void* alifEval_evalFrameDefault_cpp(void*, void*, int) { return nullptr; }\n' > "$STUB"
+# Every bridge symbol the crate references needs a stub here: this check links the
+# crate on its own, without the interpreter. None of them is ever called.
+{
+  printf 'extern "C" void* alifEval_evalFrameDefault_cpp(void*, void*, int) { return nullptr; }\n'
+  grep -rhoE 'fn alifRustC_eval_[A-Za-z0-9_]+' "$HERE/src" | sed 's/^fn //' | sort -u | \
+    sed 's/.*/extern "C" void &() {}/'
+} > "$STUB"
 ${CXX:-c++} -std=c++20 -O2 -w $INC "$HERE/layoutcheck.cpp" "$STUB" -o /tmp/layoutcheck_eval \
   -Wl,--allow-multiple-definition -Wl,--start-group "$HERE/target/release/libalif_eval.a" -Wl,--end-group
 rm -f "$STUB"

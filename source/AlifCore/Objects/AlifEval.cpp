@@ -4719,3 +4719,17 @@ extern "C" AlifIntT alifRustC_eval_exceptionHandler(AlifCodeObject* _code, AlifI
 extern "C" AlifCodeUnit* alifRustC_eval_trampolineInstructions() {
 	return (AlifCodeUnit*)_alifInterpreterTrampolineInstructions_;
 }
+
+
+// Bridges for the Rust eval loop. The two tables below are namespace-scope
+// const, which in C++ means internal linkage: no other translation unit can
+// reference them, so the access has to happen here.
+extern "C" void* alifRustC_eval_binaryOpTable(int _oparg, void* _lhs, void* _rhs) {
+	return (void*)_alifEvalBinaryOps_[_oparg]((AlifObject*)_lhs, (AlifObject*)_rhs);
+}
+
+extern "C" void alifRustC_eval_setFunctionAttributeImpl(void* _func, void* _attr, int _oparg) {
+	AlifUSizeT offset = _alifFunctionAttributeOffsets_[_oparg];
+	AlifObject** ptr = (AlifObject**)(((char*)_func) + offset);
+	*ptr = (AlifObject*)_attr;
+}
