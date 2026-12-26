@@ -12,6 +12,13 @@
   frame has no real code object, so the wrong base came back null and the next dispatch dereferenced it.
   RESUME_CHECK (212) also had to be wired to the RESUME body: the compiler emits the quickened form, so
   the "specialization-only" opcodes are not all unreachable.
+- **CORRECTION to the "unreachable opcodes" claim.** The note further down that says the remaining
+  unported opcodes "are not emitted by the current compiler" is WRONG, and it was inferred from
+  program runs that were not executing the Rust loop. Checked in the compiler itself:
+  `source/AlifCore/Objects/Codegen.cpp` emits RAISE_VARARGS (679), PUSH_EXC_INFO (2201, 2252, 2326),
+  POP_EXCEPT (505, 563, 593, 2380), RERAISE (506, 1091, 2208), CHECK_EXC_MATCH (2345) and
+  CLEANUP_THROW (487). The exception family is reachable and worth porting. Reachability must be
+  established from Codegen.cpp, never from a program run, until the open question below is answered.
 - **OPEN QUESTION, and it invalidates part of the STATUS above.** On 26 Dec, tracing BINARY_SUBSCR
   (the opcode the C++ dispatch histogram counts 111M times in b1_nested) showed the Rust arm is never
   entered, even with an unconditional print in the handler; and an execution counter that prints every
