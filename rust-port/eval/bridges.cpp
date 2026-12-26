@@ -638,3 +638,34 @@ extern "C" int alifRustC_eval_inlineCacheEntriesSend(void) {
 extern "C" void alifRustC_eval_frameFunc(AlifInterpreterFrame* _frame, void** _out) {
 	*_out = (void*)alifStackRef_asAlifObjectBorrow(_frame->funcObj);
 }
+
+extern "C" AlifCodeUnit* alifRustC_eval_trampolineInstructions(void);
+
+// --- entry into the Rust loop -------------------------------------------------
+// The C++ builds a trampoline frame on its own stack so the loop never runs off
+// the bottom; the Rust loop needs the same thing, so it hands over a buffer and
+// this fills it in and does the recursion accounting the C++ prologue does.
+extern "C" void* alifRustC_eval_enterFrame(AlifThread* _thread, AlifInterpreterFrame* _frame, void* _buf) {
+	AlifInterpreterFrame* entry = (AlifInterpreterFrame*)_buf;
+	entry->executable = ALIFSTACKREF_NONE;
+	entry->instrPtr = alifRustC_eval_trampolineInstructions() + 1;
+	entry->stackPointer = entry->localsPlus;
+	entry->owner = (char)FrameOwner::FRAME_OWNED_BY_CSTACK;
+	entry->returnOffset = 0;
+	entry->previous = _thread->currentFrame;
+	_frame->previous = entry;
+	_thread->currentFrame = _frame;
+
+	_thread->cppRecursionRemaining -= 1; // ALIF_EVAL_CPP_STACK_UNITS - 1
+	if (_alif_enterRecursiveCallThread(_thread, "")) {
+		_thread->cppRecursionRemaining--;
+		_thread->alifRecursionRemaining--;
+		return nullptr;
+	}
+	return (void*)entry;
+}
+
+// Size the Rust side has to reserve for the trampoline frame.
+extern "C" int alifRustC_eval_frameBufferBytes(void) {
+	return (int)sizeof(AlifInterpreterFrame) + (int)(sizeof(AlifObject*) * 8);
+}

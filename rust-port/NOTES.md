@@ -1268,3 +1268,12 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   C++ reimplementation: gen state, exc-state swap, makeCoro, frame copy, popFrame, LOAD_IP with an
   explicit offset. Frame states are the C++ enum values: Frame_Created -3, Frame_Suspended -2.
 - Benchmark opcodes still missing: ['BINARY_OP_ADD_INT', 'BINARY_OP_SUBTRACT_INT', 'BINARY_OP_MULTIPLY_INT', 'RESUME_CHECK', 'BINARY_OP_ADD_UNICODE', 'CONTAINS_OP_SET', 'CONTAINS_OP_DICT', 'CHECK_EXC_MATCH', 'POP_EXCEPT', 'PUSH_EXC_INFO', 'RAISE_VARARGS'].
+- Loop entry, prepared but NOT wired: `eval/bridges.cpp` has `alifRustC_eval_enterFrame` (builds the
+  trampoline entry frame the C++ puts on its own stack, plus the recursion accounting) and
+  `evalLoop::run` now takes the entry frame explicitly. `AlifEval.cpp` exports the static
+  `_alifInterpreterTrampolineInstructions_` for it.
+- Trap hit while wiring: the crate now references the bridge symbols, so the link needs
+  `eval/bridges.o`, and `build/freezemodule` links through the same rules - adding bridges.o there
+  fails on `_alifEvalBinaryOps_` / `_alifFunctionAttributeOffsets_` even though `AlifEval_rustc.o`
+  defines them. That is the next thing to sort out before `ALIF_RUST_LOOP=1` can be flipped; the
+  Makefile and lib.rs changes were reverted so the tree stays green, and the work is captured here.

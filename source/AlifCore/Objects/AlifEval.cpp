@@ -4713,3 +4713,9 @@ extern "C" AlifIntT alifRustC_eval_exceptionHandler(AlifCodeObject* _code, AlifI
 		AlifIntT* _level, AlifIntT* _handler, AlifIntT* _lasti) {
 	return get_exceptionHandler(_code, _index, _level, _handler, _lasti);
 }
+
+
+// Bridge for the Rust eval loop: the trampoline instructions are static here.
+extern "C" AlifCodeUnit* alifRustC_eval_trampolineInstructions() {
+	return (AlifCodeUnit*)_alifInterpreterTrampolineInstructions_;
+}

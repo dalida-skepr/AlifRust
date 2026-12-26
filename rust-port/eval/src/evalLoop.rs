@@ -181,8 +181,11 @@ fn unported(op: u8) -> ! {
 
 /// Run one frame. Returns the frame's result, or null with an error set on the
 /// thread.
-pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut c_void {
-    let entryFrame = frame;
+pub unsafe fn run(
+    thread: *mut c_void,
+    frame: *mut AlifInterpreterFrame,
+    entryFrame: *mut AlifInterpreterFrame,
+) -> *mut c_void {
     let mut frame = frame;
     let mut nextInstr: *mut AlifCodeUnit = (*frame).instrPtr;
     // resume_frame: the stack pointer is taken out of the frame, which clears it
