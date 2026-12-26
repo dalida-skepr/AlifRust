@@ -25,6 +25,9 @@ pub unsafe fn call(st: &mut LoopState) -> Flow {
             kw_names: *mut c_void,
             out_frame: *mut *mut AlifInterpreterFrame,
         ) -> i32;
+        fn alifRustC_eval_isMethod(o: *mut c_void) -> i32;
+        fn alifRustC_eval_methodSelf(o: *mut c_void) -> *mut c_void;
+        fn alifRustC_eval_methodFunc(o: *mut c_void) -> *mut c_void;
         fn alifRustC_eval_callVector(
             thread: *mut c_void,
             callable: *mut c_void,
@@ -54,6 +57,29 @@ pub unsafe fn call(st: &mut LoopState) -> Flow {
     let mut args = original_sp.offset(-oparg);
     let mut total_args = st.oparg as i32;
     if !self_ref.asObjectBorrow().is_null() {
+        args = args.sub(1);
+        total_args += 1;
+    }
+
+    // _MAYBE_EXPAND_METHOD: a bound method with no self on the stack becomes
+    // (self, func) before the call, exactly as the C++ does it.
+    let mut callable_ref = callable_ref;
+    if self_ref.asObjectBorrow().is_null()
+        && alifRustC_eval_isMethod(callable_ref.asObjectBorrow()) != 0
+    {
+        let self_obj = alifRustC_eval_methodSelf(callable_ref.asObjectBorrow());
+        let func_obj = alifRustC_eval_methodFunc(callable_ref.asObjectBorrow());
+        if self_obj.is_null() || func_obj.is_null() {
+            return Flow::Error;
+        }
+        *self_slot = AlifStackRef {
+            bits: alifRustC_eval_refFromSteal(self_obj),
+        };
+        *callable_slot = AlifStackRef {
+            bits: alifRustC_eval_refFromSteal(func_obj),
+        };
+        close_ref(callable_ref);
+        callable_ref = *callable_slot;
         args = args.sub(1);
         total_args += 1;
     }

@@ -33,10 +33,10 @@ endif
 RUSTPORT_DIR = ../rust-port
 RUSTLEX_DIR = $(RUSTPORT_DIR)/abiport
 ifeq ($(USE_RUST_LEXER), 1)
-	RUSTLEX_OBJ = $(BUILD_DIR)/AlifLexer_rustlex.o
 	RUSTLEX_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o
-	RUSTLEX_LIBS = $(RUSTLEX_DIR)/shim.o $(RUSTLEX_OBJ) -Wl,--start-group $(RUSTLEX_DIR)/target/release/libalif_lexer_abi.a -Wl,--end-group
-	RUSTLEX_PREP = cp -f $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o $(RUSTLEX_OBJ) && objcopy --redefine-sym alifTokenizer_get=alifTokenizer_get_cpp $(RUSTLEX_OBJ)
+	RUSTLEX_OBJ = $(BUILD_DIR)/AlifLexer_rustlex.o
+	RUSTLEX_LIBS = $(RUSTLEX_DIR)/shim.o $(RUSTLEX_OBJ) $(RUSTLEX_DIR)/lexer_switch.o -Wl,--start-group $(RUSTLEX_DIR)/target/release/libalif_lexer_abi.a -Wl,--end-group
+	RUSTLEX_PREP = cp -f $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o $(RUSTLEX_OBJ) && objcopy --redefine-sym _Z17alifTokenizer_getP10TokenStateP9AlifToken=alifTokenizer_get_cpp $(RUSTLEX_OBJ) && $(CPP) $(CPPFLAGS) $(INCLUDES) -c $(RUSTLEX_DIR)/lexer_switch.cpp -o $(RUSTLEX_DIR)/lexer_switch.o
 else
 	RUSTLEX_FILTER =
 	RUSTLEX_LIBS =
@@ -52,6 +52,41 @@ ifeq ($(USE_RUST_PARSER), 1)
 else
 	RUSTPARSE_DEF =
 	RUSTPARSE_LIBS =
+endif
+
+# USE_RUST_COMPILER=1: run the compiler unit ported to Rust (alif-compiler crate).
+# compiler_switch.cpp owns every symbol the crate exports and forwards to it; the
+# C++ definitions stay in the binary under <name>_cpp. The five symbols the crate
+# does not export (_alifAST_compile, _alifCompiler_error, _alifCompile_astOptimize,
+# _alifCompiler_dictAddObj, _alifCompiler_constCacheMergeOne) stay C++ for now.
+COMPILER_DIR = $(RUSTPORT_DIR)/compiler
+ifeq ($(USE_RUST_COMPILER), 1)
+	RUSTC_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o
+	RUSTC_OBJ = $(BUILD_DIR)/AlifCompile_rustc.o
+	RUSTC_LIBS = -Wl,--allow-multiple-definition $(COMPILER_DIR)/bridges.o $(COMPILER_DIR)/bridges_extra.o $(COMPILER_DIR)/bridges_extra_gen.o $(RUSTC_OBJ) $(COMPILER_DIR)/compiler_switch.o -Wl,--start-group $(COMPILER_DIR)/target/release/libalif_compiler.a -Wl,--end-group
+	RUSTC_PREP = $(COMPILER_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o $(RUSTC_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+else
+	RUSTC_FILTER =
+	RUSTC_LIBS =
+	RUSTC_PREP = true
+endif
+
+# USE_RUST_EVAL=1: run the interpreter loop ported to Rust (alif-eval crate).
+# eval_switch.cpp owns alifEval_evalFrameDefault and forwards to the crate; the
+# C++ loop stays in the binary as alifEval_evalFrameDefault_cpp, so the C++ path
+# is still the default and still reachable by dropping the flag.
+# Right now the crate's entry point is a passthrough to that C++ function: the
+# wiring is real and gated, the handlers move across one at a time.
+EVAL_DIR = $(RUSTPORT_DIR)/eval
+ifeq ($(USE_RUST_EVAL), 1)
+	RUSTE_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifEval.o
+	RUSTE_OBJ = $(BUILD_DIR)/AlifEval_rustc.o
+	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
+	RUSTE_PREP = $(EVAL_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifEval.o $(RUSTE_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+else
+	RUSTE_FILTER =
+	RUSTE_LIBS =
+	RUSTE_PREP = true
 endif
 
 # اكتشاف النظام
@@ -165,7 +200,9 @@ frozen_modules_folder:
 $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) -o $@
+	@$(RUSTC_PREP)
+	@$(RUSTE_PREP)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"
@@ -183,8 +220,10 @@ $(TARGET_ALIF): $(OBJECTS) | $(BUILD_DIR)
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp -o $(OBJ_DIR)/AlifCore/Objects/Frozen.o
 	@echo "جاري ربط لغة ألف..."
 	@$(RUSTLEX_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER), $^)	\
-	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS)
+	@$(RUSTC_PREP)
+	@$(RUSTE_PREP)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER), $^)	\
+	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
 

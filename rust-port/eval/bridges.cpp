@@ -21,6 +21,7 @@
 #include "AlifCore_SliceObject.h"
 #include "Abstract.h"
 #include <cstdio>
+#include <cstdlib>
 #include <unistd.h>
 #include "AlifCore_List.h"
 #include "AlifCore_Tuple.h"
@@ -132,6 +133,21 @@ extern "C" int alifRustC_eval_installEvalFrame(void* _fn) {
 	}
 	thread->interpreter->evalFrame = (AlifFrameEvalFunction)_fn;
 	return 0;
+}
+
+// _MAYBE_EXPAND_METHOD: when CALL gets a bound method object and no self on the
+// stack, the C++ rewrites the stack into (self, func) and closes the method. Rust
+// cannot reach the MethodObject fields, so the pieces are here.
+extern "C" int alifRustC_eval_isMethod(void* _o) {
+	return ALIF_TYPE((AlifObject*)_o) == &_alifMethodType_;
+}
+
+extern "C" void* alifRustC_eval_methodSelf(void* _o) {
+	return (void*)ALIF_NEWREF(((AlifMethodObject*)_o)->self);
+}
+
+extern "C" void* alifRustC_eval_methodFunc(void* _o) {
+	return (void*)ALIF_NEWREF(((AlifMethodObject*)_o)->func);
 }
 
 // ALIFSTACKREF_FALSE: the tagged bits of the False singleton.
@@ -439,6 +455,12 @@ extern "C" void* alifRustC_eval_callVector(
     AlifInterpreterFrame* caller = thread->currentFrame;
     AlifStackRef* saved_sp = caller == nullptr ? nullptr : caller->stackPointer;
     AlifObject* result = nullptr;
+    if (callable == nullptr) {
+        if (getenv("ALIF_RUST_TRACE") != nullptr)
+            fprintf(stderr, "[callVector] NULL callable total=%d\n", total_args);
+        if (caller != nullptr) caller->stackPointer = saved_sp;
+        return nullptr;
+    }
     STACKREFS_TO_ALIFOBJECTS(args, total_args, argsObj);
     if (!CONVERSION_FAILED(argsObj)) {
         result = alifObject_vectorCall((AlifObject*)callable, argsObj,
@@ -792,6 +814,7 @@ extern "C" long alifRustC_eval_ipDelta(AlifInterpreterFrame* _frame) {
 // nm on the binary turns that back into a function name.
 #include <csignal>
 #include <cstdio>
+#include <cstdlib>
 #include <unistd.h>
 #include <ucontext.h>
 
