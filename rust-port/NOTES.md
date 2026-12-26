@@ -30,6 +30,13 @@
   loop finally runs real program frames and **crashes**: SIGSEGV with the stack pointer walked into
   unmapped memory (`si_addr=0x...ffffffc0`). That crash is the next thing to fix, and it is the first
   real test the loop has had. Everything measured before this point was C++.
+  First fix attempt: the loop nulled `frame->stackPointer` on entry, and the C++ side reads that
+  field whenever the loop calls out (null means "stack base"), so the stack pointer could silently
+  drop to the bottom of the frame. Keeping the field in step with the local pointer moved the crash:
+  it is now inside `alifRustC_eval_frameCopy` (`_alifFrame_copy`), which only RETURN_GENERATOR calls,
+  with a wild stack address as the argument. So the next step is to instrument RETURN_GENERATOR: is
+  the frame it is handed really a generator frame, and what are `genFrame`, `frame` and the stack
+  pointer at that moment.
 - **OPEN QUESTION, and it invalidates part of the STATUS above.** On 26 Dec, tracing BINARY_SUBSCR
   (the opcode the C++ dispatch histogram counts 111M times in b1_nested) showed the Rust arm is never
   entered, even with an unconditional print in the handler; and an execution counter that prints every

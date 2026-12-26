@@ -291,7 +291,10 @@ pub unsafe fn run(
         );
     }
     let mut stackPointer: *mut AlifStackRef = alifRustC_eval_stackPointerOf(frame);
-    (*frame).stackPointer = core::ptr::null_mut();
+    // Keep the frame's own stack pointer in step with the local one: the C++ side
+    // reads it whenever the loop calls out, and a null there means "stack base",
+    // which silently moves the stack pointer down to the bottom of the frame.
+    (*frame).stackPointer = stackPointer;
 
     'run: loop {
         'dispatch: loop {
