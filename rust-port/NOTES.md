@@ -1546,3 +1546,12 @@ frame, but the placement now matches the C++.
 
 Next: t9_delete and b3_queens are the same class of failure (unwinding out of a function
 frame). Both need the re-raise path looked at.
+
+### t9 / b3, 23:00: where the unwind actually goes
+
+`[unwind]` tracing shows the unwind walking real frames and finding handlers, not looping:
+`offset=92 handler=177 level=1`, then `offset=111 handler=194`, and the crash comes after
+entering that handler. A guard for a null raised exception never fires, so the exception
+state is intact; the null object that gets increfed is inside the handler body itself.
+Both t9_delete and b3_queens end here, so the next step is to dump the bytecode of the
+handler at those offsets and walk it by hand against the C++.

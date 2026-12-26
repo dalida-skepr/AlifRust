@@ -1692,7 +1692,14 @@ pub unsafe fn run(
             let mut handler = 0i32;
             let mut lasti = 0i32;
             let code = alifRustC_eval_frameCode(frame);
-            if alifRustC_eval_exceptionHandler(code, offset, &mut level, &mut handler, &mut lasti) == 0 {
+            let found = alifRustC_eval_exceptionHandler(code, offset, &mut level, &mut handler, &mut lasti);
+            if tracing {
+                eprintln!(
+                    "[unwind] frame={:p} offset={} found={} level={} handler={} lasti={}",
+                    frame, offset, found, level, handler, lasti
+                );
+            }
+            if found == 0 {
                 // no handler here: drop the rest of the stack and unwind the frame
                 let base = alifRustC_eval_stackBase(frame);
                 while stackPointer > base {
@@ -1736,6 +1743,14 @@ pub unsafe fn run(
                 stackPointer = stackPointer.add(1);
             }
             let exc = alifRustC_eval_getRaisedException(thread);
+            if exc.is_null() {
+                // The C++ always has an exception here; a null means the port lost
+                // it earlier. Say so instead of building a stack ref from null.
+                if tracing {
+                    eprintln!("[unwind] no raised exception at handler {}", handler);
+                }
+                continue 'unwind;
+            }
             *stackPointer = AlifStackRef {
                 bits: alifRustC_eval_refFromSteal(exc),
             };
