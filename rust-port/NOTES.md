@@ -1582,3 +1582,7 @@ Result, under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1` compared against the default b
 - `tests/`: 15 of 15 identical.
 - `benchmarks/b1..b6`: 6 of 6 identical. b3_queens prints 2680 in 2.03s against the C++
   0.74s, so the Rust loop is about 2.7x slower on that workload, not wrong.
+
+Phase 4 of the gate now runs every program with `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1`, so nested
+and method calls go through Rust as well. It is green on all 34 programs, and AGENTS.md
+carries the updated gate description.

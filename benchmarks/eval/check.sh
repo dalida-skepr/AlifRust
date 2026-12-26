@@ -95,3 +95,22 @@ for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif
 done
 echo "rust object identical: $opass  differ: $ofail"
 [ "$ofail" -eq 0 ] || exit 1
+
+# --- phase 4: every frame goes through the Rust loop --------------------------
+# ALIF_RUST_HOOK=1 installs the Rust loop as the interpreter's evalFrame, so
+# nested calls and method calls run in Rust too, not just the outermost frame.
+# This is the phase that proves the port, not the wiring.
+hpass=0; hfail=0
+for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif "$ROOT"/rust-port/repro/*.alif; do
+    rel="${f#$ROOT/}"
+    dir="$(dirname "$f")"; base="$(basename "$f")"
+    a=$( cd "$dir" && timeout 120 "$CPP" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    b=$( cd "$dir" && ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 timeout 120 "$EVAL" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    if [ "$a" == "$b" ]; then
+        hpass=$((hpass+1))
+    else
+        hfail=$((hfail+1)); echo "DIFF (rust hook) $rel"
+    fi
+done
+echo "rust hook identical: $hpass  differ: $hfail"
+[ "$hfail" -eq 0 ] || exit 1

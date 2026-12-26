@@ -115,9 +115,10 @@ CMake target for it. Adding one is new work, not a CI change.
   stays in the binary and stays the default; dropping the flag restores it exactly. With
   `ALIF_RUST_LOOP=1` the ported loop runs every instruction (without it the entry point is a
   passthrough to the C++ loop, which keeps the wiring testable); it is at parity with C++ on all six
-  benchmarks. Gate: `benchmarks/eval/check.sh` builds both and requires identical output on all 30
-  programs (6 benchmarks, 11 tests, 8 examples, 5 repro) in two phases: the passthrough and the
-  running Rust loop. It also fails if `alifRustEval_alifEval_evalFrameDefault` or `alifEval_evalFrameDefault_cpp` is
+  benchmarks. Gate: `benchmarks/eval/check.sh` builds both and requires identical output on all 34
+  programs (6 benchmarks, 15 tests, 8 examples, 5 repro) in four phases: the passthrough, the
+  running Rust loop, the Rust object protocol, and the Rust loop with `ALIF_RUST_HOOK=1` so every
+  frame (nested calls and method calls included) is interpreted by Rust. It also fails if `alifRustEval_alifEval_evalFrameDefault` or `alifEval_evalFrameDefault_cpp` is
   missing from the binary, so a silently inactive flag cannot pass. The timing budget is in
   `benchmarks/eval-baseline.md` (190M opcodes/s, top 12 opcodes are 88.5% of dispatches). The linux
   release does NOT use this flag yet: it is not wired into CI until the handlers are actually ported.
