@@ -65,6 +65,14 @@ pub unsafe fn compactValue(o: *mut c_void) -> Option<isize> {
     Some(sign * digit)
 }
 
+/// `offsetof(AlifVarObject, objSize)`: the element count of a list, tuple or
+/// dict lives right after the object header.
+pub const VAR_SIZE: usize = 32;
+/// `offsetof(AlifListObject, item)`.
+pub const LIST_ITEM: usize = 40;
+/// `offsetof(AlifListObject, allocated)`.
+pub const LIST_ALLOCATED: usize = 48;
+
 /// The binary-op codes `BINARY_OP`'s oparg carries (`Opcode.h`).
 pub const NB_ADD: i32 = 0;
 pub const NB_MULTIPLY: i32 = 5;
@@ -138,6 +146,9 @@ pub extern "C" fn alifRustEval_objectLayout(out: *mut usize) {
         SEQUENCE_ITEM,
         LONG_VALUE,
         LONG_DIGIT,
+        VAR_SIZE,
+        LIST_ITEM,
+        LIST_ALLOCATED,
     ];
     unsafe {
         for (i, x) in v.iter().enumerate() {
