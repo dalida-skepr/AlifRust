@@ -403,6 +403,9 @@ pub unsafe fn run(
                 let exc = *stackPointer.sub(1);
                 let forInfo = stackRefDup(exc);
                 let old = alifRustC_eval_excInfoSwap(thread, forInfo.asObjectBorrow());
+                if tracing {
+                    eprintln!("[push_exc] exc={:x} stored={:p} prev={:p}", exc.bits, forInfo.asObjectBorrow(), old);
+                }
                 let prev = if old.is_null() {
                     AlifStackRef { bits: alifRustC_eval_noneBits() }
                 } else {
@@ -485,6 +488,12 @@ pub unsafe fn run(
                     excValue.asObjectBorrow()
                 };
                 let old = alifRustC_eval_excInfoSwap(thread, newValue);
+                if tracing {
+                    eprintln!(
+                        "[pop_except] top={:x} isNone={} set={:p} old={:p}",
+                        excValue.bits, isNone, newValue, old
+                    );
+                }
                 if !old.is_null() {
                     alifRustC_eval_decref(old);
                 }
