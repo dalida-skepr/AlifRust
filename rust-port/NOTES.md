@@ -43,6 +43,16 @@
   So the next bug is upstream of the call: some handler hands a null object to the call bridge instead
   of raising. Debug that with the hook on, one handler at a time, starting from the instruction trace
   that already shows the sequence (opcode trace under ALIF_RUST_TRACE prints the first 40 per entry).
+
+  What the call trace shows so far (hook on, one-line program): our `call()` receives sane values -
+  `oparg=2 callable=0x...cdb8 self=1 total=2`, i.e. `self_or_null` is the bits=1 sentinel that
+  `asObjectBorrow()` turns into null, and `total_args` is computed the same way the C++ does. So the
+  null reaching `_alifEval_vector` is not the stack layout. The next suspect is the block the C++ runs
+  before the call and our Rust does not: `_MAYBE_EXPAND_METHOD` - when the callable is a method object
+  and `self_or_null` is null, the C++ rewrites the stack into (self, func). Port that block before
+  chasing anything else. Note also that the C++ inlining branch is gated on
+  `_thread->interpreter->evalFrame == nullptr`, which is false once the hook is installed: with the
+  hook on, the C++ would never inline a call, and our `call()` inlines unconditionally.
 - **OPEN QUESTION, and it invalidates part of the STATUS above.** On 26 Dec, tracing BINARY_SUBSCR
   (the opcode the C++ dispatch histogram counts 111M times in b1_nested) showed the Rust arm is never
   entered, even with an unconditional print in the handler; and an execution counter that prints every
