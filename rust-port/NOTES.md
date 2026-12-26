@@ -1771,3 +1771,13 @@ What the release does now:
 
 Checked locally the same way: unpacked into a fresh directory with no repo around it, it
 prints `-5 / 5 / خطأ / صح`.
+
+## 2026-12-27 01:18 — the traceback routing is a field on LoopState now
+
+`Flow::Error` cannot say whether the C++ would have gone to `error:` (log an entry) or to
+`exception_unwind` (add nothing), so `LoopState` carries `logTraceback: bool`. Default
+`true`, the dispatcher sets it back to `true` on every instruction, a handler lowers it
+before returning `Flow::Error`, and a handler that forgets gets the logged route (an extra
+entry you can see, not a missing one). The contract is in ABI.md; the proof is
+`tests/t17_traceback_call.alif` and `tests/t18_traceback_reraise.alif`, both compared
+against C++. Gate: 37/37 in all five phases.

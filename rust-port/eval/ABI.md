@@ -148,3 +148,41 @@ twice is that one, and it is in the list with the code lines it comes from.
 | `alifRustTraceOn` | `fn alifRustTraceOn() -> i32` | no ownership; 1 when `ALIF_RUST_TRACE` is set |
 | `alifRustC_eval_getTraceback` | `fn alifRustC_eval_getTraceback(exc: *mut c_void) -> *mut c_void` | exc borrowed; result is a NEW reference to the traceback, or null with no error set when the exception has none. You own the result. |
 | `alifRustC_eval_excMatchesBuiltin` | `fn alifRustC_eval_excMatchesBuiltin(exc: *mut c_void, which: i32) -> i32` | both borrowed; 0/1. `which`: 1 = StopIteration, 2 = StopAsyncIteration, 3 = SystemError. Use this rather than reading a type by hand. |
+
+## Traceback routing: how a handler says "unwind without an entry"
+
+The C++ takes two different routes on an error, and they differ only in the traceback:
+
+- a handler that fails goes to `error:`, which logs one traceback entry for the frame and
+  then falls into `exception_unwind`;
+- `RERAISE`, `CLEANUP_THROW` and a completed bare reraise jump straight to
+  `exception_unwind` and add nothing. A second entry for the same frame is the bug: the
+  program prints the right answer with the wrong traceback.
+
+`Flow::Error` cannot express that difference, so the flag lives on `LoopState`:
+
+| field | type | meaning |
+| --- | --- | --- |
+| `logTraceback` | `bool` | `true` = this error takes the `error:` route and the loop records an entry for the frame; `false` = silent unwind, no entry |
+
+The contract for a handler in any file:
+
+1. **Default is `true`.** The dispatcher sets it back to `true` on every instruction, so it
+   never carries over from the previous one. You only ever lower it.
+2. **Order:** set `st.logTraceback = false;` first, then `return Flow::Error;`. The loop
+   reads the field after your handler returns, so setting it after the return is impossible
+   and setting it before anything that can fail is fine.
+3. **Who resets it:** the dispatcher, at the top of every instruction. Not you, and not the
+   next handler: do not set it back to `true` yourself.
+4. **If a handler forgets**, it gets the logged route. That is the common case and the
+   visible one: you get an extra traceback entry in the output rather than a silently
+   missing one.
+
+Which route a handler wants is a question about the C++ it is porting, not a style choice:
+if the C++ arm does `goto error;` you leave the field alone; if it does
+`goto exception_unwind;` you set it to `false`.
+
+Proof in `tests/t17_traceback_call.alif` (nested calls, uncaught: one entry per frame) and
+`tests/t18_traceback_reraise.alif` (a bare reraise inside the handler: still one entry for
+the frame that raised, none added by the reraise). Both are compared against the C++
+reference by the gate.

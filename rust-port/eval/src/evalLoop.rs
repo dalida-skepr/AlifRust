@@ -1406,6 +1406,7 @@ pub unsafe fn run(
                     nextInstr,
                     stackPointer,
                     oparg,
+                    logTraceback,
                 };
                 let flow = match opcode {
                     opcodes::CALL => crate::call_handlers::call(&mut st),
@@ -1416,6 +1417,7 @@ pub unsafe fn run(
                 nextInstr = st.nextInstr;
                 stackPointer = st.stackPointer;
                 frame = st.frame;
+                logTraceback = st.logTraceback;
                 if flow == crate::state::Flow::Error {
                     break 'dispatch;
                 }
