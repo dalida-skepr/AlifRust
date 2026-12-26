@@ -533,3 +533,11 @@ extern "C" void* alifRustC_eval_buildSet(AlifStackRef* _values, int _n) {
 	}
 	return (void*)setObj;
 }
+
+// SET_FUNCTION_ATTRIBUTE: the offset table lives in AlifEval.cpp.
+extern AlifUSizeT _alifFunctionAttributeOffsets_[];
+extern "C" void alifRustC_eval_setFunctionAttribute(void* _func, void* _attr, int _oparg) {
+	AlifUSizeT offset = _alifFunctionAttributeOffsets_[_oparg];
+	AlifObject** ptr = (AlifObject**)(((char*)_func) + offset);
+	*ptr = (AlifObject*)_attr;
+}

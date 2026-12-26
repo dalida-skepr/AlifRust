@@ -78,6 +78,7 @@ extern "C" {
     fn alifRustC_eval_isExactUStr(o: *mut c_void) -> i32;
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_noneBits() -> usize;
+    fn alifRustC_eval_setFunctionAttribute(func: *mut c_void, attr: *mut c_void, oparg: i32);
     fn alifRustC_eval_buildMap(values: *mut AlifStackRef, n: i32) -> *mut c_void;
     fn alifRustC_eval_buildSet(values: *mut AlifStackRef, n: i32) -> *mut c_void;
     fn alifRustC_eval_copyFreeVars(frame: *mut AlifInterpreterFrame, n: i32);
@@ -1002,6 +1003,53 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                     bits: alifRustC_eval_refFromSteal(setObj),
                 };
                 stackPointer = stackPointer.add(1 - oparg);
+            }
+
+            opcodes::LOAD_FAST_AND_CLEAR => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let slot = (*frame).localsPlus().add(oparg);
+                let value = *slot;
+                // not SETLOCAL: the value moves to the stack, nothing is closed
+                *slot = AlifStackRef {
+                    bits: alifRustC_eval_nullBits(),
+                };
+                *stackPointer = value;
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::STORE_FAST_LOAD_FAST => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let i1 = oparg >> 4;
+                let i2 = oparg & 15;
+                let v1 = *stackPointer.sub(1);
+                setLocal(frame, i1, v1);
+                let v2 = stackRefDup(*(*frame).localsPlus().add(i2));
+                *stackPointer.sub(1) = v2;
+            }
+            opcodes::STORE_FAST_STORE_FAST => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let i1 = oparg >> 4;
+                let i2 = oparg & 15;
+                let v1 = *stackPointer.sub(1);
+                let v2 = *stackPointer.sub(2);
+                setLocal(frame, i1, v1);
+                setLocal(frame, i2, v2);
+                stackPointer = stackPointer.sub(2);
+            }
+            opcodes::SET_FUNCTION_ATTRIBUTE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let funcIn = *stackPointer.sub(1);
+                let attrSt = *stackPointer.sub(2);
+                alifRustC_eval_setFunctionAttribute(
+                    funcIn.asObjectBorrow(),
+                    alifRustC_eval_asObjectSteal(attrSt.bits),
+                    oparg as i32,
+                );
+                *stackPointer.sub(2) = funcIn;
+                stackPointer = stackPointer.sub(1);
             }
 
             other => unported(other),
