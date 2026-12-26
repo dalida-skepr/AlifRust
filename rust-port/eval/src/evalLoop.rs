@@ -204,6 +204,52 @@ fn unported(op: u8) -> ! {
     std::process::abort()
 }
 
+
+/// `ALIF_RUST_OBJ=1` runs the Rust object-protocol code paths instead of the
+/// C++ bridges. Off by default, so the C++ implementation stays the reference.
+fn rustObjectEnabled() -> bool {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    static STATE: AtomicU8 = AtomicU8::new(0);
+    match STATE.load(Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => {
+            let on = std::env::var("ALIF_RUST_OBJ").map(|v| v == "1").unwrap_or(false);
+            STATE.store(if on { 1 } else { 2 }, Ordering::Relaxed);
+            on
+        }
+    }
+}
+
+/// The True/False/None singletons as plain object pointers, fetched once.
+unsafe fn singletons() -> (usize, usize, usize) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static T: AtomicUsize = AtomicUsize::new(0);
+    if T.load(Ordering::Relaxed) == 0 {
+        T.store(alifRustC_eval_trueBits() & !1, Ordering::Relaxed);
+        F.store(alifRustC_eval_falseBits() & !1, Ordering::Relaxed);
+        N.store(alifRustC_eval_noneBits() & !1, Ordering::Relaxed);
+    }
+    (
+        T.load(Ordering::Relaxed),
+        F.load(Ordering::Relaxed),
+        N.load(Ordering::Relaxed),
+    )
+}
+
+/// `alifObject_isTrue`, from Rust or from C++ depending on `ALIF_RUST_OBJ`.
+unsafe fn objIsTrue(o: *mut c_void) -> i32 {
+    if rustObjectEnabled() {
+        let (t, f, n) = singletons();
+        crate::object::isTrue(o, t, f, n)
+    } else {
+        alifRustC_eval_isTrue(o)
+    }
+}
+
+static F: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// Run one frame. Returns the frame's result, or null with an error set on the
 /// thread.
 pub unsafe fn run(
@@ -506,7 +552,7 @@ pub unsafe fn run(
                     // the comparison result is only used as a truth value
                     stackPointer = stackPointer.sub(2);
                     (*frame).stackPointer = stackPointer;
-                    let resBool = alifRustC_eval_isTrue(resObj);
+                    let resBool = objIsTrue(resObj);
                     stackPointer = (*frame).stackPointer;
                     (*frame).stackPointer = core::ptr::null_mut();
                     alifRustC_eval_decref(resObj);
@@ -703,7 +749,7 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(4);
                 let value = *stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
-                let err = alifRustC_eval_isTrue(value.asObjectBorrow());
+                let err = objIsTrue(value.asObjectBorrow());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = core::ptr::null_mut();
                 stackRefClose(value);

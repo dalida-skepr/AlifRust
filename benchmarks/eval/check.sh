@@ -77,3 +77,21 @@ for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif
 done
 echo "rust loop identical: $rpass  differ: $rfail"
 [ "$rfail" -eq 0 ] || exit 1
+
+# --- phase 3: the Rust object protocol ---------------------------------------
+# ALIF_RUST_OBJ=1 sends the object-protocol paths the port implements in Rust
+# through Rust instead of the C++ bridge. Same requirement: byte-identical.
+opass=0; ofail=0
+for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif "$ROOT"/rust-port/repro/*.alif; do
+    rel="${f#$ROOT/}"
+    dir="$(dirname "$f")"; base="$(basename "$f")"
+    a=$( cd "$dir" && timeout 120 "$CPP" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    b=$( cd "$dir" && ALIF_RUST_LOOP=1 ALIF_RUST_OBJ=1 timeout 120 "$EVAL" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    if [ "$a" == "$b" ]; then
+        opass=$((opass+1))
+    else
+        ofail=$((ofail+1)); echo "DIFF (rust object) $rel"
+    fi
+done
+echo "rust object identical: $opass  differ: $ofail"
+[ "$ofail" -eq 0 ] || exit 1

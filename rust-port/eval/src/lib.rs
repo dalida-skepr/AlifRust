@@ -22,6 +22,7 @@ use core::ffi::c_void;
 pub mod call_handlers;
 pub mod frame;
 pub mod evalLoop;
+pub mod object;
 pub mod opcodes;
 pub mod state;
 mod handlers;

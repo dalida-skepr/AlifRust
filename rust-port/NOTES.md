@@ -12,6 +12,12 @@
   frame has no real code object, so the wrong base came back null and the next dispatch dereferenced it.
   RESUME_CHECK (212) also had to be wired to the RESUME body: the compiler emits the quickened form, so
   the "specialization-only" opcodes are not all unreachable.
+- Object model stage: STARTED. First slice done - `alifObject_isTrue` now runs in Rust behind
+  `ALIF_RUST_OBJ=1` (object.rs mirrors the type pointer and the number/mapping/sequence slots as
+  byte offsets, proven 7/7 by layoutcheck.sh before use). Gate has a third phase: `rust object
+  identical: 31  differ: 0`. Measured on the six benchmarks: no change (C++ 5679 ms, Rust loop 5674,
+  Rust loop + object 5683, best of three) - the truth test is not on the hot path, so this slice is
+  about moving the code, not about speed.
 - C++ defects found today while porting, both in `عيوب-الـ-C++-الأصلية.md` (now 5 entries):
   starred assignment `ا, *ب = س` crashes the compiler (`unpack_helper` emits UNPACK_EX, the build dies in
   `alifDict_setItem` on a null argument, and AlifEval.cpp has no `TARGET(UNPACK_EX)` at all); a dict

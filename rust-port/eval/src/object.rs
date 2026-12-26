@@ -1,0 +1,126 @@
+//! The object header and type slots, as offsets the Rust loop can read.
+//!
+//! `AlifObject` carries a thread id, a mutex, local and shared refcounts and a
+//! gc byte before the type pointer, so mirroring it field by field would mean
+//! mirroring types the port does not touch. Instead the port keeps the few byte
+//! offsets it actually reads as named constants, and `layoutcheck.sh` compares
+//! every one of them against the C++ compiler before a handler trusts them - the
+//! same proof the frame mirror got.
+
+use core::ffi::c_void;
+
+/// `offsetof(AlifObject, type)`.
+pub const TYPE_OFFSET: usize = 24;
+/// `offsetof(AlifTypeObject, asNumber)`.
+pub const TYPE_AS_NUMBER: usize = 104;
+/// `offsetof(AlifTypeObject, asSequence)`.
+pub const TYPE_AS_SEQUENCE: usize = 112;
+/// `offsetof(AlifTypeObject, asMapping)`.
+pub const TYPE_AS_MAPPING: usize = 120;
+/// `offsetof(AlifNumberMethods, bool_)`.
+pub const NUMBER_BOOL: usize = 72;
+/// `offsetof(AlifSequenceMethods, length)`.
+pub const SEQUENCE_LENGTH: usize = 0;
+/// `offsetof(AlifMappingMethods, length)`.
+pub const MAPPING_LENGTH: usize = 0;
+
+#[inline]
+unsafe fn word(base: *const c_void, offset: usize) -> usize {
+    *((base as *const u8).add(offset) as *const usize)
+}
+
+/// `ALIF_TYPE(o)`.
+#[inline]
+pub unsafe fn typeOf(o: *mut c_void) -> *const c_void {
+    word(o as *const c_void, TYPE_OFFSET) as *const c_void
+}
+
+/// The `bool_` slot of the object's number methods, or null when the type has
+/// no number methods or no truth test.
+#[inline]
+pub unsafe fn numberBool(o: *mut c_void) -> *const c_void {
+    let number = word(typeOf(o), TYPE_AS_NUMBER) as *const c_void;
+    if number.is_null() {
+        return core::ptr::null();
+    }
+    word(number, NUMBER_BOOL) as *const c_void
+}
+
+/// The `length` slot of the object's mapping methods, or null.
+#[inline]
+pub unsafe fn mappingLength(o: *mut c_void) -> *const c_void {
+    let mapping = word(typeOf(o), TYPE_AS_MAPPING) as *const c_void;
+    if mapping.is_null() {
+        return core::ptr::null();
+    }
+    word(mapping, MAPPING_LENGTH) as *const c_void
+}
+
+/// The `length` slot of the object's sequence methods, or null.
+#[inline]
+pub unsafe fn sequenceLength(o: *mut c_void) -> *const c_void {
+    let sequence = word(typeOf(o), TYPE_AS_SEQUENCE) as *const c_void;
+    if sequence.is_null() {
+        return core::ptr::null();
+    }
+    word(sequence, SEQUENCE_LENGTH) as *const c_void
+}
+
+/// Layout numbers for `layoutcheck.cpp`, in the same order as the C++ side.
+#[no_mangle]
+pub extern "C" fn alifRustEval_objectLayout(out: *mut usize) {
+    let v = [
+        TYPE_OFFSET,
+        TYPE_AS_NUMBER,
+        TYPE_AS_SEQUENCE,
+        TYPE_AS_MAPPING,
+        NUMBER_BOOL,
+        SEQUENCE_LENGTH,
+        MAPPING_LENGTH,
+    ];
+    unsafe {
+        for (i, x) in v.iter().enumerate() {
+            *out.add(i) = *x;
+        }
+    }
+}
+
+type Inquiry = unsafe extern "C" fn(*mut c_void) -> i32;
+type LenFunc = unsafe extern "C" fn(*mut c_void) -> isize;
+
+/// `alifObject_isTrue`, mirrored exactly: the three singletons first, then the
+/// number truth slot, then the mapping length, then the sequence length, and
+/// true when a type offers none of them.
+pub unsafe fn isTrue(
+    o: *mut c_void,
+    trueObj: usize,
+    falseObj: usize,
+    noneObj: usize,
+) -> i32 {
+    let p = o as usize;
+    if p == trueObj {
+        return 1;
+    }
+    if p == falseObj || p == noneObj {
+        return 0;
+    }
+    let boolSlot = numberBool(o);
+    if !boolSlot.is_null() {
+        let f: Inquiry = core::mem::transmute(boolSlot);
+        let res = f(o);
+        return if res > 0 { 1 } else { res };
+    }
+    let mappingLen = mappingLength(o);
+    if !mappingLen.is_null() {
+        let f: LenFunc = core::mem::transmute(mappingLen);
+        let res = f(o);
+        return if res > 0 { 1 } else { res as i32 };
+    }
+    let sequenceLen = sequenceLength(o);
+    if !sequenceLen.is_null() {
+        let f: LenFunc = core::mem::transmute(sequenceLen);
+        let res = f(o);
+        return if res > 0 { 1 } else { res as i32 };
+    }
+    1
+}
