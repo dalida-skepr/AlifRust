@@ -58,16 +58,24 @@ jobs:
       - name: test Rust lexer path
         run: ../scripts/run-tests.sh build/alif rust-lexer
 
-      - name: build Rust parser path
+      # The published binary is whatever the LAST build step leaves behind, so this
+      # is the one that ships: lexer, parser and compiler all from Rust.
+      - name: build the full Rust path (lexer, parser, compiler)
         run: |
           rm -f build/obj/AlifCore/Objects/AlifParser.o build/alif
-          make release USE_RUST_PARSER=1
+          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1
 
-      - name: prove the Rust parser is the one running
-        run: nm build/alif | grep -q alifRustParser_parseFile
+      - name: prove all three Rust families are in the published binary
+        run: |
+          nm build/alif | grep -q alifRustTokenizer_get
+          nm build/alif | grep -q alifRustParser_parseFile
+          nm build/alif | grep -q alifRustCompiler_compiler_mod
+          n=$(nm build/alif | grep -c ' T alifRustCompiler_')
+          echo "alifRustCompiler_* symbols: $n"
+          test "$n" -ge 24
 
-      - name: test Rust parser path
-        run: ../scripts/run-tests.sh build/alif rust-parser
+      - name: test the full Rust path
+        run: ../scripts/run-tests.sh build/alif rust-all
 
       - name: keep the binary
         uses: actions/upload-artifact@v4

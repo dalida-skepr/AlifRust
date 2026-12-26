@@ -88,15 +88,31 @@ Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expe
 There is no Android build in this repo at all: no Android project files, no NDK configuration and no
 CMake target for it. Adding one is new work, not a CI change.
 
-### Known gap: CI covers Linux only
-CI builds and tests three paths on Linux: the C++ one, `USE_RUST_LEXER=1` and `USE_RUST_PARSER=1`,
-each running every test against its `.expected`. The macOS job builds the C++ path only and the
-Windows job is unchanged: neither has a Rust path wired up yet (the bridges would have to be built
-with clang-cl and the MSVC toolchain respectively). This is a gap, not a decision to keep them
-C++-only forever.
+### What each platform ships, and what the remaining gaps cost
+The published binary is whatever the last build step in the workflow leaves behind, so the step
+order is the decision:
+
+- **linux-x86_64** - `make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1`. Lexer,
+  parser and compiler are all Rust. CI asserts this before publishing: `alifRustTokenizer_get`,
+  `alifRustParser_parseFile` and `alifRustCompiler_compiler_mod` must all be in the binary, and at
+  least 24 `alifRustCompiler_*` symbols must be present. A C++ build can no longer be published by
+  accident.
+- **android-arm64** - C++ only, built with the NDK (`aarch64-linux-android24-clang++`). Cost of the
+  Rust path: add the `aarch64-linux-android` rustup target, point cargo at the NDK's clang as its
+  linker (`CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER`), build the three crates for that target, then
+  build the interpreter with the NDK compiler and the same `USE_RUST_*` flags. Half a day, most of it
+  getting the bridges to compile against the Android sysroot.
+- **windows-x86_64** - C++ only, built with MSBuild from `winBuild/Alif.vcxproj`; the Makefile is not
+  used there at all. Cost of the Rust path: add the `x86_64-pc-windows-msvc` target, build the three
+  crates, then wire `alif_lexer_abi.lib`, `alif_parser.lib` and `alif_compiler.lib` plus the bridge
+  objects into `Alif.vcxproj` and mirror the `objcopy`-style switch (`switch_prep.sh` is shell and
+  Linux-specific, so Windows needs its own equivalent or a per-source compile flag). A day.
+- **macOS** - no asset. macOS runners are never allocated to this repository; `macos-probe.yml`
+  exists to notice when that changes. The workflow no longer has a macOS job, because one that can
+  never start turns the whole run red.
 
 ## Practical notes
-- Do not edit `/memory`, and do not push to the remote repository.
+- Do not edit `/memory`. Pushing is allowed and expected: the owner asked for the work to go straight to `main` on the fork `dalida-skepr/AlifRust`, no side branches, and the push credential lives in the vault item "GitHub - alif-port push token v2" (read it into a file, never print it, never put it in a URL).
 - The repo contains earlier modified files that are not our work: add only your own paths to git, never `git add -A`.
 - Traps, measurements and working steps are kept in `rust-port/NOTES.md` (the Rust crates live in
   `rust-port/`; `rust-port/build.sh` builds the libraries the Rust make paths need).
