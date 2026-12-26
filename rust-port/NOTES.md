@@ -1257,3 +1257,10 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   `tests/t5_equality.expected` encoded wrong output. Fixed by letting the first differing pair decide,
   the way CPython does; the six benchmark checksums are unchanged. Anyone verifying library work by
   `==`-comparing lists should re-run after this commit.
+- The call family arrived from the call-family branch and is wired through `LoopState`. One correction was
+  needed: CALL_FUNCTION_EX advances 1 code unit and sets `returnOffset = 1` in the C++, not 2 and 2.
+  CALL and CALL_KW are 4 and 4, RESUME is 1 with no returnOffset. All four bridge functions in
+  eval/bridges.cpp were checked against AlifCore_Call.h, AlifCore_Frame.h and the Atomics headers and
+  needed no change.
+- Reminder while the passthrough is still in place: benchmarks/eval/check.sh proves the wiring and the
+  binary's symbols, NOT the ported handlers. The handlers only run once `run()` replaces the passthrough.

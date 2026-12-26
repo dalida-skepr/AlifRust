@@ -825,6 +825,32 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 *stackPointer.sub(1) = res;
             }
 
+            opcodes::CALL
+            | opcodes::CALL_KW
+            | opcodes::CALL_FUNCTION_EX
+            | opcodes::RESUME => {
+                // Ported in call_handlers.rs against the LoopState contract.
+                let mut st = crate::state::LoopState {
+                    thread,
+                    frame,
+                    nextInstr,
+                    stackPointer,
+                    oparg,
+                };
+                let flow = match opcode {
+                    opcodes::CALL => crate::call_handlers::call(&mut st),
+                    opcodes::CALL_KW => crate::call_handlers::call_kw(&mut st),
+                    opcodes::CALL_FUNCTION_EX => crate::call_handlers::call_function_ex(&mut st),
+                    _ => crate::call_handlers::resume(&mut st),
+                };
+                nextInstr = st.nextInstr;
+                stackPointer = st.stackPointer;
+                frame = st.frame;
+                if flow == crate::state::Flow::Error {
+                    break 'dispatch;
+                }
+            }
+
             other => unported(other),
         }
         }
