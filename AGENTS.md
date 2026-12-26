@@ -88,15 +88,20 @@ Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expe
 There is no Android build in this repo at all: no Android project files, no NDK configuration and no
 CMake target for it. Adding one is new work, not a CI change.
 
+- **Object model** - next stage after the eval loop. Baseline: `benchmarks/objectmodel-baseline.md`
+  (101 bridges to 75 C++ functions, grouped by area). Start with the object protocol, then integers,
+  then sequences/maps/sets, then strings and formatting, then errors, then the call machinery.
+
 - **Eval loop (`USE_RUST_EVAL=1`)** - the interpreter loop is a separate switch, built on the same
   pattern as the compiler one: `rust-port/eval/switch_prep.sh` copies `AlifEval.o`, renames
   `alifEval_evalFrameDefault` to `alifEval_evalFrameDefault_cpp` with `objcopy`, and
   `rust-port/eval/eval_switch.cpp` owns the original name and forwards to the crate. The C++ loop
-  stays in the binary and stays the default; dropping the flag restores it exactly. Today the crate's
-  entry point is a passthrough to that C++ function, which is what makes the wiring testable: the
-  binary runs and prints exactly what the C++ build prints. Gate: `benchmarks/eval/check.sh` builds
-  both and requires identical output on all 25 programs (6 benchmarks, 6 tests, 8 examples, 5 repro),
-  and it fails if `alifRustEval_alifEval_evalFrameDefault` or `alifEval_evalFrameDefault_cpp` is
+  stays in the binary and stays the default; dropping the flag restores it exactly. With
+  `ALIF_RUST_LOOP=1` the ported loop runs every instruction (without it the entry point is a
+  passthrough to the C++ loop, which keeps the wiring testable); it is at parity with C++ on all six
+  benchmarks. Gate: `benchmarks/eval/check.sh` builds both and requires identical output on all 30
+  programs (6 benchmarks, 11 tests, 8 examples, 5 repro) in two phases: the passthrough and the
+  running Rust loop. It also fails if `alifRustEval_alifEval_evalFrameDefault` or `alifEval_evalFrameDefault_cpp` is
   missing from the binary, so a silently inactive flag cannot pass. The timing budget is in
   `benchmarks/eval-baseline.md` (190M opcodes/s, top 12 opcodes are 88.5% of dispatches). The linux
   release does NOT use this flag yet: it is not wired into CI until the handlers are actually ported.
@@ -125,6 +130,10 @@ order is the decision:
   never start turns the whole run red.
 
 ## Practical notes
+- `make` does not rebuild `rust-port/eval/bridges.cpp`. There is no rule and no prerequisite for
+  `eval/bridges.o` in `linuxBuild/Makefile`; only `rust-port/build.sh` compiles it. Editing a bridge and
+  running `make` silently links the old object, so a diagnostic added there appears to do nothing. Run
+  `rust-port/build.sh` (or compile the one object by hand) before `make` whenever a bridge changes.
 - Do not edit `/memory`. Pushing is allowed and expected: the owner asked for the work to go straight to `main` on the fork `dalida-skepr/AlifRust`, no side branches, and the push credential lives in the vault item "GitHub - alif-port push token v2" (read it into a file, never print it, never put it in a URL).
 - The repo contains earlier modified files that are not our work: add only your own paths to git, never `git add -A`.
 - Traps, measurements and working steps are kept in `rust-port/NOTES.md` (the Rust crates live in
