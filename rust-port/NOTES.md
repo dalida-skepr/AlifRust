@@ -1555,3 +1555,17 @@ entering that handler. A guard for a null raised exception never fires, so the e
 state is intact; the null object that gets increfed is inside the handler body itself.
 Both t9_delete and b3_queens end here, so the next step is to dump the bytecode of the
 handler at those offsets and walk it by hand against the C++.
+
+## 2026-12-26 23:16 — DELETE_FAST wrote zero bits, and that was t9
+
+The crash was `_alifFrame_clearLocals` reading a local slot whose bits were 0: the C++
+stores the NULL stack ref (`_alifStackRefNull_`, bits 1) when a local is deleted, and
+DELETE_FAST in Rust stored `bits: 0`, which is not a stack ref at all. Frame teardown
+walks every slot and dereferences it. Fixed by using the NULL bits and `setLocal` (which
+closes the old value) exactly as the C++ `SETLOCAL(oparg, _alifStackRefNull_)` does.
+
+Result: `tests/` is 15 of 15 identical to the C++ build under the hook.
+
+`benchmarks/b3_queens.alif` is the last one: it gets OOM-killed in about a second
+(the C++ build answers 2680 in 0.74s). That is a leak or a runaway recursion, not a
+wrong answer, and it is the next thing to chase.

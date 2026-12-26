@@ -183,7 +183,12 @@ unsafe fn stackRefDup(r: AlifStackRef) -> AlifStackRef {
     if r.bits & 1 == 1 {
         return r;
     }
-    alifRustC_eval_incref(r.asObjectBorrow());
+    let object = r.asObjectBorrow();
+    if object.is_null() {
+        // A null slot holds no object: there is nothing to own.
+        return r;
+    }
+    alifRustC_eval_incref(object);
     r
 }
 
@@ -191,7 +196,11 @@ unsafe fn stackRefDup(r: AlifStackRef) -> AlifStackRef {
 #[inline(always)]
 unsafe fn stackRefClose(r: AlifStackRef) {
     if r.bits & 1 != 1 {
-        alifRustC_eval_decref(r.asObjectBorrow());
+        let object = r.asObjectBorrow();
+        if object.is_null() {
+            return;
+        }
+        alifRustC_eval_decref(object);
     }
 }
 
@@ -311,8 +320,11 @@ pub unsafe fn run(
         if tracing {
             unsafe {
                 TRACE_N += 1;
-                if TRACE_N <= 400 {
-                    eprintln!("[op] {:p} code={} arg={}", nextInstr, opcode, oparg);
+                if TRACE_N <= 4000 {
+                    let unit = core::mem::size_of::<AlifCodeUnit>() as isize;
+                    let off = (nextInstr as isize
+                        - alifRustC_eval_bytecode(frame) as isize) / unit;
+                    eprintln!("[op] {:p} off={} code={} arg={}", nextInstr, off, opcode, oparg);
                 }
             }
         }
@@ -613,11 +625,15 @@ pub unsafe fn run(
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);
                 let slot = (*frame).localsPlus().add(oparg);
-                if (*slot).bits == 0 {
+                // The empty slot is the NULL stack ref, not zero bits: the frame
+                // teardown reads every slot and zero is not a stack ref at all.
+                if (*slot).bits == alifRustC_eval_nullBits() {
                     (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
-                *slot = AlifStackRef { bits: 0 };
+                setLocal(frame, oparg, AlifStackRef {
+                    bits: alifRustC_eval_nullBits(),
+                });
             }
             opcodes::DELETE_NAME => {
                 (*frame).instrPtr = nextInstr;

@@ -920,6 +920,7 @@ extern "C" int alifRustTraceOn(void) {
 #include <cstdlib>
 #include <unistd.h>
 #include <ucontext.h>
+#include <execinfo.h>
 
 extern "C" void alifRustC_eval_installFaultHandler(void);
 
@@ -939,6 +940,12 @@ static void alifRustFaultHandler(int _sig, siginfo_t* _info, void* _ctx) {
 	if (n > 0) {
 		ssize_t ignored = write(2, buf, (size_t)n);
 		(void)ignored;
+	}
+	{
+		void* frames[24];
+		int nf = backtrace(frames, 24);
+		write(2, "[fault] bt:\n", 13);
+		backtrace_symbols_fd(frames, nf, 2);
 	}
 	{
 		char b3[260];
