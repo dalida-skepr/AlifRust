@@ -37,6 +37,12 @@
   with a wild stack address as the argument. So the next step is to instrument RETURN_GENERATOR: is
   the frame it is handed really a generator frame, and what are `genFrame`, `frame` and the stack
   pointer at that moment.
+  Second round: the loop was also nulling `frame->stackPointer` in 38 handlers, which is our invention -
+  the C++ keeps the field live. All 38 now keep it in step with the local pointer, and the crash moved
+  again: it is now in `_alifEval_vector` with `si_addr = 0xc`, i.e. a null function object being called.
+  So the next bug is upstream of the call: some handler hands a null object to the call bridge instead
+  of raising. Debug that with the hook on, one handler at a time, starting from the instruction trace
+  that already shows the sequence (opcode trace under ALIF_RUST_TRACE prints the first 40 per entry).
 - **OPEN QUESTION, and it invalidates part of the STATUS above.** On 26 Dec, tracing BINARY_SUBSCR
   (the opcode the C++ dispatch histogram counts 111M times in b1_nested) showed the Rust arm is never
   entered, even with an unconditional print in the handler; and an execution counter that prints every

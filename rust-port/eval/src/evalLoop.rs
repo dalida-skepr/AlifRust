@@ -264,6 +264,8 @@ unsafe fn objIsTrue(o: *mut c_void) -> i32 {
     }
 }
 
+static mut TRACE_N: u32 = 0;
+
 static F: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
@@ -301,6 +303,14 @@ pub unsafe fn run(
         let word = *nextInstr;
         let opcode = word.code();
         let oparg = word.arg() as usize;
+        if tracing {
+            unsafe {
+                TRACE_N += 1;
+                if TRACE_N <= 40 {
+                    eprintln!("[op] {:p} code={} arg={}", nextInstr, opcode, oparg);
+                }
+            }
+        }
 
         match opcode {
             // ---- cache / no-ops -------------------------------------------------
@@ -374,7 +384,7 @@ pub unsafe fn run(
                 if alifRustC_eval_breaker(thread) & ALIF_EVAL_EVENTS_MASK != 0 {
                     (*frame).stackPointer = stackPointer;
                     stackPointer = (*frame).stackPointer;
-                    (*frame).stackPointer = core::ptr::null_mut();
+                    (*frame).stackPointer = stackPointer;
                 }
                 nextInstr = thisInstr.add(2).sub(oparg);
             }
@@ -395,7 +405,7 @@ pub unsafe fn run(
                     sub.asObjectBorrow(),
                 );
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(container);
                 stackRefClose(sub);
                 if res.is_null() {
@@ -449,7 +459,7 @@ pub unsafe fn run(
                     rhs.asObjectBorrow(),
                 );
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(lhs);
                 stackRefClose(rhs);
                 if res.is_null() {
@@ -478,7 +488,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let err = alifRustC_eval_deleteName(thread, frame, oparg as i32);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 if err != 0 {
                     break 'dispatch;
                 }
@@ -563,7 +573,7 @@ pub unsafe fn run(
                     alifRustC_eval_numberInvert(value.asObjectBorrow())
                 };
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(value);
                 if res == 0 {
                     (*frame).stackPointer = stackPointer.sub(1);
@@ -609,7 +619,7 @@ pub unsafe fn run(
                     (oparg >> 5) as i32,
                 );
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(left);
                 stackRefClose(right);
                 if resObj.is_null() {
@@ -623,7 +633,7 @@ pub unsafe fn run(
                     (*frame).stackPointer = stackPointer;
                     let resBool = objIsTrue(resObj);
                     stackPointer = (*frame).stackPointer;
-                    (*frame).stackPointer = core::ptr::null_mut();
+                    (*frame).stackPointer = stackPointer;
                     alifRustC_eval_decref(resObj);
                     if resBool < 0 {
                         break 'dispatch;
@@ -652,13 +662,13 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let nextObj = alifRustC_eval_iterNext(iter.asObjectBorrow());
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 if nextObj.is_null() {
                     if alifRustC_eval_errOccurred(thread) != 0 {
                         (*frame).stackPointer = stackPointer;
                         let matches = alifRustC_eval_excMatchesStopIter(thread);
                         stackPointer = (*frame).stackPointer;
-                        (*frame).stackPointer = core::ptr::null_mut();
+                        (*frame).stackPointer = stackPointer;
                         if matches == 0 {
                             (*frame).stackPointer = stackPointer;
                             break 'dispatch;
@@ -666,7 +676,7 @@ pub unsafe fn run(
                         (*frame).stackPointer = stackPointer;
                         alifRustC_eval_errClear(thread);
                         stackPointer = (*frame).stackPointer;
-                        (*frame).stackPointer = core::ptr::null_mut();
+                        (*frame).stackPointer = stackPointer;
                     }
                     // iterator ended: drop it and jump over END_FOR and POP_TOP
                     stackRefClose(iter);
@@ -686,7 +696,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let vObj = alifRustC_eval_loadName(thread, frame, name);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 if vObj.is_null() {
                     (*frame).stackPointer = stackPointer;
                     break 'dispatch;
@@ -726,7 +736,7 @@ pub unsafe fn run(
                     &mut res,
                 );
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 if res == alifRustC_eval_nullBits() {
                     (*frame).stackPointer = stackPointer;
                     break 'dispatch;
@@ -754,7 +764,7 @@ pub unsafe fn run(
                     (*frame).stackPointer = stackPointer;
                     let isMeth = alifRustC_eval_getMethod(owner.asObjectBorrow(), name, &mut out);
                     stackPointer = (*frame).stackPointer;
-                    (*frame).stackPointer = core::ptr::null_mut();
+                    (*frame).stackPointer = stackPointer;
                     attrObj = out;
                     if isMeth != 0 {
                         selfOrNull = owner; // ownership moves to the stack slot
@@ -773,7 +783,7 @@ pub unsafe fn run(
                     (*frame).stackPointer = stackPointer;
                     attrObj = alifRustC_eval_getAttr(owner.asObjectBorrow(), name);
                     stackPointer = (*frame).stackPointer;
-                    (*frame).stackPointer = core::ptr::null_mut();
+                    (*frame).stackPointer = stackPointer;
                     stackRefClose(owner);
                     if attrObj.is_null() {
                         stackPointer = stackPointer.sub(1);
@@ -803,7 +813,7 @@ pub unsafe fn run(
                     v.asObjectBorrow(),
                 );
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
                 stackRefClose(container);
                 stackRefClose(sub);
@@ -820,7 +830,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let err = objIsTrue(value.asObjectBorrow());
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(value);
                 if err < 0 {
                     (*frame).stackPointer = stackPointer.sub(1);
@@ -869,7 +879,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let iterObj = alifRustC_eval_getIter(iterable.asObjectBorrow());
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(iterable);
                 if iterObj.is_null() {
                     (*frame).stackPointer = stackPointer.sub(1);
@@ -938,7 +948,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let err = alifRustC_eval_storeName(thread, frame, name, v.asObjectBorrow());
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
                 if err != 0 {
                     (*frame).stackPointer = stackPointer.sub(1);
@@ -959,7 +969,7 @@ pub unsafe fn run(
                 alifRustC_eval_setCurrentFrame(thread, frame);
                 alifRustC_eval_frameClearAndPop(thread, dying);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 nextInstr = alifRustC_eval_loadIp(frame);
                 *stackPointer = retval;
                 stackPointer = stackPointer.add(1);
@@ -982,7 +992,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let res = alifRustC_eval_contains(right.asObjectBorrow(), left.asObjectBorrow());
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(left);
                 stackRefClose(right);
                 if res < 0 {
@@ -1011,7 +1021,7 @@ pub unsafe fn run(
                     iterableSt.asObjectBorrow(),
                 );
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(iterableSt);
                 if noneVal.is_null() {
                     (*frame).stackPointer = stackPointer.sub(1);
@@ -1028,7 +1038,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let err = alifRustC_eval_setAttr(owner.asObjectBorrow(), name, v.asObjectBorrow());
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
                 stackRefClose(owner);
                 if err != 0 {
@@ -1046,7 +1056,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let res = alifRustC_eval_unpackSequence(thread, seq.bits, oparg as i32, top);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(seq);
                 if res == 0 {
                     (*frame).stackPointer = stackPointer.sub(1);
@@ -1063,7 +1073,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let err = alifRustC_eval_setAdd(set.asObjectBorrow(), v.asObjectBorrow());
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
                 if err != 0 {
                     (*frame).stackPointer = stackPointer.sub(1);
@@ -1079,7 +1089,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let funcObj = alifRustC_eval_newFunction(codeobj, (*frame).globals);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(codeObjSt);
                 if funcObj.is_null() {
                     (*frame).stackPointer = stackPointer.sub(1);
@@ -1108,7 +1118,7 @@ pub unsafe fn run(
                     (*frame).stackPointer = stackPointer;
                     let resObj = alifRustC_eval_format(value.asObjectBorrow());
                     stackPointer = (*frame).stackPointer;
-                    (*frame).stackPointer = core::ptr::null_mut();
+                    (*frame).stackPointer = stackPointer;
                     stackRefClose(value);
                     if resObj.is_null() {
                         (*frame).stackPointer = stackPointer.sub(1);
@@ -1178,7 +1188,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let err = alifRustC_eval_dictSetItem((*frame).globals, name, v.asObjectBorrow());
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
                 if err != 0 {
                     (*frame).stackPointer = stackPointer.sub(1);
@@ -1194,7 +1204,7 @@ pub unsafe fn run(
                     (*frame).stackPointer = stackPointer;
                     alifRustC_eval_emptyLocalsError(thread);
                     stackPointer = (*frame).stackPointer;
-                    (*frame).stackPointer = core::ptr::null_mut();
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 *stackPointer = AlifStackRef {
@@ -1245,7 +1255,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 alifRustC_eval_cellSetTakeRef(cell, v.bits);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackPointer = stackPointer.sub(1);
             }
             opcodes::MAKE_CELL => {
@@ -1348,7 +1358,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let err = alifRustC_eval_dictMergeEx(dict.asObjectBorrow(), update.asObjectBorrow(), 2);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 if err < 0 {
                     stackRefClose(update);
                     stackPointer = stackPointer.sub(1);
@@ -1373,7 +1383,7 @@ pub unsafe fn run(
                     level.asObjectBorrow(),
                 );
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(level);
                 stackRefClose(fromList);
                 if resObj.is_null() {
@@ -1394,7 +1404,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let resObj = alifRustC_eval_importFrom(thread, from.asObjectBorrow(), name);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 if resObj.is_null() {
                     (*frame).stackPointer = stackPointer;
                     break 'dispatch;
@@ -1411,7 +1421,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let bcO = alifRustC_eval_buildClass(frame);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 if bcO.is_null() {
                     (*frame).stackPointer = stackPointer;
                     break 'dispatch;
@@ -1428,7 +1438,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let resObj = alifRustC_eval_intrinsic1(thread, oparg as i32, value.asObjectBorrow());
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 stackRefClose(value);
                 if resObj.is_null() {
                     (*frame).stackPointer = stackPointer.sub(1);
@@ -1448,7 +1458,7 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let attrObj = alifRustC_eval_lookupSpecial(thread, ownerObj, oparg as i32, &mut selfObj);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 if attrObj.is_null() {
                     (*frame).stackPointer = stackPointer;
                     break 'dispatch;
@@ -1486,7 +1496,7 @@ pub unsafe fn run(
                 alifRustC_eval_setCurrentFrame(thread, frame);
                 alifRustC_eval_setFramePrevious(genFrame as *mut c_void, core::ptr::null_mut());
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 nextInstr = alifRustC_eval_loadIpAt(frame, 1 + alifRustC_eval_inlineCacheEntriesSend());
                 *stackPointer = retval;
                 stackPointer = stackPointer.add(1);
@@ -1499,7 +1509,8 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let gen = alifRustC_eval_makeCoro(func);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                // Keep the field valid: _alifFrame_copy reads it while copying.
+                (*frame).stackPointer = stackPointer;
                 if gen.is_null() {
                     (*frame).stackPointer = stackPointer;
                     break 'dispatch;
@@ -1517,7 +1528,7 @@ pub unsafe fn run(
                 alifRustC_eval_setCurrentFrame(thread, frame);
                 nextInstr = alifRustC_eval_loadIp(frame);
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 *stackPointer = AlifStackRef {
                     bits: alifRustC_eval_refFromSteal(gen),
                 };
@@ -1563,7 +1574,7 @@ pub unsafe fn run(
                 // resume_with_error: carry on unwinding in the caller
                 nextInstr = (*frame).instrPtr;
                 stackPointer = (*frame).stackPointer;
-                (*frame).stackPointer = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
                 continue 'unwind;
             }
             // a handler was found: cut the stack back to it and enter it
