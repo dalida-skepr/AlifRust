@@ -1512,3 +1512,17 @@ null is what that function builds from the raised exception: check
 `alifErr_getRaisedException` there first — during our unwind the exception may already
 have been consumed by `getRaisedException` in the handler-finding step, leaving the
 error state empty when the frame object is made.
+
+### t9_delete, 22:33: the frame object is fine, the crash is after it
+
+Instrumented `_alifFrame_makeAndSetFrameObject` and the traceback hook together. Every
+frame that reaches them during the unwind is valid and has a live code object, and the
+frame object gets built. The fault comes after the second pass over the same frame
+(0x...f32d8): the traceback hook runs twice on that frame, the second time with the frame
+object already set, and then a null object is increfed. Two passes over one frame means
+the handler on that frame re-raised and the unwind came back to it, which is legitimate,
+so the null is in what the handler itself did. The Frame.cpp print has been reverted; the
+`[tb]` line in the bridge stays (it is trace-gated and it is what produced this).
+
+Next: trace the handler body that re-raises. `t9_delete` is the only test that unwinds out
+of a function frame, so it is also the only coverage of that path right now.

@@ -413,9 +413,11 @@ extern "C" int alifRustC_eval_frameIncomplete(AlifInterpreterFrame* _frame) {
 
 extern "C" void alifRustC_eval_tracebackHere(AlifInterpreterFrame* _frame) {
 	if (getenv("ALIF_RUST_TRACE") != nullptr) {
-		fprintf(stderr, "[tb] frame=%p exec=%lx prev=%p owner=%d\n",
+		AlifThread* th = _alifThread_get();
+		fprintf(stderr, "[tb] frame=%p exec=%lx prev=%p owner=%d frameObj=%p err=%d\n",
 			(void*)_frame, (unsigned long)_frame->executable.bits,
-			(void*)_frame->previous, (int)_frame->owner);
+			(void*)_frame->previous, (int)_frame->owner,
+			(void*)_frame->frameObj, _alifErr_occurred(th) != nullptr);
 	}
 	AlifFrameObject* f = _alifFrame_getFrameObject(_frame);
 	if (f != nullptr) {
