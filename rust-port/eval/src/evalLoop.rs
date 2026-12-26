@@ -77,6 +77,10 @@ extern "C" {
     fn alifRustC_eval_getRaisedException(t: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_isExactUStr(o: *mut c_void) -> i32;
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_noneBits() -> usize;
+    fn alifRustC_eval_emptyLocalsError(t: *mut c_void) -> i32;
+    fn alifRustC_eval_buildString(pieces: *mut AlifStackRef, n: i32) -> *mut c_void;
+    fn alifRustC_eval_dictSetItem(dict: *mut c_void, key: *mut c_void, v: *mut c_void) -> i32;
     fn alifRustC_eval_setAdd(set: *mut c_void, v: *mut c_void) -> i32;
     fn alifRustC_eval_newFunction(code: *mut c_void, globals: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_setFunctionVersion(func: *mut c_void, code: *mut c_void);
@@ -849,6 +853,74 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                 if flow == crate::state::Flow::Error {
                     break 'dispatch;
                 }
+            }
+
+            opcodes::JUMP_BACKWARD_NO_INTERRUPT => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1).sub(oparg);
+            }
+            opcodes::POP_JUMP_IF_NONE | opcodes::POP_JUMP_IF_NOT_NONE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(2);
+                let value = *stackPointer.sub(1);
+                let isNone = value.bits == alifRustC_eval_noneBits();
+                if !isNone {
+                    stackRefClose(value);
+                }
+                // jump when the test is true: NONE jumps if it is none,
+                // NOT_NONE jumps if it is not
+                let jump = if opcode == opcodes::POP_JUMP_IF_NONE { isNone } else { !isNone };
+                if jump {
+                    nextInstr = nextInstr.add(oparg);
+                }
+                stackPointer = stackPointer.sub(1);
+            }
+            opcodes::STORE_GLOBAL => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let v = *stackPointer.sub(1);
+                let name = alifRustC_eval_codeName(frame, oparg as i32);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_dictSetItem((*frame).globals, name, v.asObjectBorrow());
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(v);
+                if err != 0 {
+                    (*frame).stackPointer = stackPointer.sub(1);
+                    break 'dispatch;
+                }
+                stackPointer = stackPointer.sub(1);
+            }
+            opcodes::LOAD_LOCALS => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let l = (*frame).locals;
+                if l.is_null() {
+                    (*frame).stackPointer = stackPointer;
+                    alifRustC_eval_emptyLocalsError(thread);
+                    stackPointer = (*frame).stackPointer;
+                    (*frame).stackPointer = core::ptr::null_mut();
+                    break 'dispatch;
+                }
+                *stackPointer = AlifStackRef {
+                    bits: alifRustC_eval_refFromNew(l),
+                };
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::BUILD_STRING => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let pieces = stackPointer.sub(oparg);
+                let strO = alifRustC_eval_buildString(pieces, oparg as i32);
+                if strO.is_null() {
+                    stackPointer = stackPointer.sub(oparg);
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *pieces = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(strO),
+                };
+                stackPointer = stackPointer.add(1 - oparg);
             }
 
             other => unported(other),

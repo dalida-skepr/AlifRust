@@ -438,3 +438,33 @@ extern "C" int alifRustC_eval_resume(
     return 0;
 }
 
+
+extern "C" size_t alifRustC_eval_noneBits(void) {
+	return (size_t)(((uintptr_t)&_alifNoneClass_) | ALIF_TAG_DEFERRED);
+}
+
+extern "C" int alifRustC_eval_emptyLocalsError(AlifThread* _thread) {
+	_alifErr_setString(_thread, _alifExcSystemError_, "قيمة local فارغة");
+	return -1;
+}
+
+// BUILD_STRING: the stack-ref to object-array conversion has no Rust form.
+extern "C" void* alifRustC_eval_buildString(AlifStackRef* _pieces, int _n) {
+	STACKREFS_TO_ALIFOBJECTS(_pieces, _n, piecesO);
+	if (CONVERSION_FAILED(piecesO)) {
+		for (AlifIntT i = _n; --i >= 0;) {
+			ALIFSTACKREF_CLOSE(_pieces[i]);
+		}
+		return nullptr;
+	}
+	AlifObject* strO = alifUStr_joinArray(&ALIF_STR(Empty), piecesO, _n);
+	STACKREFS_TO_ALIFOBJECTS_CLEANUP(piecesO);
+	for (AlifIntT i = _n; --i >= 0;) {
+		ALIFSTACKREF_CLOSE(_pieces[i]);
+	}
+	return (void*)strO;
+}
+
+extern "C" int alifRustC_eval_dictSetItem(void* _dict, void* _key, void* _v) {
+	return (int)alifDict_setItem((AlifObject*)_dict, (AlifObject*)_key, (AlifObject*)_v);
+}
