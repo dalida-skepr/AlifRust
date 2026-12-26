@@ -28,6 +28,8 @@ extern "C" {
     fn alifRustC_eval_getItem(container: *mut c_void, sub: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_binaryOp(oparg: i32, lhs: *mut c_void, rhs: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_falseBits() -> usize;
+    fn alifRustC_eval_numberNegative(v: *mut c_void) -> usize;
+    fn alifRustC_eval_numberInvert(v: *mut c_void) -> usize;
     fn alifRustC_eval_trueBits() -> usize;
     fn alifRustC_eval_refFromSteal(o: *mut c_void) -> usize;
     fn alifRustC_eval_richCompare(l: *mut c_void, r: *mut c_void, op: i32) -> *mut c_void;
@@ -355,6 +357,37 @@ pub unsafe fn run(
                     bits: res as usize,
                 };
                 stackPointer = stackPointer.sub(1);
+            }
+            // ---- unary ----------------------------------------------------------
+            opcodes::UNARY_NEGATIVE | opcodes::UNARY_INVERT => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let value = *stackPointer.sub(1);
+                (*frame).stackPointer = stackPointer;
+                let res = if opcode == opcodes::UNARY_NEGATIVE {
+                    alifRustC_eval_numberNegative(value.asObjectBorrow())
+                } else {
+                    alifRustC_eval_numberInvert(value.asObjectBorrow())
+                };
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(value);
+                if res == 0 {
+                    (*frame).stackPointer = stackPointer.sub(1);
+                    break 'dispatch;
+                }
+                *stackPointer.sub(1) = AlifStackRef { bits: res };
+            }
+            opcodes::UNARY_NOT => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let value = *stackPointer.sub(1);
+                let res = if value.bits == alifRustC_eval_falseBits() {
+                    alifRustC_eval_trueBits()
+                } else {
+                    alifRustC_eval_falseBits()
+                };
+                *stackPointer.sub(1) = AlifStackRef { bits: res };
             }
             opcodes::POP_JUMP_IF_FALSE => {
                 (*frame).instrPtr = nextInstr;

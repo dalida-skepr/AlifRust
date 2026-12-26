@@ -83,6 +83,19 @@ extern "C" size_t alifRustC_eval_refFromSteal(void* _o) {
 	return (size_t)r.bits;
 }
 
+// UNARY_NEGATIVE / UNARY_INVERT. Same contract as the binary op bridge: the
+// return value is already a stack ref (0 means the operation raised).
+extern "C" size_t alifRustC_eval_numberNegative(void* _v) {
+	AlifObject* r = alifNumber_negative((AlifObject*)_v);
+	return r == nullptr ? 0 : alifRustC_eval_refFromSteal(r);
+}
+
+extern "C" size_t alifRustC_eval_numberInvert(void* _v) {
+	AlifObject* r = alifNumber_invert((AlifObject*)_v);
+	return r == nullptr ? 0 : alifRustC_eval_refFromSteal(r);
+}
+
+
 // (*ALIF_TYPE(iterObj)->iterNext)(iterObj)
 extern "C" void* alifRustC_eval_iterNext(void* _o) {
 	return (void*)(*ALIF_TYPE((AlifObject*)_o)->iterNext)((AlifObject*)_o);
