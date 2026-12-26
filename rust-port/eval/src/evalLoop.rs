@@ -28,6 +28,10 @@ extern "C" {
     fn alifRustC_eval_getItem(container: *mut c_void, sub: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_binaryOp(oparg: i32, lhs: *mut c_void, rhs: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_falseBits() -> usize;
+    fn alifRustC_eval_trueBits() -> usize;
+    fn alifRustC_eval_refFromSteal(o: *mut c_void) -> usize;
+    fn alifRustC_eval_richCompare(l: *mut c_void, r: *mut c_void, op: i32) -> *mut c_void;
+    fn alifRustC_eval_isTrue(o: *mut c_void) -> i32;
 }
 
 /// `ALIF_EVAL_EVENTS_MASK` from AlifCore_Eval.h.
@@ -222,6 +226,54 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                     nextInstr = nextInstr.add(oparg);
                 }
                 stackPointer = stackPointer.sub(1);
+            }
+
+            opcodes::COMPARE_OP => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(2);
+                let right = *stackPointer.sub(1);
+                let left = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let resObj = alifRustC_eval_richCompare(
+                    left.asObjectBorrow(),
+                    right.asObjectBorrow(),
+                    (oparg >> 5) as i32,
+                );
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(left);
+                stackRefClose(right);
+                if resObj.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    return core::ptr::null_mut();
+                }
+                let res: AlifStackRef;
+                if oparg & 16 != 0 {
+                    // the comparison result is only used as a truth value
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
+                    let resBool = alifRustC_eval_isTrue(resObj);
+                    stackPointer = (*frame).stackPointer;
+                    (*frame).stackPointer = core::ptr::null_mut();
+                    alifRustC_eval_decref(resObj);
+                    if resBool < 0 {
+                        return core::ptr::null_mut();
+                    }
+                    res = AlifStackRef {
+                        bits: if resBool != 0 {
+                            alifRustC_eval_trueBits()
+                        } else {
+                            alifRustC_eval_falseBits()
+                        },
+                    };
+                } else {
+                    res = AlifStackRef {
+                        bits: alifRustC_eval_refFromSteal(resObj),
+                    };
+                    stackPointer = stackPointer.sub(2);
+                }
+                *stackPointer = res;
+                stackPointer = stackPointer.add(1);
             }
 
             other => unported(other),

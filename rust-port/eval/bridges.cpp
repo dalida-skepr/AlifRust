@@ -40,3 +40,21 @@ extern "C" void* alifRustC_eval_binaryOp(int _oparg, void* _lhs, void* _rhs) {
 extern "C" size_t alifRustC_eval_falseBits(void) {
 	return (size_t)(((uintptr_t)&_alifFalseClass_) | ALIF_TAG_DEFERRED);
 }
+
+extern "C" void* alifRustC_eval_richCompare(void* _l, void* _r, int _op) {
+	return (void*)alifObject_richCompare((AlifObject*)_l, (AlifObject*)_r, _op);
+}
+
+extern "C" int alifRustC_eval_isTrue(void* _o) {
+	return (int)alifObject_isTrue((AlifObject*)_o);
+}
+
+extern "C" size_t alifRustC_eval_trueBits(void) {
+	return (size_t)(((uintptr_t)&_alifTrueClass_) | ALIF_TAG_DEFERRED);
+}
+
+// ALIFSTACKREF_FROMALIFOBJECTSTEAL: immortal objects get the deferred tag.
+extern "C" size_t alifRustC_eval_refFromSteal(void* _o) {
+	AlifStackRef r = _alifStackRef_fromAlifObjectSteal((AlifObject*)_o);
+	return (size_t)r.bits;
+}
