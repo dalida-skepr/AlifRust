@@ -155,6 +155,12 @@ Wiring is in place behind `USE_RUST_COMPILER=1`:
   arguments and `bridges_extra_gen.cpp` includes `AlifCore_Dict.h`.
   With that, `benchmarks/codegen/check.sh` reports **0 of 20 files differ**.
 
+* CI was red for a reason that is not our code: the `macos-build` job never got a
+  runner (both matrix entries sat ~43 min and came back `cancelled`), which fails
+  the whole workflow while linux-build, android-build and publish are green. The
+  job is gone from makebuild.yml; `macos-probe.yml` stays as the standing probe
+  and the release notes already say there is no macOS asset.
+
 * `layoutcheck.cpp` compares the C++ compiler structs with the Rust mirrors and
   `alifRustCompiler_layout` exports the Rust sizes; it has NOT been run in this
   session and is the first thing to try on the enterScope crash.
