@@ -25,6 +25,9 @@ extern "C" {
     fn alifRustC_eval_smallInt(i: i32) -> *mut c_void;
     fn alifRustC_eval_breaker(t: *mut c_void) -> usize;
     fn alifRustC_eval_qsbrQuiescent(t: *mut c_void);
+    fn alifRustC_eval_getItem(container: *mut c_void, sub: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_binaryOp(oparg: i32, lhs: *mut c_void, rhs: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_falseBits() -> usize;
 }
 
 /// `ALIF_EVAL_EVENTS_MASK` from AlifCore_Eval.h.
@@ -152,6 +155,73 @@ pub unsafe fn run(thread: *mut c_void, frame: *mut AlifInterpreterFrame) -> *mut
                     (*frame).stackPointer = core::ptr::null_mut();
                 }
                 nextInstr = thisInstr.add(2).sub(oparg);
+            }
+
+            // ---- subscript and binary operators ---------------------------------
+            // The specialization counters are not ported yet: the loop never
+            // rewrites the bytecode, so a program stays on the generic opcode.
+            // That is a speed gap, never a wrong answer, and it is what the
+            // value-representation stage has to close.
+            opcodes::BINARY_SUBSCR => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(2);
+                let sub = *stackPointer.sub(1);
+                let container = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let res = alifRustC_eval_getItem(
+                    container.asObjectBorrow(),
+                    sub.asObjectBorrow(),
+                );
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(container);
+                stackRefClose(sub);
+                if res.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    return core::ptr::null_mut();
+                }
+                *stackPointer.sub(2) = AlifStackRef {
+                    bits: res as usize,
+                };
+                stackPointer = stackPointer.sub(1);
+            }
+            opcodes::BINARY_OP => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(2);
+                let rhs = *stackPointer.sub(1);
+                let lhs = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let res = alifRustC_eval_binaryOp(
+                    oparg as i32,
+                    lhs.asObjectBorrow(),
+                    rhs.asObjectBorrow(),
+                );
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = core::ptr::null_mut();
+                stackRefClose(lhs);
+                stackRefClose(rhs);
+                if res.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    return core::ptr::null_mut();
+                }
+                *stackPointer.sub(2) = AlifStackRef {
+                    bits: res as usize,
+                };
+                stackPointer = stackPointer.sub(1);
+            }
+            opcodes::POP_JUMP_IF_FALSE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(2);
+                let cond = *stackPointer.sub(1);
+                let flag = if cond.bits == alifRustC_eval_falseBits() {
+                    1
+                } else {
+                    0
+                };
+                if flag != 0 {
+                    nextInstr = nextInstr.add(oparg);
+                }
+                stackPointer = stackPointer.sub(1);
             }
 
             other => unported(other),

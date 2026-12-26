@@ -26,3 +26,17 @@ extern "C" size_t alifRustC_eval_breaker(AlifThread* _thread) {
 extern "C" void alifRustC_eval_qsbrQuiescent(AlifThread* _thread) {
 	QSBR_QUIESCENT_STATE(_thread);
 }
+
+extern "C" void* alifRustC_eval_getItem(void* _container, void* _sub) {
+	return (void*)alifObject_getItem((AlifObject*)_container, (AlifObject*)_sub);
+}
+
+// _alifEvalBinaryOps_[oparg](lhs, rhs) - the generic BINARY_OP table.
+extern "C" void* alifRustC_eval_binaryOp(int _oparg, void* _lhs, void* _rhs) {
+	return (void*)_alifEvalBinaryOps_[_oparg]((AlifObject*)_lhs, (AlifObject*)_rhs);
+}
+
+// ALIFSTACKREF_FALSE: the tagged bits of the False singleton.
+extern "C" size_t alifRustC_eval_falseBits(void) {
+	return (size_t)(((uintptr_t)&_alifFalseClass_) | ALIF_TAG_DEFERRED);
+}

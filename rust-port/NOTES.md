@@ -1226,9 +1226,17 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   measured, not guessed). That is the minimal set for the gate; the other 23 can only be exercised by
   the tests and the examples.
 - First handler batch ported in `eval/src/evalLoop.rs`: CACHE, NOP, POP_TOP, END_FOR, LOAD_FAST,
-  STORE_FAST, LOAD_FAST_LOAD_FAST, LOAD_SMALL_INT, JUMP_FORWARD, JUMP_BACKWARD. The loop mirrors the
+  STORE_FAST, LOAD_FAST_LOAD_FAST, LOAD_SMALL_INT, JUMP_FORWARD, JUMP_BACKWARD,
+  BINARY_SUBSCR, BINARY_OP, POP_JUMP_IF_FALSE (13 of 101, and 40.6% of all dispatches). The loop mirrors the
   C++ exactly: record `instrPtr`, advance, re-read. Unported opcodes abort with the opcode number, so
   a half-ported loop can never return a plausible wrong answer. Bridges in `eval/bridges.cpp`:
   incref/decref, small-int immortal, evalBreaker, QSBR quiescent state.
   Trap: the module cannot be called `loop` - it is a Rust keyword. It is `evalLoop.rs`.
 - `SETLOCAL` closes the previous value (`ALIFSTACKREF_XCLOSE`), so a store is not a plain assignment.
+- Specialization is deliberately not ported yet: the Rust loop never rewrites the bytecode, so a
+  program stays on the generic `BINARY_OP`/`BINARY_SUBSCR`. That is a speed gap (the C++ specializes
+  to the `*_INT` variants), never a wrong answer, and it is exactly what the value-representation
+  stage has to close. `RECORD_BRANCH_TAKEN` and the adaptive counters are skipped for the same reason.
+- The ported handlers cannot be verified by running a program until the loop covers every opcode the
+  benchmarks use (78). Until then the only checks are: the crate compiles, the layout check is 16/16,
+  and the C++ path is untouched.
