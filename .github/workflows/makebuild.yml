@@ -79,6 +79,11 @@ jobs:
       - name: test the full Rust path
         run: ../scripts/run-tests.sh build/alif rust-all
 
+      # Stripped here, after the symbol checks and the tests: both read the
+      # symbol table, and only the uploaded copy has to be small.
+      - name: strip the published binary
+        run: strip build/alif
+
       - name: keep the binary
         uses: actions/upload-artifact@v4
         with:
