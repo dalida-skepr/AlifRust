@@ -12,6 +12,15 @@
   frame has no real code object, so the wrong base came back null and the next dispatch dereferenced it.
   RESUME_CHECK (212) also had to be wired to the RESUME body: the compiler emits the quickened form, so
   the "specialization-only" opcodes are not all unreachable.
+- C++ defects found today while porting, both in `عيوب-الـ-C++-الأصلية.md` (now 5 entries):
+  starred assignment `ا, *ب = س` crashes the compiler (`unpack_helper` emits UNPACK_EX, the build dies in
+  `alifDict_setItem` on a null argument, and AlifEval.cpp has no `TARGET(UNPACK_EX)` at all); a dict
+  comprehension `{ن: ن*ن لكل ن في [...]}` crashes the compiler with a null function-pointer call
+  (`rip = 0`), and `TARGET(MAP_ADD)` is missing too. Both are compile-time crashes in a pure C++ build.
+- 19 opcodes the compiler can emit have no C++ interpreter case at all (DELETE_ATTR, DELETE_GLOBAL,
+  DICT_UPDATE, MAP_ADD, SEND, GET_AWAITABLE, GET_AITER, GET_ANEXT, GET_YIELD_FROM_ITER, MATCH_CLASS,
+  UNPACK_EX, STORE_SLICE, BUILD_SLICE, CONVERT_VALUE, LOAD_COMMON_CONSTANT, LOAD_FROM_DICT_OR_*,
+  CALL_INTRINSIC_2, DELETE_DEREF). Those are language gaps, not port gaps.
 - Lexer stage: CLOSED and gated (token dumps identical, 14/14 programs, 28x faster on lexbench).
 - Parser stage: CLOSED and gated (trees identical on 19 files + the 3 MB lexbench file; 14/14 programs).
 - Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 0 rustc
