@@ -91,6 +91,12 @@ extern "C" int alifRustC_eval_deleteName(AlifThread* _thread, AlifInterpreterFra
 	return alifObject_delItem(ns, name) != 0 ? -1 : 0;
 }
 
+// A new reference to an integer of any size (the i32 bridge only covers the
+// values a frame's lasti can take).
+extern "C" void* alifRustC_eval_longFromSizeT(size_t _v) {
+	return (void*)alifLong_fromLong((AlifSizeT)_v);
+}
+
 // ALIFSTACKREF_FALSE: the tagged bits of the False singleton.
 extern "C" size_t alifRustC_eval_falseBits(void) {
 	return (size_t)(((uintptr_t)&_alifFalseClass_) | ALIF_TAG_DEFERRED);

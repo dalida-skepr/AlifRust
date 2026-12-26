@@ -43,6 +43,33 @@ pub const SEQUENCE_ITEM: usize = 24;
 pub const LONG_VALUE: usize = 32;
 /// `offsetof(AlifLongValue, digit)`.
 pub const LONG_DIGIT: usize = 8;
+/// `ALIFLONG_NON_SIZE_BITS`: a tag below `2 << 3` means the value is compact,
+/// i.e. the number itself sits in `digit[0]` and the tag carries its sign.
+pub const LONG_NON_SIZE_BITS: u32 = 3;
+/// `ALIFLONG_SIGN_MASK`.
+pub const LONG_SIGN_MASK: usize = 3;
+/// `ALIF_NSMALLNEGINTS` / `ALIF_NSMALLPOSINTS`: the cached small integers.
+pub const SMALL_NEG: isize = 5;
+pub const SMALL_POS: isize = 257;
+
+/// The value of a compact integer, or None when the number is stored in digits
+/// and the tag has to be decoded instead.
+#[inline]
+pub unsafe fn compactValue(o: *mut c_void) -> Option<isize> {
+    let tag = word(o as *const c_void, LONG_VALUE);
+    if tag >= (2usize << LONG_NON_SIZE_BITS) {
+        return None;
+    }
+    let digit = *((o as *const u8).add(LONG_VALUE + LONG_DIGIT) as *const u32) as isize;
+    let sign = 1 - (tag & LONG_SIGN_MASK) as isize;
+    Some(sign * digit)
+}
+
+/// Whether a value can come from the cached small-integer table.
+#[inline]
+pub fn isSmallInt(v: isize) -> bool {
+    v >= -SMALL_NEG && v < SMALL_POS
+}
 
 #[inline]
 unsafe fn word(base: *const c_void, offset: usize) -> usize {

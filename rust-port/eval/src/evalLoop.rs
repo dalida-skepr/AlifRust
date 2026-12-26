@@ -84,6 +84,7 @@ extern "C" {
     fn alifRustC_eval_frameIncomplete(frame: *mut AlifInterpreterFrame) -> i32;
     fn alifRustC_eval_tracebackHere(frame: *mut AlifInterpreterFrame);
     fn alifRustC_eval_longFromLong(v: i32) -> *mut c_void;
+    fn alifRustC_eval_longFromSizeT(v: usize) -> *mut c_void;
     fn alifRustC_eval_getRaisedException(t: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_isExactUStr(o: *mut c_void) -> i32;
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
@@ -488,7 +489,26 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(1);
                 let value = *stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
-                let res = if opcode == opcodes::UNARY_NEGATIVE {
+                let res = if opcode == opcodes::UNARY_NEGATIVE && rustObjectEnabled() {
+                    match crate::object::compactValue(value.asObjectBorrow()) {
+                        Some(v) => {
+                            let nv = -v;
+                            if crate::object::isSmallInt(nv) {
+                                // Cached small integers are immortal: the stack
+                                // ref carries the deferred tag instead of a count.
+                                (alifRustC_eval_smallInt(nv as i32) as usize) | 1
+                            } else {
+                                let o = alifRustC_eval_longFromSizeT(nv as usize);
+                                if o.is_null() {
+                                    0
+                                } else {
+                                    alifRustC_eval_refFromSteal(o)
+                                }
+                            }
+                        }
+                        None => alifRustC_eval_numberNegative(value.asObjectBorrow()),
+                    }
+                } else if opcode == opcodes::UNARY_NEGATIVE {
                     alifRustC_eval_numberNegative(value.asObjectBorrow())
                 } else {
                     alifRustC_eval_numberInvert(value.asObjectBorrow())

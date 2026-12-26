@@ -18,6 +18,11 @@
   identical: 31  differ: 0`. Measured on the six benchmarks: no change (C++ 5679 ms, Rust loop 5674,
   Rust loop + object 5683, best of three) - the truth test is not on the hot path, so this slice is
   about moving the code, not about speed.
+- Integers, first piece: the port can now read an Alif integer. `object::compactValue` decodes the
+  compact tag (`tag < 16`, sign in `tag & 3`, value in `digit[0]`) and UNARY_NEGATIVE uses it in Rust
+  behind `ALIF_RUST_OBJ=1`, taking the result from the cached small-int table when it fits (-5..256)
+  and from `alifLong_fromLong` otherwise. Test `tests/t13_integers.alif` covers 7, -7, 0, 256, 257,
+  1000000 and 2^40 and matches the C++ exactly. Numbers above the compact range fall back to C++.
 - C++ defects found today while porting, both in `عيوب-الـ-C++-الأصلية.md` (now 5 entries):
   starred assignment `ا, *ب = س` crashes the compiler (`unpack_helper` emits UNPACK_EX, the build dies in
   `alifDict_setItem` on a null argument, and AlifEval.cpp has no `TARGET(UNPACK_EX)` at all); a dict
