@@ -58,20 +58,32 @@ extern "C" {
     ) -> *mut AlifObject;
 }
 
-/// `ALIF_RUST_LOOP=1` runs the ported loop instead of the C++ interpreter. Off by
-/// default: until every opcode the benchmarks use is ported, an unported one
-/// aborts loudly rather than guessing.
-fn rustLoopEnabled() -> bool {
+/// The Rust loop is the default. `ALIF_CPP_EVAL=1` selects the C++ interpreter
+/// instead: it is the reference the port is measured against, and the fallback
+/// if a program reaches an opcode the port does not have yet.
+fn cppEvalRequested() -> bool {
     use std::sync::atomic::{AtomicU8, Ordering};
     static STATE: AtomicU8 = AtomicU8::new(0);
     match STATE.load(Ordering::Relaxed) {
         1 => true,
         2 => false,
         _ => {
-            let on = std::env::var("ALIF_RUST_LOOP").map(|v| v == "1").unwrap_or(false);
+            let on = std::env::var("ALIF_CPP_EVAL").map(|v| v == "1").unwrap_or(false);
             STATE.store(if on { 1 } else { 2 }, Ordering::Relaxed);
             on
         }
+    }
+}
+
+/// `ALIF_RUST_LOOP=0` is the older spelling of the same fallback, kept so the
+/// gate's explicit-flag phases keep meaning what they meant.
+fn rustLoopEnabled() -> bool {
+    if cppEvalRequested() {
+        return false;
+    }
+    match std::env::var("ALIF_RUST_LOOP") {
+        Ok(v) => v == "1",
+        Err(_) => true,
     }
 }
 
@@ -92,7 +104,14 @@ pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
     // Separate flag: with the hook installed the loop runs real program frames,
     // which it cannot do yet (see rust-port/NOTES.md), so the gate keeps using
     // the old path until that is fixed.
-    if std::env::var("ALIF_RUST_HOOK").is_ok() {
+    // The hook is on by default too: without it only the outermost frame runs in
+    // Rust and every call drops back into C++, which is not what "the Rust
+    // interpreter" means. `ALIF_RUST_HOOK=0` turns it off for a single frame.
+    let hookWanted = match std::env::var("ALIF_RUST_HOOK") {
+        Ok(v) => v != "0",
+        Err(_) => true,
+    };
+    if hookWanted {
         use std::sync::atomic::{AtomicU8, Ordering};
         static INSTALLED: AtomicU8 = AtomicU8::new(0);
         if INSTALLED.load(Ordering::Relaxed) == 0 {

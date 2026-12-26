@@ -40,6 +40,21 @@ build_both() {
 
 if [ "${1:-}" != "--fast" ]; then
     build_both || exit 1
+else
+    # --fast reuses the copies from the last full run, which is only honest if
+    # they are still what the tree builds. Refuse rather than compare two stale
+    # binaries and call it a pass.
+    for b in "$CPP" "$EVAL"; do
+        if [ ! -x "$b" ]; then
+            echo "FAIL: $b is missing; run without --fast"
+            exit 1
+        fi
+        newer=$(find "$ROOT/source" "$ROOT/rust-port" -newer "$b" -type f \( -name '*.cpp' -o -name '*.h' -o -name '*.rs' \) -print -quit 2>/dev/null)
+        if [ -n "$newer" ]; then
+            echo "FAIL: $(basename "$b") is older than $newer; run without --fast"
+            exit 1
+        fi
+    done
 fi
 
 pass=0; fail=0
