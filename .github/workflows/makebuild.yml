@@ -40,6 +40,11 @@ jobs:
       - name: build C++ path
         run: make release
 
+      # Kept as the reference for the comparison before publishing: the shipped
+      # binary has to answer the way this one answers.
+      - name: keep the C++ reference
+        run: cp build/alif build/alif_cpp
+
       - name: test C++ path
         run: ../scripts/run-tests.sh build/alif cpp
 
@@ -91,6 +96,22 @@ jobs:
         run: |
           ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 ../scripts/run-tests.sh build/alif rust-eval
           ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 ALIF_RUST_OBJ=1 ../scripts/run-tests.sh build/alif rust-eval-obj
+
+      # The same set the gate uses, against the reference built above: the two
+      # cannot drift apart if the publish path runs the gate's comparison.
+      - name: the shipped binary matches the reference on every program
+        run: |
+          fail=0
+          for f in benchmarks/b*.alif tests/*.alif examples/*.alif rust-port/repro/*.alif; do
+            a=$(cd "$(dirname "$f")" && timeout 120 ../linuxBuild/build/alif_cpp "$(basename "$f")" 2>&1 </dev/null; echo "rc=$?")
+            b=$(cd "$(dirname "$f")" && timeout 120 ../linuxBuild/build/alif "$(basename "$f")" 2>&1 </dev/null; echo "rc=$?")
+            if [ "$a" != "$b" ]; then
+              echo "DIFF $f"
+              fail=$((fail+1))
+            fi
+          done
+          echo "differ: $fail"
+          test "$fail" -eq 0
 
       # Stripped here, after the symbol checks and the tests: both read the
       # symbol table, and only the uploaded copy has to be small.
