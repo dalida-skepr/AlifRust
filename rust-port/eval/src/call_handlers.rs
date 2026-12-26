@@ -13,6 +13,15 @@ pub unsafe fn call(st: &mut LoopState) -> Flow {
 
     extern "C" {
         fn alifRustC_eval_decref(object: *mut c_void);
+        fn alifRustC_eval_kwCount(kw_names: *mut c_void) -> i32;
+        fn alifRustC_eval_callVectorKw(
+            thread: *mut c_void,
+            callable: *mut c_void,
+            args: *mut AlifStackRef,
+            total_args: i32,
+            positional_args: i32,
+            kw_names: *mut c_void,
+        ) -> *mut c_void;
         fn alifRustC_eval_refFromSteal(object: *mut c_void) -> usize;
         fn alifRustC_eval_qsbrQuiescent(thread: *mut c_void);
         fn alifRustC_eval_setCurrentFrame(thread: *mut c_void, frame: *mut AlifInterpreterFrame);
@@ -149,6 +158,15 @@ pub unsafe fn call_kw(st: &mut LoopState) -> Flow {
     extern "C" {
         fn alifRustC_eval_decref(object: *mut c_void);
         fn alifRustC_eval_refFromSteal(object: *mut c_void) -> usize;
+        fn alifRustC_eval_kwCount(kw_names: *mut c_void) -> i32;
+        fn alifRustC_eval_callVectorKw(
+            thread: *mut c_void,
+            callable: *mut c_void,
+            args: *mut AlifStackRef,
+            total_args: i32,
+            positional_args: i32,
+            kw_names: *mut c_void,
+        ) -> *mut c_void;
         fn alifRustC_eval_setCurrentFrame(thread: *mut c_void, frame: *mut AlifInterpreterFrame);
         fn alifRustC_eval_tryFramePushAndInit(
             thread: *mut c_void,
@@ -194,6 +212,10 @@ pub unsafe fn call_kw(st: &mut LoopState) -> Flow {
         total_args += 1;
     }
 
+    // CALL_KW: oparg counts the keyword values too, but the callee takes the
+    // positional count and the names tuple separately, exactly as the C++ does.
+    let positional_args = total_args - alifRustC_eval_kwCount(names_ref.asObjectBorrow());
+
     let mut new_frame = core::ptr::null_mut();
     (*frame).stackPointer = original_sp;
     let inline = alifRustC_eval_tryFramePushAndInit(
@@ -201,7 +223,7 @@ pub unsafe fn call_kw(st: &mut LoopState) -> Flow {
         frame,
         callable_ref,
         args,
-        total_args,
+        positional_args,
         names_ref.asObjectBorrow(),
         &mut new_frame,
     );
@@ -225,11 +247,12 @@ pub unsafe fn call_kw(st: &mut LoopState) -> Flow {
     }
 
     (*frame).stackPointer = caller_sp;
-    let result = alifRustC_eval_callVector(
+    let result = alifRustC_eval_callVectorKw(
         st.thread,
         callable_ref.asObjectBorrow(),
         args,
         total_args,
+        positional_args,
         names_ref.asObjectBorrow(),
     );
     caller_sp = (*frame).stackPointer;
@@ -261,6 +284,15 @@ pub unsafe fn call_function_ex(st: &mut LoopState) -> Flow {
         fn alifRustC_eval_decref(object: *mut c_void);
         fn alifRustC_eval_refFromSteal(object: *mut c_void) -> usize;
         fn alifRustC_eval_qsbrQuiescent(thread: *mut c_void);
+        fn alifRustC_eval_kwCount(kw_names: *mut c_void) -> i32;
+        fn alifRustC_eval_callVectorKw(
+            thread: *mut c_void,
+            callable: *mut c_void,
+            args: *mut AlifStackRef,
+            total_args: i32,
+            positional_args: i32,
+            kw_names: *mut c_void,
+        ) -> *mut c_void;
         fn alifRustC_eval_setCurrentFrame(thread: *mut c_void, frame: *mut AlifInterpreterFrame);
         fn alifRustC_eval_callFunctionEx(
             thread: *mut c_void,

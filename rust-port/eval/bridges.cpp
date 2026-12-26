@@ -830,6 +830,35 @@ extern "C" long alifRustC_eval_ipDelta(AlifInterpreterFrame* _frame) {
 	return (long)(_frame->instrPtr - base);
 }
 
+// CALL_KW: the converted array must hold the keyword values too (the callee
+// increfs `args[positional + i]` for each name), while the call itself takes the
+// positional count.
+extern "C" void* alifRustC_eval_callVectorKw(
+    AlifThread* thread, void* callable, AlifStackRef* args, int total_args,
+    int positional_args, void* kw_names) {
+    AlifInterpreterFrame* caller = thread->currentFrame;
+    AlifStackRef* saved_sp = caller == nullptr ? nullptr : caller->stackPointer;
+    AlifObject* result = nullptr;
+    STACKREFS_TO_ALIFOBJECTS(args, total_args, argsObj);
+    if (!CONVERSION_FAILED(argsObj)) {
+        result = alifObject_vectorCall((AlifObject*)callable, argsObj,
+            (AlifUSizeT)positional_args | ALIF_VECTORCALL_ARGUMENTS_OFFSET,
+            (AlifObject*)kw_names);
+        STACKREFS_TO_ALIFOBJECTS_CLEANUP(argsObj);
+    }
+    if (caller != nullptr) caller->stackPointer = saved_sp;
+    return (void*)result;
+}
+
+extern "C" int alifRustC_eval_kwCount(void* _kwNames) {
+	if (_kwNames == nullptr) return 0;
+	return (int)ALIFTUPLE_GET_SIZE((AlifObject*)_kwNames);
+}
+
+extern "C" int alifRustTraceOn(void) {
+	return getenv("ALIF_RUST_TRACE") != nullptr ? 1 : 0;
+}
+
 // --- fault diagnostics --------------------------------------------------------
 // The first real run of the Rust loop dies with SIGSEGV/SIGBUS before executing
 // an instruction. gdb is not executable on this box, so the handler prints the

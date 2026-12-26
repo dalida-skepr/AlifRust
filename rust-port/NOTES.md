@@ -1472,3 +1472,20 @@ Diagnostics available (all behind `ALIF_RUST_TRACE=1`): the fault handler prints
 `rip`, `base` (`&installFaultHandler`, so `nm` on the binary turns the delta into a
 function), and the full register set; the callVector bridge prints `enter` (callable
 type, pointer, total, null count, bytecode offset), `converted nulls`, and `exit`.
+
+## 2026-12-26 21:32 — the hook crash is gone: CALL_KW passed the wrong counts
+
+Root cause of the `_alifEval_vector` null deref: CALL_KW. The C++ splits the counts
+(`totalArgs` for the converted array, `positionalArgs = totalArgs - len(kwnames)` for the
+call itself), and `_alifEval_vector` increfs `args[positional + i]` for every keyword name.
+Our Rust passed one count for both, so the callee increfed one slot past the converted
+array and hit the scratch guard slot, which is zero-initialised.
+
+Fix (this commit): `alifRustC_eval_kwCount` and a separate `alifRustC_eval_callVectorKw`
+that converts `total_args` entries but calls with `positional_args | OFFSET`. The inline
+path also gets `positional_args`.
+
+With that in place `t1.alif` under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1` no longer segfaults.
+It now stops on the next real frontier: `alif-eval: opcode 30 is not ported yet`, which is
+PUSH_EXC_INFO — the exception family is the next block of work (RAISE_VARARGS,
+PUSH_EXC_INFO, POP_EXCEPT, RERAISE, CHECK_EXC_MATCH, CLEANUP_THROW).

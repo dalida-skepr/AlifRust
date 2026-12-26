@@ -3870,9 +3870,20 @@ static AlifInterpreterFrame* _alifEvalFramePushAndInit_unTagged(AlifThread* _thr
 }
 
 
+#include <cstdlib>
+static inline const char* alifGetenvTrace(void) { return getenv("ALIF_RUST_TRACE"); }
+
 AlifObject* _alifEval_vector(AlifThread* _tstate, AlifFunctionObject* _func,
 	AlifObject* _locals, AlifObject* const* _args, AlifUSizeT _argCount,
 	AlifObject* _kwNames) { // 1876
+	{
+		if (alifGetenvTrace() != nullptr) {
+			fprintf(stderr, "[vector] func=%p locals=%p argc=%ld kw=%p\n",
+				(void*)_func, (void*)_locals, (long)_argCount, (void*)_kwNames);
+			for (long i = 0; i < (long)_argCount; i++)
+				fprintf(stderr, "[vector]   arg[%ld]=%p\n", i, (void*)_args[i]);
+		}
+	}
 	ALIF_XINCREF(_locals);
 	for (AlifUSizeT i = 0; i < _argCount; i++) {
 		ALIF_INCREF(_args[i]);
