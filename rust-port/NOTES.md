@@ -19,6 +19,17 @@
   POP_EXCEPT (505, 563, 593, 2380), RERAISE (506, 1091, 2208), CHECK_EXC_MATCH (2345) and
   CLEANUP_THROW (487). The exception family is reachable and worth porting. Reachability must be
   established from Codegen.cpp, never from a program run, until the open question below is answered.
+- **ROOT CAUSE FOUND (26 Dec, later the same evening).** `switch_prep.sh` renames the symbol with
+  objcopy, and objcopy renames every reference, not just the definition: `AlifEval_rustc.o` carries
+  1,687 internal calls to `alifEval_evalFrameDefault_cpp`. Those are the interpreter's own call paths
+  (`alifEval_evalFrame` is a static inline, so AlifEval.cpp has its own copy), and they were calling
+  the C++ loop directly. That is why only ~181 instructions per program reached the Rust loop.
+  Fix: install the Rust entry as `interpreter->evalFrame` (`alifRustC_eval_installEvalFrame`), which
+  `alifEval_evalFrame` checks before falling back - it is the one hook that catches every translation
+  unit including AlifEval.cpp. It sits behind `ALIF_RUST_HOOK=1` for now because with the hook the
+  loop finally runs real program frames and **crashes**: SIGSEGV with the stack pointer walked into
+  unmapped memory (`si_addr=0x...ffffffc0`). That crash is the next thing to fix, and it is the first
+  real test the loop has had. Everything measured before this point was C++.
 - **OPEN QUESTION, and it invalidates part of the STATUS above.** On 26 Dec, tracing BINARY_SUBSCR
   (the opcode the C++ dispatch histogram counts 111M times in b1_nested) showed the Rust arm is never
   entered, even with an unconditional print in the handler; and an execution counter that prints every
