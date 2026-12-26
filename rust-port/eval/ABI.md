@@ -4,31 +4,12 @@ Every symbol below is exported with C linkage from the eval side: `rust-port/eva
 
 Reference rule that holds for every entry unless its note says otherwise: object arguments are BORROWED (the bridge never steals them and never decrefs them), and a returned object pointer is a NEW reference you own. Entries that break either half of that rule say so.
 
-## The exception block you are writing now
+## The exception block
 
-These are the ones that matter for the exception family, with their exact ownership:
-
-| symbol | Rust declaration | ownership |
-|---|---|---|
-| `alifRustC_eval_doRaise` | `fn alifRustC_eval_doRaise(thread: *mut c_void, exc: *mut c_void, cause: *mut c_void) -> i32` | **exc and cause are STOLEN** (do_raise decrefs each on every branch, and the bare-reraise branch never touches them); returns **1 = reraise done**, **0 = error set**. Never -1. Do not incref before the call. |
-| `alifRustC_eval_excInfoSwap` | `fn alifRustC_eval_excInfoSwap(t: *mut c_void, newValue: *mut c_void) -> *mut c_void` | STEALS newValue (the thread owns it afterwards); returns the previous exception as a reference you own, or null; decref the returned value if it is not null |
-| `alifRustC_eval_stopIterationValue` | `fn alifRustC_eval_stopIterationValue(exc: *mut c_void) -> *mut c_void` | returns a NEW reference to the exception value, or null; you own it |
-| `alifRustC_eval_getRaisedException` | `fn alifRustC_eval_getRaisedException(t: *mut c_void) -> *mut c_void` | returns a NEW reference, or null; you own it |
-| `alifRustC_eval_setRaisedException` | `fn alifRustC_eval_setRaisedException(exc: *mut c_void)` | STEALS exc; do not decref it after the call |
-| `alifRustC_eval_errOccurred` | `fn alifRustC_eval_errOccurred(t: *mut c_void) -> i32` | no ownership; 1 when an error is set |
-| `alifRustC_eval_errClear` | `fn alifRustC_eval_errClear(t: *mut c_void)` | no reference involvement (drops the error state) |
-| `alifRustC_eval_exceptionMatches` | `fn alifRustC_eval_exceptionMatches(type_: *mut c_void) -> i32` | no reference involvement (0/1) |
-| `alifRustC_eval_givenExceptionMatches` | `fn alifRustC_eval_givenExceptionMatches(exc: *mut c_void, type_: *mut c_void) -> i32` | no reference involvement (0/1, -1 only on a broken type) |
-| `alifRustC_eval_checkExcMatch` | `fn alifRustC_eval_checkExcMatch(t: *mut c_void, left: *mut c_void, right: *mut c_void) -> i32` | no reference involvement (1 match, 0 no match, -1 raised; the type check inside may raise) |
-| `alifRustC_eval_setString` | `fn alifRustC_eval_setString(exc: *mut c_void, message: *const c_char)` | exc borrowed, message copied; sets the error state |
-| `alifRustC_eval_setObject` | `fn alifRustC_eval_setObject(exc: *mut c_void, value: *mut c_void)` | both args borrowed; sets the error state |
-| `alifRustC_eval_tracebackHere` | `fn alifRustC_eval_tracebackHere(frame: *mut AlifInterpreterFrame)` | no reference involvement (attaches a traceback entry to the frame) |
-| `alifRustC_eval_callVector` | `fn alifRustC_eval_callVector(thread: *mut c_void, callable: *mut c_void, args: *mut AlifStackRef, total_args: i32, kw_names: *mut c_void,) -> *mut c_void` | callable and the stack-ref array borrowed; the result is a NEW reference, or null with an error set |
-| `alifRustC_eval_callVectorKw` | `fn alifRustC_eval_callVectorKw(thread: *mut c_void, callable: *mut c_void, args: *mut AlifStackRef, total_args: i32, positional_args: i32, kw_names: *mut c_void,) -> *mut c_void` | same as callVector, but total_args covers the keyword values while positional_args is what the callee receives |
-| `alifRustC_eval_tryFramePushAndInit` | `fn alifRustC_eval_tryFramePushAndInit(thread: *mut c_void, previous: *mut AlifInterpreterFrame, function: AlifStackRef, args: *const AlifStackRef, total_args: i32, kw_names: *mut c_void, out_frame: *mut *mut AlifInterpreterFrame,) -> i32` | borrowed args; returns 1 when the frame was pushed (out_frame owns the args), 0 when the caller must use callVector, -1 on error |
-| `alifRustC_eval_excMatchesStopIter` | `fn alifRustC_eval_excMatchesStopIter(t: *mut c_void) -> i32` | no reference involvement (0/1) |
-| `alifRustC_eval_exceptionHandler` | `fn alifRustC_eval_exceptionHandler(code: *mut c_void, index: i32, level: *mut i32, handler: *mut i32, lasti: *mut i32,) -> i32` | no ownership; fills the out-params and returns 1/0/-1 |
-| `alifRustC_eval_kwCount` | `fn alifRustC_eval_kwCount(kw_names: *mut c_void) -> i32` | no ownership; the number of keyword names, 0 for null |
+The symbols the exception handlers need are in the complete list below, once each, with
+their ownership. They are not repeated here: a second copy of a contract is how this
+document came to disagree with itself about `do_raise`. The one contract worth stating
+twice is that one, and it is in the list with the code lines it comes from.
 
 ## Your three questions
 
@@ -71,7 +52,6 @@ These are the ones that matter for the exception family, with their exact owners
 | `alifRustC_eval_deleteName` | `fn alifRustC_eval_deleteName(thread: *mut c_void, frame: *mut AlifInterpreterFrame, oparg: i32,) -> i32` | no ownership; 0/-1 |
 | `alifRustC_eval_dictMergeEx` | `fn alifRustC_eval_dictMergeEx(dict: *mut c_void, update: *mut c_void, override_: i32) -> i32` | no ownership; 0/-1 |
 | `alifRustC_eval_dictSetItem` | `fn alifRustC_eval_dictSetItem(dict: *mut c_void, key: *mut c_void, v: *mut c_void) -> i32` | no ownership; 0/-1 |
-| `alifRustC_eval_doRaise` | `fn alifRustC_eval_doRaise(thread: *mut c_void, exc: *mut c_void, cause: *mut c_void) -> i32` | exc and cause borrowed; returns 0 or -1 with the error set |
 | `alifRustC_eval_emptyLocalsError` | `fn alifRustC_eval_emptyLocalsError(t: *mut c_void) -> i32` | no ownership; sets an error and returns -1 |
 | `alifRustC_eval_enterFrame` | `fn alifRustC_eval_enterFrame(thread: *mut c_void, frame: *mut c_void, buf: *mut c_void,) -> *mut c_void` | no reference involvement |
 | `alifRustC_eval_errClear` | `fn alifRustC_eval_errClear(t: *mut c_void)` | no reference involvement (drops the error state) |
@@ -162,6 +142,7 @@ These are the ones that matter for the exception family, with their exact owners
 | `alifRustC_eval_formatWithSpec` | `fn alifRustC_eval_formatWithSpec(value: *mut c_void, spec: *mut c_void) -> *mut c_void` | both borrowed; result is a NEW reference |
 | `alifRustC_eval_setUpdate` | `fn alifRustC_eval_setUpdate(set: *mut c_void, iterable: *mut c_void) -> i32` | both borrowed; no result reference; 0 ok, -1 with the error set |
 | `alifRustC_eval_isLong` | `fn alifRustC_eval_isLong(o: *mut c_void) -> i32` | no ownership; 0/1 |
+| `alifRustC_eval_isLongExact` | `fn alifRustC_eval_isLongExact(o: *mut c_void) -> i32` | no ownership; 0/1. The `ALIFLONG_CHECKEXACT` the C++ makes before reading a compact-int tag. |
 | `alifRustC_eval_longAsLong` | `fn alifRustC_eval_longAsLong(o: *mut c_void) -> i64` | borrowed; no reference involved |
 | `alifRustC_eval_setLastiTypeError` | `fn alifRustC_eval_setLastiTypeError(t: *mut c_void)` | no ownership; sets the SystemError the C++ uses |
 | `alifRustTraceOn` | `fn alifRustTraceOn() -> i32` | no ownership; 1 when `ALIF_RUST_TRACE` is set |
