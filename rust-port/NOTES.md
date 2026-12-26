@@ -1671,3 +1671,21 @@ idea is out. With `excInfo->excValue` proven null after POP_EXCEPT, the remainin
 print `_alifErr_getTopMostException(_thread)->excValue` at the top of `_alifErr_setObject`
 and compare it with what the C++ build has at the same point. That is a two-line,
 trace-gated print in Errors.cpp, and it settles which side sets the context.
+
+### 00:26 — the chaining is identical; the difference is in the traceback entries
+
+Printed `_alifErr_setObject`'s value and context on both paths for
+`examples/PrimeNumbers.alif`. The sequence is the same on both: the ValueError first with
+no context, then the later errors with the ValueError as context. So `__context__` is not
+the difference — the C++ chains exactly the same way.
+
+What differs is how many entries end up on the traceback. The Rust path calls the traceback
+bridge 17 times for this program; the C++ calls `alifTraceBack_here` directly so the bridge
+cannot count it. Note that a bridge call does not always add an entry: the C++ skips frames
+that cannot own a frame object (`_alifFrame_getFrameObject` returns null, as it does for the
+CSTACK trampoline), and the bridge makes the same check.
+
+Next, and it is a five-minute measurement: print inside the C++ `error:` label in
+AlifEval.cpp (trace-gated) so both sides' entry counts can be compared directly, and print
+the lasti each entry gets. `السطر -1` in the Rust output says one of our entries has a bogus
+lasti, which is where the extra lines most likely come from.
