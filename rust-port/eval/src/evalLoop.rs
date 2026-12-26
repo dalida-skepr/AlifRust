@@ -62,6 +62,7 @@ extern "C" {
     fn alifRustC_eval_frameClearAndPop(t: *mut c_void, frame: *mut AlifInterpreterFrame);
     fn alifRustC_eval_loadIp(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
     fn alifRustC_eval_bytecode(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
+    fn alifRustC_eval_dbg(tag: *const core::ffi::c_char, a: *mut c_void, b: *mut c_void);
     fn alifRustC_eval_stackBase(frame: *mut AlifInterpreterFrame) -> *mut AlifStackRef;
     fn alifRustC_eval_exceptionHandler(
         code: *mut c_void,
@@ -209,26 +210,14 @@ pub unsafe fn run(
     if tracing {
         trace(b"[run] frame local\n");
     }
-    let mut nextInstr: *mut AlifCodeUnit = (*frame).instrPtr;
+    let mut nextInstr: *mut AlifCodeUnit = alifRustC_eval_instrPtr(frame);
     if tracing {
-        let viaC = alifRustC_eval_instrPtr(frame) as usize;
-        let viaRust = nextInstr as usize;
-        let hex = b"0123456789abcdef";
-        let mut b = [b' '; 48];
-        b[0] = b'C';
-        b[1] = b'=';
-        let mut i = 2;
-        let mut shift = 60i32;
-        while shift >= 0 { b[i] = hex[(viaC >> shift) & 0xF]; i += 1; shift -= 4; }
-        b[i] = b' '; i += 1;
-        b[i] = b'R'; i += 1;
-        b[i] = b'='; i += 1;
-        let mut shift = 60i32;
-        while shift >= 0 { b[i] = hex[(viaRust >> shift) & 0xF]; i += 1; shift -= 4; }
-        b[i] = b'\n';
-        trace(&b[..i + 1]);
+        alifRustC_eval_dbg(
+            c"[pre-read]".as_ptr(),
+            nextInstr as *mut c_void,
+            frame as *mut c_void,
+        );
     }
-    // resume_frame: the stack pointer is taken out of the frame, which clears it
     let mut stackPointer: *mut AlifStackRef = alifRustC_eval_stackPointerOf(frame);
     (*frame).stackPointer = core::ptr::null_mut();
 
@@ -911,7 +900,8 @@ pub unsafe fn run(
             opcodes::CALL
             | opcodes::CALL_KW
             | opcodes::CALL_FUNCTION_EX
-            | opcodes::RESUME => {
+            | opcodes::RESUME
+            | opcodes::RESUME_CHECK => {
                 // Ported in call_handlers.rs against the LoopState contract.
                 let mut st = crate::state::LoopState {
                     thread,

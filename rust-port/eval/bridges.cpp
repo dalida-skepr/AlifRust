@@ -18,6 +18,8 @@
 #include "AlifCore_Optimizer.h"
 #include "AlifCore_OpcodeMetaData.h"
 #include "AlifCore_Function.h"
+#include <cstdio>
+#include <unistd.h>
 #include "AlifCore_List.h"
 #include "AlifCore_Tuple.h"
 #include "AlifCore_Dict.h"
@@ -209,12 +211,33 @@ extern "C" void alifRustC_eval_frameClearAndPop(AlifThread* _thread, AlifInterpr
 }
 
 // LOAD_IP(_frame->returnOffset): where the caller resumes.
+// LOAD_IP(_offset) is `nextInstr = _frame->instrPtr + (_offset)`, NOT the
+// bytecode base plus an offset. On the trampoline (entry) frame instrPtr points
+// into the static trampoline array while the frame has no real code object, so
+// deriving the base from the code object there returns garbage.
 extern "C" AlifCodeUnit* alifRustC_eval_loadIp(AlifInterpreterFrame* _frame) {
-	return _alifFrame_getBytecode(_frame) + _frame->returnOffset;
+	return _frame->instrPtr + _frame->returnOffset;
 }
 
+extern "C" void alifRustC_eval_dbg(const char* _tag, void* _a, void* _b) {
+	char b[200];
+	int n = snprintf(b, sizeof b, "[dbg] %s a=%p b=%p\n", _tag, _a, _b);
+	if (n > 0) { ssize_t ig = write(2, b, (size_t)n); (void)ig; }
+}
+
+static int g_bcCalls = 0;
+
 extern "C" AlifCodeUnit* alifRustC_eval_bytecode(AlifInterpreterFrame* _frame) {
-	return _alifFrame_getBytecode(_frame);
+	AlifCodeUnit* r = _alifFrame_getBytecode(_frame);
+	g_bcCalls++;
+	if (r == nullptr) {
+		char b[240];
+		int k = snprintf(b, sizeof b, "[bc-null] frame=%p idx=%d exec=%p ip=%p\n",
+			(void*)_frame, (int)_frame->tlbcIndex, *(void**)&_frame->executable,
+			(void*)_frame->instrPtr);
+		if (k > 0) { ssize_t ig = write(2, b, (size_t)k); (void)ig; }
+	}
+	return r;
 }
 
 extern "C" AlifStackRef* alifRustC_eval_stackBase(AlifInterpreterFrame* _frame) {
@@ -626,7 +649,7 @@ extern "C" void alifRustC_eval_setFramePrevious(void* _frame, void* _prev) {
 }
 
 extern "C" AlifCodeUnit* alifRustC_eval_loadIpAt(AlifInterpreterFrame* _frame, int _offset) {
-	return _alifFrame_getBytecode(_frame) + _offset;
+	return _frame->instrPtr + _offset;
 }
 
 // INLINE_CACHE_ENTRIES_SEND, from the code-object cache layout.
@@ -692,6 +715,11 @@ static void alifRustFaultHandler(int _sig, siginfo_t* _info, void* _ctx) {
 	char buf[200];
 	int n = snprintf(buf, sizeof buf, "\n[fault] sig=%d addr=%p rip=%p rel=%ld\n",
 		_sig, _info->si_addr, (void*)rip, (long)(rip - here));
+	{
+		char b2[96];
+		int k = snprintf(b2, sizeof b2, "[fault] bytecodeCalls=%d\n", g_bcCalls);
+		if (k > 0) { ssize_t ig = write(2, b2, (size_t)k); (void)ig; }
+	}
 	if (n > 0) {
 		ssize_t ignored = write(2, buf, (size_t)n);
 		(void)ignored;

@@ -56,3 +56,24 @@ for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif
 done
 echo "identical: $pass  differ: $fail"
 [ "$fail" -eq 0 ] || exit 1
+
+# --- phase 2: the ported loop actually runs ----------------------------------
+# The phase above proves the wiring: without ALIF_RUST_LOOP the entry point is a
+# passthrough to the C++ interpreter. This phase sets ALIF_RUST_LOOP=1, so the
+# ported loop executes every instruction, and requires byte-identical output.
+# An unported opcode aborts loudly, so a gap shows up here as a diff rather than
+# as a silent wrong answer.
+rpass=0; rfail=0
+for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif "$ROOT"/rust-port/repro/*.alif; do
+    rel="${f#$ROOT/}"
+    dir="$(dirname "$f")"; base="$(basename "$f")"
+    a=$( cd "$dir" && timeout 120 "$CPP" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    b=$( cd "$dir" && ALIF_RUST_LOOP=1 timeout 120 "$EVAL" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    if [ "$a" == "$b" ]; then
+        rpass=$((rpass+1))
+    else
+        rfail=$((rfail+1)); echo "DIFF (rust loop) $rel"
+    fi
+done
+echo "rust loop identical: $rpass  differ: $rfail"
+[ "$rfail" -eq 0 ] || exit 1

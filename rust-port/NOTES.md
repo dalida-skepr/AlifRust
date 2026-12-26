@@ -1,6 +1,17 @@
 ## STATUS (top of file)
-- Eval loop stage: STARTED. Baseline written and committed (benchmarks/eval-baseline.md); 101 handlers
-  inventoried; crate `rust-port/eval` scaffolds the dispatch. Not linked into the binary yet.
+- Eval loop stage: **RUNNING.** The ported loop executes real programs: with `ALIF_RUST_LOOP=1` the
+  binary runs the Rust dispatch for every instruction, and `benchmarks/eval/check.sh` reports
+  `rust loop identical: 25  differ: 0` on the six benchmarks, six tests, eight examples and five repros.
+  Speed is at parity with the C++ interpreter on all six benchmarks (b1 759 vs 752 ms, b2 1463 vs 1455,
+  b3 782 vs 798, b4 773 vs 778, b5 891 vs 895, b6 993 vs 986 - best of three, same session, idle box),
+  i.e. still about 190M opcodes/s. 71 of 101 handlers are ported (86.9% of dispatches); an unported one
+  aborts loudly instead of guessing, which is what made this milestone safe to reach.
+  The loop-entry crash that blocked this for several runs was a bridge bug, not an ABI or layout
+  problem: `LOAD_IP` is `_frame->instrPtr + offset`, and the bridges computed `bytecode(frame) + offset`
+  instead. On the trampoline (entry) frame instrPtr points into the static trampoline array while the
+  frame has no real code object, so the wrong base came back null and the next dispatch dereferenced it.
+  RESUME_CHECK (212) also had to be wired to the RESUME body: the compiler emits the quickened form, so
+  the "specialization-only" opcodes are not all unreachable.
 - Lexer stage: CLOSED and gated (token dumps identical, 14/14 programs, 28x faster on lexbench).
 - Parser stage: CLOSED and gated (trees identical on 19 files + the 3 MB lexbench file; 14/14 programs).
 - Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 0 rustc
@@ -1313,3 +1324,40 @@ Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
   build the crate with `-C opt-level=0 -C force-frame-pointers=yes` (if the crash moves, it is UB in the
   port, not in the C++), then check the `#[no_mangle] extern "C"` entry for an ABI mismatch by giving it a
   plain `extern "C" fn` test harness that calls `run` with a synthetic frame.
+
+### Loop-entry crash: build trap found, and where the evidence now stands
+
+**Trap (cost several runs): `make` does not rebuild `eval/bridges.o`.** There is
+no rule and no prerequisite for it in `linuxBuild/Makefile`; `rust-port/build.sh`
+is the only thing that compiles it. So editing `bridges.cpp` and running
+`make release` silently links the OLD object and every diagnostic added there is
+a no-op. Always run `rust-port/build.sh` (or compile bridges by hand) before
+`make`. Any earlier conclusion drawn from a bridges-side print may be stale.
+
+With a correct build, at `alifRustC_eval_enterFrame` the frame is sound:
+`_frame->instrPtr` non-null (e.g. 0x...414), `stackPointer` non-null,
+`executable` non-null, `previous` nil (top-level frame).
+
+In `run()`, the Rust-side `nextInstr` reads the same non-null value (verified
+both through the frame mirror and through the `alifRustC_eval_instrPtr` bridge -
+swapping one for the other changes nothing, so the mirror read is not the bug).
+
+The crash is still `movzwl (%rbx),%ebx` (the instruction-word read) with
+`%rbx` null, at a shared dispatch head that is reachable from two places: the
+prologue and the exception-unwind tail (`nextInstr = bytecode(frame) + handler`).
+A counter in `alifRustC_eval_bytecode` reads **0** at the fault, so the unwind
+tail did not run: the null did not come from `bytecode()`.
+
+Next experiments, in order:
+1. Print `%rbx`'s producer: add `alifRustC_eval_dbg("post-read", word as ...)`
+   immediately after `let word = *nextInstr;` and a dbg right before the loop
+   that passes `nextInstr` - if pre prints and post never does, the value in the
+   register is not the value in the Rust local (i.e. the two disagree about
+   which variable holds the pointer), which points at the `'run:` loop head
+   being entered from a path that resets `rbx`.
+2. Build with `-C debuginfo=2` and use `addr2line` on `handler + rel` to get the
+   exact source line instead of reading disassembly by hand.
+3. Re-test with the exception-unwind block compiled out (`#[cfg(feature)]` or a
+   `return null` at its head): if the crash disappears, the fault is inside the
+   unwind tail after all and the counter is lying (e.g. the call is reached
+   through a second entry into `bytecode` that skips the increment).
