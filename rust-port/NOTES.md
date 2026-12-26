@@ -1500,3 +1500,15 @@ Test sweep under the hook, comparing against the default (C++ eval) build:
 - `tests/t11_containers.alif` stops on `opcode 13` = FORMAT_WITH_SPEC (not ported).
 - `tests/t9_delete.alif` still segfaults under the hook while the default build prints
   `صح` / `7`. Next target: DELETE_SUBSCR / STORE_SUBSCR stack handling.
+
+### t9_delete crash, where it stands (22:19)
+
+Not the traceback path: with `ALIF_RUST_TRACE=1` every frame handed to
+`alifRustC_eval_tracebackHere` during the unwind has a live `executable`, and the guard
+added on that hypothesis changed nothing, so it was removed. The fault is a null object
+being increfed inside `_alifFrame_makeAndSetFrameObject` (`mov 0xc(%rbp),%eax` with
+`rbp == 0`, which is why `si_addr` reads 0xc). The frame reaching it is valid, so the
+null is what that function builds from the raised exception: check
+`alifErr_getRaisedException` there first — during our unwind the exception may already
+have been consumed by `getRaisedException` in the handler-finding step, leaving the
+error state empty when the frame object is made.
