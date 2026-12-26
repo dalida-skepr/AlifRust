@@ -150,15 +150,17 @@ jobs:
           VERSION=$(sed -n 's/^#define ALIF_VERSION *"\(.*\)"/\1/p' source/AlifCore/Include/Main/AlifVersion.h)
           test -n "$VERSION"
           PKG="alif-$VERSION-linux-x86_64"
-          rm -rf "dist/$PKG" "dist/$PKG.tar.gz"
-          mkdir -p "dist/$PKG"
+          # Staged under dist/pkg/: the publish step below renames dist/alif to
+          # dist/$PKG, so that name has to stay free for the bare binary.
+          rm -rf dist/pkg "dist/$PKG.tar.gz"
+          mkdir -p "dist/pkg/$PKG"
           # download-artifact does not keep the executable bit; the copy inside
           # the tarball has to be runnable, so set it explicitly.
-          cp dist/alif "dist/$PKG/alif"
-          chmod 755 "dist/$PKG/alif"
+          cp dist/alif "dist/pkg/$PKG/alif"
+          chmod 755 "dist/pkg/$PKG/alif"
           chmod 755 "dist/alif"
-          cp -r library "dist/$PKG/library"
-          tar -C dist -czf "dist/$PKG.tar.gz" "$PKG"
+          cp -r library "dist/pkg/$PKG/library"
+          tar -C dist/pkg -czf "dist/$PKG.tar.gz" "$PKG"
           # Run it the way a user does: unpacked somewhere else, no repo around.
           CLEAN=$(mktemp -d)
           tar -C "$CLEAN" -xzf "dist/$PKG.tar.gz"
