@@ -901,6 +901,20 @@ extern "C" int alifRustC_eval_setUpdate(void* _set, void* _iterable) {
 	return _alifSet_update((AlifObject*)_set, (AlifObject*)_iterable);
 }
 
+// RERAISE reads the saved instruction offset back out of the stack.
+extern "C" int alifRustC_eval_isLong(void* _o) {
+	return ALIFLONG_CHECK((AlifObject*)_o);
+}
+
+extern "C" long alifRustC_eval_longAsLong(void* _o) {
+	return (long)alifLong_asLong((AlifObject*)_o);
+}
+
+// The message lives here so the Arabic text stays in one place.
+extern "C" void alifRustC_eval_setLastiTypeError(AlifThread* _thread) {
+	_alifErr_setString(_thread, _alifExcSystemError_, "lasti ليس رقم صحيح");
+}
+
 extern "C" int alifRustC_eval_kwCount(void* _kwNames) {
 	if (_kwNames == nullptr) return 0;
 	return (int)ALIFTUPLE_GET_SIZE((AlifObject*)_kwNames);

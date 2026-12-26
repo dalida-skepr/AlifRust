@@ -1586,3 +1586,15 @@ Result, under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1` compared against the default b
 Phase 4 of the gate now runs every program with `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1`, so nested
 and method calls go through Rust as well. It is green on all 34 programs, and AGENTS.md
 carries the updated gate description.
+
+## 2026-12-26 23:52 — RERAISE, with its own test
+
+`RERAISE` is ported: the exception on top of the stack becomes the raised one, and with an
+oparg the saved instruction offset goes back into the frame before the unwind. New
+bridges: `alifRustC_eval_isLong`, `alifRustC_eval_longAsLong`, `alifRustC_eval_setLastiTypeError`
+(the Arabic "lasti" message stays in C++).
+
+`tests/t16_reraise.alif` covers it: a raise inside an except block, caught by the outer
+handler. Both builds print `داخل المعالج` / `أعيد الإطلاق` / `بعد`.
+
+Gate, four phases, 35 programs: 35/35 in every phase.

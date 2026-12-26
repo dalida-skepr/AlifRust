@@ -90,6 +90,10 @@ extern "C" {
     fn alifRustC_eval_format(o: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_formatWithSpec(value: *mut c_void, spec: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_setUpdate(set: *mut c_void, iterable: *mut c_void) -> i32;
+    fn alifRustC_eval_isLong(o: *mut c_void) -> i32;
+    fn alifRustC_eval_longAsLong(o: *mut c_void) -> i64;
+    fn alifRustC_eval_setLastiTypeError(t: *mut c_void);
+    fn alifRustC_eval_setRaisedException(exc: *mut c_void);
     fn alifRustC_eval_noneBits() -> usize;
     fn alifRustC_eval_excInfoSwap(t: *mut c_void, newValue: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_doRaise(t: *mut c_void, exc: *mut c_void, cause: *mut c_void) -> i32;
@@ -407,6 +411,40 @@ pub unsafe fn run(
                 *stackPointer.sub(1) = prev;
                 *stackPointer = exc;
                 stackPointer = stackPointer.add(1);
+            }
+
+            // RERAISE: the exception on top of the stack becomes the raised one,
+            // and with an oparg the saved instruction offset goes back into the
+            // frame before the unwind starts.
+            opcodes::RERAISE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let excRef = *stackPointer.sub(1);
+                let exc = alifRustC_eval_asObjectSteal(excRef.bits);
+                if oparg != 0 {
+                    let lasti = (*stackPointer.sub(1 + oparg)).asObjectBorrow();
+                    if alifRustC_eval_isLong(lasti) != 0 {
+                        stackPointer = stackPointer.sub(1);
+                        (*frame).stackPointer = stackPointer;
+                        let offset = alifRustC_eval_longAsLong(lasti) as usize;
+                        (*frame).instrPtr = alifRustC_eval_bytecode(frame).add(offset);
+                        stackPointer = (*frame).stackPointer;
+                        stackPointer = stackPointer.add(1);
+                    } else {
+                        stackPointer = stackPointer.sub(1);
+                        (*frame).stackPointer = stackPointer;
+                        alifRustC_eval_setLastiTypeError(thread);
+                        stackPointer = (*frame).stackPointer;
+                        alifRustC_eval_decref(exc);
+                        (*frame).stackPointer = stackPointer;
+                        break 'dispatch;
+                    }
+                }
+                stackPointer = stackPointer.sub(1);
+                (*frame).stackPointer = stackPointer;
+                alifRustC_eval_setRaisedException(exc);
+                stackPointer = (*frame).stackPointer;
+                break 'dispatch;
             }
 
             // RAISE_VARARGS: 0 re-raises, 1 raises one value, 2 raises a value and
