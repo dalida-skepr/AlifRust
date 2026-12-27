@@ -31,9 +31,14 @@ echo "== rust crates"
 # point at the workspace copy when it is actually there, so this guard cannot
 # fail for a reason that has nothing to do with the code.
 if [ -x /workspace/toolchain/cargo/bin/cargo ]; then
-    export PATH=/workspace/toolchain/cargo/bin:$PATH
-    export RUSTUP_HOME=/workspace/toolchain/rustup
-    export CARGO_HOME=/workspace/toolchain/cargo
+# The toolchain lives under /workspace in the development sandbox; on CI it is on
+# PATH already, so only pin it when that tree exists.
+if [ -d /workspace/toolchain/rustup ]; then
+
+        export PATH=/workspace/toolchain/cargo/bin:$PATH
+        export RUSTUP_HOME=/workspace/toolchain/rustup
+        export CARGO_HOME=/workspace/toolchain/cargo
+fi
 elif ! command -v cargo >/dev/null 2>&1; then
     echo "NO RUST TOOLCHAIN - install the pinned 1.83.0 toolchain or put cargo on PATH"
     exit 1

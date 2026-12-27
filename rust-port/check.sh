@@ -5,7 +5,12 @@
 # Usage: ./check.sh [--no-gen]
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
-export PATH=/workspace/toolchain/cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo
+# The toolchain lives under /workspace in the development sandbox; on CI it is on
+# PATH already, so only pin it when that tree exists.
+if [ -d /workspace/toolchain/rustup ]; then
+
+    export PATH=/workspace/toolchain/cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo
+fi
 cd "$HERE/compiler" || exit 1
 if [ "${1:-}" != "--no-gen" ]; then
   if ! python3 tools/gen_extra.py > /tmp/gen_extra.log 2>&1; then

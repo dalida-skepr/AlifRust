@@ -9,7 +9,12 @@ INC="-I $SRC/Alif -I $SRC/AlifCore/Include/Core -I $SRC/AlifCore/Include/Main
  -I $SRC/AlifCore/Include/Main/Atomics -I $SRC/AlifCore/Include/Main/mimalloc
  -I $SRC/AlifCore/Include/Main/StringLib -I $SRC/AlifCore/Include/Main/FrozenModules
  -I $SRC/AlifCore/Objects/clinic -I $SRC/Modules/_io -I $SRC/Modules/_io/clinic"
-export PATH=/workspace/toolchain/cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo
+# The toolchain lives under /workspace in the development sandbox; on CI it is on
+# PATH already, so only pin it when that tree exists.
+if [ -d /workspace/toolchain/rustup ]; then
+
+    export PATH=/workspace/toolchain/cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo
+fi
 ( cd "$HERE" && cargo build --release )
 STUB=$(mktemp --suffix=.cpp)
 # Every bridge symbol the crate references needs a stub here: this check links the
