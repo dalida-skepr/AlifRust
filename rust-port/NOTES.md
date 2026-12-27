@@ -1,3 +1,29 @@
+## وحدة التبادل (_io): خطة الجزء الثالث — BufferedIO (27 Dec، منفَّذة جزئيًا لا مكتملة)
+الملف: `source/Modules/_io/BufferedIO.cpp` (1172 سطرًا). لم يُنقل بعد؛ هذا ما لزم قبل البدء فيه،
+مقروءًا من الشيفرة نفسها:
+
+1. **الكائن أثقل من FileIO**: `class Buffered` فيه `raw`، `ok`، `detached`، `readable`،
+   `writable`، `finalizing`، `fastClosedChecks`، `absPos`، `buffer` (مؤشر)، `pos`، `rawPos`،
+   `readEnd`، `writePos`، `writeEnd`، `lock`، `owner`، `bufferSize`، `bufferMask`، `dict`،
+   `weakRefList`. الوصول من رست يحتاج دوال حقل في `io_buffered_def.cpp` كما في FileIO،
+   وحقل `buffer` مؤشر خام يحرَّر في الإغلاق.
+2. **قفل**: `ENTER_BUFFERED`/`LEAVE_BUFFERED` تستعمل `alifThread_acquireLock`/`releaseLock`
+   و`alifThread_getThreadID`، وهي ماكروات على مكدس ++C، فتحتاج جسرين: `alifRustC_bufferedEnter`
+   و`alifRustC_bufferedLeave` يعيدان int، مع `_enterBuffered_busy` في ++C.
+3. **`_alifIO_trapEintr` يُعرَّف في BufferedIO.cpp اليوم**، ويستدعيه IOBase (المنقول) وTextIO.
+   عند استبعاد `BufferedIO.o` من الربط يجب أن ينتقل تعريفه إلى `io_buffered_def.cpp` أو
+   `io_bridges.cpp`، وإلا صار رابطًا مفقودًا. جسر `alifRustC_ioTrapEintr` في io_bridges.cpp
+   يستدعيه الآن كرمز خارجي.
+4. **الماكروات التي يجب نقلها كدوال**: `IS_CLOSED`، `CHECK_CLOSED`، `CHECK_INITIALIZED`،
+   `VALID_READ_BUFFER`، `VALID_WRITE_BUFFER`، `ADJUST_POSITION`، `READAHEAD`، `RAW_OFFSET` —
+   كلها تعبيرات على الحقول، فتصير دوال صغيرة في file.rs/buffered.rs لا ماكروات.
+5. الدوال المطلوبة بالترتيب: `buffered_init`، `buffered_read`، `read1`، `readinto`، `write`،
+   `flush`، `close`، `seek`، `tell`، `peek`، `seekable/readable/writable`، `dealloc`،
+   و`_io_Buffered__deallocWarn`.
+6. الاختبار المقترح `tests/io03_buffered.alif`: فتح بالنمط النصي الافتراضي عبر `تبادل.افتح`
+   (يعيد غلاف النص لاحقًا) أو `تبادل.مخزن` إن وُجد، مع قياس قراءة/كتابة على ملف 1 ميجابايت
+   ومقارنة الزمن بين البناءين (هذا أول مسار ساخن حقيقي في الوحدة بعد FileIO).
+
 ## وحدة التبادل (_io): الجزء الثاني — ملف الأوصاف (27 Dec)
 - `source/Modules/_io/FileIO.cpp` منقول إلى `rust-port/modules/src/io/file.rs`: تحليل النمط
   إلى أعلام فتح، فتح الوصف أو استعمال موصوف جاهز، الإغلاق الداخلي، `اقرا_الكل` بنمو المخزن،
