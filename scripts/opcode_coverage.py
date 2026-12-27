@@ -299,11 +299,23 @@ def main():
             print('[drift] baseline opcodes no program emits any more:')
             for op in gone:
                 print('  %s (%d)' % (names.get(op, '?'), op))
-        if holes:
-            print('[port hole] emitted but not matched by the Rust loop:')
-            for op, nm in holes:
+        # Two different gaps, and only one of them is ours to block on:
+        #   blocking - the C++ loop runs the opcode and the Rust loop has no arm,
+        #              so a program that works on the reference dies on the port.
+        #   named    - the compiler emits it and neither loop runs it (the C++ loop
+        #              crashes or skips on that path), so the port is not behind the
+        #              reference. Listed, not blocking.
+        blocking = [(op, nm) for op, nm in holes if op in all_exec]
+        named = [(op, nm) for op, nm in holes if op not in all_exec]
+        if blocking:
+            print('[port hole] the C++ loop runs this opcode, the Rust loop has no arm:')
+            for op, nm in blocking:
                 print('  %s (%d)' % (nm, op))
-        if new or gone or holes:
+        if named:
+            print('[language gap] emitted, but neither loop runs it (does not block):')
+            for op, nm in named:
+                print('  %s (%d)' % (nm, op))
+        if new or gone or blocking:
             return 1
         print('[baseline] no drift, no port hole: %d opcodes' % len(all_emit))
         return 0
