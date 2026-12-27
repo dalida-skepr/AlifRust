@@ -2589,3 +2589,22 @@ lookup, and the next two are the call path and the for-loop.
   b5_hash dict/nodict 1.051, b2_sort dict/nodict 1.066. It costs 5-7% on both - including b2,
   which barely subscripts a dict - so the price is the extra arm in the hot dispatch, not the
   call it saves. Reverted. b5 has to be closed on the call path, not on this opcode.
+
+* **b5 closed: no single opcode. The gap is the name path, and it is diffuse.**
+  Instruction mix for b5 (`ALIF_RUST_COUNT=1`), 51.86M instructions: LOAD_NAME 15.1M (29%),
+  STORE_NAME 8.6M (17%), then FOR_ITER / JUMP_BACKWARD / LOAD_SMALL_INT / BINARY_OP /
+  FORMAT_SIMPLE at 4.32M each, then CALL / LOAD_ATTR / STORE_SUBSCR at 2.16M each, and
+  LOAD_FAST at 1,044 - b5 is module-level code over globals, not functions. That is also
+  why its 2.16M calls are all builtin: `احضر` is a builtin, not a plain call.
+  Isolated, five interleaved rounds each: a module-level name loop runs 1.094 against the
+  C++ (321.9 vs 294.2 ms) while a STORE_SUBSCR-into-dict loop runs 0.988 - the store path
+  is faster than the reference, the name path is slower.
+  The name path is not one slow opcode: `alifRustC_eval_loadName` is a thin wrapper over
+  `_alifEval_loadName`, the same function the reference calls. What is left is the loop's
+  per-instruction bookkeeping around it - three `frame.stackPointer` stores per instruction,
+  the names-cache check, `refFromSteal` - spread over every instruction, not fixable in one
+  arm. Call-path probe for the same question: per call inside the handler, method expansion
+  and push+bind are inside probe noise, and the vectorcall that both interpreters run is the
+  bulk of it. So the call path is closed as an explanation too.
+  Decision: b5 is accepted as a known gap and named in the release body; effort goes to
+  finishing the port (runtime, modules, strings) instead of the last percent here.
