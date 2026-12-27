@@ -130,3 +130,80 @@ pub unsafe extern "C" fn alifRustRun_fileObject(
     }
     res
 }
+
+// ---------------------------------------------------------------------------
+// `alifRun_simpleFileObject`
+// ---------------------------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_runAddMainModuleRef() -> P;
+    fn alifRustC_runModuleDict(module: P) -> P;
+    fn alifRustC_runDictContainsString(dict: P, key: *const std::ffi::c_char) -> c_int;
+    fn alifRustC_runDictSetItemString(dict: P, key: *const std::ffi::c_char, value: P) -> c_int;
+    fn alifRustC_runDictPopString(dict: P, key: *const std::ffi::c_char) -> c_int;
+    fn alifRustC_runNone() -> P;
+    fn alifRustC_runFile(fp: P, filename: P, start: c_int, globals: P, locals: P,
+                         closeIt: c_int, flags: P) -> P;
+    fn alifRustC_runFlushIO();
+    fn alifRustC_runErrPrint();
+}
+
+const FILE_INPUT: c_int = 257; // ALIF_FILE_INPUT
+
+/// `alifRun_simpleFileObject`: تضبط `__file__`/`__cached__` في الوحدة الرئيسية إن
+/// لم يكونا مضبوطين، تشغّل الملف، ثم تعيدهما كما كانا.
+///
+/// الفروع المعلَّقة في ++C (ملفات `.alifc` و`set_mainLoader`) لم تُنقل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_simpleFileObject(
+    fp: P,
+    filename: P,
+    closeIt: c_int,
+    flags: P,
+) -> c_int {
+    let mut ret: c_int = -1;
+    let mainModule = alifRustC_runAddMainModuleRef();
+    if mainModule.is_null() {
+        return -1;
+    }
+    let dict = alifRustC_runModuleDict(mainModule);
+
+    let mut setFileName: c_int = 0;
+    let hasFile = alifRustC_runDictContainsString(dict, b"__file__\0".as_ptr() as *const std::ffi::c_char);
+    if hasFile < 0 {
+        alifRustC_runDecRef(mainModule);
+        return ret;
+    }
+    if hasFile == 0 {
+        if alifRustC_runDictSetItemString(dict, b"__file__\0".as_ptr() as *const std::ffi::c_char, filename) < 0 {
+            alifRustC_runDecRef(mainModule);
+            return ret;
+        }
+        if alifRustC_runDictSetItemString(dict, b"__cached__\0".as_ptr() as *const std::ffi::c_char, alifRustC_runNone()) < 0 {
+            alifRustC_runDecRef(mainModule);
+            return ret;
+        }
+        setFileName = 1;
+    }
+
+    let v = alifRustC_runFile(fp, filename, FILE_INPUT, dict, dict, closeIt, flags);
+    alifRustC_runFlushIO();
+    if v.is_null() {
+        alifRustC_runDecRef(mainModule);
+        alifRustC_runErrPrint();
+    } else {
+        alifRustC_runDecRef(v);
+        ret = 0;
+    }
+
+    if setFileName != 0 {
+        if alifRustC_runDictPopString(dict, b"__file__\0".as_ptr() as *const std::ffi::c_char) < 0 {
+            alifRustC_runErrPrint();
+        }
+        if alifRustC_runDictPopString(dict, b"__cached__\0".as_ptr() as *const std::ffi::c_char) < 0 {
+            alifRustC_runErrPrint();
+        }
+    }
+    alifRustC_runDecRef(mainModule);
+    ret
+}

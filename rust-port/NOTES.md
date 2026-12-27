@@ -2668,3 +2668,17 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
 بالعلم: 1343 1343 1332 1346 1437 1469 1408 1338 1343 1348 1346 1399 1331 1356 1381.
 الفرق الذي ظهر في الخمس تشغيلات كان ضجيجًا: وسيط الـ١٥ يقلب الإشارة، والمدى متداخل.
 **لا انحدار على مسار التشغيل.** سُجّل الرقم هنا كي لا يُعاد فتح النقاش.
+
+### `alifRun_simpleFileObject`
+
+- نُقلت إلى `run.rs`: تضبط `__file__` و`__cached__` في الوحدة الرئيسية إن لم يكونا
+  مضبوطين، تشغّل الملف عبر `alifRun_file`، ثم تعيدهما بالـ`pop`. الفروع المعلَّقة
+  في ++C (ملفات `.alifc` و`set_mainLoader`) لم تُنقل.
+- **قاعدة جديدة:** `alifRun_file` و`flush_io` **ساكنتان** في `AlifRun.cpp`، فلا
+  يستطيع الجسر نداءهما؛ المُمرِّران `alifRustC_runFile` و`alifRustC_runFlushIO`
+  يُعرَّفان داخل `#ifdef ALIF_RUST_RUNTIME` في `AlifRun.cpp` نفسه. أي دالة ساكنة
+  تُنقل لاحقًا تحتاج مُمرِّرًا في ملفها، لا في `bridges.cpp`.
+- حواشٍ في الجسر: `runAddMainModuleRef`, `runModuleDict`, `runDictContainsString`,
+  `runDictSetItemString`, `runDictPopString`, `runNone`, `runErrPrint`.
+- 35/35 بالعلم وبلا علم. حالة التدقيق `simplefile_no_run` (عدم تشغيل الملف) →
+  **TESTS FAILED**.

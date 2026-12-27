@@ -364,3 +364,35 @@ int alifRustC_runSimpleFileObject(void* _fp, void* _filename, int _closeIt, void
 }
 
 }
+
+extern "C" {
+
+void* alifRustC_runAddMainModuleRef(void) {
+	return (void*)alifImport_addModuleRef("__الرئيسية__");
+}
+
+void* alifRustC_runModuleDict(void* _module) {
+	return (void*)alifModule_getDict((AlifObject*)_module);
+}
+
+int alifRustC_runDictContainsString(void* _dict, const char* _key) {
+	return (int)alifDict_containsString((AlifObject*)_dict, _key);
+}
+
+int alifRustC_runDictSetItemString(void* _dict, const char* _key, void* _value) {
+	return (int)alifDict_setItemString((AlifObject*)_dict, _key, (AlifObject*)_value);
+}
+
+int alifRustC_runDictPopString(void* _dict, const char* _key) {
+	return (int)alifDict_popString((AlifObject*)_dict, _key, nullptr);
+}
+
+void* alifRustC_runNone(void) {
+	return (void*)ALIF_NONE;
+}
+
+void alifRustC_runErrPrint(void) {
+	alifErr_print();
+}
+
+}

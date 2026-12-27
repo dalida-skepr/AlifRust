@@ -87,6 +87,7 @@ AlifIntT alifRun_fileObject(FILE* _fp, AlifObject* _filename,
 
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT alifRun_simpleFileObject(FILE* _fp, AlifObject* _filename,
 	AlifIntT _closeIt, AlifCompilerFlags* _flags) { // 399
 	AlifIntT ret = -1;
@@ -168,6 +169,32 @@ done:
 	ALIF_XDECREF(mainModule);
 	return ret;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int alifRustRun_simpleFileObject(void*, void*, int32_t, void*);
+void alifRustC_runFlushIO(void);
+void* alifRustC_runFile(void*, void*, int, void*, void*, int, void*);
+}
+
+// alifRun_file وflush_io ساكنتان في هذا الملف، فالمُمرِّران يُعرَّفان هنا لا في الجسر.
+extern "C" void* alifRustC_runFile(void* _fp, void* _filename, int _start, void* _globals,
+	void* _locals, int _closeIt, void* _flags) {
+	return (void*)alifRun_file((FILE*)_fp, (AlifObject*)_filename, (AlifIntT)_start,
+		(AlifObject*)_globals, (AlifObject*)_locals, (AlifIntT)_closeIt,
+		(AlifCompilerFlags*)_flags);
+}
+
+// flush_io ساكنة في هذا الملف، فالمُمرِّر يُعرَّف هنا لا في الجسر.
+extern "C" void alifRustC_runFlushIO(void) {
+	flush_io();
+}
+
+AlifIntT alifRun_simpleFileObject(FILE* _fp, AlifObject* _filename,
+	AlifIntT _closeIt, AlifCompilerFlags* _flags) { // 399
+	return (AlifIntT)alifRustRun_simpleFileObject((void*)_fp, (void*)_filename,
+		(int32_t)_closeIt, (void*)_flags);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 
