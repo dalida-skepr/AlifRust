@@ -5,6 +5,7 @@
 #include "AlifCore_Code.h"
 #include "LongIntRepr.h"
 #include "ListObject.h"
+#include "AlifCore_Range.h"
 #include <cstdio>
 #include <cstddef>
 
@@ -40,7 +41,7 @@ int main() {
     printf("%d/%d match\n", 16 - bad, 16);
 
     // The object offsets the loop reads: type pointer and the three slots.
-    size_t oc[22];
+    size_t oc[25];
     size_t j = 0;
     oc[j++] = offsetof(AlifObject, type);
     oc[j++] = offsetof(AlifTypeObject, asNumber);
@@ -65,12 +66,16 @@ int main() {
     oc[j++] = offsetof(AlifObject, threadID);
     oc[j++] = offsetof(AlifObject, refLocal);
     oc[j++] = offsetof(AlifObject, refShared);
-    size_t orr[22] = {0};
+    // The range-iterator fast path in evalLoop.rs reads these directly.
+    oc[j++] = offsetof(AlifRangeIterObject, start);
+    oc[j++] = offsetof(AlifRangeIterObject, step);
+    oc[j++] = offsetof(AlifRangeIterObject, len);
+    size_t orr[25] = {0};
     alifRustEval_objectLayout(orr);
     int obad = 0;
-    for (size_t k = 0; k < 22; k++) {
+    for (size_t k = 0; k < 25; k++) {
         if (oc[k] != orr[k]) { printf("OBJ MISMATCH %zu: cpp=%zu rust=%zu\n", k, oc[k], orr[k]); obad++; }
     }
-    printf("%d/%d object match\n", 22 - obad, 22);
+    printf("%d/%d object match\n", 25 - obad, 25);
     return (bad != 0) || (obad != 0);
 }

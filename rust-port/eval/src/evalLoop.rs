@@ -23,6 +23,7 @@ extern "C" {
     fn alifRustC_eval_incref(o: *mut c_void);
     fn alifRustC_eval_decref(o: *mut c_void);
     fn alifRustC_eval_smallInt(i: i32) -> *mut c_void;
+    fn alifRustC_eval_rangeIterType() -> *mut c_void;
     fn alifRustC_eval_breaker(t: *mut c_void) -> usize;
     fn alifRustC_eval_qsbrQuiescent(t: *mut c_void);
     fn alifRustC_eval_getItem(container: *mut c_void, sub: *mut c_void) -> *mut c_void;
@@ -463,6 +464,20 @@ pub(crate) unsafe fn boundary(bits: usize, opcode: u8) -> *mut c_void {
 
 /// The integer a slot holds, immediate or boxed, without crossing a bridge.
 #[inline(always)]
+/// The exact range-iterator type, resolved once.
+#[inline(always)]
+unsafe fn rangeIterType() -> usize {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static TY: AtomicUsize = AtomicUsize::new(0);
+    let v = TY.load(Ordering::Relaxed);
+    if v != 0 {
+        return v;
+    }
+    let v = alifRustC_eval_rangeIterType() as usize;
+    TY.store(v, Ordering::Relaxed);
+    v
+}
+
 unsafe fn slotInt(bits: usize) -> Option<isize> {
     if isImmediate(bits) {
         return Some(immediateValue(bits));
@@ -1252,6 +1267,32 @@ pub unsafe fn run(
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(2);
                 let iter = *stackPointer.sub(1);
+                // A range iterator yields its own index, so the whole step stays
+                // in the loop: read start/step/len, hand out the immortal small
+                // int the C++ would have returned, and never call out. Anything
+                // else - another iterator, an index too large for the small
+                // table, an exhausted one - falls through untouched.
+                if !isImmediate(iter.bits) {
+                    let o = (iter.bits & !1) as *mut c_void;
+                    if !o.is_null()
+                        && crate::object::word(o, crate::object::TYPE_OFFSET) == rangeIterType()
+                    {
+                        let len = crate::object::word(o, crate::object::RANGE_LEN) as isize;
+                        let start = crate::object::word(o, crate::object::RANGE_START) as isize;
+                        if len > 0 && crate::object::isSmallInt(start) {
+                            let step =
+                                crate::object::word(o, crate::object::RANGE_STEP) as isize;
+                            *((o as *mut u8).add(crate::object::RANGE_START) as *mut isize) =
+                                start + step;
+                            *((o as *mut u8).add(crate::object::RANGE_LEN) as *mut isize) = len - 1;
+                            *stackPointer = AlifStackRef {
+                                bits: alifRustC_eval_smallInt(start as i32) as usize | 1,
+                            };
+                            stackPointer = stackPointer.add(1);
+                            continue;
+                        }
+                    }
+                }
                 (*frame).stackPointer = stackPointer;
                 let iterArg = Boundary::new(iter.bits, opcode);
                 let nextObj = alifRustC_eval_iterNext(iterArg.ptr());

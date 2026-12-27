@@ -143,6 +143,10 @@ unsafe fn longType() -> usize {
 pub const VAR_SIZE: usize = 32;
 /// `offsetof(AlifListObject, item)`.
 pub const LIST_ITEM: usize = 40;
+/// AlifRangeIterObject: the object head, then start, step, len.
+pub const RANGE_START: usize = 32;
+pub const RANGE_STEP: usize = 40;
+pub const RANGE_LEN: usize = 48;
 /// `offsetof(AlifListObject, allocated)`.
 pub const LIST_ALLOCATED: usize = 48;
 
@@ -227,6 +231,10 @@ pub extern "C" fn alifRustEval_objectLayout(out: *mut usize) {
         0,  // OBJ_THREAD_ID
         12, // OBJ_REF_LOCAL
         16, // OBJ_REF_SHARED
+        // Read directly by the range-iterator fast path in evalLoop.rs.
+        RANGE_START,
+        RANGE_STEP,
+        RANGE_LEN,
     ];
     unsafe {
         for (i, x) in v.iter().enumerate() {

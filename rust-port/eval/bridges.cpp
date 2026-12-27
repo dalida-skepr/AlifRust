@@ -52,6 +52,12 @@ extern "C" void* alifRustC_eval_listType() {
 }
 
 // &ALIFLONG_SMALL_INTS[ALIF_NSMALLNEGINTS + i] - immortal, never refcounted.
+// The exact range-iterator type: the FOR_ITER fast path compares against it
+// before it reads start/step/len itself.
+extern "C" void* alifRustC_eval_rangeIterType(void) {
+	return (void*)&_alifRangeIterType_;
+}
+
 extern "C" void* alifRustC_eval_smallInt(int _i) {
 	return (void*)&ALIFLONG_SMALL_INTS[ALIF_NSMALLNEGINTS + _i];
 }
