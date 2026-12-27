@@ -297,6 +297,52 @@ fn rustObjectEnabled() -> bool {
     }
 }
 
+/// `ALIF_RUST_COUNT=1` counts every dispatched opcode and prints the top twenty
+/// when the outermost frame returns. Off by default: with the flag unset the
+/// loop does one predictable branch per instruction and touches no counter.
+static mut OPCOUNTS: [u64; 256] = [0; 256];
+static COUNT_DEPTH: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+fn countEnabled() -> bool {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    static STATE: AtomicU8 = AtomicU8::new(0);
+    match STATE.load(Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => {
+            let on = std::env::var("ALIF_RUST_COUNT").map(|v| v == "1").unwrap_or(false);
+            STATE.store(if on { 1 } else { 2 }, Ordering::Relaxed);
+            on
+        }
+    }
+}
+
+struct CountGuard;
+
+impl Drop for CountGuard {
+    fn drop(&mut self) {
+        use core::sync::atomic::Ordering;
+        if COUNT_DEPTH.fetch_sub(1, Ordering::Relaxed) != 1 {
+            return;
+        }
+        unsafe {
+            let mut order: [usize; 256] = [0; 256];
+            for i in 0..256 {
+                order[i] = i;
+            }
+            order.sort_by_key(|&i| core::cmp::Reverse(OPCOUNTS[i]));
+            eprintln!("[opcount] opcode count");
+            for k in 0..20 {
+                let i = order[k];
+                if OPCOUNTS[i] == 0 {
+                    break;
+                }
+                eprintln!("[opcount] {} {}", i, OPCOUNTS[i]);
+            }
+        }
+    }
+}
+
 /// The True/False/None singletons as plain object pointers, fetched once.
 unsafe fn singletons() -> (usize, usize, usize) {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -355,6 +401,13 @@ pub unsafe fn run(
     if tracing {
         trace(b"[run] entered\n");
     }
+    let counting = countEnabled();
+    let _countGuard = if counting {
+        COUNT_DEPTH.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        Some(CountGuard)
+    } else {
+        None
+    };
     let mut frame = frame;
     if tracing {
         trace(b"[run] frame local\n");
@@ -385,6 +438,9 @@ pub unsafe fn run(
         let word = *nextInstr;
         let opcode = word.code();
         let oparg = word.arg() as usize;
+        if counting {
+            OPCOUNTS[opcode as usize] += 1;
+        }
         if tracing {
             unsafe {
                 TRACE_N += 1;

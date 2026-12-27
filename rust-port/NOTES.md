@@ -1922,3 +1922,15 @@ The release notes also had a broken copy-paste line: the unpack command was writ
 literal `<version>` placeholder inside a double-quoted bash string, so the published page told
 the user to run `./alif- -linux-x86_64/alif`. It interpolates `$VERSION` now, and the speed
 line carries 7.283 / 5.299 / 1.37, the numbers from the measurement before this change.
+
+## 2026-12-27 04:27 — cached True/False bits: measured, reverted
+
+POP_JUMP_IF_FALSE and POP_JUMP_IF_TRUE asked the bridge for the True/False stack-ref bits
+on every jump: 22M calls in b3 alone for a value that never changes. Caching both in a static
+looked free. It was not: interleaved, best of three, same host, previous 9.343 s against
+9.536 s with the cache, slower on every one of the six programs. Reverted.
+
+The measurement is also a warning about the box: a sandbox restart moved every number by about
+40% (C++ b1 went from 0.708 to 1.090 for the same binary). Absolute seconds are only
+comparable inside one session on one host; the ratio and interleaved A/B are the only honest
+comparisons, which is why every decision tonight was made that way.
