@@ -301,6 +301,10 @@ fn rustObjectEnabled() -> bool {
 /// when the outermost frame returns. Off by default: with the flag unset the
 /// loop does one predictable branch per instruction and touches no counter.
 static mut OPCOUNTS: [u64; 256] = [0; 256];
+/// Integers the loop built: cached small ones (no allocation) and new long
+/// objects (one allocation each). The representation work starts from these.
+static mut SMALL_INTS: u64 = 0;
+static mut ALLOCATED_INTS: u64 = 0;
 static COUNT_DEPTH: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 fn countEnabled() -> bool {
@@ -331,6 +335,10 @@ impl Drop for CountGuard {
                 order[i] = i;
             }
             order.sort_by_key(|&i| core::cmp::Reverse(OPCOUNTS[i]));
+            eprintln!(
+                "[opcount] ints small={} allocated={}",
+                SMALL_INTS, ALLOCATED_INTS
+            );
             eprintln!("[opcount] opcode count");
             for k in 0..20 {
                 let i = order[k];
@@ -364,8 +372,14 @@ unsafe fn singletons() -> (usize, usize, usize) {
 /// otherwise. 0 means the construction failed.
 unsafe fn intBits(v: isize) -> usize {
     if crate::object::isSmallInt(v) {
+        if countEnabled() {
+            SMALL_INTS += 1;
+        }
         (alifRustC_eval_smallInt(v as i32) as usize) | 1
     } else {
+        if countEnabled() {
+            ALLOCATED_INTS += 1;
+        }
         let o = alifRustC_eval_longFromSizeT(v as usize);
         if o.is_null() {
             0

@@ -1950,3 +1950,28 @@ restart at 04:15 every number is about 40% higher and the spread between runs is
 is enough to hide a 2% effect. The honest conclusion is that single-opcode micro-optimisation
 has run out of room at this noise level, and the next step is the one the plan already had
 after this stage: the value representation, not another arm.
+
+## 2026-12-27 04:59 — integer baseline for the representation stage
+
+`ALIF_RUST_COUNT=1` now also counts the integers the loop builds, split into the cached small
+ones (no allocation) and the ones that become a new long object (one allocation each).
+
+| program | integer results | from the small cache | allocated |
+| --- | --- | --- | --- |
+| b6_matmul | 31.4M | 8.1M | 23.3M |
+| b2_sort | 31.9M | 0.25M | 31.6M |
+| b3_queens | 25.6M | 23.9M | 1.7M |
+
+That is the case for the stage in one table. In b6 three of every four integer results become
+an allocated long object that is freed shortly after, and in b2 it is 99 of every 100. b3 is the
+opposite: it works almost entirely inside the small-int cache, which is exactly why no integer
+change moved it and why its remaining cost is the call path.
+
+The plan for the stage, following main's rules:
+- a stack slot may hold an unboxed integer as an immediate, distinguished from a pointer by a
+  tag the refcount code never produces;
+- every crossing into a bridge or a container boxes first, and that boundary is the only place
+  the two forms meet;
+- `ALIF_RUST_ASSERT=1` builds the loop with a check at every boundary that the boxed and
+  unboxed forms agree, and the gate runs with it on while the representation changes;
+- the layout offsets go into layoutcheck before anything reads them.
