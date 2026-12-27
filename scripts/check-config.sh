@@ -14,6 +14,16 @@ if [ -x /workspace/toolchain/cargo/bin/cargo ]; then
     export CARGO_HOME=/workspace/toolchain/cargo
 fi
 
+# الحزمة تُبنى هنا أولًا: تشغيل المُقارن على حزمة قديمة يقارن مسارًا لم يُبنَ
+# بعد، وهو نفس فخّ الكائنات القديمة في ثوب آخر.
+if [ -x ./rust-port/build.sh ]; then
+    if ! ./rust-port/build.sh > /tmp/alif-config-check-crates.log 2>&1; then
+        echo "RUST CRATE BUILD FAILED - see /tmp/alif-config-check-crates.log"
+        tail -10 /tmp/alif-config-check-crates.log
+        exit 1
+    fi
+fi
+
 run_dir=/tmp/alif-config-check
 rm -rf "$run_dir"
 mkdir -p "$run_dir/work"

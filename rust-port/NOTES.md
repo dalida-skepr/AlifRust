@@ -2510,3 +2510,31 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
       config: FAILED (3)
 - `config_check` صار يفحص أثر `_alifConfig_read` نفسه أيضًا: `origArgv` يجب أن يكون
   قائمة بعنصر واحد نصّه `alif` بعد القراءة، في المسارين.
+
+## جدول التغطية بأثر رجعي (لكل دالة منقولة: ماذا يسقط إن حُذفت؟)
+
+طريقة القياس: تعطيل الدالة في المسار المنقول، إعادة البناء، ثم تشغيل الاختبارات
+والمُقارن. النتيجة كما قيست لا كما تُوقّع:
+
+| الدالة المنقولة | ما يسقط عند تعطيلها |
+|---|---|
+| `_alifWStringList_clear` | كان لا شيء (33/33). صار: `config_check` → `clear.length` و`clear.items` |
+| `_alifWStringList_copy` | 0/33 في الاختبارات، و`config_check` → `origArgv` |
+| `alifWStringList_insert` / `append` | البناء نفسه: `Fatal Alif error: alifWStringList_append: فشل الحجز في الذاكرة` |
+| `_alifWStringList_extend` | كان لا شيء. صار: `config_check` → `extend.length` و`copy.length` |
+| `alifStatus_ok` | 0/33 (`Fatal Alif error: <message not set>`) |
+| `alifStatus_error` | كان لا شيء. صار: `config_check` → `type` و`func` و`errMsg` |
+| `alifStatus_noMemory` | كان لا شيء. صار: `config_check` → `type` و`errMsg` |
+| `alifStatus_exit` | كان لا شيء. صار: `config_check` → `type` و`exitcode` |
+| `alifStatus_exception` | البناء نفسه يفشل في خطوة التجميد |
+| `_alifConfig_read` | البناء يفشل عند إرجاع `NO_MEMORY` |
+| نداء `config_getGlobalVars` | `config_check` → `verbose` و`optimizationLevel` و`siteImport` |
+
+**خطأ حقيقي كشفه الفحص الجديد:** كتبت `alifStatus_error` في رست لتضبط
+`func = "alifStatus_error"` (على قاعدة أن `ALIFSTATUS_ERR` يضبط `__func__`). المرجع لا يضبط
+`func` في هذه الدالة إطلاقًا: يبني `type` و`errMsg` فقط. المُقارن أسقط ذلك فورًا
+(`FAIL: field=alifStatus_error.func expected=<null> actual=alifStatus_error`)، وصُحّح النقل.
+درس: النصّ المشترك في الترويسة ليس هو ما تُنفّذه الدالة.
+
+`scripts/check-config.sh` صار يبني الحزم (`rust-port/build.sh`) قبل أي مقارنة، لأن تشغيل
+المُقارن على حزمة قديمة يقارن مسارًا لم يُبنَ بعد — نفس فخّ الكائنات القديمة.

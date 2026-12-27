@@ -21,8 +21,6 @@ const TYPE_OK: c_int = 0;
 const TYPE_ERROR: c_int = 1;
 const TYPE_EXIT: c_int = 2;
 
-/// `__func__` كما يكتبه `ALIFSTATUS_ERR` داخل `alifStatus_error`.
-static FUNC_ERROR: &[u8] = b"alifStatus_error\0";
 /// رسالة `alifStatus_noMemory` نفسها، لا `ALIFSTATUS_NO_MEMORY_ERRMSG`.
 static NO_MEMORY_MSG: &[u8] = "لم يتمكن من الحجز في الذاكرة\0".as_bytes();
 
@@ -38,7 +36,8 @@ pub unsafe extern "C" fn alifRustStatus_ok(out: P) {
 pub unsafe extern "C" fn alifRustStatus_error(out: P, msg: *const c_char) {
     alifRustC_statusClear(out);
     alifRustC_statusSetType(out, TYPE_ERROR);
-    alifRustC_statusSetFunc(out, FUNC_ERROR.as_ptr() as *const c_char);
+    // المرجع لا يضبط `func` هنا: `alifStatus_error` يبني الحقلين وحدهما،
+    // و`ALIFSTATUS_ERR` (الذي يضبط `__func__`) ليس ما تستعمله هذه الدالة.
     alifRustC_statusSetErrMsg(out, msg);
 }
 
