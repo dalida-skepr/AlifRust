@@ -2675,3 +2675,19 @@ lookup, and the next two are the call path and the for-loop.
   hot chain by its own measurement.
   Measurement note: always alternate the order of the two binaries inside a round. Running A then
   B every round gave slice 1 an optimistic 0.991 that alternating order does not reproduce.
+
+* **Rule: a slice is a chain, not a function.** Object creation plus the direct callers that
+  call it, ported together, gated at the end of the chain. Intermediate states are not measured
+  for regression: the boundary tax guarantees they look worse (the passthrough control above).
+  The gate is a fully-Rust chain against a fully-C++ chain, same tree, same flags otherwise.
+  Every chain keeps the C++ path behind `USE_RUST_TYPES`, so a broken chain is one flag away.
+* **Measurement trap 5: alternate the two binaries inside every round.** Running A for the whole
+  round and then B gave slice 1 an optimistic 0.991 that alternating order does not reproduce
+  (the first binary in a round pays the cache warm-up). Every number since has alternated.
+* **Static functions are a boundary problem for chains.** `type_call`, `clear_slots` and the
+  other members of the creation chain are `static` in TypeObject.cpp, so they have no symbol to
+  rename and no way for Rust to take them over. A chain that contains one needs the C++ file to
+  drop the `static` (a visibility change only, no behaviour change, the C++ path unchanged), or
+  the chain has to be entered from the nearest public symbol - which for creation is
+  `alifType_ready` setting the slot, a much bigger surface. Decide this per chain, and record
+  which way it went.
