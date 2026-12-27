@@ -222,6 +222,9 @@ parent constructor is called automatically when the child does not define `__ت�
 you may call it explicitly to pass arguments: `اب.__تهيئة__(هذا, س)`. Class attributes work
 too: `صنف ش: س = 5` then `ش.س`.
 
+Printing an instance always shows `<كائن اسمالصنف في 0x...>`, and defining `__تمثيل__` or
+`__نص__` does not change it: there is no way to customise how your object prints.
+
 A context manager uses `__ادخل__` and `__اخرج__` with the `عند … ك …:` form. `خاصية`
 does **not** work as a decorator: reading `س.قيمة` returns a property object, not the
 value, so use a plain method `س.قيمة()`.
