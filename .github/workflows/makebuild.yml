@@ -143,6 +143,8 @@ jobs:
         working-directory: .
         run: bash scripts/check-opcode-coverage.sh
       - name: scripts must be executable in the index
+        # The job's default working directory is linuxBuild; these paths are from the root.
+        working-directory: .
         # A mode is metadata: it survives some operations and not others, and twice
         # tonight a script reached CI as 644 and killed the build after it had
         # already compiled. Everything below is invoked through an explicit
@@ -162,6 +164,8 @@ jobs:
           exit $bad
 
       - name: differential string check
+        # The job's default working directory is linuxBuild; the script works from the root.
+        working-directory: .
         # Not twenty seconds: it builds both paths from clean objects and takes three
         # to four minutes. The time is the price of not comparing against stale objects.
         run: bash rust-port/eval/ustrcheck.sh
