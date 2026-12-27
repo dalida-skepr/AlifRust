@@ -2051,3 +2051,19 @@ minutes of this one.
 The order for that session: convert the 56 reads to `Boundary` first with the representation
 unchanged (the gate proves no behaviour moved), then put the first immediate on the stack in
 BINARY_OP, then measure.
+
+## 2026-12-27 06:24 — 16 of the slot crossings go through the guard
+
+The boundary rule only means something if every place that hands a slot to C++ uses it. Of the
+42 reads in evalLoop.rs, 16 now build a `Boundary` and pass `.ptr()`: BINARY_OP, COMPARE_OP,
+BINARY_SUBSCR (both the int and the slice form), FOR_ITER, SET_UPDATE, FORMAT_WITH_SPEC,
+UNARY_NEGATIVE/INVERT, TO_BOOL, GET_ITER, IS_OP, CONTAINS_OP, DELETE_SUBSCR, LOAD_ATTR's
+getMethod, STORE_SUBSCR, STORE_ATTR, SET_ADD, STORE_NAME, DICT_MERGE.
+
+The rest are not stack slots (they read `frame.globals`, a local cell, or a code object), or
+they pass a value the C++ STEALS, where the guard's release would be wrong. Those need the
+other half of the rule: for a stolen slot the loop must box and then let the callee own it, and
+that is a different helper.
+
+Gate: 38/38 in all six phases, plain and assertion. Nothing is unboxed, so this run's only job
+was to prove the conversion changed nothing, and it did not.

@@ -684,7 +684,9 @@ pub unsafe fn run(
                 let iterable = *stackPointer.sub(1);
                 let set = *stackPointer.sub(1 + oparg);
                 (*frame).stackPointer = stackPointer;
-                let err = alifRustC_eval_setUpdate(set.asObjectBorrow(), iterable.asObjectBorrow());
+                let setArg = Boundary::new(set.bits, opcode);
+                let iterableArg = Boundary::new(iterable.bits, opcode);
+                let err = alifRustC_eval_setUpdate(setArg.ptr(), iterableArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 stackRefClose(iterable);
                 if err < 0 {
@@ -701,10 +703,9 @@ pub unsafe fn run(
                 let fmtSpec = *stackPointer.sub(1);
                 let value = *stackPointer.sub(2);
                 (*frame).stackPointer = stackPointer;
-                let resObj = alifRustC_eval_formatWithSpec(
-                    value.asObjectBorrow(),
-                    fmtSpec.asObjectBorrow(),
-                );
+                let valueArg = Boundary::new(value.bits, opcode);
+                let fmtArg = Boundary::new(fmtSpec.bits, opcode);
+                let resObj = alifRustC_eval_formatWithSpec(valueArg.ptr(), fmtArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 stackRefClose(value);
                 stackRefClose(fmtSpec);
@@ -964,7 +965,8 @@ pub unsafe fn run(
                 } else {
                     stackPointer = stackPointer.sub(2);
                     (*frame).stackPointer = stackPointer;
-                    let r = alifRustC_eval_getItem(container.asObjectBorrow(), slice);
+                    let containerArg = Boundary::new(container.bits, opcode);
+                    let r = alifRustC_eval_getItem(containerArg.ptr(), slice);
                     stackPointer = (*frame).stackPointer;
                     alifRustC_eval_decref(slice);
                     stackPointer = stackPointer.add(2);
@@ -986,7 +988,9 @@ pub unsafe fn run(
                 let sub = *stackPointer.sub(1);
                 let container = *stackPointer.sub(2);
                 (*frame).stackPointer = stackPointer;
-                let err = alifRustC_eval_delItem(container.asObjectBorrow(), sub.asObjectBorrow());
+                let containerArg = Boundary::new(container.bits, opcode);
+                let subArg = Boundary::new(sub.bits, opcode);
+                let err = alifRustC_eval_delItem(containerArg.ptr(), subArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 stackRefClose(container);
                 stackRefClose(sub);
@@ -1020,12 +1024,17 @@ pub unsafe fn run(
                                 }
                             }
                         }
-                        None => alifRustC_eval_numberNegative(value.asObjectBorrow()),
+                        None => {
+                            let valueArg = Boundary::new(value.bits, opcode);
+                            alifRustC_eval_numberNegative(valueArg.ptr())
+                        }
                     }
                 } else if opcode == opcodes::UNARY_NEGATIVE {
-                    alifRustC_eval_numberNegative(value.asObjectBorrow())
+                    let valueArg = Boundary::new(value.bits, opcode);
+                    alifRustC_eval_numberNegative(valueArg.ptr())
                 } else {
-                    alifRustC_eval_numberInvert(value.asObjectBorrow())
+                    let valueArg = Boundary::new(value.bits, opcode);
+                    alifRustC_eval_numberInvert(valueArg.ptr())
                 };
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
@@ -1248,7 +1257,8 @@ pub unsafe fn run(
                 if oparg & 1 != 0 {
                     let mut out: *mut c_void = core::ptr::null_mut();
                     (*frame).stackPointer = stackPointer;
-                    let isMeth = alifRustC_eval_getMethod(owner.asObjectBorrow(), name, &mut out);
+                    let ownerArg = Boundary::new(owner.bits, opcode);
+                    let isMeth = alifRustC_eval_getMethod(ownerArg.ptr(), name, &mut out);
                     stackPointer = (*frame).stackPointer;
                     (*frame).stackPointer = stackPointer;
                     attrObj = out;
@@ -1293,11 +1303,10 @@ pub unsafe fn run(
                 let container = *stackPointer.sub(2);
                 let v = *stackPointer.sub(3);
                 (*frame).stackPointer = stackPointer;
-                let err = alifRustC_eval_setItem(
-                    container.asObjectBorrow(),
-                    sub.asObjectBorrow(),
-                    v.asObjectBorrow(),
-                );
+                let containerArg = Boundary::new(container.bits, opcode);
+                let subArg = Boundary::new(sub.bits, opcode);
+                let valueArg = Boundary::new(v.bits, opcode);
+                let err = alifRustC_eval_setItem(containerArg.ptr(), subArg.ptr(), valueArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
@@ -1314,7 +1323,8 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(4);
                 let value = *stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
-                let err = objIsTrue(value.asObjectBorrow());
+                let valueArg = Boundary::new(value.bits, opcode);
+                let err = objIsTrue(valueArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(value);
@@ -1363,7 +1373,8 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(1);
                 let iterable = *stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
-                let iterObj = alifRustC_eval_getIter(iterable.asObjectBorrow());
+                let iterableArg = Boundary::new(iterable.bits, opcode);
+                let iterObj = alifRustC_eval_getIter(iterableArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(iterable);
@@ -1414,7 +1425,9 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(1);
                 let right = *stackPointer.sub(1);
                 let left = *stackPointer.sub(2);
-                let res = alifRustC_eval_is(left.asObjectBorrow(), right.asObjectBorrow()) ^ (oparg as i32);
+                let leftArg = Boundary::new(left.bits, opcode);
+                let rightArg = Boundary::new(right.bits, opcode);
+                let res = alifRustC_eval_is(leftArg.ptr(), rightArg.ptr()) ^ (oparg as i32);
                 stackRefClose(left);
                 stackRefClose(right);
                 *stackPointer.sub(2) = AlifStackRef {
@@ -1432,7 +1445,8 @@ pub unsafe fn run(
                 let v = *stackPointer.sub(1);
                 let name = alifRustC_eval_codeName(frame, oparg as i32);
                 (*frame).stackPointer = stackPointer;
-                let err = alifRustC_eval_storeName(thread, frame, name, v.asObjectBorrow());
+                let valueArg = Boundary::new(v.bits, opcode);
+                let err = alifRustC_eval_storeName(thread, frame, name, valueArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
@@ -1476,7 +1490,9 @@ pub unsafe fn run(
                 let right = *stackPointer.sub(1);
                 let left = *stackPointer.sub(2);
                 (*frame).stackPointer = stackPointer;
-                let res = alifRustC_eval_contains(right.asObjectBorrow(), left.asObjectBorrow());
+                let leftArg = Boundary::new(left.bits, opcode);
+                let rightArg = Boundary::new(right.bits, opcode);
+                let res = alifRustC_eval_contains(rightArg.ptr(), leftArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(left);
@@ -1522,7 +1538,9 @@ pub unsafe fn run(
                 let v = *stackPointer.sub(2);
                 let name = alifRustC_eval_codeName(frame, oparg as i32);
                 (*frame).stackPointer = stackPointer;
-                let err = alifRustC_eval_setAttr(owner.asObjectBorrow(), name, v.asObjectBorrow());
+                let ownerArg = Boundary::new(owner.bits, opcode);
+                let valueArg = Boundary::new(v.bits, opcode);
+                let err = alifRustC_eval_setAttr(ownerArg.ptr(), name, valueArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
@@ -1557,7 +1575,9 @@ pub unsafe fn run(
                 let v = *stackPointer.sub(1);
                 let set = *stackPointer.sub(2 + (oparg - 1));
                 (*frame).stackPointer = stackPointer;
-                let err = alifRustC_eval_setAdd(set.asObjectBorrow(), v.asObjectBorrow());
+                let setArg = Boundary::new(set.bits, opcode);
+                let valueArg = Boundary::new(v.bits, opcode);
+                let err = alifRustC_eval_setAdd(setArg.ptr(), valueArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
@@ -1844,7 +1864,9 @@ pub unsafe fn run(
                 let update = *stackPointer.sub(1);
                 let dict = *stackPointer.sub(2 + (oparg - 1));
                 (*frame).stackPointer = stackPointer;
-                let err = alifRustC_eval_dictMergeEx(dict.asObjectBorrow(), update.asObjectBorrow(), 2);
+                let dictArg = Boundary::new(dict.bits, opcode);
+                let updateArg = Boundary::new(update.bits, opcode);
+                let err = alifRustC_eval_dictMergeEx(dictArg.ptr(), updateArg.ptr(), 2);
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 if err < 0 {
@@ -1924,7 +1946,8 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(1);
                 let value = *stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
-                let resObj = alifRustC_eval_intrinsic1(thread, oparg as i32, value.asObjectBorrow());
+                let valueArg = Boundary::new(value.bits, opcode);
+                let resObj = alifRustC_eval_intrinsic1(thread, oparg as i32, valueArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(value);
