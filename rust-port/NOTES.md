@@ -2555,21 +2555,32 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
 2. الحالة الأولى أعطت `NOT COVERED` كاذبة لـ`wsl_clear_noop` قبل الإصلاح،
    وصارت `BUILD FAILED` بعده. أي أن التدقيق نفسه يحتاج تدقيقًا.
 
-**الجدول المقيس بالسكربت بعد الإصلاح (حتى الآن):**
+**السبب الحقيقي لكل التناقضات، وحلّه:** cargo لم يكن يعيد ترجمة الحزمة في بعض
+الحالات، فكان السكربت يقيس نسخة قديمة. الطوابع الزمنية وحذف البصمة لم يكفيا.
+الحل النهائي شيئان: `cargo clean` للحزمة قبل كل حالة، و**علامة رمز** تزرعها كل حالة
+داخل الشيفرة (`SABOTAGE_<name>`)، ويُتحقق من وجودها في `libalif_runtime.a` بـ`nm`.
+فإن غابت العلامة تُعلَن الحالة «غير حاسمة» بدل أن تُصدَّق نتيجتها. هذا يحوّل
+«أظن أن التعطيل دخل» إلى دليل قابل للفحص.
+
+**الجدول الكامل المقيس بهذه الطريقة (١١ حالة، كلها محروسة):**
 
 | الحالة | النتيجة |
 |---|---|
-| `wsl_clear_noop` | BUILD FAILED (الرابط/التجميد) |
-| `wsl_extend_noop` | CHECK FAILED (مُقارن التكوين) |
+| `wsl_clear_noop` | CHECK FAILED |
+| `wsl_extend_noop` | CHECK FAILED |
 | `wsl_copy_noop` | TESTS FAILED (0/33) |
-| `status_ok_error` | BUILD FAILED (الرابط/التجميد) |
-| `status_nomem_ok` | CHECK FAILED (مُقارن التكوين) |
+| `wsl_insert_nomem` | BUILD FAILED |
+| `status_ok_error` | TESTS FAILED (0/33) |
+| `status_error_ok` | CHECK FAILED |
+| `status_nomem_ok` | CHECK FAILED |
+| `status_exit_ok` | CHECK FAILED |
+| `status_exception_true` | BUILD FAILED |
+| `config_read_nomem` | BUILD FAILED |
+| `config_globals_skip` | CHECK FAILED |
 
-**لم يُعَد قياسه بالسكربت المصحَّح بعد** (يُكمَل في التشغيل القادم):
-`wsl_insert_nomem` (أُصلح مرساه لأنه لم يكن وحيدًا)، `status_error_ok`
-(أعطى `CHECK FAILED` قبل الإصلاح و`NOT COVERED` بعده — يحتاج حسمًا)،
-`status_exit_ok`, `status_exception_true`, `config_read_nomem`, `config_globals_skip`.
-لا يُعتمد أي صفّ منها في `NOTES` قبل إعادة قياسه.
+لا حالة `NOT COVERED` بعد اليوم. والقياس اليدوي يطابق السكربت في الحالتين
+اللتين جُرّبتا يدويًا (`wsl_insert_nomem`, `wsl_clear_noop`).
+
 
 **تناقض لم يُحسم بعد:** حالة `wsl_insert_nomem` (إرجاع `NO_MEMORY` من
 `alifRustWStringList_insert`) أعطت سابقًا فشلًا في البناء عند تشغيلها يدويًا

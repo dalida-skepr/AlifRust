@@ -20,6 +20,9 @@ ROOT="$(pwd)"
 REPORT="${REPORT:-/tmp/coverage-report.md}"
 BACKUP=/tmp/coverage-src-backup
 
+if [ -x "$HOME/.cargo/bin/cargo" ]; then
+    export PATH="$HOME/.cargo/bin:$PATH"
+fi
 if [ -x /workspace/toolchain/cargo/bin/cargo ]; then
     export PATH=/workspace/toolchain/cargo/bin:$PATH
     export RUSTUP_HOME=/workspace/toolchain/rustup
@@ -61,6 +64,9 @@ for name in $cases; do
     # فخّ الطوابع الزمنية: التعديل في نفس الثانية التي كُتب فيها الملف السابق
     # يجعل cargo يعدّ الحزمة حديثة فيتخطى إعادة البناء، فتُقاس نسخة قديمة.
     sleep 1
+    # تنظيف كامل للحزمة: كل محاولات إقناع cargo بالطوابع الزمنية فشلت مرة،
+    # والتنظيف هو الطريقة الوحيدة التي لا تعتمد على تخمين.
+    ( cd rust-port/runtime && cargo clean > /dev/null 2>&1 ) || true
     lib=rust-port/runtime/target/release/libalif_runtime.a
     before=$(stat -c %Y "$lib" 2>/dev/null || echo 0)
     if ! ./rust-port/build.sh > /tmp/cov-$name-crate.log 2>&1; then
@@ -69,9 +75,12 @@ for name in $cases; do
         continue
     fi
     after=$(stat -c %Y "$lib" 2>/dev/null || echo 0)
-    if [ "$before" = "$after" ]; then
-        echo "| $name | غير حاسم: الحزمة لم تُعَد (طابع زمني) |" >> "$REPORT"
-        echo "$name: STALE CRATE"
+    # الدليل القاطع: كل حالة تزرع رمزًا باسمها داخل الحزمة، ووجوده في الملف
+    # المبني يعني أن الشيفرة المعطّلة هي التي دخلت. غيابه يعني أن كل نتيجة
+    # تالية تقيس نسخة قديمة، فتُعلَن الحالة غير حاسمة بدل أن تُصدَّق.
+    if ! nm "$lib" 2>/dev/null | grep -q "SABOTAGE_$name"; then
+        echo "| $name | غير حاسم: العلامة ليست في الحزمة (قياس نسخة قديمة) |" >> "$REPORT"
+        echo "$name: STALE ARTIFACT"
         continue
     fi
 
