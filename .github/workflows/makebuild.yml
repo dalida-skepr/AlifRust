@@ -231,6 +231,13 @@ jobs:
 
       # Stripped here, after the symbol checks and the tests: both read the
       # symbol table, and only the uploaded copy has to be small.
+      - name: measure the release build against the reference
+        # The number the release body quotes has to be reproducible on the machine that
+        # publishes it: measured here, from this binary, against the reference kept
+        # beside it. A worker's box gives a different ratio for the same artifact.
+        working-directory: .
+        run: bash scripts/bench-release.sh 10
+
       - name: prove the Rust string path is in the published binary
         # Before the strip: the published artifact has no symbol table at all, so a
         # check like this can only run here. The size delta is not proof on its own.
