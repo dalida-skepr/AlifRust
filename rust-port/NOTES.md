@@ -2575,3 +2575,17 @@ What is still behind, per category, on the PGO build: dict subscript 1.187,
 function calls 1.174, builtin calls 1.162, for-loop control 1.216. List subscript
 and list append are level (0.995 and 1.008). So b5's remaining gap is the dict
 lookup, and the next two are the call path and the for-loop.
+
+* **Dict subscript fast path: correct now, and slower. Does not land.**
+  Three attempts. The first two crashed every program, and the cause was not the dict at all:
+  the stack slot's raw `bits` were handed to the C++ as the object pointer. A stack ref's bits
+  are not always a bare pointer - `boundary(bits, op)` resolves them - and the C++ dereferenced
+  the tag, so even `س = 1; اطبع(س)` died, because the standard library subscripts dicts while it
+  loads. With `boundary()` on both operands the path is correct: 223/223. Two facts that make it
+  safe: `alifDict_getItemWithError` returns a BORROWED reference (incref before storing, which is
+  what the earlier segfaults were), and a miss returns null with the exception already set, so the
+  loop falls through and the generic path raises the error the C++ always raised.
+  Then measured, nine interleaved rounds, same tree, only this change differing:
+  b5_hash dict/nodict 1.051, b2_sort dict/nodict 1.066. It costs 5-7% on both - including b2,
+  which barely subscripts a dict - so the price is the extra arm in the hot dispatch, not the
+  call it saves. Reverted. b5 has to be closed on the call path, not on this opcode.
