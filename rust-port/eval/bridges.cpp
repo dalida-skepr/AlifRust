@@ -325,6 +325,13 @@ extern "C" void alifRustC_eval_leaveRecursiveCall(AlifThread* _thread) {
 	_alif_leaveRecursiveCallAlif(_thread);
 }
 
+// The Alif depth guard. The C++ runs it at evalFrameDefault entry; the Rust loop
+// pushes frames itself, so it has to ask the same question at the same moment or
+// a program the reference rejects runs to completion here.
+extern "C" int alifRustC_eval_enterRecursiveCall(AlifThread* _thread) {
+	return _alif_enterRecursiveAlif(_thread);
+}
+
 extern "C" void alifRustC_eval_bumpCppRecursion(AlifThread* _thread) {
 	_thread->cppRecursionRemaining += 2; // ALIF_EVAL_CPP_STACK_UNITS, defined in AlifEval.cpp
 }

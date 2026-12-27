@@ -69,6 +69,7 @@ extern "C" {
     fn alifRustC_eval_setCurrentFrame(t: *mut c_void, frame: *mut AlifInterpreterFrame);
     fn alifRustC_eval_previousFrame(frame: *mut AlifInterpreterFrame) -> *mut c_void;
     fn alifRustC_eval_leaveRecursiveCall(t: *mut c_void);
+    fn alifRustC_eval_enterRecursiveCall(t: *mut c_void) -> i32;
     fn alifRustC_eval_bumpCppRecursion(t: *mut c_void);
     fn alifRustC_eval_frameClearAndPop(t: *mut c_void, frame: *mut AlifInterpreterFrame);
     fn alifRustC_eval_loadIp(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
@@ -667,12 +668,28 @@ pub unsafe fn run(
     }
 }
 
+/// The entry frame counts too: the C++ runs the Alif depth guard at
+/// evalFrameDefault entry, which is this function once the hook is installed.
+/// The Drop makes the matching leave cover every return path, so a leak cannot
+/// hide in one of them.
+struct RecursionGuard(*mut c_void);
+
+impl Drop for RecursionGuard {
+    fn drop(&mut self) {
+        unsafe { alifRustC_eval_leaveRecursiveCall(self.0) };
+    }
+}
+
 unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
     thread: *mut c_void,
     frame: *mut AlifInterpreterFrame,
     entryFrame: *mut AlifInterpreterFrame,
     tracing: bool,
 ) -> *mut c_void {
+    if alifRustC_eval_enterRecursiveCall(thread) != 0 {
+        return core::ptr::null_mut();
+    }
+    let _recursionGuard = RecursionGuard(thread);
     let tracing = TRACING;
     if tracing {
         trace(b"[run] entered\n");
