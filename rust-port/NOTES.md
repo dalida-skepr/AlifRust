@@ -1273,9 +1273,9 @@ Verify the parser crate (gen_all.py) after EVERY translator change; it is 250/25
 - البناء: `cd rust-port/modules && cargo build --release` ثم ترجمة `bridges.cpp` و`math_def.cpp`
   بنفس ترويسات `rust-port/build.sh`، ثم `cd linuxBuild && rm -f build/alif && make alif_release USE_RUST_MODULES=1 -j4`.
   الميكفيل يستبعد `build/obj/Modules/MathModule.o` من الربط؛ كائن ++C يبقى في الشجرة مرجعًا.
-- البوابة: `tests/t7_math.alif` + `.expected` (46 سطرًا، كل نداء بالاسم الكامل `الرياضيات.الدالة`،
+- البوابة: `tests/mod01_math.alif` + `.expected` (46 سطرًا، كل نداء بالاسم الكامل `الرياضيات.الدالة`،
   وسبعة مسارات خطأ عبر `حاول/خلل`). الناتج متطابق حرفيًا بين البناءين، والاختبارات السبعة كلها خضراء.
-- إثبات أن الاختبار يقيس رست فعلًا: تحويل `alifRustMath_sqrt` إلى `x + 1` يجعل `t7` يفشل (6 ناجح، 1 فاشل).
+- إثبات أن الاختبار يقيس رست فعلًا: تحويل `alifRustMath_sqrt` إلى `x + 1` يجعل `mod01` يفشل (6 ناجح، 1 فاشل).
 - القياس (`benchmarks/modules/mathbench.alif`، 300000 نداء، متوسط 3 تشغيلات، زمن الحلقة وحدها):
   الأساس (حلقة بلا نداء) 23.54 مللي مقابل 23.62؛ جذر 66.68 مقابل 67.96؛ حد_اعلى 74.80 مقابل 75.54؛
   جيب 66.25 مقابل 67.86. الكلفة الحدية للنداء 143.8 نانو مقابل 147.8 (جذر)، أي أن الزيادة 1.3%–3.6%
@@ -1292,7 +1292,7 @@ Verify the parser crate (gen_all.py) after EVERY translator change; it is 250/25
 ## وحدة برمجيات_ترميز: منقولة إلى رست خلف USE_RUST_MODULES=1 (26 ديسمبر)
 - `modules/src/codecs.rs` فيه الدالة الوحيدة `سجل`؛ `codecs_def.cpp` وصف ABI (جدول دالة واحدة + وصف الوحدة
   باسم «برمجيات_ترميز» + نفس الشرائح). الميكفيل يستبعد `build/obj/Modules/_CodecsModule.o` ويضيف `codecs_def.o`.
-- البوابة: `tests/t8_codecs.alif` — يستورد `الترميزات` (الذي يسجّل دالة بحثه عبر `سجل` عند الاستيراد)،
+- البوابة: `tests/mod02_codecs.alif` — يستورد `الترميزات` (الذي يسجّل دالة بحثه عبر `سجل` عند الاستيراد)،
   ثم يرمّز ويفكّ نصًا، ثم يسجّل دالةً من الاختبار مباشرة ويتحقق أن النتيجة `عدم`، ثم يمرّر 5 في مسار الخطأ.
   الناتج متطابق بين البناءين، والاختبارات 8/8.
 - إثبات الحساسية: جعل `سجل` ترجع فارغًا دائمًا يجعل استيراد `الترميزات` يفشل («فشل استيراد مكتبة الترميزات»)
@@ -1306,10 +1306,10 @@ Verify the parser crate (gen_all.py) after EVERY translator change; it is 250/25
   وتهيئة النوع. `random_def.cpp` فيه نوع `عشوائي.عشوائية` (TypeSpec + شرائح) وجدول الدوال والأقفال
   ووصف الوحدة، ومؤشرا الوصول إلى حالة المولّد (`alifRustC_randomState` و`alifRustC_randomIndex`)
   حتى لا نكرّر تخطيط الكائن في رست. الميكفيل يستبعد `build/obj/Modules/_RandomModule.o`.
-- البوابة: `tests/t9_random.alif` — بذرة ثابتة فالتتابع حتمي: عشوائي() مرتين، واجلب_بتات_عشوائي
+- البوابة: `tests/mod03_random.alif` — بذرة ثابتة فالتتابع حتمي: عشوائي() مرتين، واجلب_بتات_عشوائي
   عند 0 و8 و32 و64 و100 بتة، وإعادة البذر، وبذر عبر الباني، وبذر بلا وسائط (يُفحص مداه فقط)،
   وثلاثة مسارات خطأ (بتات سالبة، بذر بنص، بذر بوسيطين). الناتج متطابق حرفيًا، والاختبارات 9/9.
-- إثبات الحساسية: حذف خطوة التدريج الأخيرة `y ^= y >> 18` يغيّر التتابع فيسقط `t9`.
+- إثبات الحساسية: حذف خطوة التدريج الأخيرة `y ^= y >> 18` يغيّر التتابع فيسقط `mod03`.
 - القياس (`benchmarks/modules/randombench.alif`، متوسط 3): 300000 نداء عشوائي() — ++C 45.37 مللي مقابل
   رست 47.68 (+5.1%، نحو 7.7 نانو لكل نداء)؛ 100000 نداء بتات 32 — 19.94 مقابل 20.81 (+4.4%).
   الفارق من النداء غير المباشر الإضافي عبر غلاف القفل (ماكرو ++C يُدرج في المكان).
@@ -1325,9 +1325,9 @@ Verify the parser crate (gen_all.py) after EVERY translator change; it is 250/25
 - مطابقة السلوك الفعلي: البناء لا يعرّف `HAVE_STRUCT_TM_TM_ZONE`، لذلك `وقت` يبني مفتاحي
   «النطاق» و«الإزاحة» (لا المفتاحين 9 و10) والإزاحة من `timegm - when`، و`get_tmArg` لا يقرأ
   البندين 9 و10. النقل يحاكي هذا عبر `alifRustC_hasTmZone`.
-- البوابة: `tests/t10_time.alif` — فحوص حتمية لا تعتمد على المنطقة الزمنية (مدى كل حقل، وجود المفاتيح،
+- البوابة: `tests/mod04_time.alif` — فحوص حتمية لا تعتمد على المنطقة الزمنية (مدى كل حقل، وجود المفاتيح،
   نصان منسقان من مترابطة صريحة، غفوة 0.01 و0، وخمسة مسارات خطأ). الناتج متطابق، والاختبارات 10/10.
-- إثبات الحساسية: حذف `1900 +` من السنة يجعل `منسق` يطبع 120 بدل 2020 فيسقط `t10`.
+- إثبات الحساسية: حذف `1900 +` من السنة يجعل `منسق` يطبع 120 بدل 2020 فيسقط `mod04`.
 - القياس (`benchmarks/modules/timebench.alif`، متوسط 3): 200000 نداء `الان` — ++C 38.63 مللي مقابل رست 39.15
   (+1.3%)؛ 100000 نداء `منسق` — 78.84 مقابل 69.24 (**رست أسرع 12%**، لأن التنسيق `format!` بدل
   `alifUStr_fromFormat` المتغيّرة).
@@ -1341,7 +1341,7 @@ Verify the parser crate (gen_all.py) after EVERY translator change; it is 250/25
   البنية في رست؛ و`ALIF_NSIG` يأتي من جسر لا من ثابت مكتوب بيد.
 - `signal_def.cpp`: يعرّف `_alifSignal_init` و`_alifOS_isMainThread` بترابط ++C ويفوّضان إلى رست،
   كما في `time_def.cpp`؛ المنطق كله في رست. الميكفيل يستبعد `build/obj/Modules/SignalModule.o`.
-- البوابة: `tests/t11_signal.alif` — البرنامج لا يبدأ إلا إذا رجعت التهيئة بالنجاح، ثم عشرون غفوة
+- البوابة: `tests/mod05_signal.alif` — البرنامج لا يبدأ إلا إذا رجعت التهيئة بالنجاح، ثم عشرون غفوة
   صفرية، وغفوتان قصيرتان، وخمس دورات مطبوعة بترتيبها. الناتج متطابق حرفيًا بين البناءين،
   والاختبارات 11/11.
 - إثبات أن رست هي الحيّة: إرجاع -1 من `alifRustSignal_init` يطبع
@@ -2260,9 +2260,9 @@ by amounts I cannot distinguish from run-to-run spread.
 ## 2026-12-27 10:57 — test names collide with the library branch
 
 The branch `alif-library` on `instinct-skepr/AlifRust` (at `817e167a`) has its own `tests/`
-directory. Only six file names are shared with ours. Their `t7`..`t20` are library work
+directory. Only six file names are shared with ours. Their `mod01`..`t20` are library work
 (sum parity, asctime, sorted, minmax, round, octal, tuple args, range len, max default, float
-exp, list eq, arg errors); our `t7`..`t19` are the port's (unary, slice, delete, exceptions,
+exp, list eq, arg errors); our `mod01`..`t19` are the port's (unary, slice, delete, exceptions,
 containers, truthiness, integers, arithmetic, listcomp, reraise, tracebacks, with/except).
 
 So a merge collides on names, not only on content: the same file name means two different
