@@ -19,6 +19,13 @@
 
 #include <Equal.h> // 61
 
+// المساواة تأتي من رست حين يُبنى هذا الكائن بالعلم ALIF_RUST_USTR؛ الدالة
+// الأصلية تبقى في الترويسة، والنداءات في هذا الملف تُوجَّه إلى رست وحدها.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifIntT alifRustUStr_eq(AlifObject*, AlifObject*);
+#define uStr_eq(_a, _b) alifRustUStr_eq((_a), (_b))
+#endif
+
 
 // Forward Declaration
 static inline AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter*, AlifUCS4);
@@ -1280,7 +1287,7 @@ AlifIntT alifUStrWriter_writeWideChar(AlifUStrWriter* pub_writer,
 }
 
 
-AlifObject* alifUStr_fromStringAndSize(const char* _u, AlifSizeT _size) { // 2065
+AlifObject* alifUStr_fromStringAndSizeCpp(const char* _u, AlifSizeT _size) { // 2065
 	if (_size < 0) {
 		alifErr_setString(_alifExcSystemError_,
 			"تم تمرير قيمة سالبة لـ alifUStr_fromStringAndSize");
@@ -1298,13 +1305,38 @@ AlifObject* alifUStr_fromStringAndSize(const char* _u, AlifSizeT _size) { // 206
 }
 
 
-AlifObject* alifUStr_fromString(const char* u) { // 2084
+AlifObject* alifUStr_fromStringCpp(const char* u) { // 2084
 	AlifUSizeT size = strlen(u);
 	if (size > ALIF_SIZET_MAX) {
 		// error
 		return nullptr;
 	}
 	return alifUStr_decodeUTF8Stateful(u, (AlifSizeT)size, nullptr, nullptr);
+}
+
+
+// المدخلان في رست؛ المرجع ++C محفوظ باسمه أعلاه للمقارنة.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifObject* alifRustUStr_fromStringAndSize(const char*, AlifSizeT);
+extern "C" AlifObject* alifRustUStr_fromString(const char*);
+#endif
+
+
+AlifObject* alifUStr_fromStringAndSize(const char* _u, AlifSizeT _size) { // 2065
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_fromStringAndSize(_u, _size);
+#else
+	return alifUStr_fromStringAndSizeCpp(_u, _size);
+#endif
+}
+
+
+AlifObject* alifUStr_fromString(const char* u) { // 2084
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_fromString(u);
+#else
+	return alifUStr_fromStringCpp(u);
+#endif
 }
 
 
@@ -3221,9 +3253,27 @@ static AlifIntT uStr_decodeUTF8Writer(AlifUStrWriter* writer, const char* s,
 
 
 
-AlifObject* alifUStr_decodeUTF8Stateful(const char* _s, AlifSizeT size,
+AlifObject* alifUStr_decodeUTF8StatefulCpp(const char* _s, AlifSizeT size,
 	const char* errors, AlifSizeT* consumed) { // 5245
 	return unicode_decodeUTF8(_s, size, AlifErrorHandler_::Alif_Error_Unknown, errors, consumed);
+}
+
+
+// المفكّك في رست للمسار الصارم (`errors == nullptr`)، وكل مسار آخر يبقى في ++C
+// حتى يُنقل، فالمدخلان يتقاسمان الاسم نفسه بلا تغيير في أي نداء قائم.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifObject* alifRustUStr_decodeUTF8(const char*, AlifSizeT, AlifSizeT*);
+#endif
+
+
+AlifObject* alifUStr_decodeUTF8Stateful(const char* _s, AlifSizeT size,
+	const char* errors, AlifSizeT* consumed) { // 5245
+#if defined(ALIF_RUST_USTR)
+	if (errors == nullptr) {
+		return alifRustUStr_decodeUTF8(_s, size, consumed);
+	}
+#endif
+	return alifUStr_decodeUTF8StatefulCpp(_s, size, errors, consumed);
 }
 
 
@@ -6120,7 +6170,7 @@ error:
 
 
 
-static AlifIntT uStr_compare(AlifObject* _str1, AlifObject* _str2) { // 10847
+static AlifIntT uStr_compareCpp(AlifObject* _str1, AlifObject* _str2) { // 10847
 #define COMPARE(_type1, _type2) \
     do { \
         _type1* p1 = (_type1 *)data1; \
@@ -6230,6 +6280,22 @@ static AlifIntT uStr_compare(AlifObject* _str1, AlifObject* _str2) { // 10847
 		return 1;
 
 #undef COMPARE
+}
+
+
+// المقارنة كما هي أعلاه، والنداء يمرّر إلى رست حين يُبنى الكائن بالعلم
+// ALIF_RUST_USTR؛ بلا العلم المسار حرفيًّا كما كان.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifIntT alifRustUStr_compare(AlifObject*, AlifObject*);
+#endif
+
+
+static AlifIntT uStr_compare(AlifObject* _str1, AlifObject* _str2) { // 10847
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_compare(_str1, _str2);
+#else
+	return uStr_compareCpp(_str1, _str2);
+#endif
 }
 
 
@@ -6629,7 +6695,7 @@ static AlifObject* uStr_getItem(AlifObject* self,
 	return uStr_char(ch);
 }
 
-static AlifHashT uStr_hash(AlifObject* _self) { // 11663
+static AlifHashT uStr_hashCpp(AlifObject* _self) { // 11663
 	AlifUHashT x{};  /* Unsigned for defined overflow behavior. */
 
 	AlifHashT hash = alifAtomic_loadSizeRelaxed(&ALIFUSTR_HASH(_self));
@@ -6641,6 +6707,23 @@ static AlifHashT uStr_hash(AlifObject* _self) { // 11663
 
 	alifAtomic_storeSizeRelaxed(&ALIFUSTR_HASH(_self), x);
 	return x;
+}
+
+
+// البصمة كما هي أعلاه، لكن النداء يمرّر إلى رست حين يُبنى هذا الكائن بالعلم
+// ALIF_RUST_USTR. التوقيع والحساب والبذرة لا تتغير، وبلا العلم المسار كما كان
+// حرفيًا، فبناء ++C المرجعي لا يتأثر.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifHashT alifRustUStr_hash(AlifObject*);
+#endif
+
+
+static AlifHashT uStr_hash(AlifObject* _self) { // 11663
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_hash(_self);
+#else
+	return uStr_hashCpp(_self);
+#endif
 }
 
 

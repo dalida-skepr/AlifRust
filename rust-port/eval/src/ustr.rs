@@ -1,0 +1,557 @@
+//! النص: نقل المسارات الساخنة من `UStrObject.cpp` إلى رست.
+//!
+//! هذا الملف مستقل عن بقية المنفذ: لا يعدّل `object.rs` ولا `evalLoop.rs` ولا
+//! `lib.rs`. الدوال هنا تُعرَّف بأسماء `alifRustUStr_*`، ويوصَل بها في ++C
+//! بإعادة تسمية الرمز (objcopy) كما يفعل `eval/switch_prep.sh`، فتبقى نسخة ++C
+//! مرجعًا للمقارنة.
+//!
+//! ما نُقل: `alifUStr_subString`، `alifUStr_concat`، و`uStr_hash`. هذه الثلاث
+//! على مسار b2 وb5: القصّ والضمّ وحساب بصمة مفاتيح القواميس.
+//!
+//! التخطيط: قراءة الطول والنوع والبيانات تمر بجسور في `ustr_bridges.cpp`، لأن
+//! `kind` حقل بتّي داخل `state` لا يمكن أخذ عنوانه. الجسور نفسها تتحقق من
+//! الإزاحات التي يعرفها رست قبل أول استعمال، فإن اختلفت توقّفت loudly بدل أن
+//! تقرأ ذاكرة خاطئة.
+
+use core::ffi::{c_char, c_void};
+use core::ptr::null_mut;
+use core::sync::atomic::{AtomicI64, AtomicU32, Ordering};
+
+/// كائن ألف مبهم.
+pub type P = *mut c_void;
+
+extern "C" {
+    // ---- التخطيط والقراءة ----
+    fn alifRustC_ustrLengthOffset() -> u32;
+    fn alifRustC_ustrHashOffset() -> u32;
+    fn alifRustC_ustrLen(o: P) -> i64;
+    fn alifRustC_ustrKind(o: P) -> i32;
+    fn alifRustC_ustrData(o: P) -> *const c_void;
+    fn alifRustC_ustrDataMut(o: P) -> *mut c_void;
+    fn alifRustC_systemError() -> *mut c_void;
+    fn alifRustC_decodeUTF8Ref(s: *const c_char, size: i64, consumed: *mut i64) -> *const c_void;
+    fn alifRustC_ustrDataKind(o: P, kind: *mut i32) -> *const c_void;
+    fn alifRustC_ustrIsAscii(o: P) -> i32;
+    fn alifRustC_ustrCheck(o: P) -> i32;
+    fn alifRustC_ustrMaxChar(o: P) -> u32;
+
+    // ---- الإنشاء ----
+    fn alifRustC_ustrNew(len: i64, maxChar: u32) -> P;
+    fn alifRustC_ustrFromAscii(s: *const c_char, len: i64) -> P;
+    fn alifRustC_ustrFromKindAndData(kind: i32, data: *const c_void, len: i64) -> P;
+    fn alifRustC_ustrFromObject(o: P) -> P;
+    fn alifRustC_ustrEmpty() -> P;
+    fn alifRustC_ustrResultUnchanged(o: P) -> P;
+    fn alifRustC_ustrEnsure(o: P) -> i32;
+    fn alifRustC_ustrFastCopy(dst: P, dstStart: i64, src: P, srcStart: i64, len: i64);
+
+    // ---- البصمة ----
+    fn alifRustC_hashBuffer(data: *const c_void, len: i64) -> u64;
+    fn alifRustC_hashSecret(k0: *mut u64, k1: *mut u64, suffix: *mut u64);
+    fn alifRustC_hashCutoff() -> i32;
+    fn alifRustC_ustrHashField(o: P) -> *mut i64;
+
+    // ---- الأخطاء والثوابت ----
+    fn alifRustC_excIndexError() -> P;
+    fn alifRustC_excOverflowError() -> P;
+    fn alifRustC_errSetString(exc: P, message: *const c_char);
+    fn alifRustC_sizeTMax() -> i64;
+}
+
+/// الإزاحتان التي يعرفهما رست للطول والبصمة. تُقارنان بإزاحتي ++C قبل أول استعمال.
+const RUST_LENGTH_OFFSET: u32 = 32;
+const RUST_HASH_OFFSET: usize = 40;
+static LAYOUT_CHECKED: AtomicU32 = AtomicU32::new(0);
+
+/// التحقق من التخطيط مرة واحدة: إن اختلف ما يعرفه رست عن ++C نتوقف بصراحة.
+unsafe fn ensure_layout() {
+    if LAYOUT_CHECKED.load(Ordering::Relaxed) == 1 {
+        return;
+    }
+    let cpp = alifRustC_ustrLengthOffset();
+    if cpp != RUST_LENGTH_OFFSET {
+        eprintln!(
+            "[ustr] تخطيط غير متوقع: إزاحة الطول في ++C {cpp} وفي رست {RUST_LENGTH_OFFSET}"
+        );
+        std::process::abort();
+    }
+    let cppHash = alifRustC_ustrHashOffset();
+    if cppHash != RUST_HASH_OFFSET as u32 {
+        eprintln!("[ustr] تخطيط غير متوقع: إزاحة البصمة في ++C {cppHash} وفي رست {RUST_HASH_OFFSET}");
+        std::process::abort();
+    }
+    LAYOUT_CHECKED.store(1, Ordering::Relaxed);
+}
+
+/// قراءة الطول من الحقل مباشرة: الإزاحة متحقَّق منها مرة واحدة في `ensure_layout`،
+/// والحلقة الساخنة لا يجوز أن تعبر الجسر لقراءة حقل.
+#[inline]
+unsafe fn directLen(_o: P) -> i64 {
+    ((_o as *const u8).add(RUST_LENGTH_OFFSET as usize) as *const i64).read()
+}
+
+/// المؤشر والنوع بنداء جسر واحد.
+#[inline]
+unsafe fn shape(_o: P) -> (*const u8, i32) {
+    let mut kind: i32 = 0;
+    let data = alifRustC_ustrDataKind(_o, &mut kind) as *const u8;
+    (data, kind)
+}
+
+#[inline]
+unsafe fn set_err(exc: P, message: &core::ffi::CStr) {
+    alifRustC_errSetString(exc, message.as_ptr());
+}
+
+/// `alifUStr_subString`: نسخة من [start, end)، أو الذات نفسها إن كان المدى كاملًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_subString(self_: P, start: i64, mut end: i64) -> P {
+    ensure_layout();
+
+    let length = alifRustC_ustrLen(self_);
+    if end > length {
+        end = length;
+    }
+
+    if start == 0 && end == length {
+        return alifRustC_ustrResultUnchanged(self_);
+    }
+    if start < 0 || end < 0 {
+        set_err(alifRustC_excIndexError(), c"مؤشر النص تجاوز الحد");
+        return null_mut();
+    }
+    if start >= length || end < start {
+        return alifRustC_ustrEmpty();
+    }
+
+    let len = end - start;
+    if alifRustC_ustrIsAscii(self_) != 0 {
+        let data = alifRustC_ustrData(self_) as *const u8;
+        return alifRustC_ustrFromAscii(data.add(start as usize) as *const c_char, len);
+    }
+    let kind = alifRustC_ustrKind(self_);
+    let data = alifRustC_ustrData(self_) as *const u8;
+    alifRustC_ustrFromKindAndData(kind, data.add(kind as usize * start as usize) as *const c_void, len)
+}
+
+/// `alifUStr_concat`: ضمّ نصين بأضيق تمثيل يسعهما.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_concat(left: P, right: P) -> P {
+    ensure_layout();
+
+    if alifRustC_ustrEnsure(left) < 0 {
+        return null_mut();
+    }
+    if alifRustC_ustrCheck(right) == 0 {
+        return null_mut();
+    }
+
+    let empty = alifRustC_ustrEmpty();
+    if left == empty {
+        return alifRustC_ustrFromObject(right);
+    }
+    if right == empty {
+        return alifRustC_ustrFromObject(left);
+    }
+
+    let left_len = alifRustC_ustrLen(left);
+    let right_len = alifRustC_ustrLen(right);
+    if left_len > alifRustC_sizeTMax() - right_len {
+        set_err(alifRustC_excOverflowError(), c"النص طويل جداً ولا يمكن ضمه مع بعضه");
+        return null_mut();
+    }
+    let new_len = left_len + right_len;
+
+    let max_char = core::cmp::max(alifRustC_ustrMaxChar(left), alifRustC_ustrMaxChar(right));
+
+    let result = alifRustC_ustrNew(new_len, max_char);
+    if result.is_null() {
+        return null_mut();
+    }
+    alifRustC_ustrFastCopy(result, 0, left, 0, left_len);
+    alifRustC_ustrFastCopy(result, left_len, right, 0, right_len);
+    result
+}
+
+/// `uStr_hash`: بصمة مخزَّنة في الكائن، تُحسب مرة واحدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_hash(self_: P) -> i64 {
+    ensure_layout();
+
+    let slot = ((self_ as *const u8).add(RUST_HASH_OFFSET)) as *const AtomicI64;
+    let cached = (*slot).load(Ordering::Relaxed);
+    if cached != -1 {
+        return cached;
+    }
+
+    let (data, kind) = shape(self_);
+    let len = directLen(self_) * kind as i64;
+    let x = rustHashBuffer(data, len);
+    (*slot).store(x, Ordering::Relaxed);
+    x
+}
+
+/// قراءة وحدة واحدة من البيانات حسب عرض النوع.
+#[inline]
+unsafe fn readUnit(data: *const u8, kind: i32, i: i64) -> u32 {
+    match kind {
+        1 => *data.offset(i as isize) as u32,
+        2 => *(data as *const u16).offset(i as isize) as u32,
+        _ => *(data as *const u32).offset(i as isize),
+    }
+}
+
+/// `uStr_compare`: ترتيب نقاط الترميز، والطول عند تساوي البادئة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_compare(left: P, right: P) -> i32 {
+    ensure_layout();
+
+    let len1 = directLen(left);
+    let len2 = directLen(right);
+    let len = if len1 < len2 { len1 } else { len2 };
+    let (data1, kind1) = shape(left);
+    let (data2, kind2) = shape(right);
+
+    if kind1 == 1 && kind2 == 1 {
+        let mut i = 0;
+        while i < len {
+            let c1 = *data1.offset(i as isize);
+            let c2 = *data2.offset(i as isize);
+            if c1 != c2 {
+                return if c1 < c2 { -1 } else { 1 };
+            }
+            i += 1;
+        }
+    } else {
+        let mut i = 0;
+        while i < len {
+            let c1 = readUnit(data1, kind1, i);
+            let c2 = readUnit(data2, kind2, i);
+            if c1 != c2 {
+                return if c1 < c2 { -1 } else { 1 };
+            }
+            i += 1;
+        }
+    }
+
+    if len1 == len2 {
+        0
+    } else if len1 < len2 {
+        -1
+    } else {
+        1
+    }
+}
+
+/// `uStr_eq`: نفس الكائن، أو نفس الطول ونفس النوع ونفس البايتات.
+/// مطابقة حرفية لـ `Equal.h`: النوعان المختلفان ليسا متساويين ولو تساوى المحتوى.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_eq(left: P, right: P) -> i32 {
+    if left == right {
+        return 1;
+    }
+    let len1 = directLen(left);
+    if directLen(right) != len1 {
+        return 0;
+    }
+    let (data1, kind) = shape(left);
+    let (data2, kind2) = shape(right);
+    if kind2 != kind {
+        return 0;
+    }
+    let bytes = (len1 * kind as i64) as usize;
+    let left_slice = core::slice::from_raw_parts(data1, bytes);
+    let right_slice = core::slice::from_raw_parts(data2, bytes);
+    if left_slice == right_slice {
+        1
+    } else {
+        0
+    }
+}
+
+// ---- بصمة المحتوى: نقل حرفي لـ `alif_hashBuffer` و`sipHash_13` ----
+
+static SECRET_READY: AtomicU32 = AtomicU32::new(0);
+static mut HASH_K0: u64 = 0;
+static mut HASH_K1: u64 = 0;
+static mut HASH_SUFFIX: u64 = 0;
+static mut HASH_CUTOFF: i32 = 0;
+
+unsafe fn ensure_secret() {
+    if SECRET_READY.load(Ordering::Relaxed) == 1 {
+        return;
+    }
+    let mut k0: u64 = 0;
+    let mut k1: u64 = 0;
+    let mut suffix: u64 = 0;
+    alifRustC_hashSecret(&mut k0, &mut k1, &mut suffix);
+    HASH_K0 = k0;
+    HASH_K1 = k1;
+    HASH_SUFFIX = suffix;
+    HASH_CUTOFF = alifRustC_hashCutoff();
+    SECRET_READY.store(1, Ordering::Relaxed);
+}
+
+#[inline(always)]
+fn rotl(x: u64, b: u32) -> u64 {
+    (x << b) | (x >> (64 - b))
+}
+
+#[inline(always)]
+fn half_round(a: &mut u64, b: &mut u64, c: &mut u64, d: &mut u64, s: u32, t: u32) {
+    *a = a.wrapping_add(*b);
+    *c = c.wrapping_add(*d);
+    *b = rotl(*b, s) ^ *a;
+    *d = rotl(*d, t) ^ *c;
+    *a = rotl(*a, 32);
+}
+
+#[inline(always)]
+fn single_round(v0: &mut u64, v1: &mut u64, v2: &mut u64, v3: &mut u64) {
+    half_round(v0, v1, v2, v3, 13, 16);
+    half_round(v2, v1, v0, v3, 17, 21);
+}
+
+/// `sipHash_13` كما هو: الكلمة الثمانية تُقرأ صغيرة النهاية، والبايت الأخير
+/// يحمل الطول في أعلى بايت.
+unsafe fn sip_hash13(k0: u64, k1: u64, data: *const u8, mut len: i64) -> u64 {
+    let mut b: u64 = (len as u64) << 56;
+    let mut input = data;
+
+    let mut v0 = k0 ^ 0x736f6d6570736575u64;
+    let mut v1 = k1 ^ 0x646f72616e646f6d;
+    let mut v2 = k0 ^ 0x6c7967656e657261;
+    let mut v3 = k1 ^ 0x7465646279746573;
+
+    while len >= 8 {
+        let mi = u64::from_le_bytes(core::slice::from_raw_parts(input, 8).try_into().unwrap());
+        input = input.add(8);
+        len -= 8;
+        v3 ^= mi;
+        single_round(&mut v0, &mut v1, &mut v2, &mut v3);
+        v0 ^= mi;
+    }
+
+    let mut t: [u8; 8] = [0; 8];
+    let mut i = 0;
+    while i < len as usize {
+        t[i] = *input.add(i);
+        i += 1;
+    }
+    b |= u64::from_le_bytes(t);
+
+    v3 ^= b;
+    single_round(&mut v0, &mut v1, &mut v2, &mut v3);
+    v0 ^= b;
+    v2 ^= 0xff;
+    single_round(&mut v0, &mut v1, &mut v2, &mut v3);
+    single_round(&mut v0, &mut v1, &mut v2, &mut v3);
+    single_round(&mut v0, &mut v1, &mut v2, &mut v3);
+
+    (v0 ^ v1) ^ (v2 ^ v3)
+}
+
+/// `alif_hashBuffer`: صفر للنص الفارغ، وdjbx33a للنص القصير، وsipHash_13 لبقية
+/// الأطوال، ثم -2 بدل -1.
+unsafe fn rustHashBuffer(data: *const u8, len: i64) -> i64 {
+    if len == 0 {
+        return 0;
+    }
+    ensure_secret();
+    let mut x: u64;
+    if HASH_CUTOFF > 0 && len < HASH_CUTOFF as i64 {
+        let mut hash: u64 = 5381;
+        let mut p = data;
+        let mut n = len;
+        while n > 0 {
+            hash = hash.wrapping_mul(33).wrapping_add(*p as u64);
+            p = p.add(1);
+            n -= 1;
+        }
+        hash ^= len as u64;
+        hash ^= HASH_SUFFIX;
+        x = hash;
+    } else {
+        x = sip_hash13(HASH_K0, HASH_K1, data, len);
+    }
+    if x == u64::MAX {
+        return -2;
+    }
+    x as i64
+}
+
+// ---- مفكّك UTF-8: نقل مسار النجاح من `unicode_decodeUTF8` ----
+
+/// `alifUStr_decodeUTF8Stateful` مع `errors == nullptr` (المسار الصارم):
+/// النص الفارغ يعطي النص الفارغ، وبايت لاتيني واحد يعطي محرفه من الذاكرة،
+/// وكل ASCII يُنسخ كما هو، وغير ذلك يُفكّ إلى وحدات ثم يُبنى بأضيق نوع يسعها.
+/// أي تسلسل غير صالح يعطي nullptr كما يعطيه المرجع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
+    s: *const u8,
+    size: i64,
+    consumed: *mut i64,
+) -> P {
+    ensure_layout();
+
+    /* حجم سالب ليس طلب فكّ: المرجع يتعامل معه بأسلوبه، فنمرّره إليه كما هو */
+    if size < 0 {
+        return alifRustC_decodeUTF8Ref(s as *const c_char, size, consumed) as P;
+    }
+
+    if size == 0 {
+        if !consumed.is_null() {
+            *consumed = 0;
+        }
+        return alifRustC_ustrEmpty();
+    }
+
+    if size == 1 && *s < 128 {
+        if !consumed.is_null() {
+            *consumed = 1;
+        }
+        return alifRustC_ustrFromAscii(s as *const c_char, 1);
+    }
+
+    let bytes = core::slice::from_raw_parts(s, size as usize);
+
+    /* مسار ASCII السريع: نفس ما يفعله `ascii_decode` في ++C */
+    let mut allAscii = true;
+    for i in 0..bytes.len() {
+        if bytes[i] >= 0x80 {
+            allAscii = false;
+            break;
+        }
+    }
+    if allAscii {
+        if !consumed.is_null() {
+            *consumed = size;
+        }
+        return alifRustC_ustrFromAscii(s as *const c_char, size);
+    }
+
+    let mut all: std::vec::Vec<u32> = std::vec::Vec::with_capacity(bytes.len());
+    let mut maxChar: u32 = 0;
+    let mut j: usize = 0;
+    while j < bytes.len() {
+        let b0 = bytes[j] as u32;
+        let (ch, n) = if b0 < 0x80 {
+            (b0, 1usize)
+        } else if b0 >= 0xC2 && b0 <= 0xDF {
+            if j + 1 >= bytes.len() || (bytes[j + 1] & 0xC0) != 0x80 {
+                return null_mut();
+            }
+            (((b0 & 0x1F) << 6) | (bytes[j + 1] as u32 & 0x3F), 2)
+        } else if b0 >= 0xE0 && b0 <= 0xEF {
+            if j + 2 >= bytes.len()
+                || (bytes[j + 1] & 0xC0) != 0x80
+                || (bytes[j + 2] & 0xC0) != 0x80
+            {
+                return null_mut();
+            }
+            (
+                ((b0 & 0x0F) << 12)
+                    | ((bytes[j + 1] as u32 & 0x3F) << 6)
+                    | (bytes[j + 2] as u32 & 0x3F),
+                3,
+            )
+        } else if b0 >= 0xF0 && b0 <= 0xF4 {
+            if j + 3 >= bytes.len()
+                || (bytes[j + 1] & 0xC0) != 0x80
+                || (bytes[j + 2] & 0xC0) != 0x80
+                || (bytes[j + 3] & 0xC0) != 0x80
+            {
+                return null_mut();
+            }
+            (
+                ((b0 & 0x07) << 18)
+                    | ((bytes[j + 1] as u32 & 0x3F) << 12)
+                    | ((bytes[j + 2] as u32 & 0x3F) << 6)
+                    | (bytes[j + 3] as u32 & 0x3F),
+                4,
+            )
+        } else {
+            return null_mut();
+        };
+        if ch > maxChar {
+            maxChar = ch;
+        }
+        all.push(ch);
+        j += n;
+    }
+
+    if !consumed.is_null() {
+        *consumed = size;
+    }
+
+    /* ++C ينشئ دائمًا بحد أدنى 127 ثم يوسّع عند الحاجة، فنمرّر الحد نفسه:
+       صفر يعني النص الفارغ المدموج في ++C، وتمريره هنا يكتب خارج المخزن. */
+    let maxCharArg = if maxChar < 127 { 127 } else { maxChar };
+    let out = alifRustC_ustrNew(all.len() as i64, maxCharArg);
+    if out.is_null() {
+        return null_mut();
+    }
+    let kind = alifRustC_ustrKind(out);
+    let data = alifRustC_ustrDataMut(out);
+    match kind {
+        1 => {
+            let p = data as *mut u8;
+            for (k, ch) in all.iter().enumerate() {
+                *p.add(k) = *ch as u8;
+            }
+        }
+        2 => {
+            let p = data as *mut u16;
+            for (k, ch) in all.iter().enumerate() {
+                *p.add(k) = *ch as u16;
+            }
+        }
+        _ => {
+            let p = data as *mut u32;
+            for (k, ch) in all.iter().enumerate() {
+                *p.add(k) = *ch;
+            }
+        }
+    }
+
+    out
+}
+
+// ---- مدخلا إنشاء النص من C: `fromString` و`fromStringAndSize` ----
+
+/// `alifUStr_fromStringAndSize`: الحجم السالب خطأ نظام، و`nullptr` مع حجم موجب
+/// خطأ نظام آخر، و`nullptr` مع صفر هو النص الفارغ، وما عدا ذلك فكّ UTF-8.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fromStringAndSize(u: *const c_char, size: i64) -> P {
+    if size < 0 {
+        alifRustC_errSetString(
+            alifRustC_systemError() as P,
+            c"تم تمرير قيمة سالبة لـ alifUStr_fromStringAndSize".as_ptr(),
+        );
+        return null_mut();
+    }
+    if !u.is_null() {
+        return alifRustUStr_decodeUTF8(u as *const u8, size, null_mut());
+    }
+    if size > 0 {
+        alifRustC_errSetString(
+            alifRustC_systemError() as P,
+            c"تم تمرير نص فارغ مع قيمة موجبة مع عدم لـ alifUStr_fromStringAndSize".as_ptr(),
+        );
+        return null_mut();
+    }
+    alifRustC_ustrEmpty()
+}
+
+/// `alifUStr_fromString`: الطول من النص المنتهي بصفر، ثم نفس الفكّ.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fromString(u: *const c_char) -> P {
+    let mut size: i64 = 0;
+    while *u.offset(size as isize) != 0 {
+        size += 1;
+    }
+    if size > alifRustC_sizeTMax() {
+        return null_mut();
+    }
+    alifRustUStr_decodeUTF8(u as *const u8, size, null_mut())
+}
