@@ -23,9 +23,11 @@ pub type P = *mut c_void;
 extern "C" {
     // ---- التخطيط والقراءة ----
     fn alifRustC_ustrLengthOffset() -> u32;
+    fn alifRustC_ustrHashOffset() -> u32;
     fn alifRustC_ustrLen(o: P) -> i64;
     fn alifRustC_ustrKind(o: P) -> i32;
     fn alifRustC_ustrData(o: P) -> *const c_void;
+    fn alifRustC_ustrDataKind(o: P, kind: *mut i32) -> *const c_void;
     fn alifRustC_ustrIsAscii(o: P) -> i32;
     fn alifRustC_ustrCheck(o: P) -> i32;
     fn alifRustC_ustrMaxChar(o: P) -> u32;
@@ -51,8 +53,9 @@ extern "C" {
     fn alifRustC_sizeTMax() -> i64;
 }
 
-/// الإزاحة التي يعرفها رست لطول النص. تُقارن بإزاحة ++C قبل أول استعمال.
+/// الإزاحتان التي يعرفهما رست للطول والبصمة. تُقارنان بإزاحتي ++C قبل أول استعمال.
 const RUST_LENGTH_OFFSET: u32 = 32;
+const RUST_HASH_OFFSET: usize = 40;
 static LAYOUT_CHECKED: AtomicU32 = AtomicU32::new(0);
 
 /// التحقق من التخطيط مرة واحدة: إن اختلف ما يعرفه رست عن ++C نتوقف بصراحة.
@@ -67,7 +70,27 @@ unsafe fn ensure_layout() {
         );
         std::process::abort();
     }
+    let cppHash = alifRustC_ustrHashOffset();
+    if cppHash != RUST_HASH_OFFSET as u32 {
+        eprintln!("[ustr] تخطيط غير متوقع: إزاحة البصمة في ++C {cppHash} وفي رست {RUST_HASH_OFFSET}");
+        std::process::abort();
+    }
     LAYOUT_CHECKED.store(1, Ordering::Relaxed);
+}
+
+/// قراءة الطول من الحقل مباشرة: الإزاحة متحقَّق منها مرة واحدة في `ensure_layout`،
+/// والحلقة الساخنة لا يجوز أن تعبر الجسر لقراءة حقل.
+#[inline]
+unsafe fn directLen(_o: P) -> i64 {
+    ((_o as *const u8).add(RUST_LENGTH_OFFSET as usize) as *const i64).read()
+}
+
+/// المؤشر والنوع بنداء جسر واحد.
+#[inline]
+unsafe fn shape(_o: P) -> (*const u8, i32) {
+    let mut kind: i32 = 0;
+    let data = alifRustC_ustrDataKind(_o, &mut kind) as *const u8;
+    (data, kind)
 }
 
 #[inline]
@@ -150,14 +173,15 @@ pub unsafe extern "C" fn alifRustUStr_concat(left: P, right: P) -> P {
 pub unsafe extern "C" fn alifRustUStr_hash(self_: P) -> i64 {
     ensure_layout();
 
-    let slot = alifRustC_ustrHashField(self_) as *const AtomicI64;
+    let slot = ((self_ as *const u8).add(RUST_HASH_OFFSET)) as *const AtomicI64;
     let cached = (*slot).load(Ordering::Relaxed);
     if cached != -1 {
         return cached;
     }
 
-    let len = alifRustC_ustrLen(self_) * alifRustC_ustrKind(self_) as i64;
-    let x = alifRustC_hashBuffer(alifRustC_ustrData(self_), len) as i64;
+    let (data, kind) = shape(self_);
+    let len = directLen(self_) * kind as i64;
+    let x = alifRustC_hashBuffer(data as *const core::ffi::c_void, len) as i64;
     (*slot).store(x, Ordering::Relaxed);
     x
 }
@@ -177,13 +201,11 @@ unsafe fn readUnit(data: *const u8, kind: i32, i: i64) -> u32 {
 pub unsafe extern "C" fn alifRustUStr_compare(left: P, right: P) -> i32 {
     ensure_layout();
 
-    let kind1 = alifRustC_ustrKind(left);
-    let kind2 = alifRustC_ustrKind(right);
-    let len1 = alifRustC_ustrLen(left);
-    let len2 = alifRustC_ustrLen(right);
+    let len1 = directLen(left);
+    let len2 = directLen(right);
     let len = if len1 < len2 { len1 } else { len2 };
-    let data1 = alifRustC_ustrData(left) as *const u8;
-    let data2 = alifRustC_ustrData(right) as *const u8;
+    let (data1, kind1) = shape(left);
+    let (data2, kind2) = shape(right);
 
     if kind1 == 1 && kind2 == 1 {
         let mut i = 0;
@@ -223,17 +245,16 @@ pub unsafe extern "C" fn alifRustUStr_eq(left: P, right: P) -> i32 {
     if left == right {
         return 1;
     }
-    let len1 = alifRustC_ustrLen(left);
-    if alifRustC_ustrLen(right) != len1 {
+    let len1 = directLen(left);
+    if directLen(right) != len1 {
         return 0;
     }
-    let kind = alifRustC_ustrKind(left);
-    if alifRustC_ustrKind(right) != kind {
+    let (data1, kind) = shape(left);
+    let (data2, kind2) = shape(right);
+    if kind2 != kind {
         return 0;
     }
     let bytes = (len1 * kind as i64) as usize;
-    let data1 = alifRustC_ustrData(left) as *const u8;
-    let data2 = alifRustC_ustrData(right) as *const u8;
     let left_slice = core::slice::from_raw_parts(data1, bytes);
     let right_slice = core::slice::from_raw_parts(data2, bytes);
     if left_slice == right_slice {

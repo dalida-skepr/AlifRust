@@ -54,6 +54,12 @@ const void* alifRustC_ustrData(AlifObject* _o) {
 	return (const void*)ALIFUSTR_DATA(_o);
 }
 
+/* نداء واحد يعطي المؤشر والنوع معًا: الحلقة الساخنة لا تعبر الجسر لكل محرف */
+const void* alifRustC_ustrDataKind(AlifObject* _o, int* _kind) {
+	*_kind = (int)ALIFUSTR_KIND(_o);
+	return (const void*)ALIFUSTR_DATA(_o);
+}
+
 int alifRustC_ustrIsAscii(AlifObject* _o) {
 	return ALIFUSTR_IS_ASCII(_o) ? 1 : 0;
 }
