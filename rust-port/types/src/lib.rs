@@ -36,6 +36,16 @@ extern "C" {
     fn alifRustTypes_hasInit(t: *mut c_void) -> i32;
     fn alifRustTypes_callInit(t: *mut c_void, obj: *mut c_void, args: *mut c_void, kwds: *mut c_void) -> i32;
     fn alifRustTypes_decrefObj(o: *mut c_void);
+    fn alifRustTypes_members(t: *mut c_void) -> *mut c_void;
+    fn alifRustTypes_typeNameIsNull(t: *mut c_void) -> i32;
+    fn alifRustTypes_typeModule(t: *mut c_void) -> *mut c_void;
+    fn alifRustTypes_typeQualname(t: *mut c_void) -> *mut c_void;
+    fn alifRustTypes_isUStr(o: *mut c_void) -> i32;
+    fn alifRustTypes_isBuiltins(o: *mut c_void) -> i32;
+    fn alifRustTypes_errClear();
+    fn alifRustTypes_reprOfPtr(t: *mut c_void) -> *mut c_void;
+    fn alifRustTypes_reprOfModName(mod_: *mut c_void, name: *mut c_void) -> *mut c_void;
+    fn alifRustTypes_reprOfName(t: *mut c_void) -> *mut c_void;
 }
 
 /// `alifType_genericNew`: the default tp_new, which is the type's own allocator
@@ -155,4 +165,63 @@ pub unsafe extern "C" fn alifRustTypes_type_call(
         }
     }
     obj
+}
+
+/// `clear_slots`: drop the `T_OBJECT_EX` members a heap instance still holds.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustTypes_clear_slots_port(type_: *mut c_void, self_: *mut c_void) {
+    let n = L::varCount(type_);
+    let members = alifRustTypes_members(type_) as *mut u8;
+    if members.is_null() {
+        return;
+    }
+    let mut i = 0;
+    while i < n {
+        let mp = members.add(i as usize * L::MEMBER_SIZE);
+        let ty = *mp.add(L::MEMBER_TYPE).cast::<i32>();
+        let flags = *mp.add(L::MEMBER_FLAGS).cast::<i32>();
+        if ty == L::T_OBJECT_EX && (flags & L::READONLY) == 0 {
+            let off = *mp.add(L::MEMBER_OFFSET).cast::<isize>();
+            let addr = (self_ as *mut u8).offset(off) as *mut *mut c_void;
+            let obj = *addr;
+            if !obj.is_null() {
+                *addr = std::ptr::null_mut();
+                alifRustTypes_decrefObj(obj);
+            }
+        }
+        i += 1;
+    }
+}
+
+/// `type_repr`: "<صنف 'mod.name'>", the module dropped when it is builtins.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustTypes_type_repr_port(self_: *mut c_void) -> *mut c_void {
+    let type_ = self_;
+    if alifRustTypes_typeNameIsNull(type_) != 0 {
+        return alifRustTypes_reprOfPtr(type_);
+    }
+    let mut mod_ = alifRustTypes_typeModule(type_);
+    if mod_.is_null() {
+        alifRustTypes_errClear();
+    } else if alifRustTypes_isUStr(mod_) == 0 {
+        alifRustTypes_decrefObj(mod_);
+        mod_ = std::ptr::null_mut();
+    }
+    let name = alifRustTypes_typeQualname(type_);
+    if name.is_null() {
+        if !mod_.is_null() {
+            alifRustTypes_decrefObj(mod_);
+        }
+        return std::ptr::null_mut();
+    }
+    let result = if !mod_.is_null() && alifRustTypes_isBuiltins(mod_) == 0 {
+        alifRustTypes_reprOfModName(mod_, name)
+    } else {
+        alifRustTypes_reprOfName(type_)
+    };
+    if !mod_.is_null() {
+        alifRustTypes_decrefObj(mod_);
+    }
+    alifRustTypes_decrefObj(name);
+    result
 }

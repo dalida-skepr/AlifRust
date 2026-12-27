@@ -2936,3 +2936,51 @@ lookup, and the next two are the call path and the for-loop.
   target the slot's *current* value per type (whatever it is) rather than a single expected
   default - or take over the assignment itself. Neither is done, and neither should be attempted
   without deciding that first.
+
+## clear_slots: a caller in the same object defeats the rename
+
+`clear_slots` (TypeObject.cpp:782) is called from `subtype_dealloc`, which lives in the same
+object, so `objcopy --redefine-sym clear_slots=clear_slots_cpp` rewrote that internal reference
+too and the C++ copy kept running: the port linked, all 228 tests passed, and the Rust function
+was never entered. Found with an env-gated `eprintln` inside the Rust body - zero lines printed
+until the call site was redirected.
+
+The fix is the pattern `ported.txt` now carries as `override:<name>`: the C++ call site goes
+through a weak forwarder, and `types_switch.cpp` defines the same name strongly, so the linker
+picks the Rust one; without `USE_RUST_TYPES=1` the weak definition is the C++ path.
+
+```cpp
+__attribute__((weak)) void clear_slots_port(AlifTypeObject* t, AlifObject* s) { clear_slots(t, s); }
+```
+
+`check-port-symbols.sh` proves an `override:` entry is live by disassembling it and requiring a
+jump into `alifRustTypes_<name>` - a rename check would pass on the dead version. It also had to
+be taught the mangled name: `objdump --disassemble=` does not demangle.
+
+The path was never covered by a test: no test in the tree used `__slots__`, so `clear_slots` had
+never run under either implementation. `tests/conf186_slots.alif` now covers it (base with
+`__slots__`, subclass, instance deleted), and the Rust body is entered with n=1 for that base.
+
+A housekeeping trap in this workspace: the checkout carries the exec bit on files the repository
+has as 644, so `git add -A` stages 663 mode changes and buries the real diff. Stage explicit paths
+(the repository now sets `core.fileMode false`), and read `git show --stat` before pushing.
+
+## subtype_dealloc: what it needs, and the one obstacle
+
+Read in full (TypeObject.cpp:817-936). Two branches: a short one for objects that are not GC
+tracked, and the GC branch, which is where the work is.
+
+Bridges it needs: `alifObject_callFinalizerFromDealloc`, `alifObject_clearWeakRefs`,
+`_alifObject_computedDictPointer`, `alifObject_gcUnTrack`/`gcTrack`, `_alif_decRefType`, plus slot
+reads for `del`, `finalize`, `weakListOffset`, `dictOffset` and the flag words (offsets, checked in
+layoutcheck first).
+
+The obstacle: `ALIF_TRASHCAN_BEGIN`/`ALIF_TRASHCAN_END` are macros that declare locals in the
+calling frame and use `goto endlabel` to leave the function. A Rust function cannot open a
+trashcan in C++'s frame, so the GC branch cannot be ported as written without either exposing the
+trashcan as a begin/end function pair with an explicit handle, or keeping that branch in C++ and
+porting only the non-GC branch (which would leave the hot path unported and the gain at zero).
+
+So the next slice is not subtype_dealloc. It is `typeIsSubType_baseChain` and `isSubType_withMro`
+(:936-:975): pure logic, no macros, no reference tricks, and called on every `هل_نوع` and every
+subclass check. subtype_dealloc waits for a decision on the trashcan.

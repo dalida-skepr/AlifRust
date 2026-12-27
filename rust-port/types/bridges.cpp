@@ -1,5 +1,8 @@
 // The C++ side of the type-object slice: the slot call the Rust functions make.
 #include "alif.h"
+#include "AlifCore_UStrObject.h"
+#include "AlifCore_GlobalString.h"
+#include "AlifCore_Runtime.h"
 
 // AlifTypeObject::alloc, called through the slot the type carries.
 extern "C" void* alifRustTypes_alloc(void* _type, AlifSizeT _nitems) {
@@ -72,3 +75,28 @@ extern "C" int alifRustTypes_callInit(void* _t, void* _obj, void* _args, void* _
 }
 
 extern "C" void alifRustTypes_decrefObj(void* _o) { ALIF_DECREF((AlifObject*)_o); }
+
+extern "C" void* alifRustTypes_members(void* _t) {
+	return (void*)alifObject_getItemData((AlifObject*)_t);
+}
+
+extern "C" void* alifTypes_typeModuleOf(void* _t);
+extern "C" void* alifTypes_typeQualnameOf(void* _t);
+
+extern "C" int alifRustTypes_typeNameIsNull(void* _t) { return ((AlifTypeObject*)_t)->name == nullptr; }
+extern "C" void* alifRustTypes_typeModule(void* _t) { return alifTypes_typeModuleOf(_t); }
+extern "C" void* alifRustTypes_typeQualname(void* _t) { return alifTypes_typeQualnameOf(_t); }
+extern "C" int alifRustTypes_isUStr(void* _o) { return (int)ALIFUSTR_CHECK((AlifObject*)_o); }
+extern "C" int alifRustTypes_isBuiltins(void* _o) {
+	return (int)_alifUStr_equal((AlifObject*)_o, &ALIF_STR(Builtins));
+}
+extern "C" void alifRustTypes_errClear(void) { alifErr_clear(); }
+extern "C" void* alifRustTypes_reprOfPtr(void* _t) {
+	return (void*)alifUStr_fromFormat("<صنف في %p>", _t);
+}
+extern "C" void* alifRustTypes_reprOfModName(void* _mod, void* _name) {
+	return (void*)alifUStr_fromFormat("<صنف '%U.%U'>", (AlifObject*)_mod, (AlifObject*)_name);
+}
+extern "C" void* alifRustTypes_reprOfName(void* _t) {
+	return (void*)alifUStr_fromFormat("<صنف '%s'>", ((AlifTypeObject*)_t)->name);
+}
