@@ -2528,3 +2528,26 @@ afterwards, and `refFromSteal` is a header read and a bit-or.
 
 The next three call-path items, in the order they should be measured: cache the names
 array per frame, inline `refFromSteal`, batch the argument decrefs into one bridge.
+
+## b4: every hypothesis tested, none of them it (27 December 2026)
+
+b4_graph has been the slowest program all day. Each of these was measured and none
+of them explains it:
+
+| hypothesis | test | result |
+|---|---|---|
+| dispatch overhead | synthetic single-opcode loop | 0.70 ns/instr, ~85 ms of b4's gap |
+| the recursion guard | GUARD_ELIDED build, ten rounds | 2.8% total, of which the bridges were 0.7% |
+| C++ specialisation | C++ built with the adaptive counter off | 1.9% on b4 (26.6% on b2, 44.8% on b6) |
+| working set / cache | b4 with 500 nodes instead of 4000 | 1.210 at 500, 1.172 at 4000 - no |
+| call path crossings | getenv caching, names array, decref batching | first two won 5-11%, batching lost 4% |
+| instruction footprint | symbol sizes | Rust loop 27,178 bytes, C++ 28,508 - ours is smaller |
+
+What remains is a uniform 10-30% per execution across every category in the
+microbenchmark table, which is per-instruction overhead inside the handlers rather
+than any one of them. There is no profiler on this box (no perf, no gdb, no valgrind),
+so the next attempt needs either one or a much more careful differential experiment.
+
+The WIDE variants of the loop are 38.9-39.4 KB against 27.2 KB for the shipped one:
+a run that executes a wide-operand frame pays 44% more instruction footprint. Worth
+remembering if a large program ever slows down after EXTENDED_ARG.
