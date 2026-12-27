@@ -317,6 +317,11 @@ the character explicitly against `"0"` through `"9"`.
 Files are opened with `افتح(name, mode)`; the modes are `"ق"` read, `"ك"` write and `"ض"`
 append. The handle has `اقرا()` and `اكتب(text)`, and `اغلق()`.
 
+A handle cannot be iterated (`لكل سطر في م:` raises `خطأ_نوع`), and there is no split or join
+on strings, so line handling means `اقرا()` and then a loop over the characters. Opening a
+missing file raises `خطأ_نظام_تشغيل` with a raw tuple message,
+`(2, 'No such file or directory')`.
+
 ```alif
 س = افتح("ملف_مثال.الف", "ك")
 س.اكتب("سطر اول")
@@ -400,7 +405,7 @@ search path. A module's top-level names are reached with a dot: `وحدة_مها
 | `مرتب` | sorted copy | |
 | `تعداد` | enumerate | |
 | `نوع` | type of an object | |
-| `خطأ_قيمة`, `خطأ_نوع`, `خطأ_اسم`, `خطأ_نظام`, `خطأ_نسق`, `خطأ_مؤشر`, `خطأ_اثناء_التشغيل`, `خطأ_صفة`, `خطأ_فائض`, `خطأ_مفتاح`, `خطأ_استيراد` | the exception types that exist (each was raised and caught) | |
+| `خطأ_قيمة`, `خطأ_نوع`, `خطأ_اسم`, `خطأ_نظام`, `خطأ_نسق`, `خطأ_مؤشر`, `خطأ_اثناء_التشغيل`, `خطأ_صفة`, `خطأ_فائض`, `خطأ_مفتاح`, `خطأ_استيراد`, `خطأ_نظام_تشغيل` | the exception types that exist (each was raised and caught) | |
 
 Names a Python-trained reader expects and that do **not** exist: `عدد`, `قائمة`,
 `مجموعة`, `ترتيب`, `مطلق`, `جولة`, `جرد`, `اقلب`, `مفتاح`, `قيم`, `عناصر`, `حد_اقصى`,
