@@ -689,7 +689,11 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
     if alifRustC_eval_enterRecursiveCall(thread) != 0 {
         return core::ptr::null_mut();
     }
-    let _recursionGuard = RecursionGuard(thread);
+    // No matching leave here: the C++ frame that called into this loop leaves
+    // the depth counter when it unwinds (AlifEval.cpp:3260), and the inline
+    // frames have their own leave at the pop in this loop. A Drop here would be
+    // a second leave per frame, which is what made the guard fire 69 frames late.
+    let _ = &RecursionGuard;
     let tracing = TRACING;
     if tracing {
         trace(b"[run] entered\n");
