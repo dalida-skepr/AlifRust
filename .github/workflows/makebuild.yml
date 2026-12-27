@@ -303,7 +303,12 @@ jobs:
           b1_nested 0.81, b2_sort 0.70, b3_queens 0.92, b4_graph 0.95, b5_hash 1.07, b6_matmul 0.68;
           total 0.84 (the Rust build is about 16% faster overall). b4 (graph traversal) is now level
           with the C++ - it was 47% behind this morning - and b5 (dict workload) is the one remaining
-          gap, about 7% slower. Built with the committed PGO profile; the binary carries no profile
+          gap, about 7% slower. b5 is a known gap, not an open bug: it runs module-level code, so
+          about half of its instructions are name loads and stores, and what it pays is the
+          interpreter's per-instruction bookkeeping spread across every opcode. There is no single
+          opcode behind the 7% and no fix queued for it; the work that would close it is a change to
+          the whole dispatch loop, which is its own piece of work, not a benchmark fix.
+          Built with the committed PGO profile; the binary carries no profile
           counters. Numbers measured on a different toolchain than the one that built this binary do
           not belong here.
           android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
