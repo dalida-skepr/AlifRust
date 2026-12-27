@@ -351,6 +351,90 @@ impl Drop for CountGuard {
     }
 }
 
+// ---- the unboxed-integer boundary ------------------------------------------
+// A stack slot is a `usize`. Today every one of them is either a pointer with
+// bit 0 clear or an immortal reference with bit 0 set. The representation stage
+// adds a third form: an integer kept in the slot itself, tagged in the two low
+// bits so it can never be mistaken for either. Objects are allocated 8-byte
+// aligned, so the three patterns are disjoint:
+//
+//   0b...000  pointer, owned (refcounted)
+//   0b...001  pointer, immortal (obj | 1)
+//   0b...010  immediate integer, value in the top 61 bits
+//
+// Every crossing into a bridge or a container goes through `boundary`, which in
+// assertion mode refuses an immediate: the loop may hold one, but nothing
+// outside it may ever see one.
+const IMMEDIATE_TAG: usize = 0b010;
+const IMMEDIATE_MASK: usize = 0b111;
+
+#[inline(always)]
+fn isImmediate(bits: usize) -> bool {
+    bits & IMMEDIATE_MASK == IMMEDIATE_TAG
+}
+
+#[inline(always)]
+fn immediateBits(v: isize) -> usize {
+    (((v as usize) << 3) & !IMMEDIATE_MASK) | IMMEDIATE_TAG
+}
+
+#[inline(always)]
+fn immediateValue(bits: usize) -> isize {
+    (bits as isize) >> 3
+}
+
+fn assertSelfTest() -> bool {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    static STATE: AtomicU8 = AtomicU8::new(0);
+    match STATE.load(Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => {
+            let on = std::env::var("ALIF_RUST_ASSERT_SELFTEST").map(|v| v == "1").unwrap_or(false);
+            STATE.store(if on { 1 } else { 2 }, Ordering::Relaxed);
+            on
+        }
+    }
+}
+
+fn assertEnabled() -> bool {
+    use std::sync::atomic::{AtomicU8, Ordering};
+    static STATE: AtomicU8 = AtomicU8::new(0);
+    match STATE.load(Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => {
+            let on = std::env::var("ALIF_RUST_ASSERT").map(|v| v == "1").unwrap_or(false);
+            STATE.store(if on { 1 } else { 2 }, Ordering::Relaxed);
+            on
+        }
+    }
+}
+
+#[cold]
+fn boundaryViolation(bits: usize, opcode: u8) -> ! {
+    eprintln!(
+        "alif-eval: ASSERT an unboxed value reached a boundary (opcode {opcode}, bits {bits:#x})"
+    );
+    std::process::abort()
+}
+
+/// The object a slot holds, after refusing an unboxed value in assertion mode.
+/// Every bridge call and every container store goes through here, so the one
+/// rule the representation depends on is checked in one place.
+#[inline(always)]
+unsafe fn boundary(bits: usize, opcode: u8) -> *mut c_void {
+    if assertEnabled() && isImmediate(bits) {
+        boundaryViolation(bits, opcode);
+    }
+    if assertSelfTest() {
+        // Proves the check itself works: a build that cannot report a violation
+        // is worse than no check, because it reads as a pass.
+        boundaryViolation(immediateBits(7), opcode);
+    }
+    (bits & !1) as *mut c_void
+}
+
 /// The True/False/None singletons as plain object pointers, fetched once.
 unsafe fn singletons() -> (usize, usize, usize) {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -687,8 +771,10 @@ pub unsafe fn run(
                 // negative index, an out-of-range one, a dict, a string, a
                 // subclass - falls through to the C++ so the error it raises is
                 // the same one it always raised.
-                if let Some(idx) = crate::object::compactValueFast(sub.asObjectBorrow()) {
-                    let listObj = container.asObjectBorrow();
+                if let Some(idx) =
+                    crate::object::compactValueFast(boundary(sub.bits, opcode))
+                {
+                    let listObj = boundary(container.bits, opcode);
                     if idx >= 0 && crate::object::isExactList(listObj) {
                         let len = crate::object::word(listObj, crate::object::VAR_SIZE) as isize;
                         if idx < len {
@@ -710,8 +796,8 @@ pub unsafe fn run(
                 }
                 (*frame).stackPointer = stackPointer;
                 let res = alifRustC_eval_getItem(
-                    container.asObjectBorrow(),
-                    sub.asObjectBorrow(),
+                    boundary(container.bits, opcode),
+                    boundary(sub.bits, opcode),
                 );
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
@@ -737,8 +823,8 @@ pub unsafe fn run(
                 let mut done = false;
                 {
                     if let (Some(a), Some(b)) = (
-                        crate::object::compactValueFast(lhs.asObjectBorrow()),
-                        crate::object::compactValueFast(rhs.asObjectBorrow()),
+                        crate::object::compactValueFast(boundary(lhs.bits, opcode)),
+                        crate::object::compactValueFast(boundary(rhs.bits, opcode)),
                     ) {
                         let r = match oparg as i32 {
                             crate::object::NB_ADD => a.checked_add(b),
@@ -764,8 +850,8 @@ pub unsafe fn run(
                 (*frame).stackPointer = stackPointer;
                 let res = alifRustC_eval_binaryOp(
                     oparg as i32,
-                    lhs.asObjectBorrow(),
-                    rhs.asObjectBorrow(),
+                    boundary(lhs.bits, opcode),
+                    boundary(rhs.bits, opcode),
                 );
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
@@ -929,8 +1015,8 @@ pub unsafe fn run(
                 // is compared against the exact long type first. Anything else
                 // still goes to the C++ type slots below.
                 if let (Some(a), Some(b)) = (
-                    crate::object::compactValueFast(left.asObjectBorrow()),
-                    crate::object::compactValueFast(right.asObjectBorrow()),
+                    crate::object::compactValueFast(boundary(left.bits, opcode)),
+                    crate::object::compactValueFast(boundary(right.bits, opcode)),
                 ) {
                     let truth = match oparg >> 5 {
                         0 => a < b,
@@ -955,8 +1041,8 @@ pub unsafe fn run(
                 }
                 (*frame).stackPointer = stackPointer;
                 let resObj = alifRustC_eval_richCompare(
-                    left.asObjectBorrow(),
-                    right.asObjectBorrow(),
+                    boundary(left.bits, opcode),
+                    boundary(right.bits, opcode),
                     (oparg >> 5) as i32,
                 );
                 stackPointer = (*frame).stackPointer;
@@ -1001,7 +1087,7 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(2);
                 let iter = *stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
-                let nextObj = alifRustC_eval_iterNext(iter.asObjectBorrow());
+                let nextObj = alifRustC_eval_iterNext(boundary(iter.bits, opcode));
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 if nextObj.is_null() {

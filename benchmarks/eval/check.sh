@@ -173,3 +173,24 @@ for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif
 done
 echo "rust object + hook identical: $opass2  differ: $ofail2"
 stop_or_continue "$ofail2"
+
+# --- phase 6: the unboxed-integer boundary, checked ---------------------------
+# The representation stage lets a stack slot hold an integer that is not an
+# object. Nothing outside the loop may ever see one, and ALIF_RUST_ASSERT=1 makes
+# every bridge call and container store refuse it. This phase runs the same
+# programs with that check on, so the representation cannot drift underneath a
+# gate that would otherwise still print the right answers.
+apass=0; afail=0
+for f in "$ROOT"/benchmarks/b*.alif "$ROOT"/tests/*.alif "$ROOT"/examples/*.alif "$ROOT"/rust-port/repro/*.alif; do
+    rel="${f#$ROOT/}"
+    dir="$(dirname "$f")"; base="$(basename "$f")"
+    a=$( cd "$dir" && timeout 120 "$CPP" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    b=$( cd "$dir" && ALIF_RUST_ASSERT=1 timeout 120 "$EVAL" "$base" 2>&1 </dev/null | sed "s|$ROOT|<repo>|g"; echo "rc=$?" )
+    if [ "$a" == "$b" ]; then
+        apass=$((apass+1))
+    else
+        afail=$((afail+1)); echo "DIFF (assert boundary) $rel"
+    fi
+done
+echo "assert boundary identical: $apass  differ: $afail"
+stop_or_continue "$afail"

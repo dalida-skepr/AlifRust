@@ -1975,3 +1975,28 @@ The plan for the stage, following main's rules:
 - `ALIF_RUST_ASSERT=1` builds the loop with a check at every boundary that the boxed and
   unboxed forms agree, and the gate runs with it on while the representation changes;
 - the layout offsets go into layoutcheck before anything reads them.
+
+## 2026-12-27 05:24 — the boundary check exists before the representation changes
+
+`ALIF_RUST_ASSERT=1` makes every crossing out of the loop refuse an unboxed value, and the gate
+now runs all 38 programs with it on (phase 6, "assert boundary"). The representation is
+unchanged, so today it proves only that the check is wired: 38/38 in all six phases.
+
+The tagging, in one place in evalLoop.rs:
+- `0b...000` pointer, owned and refcounted;
+- `0b...001` pointer, immortal (`obj | 1`);
+- `0b...010` immediate integer, value in the top 61 bits.
+Objects are 8-byte aligned, so the three cannot collide. `isImmediate`, `immediateBits` and
+`immediateValue` are the only code that knows the tag.
+
+`boundary(bits, opcode)` is what BINARY_OP, COMPARE_OP, BINARY_SUBSCR and FOR_ITER now call
+before handing a slot to C++. It is the single place the rule lives, so a new arm gets the
+check by using it.
+
+`ALIF_RUST_ASSERT_SELFTEST=1` makes the first boundary call report a violation on purpose. Run
+it once and you see `alif-eval: ASSERT an unboxed value reached a boundary (opcode 67, bits
+0x3a)` and the process aborts. A check nobody has seen fire is not a check; that is what the
+self-test is for.
+
+Still to do before any arithmetic is unboxed: the CALL family passes its arguments from
+call_handlers.rs, and those slots do not go through `boundary` yet.
