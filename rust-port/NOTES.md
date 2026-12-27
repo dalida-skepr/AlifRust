@@ -2406,3 +2406,57 @@ changing `CPPFLAGS` does not rebuild `Alif.o` on its own.
 - **درس:** نجاح المجموعة لم يكشف هذا لأن لا برنامج فيها يتكرّر عميقًا. لكل حارس في C++ يجب أن
   يكون في المجموعة برنامج يطلقه، وإلا يمرّ المنفذ وهو خاطئ. عدد فروق المجموعة هو بوابة الإصدار،
   لا لوحة نتائج.
+
+## Specialisation is not what b4 is missing (27 December 2026)
+
+The C++ rewrites bytecode at run time: `_alifSpecialize_binaryOp` and
+`_alifSpecialize_containsOp` in `source/AlifCore/Objects/Specialize.cpp`, gated by
+`ADAPTIVE_COUNTER_TRIGGERS` (`AlifEvalMacros.h:129`). Ten specialisations exist -
+eight `BINARY_OP` variants and `CONTAINS_OP_DICT`/`CONTAINS_OP_SET`. `FOR_ITER`
+has a specialise call that rewrites to no new opcode, so it adds no family.
+
+The Rust loop does not rewrite anything, so it always runs the generic instruction
+with type dispatch inside. To price what that costs the reference, build the C++
+with the trigger forced to 0 and compare it against the pristine C++ (four
+interleaved rounds, same session):
+
+| program | C++ with spec | C++ without | what spec buys |
+|---|---|---|---|
+| b4_graph | 789 ms | 804 ms | 1.9% |
+| b5_hash | 898 ms | 871 ms | -3.1% (noise) |
+| b2_sort | 1405 ms | 1779 ms | 26.6% |
+| b6_matmul | 917 ms | 1328 ms | 44.8% |
+
+So specialisation pays on the two arithmetic-heavy programs, where the Rust loop
+already beats the C++ (0.80x on b2, 0.76x on b6), and it pays nothing on b4 or b5.
+The useful comparison is generic against generic: b2 1101 Rust vs 1779 unspecialised
+C++ (0.62x), b6 665 vs 1328 (0.50x). The Rust generic loop is much faster than the
+C++ generic loop; the C++ only competes on b2 and b6 because it rewrites the hot
+arithmetic instruction.
+
+b4 is still 1.30x slower than an unspecialised C++ (1047 against 804), so its gap
+is neither specialisation nor dispatch. The unspecialised build is the right control
+for hunting it, because it removes the "they are running different instructions"
+confound.
+
+## Three ways a measurement can be of the wrong thing (27 December 2026)
+
+All three happened on this port in one day, and each one produced a confident wrong
+answer before it was caught:
+
+1. **A stale binary.** The release shipped with objects compiled without the final
+   defines, so the artefact was 8-16% slower than a local build of the same commit.
+   Fixed by deleting the objects before the final build and by a CI step that fails
+   when any guarded object predates it.
+2. **An un-emitted opcode.** A test for `EXTENDED_ARG` that never emitted it proved
+   nothing. The fix is to prove the opcode appears in the bytecode, not that a program
+   ran.
+3. **Executed opcodes counted as if they described the code object.** Counting
+   executed opcodes said `EXTENDED_ARG` was never emitted; it was in the bytecode the
+   whole time, inside branches that never ran. A function with more than 256 executed
+   constants proves it: the shipped binary aborted on "opcode 66 is not ported yet"
+   while the C++ printed the answer.
+
+The rule that covers all three: a measurement has to name the thing it measured and
+show that thing actually happened - the artefact that was downloaded, the instruction
+that was executed, the opcode that was emitted.
