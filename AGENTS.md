@@ -46,6 +46,11 @@ What this means in practice: when a slice moves code without moving a number, sa
 correctness report that admits no speed was gained is worth more than an improvement story.
 
 ## Build
+- Rust toolchain: **1.83.0 is the pin** and the crates build clean on it. A fresh box has no
+  toolchain provisioned, so install 1.83.0 rather than stable - stable builds too, but a difference
+  between the two is then indistinguishable from a porting bug. `scripts/commit-if-green.sh` uses
+  `/workspace/toolchain/cargo` when it exists and otherwise whatever `cargo` is on PATH, so put the
+  pin on PATH before running it.
 - C++ path: `cd linuxBuild && make release -j4` -> `build/alif`
 - Rust-lexer path: `cd linuxBuild && rm -f build/alif && make USE_RUST_LEXER=1 -j4` -> `build/alif` (Rust lexer; the C++ one stays available as `alifTokenizer_get_cpp`)
 - Rust lexer library: `/workspace/alif-port/abiport` (staticlib+cdylib); Rust parser: `/workspace/alif-port/parser`
