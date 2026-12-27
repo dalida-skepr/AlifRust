@@ -1865,3 +1865,25 @@ what makes the next measurement harder to read. The lesson for the next attempt 
 C++ call per comparison is not what costs in b3; the cost is somewhere in the call path
 itself, and the next step is to count where the time actually goes instead of guessing
 another arm.
+
+## 2026-12-27 03:24 — counted the opcodes, and the fast paths are gated on a flag nobody sets
+
+`ALIF_RUST_COUNT=1` (new) prints the instruction mix. b3_queens, 1.9M instructions into the
+program and about 210M dispatched:
+
+LOAD_FAST_LOAD_FAST 35.3M, BINARY_OP 25.6M, LOAD_FAST 24.1M, COMPARE_OP 20.3M,
+BINARY_SUBSCR 20.1M, POP_JUMP_IF_FALSE 14.1M, FOR_ITER 9.6M, STORE_FAST 9.2M,
+POP_JUMP_IF_TRUE 8.0M, JUMP_BACKWARD 7.6M.
+
+That explains the earlier 0% result: the integer fast path in BINARY_OP sat behind
+`rustObjectEnabled()` (ALIF_RUST_OBJ=1), which no benchmark run sets, so the path I added to
+COMPARE_OP and the one already in BINARY_OP both never executed in the default build.
+
+Turning both on unconditionally was measured interleaved against 3c122366, best of three:
+previous 7.394 s, with them 7.395 s. b3_queens did improve, 1.679 to 1.605, and b6_matmul got
+worse, 1.084 to 1.111, so the two cancel.
+
+The reason is visible in the code: `compactValue` calls `alifRustC_eval_isLongExact` across the
+bridge for each operand, so a "fast path" still pays up to two C++ calls and saves one. The
+next attempt has to read the type pointer directly (TYPE_OFFSET is already in object.rs) and
+compare it with the long type, with no call at all, before any of this is worth enabling.
