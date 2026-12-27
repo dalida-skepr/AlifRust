@@ -26,6 +26,21 @@ while read -r sym; do
 done < <(nm --defined-only "$OBJ" | awk '$2=="T"{print $3}')
 rm -f "$RUSTEX"
 if [ ${#ARGS[@]} -eq 0 ]; then echo "switch_prep(types): no symbols to rename" >&2; exit 1; fi
+# The expected list is checked, not counted: a name the crate exports but the
+# object does not rename means the port is not live, and that must fail here
+# rather than show up as a benchmark that never moves.
+if [ -f "$HERE/ported.txt" ]; then
+  missing=0
+  while read -r want; do
+    case "$want" in ''|'#'*) continue ;; esac
+    got=0
+    for ((k = 0; k < ${#ARGS[@]}; k += 2)); do
+      case "${ARGS[k+1]}" in *"=$want"_cpp) got=1 ;; esac
+    done
+    if [ "$got" -eq 0 ]; then echo "switch_prep(types): $want was NOT renamed - the port would be dead code" >&2; missing=1; fi
+  done < "$HERE/ported.txt"
+  [ "$missing" -eq 0 ] || exit 1
+fi
 objcopy "${ARGS[@]}" "$OUT"
 echo "switch_prep(types): renamed $((${#ARGS[@]}/2)) symbols"
 $CXX $INC "$@" -c "$HERE/types_switch.cpp" -o "$HERE/types_switch.o"

@@ -1,0 +1,6 @@
+# Every symbol the Rust crate takes over from TypeObject.cpp, one per line.
+# switch_prep.sh renames exactly these to <name>_cpp and fails if the count or the
+# list disagrees; scripts/check-port-symbols.sh asserts the built binary carries
+# the Rust implementation under the plain name.
+alifType_genericNew
+alifType_isSubType

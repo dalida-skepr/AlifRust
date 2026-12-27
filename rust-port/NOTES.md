@@ -2713,3 +2713,12 @@ lookup, and the next two are the call path and the for-loop.
   reverted. A chain that contains such a function needs its entry point re-bound from the
   switch - for creation, that means taking `alifType_ready` (which sets the slots) or adding an
   init hook, not renaming `type_call`.
+
+* **Two gates now catch the dead-port trap automatically.** `switch_prep.sh` reads
+  `types/ported.txt` and fails, naming the symbol, if the crate exports a function the object did
+  not rename - that is the check that would have caught `type_call` (the count said 2 and nobody
+  was counting). `scripts/check-port-symbols.sh <binary> <ported.txt>` asserts, for every ported
+  name, that `<name>_cpp` exists and that the plain name is defined in the binary (demangled: the
+  switch may be C++). Both were tested against a bogus list entry and both fail loudly.
+  The full gate for a types slice is now: build, layoutcheck, 223, check-port-symbols,
+  check-opcode-coverage, then the benchmark comparison at the end of a chain.
