@@ -183,3 +183,73 @@ extern "C" {
     pub fn alifRustC_excRuntimeError() -> P;
     pub fn alifRustC_fileIO_closed(o: P) -> i32;
 }
+
+extern "C" {
+    // ---- النص (TextIO): محددات UStr والترميز، من io_text_bridges.cpp ----
+    pub fn alifRustC_ustrKind(o: P) -> i32;
+    pub fn alifRustC_ustrData(o: P) -> *const c_void;
+    pub fn alifRustC_ustrLen(o: P) -> i64;
+    pub fn alifRustC_ustrRead(kind: i32, data: *const c_void, index: i64) -> u32;
+    pub fn alifRustC_ustrWrite(kind: i32, data: *mut c_void, index: i64, value: u32);
+    pub fn alifRustC_ustr1ByteData(o: P) -> *const c_char;
+    pub fn alifRustC_ustrIsAscii(o: P) -> i32;
+    pub fn alifRustC_ustrCheck(o: P) -> i32;
+    pub fn alifRustC_ustrSubString(o: P, start: i64, end: i64) -> P;
+    pub fn alifRustC_ustrFromKindAndData(kind: i32, data: *const c_void, len: i64) -> P;
+    pub fn alifRustC_ustrConcat(a: P, b: P) -> P;
+    pub fn alifRustC_ustrAppendAndDel(p: *mut P, s: P);
+    pub fn alifRustC_ustrJoin(sep: P, seq: P) -> P;
+    pub fn alifRustC_ustrFindChar(o: P, ch: u32, start: i64, end: i64, forward: i32) -> i64;
+    pub fn alifRustC_ustrFromString(s: *const c_char) -> P;
+    pub fn alifRustC_ustrAsUTF8(o: P) -> *const c_char;
+    pub fn alifRustC_ustrAsUTF8NoNUL(o: P) -> *const c_char;
+    pub fn alifRustC_ustrDecodeUTF8Stateful(s: *const c_char, len: i64, consumed: *mut i64, is_final: i32) -> P;
+    pub fn alifRustC_ustrEncodeUTF8(errors: P, text: P) -> P;
+    pub fn alifRustC_emptyStr() -> P;
+    pub fn alifRustC_localeEncoding() -> P;
+    pub fn alifRustC_utf8Mode() -> i32;
+    pub fn alifRustC_decodeUtf8FromBuffer(input: P, is_final: i32) -> P;
+    pub fn alifRustC_ioStateNlDecoderType(state: *mut c_void) -> P;
+    pub fn alifRustC_ioStateTextWrapperType(state: *mut c_void) -> P;
+
+    pub fn alifRustC_listCheckExact(o: P) -> i32;
+    pub fn alifRustC_listNew(n: i64) -> P;
+    pub fn alifRustC_listAppend(list: P, item: P) -> i32;
+    pub fn alifRustC_listSetItem(list: P, i: i64, item: P);
+    pub fn alifRustC_listSize(list: P) -> i64;
+    pub fn alifRustC_listItem(list: P, i: i64) -> P;
+
+    pub fn alifRustC_bytesAsStringAndSize(o: P, s: *mut *mut c_char, len: *mut i64) -> i32;
+    pub fn alifRustC_bufferLength(o: P, len: *mut i64) -> i32;
+    pub fn alifRustC_fileFlush(o: P) -> i32;
+    pub fn alifRustC_replaceNewline(text: P, nl: *const c_char) -> P;
+    pub fn alifRustC_ioBaseCheckClosed(self_: P, args: P) -> P;
+
+    // ---- حقول مفكك نهاية السطر وغلاف النص، من io_text_def.cpp ----
+    pub fn alifRustC_nlDecoder_decoder(o: P) -> *mut P;
+    pub fn alifRustC_nlDecoder_errors(o: P) -> *mut P;
+    pub fn alifRustC_nlDecoder_int(o: P, which: i32) -> i32;
+    pub fn alifRustC_nlDecoder_setInt(o: P, which: i32, value: i32);
+
+    pub fn alifRustC_text_buffer(o: P) -> *mut P;
+    pub fn alifRustC_text_encoding(o: P) -> *mut P;
+    pub fn alifRustC_text_encoder(o: P) -> *mut P;
+    pub fn alifRustC_text_decoder(o: P) -> *mut P;
+    pub fn alifRustC_text_readnl(o: P) -> *mut P;
+    pub fn alifRustC_text_errors(o: P) -> *mut P;
+    pub fn alifRustC_text_decodedChars(o: P) -> *mut P;
+    pub fn alifRustC_text_pendingBytes(o: P) -> *mut P;
+    pub fn alifRustC_text_snapshot(o: P) -> *mut P;
+    pub fn alifRustC_text_raw(o: P) -> *mut P;
+    pub fn alifRustC_text_int(o: P, which: i32) -> i32;
+    pub fn alifRustC_text_setInt(o: P, which: i32, value: i32);
+    pub fn alifRustC_text_off(o: P, which: i32) -> i64;
+    pub fn alifRustC_text_setOff(o: P, which: i32, value: i64);
+    pub fn alifRustC_text_ratio(o: P) -> f64;
+    pub fn alifRustC_text_setRatio(o: P, v: f64);
+    pub fn alifRustC_text_writenl(o: P) -> *const c_char;
+    pub fn alifRustC_text_setWritenl(o: P, v: *const c_char);
+    pub fn alifRustC_text_state(o: P) -> *mut c_void;
+    pub fn alifRustC_text_setState(o: P, state: *mut c_void);
+    pub fn alifRustC_text_setEncodeFunc(o: P, on: i32);
+}
