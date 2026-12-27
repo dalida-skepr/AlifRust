@@ -246,6 +246,18 @@ $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 	@$(shell) mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/FrozenModules"
 
 
+# مُقارن حقول التكوين: نفس ملفات الكائنات، لكن مدخلًا بديلًا بدل alif.o.
+# يُبنى بالعلم وبلا علم، ويجب أن يطبع السطر نفسه في الحالتين.
+configcheck: $(OBJECTS) | $(BUILD_DIR)
+	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/../tests/config_check.cpp -o $(OBJ_DIR)/config_check.o
+	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
+	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp -o $(OBJ_DIR)/AlifCore/Objects/Frozen.o
+	@$(RUNTIME_PREP)
+	@$(RUNTIME_REBUILD)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(MODULES_FILTER), $^) $(OBJ_DIR)/config_check.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $(BUILD_DIR)/config_check
+
+.PHONY: configcheck
+
 $(TARGET_ALIF): $(OBJECTS) | $(BUILD_DIR)
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp

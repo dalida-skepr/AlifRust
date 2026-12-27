@@ -1,0 +1,107 @@
+// مُقارن حقول التكوين: يُبنى مرّة مع المسار ++C ومرّة مع مسار رست، ويجب أن
+// يطبع السطر نفسه في الحالتين. يقارن **نوع** القيمة لا قيمتها فقط، لأن `عدم`
+// مقابل قائمة فارغة فرق يمرّ صامتًا ثم يظهر لاحقًا كخطأ استيراد.
+//
+// يُشغَّل من مجلد ليس جذر المستودع، وبسكربت ذي مسار نسبي (انظر scripts/check-config.sh).
+
+#include "alif.h"
+
+#include "InitConfig.h"
+#include "AlifCore_InitConfig.h"
+#include "AlifCore_Memory.h"
+#include "AlifCore_Runtime.h"
+#include "AlifCore_PathConfig.h"
+
+#include <cstdio>
+#include <cstring>
+#include <cwchar>
+
+static int failures = 0;
+
+static const char* wideType(const wchar_t* _value) {
+	if (_value == nullptr) {
+		return "عدم";
+	}
+	if (_value[0] == L'\0') {
+		return "نص_فارغ";
+	}
+	return "نص";
+}
+
+static void checkWide(const char* _field, const wchar_t* _actual, const char* _expected) {
+	const char* actualType = wideType(_actual);
+	if (strcmp(actualType, _expected) == 0) {
+		return;
+	}
+	printf("FAIL: field=%s expected=%s actual=%s\n", _field, _expected, actualType);
+	if (_actual != nullptr) {
+		printf("      actual value: %ls\n", _actual);
+	}
+	failures++;
+}
+
+static void checkList(const char* _field, const AlifWStringList* _list, const char* _expected) {
+	const char* actualType = (_list->items == nullptr and _list->length == 0)
+		? "عدم"
+		: (_list->length == 0 ? "قائمة_فارغة" : "قائمة");
+	if (strcmp(actualType, _expected) == 0) {
+		return;
+	}
+	printf("FAIL: field=%s expected=%s actual=%s (length=%lld)\n",
+		_field, _expected, actualType, (long long)_list->length);
+	failures++;
+}
+
+int main(void) {
+	// نفس ترتيب alif.cpp: وقت التشغيل، ثم الذاكرة العامة، ثم الإعداد المسبق.
+	AlifStatus init = _alifRuntime_initialize();
+	if (ALIFSTATUS_EXCEPTION(init)) {
+		printf("FAIL: _alifRuntime_initialize returned a non-OK status\n");
+		return 1;
+	}
+	if (alif_mainMemoryInit() < 1) {
+		printf("FAIL: alif_mainMemoryInit failed\n");
+		return 1;
+	}
+
+	AlifPreConfig preconfig{};
+	alifPreConfig_initAlifConfig(&preconfig);
+
+	AlifConfig config{};
+	alifConfig_initAlifConfig(&config);
+
+	wchar_t name[] = L"alif";
+	wchar_t* argv[1] = { name };
+	AlifStatus status = alifConfig_setArgv(&config, 1, argv);
+	if (ALIFSTATUS_EXCEPTION(status)) {
+		printf("FAIL: alifConfig_setArgv returned a non-OK status\n");
+		return 1;
+	}
+
+	// بلا حساب مسارات: القيم الأربعة تُقرأ من البيئة وحدها، وحساب المسارات
+	// يحتاج مُفسِّرًا كاملًا وهذا خارج نطاق هذا المُقارن.
+	status = _alifConfig_read(&config, 0);
+	if (ALIFSTATUS_EXCEPTION(status)) {
+		printf("FAIL: _alifConfig_read returned a non-OK status\n");
+		return 1;
+	}
+
+	// المسارات الأربعة التي تأتي من البيئة: لا شيء منها مضبوط في هذا التشغيل.
+	checkWide("programName", config.programName, "عدم");
+	checkWide("alifPathEnv", config.alifPathEnv, "عدم");
+	checkWide("home", config.home, "عدم");
+	checkWide("platLibDir", config.platLibDir, "عدم");
+
+	// مخرجات المسارات: لم تُحسب هنا، فيجب أن تكون عدم لا قائمة فارغة.
+	checkList("moduleSearchPaths", &config.moduleSearchPaths, "عدم");
+
+	// المسار العام (نتيجة GetPath) يجب أن يكون بلا قيمة أيضًا.
+	checkWide("moduleSearchPath", _alifPathConfig_getGlobalModuleSearchPath(), "عدم");
+
+	if (failures != 0) {
+		printf("config: FAILED (%d)\n", failures);
+		return 1;
+	}
+	printf("config: OK (6 fields, all عدم, type checked)\n");
+	return 0;
+}

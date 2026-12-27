@@ -2450,3 +2450,29 @@ through a method call plus 15M string builds.
 
 البصمات متطابقة في الستة، والفرق في الزمن داخل الضجيج (البالغ ~±3% في هذا الجهاز)،
 ولا يظهر أي انحدار من نقل وقت التشغيل.
+
+## مُقارن حقول التكوين (بدل اختبار Alif)
+
+لا يوجد سطح لغوي يُظهر التكوين، ولا نضيف واحدًا لأجل اختبار. المُقارن على مستوى ++C:
+`tests/config_check.cpp` يُبنى بنفس ملفات الكائنات لكن بمدخل `main` بديل (هدف `configcheck`
+في `Makefile.in`)، ويقرأ التكوين بنفس ترتيب `alif.cpp`: `_alifRuntime_initialize`، ثم
+`alif_mainMemoryInit`، ثم الإعداد المسبق، ثم `_alifConfig_read(&config, 0)`.
+
+يقارن **نوع** القيمة لا قيمتها: `عدم` (مؤشر فارغ أو قائمة بلا عناصر ومؤشرها فارغ)
+مقابل `نص_فارغ` مقابل `نص`، ومقابل `قائمة_فارغة` مقابل `قائمة`. الفرق بين `عدم`
+وقائمة فارغة هو الذي يمرّ صامتًا ثم يظهر كخطأ استيراد لاحقًا، ولهذا يُفصل النوعان.
+الحقول: `programName`, `alifPathEnv`, `home`, `platLibDir`, `moduleSearchPaths`،
+و`_alifPathConfig_getGlobalModuleSearchPath()` (نتيجة GetPath التي يقرأ منها `_مسار_ألف`).
+
+`scripts/check-config.sh` يبني الوضعين، ويشغّل كلًّا منهما من جذر المستودع ومن مجلد آخر
+بمسار نسبي، ويفشل إن اختلف الناتج بين المجلدين أو بين المسارين، ثم يتحقق بـ`nm` أن بناء
+رست فيه `alifRustStatus_ok` فعلًا. سطر النجاح: `config: OK (both paths, repo root and
+another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
+
+تجربة فشل متعمّد على المُقارن نفسه (بتغيير المتوقّع لا القيمة):
+
+    FAIL: field=home expected=نص_فارغ actual=عدم
+    FAIL: field=moduleSearchPaths expected=قائمة_فارغة actual=عدم (length=0)
+    config: FAILED (2)
+
+أي أنه يفشل بصوت عالٍ ويسمّي الحقل والمتوقّع والفعلي، ولا يمرّر اختلاف نوع.

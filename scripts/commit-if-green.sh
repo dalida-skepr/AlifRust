@@ -77,6 +77,14 @@ if ! ./scripts/run-tests.sh linuxBuild/build/alif rust; then
     exit 1
 fi
 
+echo "== config fields (C++ path vs Rust path)"
+if ! ./scripts/check-config.sh > /tmp/alif-config-check.log 2>&1; then
+    echo "CONFIG CHECK FAILED - nothing committed"
+    tail -12 /tmp/alif-config-check.log
+    exit 1
+fi
+head -1 /tmp/alif-config-check.log
+
 echo "== restore default build"
 ( cd linuxBuild && rm -f build/alif && make release -j4 > /tmp/alif-build-restore.log 2>&1 ) || true
 
