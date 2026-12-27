@@ -2427,7 +2427,11 @@ static AlifObject* list_richCompare(AlifObject* _v, AlifObject* _w, AlifIntT _op
 			return nullptr;
 		}
 		if (!cmp_) {
-			ALIF_RETURN_RICHCOMPARE(0, 0, _op);
+			/* The items differ here, so the lists are not equal, and for the
+			   ordering operators the first differing pair decides - the same
+			   rule CPython uses. Returning "equal" from this branch (what this
+			   code used to do) made every same-length list compare equal. */
+			return alifObject_richCompare(vItemObj, wItemObj, _op);
 		}
 	}
 }

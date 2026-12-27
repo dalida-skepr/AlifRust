@@ -1,4 +1,7 @@
 #include "alif.h"
+#include <cstdio>
+#include <cstdlib>
+static inline int alifTraceSetObject(void) { return getenv("ALIF_RUST_TRACE") != nullptr; }
 
 #include "AlifCore_Call.h"
 #include "AlifCore_InitConfig.h"
@@ -181,6 +184,9 @@ void _alifErr_setObject(AlifThread* _thread,
 	}
 
 	excValue = _alifErr_getTopMostException(_thread)->excValue;
+	if (alifTraceSetObject()) {
+		fprintf(stderr, "[setObject] value=%p context=%p\n", (void*)_value, (void*)excValue);
+	}
 	if (excValue != nullptr and excValue != ALIF_NONE) {
 		ALIF_INCREF(excValue);
 		if (excValue != _value) {

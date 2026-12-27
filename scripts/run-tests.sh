@@ -31,7 +31,8 @@ norm() { sed "s|$ROOT|<repo>|g"; }
 pass=0
 fail=0
 skip=0
-for t in tests/*.alif; do
+# tests/ and examples/ both: a program a user runs is a program the gate runs.
+for t in tests/*.alif examples/*.alif; do
     exp="${t%.alif}.expected"
     if [ ! -f "$exp" ]; then
         skip=$((skip + 1))

@@ -1,4 +1,102 @@
 ## STATUS (top of file)
+- Eval loop stage: **RUNNING.** The ported loop executes real programs: with `ALIF_RUST_LOOP=1` the
+  binary runs the Rust dispatch for every instruction, and `benchmarks/eval/check.sh` reports
+  `rust loop identical: 25  differ: 0` on the six benchmarks, six tests, eight examples and five repros.
+  Speed is at parity with the C++ interpreter on all six benchmarks (b1 759 vs 752 ms, b2 1463 vs 1455,
+  b3 782 vs 798, b4 773 vs 778, b5 891 vs 895, b6 993 vs 986 - best of three, same session, idle box),
+  i.e. still about 190M opcodes/s. 76 of 101 handlers are ported (UNARY_NEGATIVE, UNARY_INVERT, UNARY_NOT, BINARY_SLICE, DELETE_SUBSCR, DELETE_FAST, DELETE_NAME added, each with a runnable test: tests/t7_unary.alif, tests/t8_slice.alif, tests/t9_delete.alif); an unported one
+  aborts loudly instead of guessing, which is what made this milestone safe to reach.
+  The loop-entry crash that blocked this for several runs was a bridge bug, not an ABI or layout
+  problem: `LOAD_IP` is `_frame->instrPtr + offset`, and the bridges computed `bytecode(frame) + offset`
+  instead. On the trampoline (entry) frame instrPtr points into the static trampoline array while the
+  frame has no real code object, so the wrong base came back null and the next dispatch dereferenced it.
+  RESUME_CHECK (212) also had to be wired to the RESUME body: the compiler emits the quickened form, so
+  the "specialization-only" opcodes are not all unreachable.
+- **CORRECTION to the "unreachable opcodes" claim.** The note further down that says the remaining
+  unported opcodes "are not emitted by the current compiler" is WRONG, and it was inferred from
+  program runs that were not executing the Rust loop. Checked in the compiler itself:
+  `source/AlifCore/Objects/Codegen.cpp` emits RAISE_VARARGS (679), PUSH_EXC_INFO (2201, 2252, 2326),
+  POP_EXCEPT (505, 563, 593, 2380), RERAISE (506, 1091, 2208), CHECK_EXC_MATCH (2345) and
+  CLEANUP_THROW (487). The exception family is reachable and worth porting. Reachability must be
+  established from Codegen.cpp, never from a program run, until the open question below is answered.
+- **ROOT CAUSE FOUND (26 Dec, later the same evening).** `switch_prep.sh` renames the symbol with
+  objcopy, and objcopy renames every reference, not just the definition: `AlifEval_rustc.o` carries
+  1,687 internal calls to `alifEval_evalFrameDefault_cpp`. Those are the interpreter's own call paths
+  (`alifEval_evalFrame` is a static inline, so AlifEval.cpp has its own copy), and they were calling
+  the C++ loop directly. That is why only ~181 instructions per program reached the Rust loop.
+  Fix: install the Rust entry as `interpreter->evalFrame` (`alifRustC_eval_installEvalFrame`), which
+  `alifEval_evalFrame` checks before falling back - it is the one hook that catches every translation
+  unit including AlifEval.cpp. It sits behind `ALIF_RUST_HOOK=1` for now because with the hook the
+  loop finally runs real program frames and **crashes**: SIGSEGV with the stack pointer walked into
+  unmapped memory (`si_addr=0x...ffffffc0`). That crash is the next thing to fix, and it is the first
+  real test the loop has had. Everything measured before this point was C++.
+  First fix attempt: the loop nulled `frame->stackPointer` on entry, and the C++ side reads that
+  field whenever the loop calls out (null means "stack base"), so the stack pointer could silently
+  drop to the bottom of the frame. Keeping the field in step with the local pointer moved the crash:
+  it is now inside `alifRustC_eval_frameCopy` (`_alifFrame_copy`), which only RETURN_GENERATOR calls,
+  with a wild stack address as the argument. So the next step is to instrument RETURN_GENERATOR: is
+  the frame it is handed really a generator frame, and what are `genFrame`, `frame` and the stack
+  pointer at that moment.
+  Second round: the loop was also nulling `frame->stackPointer` in 38 handlers, which is our invention -
+  the C++ keeps the field live. All 38 now keep it in step with the local pointer, and the crash moved
+  again: it is now in `_alifEval_vector` with `si_addr = 0xc`, i.e. a null function object being called.
+  So the next bug is upstream of the call: some handler hands a null object to the call bridge instead
+  of raising. Debug that with the hook on, one handler at a time, starting from the instruction trace
+  that already shows the sequence (opcode trace under ALIF_RUST_TRACE prints the first 40 per entry).
+
+  What the call trace shows so far (hook on, one-line program): our `call()` receives sane values -
+  `oparg=2 callable=0x...cdb8 self=1 total=2`, i.e. `self_or_null` is the bits=1 sentinel that
+  `asObjectBorrow()` turns into null, and `total_args` is computed the same way the C++ does. So the
+  null reaching `_alifEval_vector` is not the stack layout. The next suspect is the block the C++ runs
+  before the call and our Rust does not: `_MAYBE_EXPAND_METHOD` - when the callable is a method object
+  and `self_or_null` is null, the C++ rewrites the stack into (self, func). Port that block before
+  chasing anything else. Note also that the C++ inlining branch is gated on
+  `_thread->interpreter->evalFrame == nullptr`, which is false once the hook is installed: with the
+  hook on, the C++ would never inline a call, and our `call()` inlines unconditionally.
+- **OPEN QUESTION, and it invalidates part of the STATUS above.** On 26 Dec, tracing BINARY_SUBSCR
+  (the opcode the C++ dispatch histogram counts 111M times in b1_nested) showed the Rust arm is never
+  entered, even with an unconditional print in the handler; and an execution counter that prints every
+  million dispatched opcodes printed nothing for b1_nested, while `[rustentry]` still fired 38 times.
+  So `ALIF_RUST_LOOP=1` does not mean the Rust loop executed the benchmark: the identical output and
+  the identical timings come from the C++ path doing the work. What the gate's phases 2 and 3 prove is
+  only that turning the flag on does not change the output. The one hard piece of evidence that the
+  loop does run bytecode is the earlier abort on opcode 212 (RESUME_CHECK) for a one-line program.
+  Before any more object-model work: find which entry point runs the frame body - most likely a C++
+  path that reaches `alifEval_evalFrameDefault_cpp` directly instead of coming back through the switch.
+
+  Update, same day: the entry is reached 38 times for b2_sort, always with the SAME frame pointer and
+  the same code object, with `instrPtr` advancing between entries (0x...fbc then 0x...fee). So the
+  loop runs a slice of one frame, returns, and the caller re-enters at a later instruction. A counter
+  that prints every 5M dispatched opcodes still prints nothing for b2_sort, b3_queens or b6_matmul,
+  while those programs execute hundreds of millions of opcodes. Next thing to instrument: what
+  `run()` returns and which opcode makes it leave the dispatch loop early - start by printing the
+  opcode at every `break 'dispatch` and the frame's completion state on return.
+- Object model stage: STARTED. First slice done - `alifObject_isTrue` now runs in Rust behind
+  `ALIF_RUST_OBJ=1` (object.rs mirrors the type pointer and the number/mapping/sequence slots as
+  byte offsets, proven 7/7 by layoutcheck.sh before use). Gate has a third phase: `rust object
+  identical: 31  differ: 0`. Measured on the six benchmarks: no change (C++ 5679 ms, Rust loop 5674,
+  Rust loop + object 5683, best of three) - the truth test is not on the hot path, so this slice is
+  about moving the code, not about speed.
+- Integers, first piece: the port can now read an Alif integer. `object::compactValue` decodes the
+  compact tag (`tag < 16`, sign in `tag & 3`, value in `digit[0]`) and UNARY_NEGATIVE uses it in Rust
+  behind `ALIF_RUST_OBJ=1`, taking the result from the cached small-int table when it fits (-5..256)
+  and from `alifLong_fromLong` otherwise. Test `tests/t13_integers.alif` covers 7, -7, 0, 256, 257,
+  1000000 and 2^40 and matches the C++ exactly. Numbers above the compact range fall back to C++.
+- Integers, second piece: BINARY_OP add/subtract/multiply on two compact integers now computes in Rust
+  (`checked_*`, so overflow falls back to C++), builds the result from the cached small-int table or
+  `alifLong_fromLong`, and keeps the C++ type-slot path for everything else - big integers, strings,
+  sequences. Test `tests/t14_arithmetic.alif` covers negatives, 10^12, 2^32 and 2^48. Gate: 33 programs,
+  all three phases at "differ: 0". Measured totals over the six benchmarks: C++ 5655 ms, Rust loop +
+  Rust object 5642 ms, best of three - inside the noise, so no speed claim.
+- C++ defects found today while porting, both in `عيوب-الـ-C++-الأصلية.md` (now 5 entries):
+  starred assignment `ا, *ب = س` crashes the compiler (`unpack_helper` emits UNPACK_EX, the build dies in
+  `alifDict_setItem` on a null argument, and AlifEval.cpp has no `TARGET(UNPACK_EX)` at all); a dict
+  comprehension `{ن: ن*ن لكل ن في [...]}` crashes the compiler with a null function-pointer call
+  (`rip = 0`), and `TARGET(MAP_ADD)` is missing too. Both are compile-time crashes in a pure C++ build.
+- 19 opcodes the compiler can emit have no C++ interpreter case at all (DELETE_ATTR, DELETE_GLOBAL,
+  DICT_UPDATE, MAP_ADD, SEND, GET_AWAITABLE, GET_AITER, GET_ANEXT, GET_YIELD_FROM_ITER, MATCH_CLASS,
+  UNPACK_EX, STORE_SLICE, BUILD_SLICE, CONVERT_VALUE, LOAD_COMMON_CONSTANT, LOAD_FROM_DICT_OR_*,
+  CALL_INTRINSIC_2, DELETE_DEREF). Those are language gaps, not port gaps.
 - Lexer stage: CLOSED and gated (token dumps identical, 14/14 programs, 28x faster on lexbench).
 - Parser stage: CLOSED and gated (trees identical on 19 files + the 3 MB lexbench file; 14/14 programs).
 - Codegen stage: IN PROGRESS. Every function in AlifCompile.cpp is translated; the crate reports 0 rustc
@@ -1254,3 +1352,974 @@ Verify the parser crate (gen_all.py) after EVERY translator change; it is 250/25
   ++C 1545/1536/1783، أي نحو +0.9 مللي لكل بدء. الفرق من حجم الملف المنشور (8.4 مقابل 2.7
   ميجابايت، أرشيف رست) لا من منطق الإشارة: حصة الإشارة ثلاث نداءات setSig عند البدء، ولا مسار
   ساخن لهذه الوحدة أصلًا. تُقرأ الأرقام على أنها داخل تشتت البدء.
+## Eval loop stage: started (26 Dec)
+Baseline first, before any change: `benchmarks/eval-baseline.md`.
+- C++ interpreter, best of 3: b1 721.6 / b2 1425.5 / b3 824.8 / b4 774.5 / b5 859.6 / b6 926.1 ms,
+  total 5532.1 ms. Parse+compile of the same six is 0.744 ms, so execution is 99.99% of the time.
+- 1,049,902,656 opcodes in 5.53 s = **190M opcodes/s** (counter temporarily in `DISPATCH()`, reverted).
+- Top 12 opcodes are 88.5% of dispatches: LOAD_FAST_LOAD_FAST 13.4, LOAD_FAST 13.3,
+  BINARY_SUBSCR 10.6, STORE_FAST 9.3, LOAD_SMALL_INT 6.6, JUMP_BACKWARD 6.6, BINARY_OP_ADD_INT 6.0,
+  POP_JUMP_IF_FALSE 5.4, FOR_ITER 5.3, COMPARE_OP 5.1, BINARY_OP_SUBTRACT_INT 4.0,
+  BINARY_OP_MULTIPLY_INT 3.0. Local-variable traffic alone is 35.0%.
+- The gate: same six output lines as the C++ (1347257741 / 31950-2147465837 / 2680 / 1520000 / 40000 / 0),
+  identical output on all 14 programs plus the tests, and not slower than 190M opcodes/s.
+
+Port plan and what exists now (`rust-port/eval/`, crate `alif-eval`):
+- `eval/tools/opcode_inventory.py` parses every `TARGET(NAME)` block in AlifEval.cpp and writes
+  `eval/INVENTORY.md`: **101 handlers, 2827 lines** of dispatch code, each with its opcode id, its
+  C++ size and how many `alif*` helpers it calls. That list is the port order (biggest first).
+- `eval/tools/gen_handlers.py` emits `eval/src/handlers.rs`, one stub per handler, carrying the C++
+  size in its doc comment.
+- `eval/src/lib.rs` fixes the shape: `Step {Next, Jump, Return, Error, Unimplemented}`, a dense
+  `match` on the opcode byte (rustc turns that into a jump table, the same shape as the C++ computed
+  goto) and a single dispatch site. `alifRustEval_stage()` returns 0 while it is a scaffold, so the
+  Makefile assertion can tell a half-wired build from a working one.
+- The crate is NOT in `rust-port/build.sh` and not linked yet: adding a crate that exports nothing
+  would only slow CI. It joins the build in the same commit that wires `USE_RUST_EVAL` into
+  `linuxBuild/Makefile.in`.
+- Trap to remember from the compiler stage: linking two Rust staticlibs duplicates `std`, so the
+  link line needs `-Wl,--allow-multiple-definition`, and `alifEval.o` must be filtered out of the
+  link with its symbols renamed `_cpp` (same `switch_prep.sh` trick) so the C++ path stays reachable.
+
+### Eval wiring: DONE and gated (passthrough)
+- `USE_RUST_EVAL=1` builds: `linuxBuild/Makefile.in` filters `AlifEval.o` out of the link, runs
+  `rust-port/eval/switch_prep.sh` (copy to `build/AlifEval_rustc.o`, `objcopy --redefine-sym`
+  `alifEval_evalFrameDefault` -> `alifEval_evalFrameDefault_cpp`), adds `eval_switch.o` and
+  `target/release/libalif_eval.a` with `-Wl,--allow-multiple-definition`.
+- Name convention that cost one failed build: the crate must export `alifRustEval_<plain C++ name>`,
+  i.e. `alifRustEval_alifEval_evalFrameDefault`, because `switch_prep.sh` strips the `alifRustEval_`
+  prefix and compares against the plain name. `alifRustEval_evalFrameDefault` renames nothing and the
+  script exits with "no symbols to rename".
+- `benchmarks/eval/check.sh` builds both paths and compares: 25/25 identical (6 benchmarks, 6 tests,
+  8 examples, 5 repro), and it asserts both symbols are present so an inactive flag cannot pass.
+- Passthrough cost, best of 3: b1 735 -> 749 ms (+1.9%), b2 1414 -> 1429 ms (+1.1%). That is the
+  extra call per frame and it goes away as the loop moves into Rust.
+- `rust-port/eval` is now built by `rust-port/build.sh`, so CI compiles it even though nothing links
+  it yet; a crate that stops compiling must not sit unnoticed.
+- Frame mirrors are in `rust-port/eval/src/frame.rs` and verified: `eval/layoutcheck.sh` prints
+  **16/16 match** (sizeof AlifStackRef/AlifCodeUnit/AlifInterpreterFrame, then every offset through
+  `localsPlus`). Only the fields the loop reads are mirrored; everything else goes through a bridge.
+  `AlifStackRef` is `{ uintptr_t bits }` with the low bit as the deferred/immortal tag, and
+  `AlifCodeUnit` is one 16-bit word: code in the low byte, arg in the high byte.
+- The dispatch shape to port: `DISPATCH()` loads `opcode`/`oparg` from `*nextInstr`, then jumps;
+  each handler first stores `_frame->instrPtr = nextInstr` (still pointing at its own word) and then
+  does `nextInstr += 1`, so the loop is fetch at `nextInstr`, record it, advance, execute.
+- **78 of the 101 handlers are all the six benchmarks ever execute** (`benchmarks/eval/opcodes-used.md`,
+  measured, not guessed). That is the minimal set for the gate; the other 23 can only be exercised by
+  the tests and the examples.
+- First handler batch ported in `eval/src/evalLoop.rs`: CACHE, NOP, POP_TOP, END_FOR, LOAD_FAST,
+  STORE_FAST, LOAD_FAST_LOAD_FAST, LOAD_SMALL_INT, JUMP_FORWARD, JUMP_BACKWARD,
+  BINARY_SUBSCR, BINARY_OP, POP_JUMP_IF_FALSE, COMPARE_OP, FOR_ITER, LOAD_NAME, LIST_APPEND,
+  LOAD_GLOBAL, LOAD_ATTR, STORE_SUBSCR, TO_BOOL, POP_JUMP_IF_TRUE, LOAD_CONST, LOAD_CONST_IMMORTAL,
+  GET_ITER, BUILD_LIST, BUILD_TUPLE, COPY, SWAP, IS_OP, STORE_NAME, RETURN_VALUE,
+  INTERPRETER_EXIT, CONTAINS_OP, LIST_EXTEND, STORE_ATTR, UNPACK_SEQUENCE, SET_ADD, MAKE_FUNCTION
+  (69 of 101, and **86.9% of all dispatches**). The loop mirrors the
+  C++ exactly: record `instrPtr`, advance, re-read. Unported opcodes abort with the opcode number, so
+  a half-ported loop can never return a plausible wrong answer. Bridges in `eval/bridges.cpp`:
+  incref/decref, small-int immortal, evalBreaker, QSBR quiescent state.
+  Trap: the module cannot be called `loop` - it is a Rust keyword. It is `evalLoop.rs`.
+- `SETLOCAL` closes the previous value (`ALIFSTACKREF_XCLOSE`), so a store is not a plain assignment.
+- Specialization is deliberately not ported yet: the Rust loop never rewrites the bytecode, so a
+  program stays on the generic `BINARY_OP`/`BINARY_SUBSCR`. That is a speed gap (the C++ specializes
+  to the `*_INT` variants), never a wrong answer, and it is exactly what the value-representation
+  stage has to close. `RECORD_BRANCH_TAKEN` and the adaptive counters are skipped for the same reason.
+- The ported handlers cannot be verified by running a program until the loop covers every opcode the
+  benchmarks use (78). Until then the only checks are: the crate compiles, the layout check is 16/16,
+  and the C++ path is untouched.
+- Frame switching is ported: RETURN_VALUE pops the dying frame, moves to `previous`, reloads the
+  instruction pointer from `returnOffset` and pushes the value onto the caller's stack; INTERPRETER_EXIT
+  hands the value back to C++ and restores `currentFrame`. The C++ does the same thing inline, which is
+  why the Rust loop runs the whole call stack rather than one frame.
+- NOT ported yet: the error path (`pop_N_error` -> `error` -> `exception_unwind`, including the
+  static `get_exceptionHandler` varint walk). Every handler that can fail currently returns null with
+  the frame still live, which is only correct once the unwind is ported. That is the next block.
+- List equality was broken in the C++ object model and is fixed (26 Dec): `list_richCompare` returned
+  "equal" on the first differing pair, so any two lists of the same length compared equal. That is why
+  a keyed-sort mutation could not fail a test that used `==` to compare results, and why
+  `tests/t5_equality.expected` encoded wrong output. Fixed by letting the first differing pair decide,
+  the way CPython does; the six benchmark checksums are unchanged. Anyone verifying library work by
+  `==`-comparing lists should re-run after this commit.
+- The call family arrived from the call-family branch and is wired through `LoopState`. One correction was
+  needed: CALL_FUNCTION_EX advances 1 code unit and sets `returnOffset = 1` in the C++, not 2 and 2.
+  CALL and CALL_KW are 4 and 4, RESUME is 1 with no returnOffset. All four bridge functions in
+  eval/bridges.cpp were checked against AlifCore_Call.h, AlifCore_Frame.h and the Atomics headers and
+  needed no change.
+- Reminder while the passthrough is still in place: benchmarks/eval/check.sh proves the wiring and the
+  binary's symbols, NOT the ported handlers. The handlers only run once `run()` replaces the passthrough.
+- Generators are ported too (YIELD_VALUE, RETURN_GENERATOR), through field-access bridges rather than a
+  C++ reimplementation: gen state, exc-state swap, makeCoro, frame copy, popFrame, LOAD_IP with an
+  explicit offset. Frame states are the C++ enum values: Frame_Created -3, Frame_Suspended -2.
+- Benchmark opcodes still missing: ['BINARY_OP_ADD_INT', 'BINARY_OP_SUBTRACT_INT', 'BINARY_OP_MULTIPLY_INT', 'RESUME_CHECK', 'BINARY_OP_ADD_UNICODE', 'CONTAINS_OP_SET', 'CONTAINS_OP_DICT', 'CHECK_EXC_MATCH', 'POP_EXCEPT', 'PUSH_EXC_INFO', 'RAISE_VARARGS'].
+- Loop entry, prepared but NOT wired: `eval/bridges.cpp` has `alifRustC_eval_enterFrame` (builds the
+  trampoline entry frame the C++ puts on its own stack, plus the recursion accounting) and
+  `evalLoop::run` now takes the entry frame explicitly. `AlifEval.cpp` exports the static
+  `_alifInterpreterTrampolineInstructions_` for it.
+- Trap hit while wiring: the crate now references the bridge symbols, so the link needs
+  `eval/bridges.o`, and `build/freezemodule` links through the same rules - adding bridges.o there
+  fails on `_alifEvalBinaryOps_` / `_alifFunctionAttributeOffsets_` even though `AlifEval_rustc.o`
+  defines them. That is the next thing to sort out before `ALIF_RUST_LOOP=1` can be flipped; the
+  Makefile and lib.rs changes were reverted so the tree stays green, and the work is captured here.
+- The link problem is solved and the cause was worth knowing: `_alifEvalBinaryOps_` and
+  `_alifFunctionAttributeOffsets_` are namespace-scope `const` in AlifEval.cpp, and in C++ a namespace-scope
+  const has INTERNAL linkage - no other TU can reference it, whatever `extern` says. bridges.cpp now calls
+  two one-line exports in AlifEval.cpp instead. bridges.o is part of the eval link again.
+- `ALIF_RUST_LOOP=1` is wired: it builds the trampoline entry frame and calls `evalLoop::run`. First real
+  run, 26 Dec: `اطبع(1)` prints 1 on the default path, and with the flag it dies with SIGBUS (exit 135)
+  after entering run() - the trace shows a valid frame (0x55d312ecf4f0), a valid instrPtr
+  (0x55d312edb414) and a valid stack pointer (0x55d312ecf570), and the crash happens before the first
+  opcode trace line, i.e. between reading the frame and dispatching instruction 1. No gdb on the box
+  (permission denied), so the next step is finer-grained tracing or a SIGBUS handler that prints the
+  faulting address.
+- SIGBUS/SIGSEGV hunt on the first run (26 Dec, unfinished): the entry works (frame 0x…4f0, entry frame on
+  the Rust stack, ip delta 2 code units, i.e. inside the bytecode), then the process dies before the first
+  loop-body statement executes - a raw `write(2, ...)` at the top of the loop never appears, and neither
+  does the opcode trace, so it is not the dispatch. Ruled out so far: env lookup inside the loop (moved to a
+  parameter, same crash), `eprintln!` (replaced with raw write, same crash), a stale instrPtr (delta is 2,
+  valid), the link (fixed by exporting the two internal-linkage tables). Next tool: a SIGSEGV/SIGBUS handler
+  with SA_SIGINFO that prints `si_addr` and the faulting RIP, or a debugger if one can be installed - gdb is
+  present but not executable on this box.
+- Fault tooling that works: `alifRustC_eval_installFaultHandler` (bridges.cpp) prints signal, si_addr and
+  RIP relative to a known symbol. Result on the first run: SIGSEGV/SIGBUS, **si_addr = nil**, faulting
+  instruction always at the same offset inside the inlined entry+run. Ruled out since: stack depth
+  (ulimit -s unlimited, same), optimisation level (opt-level 1, same crash), the Rust field reads
+  (swapped for C++ accessors `alifRustC_eval_instrPtr`/`_stackPointerOf`, same), env lookups, eprintln.
+  Raw `write(2,...)` traces placed between the last printing statement and the fault never appear, which
+  means the fault is inside the region the compiler emitted between them. Next: disassemble around
+  `alifRustFaultHandler + 8320` (the rel offset the handler prints) to see the exact instruction, or get a
+  working debugger.
+- Fault localised further (26 Dec, still open): the frame and the instruction pointer are fine (C++ and Rust
+  reads of `instrPtr` agree: 0x…4414), the trampoline frame now lives on the heap instead of the Rust stack
+  (a leaked 4 KB block, so an interpreter push into `localsPlus` cannot corrupt a Rust frame) - same crash.
+  Disassembling at the reported RIP puts the fault on `mov 0x8(%rsp), %rax`, i.e. a read from the Rust
+  stack, which should be impossible unless the stack pointer itself is bad. Next things to try, in order:
+  build the crate with `-C opt-level=0 -C force-frame-pointers=yes` (if the crash moves, it is UB in the
+  port, not in the C++), then check the `#[no_mangle] extern "C"` entry for an ABI mismatch by giving it a
+  plain `extern "C" fn` test harness that calls `run` with a synthetic frame.
+
+### Loop-entry crash: build trap found, and where the evidence now stands
+
+**Trap (cost several runs): `make` does not rebuild `eval/bridges.o`.** There is
+no rule and no prerequisite for it in `linuxBuild/Makefile`; `rust-port/build.sh`
+is the only thing that compiles it. So editing `bridges.cpp` and running
+`make release` silently links the OLD object and every diagnostic added there is
+a no-op. Always run `rust-port/build.sh` (or compile bridges by hand) before
+`make`. Any earlier conclusion drawn from a bridges-side print may be stale.
+
+With a correct build, at `alifRustC_eval_enterFrame` the frame is sound:
+`_frame->instrPtr` non-null (e.g. 0x...414), `stackPointer` non-null,
+`executable` non-null, `previous` nil (top-level frame).
+
+In `run()`, the Rust-side `nextInstr` reads the same non-null value (verified
+both through the frame mirror and through the `alifRustC_eval_instrPtr` bridge -
+swapping one for the other changes nothing, so the mirror read is not the bug).
+
+The crash is still `movzwl (%rbx),%ebx` (the instruction-word read) with
+`%rbx` null, at a shared dispatch head that is reachable from two places: the
+prologue and the exception-unwind tail (`nextInstr = bytecode(frame) + handler`).
+A counter in `alifRustC_eval_bytecode` reads **0** at the fault, so the unwind
+tail did not run: the null did not come from `bytecode()`.
+
+Next experiments, in order:
+1. Print `%rbx`'s producer: add `alifRustC_eval_dbg("post-read", word as ...)`
+   immediately after `let word = *nextInstr;` and a dbg right before the loop
+   that passes `nextInstr` - if pre prints and post never does, the value in the
+   register is not the value in the Rust local (i.e. the two disagree about
+   which variable holds the pointer), which points at the `'run:` loop head
+   being entered from a path that resets `rbx`.
+2. Build with `-C debuginfo=2` and use `addr2line` on `handler + rel` to get the
+   exact source line instead of reading disassembly by hand.
+3. Re-test with the exception-unwind block compiled out (`#[cfg(feature)]` or a
+   `return null` at its head): if the crash disappears, the fault is inside the
+   unwind tail after all and the counter is lying (e.g. the call is reached
+   through a second entry into `bytecode` that skips the increment).
+
+## 2026-12-26 21:20 — hook crash narrowed: args count mismatch at a function call
+
+Under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1` the Rust loop now really runs: frames are
+entered (`[rustentry]`), opcodes dispatch, and calls go out through
+`alifRustC_eval_callVector` and come back (`enter`/`exit` pairs). `_MAYBE_EXPAND_METHOD`
+is in place and the loop survives method calls.
+
+Remaining crash (t1.alif): a call `type=دالة total=4 ip=56`. The bridge scans the
+stackrefs (0 nulls) and the converted array `argsObj` (0 nulls, `arr=0x7ffd...f48`), then
+the fault lands in `_alifEval_vector` with `r11 == arr` (the same array), `r8 == 4`,
+`rdx == arr + 0x20` (one slot PAST the 4 converted args) and `r10 == 0`, i.e. the
+callee's incref loop read a 5th element. So `_alifEval_vector` is being entered with
+`_argCount >= 5` while we passed `total_args | ALIF_VECTORCALL_ARGUMENTS_OFFSET` with
+`total_args == 4`.
+
+Next: check `_alifObject_vectorCallThread` / `alifVectorCall_call` for an `nargs + 1`
+adjustment when the OFFSET bit is set, and compare with what `alifFunction_vectorCall`
+then hands `_alifEval_vector`. Also re-check whether `total_args` should include the
+self slot at all on this path (the C++ CALL handler does `args--; totalArgs++` only when
+selfOrNull is non-null).
+
+Diagnostics available (all behind `ALIF_RUST_TRACE=1`): the fault handler prints
+`rip`, `base` (`&installFaultHandler`, so `nm` on the binary turns the delta into a
+function), and the full register set; the callVector bridge prints `enter` (callable
+type, pointer, total, null count, bytecode offset), `converted nulls`, and `exit`.
+
+## 2026-12-26 21:32 — the hook crash is gone: CALL_KW passed the wrong counts
+
+Root cause of the `_alifEval_vector` null deref: CALL_KW. The C++ splits the counts
+(`totalArgs` for the converted array, `positionalArgs = totalArgs - len(kwnames)` for the
+call itself), and `_alifEval_vector` increfs `args[positional + i]` for every keyword name.
+Our Rust passed one count for both, so the callee increfed one slot past the converted
+array and hit the scratch guard slot, which is zero-initialised.
+
+Fix (this commit): `alifRustC_eval_kwCount` and a separate `alifRustC_eval_callVectorKw`
+that converts `total_args` entries but calls with `positional_args | OFFSET`. The inline
+path also gets `positional_args`.
+
+With that in place `t1.alif` under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1` no longer segfaults.
+It now stops on the next real frontier: `alif-eval: opcode 30 is not ported yet`, which is
+PUSH_EXC_INFO — the exception family is the next block of work (RAISE_VARARGS,
+PUSH_EXC_INFO, POP_EXCEPT, RERAISE, CHECK_EXC_MATCH, CLEANUP_THROW).
+
+## 2026-12-26 22:08 — the Rust eval loop runs whole programs
+
+RAISE_VARARGS landed, and with it `t1.alif` runs end to end through the Rust loop
+(`ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 ./linuxBuild/build/alif /tmp/t1.alif` -> `1`, exit 0).
+
+Test sweep under the hook, comparing against the default (C++ eval) build:
+13 of 15 files in `tests/` print exactly the same output.
+- `tests/t11_containers.alif` stops on `opcode 13` = FORMAT_WITH_SPEC (not ported).
+- `tests/t9_delete.alif` still segfaults under the hook while the default build prints
+  `صح` / `7`. Next target: DELETE_SUBSCR / STORE_SUBSCR stack handling.
+
+### t9_delete crash, where it stands (22:19)
+
+Not the traceback path: with `ALIF_RUST_TRACE=1` every frame handed to
+`alifRustC_eval_tracebackHere` during the unwind has a live `executable`, and the guard
+added on that hypothesis changed nothing, so it was removed. The fault is a null object
+being increfed inside `_alifFrame_makeAndSetFrameObject` (`mov 0xc(%rbp),%eax` with
+`rbp == 0`, which is why `si_addr` reads 0xc). The frame reaching it is valid, so the
+null is what that function builds from the raised exception: check
+`alifErr_getRaisedException` there first — during our unwind the exception may already
+have been consumed by `getRaisedException` in the handler-finding step, leaving the
+error state empty when the frame object is made.
+
+### t9_delete, 22:33: the frame object is fine, the crash is after it
+
+Instrumented `_alifFrame_makeAndSetFrameObject` and the traceback hook together. Every
+frame that reaches them during the unwind is valid and has a live code object, and the
+frame object gets built. The fault comes after the second pass over the same frame
+(0x...f32d8): the traceback hook runs twice on that frame, the second time with the frame
+object already set, and then a null object is increfed. Two passes over one frame means
+the handler on that frame re-raised and the unwind came back to it, which is legitimate,
+so the null is in what the handler itself did. The Frame.cpp print has been reverted; the
+`[tb]` line in the bridge stays (it is trace-gated and it is what produced this).
+
+Next: trace the handler body that re-raises. `t9_delete` is the only test that unwinds out
+of a function frame, so it is also the only coverage of that path right now.
+
+## 2026-12-26 22:55 — 14/15 tests and 5/6 benchmarks run through the Rust loop
+
+Two more handlers landed: FORMAT_WITH_SPEC and SET_UPDATE (new bridges
+`alifRustC_eval_formatWithSpec`, `alifRustC_eval_setUpdate`; the set header had to be
+included in bridges.cpp).
+
+Under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1`:
+- `tests/`: 14 of 15 files print exactly what the C++ build prints. No file stops on an
+  unported opcode any more. Only `t9_delete.alif` still crashes.
+- `benchmarks/b1..b6`: b1_nested, b2_sort, b4_graph, b5_hash, b6_matmul all print the same
+  checksum as the C++ build. `b3_queens` gets killed (exit 137) instead of printing 2680.
+
+Also fixed the traceback placement: the C++ logs the traceback once on the way out of the
+error path and `resume_with_error` jumps straight back to the unwind, so the call no
+longer sits inside the unwind loop. That did not clear t9, which re-raises on the same
+frame, but the placement now matches the C++.
+
+Next: t9_delete and b3_queens are the same class of failure (unwinding out of a function
+frame). Both need the re-raise path looked at.
+
+### t9 / b3, 23:00: where the unwind actually goes
+
+`[unwind]` tracing shows the unwind walking real frames and finding handlers, not looping:
+`offset=92 handler=177 level=1`, then `offset=111 handler=194`, and the crash comes after
+entering that handler. A guard for a null raised exception never fires, so the exception
+state is intact; the null object that gets increfed is inside the handler body itself.
+Both t9_delete and b3_queens end here, so the next step is to dump the bytecode of the
+handler at those offsets and walk it by hand against the C++.
+
+## 2026-12-26 23:16 — DELETE_FAST wrote zero bits, and that was t9
+
+The crash was `_alifFrame_clearLocals` reading a local slot whose bits were 0: the C++
+stores the NULL stack ref (`_alifStackRefNull_`, bits 1) when a local is deleted, and
+DELETE_FAST in Rust stored `bits: 0`, which is not a stack ref at all. Frame teardown
+walks every slot and dereferences it. Fixed by using the NULL bits and `setLocal` (which
+closes the old value) exactly as the C++ `SETLOCAL(oparg, _alifStackRefNull_)` does.
+
+Result: `tests/` is 15 of 15 identical to the C++ build under the hook.
+
+`benchmarks/b3_queens.alif` is the last one: it gets OOM-killed in about a second
+(the C++ build answers 2680 in 0.74s). That is a leak or a runaway recursion, not a
+wrong answer, and it is the next thing to chase.
+
+## 2026-12-26 23:20 — full equivalence under the Rust loop
+
+The b3_queens failure was a leak, not an interpreter bug: the entry trampoline buffer was
+`Box::leak`ed on every entry, and every nested call makes its own entry, so a recursive
+program grew the process until the OOM killer took it. The buffer now lives exactly as
+long as its entry (dropped after `evalLoop::run` returns; the loop has already popped the
+entry frame by then).
+
+Result, under `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1` compared against the default build:
+- `tests/`: 15 of 15 identical.
+- `benchmarks/b1..b6`: 6 of 6 identical. b3_queens prints 2680 in 2.03s against the C++
+  0.74s, so the Rust loop is about 2.7x slower on that workload, not wrong.
+
+Phase 4 of the gate now runs every program with `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1`, so nested
+and method calls go through Rust as well. It is green on all 34 programs, and AGENTS.md
+carries the updated gate description.
+
+## 2026-12-26 23:52 — RERAISE, with its own test
+
+`RERAISE` is ported: the exception on top of the stack becomes the raised one, and with an
+oparg the saved instruction offset goes back into the frame before the unwind. New
+bridges: `alifRustC_eval_isLong`, `alifRustC_eval_longAsLong`, `alifRustC_eval_setLastiTypeError`
+(the Arabic "lasti" message stays in C++).
+
+`tests/t16_reraise.alif` covers it: a raise inside an except block, caught by the outer
+handler. Both builds print `داخل المعالج` / `أعيد الإطلاق` / `بعد`.
+
+Gate, four phases, 35 programs: 35/35 in every phase.
+
+## 2026-12-26 23:56 — the Rust object paths are broken when the loop runs everywhere
+
+Gate phase 3 (`ALIF_RUST_LOOP=1 ALIF_RUST_OBJ=1`, no hook) is green, but that only exercises
+the object paths in the outermost frame. Adding the hook turns them on for every frame and
+nothing passes:
+
+`ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 ALIF_RUST_OBJ=1 ./linuxBuild/build/alif tests/t7_unary.alif`
+
+fails during interpreter bootstrap with
+`خطأ_نوع: اول معامل في يبدا_ب() يجب ان يكون نص او مترابطة من النصوص, وليس صحيح`
+(a boolean where a string belongs), so one of the Rust object slices returns the wrong
+object rather than the wrong truth value. All 16 files in `tests/` differ that way.
+
+That is the object-model stage's real starting point: the slices were written when the loop
+never ran, and now they can be exercised. Next: bisect which slice (`isTrue`,
+`compactValue`, the unary and binary paths) hands back a boolean where the operand is
+expected, starting from that startswith call.
+
+### 23:57 — the object paths work now, and the reason they did not
+
+`compactValue` read the compact-int tag off ANY object. `alifLong_isCompact` is only
+meaningful for a long (the C++ callers check `ALIFLONG_CHECKEXACT` first); without that
+check the Rust version read whatever bytes sat at the tag offset of a string or a bool and
+called them an integer. That is what handed a boolean to `يبدا_ب()`. New bridge
+`alifRustC_eval_isLongExact`, checked at the top of `compactValue`.
+
+With that, `ALIF_RUST_LOOP=1 ALIF_RUST_HOOK=1 ALIF_RUST_OBJ=1` matches the C++ build on all
+16 test files and all 6 benchmarks. Gate phase 5 now runs exactly that combination, so the
+object paths are enforced in every frame.
+
+## 2026-12-27 00:09 — the gate was comparing stale binaries, and the traceback differs
+
+**The gate trap.** `check.sh --fast` reuses `build/alif_cpp` and `build/alif_eval` instead
+of rebuilding them. Both were from 15:16 today, so every `--fast` run since then compared
+two nine-hour-old binaries and reported green. It now refuses to run when either copy is
+older than any source file under `source/` or `rust-port/`; a stale binary can no longer
+produce a pass. Use the full run when in doubt.
+
+**What the fresh gate says.** 29 of 35 identical, 6 differ, all six in `examples/`, and all
+six only in the traceback text: the Rust path prints two extra entries before the real one,
+for example in `PrimeNumbers.alif` an extra `السطر -1` and an extra `السطر 21`, the second
+tagged `خلل خطأ_قيمة:`. Same final error line, same exit code.
+
+That looks like exception chaining rather than a duplicated traceback: the extra entries are
+a ValueError that the program catches at line 21, and it is showing up as the context of the
+RuntimeError raised later at line 19. In the C++ the caught exception is not left where the
+next raise picks it up as context. First place to look: POP_EXCEPT / PUSH_EXC_INFO leaving
+the handled exception in `excInfo` (which `_alifErr_setObject` uses for implicit chaining)
+when the C++ has cleared it. Do not suppress the lines; find the rule.
+
+**Where the chain comes from, from the code.** `_alifErr_setObject`
+(`source/AlifCore/Objects/Errors.cpp:186-207`) builds `__context__` from
+`_alifErr_getTopMostException(_thread)->excValue` — the exception stack, not the error state.
+So the extra ValueError entries mean `excInfo->excValue` still holds the caught ValueError at
+the moment the later RuntimeError is set. The C++ clears it in POP_EXCEPT
+(`ALIF_XSETREF(exc_info->excValue, IS(exc_value, NONE) ? nullptr : steal(exc_value))`), and
+our POP_EXCEPT does the same call through `alifRustC_eval_excInfoSwap`. So the open question
+is which value reaches our POP_EXCEPT: if the handler's stack top is not the exception our
+PUSH_EXC_INFO pushed, we restore the wrong thing and leave the ValueError in place.
+Instrument POP_EXCEPT to print the value it restores and compare it with what PUSH_EXC_INFO
+stored, on `examples/PrimeNumbers.alif`.
+
+### 00:14 — the exception stack has one item, so the chain is not a stale item
+
+`excInfo` is only pushed/popped for generators (`giExcState.previousItem`,
+AlifEval.cpp:2803 and 3796). Frames do not push an exception item, so
+`_alifErr_getTopMostException` cannot walk to an older one and the "stale stack item"
+idea is out. With `excInfo->excValue` proven null after POP_EXCEPT, the remaining place
+`__context__` can come from is the moment `_alifErr_setObject` runs for the EOF error:
+print `_alifErr_getTopMostException(_thread)->excValue` at the top of `_alifErr_setObject`
+and compare it with what the C++ build has at the same point. That is a two-line,
+trace-gated print in Errors.cpp, and it settles which side sets the context.
+
+### 00:26 — the chaining is identical; the difference is in the traceback entries
+
+Printed `_alifErr_setObject`'s value and context on both paths for
+`examples/PrimeNumbers.alif`. The sequence is the same on both: the ValueError first with
+no context, then the later errors with the ValueError as context. So `__context__` is not
+the difference — the C++ chains exactly the same way.
+
+What differs is how many entries end up on the traceback. The Rust path calls the traceback
+bridge 17 times for this program; the C++ calls `alifTraceBack_here` directly so the bridge
+cannot count it. Note that a bridge call does not always add an entry: the C++ skips frames
+that cannot own a frame object (`_alifFrame_getFrameObject` returns null, as it does for the
+CSTACK trampoline), and the bridge makes the same check.
+
+Next, and it is a five-minute measurement: print inside the C++ `error:` label in
+AlifEval.cpp (trace-gated) so both sides' entry counts can be compared directly, and print
+the lasti each entry gets. `السطر -1` in the Rust output says one of our entries has a bogus
+lasti, which is where the extra lines most likely come from.
+
+### 00:29 — both sides log traceback entries; the difference is which exception they land on
+
+Printed inside the C++ `error:` label (trace-gated, reverted after the measurement):
+`examples/PrimeNumbers.alif` takes **15** error transitions in the C++ build and adds a
+traceback entry on each. The Rust path never enters that label (it has its own loop), and its
+bridge is called 17 times for the same program. So both sides are logging entries; the count
+is not the difference.
+
+What is left is which exception each entry is attached to, or what the printer walks. The next
+measurement: print the raised exception pointer at both points (the C++ label and our unwind)
+and check that the entries land on the same object. If they do, the difference is in the
+traceback printer's walk (`__context__` vs `__cause__`, or `__suppress_context__`), which is
+library code and can be read directly.
+
+### 00:31 — the printer, and what the output shape actually says
+
+The traceback printer is `source/AlifCore/Objects/AlifRun.cpp`. `print_exception` prints the
+traceback of the raised value, then its type and message. `printException_causeAndContext`
+walks `__cause__` first (message `_causeMessage_`), then `__context__` unless
+`suppressContext` is set (message `_contextMessage_`), and each chained exception is printed
+through `print_chained`.
+
+The Rust output for `PrimeNumbers.alif` shows the ValueError's two entries and its
+`خلل خطأ_قيمة:` line **without** the `_contextMessage_` separator text, and without the blank
+line `print_chained` writes. So either the ValueError is being printed as the same exception's
+traceback rather than as a chained one, or the entries are landing on the raised exception's
+own traceback chain. Read `printException_causeAndContext` and `print_chained` against that
+output first; it is library code and it is short. That is where the next run starts.
+
+## 2026-12-27 00:36 — the traceback difference was our routing, and it is fixed
+
+The C++ logs a traceback entry only on the `error:` path. RERAISE, CLEANUP_THROW and a
+completed bare reraise jump straight to `exception_unwind`, so they add **no** entry. Our
+loop sent every one of them through the same traceback call, so a program that reraises
+inside a handler accumulated entries the C++ never had — exactly the extra lines in the six
+examples.
+
+Fixed with one flag across the dispatch loop: `logTraceback`, set true at the top of every
+dispatch, cleared by RERAISE and CLEANUP_THROW, and set to `err == 0` by RAISE_VARARGS
+(do_raise returns 1 for a completed reraise, which is the direct path).
+
+Result against a freshly built reference, 35 programs: **34 identical, 1 differ**. The one
+left is `examples/لعبة_اكس-او_بالذكاء_الإصطناعي.alif`, and it differs only because the Rust
+loop stops with `alif-eval: opcode 91 is not ported yet` — LOAD_SUPER_ATTR, which `super()`
+in a class needs. That is the honest "not ported" abort, not a wrong answer.
+
+## 2026-12-27 00:47 — LOAD_SUPER_ATTR, and where it was hiding
+
+`LOAD_SUPER_ATTR` (opcode 91) is ported: it builds `super(class, self)` through a new
+`alifRustC_eval_callSuper` bridge, reads the attribute the oparg names, and pushes it with
+the NULL marker when the oparg asks for a method. With it, the last example
+(`لعبة_اكس-او_بالذكاء_الإصطناعي.alif`) matches the C++ build byte for byte.
+
+Worth recording: that gap was found by `examples/`, not by the benchmarks. That is the
+second time tonight — the first was the traceback routing, which only the examples showed.
+The benchmarks are loops over numbers and lists; the examples are programs with classes,
+inheritance, input and error paths. A gate that only ran benchmarks would have called this
+port finished.
+
+The gate also has `--all` now: each phase still stops on its first difference by default,
+because a gate wants a fast no, but `--all` keeps going and lists every difference so "how
+many are behind the first one" has an answer.
+
+## 2026-12-27 01:03 — the release binary was not runnable on its own
+
+`source/Modules/تحديد_المسارات.alif` resolves the standard library by searching upward from
+the executable's own directory for `library/نظام_التشغيل.aliflib`. The published bare binary
+sits alone, so that search finds nothing, prints `لم يتم العثور على مكتبة المنصة المنفصلة`
+and exits. The gate never saw it because every test in the repo runs from a checkout where
+`library/` is right there.
+
+What the release does now:
+- The bare binary is still published, for people who have a checkout.
+- A tarball `alif-<version>-linux-x86_64.tar.gz` is published with the binary and `library/`
+  beside it. That is the asset to download. It is 1,387,782 bytes for 0.1.0.
+- The publish job unpacks the tarball into a clean temporary directory, runs
+  `tests/t7_unary.alif` from there, requires the expected last line and requires the
+  "cannot find library" warning to be absent. It fails before uploading otherwise.
+
+Checked locally the same way: unpacked into a fresh directory with no repo around it, it
+prints `-5 / 5 / خطأ / صح`.
+
+## 2026-12-27 01:18 — the traceback routing is a field on LoopState now
+
+`Flow::Error` cannot say whether the C++ would have gone to `error:` (log an entry) or to
+`exception_unwind` (add nothing), so `LoopState` carries `logTraceback: bool`. Default
+`true`, the dispatcher sets it back to `true` on every instruction, a handler lowers it
+before returning `Flow::Error`, and a handler that forgets gets the logged route (an extra
+entry you can see, not a missing one). The contract is in ABI.md; the proof is
+`tests/t17_traceback_call.alif` and `tests/t18_traceback_reraise.alif`, both compared
+against C++. Gate: 37/37 in all five phases.
+
+## 2026-12-27 01:39 — the crate is built by cargo, not by make, and I was fooled by it
+
+`make release USE_RUST_EVAL=1` links `rust-port/eval/target/release/libalif_eval.a`; it does
+not build it. Nothing in the Makefile does. So `rm -f build/alif && make` after editing a
+`.rs` file produces a fresh binary out of a stale library, and every test in it is a test of
+code you did not write. That happened here: the 01:18 gate ran on a library from 00:46, so
+the `logTraceback` field and the traceback tests were not actually exercised.
+
+The build for a `.rs` change is:
+
+    (cd rust-port/eval && cargo build --release)   # or rust-port/build.sh for everything
+    cd linuxBuild && rm -f build/alif && USE_RUST_EVAL=1 make release -j4
+
+`check.sh --fast` now refuses when `libalif_eval.a` is older than any file under
+`rust-port/eval/src`, so the mistake fails loudly instead of passing.
+
+## 2026-12-27 01:54 — where the port stands before the speed work
+
+Baseline on the rebuilt binary, one run each, same box:
+
+| program | C++ | Rust | ratio |
+| --- | --- | --- | --- |
+| b1_nested | 0.756 | 0.986 | 1.30 |
+| b2_sort | 1.411 | 1.956 | 1.39 |
+| b3_queens | 0.793 | 1.804 | 2.27 |
+| b4_graph | 0.787 | 1.157 | 1.47 |
+| b5_hash | 0.900 | 1.063 | 1.18 |
+| b6_matmul | 0.947 | 1.232 | 1.30 |
+| total | 5.594 | 8.198 | 1.47 |
+
+b3 is the outlier: the innermost loop is function calls and comparisons, which is where a
+call into C++ for every incref/decref hurts most. That points at Step 0 of the speed plan:
+inline the refcount fast path (owned-by-this-thread increment and decrement) so the common
+case never leaves Rust, and keep the bridge call for the shared/immortal cases.
+
+Not reachable from source today, so not testable: END_ASYNC_FOR (needs an async iterator; no
+event loop in the tree) and CLEANUP_THROW (needs `انتج من`, which dies at opcode 19
+GET_YIELD_FROM_ITER in the C++ reference itself, recorded in problems-لغة-ألف.md).
+
+## 2026-12-27 02:20 — refcount fast path inlined
+
+`stackRefDup`/`stackRefClose` called into C++ for every incref and decref. They now read
+`refLocal` and `threadID` straight out of the object header and write `refLocal` themselves
+when the object belongs to this thread, which is the common case. Two slow paths still go
+through the bridge: an object owned by another thread, and a decrement that reaches zero
+(where the merge and the deallocator live). An immortal object (refLocal = u32::MAX) returns
+without touching anything, exactly like the C++.
+
+The offsets (threadID 0, refLocal 12, refShared 16) are now part of layoutcheck, so the Rust
+mirror is checked against the C++ compiler: 22/22 object match.
+
+Measurement, best of three on an idle box:
+
+| program | C++ | Rust | ratio |
+| --- | --- | --- | --- |
+| b1_nested | 0.737 | 0.908 | 1.23 |
+| b2_sort | 1.374 | 1.629 | 1.19 |
+| b3_queens | 0.782 | 1.753 | 2.24 |
+| b4_graph | 0.746 | 1.093 | 1.47 |
+| b5_hash | 0.848 | 1.017 | 1.20 |
+| b6_matmul | 0.910 | 1.089 | 1.20 |
+| total | 5.397 | 7.489 | 1.39 |
+
+Clean A/B, same session, previous commit c7f8ade1 built in a worktree, best of three each:
+Rust 7.722 s before, 7.294 s after, C++ 5.299 s. That is 5.5% off the Rust total and 1.46x to
+1.38x. b2 and b6 gained the most; b3 barely moved. b3_queens barely moved, so the cost there is not refcount traffic; it is the call
+opcodes themselves, which is the next thing to look at.
+
+## 2026-12-27 03:05 — the integer comparison fast path was tried and reverted
+
+COMPARE_OP called into C++ for every comparison. I added a path for two compact ints that
+compares them in Rust and pushes the boolean, mirroring the `oparg & 16` truth-value handling.
+The gate stayed 38/38, so it was correct.
+
+It moved the number by nothing. Interleaved best of three, both binaries in one session:
+previous 7.384 s, with the fast path 7.412 s. b3_queens, the program I wrote it for, went from
+1.707 to 1.695, which is inside the noise.
+
+So it is reverted rather than kept: an unmeasured extra branch in the hottest arm is exactly
+what makes the next measurement harder to read. The lesson for the next attempt is that the
+C++ call per comparison is not what costs in b3; the cost is somewhere in the call path
+itself, and the next step is to count where the time actually goes instead of guessing
+another arm.
+
+## 2026-12-27 03:24 — counted the opcodes, and the fast paths are gated on a flag nobody sets
+
+`ALIF_RUST_COUNT=1` (new) prints the instruction mix. b3_queens, 1.9M instructions into the
+program and about 210M dispatched:
+
+LOAD_FAST_LOAD_FAST 35.3M, BINARY_OP 25.6M, LOAD_FAST 24.1M, COMPARE_OP 20.3M,
+BINARY_SUBSCR 20.1M, POP_JUMP_IF_FALSE 14.1M, FOR_ITER 9.6M, STORE_FAST 9.2M,
+POP_JUMP_IF_TRUE 8.0M, JUMP_BACKWARD 7.6M.
+
+That explains the earlier 0% result: the integer fast path in BINARY_OP sat behind
+`rustObjectEnabled()` (ALIF_RUST_OBJ=1), which no benchmark run sets, so the path I added to
+COMPARE_OP and the one already in BINARY_OP both never executed in the default build.
+
+Turning both on unconditionally was measured interleaved against 3c122366, best of three:
+previous 7.394 s, with them 7.395 s. b3_queens did improve, 1.679 to 1.605, and b6_matmul got
+worse, 1.084 to 1.111, so the two cancel.
+
+The reason is visible in the code: `compactValue` calls `alifRustC_eval_isLongExact` across the
+bridge for each operand, so a "fast path" still pays up to two C++ calls and saves one. The
+next attempt has to read the type pointer directly (TYPE_OFFSET is already in object.rs) and
+compare it with the long type, with no call at all, before any of this is worth enabling.
+
+## 2026-12-27 03:44 — the integer check with no call behind it
+
+`compactValue` asked the bridge `isLongExact` per operand, so every "fast path" paid two C++
+calls to save one. `compactValueFast` in object.rs reads the type pointer at `TYPE_OFFSET` and
+compares it with `&_alifLongType_` (fetched once through the new `alifRustC_eval_longType`
+bridge and cached), then decodes the tag and digit exactly as `compactValue` does. BINARY_OP
+and COMPARE_OP use it, and neither is gated on `ALIF_RUST_OBJ` any more: that gate is what hid
+the old path from every benchmark run.
+
+Interleaved, best of three, both binaries in one session: 7.586 s before, 7.283 s after, 4.0%
+off. b3_queens 1.708 to 1.585, b2_sort 1.697 to 1.550. Gate 38/38 in all five phases, layout
+22/22, run-tests 27/27.
+
+Against C++ at 5.299 s the ratio is now 1.37x, from 1.47x at the start of the night.
+
+## 2026-12-27 04:05 — the list subscript, and 8.3% off
+
+`BINARY_SUBSCR` called into C++ for every list index, 20.1M of b3's instructions. The fast
+path takes a list indexed by a non-negative compact int: the exact list type is compared
+through `&_alifListType_`, the length is read at `VAR_SIZE`, the item at `LIST_ITEM`, and the
+element is incref'd and pushed. A negative index, an out-of-range one, a dict, a string or a
+subclass all fall through to the C++ `getItem`, so the error a user sees is still the one the
+C++ raises.
+
+Interleaved, best of three, both binaries in one session: 7.213 s before, 6.612 s after, 8.3%
+off. b6_matmul 1.077 to 0.830, b3_queens 1.597 to 1.452, b2_sort 1.567 to 1.392.
+
+Against C++ at 5.299 s that is 1.25x, from 1.47x at the start of the night: refcount 5.5%,
+integer check 4.0%, list subscript 8.3%.
+
+The release notes also had a broken copy-paste line: the unpack command was written with a
+literal `<version>` placeholder inside a double-quoted bash string, so the published page told
+the user to run `./alif- -linux-x86_64/alif`. It interpolates `$VERSION` now, and the speed
+line carries 7.283 / 5.299 / 1.37, the numbers from the measurement before this change.
+
+## 2026-12-27 04:27 — cached True/False bits: measured, reverted
+
+POP_JUMP_IF_FALSE and POP_JUMP_IF_TRUE asked the bridge for the True/False stack-ref bits
+on every jump: 22M calls in b3 alone for a value that never changes. Caching both in a static
+looked free. It was not: interleaved, best of three, same host, previous 9.343 s against
+9.536 s with the cache, slower on every one of the six programs. Reverted.
+
+The measurement is also a warning about the box: a sandbox restart moved every number by about
+40% (C++ b1 went from 0.708 to 1.090 for the same binary). Absolute seconds are only
+comparable inside one session on one host; the ratio and interleaved A/B are the only honest
+comparisons, which is why every decision tonight was made that way.
+
+## 2026-12-27 04:48 — the breaker read, inlined, measured, reverted
+
+JUMP_BACKWARD ran 7.6M times in b3 and called the bridge twice each: the QSBR quiescent state
+and the eval breaker. The breaker is one relaxed load of `AlifThread::evalBreaker` at offset 24,
+so reading it directly (offset verified by layoutcheck, 23/23 while it was in) removes one call
+per backward jump.
+
+Interleaved, best of three: 9.469 s before, 9.462 s after. b3 improved 1.957 to 1.910 and b1
+got worse by the same amount. Net zero, so it is reverted.
+
+Two zero results in a row on this host, and the reason is probably the host itself: since the
+restart at 04:15 every number is about 40% higher and the spread between runs is wider, which
+is enough to hide a 2% effect. The honest conclusion is that single-opcode micro-optimisation
+has run out of room at this noise level, and the next step is the one the plan already had
+after this stage: the value representation, not another arm.
+
+## 2026-12-27 04:59 — integer baseline for the representation stage
+
+`ALIF_RUST_COUNT=1` now also counts the integers the loop builds, split into the cached small
+ones (no allocation) and the ones that become a new long object (one allocation each).
+
+| program | integer results | from the small cache | allocated |
+| --- | --- | --- | --- |
+| b6_matmul | 31.4M | 8.1M | 23.3M |
+| b2_sort | 31.9M | 0.25M | 31.6M |
+| b3_queens | 25.6M | 23.9M | 1.7M |
+
+That is the case for the stage in one table. In b6 three of every four integer results become
+an allocated long object that is freed shortly after, and in b2 it is 99 of every 100. b3 is the
+opposite: it works almost entirely inside the small-int cache, which is exactly why no integer
+change moved it and why its remaining cost is the call path.
+
+The plan for the stage, following main's rules:
+- a stack slot may hold an unboxed integer as an immediate, distinguished from a pointer by a
+  tag the refcount code never produces;
+- every crossing into a bridge or a container boxes first, and that boundary is the only place
+  the two forms meet;
+- `ALIF_RUST_ASSERT=1` builds the loop with a check at every boundary that the boxed and
+  unboxed forms agree, and the gate runs with it on while the representation changes;
+- the layout offsets go into layoutcheck before anything reads them.
+
+## 2026-12-27 05:24 — the boundary check exists before the representation changes
+
+`ALIF_RUST_ASSERT=1` makes every crossing out of the loop refuse an unboxed value, and the gate
+now runs all 38 programs with it on (phase 6, "assert boundary"). The representation is
+unchanged, so today it proves only that the check is wired: 38/38 in all six phases.
+
+The tagging, in one place in evalLoop.rs:
+- `0b...000` pointer, owned and refcounted;
+- `0b...001` pointer, immortal (`obj | 1`);
+- `0b...010` immediate integer, value in the top 61 bits.
+Objects are 8-byte aligned, so the three cannot collide. `isImmediate`, `immediateBits` and
+`immediateValue` are the only code that knows the tag.
+
+`boundary(bits, opcode)` is what BINARY_OP, COMPARE_OP, BINARY_SUBSCR and FOR_ITER now call
+before handing a slot to C++. It is the single place the rule lives, so a new arm gets the
+check by using it.
+
+`ALIF_RUST_ASSERT_SELFTEST=1` makes the first boundary call report a violation on purpose. Run
+it once and you see `alif-eval: ASSERT an unboxed value reached a boundary (opcode 67, bits
+0x3a)` and the process aborts. A check nobody has seen fire is not a check; that is what the
+self-test is for.
+
+Still to do before any arithmetic is unboxed: the CALL family passes its arguments from
+call_handlers.rs, and those slots do not go through `boundary` yet.
+
+## 2026-12-27 05:42 — the CALL boundary is closed
+
+CALL, CALL_KW and CALL_FUNCTION_EX hand an array of slots to a callee's frame, which is the
+one place an unboxed value could leave this frame and turn up in someone else's.
+`checkArgSlots` walks the whole array before both the inline push and the vector call, and in
+assertion mode refuses an immediate in any slot. Gate: 38/38 in all six phases.
+
+## The boxing rule for the first unboxed arithmetic (written before the code)
+
+The next change puts an immediate in a slot instead of allocating a long object. Three places
+have to know about it, and only three:
+
+1. `stackRefClose` and `stackRefDup`: an immediate is not a pointer and owns nothing, so both
+   become no-ops for it. This is the refcount rule and it is why the tag was chosen so a
+   pointer can never look like an immediate.
+2. `compactValueFast`: reads an immediate's value directly instead of dereferencing it. Without
+   this, the comparison and arithmetic paths would dereference a tagged integer as an address.
+3. `boundary`: it stops refusing and starts boxing. It has to hand the caller both the object
+   and the fact that the object was created, because that object is a new reference and the
+   caller must release it after the bridge call returns. The shape to use is a small guard:
+
+       let arg = Boundary::new(slot.bits, opcode);   // boxes if needed, remembers it
+       let ptr = arg.ptr();                          // what the bridge sees
+       ... bridge call ...
+       // arg drops here and releases the boxed temporary
+
+   An arm that forgets the guard leaks one integer object per execution; an arm that releases
+   twice frees a live object. That is why the guard owns it rather than each arm remembering.
+
+Until all three are in, nothing gets unboxed: a half-applied representation is exactly the
+failure main warned about, where small inputs still print the right answer.
+
+## 2026-12-27 06:02 — the groundwork for unboxing, and why the last step is not done
+
+In: `stackRefClose`/`stackRefDup` treat an immediate as owning nothing; `compactValueFast`
+reads an immediate instead of dereferencing it; `Boundary` boxes an immediate into a real
+object for a bridge call and releases the temporary on drop, and BINARY_OP, COMPARE_OP,
+BINARY_SUBSCR and FOR_ITER use it. Gate 38/38 in all six phases, plain and assertion builds.
+
+Not in: an actual immediate on the stack. The reason is a count, not a doubt. An unboxed value
+that survives one instruction can reach any arm that reads a slot and hands it to C++, and
+there are 56 such reads (42 in evalLoop.rs, 14 in call_handlers.rs). TO_BOOL is the smallest
+example: it calls `objIsTrue(value.asObjectBorrow())`, which would dereference a tagged integer
+as a pointer. Converting all 56 to the owning helper is mechanical, but each one has to be read
+for who owns the boxed temporary, and that is a session of its own rather than the last ten
+minutes of this one.
+
+The order for that session: convert the 56 reads to `Boundary` first with the representation
+unchanged (the gate proves no behaviour moved), then put the first immediate on the stack in
+BINARY_OP, then measure.
+
+## 2026-12-27 06:24 — 16 of the slot crossings go through the guard
+
+The boundary rule only means something if every place that hands a slot to C++ uses it. Of the
+42 reads in evalLoop.rs, 16 now build a `Boundary` and pass `.ptr()`: BINARY_OP, COMPARE_OP,
+BINARY_SUBSCR (both the int and the slice form), FOR_ITER, SET_UPDATE, FORMAT_WITH_SPEC,
+UNARY_NEGATIVE/INVERT, TO_BOOL, GET_ITER, IS_OP, CONTAINS_OP, DELETE_SUBSCR, LOAD_ATTR's
+getMethod, STORE_SUBSCR, STORE_ATTR, SET_ADD, STORE_NAME, DICT_MERGE.
+
+The rest are not stack slots (they read `frame.globals`, a local cell, or a code object), or
+they pass a value the C++ STEALS, where the guard's release would be wrong. Those need the
+other half of the rule: for a stolen slot the loop must box and then let the callee own it, and
+that is a different helper.
+
+Gate: 38/38 in all six phases, plain and assertion. Nothing is unboxed, so this run's only job
+was to prove the conversion changed nothing, and it did not.
+
+## 2026-12-27 06:44 — the stolen half of the boundary rule
+
+`stolen(bits)` is the other helper: an immediate is boxed and the box becomes the callee's, so
+nothing is released here. `Boundary` (the owning guard) and `stolen` are the two ways a slot
+may cross, and which one applies is decided by the bridge's ownership, not by taste.
+
+Converted to `stolen`: LIST_APPEND (value), STORE_DEREF's cell set (value, boxed then passed as
+a reference), RETURN_VALUE, and the two `asObjectSteal` sites in LOAD_ATTR's method path and the
+store path.
+
+Still raw, and listed rather than guessed: UNPACK_SEQUENCE, BUILD_SLICE and the BUILD_LIST /
+BUILD_TUPLE arrays take bits or a whole array rather than one object, so they need a
+box-then-bits form rather than either helper. None of them can see an immediate today because
+nothing is unboxed yet, which is why the gate is still a true statement.
+
+Gate: 38/38 in all six phases, plain and assertion.
+
+## 2026-12-27 07:06 — the last four raw sites are closed, and the first unboxing went red
+
+Closed: UNPACK_SEQUENCE and BUILD_SLICE take bits and steal, so `stolenBits` boxes an immediate
+and hands over the bits of that new object; BUILD_LIST and BUILD_TUPLE take a whole array, so
+`boxSlotsInPlace` replaces every immediate in it before the bridge steals the array. Gate 38/38
+in all six phases with the representation unchanged.
+
+Then the first immediate on the stack, in BINARY_OP add/subtract/multiply: three of the 27 test
+programs went red, in both the plain and the assertion build. The failing output was a missing
+line rather than a wrong one, which points at an arm that consumed the value in a way the
+boundary helpers do not cover yet.
+
+Reverted that one change, kept the four site fixes, and the gate is green again. The next
+attempt starts by finding which three programs failed and which opcode consumed the immediate:
+run each of them with ALIF_RUST_COUNT=1 and a one-line trace of the arm that sees an immediate.
+That is a question with an answer, not a design problem, but it needs the failing arm named
+before anything else is unboxed.
+
+## 2026-12-27 07:36 — the failing arm is named: the C++ frame teardown
+
+Re-applied the BINARY_OP immediate and bisected to a nine-line program:
+
+    دالة عمل(ن):
+        ج = 0
+        لكل س في مدى(ن):
+            ج = ج + س
+        ارجع ج
+    اطبع(عمل(5))
+
+Segfault. The same loop at module level is fine, and a function without the loop is fine, so
+the difference is an immediate stored in a **local**. `STORE_FAST` and `LOAD_FAST` are harmless
+(the loop's own refcount helpers know immediates), and `RETURN_VALUE` boxes through `stolen`.
+What breaks is the frame teardown: the C++ `frameClearAndPop` walks `localsPlus` and decrefs
+every slot as a pointer, and an immediate there is not a pointer.
+
+So the locals are a boundary, and the boundary rule as written did not include them. Three
+things fell out of the hunt and are kept, because they are correct whether or not anything is
+unboxed:
+- IMPORT_NAME passed `level` (an integer, so the first immediate in any program with an import)
+  straight to the bridge as an object: now boxed.
+- FORMAT_SIMPLE passed the value to `isExactUStr`/`format` raw: now boxed. This is the one that
+  broke the progress-bar example, a nested format spec `{ملء:░<{الطول+1}}`.
+- `slotInt` reads a slot that may already be an immediate, so the arithmetic and comparison fast
+  paths stop treating one as a pointer.
+
+The unboxing itself is reverted again. Next attempt has to box the frame's locals on the way out
+(or keep immediates out of locals entirely, which is simpler and probably the right first step:
+unbox only values that live on the stack between two instructions, never in a local).
+
+## 2026-12-27 07:51 — the first unboxed values, measured
+
+`setLocal` boxes an immediate before writing a local slot, so a local never holds one and the
+C++ teardown cannot walk into it; that is the whole safety argument in one sentence, and it is
+enforced at the single function every local store goes through. With that in place BINARY_OP
+returns an immediate for add, subtract and multiply when the result fits in 61 bits.
+
+Gate: 38/38 in all six phases, plain and assertion. run-tests 27/27.
+
+Interleaved, best of three, both binaries in one session:
+
+| program | before | after |
+| --- | --- | --- |
+| b1_nested | 0.993 | 0.840 |
+| b2_sort | 1.493 | 1.453 |
+| b3_queens | 1.549 | 1.453 |
+| b4_graph | 1.040 | 1.077 |
+| b5_hash | 0.989 | 0.991 |
+| b6_matmul | 0.890 | 0.724 |
+| total | 6.954 | 6.538 |
+
+6.0% off, with b6_matmul down 19% and b1 down 15%. Against C++ measured in the same session
+(5.274 s) the ratio goes from 1.32x to 1.24x.
+
+## 2026-12-27 08:10 — integer remainder in the fast path
+
+`\\` is modulo, and b1_nested spends its inner loop on it: `ج = ج + (س * ص) \\ 7`. NB_REMAINDER
+now computes the truncated remainder and moves it into the divisor's sign, which is what the
+C++ `l_mod` does; a zero divisor falls through so the C++ raises its own error. Checked against
+C++ on all three sign combinations (-7 \\ 3 = 2, 7 \\ -3 = -2, -7 \\ -3 = -1) and on all six
+benchmarks.
+
+Interleaved, best of three: total 6.652 before, 6.525 after, 1.9%. b1_nested 0.842 to 0.655,
+which is 22% on the program that actually uses the operator. The total is inside the noise this
+host carries, so the honest claim is b1's 22% and not the total; b2 and b3 moved the wrong way
+by amounts I cannot distinguish from run-to-run spread.
+
+## 2026-12-27 10:57 — test names collide with the library branch
+
+The branch `alif-library` on `instinct-skepr/AlifRust` (at `817e167a`) has its own `tests/`
+directory. Only six file names are shared with ours. Their `t7`..`t20` are library work
+(sum parity, asctime, sorted, minmax, round, octal, tuple args, range len, max default, float
+exp, list eq, arg errors); our `t7`..`t19` are the port's (unary, slice, delete, exceptions,
+containers, truthiness, integers, arithmetic, listcomp, reraise, tracebacks, with/except).
+
+So a merge collides on names, not only on content: the same file name means two different
+tests on the two sides, and `run-tests.sh` would happily run whichever copy survived. Whoever
+merges has to renumber one side first and re-check the expected files after renumbering.
+
+## 2026-12-27 11:09 — the inline-call path is dead, and turning it on is not a one-liner
+
+Measured first: a loop with no calls is 1.24x the C++ (36 vs 29 ms); the same loop with 300k
+tiny calls is 3.62x (141 vs 39 ms). So a call costs us about 350 ns against their 33 ns, and
+that is the b3 gap, not the opcode fast paths.
+
+Why: every Alif call goes Rust CALL -> C++ `tryFramePushAndInit` declines -> C++ `callVector`
+-> C++ eval -> Rust `run()`. The frame counter (`ALIF_RUST_COUNT=1` prints `frames entered`)
+shows 300,269 entries for 300,000 calls, and b3 makes 1,974,901 entries.
+
+The decline is the `evalFrame == nullptr` guard. `AlifInterpreter::evalFrame` is value-
+initialised to null and nothing in the tree ever assigns it, yet reading it through
+bridges.cpp gives a non-null value (0x55…), so the guard fails on every call. The other two
+conditions are satisfied: the callable's type is `دالة` and its vectorCall equals
+`alifFunction_vectorCall`.
+
+I dropped that one condition and rebuilt. It does reach the inline path - frames on the
+call microbenchmark fell from 369 to 9 - but it breaks argument passing: the interpreter dies
+in the bootstrap with `الخصائص_من_المحمل() مفقود 2 معامل مكاني` (a call arriving with no
+positional args). So the inline path has never been exercised and its argument/stack bookkeeping
+is wrong somewhere; finding it needs its own pass with the bootstrap as the test, not a rushed
+edit. Reverted; the guard stays.
+
+Next time: start from the C++ `_DO_CALL` inline block and compare it against
+`call_handlers::call` slot by slot, especially `args`/`total_args` when `selfOrNull` is null
+and when the callee is a method. The frame counter is the instrument: 369 entries for 100
+calls means nothing is inlined; 9 means it is.
+
+Second probe, same session: with the guard dropped, the inline calls that DO happen are sound - the
+bridge logged total=2 pos=2 and total=4 pos=4 frames with sane stackPointer, localsPlus and
+instrPtr. The failure comes later and lands on a call that is NOT inlined (a builtin reached
+through vectorcall, `الخصائص_من_المحمل`), which reports both of its positional args missing.
+That points at the caller's stack pointer left behind by the inline call rather than at the
+frame push: after an inline call we set the caller's sp to `original - 2 - oparg` and the result
+lands there on return, and the next call in that frame then reads its callable/self/args from
+slots that no longer line up. Check that against the C++'s `stackPointer += -2 - oparg;` plus
+`DISPATCH_INLINED`, and against how `_alifFrame_getStackPointer` reads back the field, before
+touching anything else.
+
+Third probe: our RETURN_VALUE resumed the caller at `instrPtr` with no offset, while the C++ does
+`LOAD_IP(frame->returnOffset)` - `nextInstr = frame->instrPtr + returnOffset`, with 4 recorded on
+the caller before an inline call. That is a real difference and worth fixing on its own, but
+fixing it did NOT move the bootstrap failure: it still dies on
+`الخصائص_من_المحمل() مفقود 2 معامل مكاني`. So the wrong-instruction theory is out, and the
+inline frame's own argument/stack state is where to look next. Both probes reverted; tree green.
+
+Fourth probe, the one that narrows it properly: with the guard dropped I logged every call reaching
+the bridge. The failing call arrives with `total=2` and a `دالة` callable - so our slot arithmetic
+is right and the frame IS pushed inline - yet the callee reports both positional arguments missing.
+The loss therefore happens inside `_alifEval_framePushAndInit` / `initialize_locals`, not in the Rust
+handler. Its inputs match the C++ caller's (same function stack ref, same args pointer, same
+positional count, same null kw_names, same previous frame, locals null when CO_OPTIMIZED), so the
+next thing to check is the caller's stack pointer as `_alifThreadState_pushFrame` sees it, and
+whether the new frame's memory overlaps the arguments. Needs a debugger; this box has none.

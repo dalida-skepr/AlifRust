@@ -3870,9 +3870,20 @@ static AlifInterpreterFrame* _alifEvalFramePushAndInit_unTagged(AlifThread* _thr
 }
 
 
+#include <cstdlib>
+static inline const char* alifGetenvTrace(void) { return getenv("ALIF_RUST_TRACE"); }
+
 AlifObject* _alifEval_vector(AlifThread* _tstate, AlifFunctionObject* _func,
 	AlifObject* _locals, AlifObject* const* _args, AlifUSizeT _argCount,
 	AlifObject* _kwNames) { // 1876
+	{
+		if (alifGetenvTrace() != nullptr) {
+			fprintf(stderr, "[vector] func=%p locals=%p argc=%ld kw=%p\n",
+				(void*)_func, (void*)_locals, (long)_argCount, (void*)_kwNames);
+			for (long i = 0; i < (long)_argCount; i++)
+				fprintf(stderr, "[vector]   arg[%ld]=%p\n", i, (void*)_args[i]);
+		}
+	}
 	ALIF_XINCREF(_locals);
 	for (AlifUSizeT i = 0; i < _argCount; i++) {
 		ALIF_INCREF(_args[i]);
@@ -4097,6 +4108,14 @@ raise_error:
 	ALIF_XDECREF(type);
 	ALIF_XDECREF(_cause);
 	return 0;
+}
+
+// Exported for the Rust port: do_raise is static to this file, and the
+// RAISE_VARARGS handler in Rust needs exactly this entry point. The C++
+// interpreter keeps calling do_raise directly, so nothing changes for it.
+extern "C" AlifIntT alifRustC_eval_doRaise(AlifThread* _thread, AlifObject* _exc,
+	AlifObject* _cause) {
+	return do_raise(_thread, _exc, _cause);
 }
 
 
@@ -4701,4 +4720,35 @@ AlifObject* _alifEval_loadName(AlifThread* _thread,
 			NAME_ERROR_MSG, _name);
 	}
 	return value;
+}
+
+
+// Bridge for the Rust eval loop (USE_RUST_EVAL=1).
+//
+// `get_exceptionHandler` is static to this file, so the Rust loop cannot call
+// it. This is a one-line export of that function, nothing else: the search
+// itself stays exactly where it was written.
+extern "C" AlifIntT alifRustC_eval_exceptionHandler(AlifCodeObject* _code, AlifIntT _index,
+		AlifIntT* _level, AlifIntT* _handler, AlifIntT* _lasti) {
+	return get_exceptionHandler(_code, _index, _level, _handler, _lasti);
+}
+
+
+// Bridge for the Rust eval loop: the trampoline instructions are static here.
+extern "C" AlifCodeUnit* alifRustC_eval_trampolineInstructions() {
+	return (AlifCodeUnit*)_alifInterpreterTrampolineInstructions_;
+}
+
+
+// Bridges for the Rust eval loop. The two tables below are namespace-scope
+// const, which in C++ means internal linkage: no other translation unit can
+// reference them, so the access has to happen here.
+extern "C" void* alifRustC_eval_binaryOpTable(int _oparg, void* _lhs, void* _rhs) {
+	return (void*)_alifEvalBinaryOps_[_oparg]((AlifObject*)_lhs, (AlifObject*)_rhs);
+}
+
+extern "C" void alifRustC_eval_setFunctionAttributeImpl(void* _func, void* _attr, int _oparg) {
+	AlifUSizeT offset = _alifFunctionAttributeOffsets_[_oparg];
+	AlifObject** ptr = (AlifObject**)(((char*)_func) + offset);
+	*ptr = (AlifObject*)_attr;
 }

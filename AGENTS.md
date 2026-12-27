@@ -29,6 +29,22 @@ Write in Alif anything the language can express, even if it is slower today (it 
 What Alif cannot reach (libm, system calls, the lexer core, the object model, what the interpreter itself needs) is written in Rust.
 C++ stays a reference for comparison only and is never chosen for new code.
 
+## Decision: coverage before representation
+Decided 26 Dec, by the owner through main, and not to be reopened by a later run.
+
+The port moves through the stages in order - lexer, parser, codegen, eval loop, object model, runtime
+services, modules, CLI - and the object model stage moves through its areas in the order in
+`benchmarks/objectmodel-baseline.md`. Changing the object representation (so that objects stop being
+allocated and refcounted C++ structs) is deliberately NOT part of that order.
+
+Reason: a representation change is a real design step, and doing it mid-port would put the
+identical-behaviour gate at risk while the port still covers only part of the language - a difference
+that shows up then cannot be told apart from a porting bug. It becomes its own stage, after the port
+covers the language, with its own baseline, and the owner decides on it when we get there.
+
+What this means in practice: when a slice moves code without moving a number, say so plainly. A
+correctness report that admits no speed was gained is worth more than an improvement story.
+
 ## Build
 - C++ path: `cd linuxBuild && make release -j4` -> `build/alif`
 - Rust-lexer path: `cd linuxBuild && rm -f build/alif && make USE_RUST_LEXER=1 -j4` -> `build/alif` (Rust lexer; the C++ one stays available as `alifTokenizer_get_cpp`)
@@ -88,6 +104,26 @@ Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expe
 There is no Android build in this repo at all: no Android project files, no NDK configuration and no
 CMake target for it. Adding one is new work, not a CI change.
 
+- **Object model** - next stage after the eval loop. Baseline: `benchmarks/objectmodel-baseline.md`
+  (101 bridges to 75 C++ functions, grouped by area). Start with the object protocol, then integers,
+  then sequences/maps/sets, then strings and formatting, then errors, then the call machinery.
+
+- **Eval loop (`USE_RUST_EVAL=1`)** - the interpreter loop is a separate switch, built on the same
+  pattern as the compiler one: `rust-port/eval/switch_prep.sh` copies `AlifEval.o`, renames
+  `alifEval_evalFrameDefault` to `alifEval_evalFrameDefault_cpp` with `objcopy`, and
+  `rust-port/eval/eval_switch.cpp` owns the original name and forwards to the crate. The C++ loop
+  stays in the binary and stays the default; dropping the flag restores it exactly. With
+  `ALIF_RUST_LOOP=1` the ported loop runs every instruction (without it the entry point is a
+  passthrough to the C++ loop, which keeps the wiring testable); it is at parity with C++ on all six
+  benchmarks. Gate: `benchmarks/eval/check.sh` builds both and requires identical output on all 34
+  programs (6 benchmarks, 15 tests, 8 examples, 6 repro) in five phases: the passthrough, the
+  running Rust loop, the Rust object protocol, the Rust loop with `ALIF_RUST_HOOK=1` so every
+  frame (nested calls and method calls included) is interpreted by Rust, and the object protocol
+  with the hook on so those paths are exercised in every frame rather than only the outermost one. It also fails if `alifRustEval_alifEval_evalFrameDefault` or `alifEval_evalFrameDefault_cpp` is
+  missing from the binary, so a silently inactive flag cannot pass. The timing budget is in
+  `benchmarks/eval-baseline.md` (190M opcodes/s, top 12 opcodes are 88.5% of dispatches). The linux
+  release does NOT use this flag yet: it is not wired into CI until the handlers are actually ported.
+
 ### What each platform ships, and what the remaining gaps cost
 The published binary is whatever the last build step in the workflow leaves behind, so the step
 order is the decision:
@@ -112,6 +148,10 @@ order is the decision:
   never start turns the whole run red.
 
 ## Practical notes
+- `make` does not rebuild `rust-port/eval/bridges.cpp`. There is no rule and no prerequisite for
+  `eval/bridges.o` in `linuxBuild/Makefile`; only `rust-port/build.sh` compiles it. Editing a bridge and
+  running `make` silently links the old object, so a diagnostic added there appears to do nothing. Run
+  `rust-port/build.sh` (or compile the one object by hand) before `make` whenever a bridge changes.
 - Do not edit `/memory`. Pushing is allowed and expected: the owner asked for the work to go straight to `main` on the fork `dalida-skepr/AlifRust`, no side branches, and the push credential lives in the vault item "GitHub - alif-port push token v2" (read it into a file, never print it, never put it in a URL).
 - The repo contains earlier modified files that are not our work: add only your own paths to git, never `git add -A`.
 - Traps, measurements and working steps are kept in `rust-port/NOTES.md` (the Rust crates live in
