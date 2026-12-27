@@ -272,3 +272,29 @@ AlifStatus _alifConfig_read(AlifConfig* _config, AlifIntT _computePathConfig) {
 	return status;
 }
 #endif /* ALIF_RUST_RUNTIME */
+
+/* ---- AlifRun: حواشٍ لكائنات ++C ---- */
+
+extern "C" {
+
+int alifRustC_objIsLong(void* _obj) {
+	return ALIFLONG_CHECK((AlifObject*)_obj) ? 1 : 0;
+}
+
+long long alifRustC_longAsLongLong(void* _obj) {
+	return (long long)alifLong_asLongLong((AlifObject*)_obj);
+}
+
+int alifRustC_runErrOccurred(void) {
+	return (alifErr_occurred() != nullptr) ? 1 : 0;
+}
+
+void alifRustC_runErrClear(void) {
+	alifErr_clear();
+}
+
+int alifRustC_objIsNone(void* _obj) {
+	return (((AlifObject*)_obj) == ALIF_NONE) ? 1 : 0;
+}
+
+}

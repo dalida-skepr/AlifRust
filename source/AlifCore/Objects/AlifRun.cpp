@@ -193,6 +193,7 @@ AlifIntT _alifRun_simpleStringFlagsWithName(const char* _command,
 
 
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT parse_exitCode(AlifObject* _code, AlifIntT* _exitcodeP) { // 567
 	if (ALIFLONG_CHECK(_code)) {
 		AlifIntT exitcode = (AlifIntT)alifLong_asLongLong(_code);
@@ -210,6 +211,18 @@ static AlifIntT parse_exitCode(AlifObject* _code, AlifIntT* _exitcodeP) { // 567
 	}
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int alifRustRun_parseExitCode(void*, int32_t*);
+}
+
+static AlifIntT parse_exitCode(AlifObject* _code, AlifIntT* _exitcodeP) { // 567
+	int32_t exitcode = 0;
+	int res = alifRustRun_parseExitCode((void*)_code, &exitcode);
+	*_exitcodeP = (AlifIntT)exitcode;
+	return (AlifIntT)res;
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 AlifIntT _alif_handleSystemExit(AlifIntT* _exitcodeP) { // 591
 	AlifIntT inspect = _alif_getConfig()->inspect;

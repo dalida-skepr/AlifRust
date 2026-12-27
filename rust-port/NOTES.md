@@ -2589,3 +2589,18 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
 معًا قبل كل بناء. أحد الاحتمالين: السكربت لا يطبّق الحالة كما أطبّقها يدويًا،
 أو أن السكربت يقيس بناءً لم تدخله الشيفرة. لا يُعتمد على السكربت في هذه الحالة
 حتى يُحسم ذلك بالقياس المباشر.
+
+## `AlifRun`: `parse_exitCode` (أول قطعة)
+
+- `parse_exitCode` نُقلت إلى `rust-port/runtime/src/run.rs`، والقرار فيها (هل الكائن
+  `AlifLong`؟ هل هو `-1` مع خطأ معلّق؟ هل هو `ALIF_NONE`؟) وكل عمليات الكائنات تبقى
+  في ++C عبر حواشٍ: `alifRustC_objIsLong`, `alifRustC_longAsLongLong`,
+  `alifRustC_runErrOccurred`, `alifRustC_runErrClear`, `alifRustC_objIsNone`.
+- أسماء الحواشٍ تبدأ بـ`run` لأن `alifRustC_errOccurred`/`errClear` موجودتان في
+  `rust-port/modules/bridges.cpp`، والربط فشل بـ`multiple definition` قبل التسمية.
+- التعريف ++C محاط بـ`#ifndef ALIF_RUST_RUNTIME`، والمُمرِّر في `AlifRun.cpp` نفسه
+  (الدالة ساكنة هناك). و`AlifRun.o` أُضيف إلى `RUNTIME_PREP`/`RUNTIME_REBUILD` في
+  نفس الالتزام الذي أحاط تعريفه، كما تقتضي القاعدة.
+- 33/33 بالعلم وبلا علم. **التغطية لم تُقس بعد** لهذه القطعة: حالة التعطيل لم تُكتب،
+  والاختبارات الحالية لا تمرّ على `SystemExit`، فمن المرجح أن تكون `NOT COVERED`
+  حتى يُكتب اختبارها.
