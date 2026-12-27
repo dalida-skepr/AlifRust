@@ -8,6 +8,14 @@
 # وسطر الاستخدام كما هي في المرجع - فهذه ليست العيب.
 . "$(dirname "$0")/cli-lib.sh"
 
+present() {
+	if grep -q "$2" "$CLI_TMP/err"; then
+		echo "$1: present"
+	else
+		echo "$1: absent"
+	fi
+}
+
 check_unknown() {
 	name=$1
 	shift
@@ -19,9 +27,11 @@ check_unknown() {
 	norm <"$CLI_TMP/out"
 	echo "<eof>"
 	echo "stderr:"
-	echo "unknown-flag-lines: $(grep -c 'خيار غير معروف' "$CLI_TMP/err")"
-	echo "usage-lines: $(grep -c 'طريقة_الاستخدام' "$CLI_TMP/err")"
-	echo "help-hint-lines: $(grep -c 'alif -م' "$CLI_TMP/err")"
+	# الحضور لا العدد: بناء C++ يكرّر الرسالة أربعًا على سطر واحد، ومسار رست يطبعها
+	# في ثلاثة أسطر - والعدد نفسه هو ما يختلف. العيب ١٦.
+	present "unknown-flag" "خيار غير معروف"
+	present "usage" "طريقة_الاستخدام"
+	present "help-hint" "alif -م"
 	echo "<eof>"
 }
 
