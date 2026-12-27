@@ -793,6 +793,9 @@ pub unsafe extern "C" fn alifRustUStr_formatTo(
     let _ = F_ALT;
 
     let signLen: usize = if negative { 1 } else { 0 };
+    let padWithZero = spec.flags & F_ZERO != 0 && spec.flags & F_LJUST == 0;
+    /* ++C: مع F_ZERO تُلغى الدقة ويصير الحشو أصفارًا حتى العرض */
+    let zeros = if padWithZero { 0 } else { zeros };
     let bodyLen = signLen + prefixLen + zeros + n;
     let mut pad: usize = 0;
     if spec.width > 0 && (spec.width as usize) > bodyLen {
@@ -801,7 +804,6 @@ pub unsafe extern "C" fn alifRustUStr_formatTo(
 
     let mut outBuf: [u32; 256] = [0; 256];
     let mut outLen: usize = 0;
-    let padWithZero = spec.flags & F_ZERO != 0 && spec.flags & F_LJUST == 0 && spec.precision < 0;
 
     if !padWithZero && spec.flags & F_LJUST == 0 {
         for _ in 0..pad {
@@ -937,6 +939,10 @@ unsafe fn formatStr(
         while *cStr.add(n) != 0 {
             n += 1;
         }
+        /* ++C يحدّ الدقة على النص ب UTF-8 بعدد البايتات لا المحارف */
+        if spec.precision >= 0 && (spec.precision as usize) < n {
+            n = spec.precision as usize;
+        }
         let bytes = core::slice::from_raw_parts(cStr, n);
         let mut i: usize = 0;
         while i < bytes.len() {
@@ -946,13 +952,13 @@ unsafe fn formatStr(
                 i += 1;
             } else if b0 >= 0xC2 && b0 <= 0xDF {
                 if i + 1 >= bytes.len() {
-                    return -1;
+                    break; /* ذيل مقطوع بسبب الدقة: ++C يُسقطه ويكمل */
                 }
                 units.push(((b0 & 0x1F) << 6) | (bytes[i + 1] as u32 & 0x3F));
                 i += 2;
             } else if b0 >= 0xE0 && b0 <= 0xEF {
                 if i + 2 >= bytes.len() {
-                    return -1;
+                    break;
                 }
                 units.push(
                     ((b0 & 0x0F) << 12)
@@ -962,7 +968,7 @@ unsafe fn formatStr(
                 i += 3;
             } else if b0 >= 0xF0 && b0 <= 0xF4 {
                 if i + 3 >= bytes.len() {
-                    return -1;
+                    break;
                 }
                 units.push(
                     ((b0 & 0x07) << 18)
@@ -977,7 +983,8 @@ unsafe fn formatStr(
         }
     }
 
-    if spec.precision >= 0 && (spec.precision as usize) < units.len() {
+    if !obj.is_null() && spec.precision >= 0 && (spec.precision as usize) < units.len() {
+        /* الكائن النصي: الدقة بعدد المحارف */
         units.truncate(spec.precision as usize);
     }
 

@@ -342,6 +342,72 @@ int main() {
 		AlifFormatValue value{}; value.type = 9; value.p = (const void*)w;
 		both("%5ls", cpp, spec, value);
 	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%-08d", 42);
+		AlifFormatSpec spec{ 'd', 1 | 2, 8, -1 };
+		AlifFormatValue value{}; value.type = 1; value.i = 42;
+		both("%-08d", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%08.3d", 7);
+		AlifFormatSpec spec{ 'd', 2, 8, 3 };
+		AlifFormatValue value{}; value.type = 1; value.i = 7;
+		both("%08.3d", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%#X", 255);
+		AlifFormatSpec spec{ 'X', 4, -1, -1 };
+		AlifFormatValue value{}; value.type = 1; value.u = 255;
+		both("%#X", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%.5x", 255);
+		AlifFormatSpec spec{ 'x', 0, -1, 5 };
+		AlifFormatValue value{}; value.type = 1; value.u = 255;
+		both("%.5x", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%o", 0);
+		AlifFormatSpec spec{ 'o', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 1; value.u = 0;
+		both("%o-0", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%x", 0);
+		AlifFormatSpec spec{ 'x', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 1; value.u = 0;
+		both("%x-0", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%5.2s", "abcdef");
+		AlifFormatSpec spec{ 's', 0, 5, 2 };
+		AlifFormatValue value{}; value.type = 8; value.p = "abcdef";
+		both("%5.2s", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%-8s", "مرحبا");
+		AlifFormatSpec spec{ 's', 1, 8, -1 };
+		AlifFormatValue value{}; value.type = 8; value.p = "مرحبا";
+		both("%-8s-ar", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%10.3s", "مرحبا");
+		AlifFormatSpec spec{ 's', 0, 10, 3 };
+		AlifFormatValue value{}; value.type = 8; value.p = "مرحبا";
+		both("%10.3s-ar", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%d", (int)0x7fffffff);
+		AlifFormatSpec spec{ 'd', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 1; value.i = 0x7fffffff;
+		both("%d-max", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%lld", (long long)0x8000000000000000ULL);
+		AlifFormatSpec spec{ 'd', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 3; value.i = (int64_t)0x8000000000000000ULL;
+		both("%lld-min", cpp, spec, value);
+	}
 	printf("diffs=%d\n", diffs);
 	return diffs == 0 ? 0 : 1;
 }
