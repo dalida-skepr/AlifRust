@@ -19,6 +19,13 @@
 
 #include <Equal.h> // 61
 
+// المساواة تأتي من رست حين يُبنى هذا الكائن بالعلم ALIF_RUST_USTR؛ الدالة
+// الأصلية تبقى في الترويسة، والنداءات في هذا الملف تُوجَّه إلى رست وحدها.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifIntT alifRustUStr_eq(AlifObject*, AlifObject*);
+#define uStr_eq(_a, _b) alifRustUStr_eq((_a), (_b))
+#endif
+
 
 // Forward Declaration
 static inline AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter*, AlifUCS4);
@@ -6120,7 +6127,7 @@ error:
 
 
 
-static AlifIntT uStr_compare(AlifObject* _str1, AlifObject* _str2) { // 10847
+static AlifIntT uStr_compareCpp(AlifObject* _str1, AlifObject* _str2) { // 10847
 #define COMPARE(_type1, _type2) \
     do { \
         _type1* p1 = (_type1 *)data1; \
@@ -6230,6 +6237,22 @@ static AlifIntT uStr_compare(AlifObject* _str1, AlifObject* _str2) { // 10847
 		return 1;
 
 #undef COMPARE
+}
+
+
+// المقارنة كما هي أعلاه، والنداء يمرّر إلى رست حين يُبنى الكائن بالعلم
+// ALIF_RUST_USTR؛ بلا العلم المسار حرفيًّا كما كان.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifIntT alifRustUStr_compare(AlifObject*, AlifObject*);
+#endif
+
+
+static AlifIntT uStr_compare(AlifObject* _str1, AlifObject* _str2) { // 10847
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_compare(_str1, _str2);
+#else
+	return uStr_compareCpp(_str1, _str2);
+#endif
 }
 
 

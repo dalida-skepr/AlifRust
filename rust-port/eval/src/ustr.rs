@@ -161,3 +161,84 @@ pub unsafe extern "C" fn alifRustUStr_hash(self_: P) -> i64 {
     (*slot).store(x, Ordering::Relaxed);
     x
 }
+
+/// قراءة وحدة واحدة من البيانات حسب عرض النوع.
+#[inline]
+unsafe fn readUnit(data: *const u8, kind: i32, i: i64) -> u32 {
+    match kind {
+        1 => *data.offset(i as isize) as u32,
+        2 => *(data as *const u16).offset(i as isize) as u32,
+        _ => *(data as *const u32).offset(i as isize),
+    }
+}
+
+/// `uStr_compare`: ترتيب نقاط الترميز، والطول عند تساوي البادئة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_compare(left: P, right: P) -> i32 {
+    ensure_layout();
+
+    let kind1 = alifRustC_ustrKind(left);
+    let kind2 = alifRustC_ustrKind(right);
+    let len1 = alifRustC_ustrLen(left);
+    let len2 = alifRustC_ustrLen(right);
+    let len = if len1 < len2 { len1 } else { len2 };
+    let data1 = alifRustC_ustrData(left) as *const u8;
+    let data2 = alifRustC_ustrData(right) as *const u8;
+
+    if kind1 == 1 && kind2 == 1 {
+        let mut i = 0;
+        while i < len {
+            let c1 = *data1.offset(i as isize);
+            let c2 = *data2.offset(i as isize);
+            if c1 != c2 {
+                return if c1 < c2 { -1 } else { 1 };
+            }
+            i += 1;
+        }
+    } else {
+        let mut i = 0;
+        while i < len {
+            let c1 = readUnit(data1, kind1, i);
+            let c2 = readUnit(data2, kind2, i);
+            if c1 != c2 {
+                return if c1 < c2 { -1 } else { 1 };
+            }
+            i += 1;
+        }
+    }
+
+    if len1 == len2 {
+        0
+    } else if len1 < len2 {
+        -1
+    } else {
+        1
+    }
+}
+
+/// `uStr_eq`: نفس الكائن، أو نفس الطول ونفس النوع ونفس البايتات.
+/// مطابقة حرفية لـ `Equal.h`: النوعان المختلفان ليسا متساويين ولو تساوى المحتوى.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_eq(left: P, right: P) -> i32 {
+    if left == right {
+        return 1;
+    }
+    let len1 = alifRustC_ustrLen(left);
+    if alifRustC_ustrLen(right) != len1 {
+        return 0;
+    }
+    let kind = alifRustC_ustrKind(left);
+    if alifRustC_ustrKind(right) != kind {
+        return 0;
+    }
+    let bytes = (len1 * kind as i64) as usize;
+    let data1 = alifRustC_ustrData(left) as *const u8;
+    let data2 = alifRustC_ustrData(right) as *const u8;
+    let left_slice = core::slice::from_raw_parts(data1, bytes);
+    let right_slice = core::slice::from_raw_parts(data2, bytes);
+    if left_slice == right_slice {
+        1
+    } else {
+        0
+    }
+}
