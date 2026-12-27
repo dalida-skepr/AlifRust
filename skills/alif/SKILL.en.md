@@ -103,6 +103,11 @@ Floor division rounds down: `-7 \* 2` → `-4`. Power is right-associative: `2 ^
 
 - Integers and decimals: `42`, `-7`, `3.5`, `0x1F`, `0o17`, `0b101`.
 - **No** exponent form: `1e3` is a syntax error. **No** underscores: `1_000` is a syntax error.
+- A decimal that is printed in exponent form uses the Arabic letter `هـ` where C and Python
+  use `e`: `10.0 ^ 30` prints `1هـ+30` and `10.0 ^ -30` prints `1هـ-30`. Any program that
+  parses printed numbers has to accept that letter.
+- Dict keys follow equality, so `صح` and `1` are the same key: `{1: "ا", صح: "ب"}` holds one
+  entry, with the value `"ب"`.
 - Integers are arbitrary precision: `2 ^ 100` prints all 31 digits, and
   `9223372036854775807 + 1` keeps going. Decimals are IEEE doubles, so `0.1 + 0.2` prints
   `0.30000000000000004`.
@@ -453,6 +458,9 @@ Every item in this section was measured on both builds unless it says otherwise.
 - No `اخيرا:` block and no `خلل*`.
 - `خاصية` does not work: reading the attribute returns a property object.
 - Division by zero crashes the whole process: check before dividing.
+- A call with more positional arguments than the function takes raises `خطأ_نوع` in the C++
+  reference but kills the Rust build outright, so check argument counts before a call rather
+  than relying on the error.
 - `+` with a string or list on the left and an incompatible right operand crashes the
   process with no message (`"ا" + 5`, `"ا" + [1]`, `[1] + "ا"`). The same mix with an int
   on the left raises `خطأ_نوع` cleanly. Check the types before concatenating.

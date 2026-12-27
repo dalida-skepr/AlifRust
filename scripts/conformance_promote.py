@@ -8,6 +8,7 @@ The programs that disagree are not promoted; they stay in tests/conformance/
 as findings. 37_file_io is not promoted either: it writes a file, and the test
 series runs every program from the repository root.
 """
+import io
 import os
 import re
 import shutil
@@ -19,6 +20,22 @@ CORPUS = os.path.join(ROOT, "tests", "conformance")
 REF = os.path.join(ROOT, "linuxBuild", "build", "alif-cpp")
 CAND = os.path.join(ROOT, "linuxBuild", "build", "alif")
 ADDRESS = re.compile(r"0x[0-9a-f]{6,}")
+KNOWN_CRASHES_FILE = os.path.join(ROOT, "scripts", "conformance_known_crashes.txt")
+KNOWN_DIFFS_FILE = os.path.join(ROOT, "scripts", "conformance_known_diffs.txt")
+KNOWN_DIFFS = set()
+if os.path.exists(KNOWN_DIFFS_FILE):
+    for line in io.open(KNOWN_DIFFS_FILE, encoding="utf-8"):
+        line = line.split("#", 1)[0].strip()
+        if line:
+            KNOWN_DIFFS.add(line)
+
+KNOWN_CRASHES = set()
+if os.path.exists(KNOWN_CRASHES_FILE):
+    for line in io.open(KNOWN_CRASHES_FILE, encoding="utf-8"):
+        line = line.split("#", 1)[0].strip()
+        if line:
+            KNOWN_CRASHES.add(line)
+
 SKIP = {"02_float", "04_bitwise", "37_file_io",
         "90_file_no_close", "91_file_two_handles", "92_file_read_after_close",
         "93_file_missing", "94_file_append", "95_file_binary"}
@@ -28,6 +45,8 @@ if not os.path.exists(REF):
 
 names = sorted(f[:-5] for f in os.listdir(CORPUS) if f.endswith(".alif"))
 promoted = 0
+port_holes = []
+new_crashes = []
 for name in names:
     if name in SKIP:
         continue
@@ -49,14 +68,30 @@ for name in names:
                 != ADDRESS.sub("0xADDR", other.stdout.decode("utf-8", "replace"))
                 or other.returncode != run.returncode):
             os.remove(dst)
-            print("skip (the two builds differ): %s" % name)
+            if name in KNOWN_DIFFS:
+                print("skip (documented difference, see scripts/conformance_known_diffs.txt): %s"
+                      % name)
+            elif run.returncode >= 0 and other.returncode != run.returncode:
+                # The reference ran the program and the port did not: that is a
+                # port hole, and a port hole blocks a release. Record it and
+                # fail at the end instead of skipping it quietly.
+                port_holes.append(name)
+                print("PORT HOLE (the reference works, the port does not): %s"
+                      % name)
+            else:
+                print("skip (the two builds differ): %s" % name)
             continue
     # A crash is a finding too, not a test to keep: the program is not
     # promoted, and the empty output it would pin must never pass the gate.
     if run.returncode < 0 or other.returncode < 0:
         os.remove(dst)
-        print("skip (a build dies on signal %d): %s"
-              % (-min(run.returncode, other.returncode), name))
+        if name in KNOWN_CRASHES:
+            print("skip (known language crash, signal %d): %s"
+                  % (-min(run.returncode, other.returncode), name))
+        else:
+            # A crash nobody has written down is a regression until it is one.
+            new_crashes.append(name)
+            print("CRASH (not in scripts/conformance_known_crashes.txt): %s" % name)
         continue
     text = run.stdout.decode("utf-8", "replace").replace(ROOT, "<repo>")
     if ADDRESS.search(text):
@@ -69,3 +104,13 @@ for name in names:
     promoted += 1
 
 print("promoted %d programs to tests/confNN_*.alif" % promoted)
+if new_crashes:
+    print("undocumented crashes: %d" % len(new_crashes))
+    for name in new_crashes:
+        print("  %s" % name)
+if port_holes or new_crashes:
+    # documents/port-gaps.md owns the record; this is the gate that enforces it.
+    print("port holes: %d (documents/port-gaps.md)" % len(port_holes))
+    for name in port_holes:
+        print("  %s" % name)
+    sys.exit(1)
