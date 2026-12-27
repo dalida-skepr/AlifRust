@@ -273,9 +273,13 @@ These are the string methods that actually work. Anything else gives
 | `هل_حرف_عدد()` | are the characters digits | `"12".هل_حرف_عدد()` → `صح` |
 
 Missing, and commonly guessed: `عليا` and `سفلى` (no case conversion at all), `قسم`
-(no split), `انضم` (no join), `بدل`, `تنسيق`. Note that `هل_حرف_عدد()` returns `صح` for
-an Arabic letter such as `"ا"`, which is a known defect; do not rely on it to validate
-numbers.
+(no split), `انضم` (no join), `بدل`, `تنسيق`.
+
+`هل_حرف_عدد()` does not do what its name says: it tests "letter or digit", not "digit",
+over Unicode code points. Measured: `"!"`, `" "` and `""` give `خطأ`, while `"ا"`, `"5"`
+and `"٢"` give `صح`. There is no way in the language to test whether a character is a
+digit - `isdigit` and `isdecimal` are not exposed - so write the check yourself or compare
+the character explicitly against `"0"` through `"9"`.
 
 ---
 
