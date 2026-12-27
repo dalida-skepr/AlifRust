@@ -12,3 +12,4 @@ alifStaticType_initBuiltin
 # forwarder instead; <name> must not be renamed, and the switch definition has
 # to override the weak one and jump into the Rust crate.
 override:clear_slots_port
+override:type_repr_port

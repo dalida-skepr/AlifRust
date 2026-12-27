@@ -806,6 +806,17 @@ __attribute__((weak)) void clear_slots_port(AlifTypeObject* _type, AlifObject* _
 	clear_slots(_type, _self);
 }
 
+// type_repr is reached through a slot set in a static initializer, so a
+// link-time rename would only rewrite that reference and leave the Rust copy
+// unreachable. Same weak-forwarder override as clear_slots.
+__attribute__((weak)) AlifObject* type_repr_port(AlifObject* _self) {
+	return type_repr(_self);
+}
+
+// The Rust port needs the two helpers below, and both are static to this object.
+extern "C" void* alifTypes_typeModuleOf(void* _t) { return (void*)type_module((AlifTypeObject*)_t); }
+extern "C" void* alifTypes_typeQualnameOf(void* _t) { return (void*)type_qualname((AlifTypeObject*)_t, nullptr); }
+
 static void subtype_dealloc(AlifObject* self) { // 2442
 	AlifTypeObject* type{}, * base{};
 	Destructor basedealloc{};
@@ -3173,7 +3184,7 @@ AlifTypeObject _alifTypeType_ = { // 6309
 	.itemSize = sizeof(AlifMemberDef),
 	.dealloc = type_dealloc,
 	.vectorCallOffset = offsetof(AlifTypeObject, vectorCall),
-	.repr = type_repr,
+	.repr = type_repr_port,
 	.asNumber = &_typeAsNumber_,
 	.call = type_call,
 	.getAttro = _alifType_getAttro,

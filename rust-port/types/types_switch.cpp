@@ -9,6 +9,7 @@ extern "C" AlifObject* alifRustTypes_alifType_genericNew(AlifTypeObject*, AlifOb
 extern "C" AlifIntT alifRustTypes_alifStaticType_initBuiltin(AlifInterpreter*, AlifTypeObject*);
 extern "C" AlifIntT alifRustTypes_alifType_isSubType(AlifTypeObject*, AlifTypeObject*);
 extern "C" void alifRustTypes_clear_slots_port(AlifTypeObject*, AlifObject*);
+extern "C" AlifObject* alifRustTypes_type_repr_port(AlifObject*);
 
 AlifObject* alifType_genericNew(AlifTypeObject* _type, AlifObject* _args, AlifObject* _kwds) {
 	return alifRustTypes_alifType_genericNew(_type, _args, _kwds);
@@ -24,4 +25,8 @@ AlifIntT alifStaticType_initBuiltin(AlifInterpreter* _interp, AlifTypeObject* _t
 
 void clear_slots_port(AlifTypeObject* _type, AlifObject* _self) {
 	alifRustTypes_clear_slots_port(_type, _self);
+}
+
+AlifObject* type_repr_port(AlifObject* _self) {
+	return alifRustTypes_type_repr_port(_self);
 }
