@@ -2157,3 +2157,16 @@ Interleaved, best of three, both binaries in one session:
 
 6.0% off, with b6_matmul down 19% and b1 down 15%. Against C++ measured in the same session
 (5.274 s) the ratio goes from 1.32x to 1.24x.
+
+## 2026-12-27 08:10 — integer remainder in the fast path
+
+`\\` is modulo, and b1_nested spends its inner loop on it: `ج = ج + (س * ص) \\ 7`. NB_REMAINDER
+now computes the truncated remainder and moves it into the divisor's sign, which is what the
+C++ `l_mod` does; a zero divisor falls through so the C++ raises its own error. Checked against
+C++ on all three sign combinations (-7 \\ 3 = 2, 7 \\ -3 = -2, -7 \\ -3 = -1) and on all six
+benchmarks.
+
+Interleaved, best of three: total 6.652 before, 6.525 after, 1.9%. b1_nested 0.842 to 0.655,
+which is 22% on the program that actually uses the operator. The total is inside the noise this
+host carries, so the honest claim is b1's 22% and not the total; b2 and b3 moved the wrong way
+by amounts I cannot distinguish from run-to-run spread.
