@@ -72,3 +72,7 @@ extern "C" int alifRustTypes_callInit(void* _t, void* _obj, void* _args, void* _
 }
 
 extern "C" void alifRustTypes_decrefObj(void* _o) { ALIF_DECREF((AlifObject*)_o); }
+
+extern "C" void* alifRustTypes_members(void* _t) {
+	return (void*)alifObject_getItemData((AlifObject*)_t);
+}

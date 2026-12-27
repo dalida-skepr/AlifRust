@@ -36,6 +36,7 @@ extern "C" {
     fn alifRustTypes_hasInit(t: *mut c_void) -> i32;
     fn alifRustTypes_callInit(t: *mut c_void, obj: *mut c_void, args: *mut c_void, kwds: *mut c_void) -> i32;
     fn alifRustTypes_decrefObj(o: *mut c_void);
+    fn alifRustTypes_members(t: *mut c_void) -> *mut c_void;
 }
 
 /// `alifType_genericNew`: the default tp_new, which is the type's own allocator
@@ -155,4 +156,30 @@ pub unsafe extern "C" fn alifRustTypes_type_call(
         }
     }
     obj
+}
+
+/// `clear_slots`: drop the `T_OBJECT_EX` members a heap instance still holds.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustTypes_clear_slots_port(type_: *mut c_void, self_: *mut c_void) {
+    let n = L::varCount(type_);
+    let members = alifRustTypes_members(type_) as *mut u8;
+    if members.is_null() {
+        return;
+    }
+    let mut i = 0;
+    while i < n {
+        let mp = members.add(i as usize * L::MEMBER_SIZE);
+        let ty = *mp.add(L::MEMBER_TYPE).cast::<i32>();
+        let flags = *mp.add(L::MEMBER_FLAGS).cast::<i32>();
+        if ty == L::T_OBJECT_EX && (flags & L::READONLY) == 0 {
+            let off = *mp.add(L::MEMBER_OFFSET).cast::<isize>();
+            let addr = (self_ as *mut u8).offset(off) as *mut *mut c_void;
+            let obj = *addr;
+            if !obj.is_null() {
+                *addr = std::ptr::null_mut();
+                alifRustTypes_decrefObj(obj);
+            }
+        }
+        i += 1;
+    }
 }

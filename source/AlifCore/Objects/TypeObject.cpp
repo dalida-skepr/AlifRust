@@ -797,6 +797,15 @@ void clear_slots(AlifTypeObject* _type, AlifObject* _self) { // 2363
 	}
 }
 
+// clear_slots is called only from subtype_dealloc, in this same object, so a
+// link-time rename cannot redirect it: objcopy rewrites the internal reference
+// too and the C++ copy keeps running. The call site goes through a weak
+// forwarder instead, and types_switch.cpp overrides it with the Rust one when
+// USE_RUST_TYPES=1. Without that define the weak definition below is the C++ path.
+__attribute__((weak)) void clear_slots_port(AlifTypeObject* _type, AlifObject* _self) {
+	clear_slots(_type, _self);
+}
+
 static void subtype_dealloc(AlifObject* self) { // 2442
 	AlifTypeObject* type{}, * base{};
 	Destructor basedealloc{};
@@ -880,7 +889,7 @@ static void subtype_dealloc(AlifObject* self) { // 2442
 	base = type;
 	while ((basedealloc = base->dealloc) == subtype_dealloc) {
 		if (ALIF_SIZE(base))
-			clear_slots(base, self);
+			clear_slots_port(base, self);
 		base = base->base;
 	}
 
