@@ -12,10 +12,20 @@ checksum line. Run with: `alif <file>` from the built tree
 | b4_graph.alif | BFS + iterative DFS over a generated graph | 4,000 nodes, 6 edges each, 190 rounds | 1018 ms | 11.0 MB |
 | b5_hash.alif | dict insert + lookup, string keys | 54 rounds x (40,000 inserts + 40,000 lookups) | 1168 ms | 13.2 MB |
 | b6_matmul.alif | matrix multiplication with nested lists | n = 250 (15.6M multiply-adds) | 1266 ms | 14.1 MB |
+| b7_create.alif | string creation only (`م"{س}"`), no dict | 54 x 40,000 = 2.16M strings | 278 ms | — |
+| b8_dict_insert.alif | dict insert only (b5 without the lookup loop) | 54 x 40,000 inserts | 326 ms | — |
+| b9_dict_lookup.alif | dict lookup only (`احضر`, b5 without repeated inserts) | 54 x 40,000 lookups | 451 ms | — |
 
 Measured on the C++ build (alif 5.4.0, g++ 11.4, -O2), 3 runs each, output to
 /dev/null, wall clock, RSS from child max RSS. Variance across runs is under 3%
 except b2 (1916-1967 ms).
+
+b7/b8/b9 split b5 into its three costs so a change can be attributed instead of
+guessed. Always report the same split on the three builds: the plain C++ build,
+the same build with the Rust path enabled, and the Rust path plus the change under
+test. Numbers for the string slice (27 Dec): b7 278 / 324 / 313, b8 326 / 377 / 384,
+b9 451 / 652 / 654, b5 852 / 1078 / 1083. That is how the +26% on b5 was traced to
+the eval loop call path (`احضر`: +89% on the lookup part) and not to strings.
 
 Target after porting the hot path to Rust: the same program, same parameters,
 under 500 ms.
