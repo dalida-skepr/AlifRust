@@ -221,6 +221,31 @@ the C++ reference does, and it is part of the definition of done:
 The object-model port is where this starts to bite: any slice that changes what a program can do
 brings the reference with it.
 
+## A script the workflow runs must work on a runner
+
+Three failures in one night, all the same shape - a script written where its author could see
+their own machine:
+
+1. `ustr_switch_prep.sh` reached CI as mode 644 and the build died on `Permission denied` after it
+   had already compiled.
+2. A workflow step addressed `scripts/...` from the repository root while the job's default
+   working directory is `linuxBuild`, so it read nothing and failed on an empty mode.
+3. `ustrcheck.sh` pinned `RUSTUP_HOME=/workspace/toolchain/rustup`, a path that exists only in the
+   development sandbox, so CI could not create the home directory.
+
+So, for any script the pipeline invokes:
+
+- **Invoke it explicitly** - `bash path/to/script` - and never rely on the executable bit. A mode is
+  metadata: it survives some operations and not others, and an explicit interpreter does not care.
+- **Assume nothing but `PATH`.** No absolute path that exists only in the sandbox. Where a sandbox
+  path is genuinely useful, pin it only when it exists (`if [ -d /workspace/toolchain/rustup ]`),
+  and let CI use the toolchain already on `PATH`.
+- **Mind the working directory.** The workflow's jobs default to `linuxBuild`; a step that wants
+  repository-root paths says `working-directory: .`.
+- The workflow checks all of this before a build: modes from the git index, `bash -n` on each
+  script, and a path scan that allows a sandbox path only inside that guard. It costs ten seconds
+  and it stops the class rather than the instance.
+
 ## Practical notes
 - `make` does not rebuild `rust-port/eval/bridges.cpp`. There is no rule and no prerequisite for
   `eval/bridges.o` in `linuxBuild/Makefile`; only `rust-port/build.sh` compiles it. Editing a bridge and

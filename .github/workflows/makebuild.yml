@@ -163,6 +163,38 @@ jobs:
           done
           exit $bad
 
+      - name: scripts must run on a runner, not in a sandbox
+        # Three failures in one night, all the same shape: a script written where the
+        # author could see their own machine. A mode that is not 755 in the index, a
+        # path relative to the repository root run from linuxBuild, and an absolute
+        # /workspace/toolchain that exists only in the development sandbox. Syntax and
+        # a path check cost ten seconds and stop the class.
+        working-directory: .
+        run: |
+          bad=0
+          for f in scripts/run-tests.sh scripts/run-cli-tests.sh \
+                   scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
+                   scripts/commit-if-green.sh rust-port/build.sh rust-port/check.sh \
+                   rust-port/eval/ustrcheck.sh rust-port/eval/layoutcheck.sh \
+                   rust-port/eval/ustr_switch_prep.sh rust-port/eval/switch_prep.sh \
+                   rust-port/types/layoutcheck.sh rust-port/types/switch_prep.sh; do
+            [ -f "$f" ] || continue
+            if ! bash -n "$f"; then
+              echo "::error file=$f::syntax error"
+              bad=1
+            fi
+            # A /workspace or /home path is allowed only inside the guard that pins the
+            # toolchain when the development sandbox is present, and never in a comment.
+            if ! awk '/^[ \t]*if \[ -d \/workspace\/toolchain\/rustup \]/{g=1}
+                      g && /^[ \t]*fi[ \t]*$/{g=0; next}
+                      !g && !/^[ \t]*#/ && /\/workspace|\/home\//{print FILENAME": "NR": "$0; bad=1}
+                      END{exit bad}' "$f"; then
+              echo "::error file=$f::absolute path that only exists in the sandbox"
+              bad=1
+            fi
+          done
+          exit $bad
+
       - name: differential string check
         # The job's default working directory is linuxBuild; the script works from the root.
         working-directory: .
