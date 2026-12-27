@@ -2964,3 +2964,23 @@ never run under either implementation. `tests/conf186_slots.alif` now covers it 
 A housekeeping trap in this workspace: the checkout carries the exec bit on files the repository
 has as 644, so `git add -A` stages 663 mode changes and buries the real diff. Stage explicit paths
 (the repository now sets `core.fileMode false`), and read `git show --stat` before pushing.
+
+## subtype_dealloc: what it needs, and the one obstacle
+
+Read in full (TypeObject.cpp:817-936). Two branches: a short one for objects that are not GC
+tracked, and the GC branch, which is where the work is.
+
+Bridges it needs: `alifObject_callFinalizerFromDealloc`, `alifObject_clearWeakRefs`,
+`_alifObject_computedDictPointer`, `alifObject_gcUnTrack`/`gcTrack`, `_alif_decRefType`, plus slot
+reads for `del`, `finalize`, `weakListOffset`, `dictOffset` and the flag words (offsets, checked in
+layoutcheck first).
+
+The obstacle: `ALIF_TRASHCAN_BEGIN`/`ALIF_TRASHCAN_END` are macros that declare locals in the
+calling frame and use `goto endlabel` to leave the function. A Rust function cannot open a
+trashcan in C++'s frame, so the GC branch cannot be ported as written without either exposing the
+trashcan as a begin/end function pair with an explicit handle, or keeping that branch in C++ and
+porting only the non-GC branch (which would leave the hot path unported and the gain at zero).
+
+So the next slice is not subtype_dealloc. It is `typeIsSubType_baseChain` and `isSubType_withMro`
+(:936-:975): pure logic, no macros, no reference tricks, and called on every `هل_نوع` and every
+subclass check. subtype_dealloc waits for a decision on the trashcan.
