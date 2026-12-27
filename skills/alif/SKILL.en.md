@@ -441,7 +441,10 @@ Names a Python-trained reader expects and that do **not** exist: `عدد`, `قا
 
 ## 15. What not to assume
 
-- No generics with bounds, no async, no generators.
+Every item in this section was measured on both builds unless it says otherwise.
+
+- No generics with bounds, no async. Generators do exist (`انتج`), see the generator row in
+  the table of section 2.
 - No `اخيرا:` block and no `خلل*`.
 - `خاصية` does not work: reading the attribute returns a property object.
 - Division by zero crashes the whole process: check before dividing.
