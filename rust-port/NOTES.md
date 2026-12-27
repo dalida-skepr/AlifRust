@@ -1934,3 +1934,19 @@ The measurement is also a warning about the box: a sandbox restart moved every n
 40% (C++ b1 went from 0.708 to 1.090 for the same binary). Absolute seconds are only
 comparable inside one session on one host; the ratio and interleaved A/B are the only honest
 comparisons, which is why every decision tonight was made that way.
+
+## 2026-12-27 04:48 — the breaker read, inlined, measured, reverted
+
+JUMP_BACKWARD ran 7.6M times in b3 and called the bridge twice each: the QSBR quiescent state
+and the eval breaker. The breaker is one relaxed load of `AlifThread::evalBreaker` at offset 24,
+so reading it directly (offset verified by layoutcheck, 23/23 while it was in) removes one call
+per backward jump.
+
+Interleaved, best of three: 9.469 s before, 9.462 s after. b3 improved 1.957 to 1.910 and b1
+got worse by the same amount. Net zero, so it is reverted.
+
+Two zero results in a row on this host, and the reason is probably the host itself: since the
+restart at 04:15 every number is about 40% higher and the spread between runs is wider, which
+is enough to hide a 2% effect. The honest conclusion is that single-opcode micro-optimisation
+has run out of room at this noise level, and the next step is the one the plan already had
+after this stage: the value representation, not another arm.

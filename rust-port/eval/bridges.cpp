@@ -1,5 +1,6 @@
 // C++ side of the eval bridges: the small helpers the Rust loop needs that are
 // macros or static inlines on the C++ side and therefore have no symbol.
+#include <cstddef>
 #include "alif.h"
 #include "AlifCore_Frame.h"
 #include "AlifCore_StackRef.h"
