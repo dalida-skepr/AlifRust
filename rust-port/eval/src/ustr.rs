@@ -1,0 +1,163 @@
+//! النص: نقل المسارات الساخنة من `UStrObject.cpp` إلى رست.
+//!
+//! هذا الملف مستقل عن بقية المنفذ: لا يعدّل `object.rs` ولا `evalLoop.rs` ولا
+//! `lib.rs`. الدوال هنا تُعرَّف بأسماء `alifRustUStr_*`، ويوصَل بها في ++C
+//! بإعادة تسمية الرمز (objcopy) كما يفعل `eval/switch_prep.sh`، فتبقى نسخة ++C
+//! مرجعًا للمقارنة.
+//!
+//! ما نُقل: `alifUStr_subString`، `alifUStr_concat`، و`uStr_hash`. هذه الثلاث
+//! على مسار b2 وb5: القصّ والضمّ وحساب بصمة مفاتيح القواميس.
+//!
+//! التخطيط: قراءة الطول والنوع والبيانات تمر بجسور في `ustr_bridges.cpp`، لأن
+//! `kind` حقل بتّي داخل `state` لا يمكن أخذ عنوانه. الجسور نفسها تتحقق من
+//! الإزاحات التي يعرفها رست قبل أول استعمال، فإن اختلفت توقّفت loudly بدل أن
+//! تقرأ ذاكرة خاطئة.
+
+use core::ffi::{c_char, c_void};
+use core::ptr::null_mut;
+use core::sync::atomic::{AtomicI64, AtomicU32, Ordering};
+
+/// كائن ألف مبهم.
+pub type P = *mut c_void;
+
+extern "C" {
+    // ---- التخطيط والقراءة ----
+    fn alifRustC_ustrLengthOffset() -> u32;
+    fn alifRustC_ustrLen(o: P) -> i64;
+    fn alifRustC_ustrKind(o: P) -> i32;
+    fn alifRustC_ustrData(o: P) -> *const c_void;
+    fn alifRustC_ustrIsAscii(o: P) -> i32;
+    fn alifRustC_ustrCheck(o: P) -> i32;
+    fn alifRustC_ustrMaxChar(o: P) -> u32;
+
+    // ---- الإنشاء ----
+    fn alifRustC_ustrNew(len: i64, maxChar: u32) -> P;
+    fn alifRustC_ustrFromAscii(s: *const c_char, len: i64) -> P;
+    fn alifRustC_ustrFromKindAndData(kind: i32, data: *const c_void, len: i64) -> P;
+    fn alifRustC_ustrFromObject(o: P) -> P;
+    fn alifRustC_ustrEmpty() -> P;
+    fn alifRustC_ustrResultUnchanged(o: P) -> P;
+    fn alifRustC_ustrEnsure(o: P) -> i32;
+    fn alifRustC_ustrFastCopy(dst: P, dstStart: i64, src: P, srcStart: i64, len: i64);
+
+    // ---- البصمة ----
+    fn alifRustC_hashBuffer(data: *const c_void, len: i64) -> u64;
+    fn alifRustC_ustrHashField(o: P) -> *mut i64;
+
+    // ---- الأخطاء والثوابت ----
+    fn alifRustC_excIndexError() -> P;
+    fn alifRustC_excOverflowError() -> P;
+    fn alifRustC_errSetString(exc: P, message: *const c_char);
+    fn alifRustC_sizeTMax() -> i64;
+}
+
+/// الإزاحة التي يعرفها رست لطول النص. تُقارن بإزاحة ++C قبل أول استعمال.
+const RUST_LENGTH_OFFSET: u32 = 32;
+static LAYOUT_CHECKED: AtomicU32 = AtomicU32::new(0);
+
+/// التحقق من التخطيط مرة واحدة: إن اختلف ما يعرفه رست عن ++C نتوقف بصراحة.
+unsafe fn ensure_layout() {
+    if LAYOUT_CHECKED.load(Ordering::Relaxed) == 1 {
+        return;
+    }
+    let cpp = alifRustC_ustrLengthOffset();
+    if cpp != RUST_LENGTH_OFFSET {
+        eprintln!(
+            "[ustr] تخطيط غير متوقع: إزاحة الطول في ++C {cpp} وفي رست {RUST_LENGTH_OFFSET}"
+        );
+        std::process::abort();
+    }
+    LAYOUT_CHECKED.store(1, Ordering::Relaxed);
+}
+
+#[inline]
+unsafe fn set_err(exc: P, message: &core::ffi::CStr) {
+    alifRustC_errSetString(exc, message.as_ptr());
+}
+
+/// `alifUStr_subString`: نسخة من [start, end)، أو الذات نفسها إن كان المدى كاملًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_subString(self_: P, start: i64, mut end: i64) -> P {
+    ensure_layout();
+
+    let length = alifRustC_ustrLen(self_);
+    if end > length {
+        end = length;
+    }
+
+    if start == 0 && end == length {
+        return alifRustC_ustrResultUnchanged(self_);
+    }
+    if start < 0 || end < 0 {
+        set_err(alifRustC_excIndexError(), c"مؤشر النص تجاوز الحد");
+        return null_mut();
+    }
+    if start >= length || end < start {
+        return alifRustC_ustrEmpty();
+    }
+
+    let len = end - start;
+    if alifRustC_ustrIsAscii(self_) != 0 {
+        let data = alifRustC_ustrData(self_) as *const u8;
+        return alifRustC_ustrFromAscii(data.add(start as usize) as *const c_char, len);
+    }
+    let kind = alifRustC_ustrKind(self_);
+    let data = alifRustC_ustrData(self_) as *const u8;
+    alifRustC_ustrFromKindAndData(kind, data.add(kind as usize * start as usize) as *const c_void, len)
+}
+
+/// `alifUStr_concat`: ضمّ نصين بأضيق تمثيل يسعهما.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_concat(left: P, right: P) -> P {
+    ensure_layout();
+
+    if alifRustC_ustrEnsure(left) < 0 {
+        return null_mut();
+    }
+    if alifRustC_ustrCheck(right) == 0 {
+        return null_mut();
+    }
+
+    let empty = alifRustC_ustrEmpty();
+    if left == empty {
+        return alifRustC_ustrFromObject(right);
+    }
+    if right == empty {
+        return alifRustC_ustrFromObject(left);
+    }
+
+    let left_len = alifRustC_ustrLen(left);
+    let right_len = alifRustC_ustrLen(right);
+    if left_len > alifRustC_sizeTMax() - right_len {
+        set_err(alifRustC_excOverflowError(), c"النص طويل جداً ولا يمكن ضمه مع بعضه");
+        return null_mut();
+    }
+    let new_len = left_len + right_len;
+
+    let max_char = core::cmp::max(alifRustC_ustrMaxChar(left), alifRustC_ustrMaxChar(right));
+
+    let result = alifRustC_ustrNew(new_len, max_char);
+    if result.is_null() {
+        return null_mut();
+    }
+    alifRustC_ustrFastCopy(result, 0, left, 0, left_len);
+    alifRustC_ustrFastCopy(result, left_len, right, 0, right_len);
+    result
+}
+
+/// `uStr_hash`: بصمة مخزَّنة في الكائن، تُحسب مرة واحدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_hash(self_: P) -> i64 {
+    ensure_layout();
+
+    let slot = alifRustC_ustrHashField(self_) as *const AtomicI64;
+    let cached = (*slot).load(Ordering::Relaxed);
+    if cached != -1 {
+        return cached;
+    }
+
+    let len = alifRustC_ustrLen(self_) * alifRustC_ustrKind(self_) as i64;
+    let x = alifRustC_hashBuffer(alifRustC_ustrData(self_), len) as i64;
+    (*slot).store(x, Ordering::Relaxed);
+    x
+}
