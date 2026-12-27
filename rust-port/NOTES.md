@@ -2170,3 +2170,15 @@ Interleaved, best of three: total 6.652 before, 6.525 after, 1.9%. b1_nested 0.8
 which is 22% on the program that actually uses the operator. The total is inside the noise this
 host carries, so the honest claim is b1's 22% and not the total; b2 and b3 moved the wrong way
 by amounts I cannot distinguish from run-to-run spread.
+
+## 2026-12-27 10:57 — test names collide with the library branch
+
+The branch `alif-library` on `instinct-skepr/AlifRust` (at `817e167a`) has its own `tests/`
+directory. Only six file names are shared with ours. Their `t7`..`t20` are library work
+(sum parity, asctime, sorted, minmax, round, octal, tuple args, range len, max default, float
+exp, list eq, arg errors); our `t7`..`t19` are the port's (unary, slice, delete, exceptions,
+containers, truthiness, integers, arithmetic, listcomp, reraise, tracebacks, with/except).
+
+So a merge collides on names, not only on content: the same file name means two different
+tests on the two sides, and `run-tests.sh` would happily run whichever copy survived. Whoever
+merges has to renumber one side first and re-check the expected files after renumbering.
