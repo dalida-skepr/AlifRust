@@ -103,7 +103,7 @@ correctness report that admits no speed was gained is worth more than an improve
 Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expected file, or run the
 whole set with `scripts/run-tests.sh linuxBuild/build/alif x` (pass `a` for the assert-boundary mode).
 
-`عيوب-الـ-C++-الأصلية.md` is the record of defects in the original C++ implementation: **eleven
+`عيوب-الـ-C++-الأصلية.md` is the record of defects in the original C++ implementation: **thirteen
 entries**, each with a minimal reproducer, the actual and expected result, the file and function at
 fault, and why the fault is in C++ rather than in the port. Entries 6-11 came from the library
 branch of another team and each names the commit that carries their fix; the fix is theirs and is
