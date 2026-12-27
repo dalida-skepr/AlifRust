@@ -253,3 +253,22 @@ extern "C" {
     pub fn alifRustC_text_setState(o: P, state: *mut c_void);
     pub fn alifRustC_text_setEncodeFunc(o: P, on: i32);
 }
+
+extern "C" {
+    // ---- الوحدة نفسها، من io_module_bridges.cpp ----
+    pub fn alifRustC_ioTypeFromSpec(module: P, which: i32, base: P) -> P;
+    pub fn alifRustC_moduleAddType(module: P, type_object: P) -> i32;
+    pub fn alifRustC_moduleAddInt(module: P, name: *const c_char, value: i64) -> i32;
+    pub fn alifRustC_moduleAddObjectRef(module: P, name: *const c_char, obj: P) -> i32;
+    pub fn alifRustC_createUnsupportedOperation() -> P;
+    pub fn alifRustC_excBlockingIOError() -> P;
+    pub fn alifRustC_errFormatRepr(exc: P, prefix: *const c_char, obj: P);
+    pub fn alifRustC_errFormatString(exc: P, prefix: *const c_char, s: *const c_char);
+    pub fn alifRustC_numberCheck(o: P) -> i32;
+    pub fn alifRustC_osFsPath(o: P) -> P;
+    pub fn alifRustC_callFileIO(cls: P, path: P, mode: *const c_char, closefd: P, opener: P) -> P;
+    pub fn alifRustC_callBuffered(cls: P, raw: P, buffering: i32) -> P;
+    pub fn alifRustC_callTextWrapper(cls: P, buffer: P, encoding: *const c_char, errors: *const c_char, newline: *const c_char, lineBuffering: P) -> P;
+    pub fn alifRustC_ioStateByModule(module: P) -> *mut c_void;
+    pub fn alifRustC_openCodeObject(path: P) -> P;
+}

@@ -6,6 +6,7 @@
 
 pub mod base;
 pub mod file;
+pub mod module;
 pub mod bridges;
 pub mod buffered;
 pub mod text;
