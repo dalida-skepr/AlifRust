@@ -5,7 +5,14 @@
 //! The rule that cost three attempts on the dict path applies from the first
 //! line: a stack slot's bits are not always a bare pointer, and a reference that
 //! comes back from C++ may be borrowed. Nothing here invents a reference.
+//!
+//! `layout` holds the C++ offsets this crate is allowed to read, checked against
+//! the structs by layoutcheck.sh on every build. It is here for the next slice:
+//! the allocation functions below it were ported, measured 1.4-4.9% slower than
+//! the C++ (see NOTES), and went back to C++ until the allocator itself moves.
 #![allow(non_snake_case, non_camel_case_types, dead_code)]
+
+mod layout;
 
 use core::ffi::c_void;
 

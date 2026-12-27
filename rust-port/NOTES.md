@@ -2646,3 +2646,15 @@ lookup, and the next two are the call path and the for-loop.
   primitives. Either the primitives come across too - layout constants in Rust, checked by a
   layout program the way `eval/layoutcheck.cpp` checks the frame - or the function stays in C++.
   `alifType_genericNew` stays: it is one slot call and measured flat (0.991 total).
+
+* **Layout verifier for TypeObject is in, and it is what made the second attempt measurable.**
+  `types/src/layout.rs` holds the offsets the crate may read (type 24, basicSize 48, itemSize 56,
+  flags 176, alloc 312, the three TPFLAGS values, sizeof(void*)), and `types/layoutcheck.sh` builds
+  a C++ program that compares every one of them against `offsetof` and the macros: **10/10 match**.
+  A wrong offset is a wrong answer rather than a crash, so this runs before anything reads a field.
+  With the arithmetic moved into Rust (varSize and preHeaderSize inlined, flags read with a relaxed
+  atomic load), the allocation slice went from b5 1.049 to **b5 1.022, total 1.014** - better, still
+  slower than C++. The remaining tax is `alifObject_mallocWithType`: inline in C++, and behind it
+  the mimalloc thread state and heap selection. That is the allocator, and it is its own slice.
+  So `allocNoTrack` and `genericAlloc` stay in C++ for now, with this measurement next to the
+  decision. `alifType_genericNew` stays in Rust (0.991, flat).

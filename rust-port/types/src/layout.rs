@@ -1,0 +1,86 @@
+//! The C++ struct layout this crate reads directly.
+//!
+//! A wrong offset here is a wrong answer, not a crash, so every number in this
+//! file is checked against the C++ structs by `layoutcheck.cpp` at build time.
+//! The values were printed from the C++ (`offsetof`) and are asserted equal on
+//! every build; if the C++ struct moves, the check fails before anything runs.
+#![allow(dead_code)]
+
+use core::ffi::c_void;
+
+/// `offsetof(AlifObject, type)`, and `sizeof(AlifObject)`.
+pub const TYPE_OFFSET: usize = 24;
+pub const OBJECT_SIZE: usize = 32;
+
+/// `offsetof(AlifTypeObject, basicSize | itemSize | flags | alloc)`.
+pub const BASIC_SIZE: usize = 48;
+pub const ITEM_SIZE: usize = 56;
+pub const FLAGS: usize = 176;
+pub const ALLOC: usize = 312;
+
+/// `ALIF_TPFLAGS_*` as printed by the same program.
+pub const TPFLAGS_PREHEADER: u64 = 24;
+pub const TPFLAGS_INLINE_VALUES: u64 = 4;
+pub const TPFLAGS_HAVE_GC: u64 = 16384;
+
+pub const SIZEOF_VOID_P: usize = 8;
+
+/// `alifType_hasFeature`: an atomic relaxed load of `flags`.
+#[inline(always)]
+pub unsafe fn flags(type_: *mut c_void) -> u64 {
+    use core::sync::atomic::{AtomicU64, Ordering};
+    (&*(type_ as *const u8).add(FLAGS).cast::<AtomicU64>()).load(Ordering::Relaxed)
+}
+
+#[inline(always)]
+pub unsafe fn hasFeature(type_: *mut c_void, feature: u64) -> bool {
+    flags(type_) & feature != 0
+}
+
+#[inline(always)]
+pub unsafe fn basicSize(type_: *mut c_void) -> usize {
+    *(type_ as *const u8).add(BASIC_SIZE).cast::<usize>()
+}
+
+#[inline(always)]
+pub unsafe fn itemSize(type_: *mut c_void) -> isize {
+    *(type_ as *const u8).add(ITEM_SIZE).cast::<isize>()
+}
+
+/// `ALIF_SIZE_ROUND_UP(n, a)`.
+#[inline(always)]
+pub const fn roundUp(n: usize, a: usize) -> usize {
+    (n + (a - 1)) & !(a - 1)
+}
+
+/// `alifObject_varSize`: basic size plus the items, rounded to a pointer.
+#[inline(always)]
+pub unsafe fn varSize(type_: *mut c_void, nitems: isize) -> usize {
+    roundUp(basicSize(type_) + (nitems as usize) * (itemSize(type_) as usize), SIZEOF_VOID_P)
+}
+
+/// `alifType_preHeaderSize`: two pointers when the type asks for a pre-header.
+#[inline(always)]
+pub unsafe fn preHeaderSize(type_: *mut c_void) -> usize {
+    if hasFeature(type_, TPFLAGS_PREHEADER) { 2 * SIZEOF_VOID_P } else { 0 }
+}
+
+/// The numbers `layoutcheck.cpp` compares against the C++ structs.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustTypes_layout(out: *mut usize) {
+    let v = [
+        OBJECT_SIZE as usize,
+        TYPE_OFFSET,
+        BASIC_SIZE,
+        ITEM_SIZE,
+        FLAGS,
+        ALLOC,
+        TPFLAGS_PREHEADER as usize,
+        TPFLAGS_INLINE_VALUES as usize,
+        TPFLAGS_HAVE_GC as usize,
+        SIZEOF_VOID_P,
+    ];
+    for (k, n) in v.iter().enumerate() {
+        *out.add(k) = *n;
+    }
+}
