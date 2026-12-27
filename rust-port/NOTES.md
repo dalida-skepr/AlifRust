@@ -1,3 +1,24 @@
+## وحدة التبادل (_io): الجزء الأول — قاعدة وخام (27 Dec)
+- `source/Modules/_io/IOBase.cpp` منقول إلى `rust-port/modules/src/io/base.rs`:
+  `مباشر` (flush)، `اغلق` (close)، الحالة المغلقة، الفحوص الثلاثة
+  (Seekable/Readable/Writable)، `__ادخل__`/`__اخرج__`، و`اقرا_سطر` الافتراضية.
+- ما بقي في ++C هو تعريف الأنواع فقط (`rust-port/modules/io_base_def.cpp`):
+  `_ioBaseSpec_` و`_rawIOBaseSpec_` وجداول الدوال، لأن مواضع الحقول تُحسب بـ offsetof.
+  تحليل الوسائط بقي في `clinic/IOBase.cpp.h` كما هو، فلا يتغير وصف النداء.
+- الجسور في `rust-port/modules/io_bridges.cpp`: أسماء السمات الثابتة (ALIF_ID/ALIF_STR)
+  تُطلب بالاسم، ومساعدات الثمانيات/المصفوفة الثمانية/المراجع. رست يخزّن كل اسم مرة واحدة
+  (OnceLock) فلا strcmp في مسار النداء.
+- البوابة: `tests/io01_base.alif` مع `.expected`، والخرج متطابق حرفًا بحرف بين
+  البناء ++C (بلا USE_RUST_MODULES) والبناء رست: 33/33 في `scripts/run-tests.sh`.
+- إثبات أن رست هو الحيّ: تغيير مقصود في `alifRustIO_ioBase_flush` (يرجع `صح` بدل `عدم`)
+  غيّر خرج الاختبار إلى `مباشر: صح`، ثم أُعيد. الرمز `alifRustIO_ioBase_flush` موجود في
+  الثنائي (nm) و`IOBase.o` مستبعد من الربط.
+- ثغرة سُدَّت: `rust-port/build.sh` لم يكن يبني كائنات `rust-port/modules` ولا مكتبة
+  `alif-modules` أصلًا، فـ commit-if-green كان يمرّ على وحدات غير مبنية. أُضيف قسم modules.
+- ملاحظة لغة: أسماء الدوال اللاتينية (Seekable/Readable/Writable) لا يمكن كتابتها في
+  مصدر ألف (المعجم يرفض المحارف اللاتينية)، فاختبار الوحدة يصل إليها من الداخل فقط
+  (BufferedIO/TextIO) لا من برنامج ألف.
+
 ## STATUS (top of file)
 - Eval loop stage: **RUNNING.** The ported loop executes real programs: with `ALIF_RUST_LOOP=1` the
   binary runs the Rust dispatch for every instruction, and `benchmarks/eval/check.sh` reports
