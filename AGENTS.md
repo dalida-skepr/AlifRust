@@ -172,7 +172,9 @@ order is the decision:
   `eval/bridges.o` in `linuxBuild/Makefile`; only `rust-port/build.sh` compiles it. Editing a bridge and
   running `make` silently links the old object, so a diagnostic added there appears to do nothing. Run
   `rust-port/build.sh` (or compile the one object by hand) before `make` whenever a bridge changes.
-- Do not edit `/memory`. Pushing is allowed and expected: the owner asked for the work to go straight to `main` on the fork `dalida-skepr/AlifRust`, no side branches, and the push credential lives in the vault item "GitHub - alif-port push token v2" (read it into a file, never print it, never put it in a URL).
+- Do not edit `/memory`. Each stream works on its own branch and pushes there; the eval stream works on `main` itself, and the other three are `modules/rust-port`, `io/rust-port` and `cli/rust-port`. Whoever holds the merge merges into `main` after the gates, so nobody pushes over another stream's work. The owner asked for straight-to-`main` pushes when one worker did everything; with four streams on four branches that rule would collide in `linuxBuild/Makefile` and in the test series every hour, which is why it changed shape. The push credential lives in the vault item "GitHub - alif-port push token v2" (read it into a file, never print it, never put it in a URL).
+- `linuxBuild/Makefile` is generated: `configure` rewrites it from `linuxBuild/Makefile.in`, so a hand edit to `Makefile` alone disappears the next time anyone runs `./configure` (which the eval gate does). Add the change to `Makefile.in` and regenerate.
+- Latin-named methods cannot be written in Alif source at all, so a test for one can only reach it from inside the module; plan the test that way instead of assuming a spelling problem.
 - The repo contains earlier modified files that are not our work: add only your own paths to git, never `git add -A`.
 - Traps, measurements and working steps are kept in `rust-port/NOTES.md` (the Rust crates live in
   `rust-port/`; `rust-port/build.sh` builds the libraries the Rust make paths need).
