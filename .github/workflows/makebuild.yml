@@ -215,7 +215,12 @@ jobs:
         run: sh ../scripts/check-opcode-emission.sh
 
   publish:
-    needs: linux-build
+    # opcode-emission is here so a real port hole (an opcode the C++ loop runs
+    # and the Rust loop has no arm for) stops the release, not just the branch.
+    # A language gap - emitted, but neither loop runs it - is printed and does
+    # not fail, so it cannot hold a release hostage for a feature the reference
+    # does not have either.
+    needs: [linux-build, opcode-emission]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
