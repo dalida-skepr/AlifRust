@@ -223,12 +223,16 @@ pub unsafe fn call_kw(st: &mut LoopState) -> Flow {
 
     let mut new_frame = core::ptr::null_mut();
     (*frame).stackPointer = original_sp;
+    // The bridge takes the TOTAL count and subtracts the keyword names itself,
+    // so passing the positional count here subtracted them twice: the callee was
+    // pushed with zero positional slots and every keyword argument, and then
+    // reported its positional parameters missing.
     let inline = alifRustC_eval_tryFramePushAndInit(
         st.thread,
         frame,
         callable_ref,
         args,
-        positional_args,
+        total_args,
         names_ref.asObjectBorrow(),
         &mut new_frame,
     );

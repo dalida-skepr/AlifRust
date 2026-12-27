@@ -2294,6 +2294,13 @@ pub unsafe fn run(
                     alifRustC_eval_bumpCppRecursion(thread);
                     return core::ptr::null_mut();
                 }
+                // resume_with_error in the C++ jumps back to `error:`, which records
+                // a traceback entry for the frame it lands in. Inline frames all run
+                // in this one loop, so that entry has to be recorded here or the
+                // chain stops at the innermost frame.
+                if alifRustC_eval_frameIncomplete(frame) == 0 {
+                    alifRustC_eval_tracebackHere(frame);
+                }
                 // resume_with_error: carry on unwinding in the caller
                 nextInstr = (*frame).instrPtr;
                 stackPointer = (*frame).stackPointer;

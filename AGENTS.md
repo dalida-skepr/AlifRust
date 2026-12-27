@@ -46,6 +46,11 @@ What this means in practice: when a slice moves code without moving a number, sa
 correctness report that admits no speed was gained is worth more than an improvement story.
 
 ## Build
+- Rust toolchain: **1.83.0 is the pin** and the crates build clean on it. A fresh box has no
+  toolchain provisioned, so install 1.83.0 rather than stable - stable builds too, but a difference
+  between the two is then indistinguishable from a porting bug. `scripts/commit-if-green.sh` uses
+  `/workspace/toolchain/cargo` when it exists and otherwise whatever `cargo` is on PATH, so put the
+  pin on PATH before running it.
 - C++ path: `cd linuxBuild && make release -j4` -> `build/alif`
 - Rust-lexer path: `cd linuxBuild && rm -f build/alif && make USE_RUST_LEXER=1 -j4` -> `build/alif` (Rust lexer; the C++ one stays available as `alifTokenizer_get_cpp`)
 - Rust lexer library: `/workspace/alif-port/abiport` (staticlib+cdylib); Rust parser: `/workspace/alif-port/parser`
@@ -95,7 +100,15 @@ correctness report that admits no speed was gained is worth more than an improve
 
 ## Tests
 `tests/` holds programs with expected output (`.expected`), and `defects/` holds a reproduction of each defect.
-Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expected file.
+Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expected file, or run the
+whole set with `scripts/run-tests.sh linuxBuild/build/alif x` (pass `a` for the assert-boundary mode).
+
+`عيوب-الـ-C++-الأصلية.md` is the record of defects in the original C++ implementation: **eleven
+entries**, each with a minimal reproducer, the actual and expected result, the file and function at
+fault, and why the fault is in C++ rather than in the port. Entries 6-11 came from the library
+branch of another team and each names the commit that carries their fix; the fix is theirs and is
+not adopted here. Do not edit that file to describe port bugs - those belong in
+`problems-لغة-ألف.md` and `rust-port/NOTES.md`.
 
 ## Known problems
 `problems-لغة-ألف.md` - every defect in the language itself and its status.
@@ -112,17 +125,24 @@ CMake target for it. Adding one is new work, not a CI change.
   pattern as the compiler one: `rust-port/eval/switch_prep.sh` copies `AlifEval.o`, renames
   `alifEval_evalFrameDefault` to `alifEval_evalFrameDefault_cpp` with `objcopy`, and
   `rust-port/eval/eval_switch.cpp` owns the original name and forwards to the crate. The C++ loop
-  stays in the binary and stays the default; dropping the flag restores it exactly. With
-  `ALIF_RUST_LOOP=1` the ported loop runs every instruction (without it the entry point is a
-  passthrough to the C++ loop, which keeps the wiring testable); it is at parity with C++ on all six
-  benchmarks. Gate: `benchmarks/eval/check.sh` builds both and requires identical output on all 34
-  programs (6 benchmarks, 15 tests, 8 examples, 6 repro) in five phases: the passthrough, the
-  running Rust loop, the Rust object protocol, the Rust loop with `ALIF_RUST_HOOK=1` so every
-  frame (nested calls and method calls included) is interpreted by Rust, and the object protocol
-  with the hook on so those paths are exercised in every frame rather than only the outermost one. It also fails if `alifRustEval_alifEval_evalFrameDefault` or `alifEval_evalFrameDefault_cpp` is
-  missing from the binary, so a silently inactive flag cannot pass. The timing budget is in
-  `benchmarks/eval-baseline.md` (190M opcodes/s, top 12 opcodes are 88.5% of dispatches). The linux
-  release does NOT use this flag yet: it is not wired into CI until the handlers are actually ported.
+  stays in the binary behind `ALIF_CPP_EVAL=1`; without that variable the **Rust loop is the
+  default in the release binary**, which is what ships today. The C++ path is still built into
+  every binary and is the reference the gate compares against, so the fallback is one environment
+  variable away and needs no rebuild. With `ALIF_RUST_LOOP=1` the ported loop runs every
+  instruction (without it the entry point is a passthrough to the C++ loop, which keeps the wiring
+  testable); it is at parity with C++ on all six benchmarks.
+  Gate: `benchmarks/eval/check.sh` builds both and requires identical output on all 38 programs
+  (6 benchmarks, 17 tests, 8 examples, and the rest reproducers) in **six phases**: the passthrough,
+  the running Rust loop, the Rust object protocol, the Rust loop with `ALIF_RUST_HOOK=1` so every
+  frame (nested calls and method calls included) is interpreted by Rust, the object protocol with
+  the hook on, and the assert-boundary phase with `ALIF_RUST_ASSERT=1`, where every boxing
+  boundary is checked against the boxed path. It also fails if
+  `alifRustEval_alifEval_evalFrameDefault` or `alifEval_evalFrameDefault_cpp` is missing from the
+  binary, so a silently inactive flag cannot pass. The gate refuses a stale build: a `.rs` change
+  never reaches the binary on its own because `make` links `libalif_eval.a` rather than building
+  it, so the check fails when the library or the C++ binary is older than the sources it claims to
+  cover. The timing budget is in `benchmarks/eval-baseline.md` (190M opcodes/s, top 12 opcodes are
+  88.5% of dispatches).
 
 ### What each platform ships, and what the remaining gaps cost
 The published binary is whatever the last build step in the workflow leaves behind, so the step
