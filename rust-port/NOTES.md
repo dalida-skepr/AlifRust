@@ -1820,3 +1820,32 @@ case never leaves Rust, and keep the bridge call for the shared/immortal cases.
 Not reachable from source today, so not testable: END_ASYNC_FOR (needs an async iterator; no
 event loop in the tree) and CLEANUP_THROW (needs `انتج من`, which dies at opcode 19
 GET_YIELD_FROM_ITER in the C++ reference itself, recorded in problems-لغة-ألف.md).
+
+## 2026-12-27 02:20 — refcount fast path inlined
+
+`stackRefDup`/`stackRefClose` called into C++ for every incref and decref. They now read
+`refLocal` and `threadID` straight out of the object header and write `refLocal` themselves
+when the object belongs to this thread, which is the common case. Two slow paths still go
+through the bridge: an object owned by another thread, and a decrement that reaches zero
+(where the merge and the deallocator live). An immortal object (refLocal = u32::MAX) returns
+without touching anything, exactly like the C++.
+
+The offsets (threadID 0, refLocal 12, refShared 16) are now part of layoutcheck, so the Rust
+mirror is checked against the C++ compiler: 22/22 object match.
+
+Measurement, best of three on an idle box:
+
+| program | C++ | Rust | ratio |
+| --- | --- | --- | --- |
+| b1_nested | 0.737 | 0.908 | 1.23 |
+| b2_sort | 1.374 | 1.629 | 1.19 |
+| b3_queens | 0.782 | 1.753 | 2.24 |
+| b4_graph | 0.746 | 1.093 | 1.47 |
+| b5_hash | 0.848 | 1.017 | 1.20 |
+| b6_matmul | 0.910 | 1.089 | 1.20 |
+| total | 5.397 | 7.489 | 1.39 |
+
+Against the 01:54 baseline (5.594 / 8.198, one run each) that is 1.47x to 1.39x, but the two
+were measured differently, so this is not a clean A/B and I am not claiming the difference as
+a win yet. b3_queens barely moved, so the cost there is not refcount traffic; it is the call
+opcodes themselves, which is the next thing to look at.

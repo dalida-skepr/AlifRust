@@ -193,7 +193,7 @@ unsafe fn stackRefDup(r: AlifStackRef) -> AlifStackRef {
         // A null slot holds no object: there is nothing to own.
         return r;
     }
-    alifRustC_eval_incref(object);
+    increfFast(object);
     r
 }
 
@@ -205,8 +205,64 @@ unsafe fn stackRefClose(r: AlifStackRef) {
         if object.is_null() {
             return;
         }
-        alifRustC_eval_decref(object);
+        decrefFast(object);
     }
+}
+
+// ---- the refcount fast path ------------------------------------------------
+// The C++ increments and decrements with relaxed atomics on two fields of the
+// object header, and the common case is an object owned by this thread. Calling
+// across the bridge for that costs a function call per stack push and pop, which
+// is what the loop does most. The offsets below are checked against the C++
+// compiler by layoutcheck.sh; the slow paths (not owned by this thread, and the
+// decrement that reaches zero) still go through the bridge, so the dealloc and
+// merge logic stays in one place.
+const OBJ_THREAD_ID: usize = 0;
+const OBJ_REF_LOCAL: usize = 12;
+const IMMORTAL_REFCNT_LOCAL: u32 = u32::MAX;
+
+#[inline(always)]
+unsafe fn currentThreadId() -> usize {
+    let v: usize;
+    core::arch::asm!("mov {}, fs:0", out(reg) v, options(nostack, preserves_flags));
+    v
+}
+
+#[inline(always)]
+unsafe fn increfFast(o: *mut c_void) {
+    let base = o as *mut u8;
+    let local = core::ptr::read_volatile(base.add(OBJ_REF_LOCAL) as *const u32);
+    let newLocal = local.wrapping_add(1);
+    if newLocal == 0 {
+        // Immortal (local is u32::MAX) or a wrap: the C++ does nothing either way.
+        return;
+    }
+    if core::ptr::read_volatile(base.add(OBJ_THREAD_ID) as *const usize) == currentThreadId() {
+        core::ptr::write_volatile(base.add(OBJ_REF_LOCAL) as *mut u32, newLocal);
+    } else {
+        alifRustC_eval_incref(o);
+    }
+}
+
+#[inline(always)]
+unsafe fn decrefFast(o: *mut c_void) {
+    let base = o as *mut u8;
+    let local = core::ptr::read_volatile(base.add(OBJ_REF_LOCAL) as *const u32);
+    if local == IMMORTAL_REFCNT_LOCAL {
+        return;
+    }
+    if core::ptr::read_volatile(base.add(OBJ_THREAD_ID) as *const usize) != currentThreadId() {
+        alifRustC_eval_decref(o);
+        return;
+    }
+    if local == 1 {
+        // Reaching zero runs the merge and maybe the deallocator: leave it to the
+        // bridge, with the count still at one, so the C++ does exactly what it
+        // does for any other decref.
+        alifRustC_eval_decref(o);
+        return;
+    }
+    core::ptr::write_volatile(base.add(OBJ_REF_LOCAL) as *mut u32, local - 1);
 }
 
 /// `SETLOCAL`: store and drop the previous value.

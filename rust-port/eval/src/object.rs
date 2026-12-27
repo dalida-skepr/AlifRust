@@ -159,6 +159,10 @@ pub extern "C" fn alifRustEval_objectLayout(out: *mut usize) {
         VAR_SIZE,
         LIST_ITEM,
         LIST_ALLOCATED,
+        // Read directly by the refcount fast path in evalLoop.rs.
+        0,  // OBJ_THREAD_ID
+        12, // OBJ_REF_LOCAL
+        16, // OBJ_REF_SHARED
     ];
     unsafe {
         for (i, x) in v.iter().enumerate() {

@@ -40,7 +40,7 @@ int main() {
     printf("%d/%d match\n", 16 - bad, 16);
 
     // The object offsets the loop reads: type pointer and the three slots.
-    size_t oc[19];
+    size_t oc[22];
     size_t j = 0;
     oc[j++] = offsetof(AlifObject, type);
     oc[j++] = offsetof(AlifTypeObject, asNumber);
@@ -61,12 +61,16 @@ int main() {
     oc[j++] = offsetof(AlifVarObject, objSize);
     oc[j++] = offsetof(AlifListObject, item);
     oc[j++] = offsetof(AlifListObject, allocated);
-    size_t orr[19] = {0};
+    // The refcount fast path in evalLoop.rs reads these directly.
+    oc[j++] = offsetof(AlifObject, threadID);
+    oc[j++] = offsetof(AlifObject, refLocal);
+    oc[j++] = offsetof(AlifObject, refShared);
+    size_t orr[22] = {0};
     alifRustEval_objectLayout(orr);
     int obad = 0;
-    for (size_t k = 0; k < 19; k++) {
+    for (size_t k = 0; k < 22; k++) {
         if (oc[k] != orr[k]) { printf("OBJ MISMATCH %zu: cpp=%zu rust=%zu\n", k, oc[k], orr[k]); obad++; }
     }
-    printf("%d/%d object match\n", 19 - obad, 19);
+    printf("%d/%d object match\n", 22 - obad, 22);
     return (bad != 0) || (obad != 0);
 }
