@@ -343,6 +343,13 @@ extern "C" void alifRustC_eval_setRecursionRemaining(AlifThread* _thread, long _
 	_thread->alifRecursionRemaining = (AlifIntT)_value;
 }
 
+// The address of the Alif depth counter. The loop decrements and compares it in
+// place instead of paying two bridge calls per frame; it is the same field the
+// C++ frames use, so there is still exactly one counter and one authority.
+extern "C" AlifIntT* alifRustC_eval_recursionCounterAddr(AlifThread* _thread) {
+	return &_thread->alifRecursionRemaining;
+}
+
 extern "C" void alifRustC_eval_bumpCppRecursion(AlifThread* _thread) {
 	_thread->cppRecursionRemaining += 2; // ALIF_EVAL_CPP_STACK_UNITS, defined in AlifEval.cpp
 }

@@ -73,6 +73,7 @@ extern "C" {
     fn alifRustC_eval_recursionRemaining(t: *mut c_void) -> i64;
     fn alifRustC_eval_setRecursionRemaining(t: *mut c_void, v: i64);
     fn alifRustC_eval_bumpCppRecursion(t: *mut c_void);
+    fn alifRustC_eval_recursionCounterAddr(t: *mut c_void) -> *mut i32;
     fn alifRustC_eval_frameClearAndPop(t: *mut c_void, frame: *mut AlifInterpreterFrame);
     fn alifRustC_eval_loadIp(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
     fn alifRustC_eval_bytecode(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
@@ -670,6 +671,40 @@ pub unsafe fn run(
     }
 }
 
+/// Build-time switch for attributing the depth guard's cost: with this true the
+/// loop does no depth bookkeeping at all, so a ten-round A/B against the normal
+/// build prices the guard exactly. Never ship it true - the corpus recursion
+/// programs are what catches that.
+pub const GUARD_ELIDED: bool = false;
+
+/// Push one Alif frame's depth. Returns true when the guard rejects the frame
+/// (the error is already set on the thread).
+#[inline(always)]
+pub unsafe fn recursionPush(st: &mut crate::state::LoopState) -> bool {
+    if GUARD_ELIDED {
+        return false;
+    }
+    let counter = st.recursionCounter;
+    let remaining = *counter - 1;
+    *counter = remaining;
+    if remaining < 0 {
+        // Mirror the C++ exactly: it decrements first and checks the old value,
+        // and on rejection the counter keeps that decrement. Undo ours and let
+        // the bridge do the decrement and the raise together.
+        *counter = remaining + 1;
+        return alifRustC_eval_enterRecursiveCall(st.thread) != 0;
+    }
+    false
+}
+
+/// Pop one Alif frame's depth.
+#[inline(always)]
+pub unsafe fn recursionPop(counter: *mut i32) {
+    if !GUARD_ELIDED {
+        *counter += 1;
+    }
+}
+
 /// The entry frame counts too: the C++ runs the Alif depth guard at
 /// evalFrameDefault entry, which is this function once the hook is installed.
 /// The Drop makes the matching leave cover every return path, so a leak cannot
@@ -692,6 +727,9 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
     if alifRustC_eval_enterRecursiveCall(thread) != 0 {
         return core::ptr::null_mut();
     }
+    // The depth counter itself, so the per-frame push and pop below are a load,
+    // an add and a compare instead of two calls across the bridge.
+    let recursionCounter = alifRustC_eval_recursionCounterAddr(thread);
     // No matching leave here: the C++ frame that called into this loop leaves
     // the depth counter when it unwinds (AlifEval.cpp:3260), and the inline
     // frames have their own leave at the pop in this loop. A Drop here would be
@@ -879,6 +917,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
             | opcodes::END_ASYNC_FOR => {
                 let mut st = crate::state::LoopState {
                     thread,
+                    recursionCounter,
                     frame,
                     nextInstr,
                     stackPointer,
@@ -1710,7 +1749,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 let retval = *stackPointer.sub(1);
                 stackPointer = stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
-                alifRustC_eval_leaveRecursiveCall(thread);
+                recursionPop(recursionCounter);
                 let dying = frame;
                 frame = alifRustC_eval_previousFrame(dying) as *mut AlifInterpreterFrame;
                 alifRustC_eval_setCurrentFrame(thread, frame);
@@ -1896,6 +1935,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 // Ported in call_handlers.rs against the LoopState contract.
                 let mut st = crate::state::LoopState {
                     thread,
+                    recursionCounter,
                     frame,
                     nextInstr,
                     stackPointer,
@@ -2251,7 +2291,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 stackPointer = stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
                 alifRustC_eval_genSwapExcState(thread, gen);
-                alifRustC_eval_leaveRecursiveCall(thread);
+                recursionPop(recursionCounter);
                 let genFrame = frame;
                 let prev = alifRustC_eval_previousFrame(genFrame);
                 frame = prev as *mut AlifInterpreterFrame;
@@ -2283,7 +2323,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 // Frame_Created (-3)
                 alifRustC_eval_genSetFrameState(gen, -3);
                 alifRustC_eval_setFrameOwnerGenerator(genFrame);
-                alifRustC_eval_leaveRecursiveCall(thread);
+                recursionPop(recursionCounter);
                 let prev = alifRustC_eval_previousFrame(frame);
                 alifRustC_eval_popFrame(thread, frame);
                 frame = prev as *mut AlifInterpreterFrame;
@@ -2332,7 +2372,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                     stackRefClose(*stackPointer);
                 }
                 (*frame).stackPointer = stackPointer;
-                alifRustC_eval_leaveRecursiveCall(thread);
+                recursionPop(recursionCounter);
                 let dying = frame;
                 frame = alifRustC_eval_previousFrame(dying) as *mut AlifInterpreterFrame;
                 alifRustC_eval_setCurrentFrame(thread, frame);

@@ -14,6 +14,9 @@ use core::ffi::c_void;
 
 pub struct LoopState {
     pub thread: *mut c_void,
+    /// `&thread->alifRecursionRemaining`: the Alif depth counter, written in
+    /// place by the loop. One counter for C++ and Rust frames alike.
+    pub recursionCounter: *mut i32,
     pub frame: *mut AlifInterpreterFrame,
     /// Points at the instruction being executed; handlers record it in
     /// `frame.instrPtr` and advance past their own word plus their caches.
