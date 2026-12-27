@@ -200,6 +200,27 @@ order is the decision:
   exists to notice when that changes. The workflow no longer has a macOS job, because one that can
   never start turns the whole run red.
 
+## The language reference is part of the change
+
+`skills/alif/SKILL.md` is a living reference to the language, written so an assistant with nothing
+but that file can write Alif correctly. It describes what this repository's binary does, not what
+the C++ reference does, and it is part of the definition of done:
+
+- **A change to what the language does updates it in the same commit.** A ported behaviour, a
+  deliberate divergence, a fixed defect, a new capability - all of them. A slice that changes
+  behaviour and leaves the reference stale is not finished.
+- **It describes our shipped behaviour.** Where we differ from the C++ reference on purpose -
+  because the reference crashes, or because we chose differently - it says what we do and notes
+  that the reference differs. It is not a description of the C++ source.
+- **Its examples are real programs, gated by the test runner.** A claim in the reference cannot
+  drift from the language, because the example that makes the claim runs in the suite. When a
+  change makes an example stop passing, the gate fails and the reference gets fixed with it.
+- **It is written for a reader who has nothing but the file** - no repository, no source, no
+  history. That is what makes it usable when it is sent to an assistant outside this project.
+
+The object-model port is where this starts to bite: any slice that changes what a program can do
+brings the reference with it.
+
 ## Practical notes
 - `make` does not rebuild `rust-port/eval/bridges.cpp`. There is no rule and no prerequisite for
   `eval/bridges.o` in `linuxBuild/Makefile`; only `rust-port/build.sh` compiles it. Editing a bridge and
