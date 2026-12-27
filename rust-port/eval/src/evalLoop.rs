@@ -786,8 +786,20 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
         'dispatch: loop {
         logTraceback = true;
         let word = *nextInstr;
-        let opcode = word.code();
-        let oparg = word.arg() as usize;
+        let mut opcode = word.code();
+        let mut oparg = word.arg() as usize;
+        // EXTENDED_ARG carries the high bytes of the next instruction's operand.
+        // The assembler emits it whenever an operand does not fit in one byte
+        // (instr_size in AlifAssemble.cpp), so a function with more than 256
+        // constants reaches this. The loop below costs one compare per
+        // instruction; folding it any other way needs either a patched
+        // instruction stream or a per-instruction flag, and both cost more.
+        while opcode == opcodes::EXTENDED_ARG {
+            (*frame).instrPtr = nextInstr;
+            nextInstr = nextInstr.add(1);
+            oparg = (oparg << 8) | (*nextInstr).arg() as usize;
+            opcode = (*nextInstr).code();
+        }
         if counting {
             OPCOUNTS[opcode as usize] += 1;
         }
