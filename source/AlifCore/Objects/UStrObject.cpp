@@ -6629,7 +6629,7 @@ static AlifObject* uStr_getItem(AlifObject* self,
 	return uStr_char(ch);
 }
 
-static AlifHashT uStr_hash(AlifObject* _self) { // 11663
+static AlifHashT uStr_hashCpp(AlifObject* _self) { // 11663
 	AlifUHashT x{};  /* Unsigned for defined overflow behavior. */
 
 	AlifHashT hash = alifAtomic_loadSizeRelaxed(&ALIFUSTR_HASH(_self));
@@ -6641,6 +6641,23 @@ static AlifHashT uStr_hash(AlifObject* _self) { // 11663
 
 	alifAtomic_storeSizeRelaxed(&ALIFUSTR_HASH(_self), x);
 	return x;
+}
+
+
+// البصمة كما هي أعلاه، لكن النداء يمرّر إلى رست حين يُبنى هذا الكائن بالعلم
+// ALIF_RUST_USTR. التوقيع والحساب والبذرة لا تتغير، وبلا العلم المسار كما كان
+// حرفيًا، فبناء ++C المرجعي لا يتأثر.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifHashT alifRustUStr_hash(AlifObject*);
+#endif
+
+
+static AlifHashT uStr_hash(AlifObject* _self) { // 11663
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_hash(_self);
+#else
+	return uStr_hashCpp(_self);
+#endif
 }
 
 
