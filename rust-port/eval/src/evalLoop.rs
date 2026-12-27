@@ -481,6 +481,22 @@ impl Drop for Boundary {
     }
 }
 
+/// A slot the callee STEALS: an immediate is boxed first and the box becomes the
+/// callee's, so there is no release here. A site that steals must use this, not
+/// `Boundary`: the guard would free an object the callee now owns.
+#[inline(always)]
+pub(crate) unsafe fn stolen(bits: usize) -> *mut c_void {
+    if isImmediate(bits) {
+        let o = alifRustC_eval_longFromSizeT(immediateValue(bits) as usize);
+        if o.is_null() {
+            boundaryViolation(bits, 0);
+        }
+        o
+    } else {
+        alifRustC_eval_asObjectSteal(bits)
+    }
+}
+
 /// Checks a run of argument slots before they cross into a callee. A call is the
 /// one place an unboxed value could leave this frame and appear in someone
 /// else's, so the whole array is checked, not just the first slot.
@@ -1207,10 +1223,8 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(1);
                 let v = *stackPointer.sub(1);
                 let list = *stackPointer.sub(2 + (oparg - 1));
-                let err = alifRustC_eval_listAppendTakeRef(
-                    list.asObjectBorrow(),
-                    alifRustC_eval_asObjectSteal(v.bits),
-                );
+                let listArg = Boundary::new(list.bits, opcode);
+                let err = alifRustC_eval_listAppendTakeRef(listArg.ptr(), stolen(v.bits));
                 if err < 0 {
                     stackPointer = stackPointer.sub(1);
                     (*frame).stackPointer = stackPointer;
@@ -1481,7 +1495,7 @@ pub unsafe fn run(
                 let prev = alifRustC_eval_previousFrame(frame);
                 alifRustC_eval_setCurrentFrame(thread, prev as *mut AlifInterpreterFrame);
                 alifRustC_eval_bumpCppRecursion(thread);
-                return alifRustC_eval_asObjectSteal(retval.bits);
+                return stolen(retval.bits);
             }
 
             opcodes::CONTAINS_OP => {
@@ -1761,7 +1775,12 @@ pub unsafe fn run(
                 let v = *stackPointer.sub(1);
                 let cell = (*(*frame).localsPlus().add(oparg)).asObjectBorrow();
                 (*frame).stackPointer = stackPointer;
-                alifRustC_eval_cellSetTakeRef(cell, v.bits);
+                // The value is stolen: box it here and hand the box over.
+                if isImmediate(v.bits) {
+                    alifRustC_eval_cellSetTakeRef(cell, alifRustC_eval_refFromSteal(stolen(v.bits)));
+                } else {
+                    alifRustC_eval_cellSetTakeRef(cell, v.bits);
+                }
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackPointer = stackPointer.sub(1);
@@ -1851,7 +1870,7 @@ pub unsafe fn run(
                 let attrSt = *stackPointer.sub(2);
                 alifRustC_eval_setFunctionAttribute(
                     funcIn.asObjectBorrow(),
-                    alifRustC_eval_asObjectSteal(attrSt.bits),
+                    stolen(attrSt.bits),
                     oparg as i32,
                 );
                 *stackPointer.sub(2) = funcIn;
@@ -1963,7 +1982,7 @@ pub unsafe fn run(
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);
                 let owner = *stackPointer.sub(1);
-                let ownerObj = alifRustC_eval_asObjectSteal(owner.bits);
+                let ownerObj = stolen(owner.bits);
                 stackPointer = stackPointer.sub(1);
                 let mut selfObj: *mut c_void = core::ptr::null_mut();
                 (*frame).stackPointer = stackPointer;

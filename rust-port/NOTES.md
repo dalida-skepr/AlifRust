@@ -2067,3 +2067,20 @@ that is a different helper.
 
 Gate: 38/38 in all six phases, plain and assertion. Nothing is unboxed, so this run's only job
 was to prove the conversion changed nothing, and it did not.
+
+## 2026-12-27 06:44 — the stolen half of the boundary rule
+
+`stolen(bits)` is the other helper: an immediate is boxed and the box becomes the callee's, so
+nothing is released here. `Boundary` (the owning guard) and `stolen` are the two ways a slot
+may cross, and which one applies is decided by the bridge's ownership, not by taste.
+
+Converted to `stolen`: LIST_APPEND (value), STORE_DEREF's cell set (value, boxed then passed as
+a reference), RETURN_VALUE, and the two `asObjectSteal` sites in LOAD_ATTR's method path and the
+store path.
+
+Still raw, and listed rather than guessed: UNPACK_SEQUENCE, BUILD_SLICE and the BUILD_LIST /
+BUILD_TUPLE arrays take bits or a whole array rather than one object, so they need a
+box-then-bits form rather than either helper. None of them can see an immediate today because
+nothing is unboxed yet, which is why the gate is still a true statement.
+
+Gate: 38/38 in all six phases, plain and assertion.
