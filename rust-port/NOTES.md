@@ -1,3 +1,28 @@
+## وحدة التبادل (_io): خطة الجزء الرابع — TextIO (27 Dec، لم يبدأ)
+الملف: `source/Modules/_io/TextIO.cpp` (1602 سطرًا، ثلاثة أنواع: `NLDecoderObject`،
+`TextIOBase`، `TextIO`). هذا ما يلزم قبل كتابة سطر واحد فيه:
+
+1. **الصعب الحقيقي: التعامل مع داخل UStr.** `_alifIncrementalNewlineDecoder_decode`
+   و`_alifIO_findLineEnding` و`find_controlChar` تقرأ النص بمحددات
+   `ALIFUSTR_KIND/DATA/READ/WRITE` على ثلاثة أنواع عرض (1/2/4 بايت). القرار: تُجسر
+   هذه المحددات كدوال وصول في ++C (بيانات محضة، بلا تحكم) ولا تُعاد كتابة منطق الأنواع
+   في رست — إعادة كتابتها تكرار لقاعدة موجودة، وهو ما تمنعه قاعدة "لا تكرار".
+2. **حالة المفكك**: `pendingcr` و`translate` و`seennl` (ثلاث بتات: CR/LF/CRLF) وحقول
+   `decoder`/`errors`. الوصول إليها كدوال حقل كما في المخزن.
+3. **خطأ قائم في ++C يجب نقله لا إصلاحه**: في `_alifIncrementalNewlineDecoder_decode`
+   يُحجز `AlifBuffer` بـ`alifMem_dataAlloc` ثم يُقرأ `data->len` **قبل** تعبئته
+   بـ`alifObject_getBuffer`، فيُحسب `consumed` من ذاكرة غير مهيأة؛ والمفكك
+   `self->decoder` مُتجاهَل أصلًا (نداء `alifUStr_decodeUTF8Stateful` مباشرة). البوابة
+   تقارن الخرج، فالنقل يجب أن يحافظ على السلوك نفسه. يُبلَّغ لـ main ليقرر إضافته إلى
+   `عيوب-الـ-C++-الأصلية.md` (ملف المالك، لا يُحرَّر من هنا).
+4. **الدوال المطلوبة**: تهيئة المفكك وإعادة ضبطه وفكّه، `errorsGet`، `utf8_encode`،
+   `validate_newline`/`set_newline`، `setDecoder`/`setEncoder`/`decode`، تهيئة الغلاف،
+   `writeFlush`/`write`، `getDecodedChars`/`setDecodedChars`/`readChunk`، `read`،
+   `findLineEnding`/`readline`، `fileno`/`flush`/`close`/`closedGet`/`errorsGet`.
+5. **الاختبار المقترح `tests/io04_text.alif`**: ترجمة الأسطر الثلاثة (`\r\n`، `\r`، `\n`)
+   إلى `\n` عند القراءة، و`newline=""` بلا ترجمة، و`اقرا_سطر` بحد، و`اقرا(n)`،
+   والكتابة مع `مباشر`، والإغلاق، ومقارنة الخرج بين البناءين.
+
 ## وحدة التبادل (_io): الجزء الثالث — المخزن (27 Dec)
 - `source/Modules/_io/BufferedIO.cpp` منقول إلى `rust-port/modules/src/io/buffered.rs`:
   قاعدة المخزن (`Read1` غير مدعومة)، والقارئ (`اقرا`/`Read1`/`مباشر`/`اغلق`/`Closed`)،
