@@ -2460,3 +2460,47 @@ answer before it was caught:
 The rule that covers all three: a measurement has to name the thing it measured and
 show that thing actually happened - the artefact that was downloaded, the instruction
 that was executed, the opcode that was emitted.
+
+## The twelve aliased opcode arms are coverage, not a foundation (27 December 2026)
+
+`BINARY_OP_ADD_INT`, `BINARY_OP_SUBTRACT_INT`, `BINARY_OP_MULTIPLY_INT`, the three
+float variants, the two unicode variants, `CONTAINS_OP_DICT` and `CONTAINS_OP_SET`
+execute the generic body in the Rust loop. That is correct today only because those
+opcodes are unreachable: the compiler never emits them and the Rust loop does not
+rewrite instructions.
+
+They must not be used as the basis for specialisation. The C++ specialised handlers
+own their operands differently: `ALIFSTACKREF_CLOSE_SPECIALIZED` frees the object
+outright (`alifMem_objFree`), while the generic body decrefs it. Run a specialised
+instruction through the generic body and the operands are freed once and then
+decrefed again - a double free. Measured, not theorised: switching the adaptive
+counter on with these arms in place segfaulted b1_nested, b4_graph and b6_matmul
+while b2_sort and b5_hash survived.
+
+So specialisation needs native arms with the C++ ownership rules first, and the
+counter only after them. Any native arm states in a comment which operand it owns
+after the instruction.
+
+## Where the Rust loop actually loses to the C++ (27 December 2026)
+
+Four micro-programs, each a hot loop whose body is one category of work, measured
+with the loop's instruction counter so the cost is per instruction:
+
+| category | instructions | Rust | C++ | Rust ns/instr | C++ ns/instr | gap |
+|---|---|---|---|---|---|---|
+| plain loop + locals | 450.0M | 1562 ms | 1247 ms | 3.47 | 2.77 | +0.70 |
+| subscript (list index) | 144.0M | 730 ms | 619 ms | 5.07 | 4.30 | +0.77 |
+| function call | 36.0M | 241 ms | 167 ms | 6.69 | 4.64 | +2.05 |
+| builtin call (`طول`) | 18.0M | 236 ms | 112 ms | 13.10 | 6.22 | +6.88 |
+
+Stack and local traffic is the cheapest category - the same 0.70 ns as raw dispatch,
+because LOAD_FAST/STORE_FAST are already plain loads and stores against the frame.
+The loss is in calls, and it grows with how much of the call is C++: +2.05 ns for a
+function call and +6.88 for a builtin. That is the cost to attack, and it explains
+both b5 (46% of its instructions in the name path, 2.16M `احضر` calls, 1.22x) and
+b4 (4.6M CALLs, 1.41x).
+
+Specialisation, measured the same day and rejected: porting the C++ adaptive counter
+and a native `BINARY_OP_ADD_INT` made b2_sort 16% slower, because every unboxed
+integer pair has to deopt back to the generic instruction. Our generic arithmetic is
+already faster than their specialised arithmetic.
