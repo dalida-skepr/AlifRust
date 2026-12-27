@@ -51,7 +51,10 @@ jobs:
 
       - name: build Rust port libraries
         working-directory: .
-        run: ./rust-port/build.sh
+        # ALIF_PGO=1 compiles the eval loop with the committed profile. The
+        # published binary must still carry no profile counters - the check
+        # further down fails the build if it does.
+        run: ALIF_PGO=1 ./rust-port/build.sh
 
       - name: build Rust lexer path
         run: |
