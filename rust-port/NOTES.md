@@ -2228,3 +2228,12 @@ the caller before an inline call. That is a real difference and worth fixing on 
 fixing it did NOT move the bootstrap failure: it still dies on
 `الخصائص_من_المحمل() مفقود 2 معامل مكاني`. So the wrong-instruction theory is out, and the
 inline frame's own argument/stack state is where to look next. Both probes reverted; tree green.
+
+Fourth probe, the one that narrows it properly: with the guard dropped I logged every call reaching
+the bridge. The failing call arrives with `total=2` and a `دالة` callable - so our slot arithmetic
+is right and the frame IS pushed inline - yet the callee reports both positional arguments missing.
+The loss therefore happens inside `_alifEval_framePushAndInit` / `initialize_locals`, not in the Rust
+handler. Its inputs match the C++ caller's (same function stack ref, same args pointer, same
+positional count, same null kw_names, same previous frame, locals null when CO_OPTIMIZED), so the
+next thing to check is the caller's stack pointer as `_alifThreadState_pushFrame` sees it, and
+whether the new frame's memory overlaps the arguments. Needs a debugger; this box has none.
