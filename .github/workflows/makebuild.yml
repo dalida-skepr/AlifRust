@@ -195,13 +195,6 @@ jobs:
           done
           exit $bad
 
-      - name: differential string check
-        # The job's default working directory is linuxBuild; the script works from the root.
-        working-directory: .
-        # Not twenty seconds: it builds both paths from clean objects and takes three
-        # to four minutes. The time is the price of not comparing against stale objects.
-        run: bash rust-port/eval/ustrcheck.sh
-
       - name: prove the Rust CLI is in the published binary
         run: |
           nm build/alif | grep -q alifRustCli_main
@@ -247,6 +240,16 @@ jobs:
           name: alif-linux-x86_64
           path: linuxBuild/build/alif
           if-no-files-found: error
+
+      - name: differential string check
+        # Last on purpose: it rebuilds the tree with its own flag set, so it must not
+        # run before anything that inspects build/alif. That is what broke the run on
+        # e0d7e7a1 - the check passed and the next step found a binary without the
+        # Rust CLI in it.
+        working-directory: .
+        # Not twenty seconds: it builds both paths from clean objects and takes three
+        # to four minutes. The time is the price of not comparing against stale objects.
+        run: bash rust-port/eval/ustrcheck.sh
 
   # What the compiler actually emits, against the pinned map. This is the check
   # that catches a new opcode the day it appears: a TARGET comparison cannot see
