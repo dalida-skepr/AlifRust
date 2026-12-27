@@ -19,7 +19,7 @@ STUB=$(mktemp --suffix=.cpp)
   grep -rhoE 'fn alifRustC_eval_[A-Za-z0-9_]+' "$HERE/src" | sed 's/^fn //' | sort -u | \
     sed 's/.*/extern "C" void &() {}/'
 } > "$STUB"
-${CXX:-c++} -std=c++20 -O2 -w $INC "$HERE/layoutcheck.cpp" "$STUB" -o /tmp/layoutcheck_eval \
+${CXX:-c++} -std=c++20 -O2 -w $INC "$HERE/layoutcheck.cpp" "$HERE/ustr_bridges.o" "$STUB" -o /tmp/layoutcheck_eval \
   -Wl,--allow-multiple-definition -Wl,--start-group "$HERE/target/release/libalif_eval.a" -Wl,--end-group
 rm -f "$STUB"
 /tmp/layoutcheck_eval

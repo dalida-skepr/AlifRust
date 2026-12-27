@@ -1,0 +1,79 @@
+#!/bin/bash
+# فحص تفاضلي دائم لدوال النص: يبني المسارين (++C، ورست) ويقارن ناتج برامج
+# النص بايتًا ببايت. سطر نجاح واحد عند التطابق، وفشل بصوت عالٍ عند أول اختلاف.
+#
+#   ./rust-port/eval/ustrcheck.sh          # من جذر الشجرة
+#
+# لا يحتاج تشغيلًا يدويًا قبل كل التزام: مساره مكتوب هنا ليُستدعى من البوابة.
+set -uo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+cd "$ROOT" || exit 2
+
+export PATH=/workspace/toolchain/cargo/bin:$PATH
+export RUSTUP_HOME=/workspace/toolchain/rustup
+export CARGO_HOME=/workspace/toolchain/cargo
+SRC="$ROOT/source"
+INC="-I $SRC/Alif -I $SRC/AlifCore/Include/Core -I $SRC/AlifCore/Include/Main
+ -I $SRC/AlifCore/Include/Main/Atomics -I $SRC/AlifCore/Include/Main/mimalloc
+ -I $SRC/AlifCore/Include/Main/StringLib -I $SRC/AlifCore/Include/Main/FrozenModules
+ -I $SRC/AlifCore/Objects/clinic"
+OBJ="$ROOT/linuxBuild/build/obj/AlifCore/Objects/UStrObject.o"
+TMP=$(mktemp -d)
+trap 'restore_lib; rm -rf "$TMP"; cp -f "$TMP/UStrObject.cpp.o" "$OBJ" 2>/dev/null' EXIT
+
+# الوصل في lib.rs عند العامل الرئيسي ولم يصل بعد: نضيفه هنا مؤقتًا ونعيده كما كان،
+# حتى يعمل الفحص قبل الوصل وبعده بلا فرق.
+LIB="$HERE/src/lib.rs"
+cp -f "$LIB" "$TMP/lib.rs.orig"
+grep -q "pub mod ustr" "$LIB" || printf '\npub mod ustr;\n' >> "$LIB"
+restore_lib() { cp -f "$TMP/lib.rs.orig" "$LIB"; }
+
+fail() { echo "ustrcheck: FAILED - $1"; [ -n "${2:-}" ] && { echo "--- expected (++C)"; head -5 "$2"; echo "--- got (rust)"; head -5 "$3"; }; exit 1; }
+
+echo "ustrcheck: building the eval crate"
+( cd "$HERE" && cargo build --release > "$TMP/cargo.log" 2>&1 ) || { tail -5 "$TMP/cargo.log"; fail "cargo build"; }
+
+echo "ustrcheck: building the C++ reference"
+cp -f "$OBJ" "$TMP/UStrObject.cpp.o"
+c++ -std=c++20 -O2 -w $INC -c "$SRC/AlifCore/Objects/UStrObject.cpp" -o "$OBJ" || fail "compile UStrObject.o (cpp)"
+# The objects left by any previous flagged build poison a plain C++ link (a stale
+# AlifParser.o still asks for the Rust parser). Delete them, never the directory.
+find linuxBuild/build/obj -name '*.o' -delete 2>/dev/null || true
+( cd linuxBuild && make release -j4 > "$TMP/build-cpp.log" 2>&1 ) || { tail -5 "$TMP/build-cpp.log"; fail "build (cpp)"; }
+cp -f linuxBuild/build/alif "$TMP/alif_cpp"
+
+echo "ustrcheck: building the Rust path"
+c++ -std=c++20 -O2 -w $INC -c "$HERE/ustr_bridges.cpp" -o "$HERE/ustr_bridges.o" || fail "compile ustr_bridges.o"
+c++ -std=c++20 -O2 -w -DALIF_RUST_USTR $INC -c "$SRC/AlifCore/Objects/UStrObject.cpp" -o "$OBJ" || fail "compile UStrObject.o (rust)"
+( cd linuxBuild && make release -j4 USE_RUST_EVAL=1 \
+    RUSTE_LIBS='-Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o $(EVAL_DIR)/ustr_bridges.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group' \
+    > "$TMP/build-rust.log" 2>&1 ) || { tail -5 "$TMP/build-rust.log"; fail "build (rust)"; }
+cp -f linuxBuild/build/alif "$TMP/alif_rust"
+
+# برنامج مولَّد: نصوص طويلة ومختلطة، حتى لا يعتمد الفحص على أمثلة قصيرة وحدها
+{
+  echo 'ط = ""'
+  echo 'لكل ع في مدى(0, 300):'
+  echo '	ط = ط + "س"'
+  echo 'اطبع(طول(ط))'
+  echo 'م = "عربي 😀 € abc" + ط[0:50]'
+  echo 'اطبع(م[0:12])'
+  echo 'اطبع(م[-12:])'
+  echo 'ق = {م: 1, ط: 2, "": 3}'
+  echo 'اطبع(ق[م] + ق[ط] + ق[""])'
+  echo 'اطبع(م == "عربي 😀 € abc" + ط[0:50])'
+} > "$TMP/gen.alif"
+
+n=0
+for t in tests/ustr01_strings.alif tests/ustr02_hash.alif tests/ustr03_compare.alif tests/ustr04_utf8.alif "$TMP/gen.alif"; do
+  "$TMP/alif_cpp"  "$t" > "$TMP/out_cpp"  2>&1
+  "$TMP/alif_rust" "$t" > "$TMP/out_rust" 2>&1
+  if ! diff -q "$TMP/out_cpp" "$TMP/out_rust" > /dev/null; then
+    diff "$TMP/out_cpp" "$TMP/out_rust" | head -10 >&2
+    fail "output differs on $t" "$TMP/out_cpp" "$TMP/out_rust"
+  fi
+  n=$((n + 1))
+done
+
+echo "ustrcheck: OK - $n programs identical between the C++ and Rust string paths"

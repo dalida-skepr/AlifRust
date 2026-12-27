@@ -4,3 +4,4 @@
 # the Rust implementation under the plain name.
 alifType_genericNew
 alifType_isSubType
+alifStaticType_initBuiltin

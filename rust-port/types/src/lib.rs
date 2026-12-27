@@ -23,6 +23,19 @@ extern "C" {
     fn alifRustTypes_alloc(type_: *mut c_void, nitems: isize) -> *mut c_void;
     /// `&_alifBaseObjectType_`, the root of every chain.
     fn alifRustTypes_baseObjectType() -> *mut c_void;
+    fn alifRustTypes_initBuiltinCpp(interp: *mut c_void, t: *mut c_void) -> i32;
+    fn alifRustTypes_bindTypeCall(fn_: *mut c_void) -> i32;
+    fn alifRustTypes_isTypeType(t: *mut c_void) -> i32;
+    fn alifRustTypes_thread() -> *mut c_void;
+    fn alifRustTypes_dictSize(d: *mut c_void) -> isize;
+    fn alifRustTypes_newRef(o: *mut c_void) -> *mut c_void;
+    fn alifRustTypes_hasNew(t: *mut c_void) -> i32;
+    fn alifRustTypes_callNew(t: *mut c_void, args: *mut c_void, kwds: *mut c_void) -> *mut c_void;
+    fn alifRustTypes_checkFunctionResult(thread: *mut c_void, t: *mut c_void, obj: *mut c_void) -> *mut c_void;
+    fn alifRustTypes_typeCheck(obj: *mut c_void, t: *mut c_void) -> i32;
+    fn alifRustTypes_hasInit(t: *mut c_void) -> i32;
+    fn alifRustTypes_callInit(t: *mut c_void, obj: *mut c_void, args: *mut c_void, kwds: *mut c_void) -> i32;
+    fn alifRustTypes_decrefObj(o: *mut c_void);
 }
 
 /// `alifType_genericNew`: the default tp_new, which is the type's own allocator
@@ -79,4 +92,67 @@ pub unsafe extern "C" fn alifRustTypes_alifType_isSubType(
     b: *mut c_void,
 ) -> i32 {
     isSubTypeWithMro(L::mro(a), a, b)
+}
+
+/// `alifStaticType_initBuiltin`: taken over because it is the one place the
+/// interpreter visits every static type at startup. The C++ does the work; when
+/// the type type comes past, the call slot is re-bound to the Rust `type_call`
+/// and the bind proves it took.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustTypes_alifStaticType_initBuiltin(
+    interp: *mut c_void,
+    type_: *mut c_void,
+) -> i32 {
+    let res = alifRustTypes_initBuiltinCpp(interp, type_);
+    if res >= 0 {
+        if alifRustTypes_isTypeType(type_) != 0 {
+            alifRustTypes_bindTypeCall(alifRustTypes_type_call as *mut c_void);
+        }
+    }
+    res
+}
+
+/// `type_call`: what happens when a type is called. The checks move across; the
+/// three slot calls stay calls, because a slot is an arbitrary C function.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustTypes_type_call(
+    self_: *mut c_void,
+    args: *mut c_void,
+    kwds: *mut c_void,
+) -> *mut c_void {
+    let thread = alifRustTypes_thread();
+    let mut type_ = self_;
+
+    if alifRustTypes_isTypeType(type_) != 0 {
+        let nargs = L::tupleLen(args);
+        if nargs == 1 && (kwds.is_null() || alifRustTypes_dictSize(kwds) == 0) {
+            let item = L::tupleItem(args, 0);
+            return alifRustTypes_newRef(L::typeOf(item));
+        }
+        if nargs != 3 {
+            return core::ptr::null_mut();
+        }
+    }
+
+    if alifRustTypes_hasNew(type_) == 0 {
+        return core::ptr::null_mut();
+    }
+
+    let mut obj = alifRustTypes_callNew(type_, args, kwds);
+    obj = alifRustTypes_checkFunctionResult(thread, type_, obj);
+    if obj.is_null() {
+        return core::ptr::null_mut();
+    }
+
+    if alifRustTypes_typeCheck(obj, type_) == 0 {
+        return obj;
+    }
+    type_ = L::typeOf(obj);
+    if alifRustTypes_hasInit(type_) != 0 {
+        if alifRustTypes_callInit(type_, obj, args, kwds) < 0 {
+            alifRustTypes_decrefObj(obj);
+            obj = core::ptr::null_mut();
+        }
+    }
+    obj
 }

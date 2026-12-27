@@ -47,14 +47,14 @@ jobs:
         run: cp build/alif build/alif_cpp
 
       - name: test C++ path
-        run: ../scripts/run-tests.sh build/alif cpp
+        run: bash ../scripts/run-tests.sh build/alif cpp
 
       - name: build Rust port libraries
         working-directory: .
         # ALIF_PGO=1 compiles the eval loop with the committed profile. The
         # published binary must still carry no profile counters - the check
         # further down fails the build if it does.
-        run: ALIF_PGO=1 ./rust-port/build.sh
+        run: ALIF_PGO=1 bash rust-port/build.sh
 
       - name: build Rust lexer path
         run: |
@@ -67,7 +67,7 @@ jobs:
           nm build/alif | grep -q alifTokenizer_get_cpp
 
       - name: test Rust lexer path
-        run: ../scripts/run-tests.sh build/alif rust-lexer
+        run: bash ../scripts/run-tests.sh build/alif rust-lexer
 
       # The published binary is whatever the LAST build step leaves behind, so this
       # is the one that ships: lexer, parser, compiler, the eval loop and the CLI,
@@ -82,7 +82,7 @@ jobs:
           find build/obj -name "*.o" -delete 2>/dev/null || true
           rm -f build/alif
           touch /tmp/alif-final-build-start
-          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1
+          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1
 
       # A stale object is what a green CI looks like: no error, a working binary,
       # and a shipped artifact that is not the code we measured. So this asks for
@@ -141,17 +141,40 @@ jobs:
         # The job's default working directory is linuxBuild, so the script is
         # addressed from the repository root explicitly.
         working-directory: .
-        run: scripts/check-opcode-coverage.sh
+        run: bash scripts/check-opcode-coverage.sh
+      - name: scripts must be executable in the index
+        # A mode is metadata: it survives some operations and not others, and twice
+        # tonight a script reached CI as 644 and killed the build after it had
+        # already compiled. Everything below is invoked through an explicit
+        # interpreter, so this is the backstop, not the mechanism.
+        run: |
+          bad=0
+          for f in scripts/run-tests.sh scripts/run-cli-tests.sh \
+                   scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
+                   rust-port/build.sh rust-port/eval/ustrcheck.sh \
+                   rust-port/eval/ustr_switch_prep.sh rust-port/eval/switch_prep.sh; do
+            mode=$(git ls-files -s "$f" | awk '{print $1}')
+            if [ "$mode" != "100755" ]; then
+              echo "::error file=$f::mode is $mode, expected 100755"
+              bad=1
+            fi
+          done
+          exit $bad
+
+      - name: differential string check
+        # Not twenty seconds: it builds both paths from clean objects and takes three
+        # to four minutes. The time is the price of not comparing against stale objects.
+        run: bash rust-port/eval/ustrcheck.sh
 
       - name: prove the Rust CLI is in the published binary
         run: |
           nm build/alif | grep -q alifRustCli_main
 
       - name: test the CLI surfaces
-        run: ../scripts/run-cli-tests.sh build/alif rust-cli
+        run: bash ../scripts/run-cli-tests.sh build/alif rust-cli
 
       - name: test the full Rust path
-        run: ../scripts/run-tests.sh build/alif rust-all
+        run: bash ../scripts/run-tests.sh build/alif rust-all
 
       # The shipped binary has to answer the way the gate answers. These run the
       # interpreter loop in Rust for every frame, which is the configuration the
@@ -212,7 +235,7 @@ jobs:
       - name: build the C++ reference with the measurement hooks and compare
         # sh, not a bare path: the mode bit in the commit is one thing to get
         # wrong, and a non-executable script fails with 126 before it prints why.
-        run: sh ../scripts/check-opcode-emission.sh
+        run: bash ../scripts/check-opcode-emission.sh
 
   publish:
     # opcode-emission is here so a real port hole (an opcode the C++ loop runs

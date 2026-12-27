@@ -81,7 +81,7 @@ EVAL_DIR = $(RUSTPORT_DIR)/eval
 ifeq ($(USE_RUST_EVAL), 1)
 	RUSTE_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifEval.o
 	RUSTE_OBJ = $(BUILD_DIR)/AlifEval_rustc.o
-	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
+	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/ustr_bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
 	RUSTE_PREP = $(EVAL_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifEval.o $(RUSTE_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	RUSTE_FILTER =
@@ -102,6 +102,22 @@ else
 	TYPES_FILTER =
 	TYPES_LIBS =
 	TYPES_PREP = true
+endif
+
+# USE_RUST_USTR=1: دوال النص المنقولة إلى رست. يُترجم UStrObject.cpp بالتعريف
+# ALIF_RUST_USTR وحده، فالأغلفة فيه تنادي رست، ويُستبدل كائنُه بـUStrObject_rustc.o
+# الذي تعيد ustr_switch_prep.sh تسمية الدوال المأخوذة فيه إلى <الاسم>_cpp.
+ifeq ($(USE_RUST_USTR), 1)
+	USTR_FILTER = $(OBJ_DIR)/AlifCore/Objects/UStrObject.o
+	USTR_OBJ = $(BUILD_DIR)/UStrObject_rustc.o
+	USTR_DEF = -DALIF_RUST_USTR=1
+	USTR_PREP = $(EVAL_DIR)/ustr_switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/UStrObject.o $(USTR_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+	USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(EVAL_DIR)/ustr_switch.o
+else
+	USTR_FILTER =
+	USTR_DEF =
+	USTR_PREP = true
+	USTR_LIBS =
 endif
 
 # USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات، الترميزات، العشوائي، الوقت، الإشارة).
@@ -207,6 +223,10 @@ CPPFLAGS += $(RUSTCLI_DEF)
 # يعتمد على مصدر (.cpp) في المسار المصدري (SOURCE_DIR).
 # يتم استخدام العلامة النسبية % لتحديد الجزء المتغير من الاسم 
 # (على سبيل المثال، file1 في file1.cpp و file1.o).
+$(OBJ_DIR)/AlifCore/Objects/UStrObject.o: $(SOURCE_DIR)/AlifCore/Objects/UStrObject.cpp | $(OBJ_DIR)
+	@echo "ترجمة.." $<
+	@$(CPP) $(CPPFLAGS) $(USTR_DEF) -c $< -o $@
+
 $(OBJ_DIR)/%.o: $(SOURCE_DIR)/%.cpp | $(OBJ_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) $(CPPFLAGS) -c $< -o $@
@@ -243,9 +263,10 @@ $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
+	@$(USTR_PREP)
 	@$(TYPES_PREP)
 	@$(RUSTE_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(MODULES_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(MODULES_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"
@@ -264,10 +285,11 @@ $(TARGET_ALIF): $(OBJECTS) | $(BUILD_DIR)
 	@echo "جاري ربط لغة ألف..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
+	@$(USTR_PREP)
 	@$(TYPES_PREP)
 	@$(RUSTE_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(MODULES_FILTER), $^)	\
-	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(MODULES_LIBS) $(RUSTCLI_LIBS)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER), $^)	\
+	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUSTCLI_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
 
