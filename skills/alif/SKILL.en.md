@@ -347,8 +347,10 @@ Output:
 5.0
 ```
 
-A module sitting beside the program is found by name. There is no environment-variable
-search path.
+A module sitting beside the program is found by name, and the file extension must be the
+Latin `.alif` or `.aliflib`: `وحدة_مهارة.alif` is importable as `وحدة_مهارة`, while
+`وحدة_مهارة.الف` is not found (`خطأ_مكتبة_غير_موجودة`). There is no environment-variable
+search path. A module's top-level names are reached with a dot: `وحدة_مهارة.س`.
 
 ---
 
