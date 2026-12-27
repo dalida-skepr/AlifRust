@@ -43,8 +43,20 @@ for name in names:
     other = subprocess.run([CAND, dst], cwd=ROOT, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT)
     if other.stdout != run.stdout or other.returncode != run.returncode:
+        # An address that moves between runs is not a divergence: compare the
+        # two outputs with addresses masked before calling it one.
+        if (ADDRESS.sub("0xADDR", run.stdout.decode("utf-8", "replace"))
+                != ADDRESS.sub("0xADDR", other.stdout.decode("utf-8", "replace"))
+                or other.returncode != run.returncode):
+            os.remove(dst)
+            print("skip (the two builds differ): %s" % name)
+            continue
+    # A crash is a finding too, not a test to keep: the program is not
+    # promoted, and the empty output it would pin must never pass the gate.
+    if run.returncode < 0 or other.returncode < 0:
         os.remove(dst)
-        print("skip (the two builds differ): %s" % name)
+        print("skip (a build dies on signal %d): %s"
+              % (-min(run.returncode, other.returncode), name))
         continue
     text = run.stdout.decode("utf-8", "replace").replace(ROOT, "<repo>")
     if ADDRESS.search(text):

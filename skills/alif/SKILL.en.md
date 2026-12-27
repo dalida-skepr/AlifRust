@@ -399,7 +399,7 @@ search path. A module's top-level names are reached with a dot: `وحدة_مها
 | `مرتب` | sorted copy | |
 | `تعداد` | enumerate | |
 | `نوع` | type of an object | |
-| `خطأ_قيمة`, `خطأ_نوع`, `خطأ_اسم`, `خطأ_نظام`, `خطأ_نسق` | exception types | |
+| `خطأ_قيمة`, `خطأ_نوع`, `خطأ_اسم`, `خطأ_نظام`, `خطأ_نسق`, `خطأ_مؤشر`, `خطأ_اثناء_التشغيل`, `خطأ_صفة`, `خطأ_فائض`, `خطأ_مفتاح`, `خطأ_استيراد` | the exception types that exist (each was raised and caught) | |
 
 Names a Python-trained reader expects and that do **not** exist: `عدد`, `قائمة`,
 `مجموعة`, `ترتيب`, `مطلق`, `جولة`, `جرد`, `اقلب`, `مفتاح`, `قيم`, `عناصر`, `حد_اقصى`,
@@ -444,5 +444,9 @@ Names a Python-trained reader expects and that do **not** exist: `عدد`, `قا
 - No `اخيرا:` block and no `خلل*`.
 - `خاصية` does not work: reading the attribute returns a property object.
 - Division by zero crashes the whole process: check before dividing.
-- `طول` on a set fails today: use `مميزة([...])`, print it directly, or convert it to a
-  list with a comprehension.
+- `+` with a string or list on the left and an incompatible right operand crashes the
+  process with no message (`"ا" + 5`, `"ا" + [1]`, `[1] + "ا"`). The same mix with an int
+  on the left raises `خطأ_نوع` cleanly. Check the types before concatenating.
+- The index error is `خطأ_مؤشر`, not `خطأ_فهرس`.
+- `طول` on a set or on a `مدى` fails today: use `مميزة([...])`, print it directly, or
+  convert it to a list with a comprehension.
