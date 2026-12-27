@@ -2989,3 +2989,29 @@ picked from what is genuinely still C++ in that object.
 Also: the weak forwarders are GCC/Clang only. MSVC has no weak attribute and the switch is not
 built for it, so both forwarders go through `ALIF_PORT_WEAK`, which is empty on `_MSC_VER`. Without
 that guard the Windows job fails on the attribute alone - it did, on c72f2c91.
+
+## What is actually still C++ in TypeObject.cpp
+
+181 function definitions in that object, 175 of them still C++ only (the three the switch owns, plus
+clear_slots and type_repr, are the ported ones). The largest, by the size of the body:
+
+| lines | line | name |
+|---|---|---|
+| 360 | 2494 | `alifType_fromMetaclass` |
+| 171 | 3558 | `inherit_slots` |
+| 118 | 829 | `subtype_dealloc` |
+| 73 | 3051 | `_alifType_getAttroImpl` |
+| 72 | 4758 | `update_oneSlot` |
+| 65 | 3243 | `object_new` |
+| 65 | 1220 | `mro_implementationUnlocked` |
+| 60 | 4073 | `type_ready` |
+| 60 | 3483 | `inherit_special` |
+
+Order of value, not of size: the attribute walk (`_alifType_lookupRef`, `findName_inMro`,
+`_alifType_getAttroImpl`) is on every attribute access and is the only hot ground left in this
+object that is not a dealloc path. Class creation (`alifType_fromMetaclass`, `best_base`,
+`mro_implementationUnlocked`, `type_ready`) is startup and import only. `object_new` is allocation
+and pairs with the alloc chain that already measured worse as a single function.
+
+Whatever comes next, it goes as a chain: one function of a hot chain has measured worse every time
+it was tried here (see the allocNoTrack entries).

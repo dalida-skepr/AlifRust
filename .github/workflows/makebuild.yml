@@ -295,13 +295,21 @@ jobs:
         # wrong, and a non-executable script fails with 126 before it prints why.
         run: bash ../scripts/check-opcode-emission.sh
 
+  windows-build:
+    # The Windows build used to be a workflow of its own, so a run of this one
+    # could be green while the Windows job next door was red, and publish went
+    # ahead. It is a job here now, and publish waits for it.
+    uses: ./.github/workflows/msbuild.yml
+
   publish:
     # opcode-emission is here so a real port hole (an opcode the C++ loop runs
     # and the Rust loop has no arm for) stops the release, not just the branch.
     # A language gap - emitted, but neither loop runs it - is printed and does
     # not fail, so it cannot hold a release hostage for a feature the reference
     # does not have either.
-    needs: [linux-build, opcode-emission]
+    # windows-build is here because a release whose Windows build does not
+    # compile is a broken tree announced as a good one.
+    needs: [linux-build, opcode-emission, windows-build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

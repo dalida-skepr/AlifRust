@@ -11,13 +11,17 @@ on:
   pull_request:
     branches: ["main"]
   workflow_dispatch:
+  # Callable so the release workflow can make the publish job wait for this
+  # build: a release published while Windows is broken is a green signal over a
+  # broken tree.
+  workflow_call:
 
 env:
   # Path to the solution file relative to the root of the project.
   SOLUTION_FILE_PATH: "winBuild/Alif.sln"
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
