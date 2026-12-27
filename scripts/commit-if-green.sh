@@ -48,6 +48,12 @@ if ! ./rust-port/eval/layoutcheck.sh > /tmp/alif-layout.log 2>&1; then
     tail -5 /tmp/alif-layout.log
     exit 1
 fi
+# فحص النص التفاضلي: يبني مسار ++C ومسار رست ويقارن ناتج برامج النص بايتًا ببايت.
+if ! ./rust-port/eval/ustrcheck.sh > /tmp/alif-ustr.log 2>&1; then
+    echo "USTR CHECK FAILED - nothing committed"
+    tail -10 /tmp/alif-ustr.log
+    exit 1
+fi
 
 echo "== tests"
 if ! ./scripts/run-tests.sh linuxBuild/build/alif cpp; then
