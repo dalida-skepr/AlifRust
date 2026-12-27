@@ -347,8 +347,15 @@ Output:
 5.0
 ```
 
-A module sitting beside the program is found by name, and the file extension must be the
-Latin `.alif` or `.aliflib`: `وحدة_مهارة.alif` is importable as `وحدة_مهارة`, while
+Search order: a module file sitting beside the program is found first, then the standard
+library. There is no environment variable that adds a path, so a module in any other
+directory is simply unreachable and the fix is to move the file, not to configure anything.
+
+A module can export functions, variables and classes. A name starting with `_` is skipped by
+`من وحدة استورد *` but is still reachable as `وحدة._اسم`; there is no other privacy rule, so
+treat the underscore as the only convention.
+
+The file extension must be the Latin `.alif` or `.aliflib`: `وحدة_مهارة.alif` is importable as `وحدة_مهارة`, while
 `وحدة_مهارة.الف` is not found (`خطأ_مكتبة_غير_موجودة`). There is no environment-variable
 search path. A module's top-level names are reached with a dot: `وحدة_مهارة.س`.
 

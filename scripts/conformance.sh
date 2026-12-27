@@ -124,6 +124,10 @@ run_one() {
 	dir=$3
 	mkdir -p "$dir"
 	cp "$ROOT"/tests/conformance/*.alif "$dir/" 2>/dev/null
+	# A module file is not a test program: the corpus keeps modules in a
+	# subfolder and they are copied beside each program, so an import resolves
+	# the same way in every build without the runner treating a module as a test.
+	cp "$ROOT"/tests/conformance/modules/*.alif "$dir/" 2>/dev/null
 	( cd "$dir" && timeout 60 "$bin" "$(basename "$prog")" >out.txt 2>err.txt </dev/null; echo "rc=$?" >rc.txt )
 	sed "s|$dir|<run>|g" "$dir/out.txt" | norm >"$dir/out.norm"
 	sed "s|$dir|<run>|g" "$dir/err.txt" | norm >"$dir/err.norm"
