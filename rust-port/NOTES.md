@@ -2910,3 +2910,29 @@ lookup, and the next two are the call path and the for-loop.
   that already have their own tp_new. The remaining route is different in kind: make the Rust
   `type_call` call the Rust `genericNew` directly when the slot still points at the C++ one (one
   comparison per call), or take over `alifType_ready`'s slot assignment itself. Neither is done.
+
+* **Three dead ends in one place: our model of static type initialisation is wrong.** Collected
+  here so the next attempt starts from the measurements instead of the assumption.
+
+  What we expected: `alifType_ready` fills a type's slots, so wrapping it and rebinding
+  `new_`/`call` there would move the Rust functions into the live slots; and if that missed the
+  static types, a hook called by the interpreter after each `alifStaticType_initBuiltin` would
+  catch them.
+
+  What we measured, in order:
+  1. A wrapper on `alifType_ready` that printed whenever the type type came past printed **nothing**:
+     static types never reach ready, their slots come from their initialisers.
+  2. `alifStaticType_initBuiltin` **does** fire for every static type (probed: كائن, نوع,
+     مصفوفة_ثمانية), and a hook called from `alifTypes_initTypes` after it fires too - so the
+     startup path is reachable. `type_call` was bound successfully this way and is live.
+  3. But **no type's `new_` equals `alifType_genericNew_cpp`**: each static type carries its own
+     tp_new, and a heap type inherits its base's slot. `alifType_genericNew` is a default the slot
+     machinery rarely stores, so a rebind guarded on that comparison binds nothing. Probed twice,
+     with the hook on the static path and on the ready path.
+
+  What that tells us: slots are not "filled by ready and then left alone". For a static type they
+  are set in the initialiser before any of our code runs; for a heap type they are copied from the
+  base during ready; and the default `genericNew` appears in neither. So a binding strategy has to
+  target the slot's *current* value per type (whatever it is) rather than a single expected
+  default - or take over the assignment itself. Neither is done, and neither should be attempted
+  without deciding that first.
