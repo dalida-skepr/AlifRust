@@ -74,6 +74,7 @@ extern "C" {
     fn alifRustC_eval_setRecursionRemaining(t: *mut c_void, v: i64);
     fn alifRustC_eval_bumpCppRecursion(t: *mut c_void);
     fn alifRustC_eval_recursionCounterAddr(t: *mut c_void) -> *mut i32;
+    fn alifRustC_eval_namesBase(f: *mut AlifInterpreterFrame, len: *mut i64) -> *mut *mut c_void;
     fn alifRustC_eval_checkExceptStarTypeValid(t: *mut c_void, ty: *mut c_void) -> i32;
     fn alifRustC_eval_exceptionGroupMatch(
         exc: *mut c_void,
@@ -742,6 +743,13 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
     // The depth counter itself, so the per-frame push and pop below are a load,
     // an add and a compare instead of two calls across the bridge.
     let recursionCounter = alifRustC_eval_recursionCounterAddr(thread);
+    // The names array of the frame being executed. Inline frames reuse the frame
+    // struct, so the cache is keyed on the frame AND its code object: a hit needs
+    // both to match, which is exactly when the array is the right one.
+    let mut namesFrame: *mut AlifInterpreterFrame = core::ptr::null_mut();
+    let mut namesCode: usize = 0;
+    let mut namesBase: *mut *mut c_void = core::ptr::null_mut();
+    let mut namesLen: i64 = 0;
     // No matching leave here: the C++ frame that called into this loop leaves
     // the depth counter when it unwinds (AlifEval.cpp:3260), and the inline
     // frames have their own leave at the pop in this loop. A Drop here would be
@@ -1597,7 +1605,16 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
             opcodes::LOAD_NAME => {
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);
-                let name = alifRustC_eval_codeName(frame, oparg as i32);
+                if frame != namesFrame || (*frame).executable.bits != namesCode {
+                    namesBase = alifRustC_eval_namesBase(frame, &mut namesLen);
+                    namesFrame = frame;
+                    namesCode = (*frame).executable.bits;
+                }
+                let name = if (oparg as i64) < namesLen {
+                    *namesBase.add(oparg)
+                } else {
+                    alifRustC_eval_codeName(frame, oparg as i32)
+                };
                 (*frame).stackPointer = stackPointer;
                 let vObj = alifRustC_eval_loadName(thread, frame, name);
                 stackPointer = (*frame).stackPointer;
@@ -1900,7 +1917,16 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);
                 let v = *stackPointer.sub(1);
-                let name = alifRustC_eval_codeName(frame, oparg as i32);
+                if frame != namesFrame || (*frame).executable.bits != namesCode {
+                    namesBase = alifRustC_eval_namesBase(frame, &mut namesLen);
+                    namesFrame = frame;
+                    namesCode = (*frame).executable.bits;
+                }
+                let name = if (oparg as i64) < namesLen {
+                    *namesBase.add(oparg)
+                } else {
+                    alifRustC_eval_codeName(frame, oparg as i32)
+                };
                 (*frame).stackPointer = stackPointer;
                 let valueArg = Boundary::new(v.bits, opcode);
                 let err = alifRustC_eval_storeName(thread, frame, name, valueArg.ptr());

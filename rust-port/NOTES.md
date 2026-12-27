@@ -2457,9 +2457,15 @@ answer before it was caught:
    constants proves it: the shipped binary aborted on "opcode 66 is not ported yet"
    while the C++ printed the answer.
 
-The rule that covers all three: a measurement has to name the thing it measured and
+4. **A pipe drops the exit code.** `prog | tail -1` reports tail's status, so a
+   program that printed its first line and then died with SIGSEGV looks like a clean
+   run. That is how a `خلل*` program was first reported as working on the reference
+   when the reference was crashing: the output was there, the exit code was not.
+   Capture the status of the binary, never of the pipeline.
+
+The rule that covers all four: a measurement has to name the thing it measured and
 show that thing actually happened - the artefact that was downloaded, the instruction
-that was executed, the opcode that was emitted.
+that was executed, the opcode that was emitted, the exit code of the process itself.
 
 ## The twelve aliased opcode arms are coverage, not a foundation (27 December 2026)
 
@@ -2504,3 +2510,44 @@ Specialisation, measured the same day and rejected: porting the C++ adaptive cou
 and a native `BINARY_OP_ADD_INT` made b2_sort 16% slower, because every unboxed
 integer pair has to deopt back to the generic instruction. Our generic arithmetic is
 already faster than their specialised arithmetic.
+
+## b5's remaining gap is the name path's crossings (27 December 2026)
+
+b5_hash is 1.176x after the getenv fix, and 46% of its instructions are LOAD_NAME
+and STORE_NAME because it runs at module level. Each of those pays several bridge
+crossings today:
+
+- LOAD_NAME: `codeName` (fetch the name object), `loadName`, `refFromSteal`, plus two
+  stack-pointer round-trips through the frame struct.
+- STORE_NAME: `codeName`, `storeName`, the ref close, plus the same round-trips.
+
+23.7M name operations in b5 means roughly 80M crossings at about a nanosecond each,
+which is most of the remaining 176 ms. The two that should not be crossings at all:
+`codeName` can be one bridge per frame that returns the names array, indexed in Rust
+afterwards, and `refFromSteal` is a header read and a bit-or.
+
+The next three call-path items, in the order they should be measured: cache the names
+array per frame, inline `refFromSteal`, batch the argument decrefs into one bridge.
+
+## b4: every hypothesis tested, none of them it (27 December 2026)
+
+b4_graph has been the slowest program all day. Each of these was measured and none
+of them explains it:
+
+| hypothesis | test | result |
+|---|---|---|
+| dispatch overhead | synthetic single-opcode loop | 0.70 ns/instr, ~85 ms of b4's gap |
+| the recursion guard | GUARD_ELIDED build, ten rounds | 2.8% total, of which the bridges were 0.7% |
+| C++ specialisation | C++ built with the adaptive counter off | 1.9% on b4 (26.6% on b2, 44.8% on b6) |
+| working set / cache | b4 with 500 nodes instead of 4000 | 1.210 at 500, 1.172 at 4000 - no |
+| call path crossings | getenv caching, names array, decref batching | first two won 5-11%, batching lost 4% |
+| instruction footprint | symbol sizes | Rust loop 27,178 bytes, C++ 28,508 - ours is smaller |
+
+What remains is a uniform 10-30% per execution across every category in the
+microbenchmark table, which is per-instruction overhead inside the handlers rather
+than any one of them. There is no profiler on this box (no perf, no gdb, no valgrind),
+so the next attempt needs either one or a much more careful differential experiment.
+
+The WIDE variants of the loop are 38.9-39.4 KB against 27.2 KB for the shipped one:
+a run that executes a wide-operand frame pays 44% more instruction footprint. Worth
+remembering if a large program ever slows down after EXTENDED_ARG.
