@@ -121,7 +121,7 @@ pub unsafe fn call(st: &mut LoopState) -> Flow {
         // The depth guard the C++ runs at evalFrameDefault entry. Every frame the
         // loop pushes asks the same question, and the matching leave is on the
         // pop path in evalLoop (RETURN_VALUE).
-        if alifRustC_eval_enterRecursiveCall(st.thread) != 0 {
+        if crate::evalLoop::recursionPush(st) {
             return Flow::Error;
         }
         (*frame).stackPointer = caller_sp;
@@ -257,7 +257,7 @@ pub unsafe fn call_kw(st: &mut LoopState) -> Flow {
         // The depth guard the C++ runs at evalFrameDefault entry. Every frame the
         // loop pushes asks the same question, and the matching leave is on the
         // pop path in evalLoop (RETURN_VALUE).
-        if alifRustC_eval_enterRecursiveCall(st.thread) != 0 {
+        if crate::evalLoop::recursionPush(st) {
             return Flow::Error;
         }
         (*frame).stackPointer = caller_sp;

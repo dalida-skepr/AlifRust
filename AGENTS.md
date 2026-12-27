@@ -109,6 +109,14 @@ correctness report that admits no speed was gained is worth more than an improve
 - The six benchmarks (ms, mean of 3 runs, Rust/C++): b1 742/773, b2 1481/1502, b3 782/805, b4 797/770, b5 902/883, b6 942/941.
 - Cost of writing it in Alif: a sum loop 2.25x, a sort with slicing and calls 30x.
 
+## Attributing a cost before you remove it
+A per-frame or per-instruction change is priced with a build-time switch, not an argument. The depth
+guard is the worked example: `GUARD_ELIDED` in `rust-port/eval/src/evalLoop.rs` turns the loop's depth
+bookkeeping off completely, so a ten-round A/B of that build against the normal one measures the guard
+itself. Never commit it true, and never ship it true: the corpus recursion programs are what catch a
+guard that stopped working. Any new per-frame check gets the same switch before it lands, and the A/B is
+interleaved per program (both binaries inside every round), ten rounds, medians, ranges reported.
+
 ## Tests
 `tests/` holds programs with expected output (`.expected`), and `defects/` holds a reproduction of each defect.
 Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expected file, or run the

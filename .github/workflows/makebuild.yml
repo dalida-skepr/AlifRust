@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  RUST_TOOLCHAIN: "1.83.0"
+  RUST_TOOLCHAIN: "1.101.0"
 
 jobs:
   # ubuntu-22.04, not latest: the published artifact must run on older distros.
@@ -118,6 +118,9 @@ jobs:
         run: |
           nm build/alif | grep -q alifRustEval_alifEval_evalFrameDefault
           nm build/alif | grep -q alifEval_evalFrameDefault_cpp
+
+      - name: prove every opcode in the C++ switch has a Rust arm
+        run: scripts/check-opcode-coverage.sh
 
       - name: prove the Rust CLI is in the published binary
         run: |
@@ -243,10 +246,9 @@ jobs:
           checkout. Unpack it (tar -xzf) and run ./alif-$VERSION-linux-x86_64/alif prog.alif;
           the bare download is not executable until you chmod +x it, because the binary finds the standard library by searching upward from its
           own directory and the bare download has none. Set ALIF_CPP_EVAL=1 to run the C++
-          interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one. On six benchmark programs it takes 5.094 s against
-          5.276 s for the C++ build, a ratio of 0.97, best of ten interleaved runs on one machine.
-          b4_graph and b5_hash are still slower than C++ on their own; the total is carried by
-          b1, b2, b6 and b3.
+          interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one. The benchmark line is added once the artifact itself has been
+          measured against the C++ reference on this commit; a number measured on a different
+          toolchain than the one that built this binary does not belong in these notes.
           android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
           windows-x86_64: C++ path only (no Rust path on Windows yet).
           macOS: no asset, macOS runners are not being allocated to this repo (see the macOS probe workflow)."

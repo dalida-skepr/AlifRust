@@ -332,8 +332,43 @@ extern "C" int alifRustC_eval_enterRecursiveCall(AlifThread* _thread) {
 	return _alif_enterRecursiveAlif(_thread);
 }
 
+// When a handler takes over, the depth counter has to say what the frame chain
+// says, not what the unwind arithmetic happened to leave behind: an exception
+// pops frames in an order that does not match the order their enters arrived in.
+extern "C" long alifRustC_eval_recursionRemaining(AlifThread* _thread) {
+	return (long)_thread->alifRecursionRemaining;
+}
+
+extern "C" void alifRustC_eval_setRecursionRemaining(AlifThread* _thread, long _value) {
+	_thread->alifRecursionRemaining = (AlifIntT)_value;
+}
+
+// The address of the Alif depth counter. The loop decrements and compares it in
+// place instead of paying two bridge calls per frame; it is the same field the
+// C++ frames use, so there is still exactly one counter and one authority.
+extern "C" AlifIntT* alifRustC_eval_recursionCounterAddr(AlifThread* _thread) {
+	return &_thread->alifRecursionRemaining;
+}
+
 extern "C" void alifRustC_eval_bumpCppRecursion(AlifThread* _thread) {
 	_thread->cppRecursionRemaining += 2; // ALIF_EVAL_CPP_STACK_UNITS, defined in AlifEval.cpp
+}
+
+extern "C" int alifRustC_eval_checkExceptStarTypeValid(AlifThread* _thread, AlifObject* _type) {
+	return _alifEval_checkExceptStarTypeValid(_thread, _type);
+}
+
+extern "C" int alifRustC_eval_exceptionGroupMatch(AlifObject* _exc, AlifObject* _type,
+		AlifObject** _match, AlifObject** _rest) {
+	return _alifEval_exceptionGroupMatch(_exc, _type, _match, _rest);
+}
+
+extern "C" int alifRustC_eval_isNone(AlifObject* _o) {
+	return ALIF_ISNONE(_o);
+}
+
+extern "C" void alifRustC_eval_setHandledException(AlifObject* _o) {
+	alifErr_setHandledException(_o);
 }
 
 extern "C" void alifRustC_eval_frameClearAndPop(AlifThread* _thread, AlifInterpreterFrame* _frame) {

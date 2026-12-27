@@ -70,7 +70,19 @@ extern "C" {
     fn alifRustC_eval_previousFrame(frame: *mut AlifInterpreterFrame) -> *mut c_void;
     fn alifRustC_eval_leaveRecursiveCall(t: *mut c_void);
     fn alifRustC_eval_enterRecursiveCall(t: *mut c_void) -> i32;
+    fn alifRustC_eval_recursionRemaining(t: *mut c_void) -> i64;
+    fn alifRustC_eval_setRecursionRemaining(t: *mut c_void, v: i64);
     fn alifRustC_eval_bumpCppRecursion(t: *mut c_void);
+    fn alifRustC_eval_recursionCounterAddr(t: *mut c_void) -> *mut i32;
+    fn alifRustC_eval_checkExceptStarTypeValid(t: *mut c_void, ty: *mut c_void) -> i32;
+    fn alifRustC_eval_exceptionGroupMatch(
+        exc: *mut c_void,
+        ty: *mut c_void,
+        matchOut: *mut *mut c_void,
+        restOut: *mut *mut c_void,
+    ) -> i32;
+    fn alifRustC_eval_isNone(o: *mut c_void) -> i32;
+    fn alifRustC_eval_setHandledException(o: *mut c_void);
     fn alifRustC_eval_frameClearAndPop(t: *mut c_void, frame: *mut AlifInterpreterFrame);
     fn alifRustC_eval_loadIp(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
     fn alifRustC_eval_bytecode(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
@@ -668,6 +680,40 @@ pub unsafe fn run(
     }
 }
 
+/// Build-time switch for attributing the depth guard's cost: with this true the
+/// loop does no depth bookkeeping at all, so a ten-round A/B against the normal
+/// build prices the guard exactly. Never ship it true - the corpus recursion
+/// programs are what catches that.
+pub const GUARD_ELIDED: bool = false;
+
+/// Push one Alif frame's depth. Returns true when the guard rejects the frame
+/// (the error is already set on the thread).
+#[inline(always)]
+pub unsafe fn recursionPush(st: &mut crate::state::LoopState) -> bool {
+    if GUARD_ELIDED {
+        return false;
+    }
+    let counter = st.recursionCounter;
+    let remaining = *counter - 1;
+    *counter = remaining;
+    if remaining < 0 {
+        // Mirror the C++ exactly: it decrements first and checks the old value,
+        // and on rejection the counter keeps that decrement. Undo ours and let
+        // the bridge do the decrement and the raise together.
+        *counter = remaining + 1;
+        return alifRustC_eval_enterRecursiveCall(st.thread) != 0;
+    }
+    false
+}
+
+/// Pop one Alif frame's depth.
+#[inline(always)]
+pub unsafe fn recursionPop(counter: *mut i32) {
+    if !GUARD_ELIDED {
+        *counter += 1;
+    }
+}
+
 /// The entry frame counts too: the C++ runs the Alif depth guard at
 /// evalFrameDefault entry, which is this function once the hook is installed.
 /// The Drop makes the matching leave cover every return path, so a leak cannot
@@ -686,9 +732,13 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
     entryFrame: *mut AlifInterpreterFrame,
     tracing: bool,
 ) -> *mut c_void {
+    let limit = alifRustC_eval_recursionRemaining(thread);
     if alifRustC_eval_enterRecursiveCall(thread) != 0 {
         return core::ptr::null_mut();
     }
+    // The depth counter itself, so the per-frame push and pop below are a load,
+    // an add and a compare instead of two calls across the bridge.
+    let recursionCounter = alifRustC_eval_recursionCounterAddr(thread);
     // No matching leave here: the C++ frame that called into this loop leaves
     // the depth counter when it unwinds (AlifEval.cpp:3260), and the inline
     // frames have their own leave at the pop in this loop. A Drop here would be
@@ -876,6 +926,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
             | opcodes::END_ASYNC_FOR => {
                 let mut st = crate::state::LoopState {
                     thread,
+                    recursionCounter,
                     frame,
                     nextInstr,
                     stackPointer,
@@ -908,6 +959,109 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 let v = stackRefDup(*(*frame).localsPlus().add(oparg));
                 *stackPointer = v;
                 stackPointer = stackPointer.add(1);
+            }
+            opcodes::LOAD_FAST_CHECK => {
+                // Same as LOAD_FAST, but a null local is an error instead of a
+                // null on the stack. The C++ comments out the UnboundLocalError
+                // formatting and jumps to `error:` with nothing set, so the
+                // message that reaches the user is the internal one; that is a
+                // defect in the reference, recorded in the defects file, and the
+                // port has to reproduce the control flow, not the intention.
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let local = *(*frame).localsPlus().add(oparg);
+                if local.bits == 0 {
+                    (*frame).stackPointer = stackPointer;
+                    stackPointer = (*frame).stackPointer;
+                    break 'dispatch;
+                }
+                let v = stackRefDup(local);
+                *stackPointer = v;
+                stackPointer = stackPointer.add(1);
+            }
+            opcodes::BINARY_OP_INPLACE_ADD_UNICODE => {
+                // Fused with the STORE_FAST that follows it: the sum goes straight
+                // into the local and both stack slots are consumed, so the next
+                // instruction is skipped.
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(2);
+                let target = (*nextInstr).arg() as usize;
+                nextInstr = nextInstr.add(1);
+                let rhs = *stackPointer.sub(1);
+                let lhs = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let lhsArg = Boundary::new(lhs.bits, opcode);
+                let rhsArg = Boundary::new(rhs.bits, opcode);
+                let res =
+                    alifRustC_eval_binaryOp(crate::object::NB_ADD, lhsArg.ptr(), rhsArg.ptr());
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                stackRefClose(lhs);
+                stackRefClose(rhs);
+                if res.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    break 'dispatch;
+                }
+                setLocal(frame, target, AlifStackRef { bits: res as usize });
+                stackPointer = stackPointer.sub(2);
+            }
+            opcodes::END_SEND => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let value = *stackPointer.sub(1);
+                let receiver = *stackPointer.sub(2);
+                stackRefClose(receiver);
+                *stackPointer.sub(2) = value;
+                stackPointer = stackPointer.sub(1);
+            }
+            opcodes::CHECK_EG_MATCH => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let matchTypeSt = *stackPointer.sub(1);
+                let excValueSt = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_checkExceptStarTypeValid(
+                    thread,
+                    Boundary::new(matchTypeSt.bits, opcode).ptr(),
+                );
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                if err < 0 {
+                    stackRefClose(excValueSt);
+                    stackRefClose(matchTypeSt);
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    break 'dispatch;
+                }
+                let mut matchObj: *mut c_void = core::ptr::null_mut();
+                let mut restObj: *mut c_void = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
+                let res = alifRustC_eval_exceptionGroupMatch(
+                    Boundary::new(excValueSt.bits, opcode).ptr(),
+                    Boundary::new(matchTypeSt.bits, opcode).ptr(),
+                    &mut matchObj,
+                    &mut restObj,
+                );
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                stackRefClose(excValueSt);
+                stackRefClose(matchTypeSt);
+                if res < 0 || matchObj.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    break 'dispatch;
+                }
+                if alifRustC_eval_isNone(matchObj) == 0 {
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
+                    alifRustC_eval_setHandledException(matchObj);
+                    stackPointer = (*frame).stackPointer;
+                    stackPointer = stackPointer.add(2);
+                }
+                *stackPointer.sub(2) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(restObj),
+                };
+                *stackPointer.sub(1) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(matchObj),
+                };
             }
             opcodes::STORE_FAST => {
                 (*frame).instrPtr = nextInstr;
@@ -1012,7 +1166,37 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 };
                 stackPointer = stackPointer.sub(1);
             }
-            opcodes::BINARY_OP => {
+            opcodes::BINARY_OP
+            | opcodes::BINARY_OP_ADD_INT
+            | opcodes::BINARY_OP_SUBTRACT_INT
+            | opcodes::BINARY_OP_MULTIPLY_INT
+            | opcodes::BINARY_OP_ADD_FLOAT
+            | opcodes::BINARY_OP_SUBTRACT_FLOAT
+            | opcodes::BINARY_OP_MULTIPLY_FLOAT
+            | opcodes::BINARY_OP_ADD_UNICODE => {
+                // The specialised variants are BINARY_OP with the operation fixed
+                // by the opcode instead of by oparg. The C++ deopts to BINARY_OP
+                // when a guard fails, so executing the generic body here is the
+                // same answer by a slower route; the port has no specialisation.
+                // One predictable compare on the hot path: the generic opcode is
+                // what nearly every arithmetic instruction is, and only the
+                // specialised forms pay for the match.
+                let nbop = if opcode == opcodes::BINARY_OP {
+                    oparg as i32
+                } else {
+                    match opcode {
+                        opcodes::BINARY_OP_ADD_INT
+                        | opcodes::BINARY_OP_ADD_FLOAT
+                        | opcodes::BINARY_OP_ADD_UNICODE => crate::object::NB_ADD,
+                        opcodes::BINARY_OP_SUBTRACT_INT | opcodes::BINARY_OP_SUBTRACT_FLOAT => {
+                            crate::object::NB_SUBTRACT
+                        }
+                        opcodes::BINARY_OP_MULTIPLY_INT | opcodes::BINARY_OP_MULTIPLY_FLOAT => {
+                            crate::object::NB_MULTIPLY
+                        }
+                        _ => oparg as i32,
+                    }
+                };
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(2);
                 let rhs = *stackPointer.sub(1);
@@ -1026,7 +1210,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                         slotInt(lhs.bits),
                         slotInt(rhs.bits),
                     ) {
-                        let r = match oparg as i32 {
+                        let r = match nbop {
                             crate::object::NB_ADD => a.checked_add(b),
                             crate::object::NB_MULTIPLY => a.checked_mul(b),
                             crate::object::NB_SUBTRACT => a.checked_sub(b),
@@ -1072,7 +1256,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 (*frame).stackPointer = stackPointer;
                 let lhsArg = Boundary::new(lhs.bits, opcode);
                 let rhsArg = Boundary::new(rhs.bits, opcode);
-                let res = alifRustC_eval_binaryOp(oparg as i32, lhsArg.ptr(), rhsArg.ptr());
+                let res = alifRustC_eval_binaryOp(nbop, lhsArg.ptr(), rhsArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(lhs);
@@ -1707,7 +1891,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 let retval = *stackPointer.sub(1);
                 stackPointer = stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
-                alifRustC_eval_leaveRecursiveCall(thread);
+                recursionPop(recursionCounter);
                 let dying = frame;
                 frame = alifRustC_eval_previousFrame(dying) as *mut AlifInterpreterFrame;
                 alifRustC_eval_setCurrentFrame(thread, frame);
@@ -1728,7 +1912,9 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 return stolen(retval.bits);
             }
 
-            opcodes::CONTAINS_OP => {
+            opcodes::CONTAINS_OP | opcodes::CONTAINS_OP_DICT | opcodes::CONTAINS_OP_SET => {
+                // The specialised forms deopt to CONTAINS_OP when the container is
+                // not the type they expect, so the generic call is the same answer.
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(2);
                 let right = *stackPointer.sub(1);
@@ -1893,6 +2079,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 // Ported in call_handlers.rs against the LoopState contract.
                 let mut st = crate::state::LoopState {
                     thread,
+                    recursionCounter,
                     frame,
                     nextInstr,
                     stackPointer,
@@ -2248,7 +2435,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 stackPointer = stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
                 alifRustC_eval_genSwapExcState(thread, gen);
-                alifRustC_eval_leaveRecursiveCall(thread);
+                recursionPop(recursionCounter);
                 let genFrame = frame;
                 let prev = alifRustC_eval_previousFrame(genFrame);
                 frame = prev as *mut AlifInterpreterFrame;
@@ -2280,7 +2467,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 // Frame_Created (-3)
                 alifRustC_eval_genSetFrameState(gen, -3);
                 alifRustC_eval_setFrameOwnerGenerator(genFrame);
-                alifRustC_eval_leaveRecursiveCall(thread);
+                recursionPop(recursionCounter);
                 let prev = alifRustC_eval_previousFrame(frame);
                 alifRustC_eval_popFrame(thread, frame);
                 frame = prev as *mut AlifInterpreterFrame;
@@ -2329,7 +2516,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                     stackRefClose(*stackPointer);
                 }
                 (*frame).stackPointer = stackPointer;
-                alifRustC_eval_leaveRecursiveCall(thread);
+                recursionPop(recursionCounter);
                 let dying = frame;
                 frame = alifRustC_eval_previousFrame(dying) as *mut AlifInterpreterFrame;
                 alifRustC_eval_setCurrentFrame(thread, frame);
@@ -2353,6 +2540,19 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 continue 'unwind;
+            }
+            // A handler takes over here, so the depth counter is set from the
+            // frame chain rather than left to the unwinding arithmetic: frames
+            // pop in an order that does not match the order their enters
+            // arrived in, and the next legal call would otherwise fail.
+            {
+                let mut d: i64 = 0;
+                let mut f = frame;
+                while f != entryFrame && !f.is_null() {
+                    d += 1;
+                    f = alifRustC_eval_previousFrame(f) as *mut AlifInterpreterFrame;
+                }
+                alifRustC_eval_setRecursionRemaining(thread, limit - d);
             }
             // a handler was found: cut the stack back to it and enter it
             let newTop = alifRustC_eval_stackBase(frame).add(level as usize);
