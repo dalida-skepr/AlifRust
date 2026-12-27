@@ -3,14 +3,16 @@ exit: 1
 stdout:
 <eof>
 stderr:
-خيار غير معروف خيار غير معروف خيار غير معروف خيار غير معروف طريقة_الاستخدام: <alif> [خيار] ... [-ص نص | -ك مكتبة | ملف | - ] [وسيط] ...
-لمزيد من المعلومات قم بكتابة `alif -م'.
+unknown-flag-lines: 1
+usage-lines: 1
+help-hint-lines: 1
 <eof>
 --- unknown_flag_before_file
 exit: 1
 stdout:
 <eof>
 stderr:
-خيار غير معروف خيار غير معروف خيار غير معروف خيار غير معروف طريقة_الاستخدام: <alif> [خيار] ... [-ص نص | -ك مكتبة | ملف | - ] [وسيط] ...
-لمزيد من المعلومات قم بكتابة `alif -م'.
+unknown-flag-lines: 1
+usage-lines: 1
+help-hint-lines: 1
 <eof>
