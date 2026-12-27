@@ -122,6 +122,10 @@ jobs:
           nm build/alif | grep -q alifRustEval_alifEval_evalFrameDefault
           nm build/alif | grep -q alifEval_evalFrameDefault_cpp
 
+      # Opcode coverage is measured from the compiler's own output in its own job
+      # (opcode-emission below). A TARGET-block comparison cannot see an opcode the
+      # C++ switch handles inside another handler's block, and it reported "no
+      # gaps" while CALL_INTRINSIC_2 killed every خلل* program on the port.
       - name: prove the published binary carries no profile counters
         run: |
           # A PGO-instrumented binary is slower and writes .profraw files. The
@@ -185,8 +189,38 @@ jobs:
           path: linuxBuild/build/alif
           if-no-files-found: error
 
+  # What the compiler actually emits, against the pinned map. This is the check
+  # that catches a new opcode the day it appears: a TARGET comparison cannot see
+  # an opcode handled inside another handler's block, and it reported "no gaps"
+  # while CALL_INTRINSIC_2 killed every خلل* program on the port.
+  opcode-emission:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: ./linuxBuild
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: configure
+        run: ./configure
+
+      - name: build the C++ reference with the measurement hooks and compare
+        # sh, not a bare path: the mode bit in the commit is one thing to get
+        # wrong, and a non-executable script fails with 126 before it prints why.
+        run: sh ../scripts/check-opcode-emission.sh
+
   publish:
-    needs: linux-build
+    # opcode-emission is here so a real port hole (an opcode the C++ loop runs
+    # and the Rust loop has no arm for) stops the release, not just the branch.
+    # A language gap - emitted, but neither loop runs it - is printed and does
+    # not fail, so it cannot hold a release hostage for a feature the reference
+    # does not have either.
+    needs: [linux-build, opcode-emission]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
