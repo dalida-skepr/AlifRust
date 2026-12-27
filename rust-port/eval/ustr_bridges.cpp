@@ -54,6 +54,10 @@ const void* alifRustC_ustrData(AlifObject* _o) {
 	return (const void*)ALIFUSTR_DATA(_o);
 }
 
+void* alifRustC_systemError(void) {
+	return (void*)_alifExcSystemError_;
+}
+
 void* alifRustC_ustrDataMut(AlifObject* _o) {
 	return (void*)ALIFUSTR_DATA(_o);
 }

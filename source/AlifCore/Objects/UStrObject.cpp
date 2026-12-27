@@ -1287,7 +1287,7 @@ AlifIntT alifUStrWriter_writeWideChar(AlifUStrWriter* pub_writer,
 }
 
 
-AlifObject* alifUStr_fromStringAndSize(const char* _u, AlifSizeT _size) { // 2065
+AlifObject* alifUStr_fromStringAndSizeCpp(const char* _u, AlifSizeT _size) { // 2065
 	if (_size < 0) {
 		alifErr_setString(_alifExcSystemError_,
 			"تم تمرير قيمة سالبة لـ alifUStr_fromStringAndSize");
@@ -1305,13 +1305,38 @@ AlifObject* alifUStr_fromStringAndSize(const char* _u, AlifSizeT _size) { // 206
 }
 
 
-AlifObject* alifUStr_fromString(const char* u) { // 2084
+AlifObject* alifUStr_fromStringCpp(const char* u) { // 2084
 	AlifUSizeT size = strlen(u);
 	if (size > ALIF_SIZET_MAX) {
 		// error
 		return nullptr;
 	}
 	return alifUStr_decodeUTF8Stateful(u, (AlifSizeT)size, nullptr, nullptr);
+}
+
+
+// المدخلان في رست؛ المرجع ++C محفوظ باسمه أعلاه للمقارنة.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifObject* alifRustUStr_fromStringAndSize(const char*, AlifSizeT);
+extern "C" AlifObject* alifRustUStr_fromString(const char*);
+#endif
+
+
+AlifObject* alifUStr_fromStringAndSize(const char* _u, AlifSizeT _size) { // 2065
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_fromStringAndSize(_u, _size);
+#else
+	return alifUStr_fromStringAndSizeCpp(_u, _size);
+#endif
+}
+
+
+AlifObject* alifUStr_fromString(const char* u) { // 2084
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_fromString(u);
+#else
+	return alifUStr_fromStringCpp(u);
+#endif
 }
 
 

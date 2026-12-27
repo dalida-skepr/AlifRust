@@ -28,6 +28,7 @@ extern "C" {
     fn alifRustC_ustrKind(o: P) -> i32;
     fn alifRustC_ustrData(o: P) -> *const c_void;
     fn alifRustC_ustrDataMut(o: P) -> *mut c_void;
+    fn alifRustC_systemError() -> *mut c_void;
     fn alifRustC_decodeUTF8Ref(s: *const c_char, size: i64, consumed: *mut i64) -> *const c_void;
     fn alifRustC_ustrDataKind(o: P, kind: *mut i32) -> *const c_void;
     fn alifRustC_ustrIsAscii(o: P) -> i32;
@@ -514,4 +515,43 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
     }
 
     out
+}
+
+// ---- مدخلا إنشاء النص من C: `fromString` و`fromStringAndSize` ----
+
+/// `alifUStr_fromStringAndSize`: الحجم السالب خطأ نظام، و`nullptr` مع حجم موجب
+/// خطأ نظام آخر، و`nullptr` مع صفر هو النص الفارغ، وما عدا ذلك فكّ UTF-8.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fromStringAndSize(u: *const c_char, size: i64) -> P {
+    if size < 0 {
+        alifRustC_errSetString(
+            alifRustC_systemError() as P,
+            c"تم تمرير قيمة سالبة لـ alifUStr_fromStringAndSize".as_ptr(),
+        );
+        return null_mut();
+    }
+    if !u.is_null() {
+        return alifRustUStr_decodeUTF8(u as *const u8, size, null_mut());
+    }
+    if size > 0 {
+        alifRustC_errSetString(
+            alifRustC_systemError() as P,
+            c"تم تمرير نص فارغ مع قيمة موجبة مع عدم لـ alifUStr_fromStringAndSize".as_ptr(),
+        );
+        return null_mut();
+    }
+    alifRustC_ustrEmpty()
+}
+
+/// `alifUStr_fromString`: الطول من النص المنتهي بصفر، ثم نفس الفكّ.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fromString(u: *const c_char) -> P {
+    let mut size: i64 = 0;
+    while *u.offset(size as isize) != 0 {
+        size += 1;
+    }
+    if size > alifRustC_sizeTMax() {
+        return null_mut();
+    }
+    alifRustUStr_decodeUTF8(u as *const u8, size, null_mut())
 }
