@@ -591,6 +591,7 @@ pub struct AlifFormatValue {
 
 extern "C" {
     fn alifRustC_writerWriteStr(writer: *mut c_void, obj: *mut c_void) -> i32;
+    fn alifRustC_objectStr(obj: *mut c_void) -> *mut c_void;
     fn alifRustC_writerWriteUnits(
         writer: *mut c_void,
         units: *const u32,
@@ -654,6 +655,60 @@ pub unsafe extern "C" fn alifRustUStr_formatTo(
     let spec = &*spec;
     let value = &*value;
 
+    if spec.conversion == b'p' as i32 {
+        /* ++C: sprintf("%p") ثم يضمن البادئة 0x، ويكتب بلا عرض ولا حشو */
+        let v = value.p as usize;
+        if v == 0 {
+            /* glibc يطبع (nil) للعنوان الصفري، و++C يمرّر ما يطبعه */
+            /* glibc يطبع (nil) ثم ++C يضيف 0x أمامها لأن الحرف الثاني ليس x */
+            let nil: [u32; 7] = [
+                b'0' as u32, b'x' as u32, b'(' as u32, b'n' as u32, b'i' as u32, b'l' as u32,
+                b')' as u32,
+            ];
+            if cap < 7 {
+                return -1;
+            }
+            core::ptr::copy_nonoverlapping(nil.as_ptr(), out, 7);
+            return 7;
+        }
+        let mut hexBuf: [u32; 18] = [0; 18];
+        let mut hn: usize = 0;
+        if v == 0 {
+            hexBuf[hn] = b'0' as u32;
+            hn += 1;
+        } else {
+            let mut shift = (core::mem::size_of::<usize>() * 8) as i32 - 4;
+            let mut started = false;
+            while shift >= 0 {
+                let nib = ((v >> shift) & 0xF) as u32;
+                if nib != 0 || started {
+                    started = true;
+                    hexBuf[hn] = digitOf(nib, false);
+                    hn += 1;
+                }
+                shift -= 4;
+            }
+        }
+        let total = 2 + hn;
+        if (total as i64) > cap {
+            return -1;
+        }
+        *out = b'0' as u32;
+        *out.add(1) = b'x' as u32;
+        let mut k: usize = 0;
+        while k < hn {
+            *out.add(2 + k) = hexBuf[k];
+            k += 1;
+        }
+        return total as i64;
+    }
+    if spec.conversion == b'S' as i32 {
+        let strObj = alifRustC_objectStr(value.o);
+        if strObj.is_null() {
+            return -1;
+        }
+        return formatStr(out, cap, spec, core::ptr::null(), strObj as P);
+    }
     if spec.conversion == b's' as i32 {
         return formatStr(out, cap, spec, value.p as *const u8, null_mut());
     }

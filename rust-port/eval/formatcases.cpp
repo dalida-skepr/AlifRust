@@ -287,6 +287,34 @@ int main() {
 		AlifFormatValue value{}; value.type = 10; value.o = (void*)obj;
 		both("%U", cpp, spec, value);
 	}
+	{
+		AlifObject* obj = alifUStr_fromString("42");
+		AlifObject* cpp = alifUStr_fromFormat("%S", obj);
+		AlifFormatSpec spec{ 'S', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 10; value.o = (void*)obj;
+		both("%S", cpp, spec, value);
+	}
+	{
+		AlifObject* obj = alifUStr_fromString("مرحبا");
+		AlifObject* cpp = alifUStr_fromFormat("%S", obj);
+		AlifFormatSpec spec{ 'S', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 10; value.o = (void*)obj;
+		both("%S-ar", cpp, spec, value);
+	}
+	{
+		void* p = (void*)0x1234abcdULL;
+		AlifObject* cpp = alifUStr_fromFormat("%p", p);
+		AlifFormatSpec spec{ 'p', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 11; value.p = p;
+		both("%p", cpp, spec, value);
+	}
+	{
+		void* p = nullptr;
+		AlifObject* cpp = alifUStr_fromFormat("%p", p);
+		AlifFormatSpec spec{ 'p', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 11; value.p = p;
+		both("%p-null", cpp, spec, value);
+	}
 	printf("diffs=%d\n", diffs);
 	return diffs == 0 ? 0 : 1;
 }
