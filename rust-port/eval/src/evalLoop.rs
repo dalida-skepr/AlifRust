@@ -370,6 +370,9 @@ impl Drop for CountGuard {
 // assertion mode refuses an immediate: the loop may hold one, but nothing
 // outside it may ever see one.
 const IMMEDIATE_TAG: usize = 0b010;
+/// The range an immediate can carry: 61 bits, sign included.
+const IMMEDIATE_MAX: isize = (1isize << 60) - 1;
+const IMMEDIATE_MIN: isize = -(1isize << 60);
 const IMMEDIATE_MASK: usize = 0b111;
 
 #[inline(always)]
@@ -494,6 +497,35 @@ pub(crate) unsafe fn stolen(bits: usize) -> *mut c_void {
         o
     } else {
         alifRustC_eval_asObjectSteal(bits)
+    }
+}
+
+/// The bits form for a bridge that STEALS a raw stack ref: an immediate is boxed
+/// and the bits of that new object are handed over, so the callee's steal is the
+/// only release.
+#[inline(always)]
+pub(crate) unsafe fn stolenBits(bits: usize) -> usize {
+    if isImmediate(bits) {
+        alifRustC_eval_refFromSteal(stolen(bits))
+    } else {
+        bits
+    }
+}
+
+/// Replaces every immediate in a slot array with a boxed object, in place. The
+/// bridge that receives the array steals it, so the boxes become its own.
+#[inline(always)]
+pub(crate) unsafe fn boxSlotsInPlace(values: *mut AlifStackRef, count: i32) {
+    if !assertEnabled() && !values.is_null() {
+        // Cheap path: with no immediates in play this is one pass that never fires.
+    }
+    for i in 0..count.max(0) {
+        let slot = values.add(i as usize);
+        if isImmediate((*slot).bits) {
+            (*slot) = AlifStackRef {
+                bits: alifRustC_eval_refFromSteal(stolen((*slot).bits)),
+            };
+        }
     }
 }
 
@@ -974,7 +1006,10 @@ pub unsafe fn run(
                 let start = *stackPointer.sub(2);
                 let container = *stackPointer.sub(3);
                 (*frame).stackPointer = stackPointer;
-                let slice = alifRustC_eval_buildSliceConsume(start.bits, stop.bits);
+                let slice = alifRustC_eval_buildSliceConsume(
+                    stolenBits(start.bits),
+                    stolenBits(stop.bits),
+                );
                 stackPointer = (*frame).stackPointer;
                 let resObj = if slice.is_null() {
                     core::ptr::null_mut()
@@ -1405,9 +1440,15 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(1);
                 let values = stackPointer.sub(oparg);
                 let obj = if opcode == opcodes::BUILD_LIST {
-                    alifRustC_eval_buildList(values, oparg as i32)
+                    {
+                        boxSlotsInPlace(values, oparg as i32);
+                        alifRustC_eval_buildList(values, oparg as i32)
+                    }
                 } else {
-                    alifRustC_eval_buildTuple(values, oparg as i32)
+                    {
+                        boxSlotsInPlace(values, oparg as i32);
+                        alifRustC_eval_buildTuple(values, oparg as i32)
+                    }
                 };
                 if obj.is_null() {
                     stackPointer = stackPointer.sub(oparg);
@@ -1572,7 +1613,8 @@ pub unsafe fn run(
                 let output = stackPointer.sub(1);
                 let top = output.add(oparg);
                 (*frame).stackPointer = stackPointer;
-                let res = alifRustC_eval_unpackSequence(thread, seq.bits, oparg as i32, top);
+                let res =
+                    alifRustC_eval_unpackSequence(thread, stolenBits(seq.bits), oparg as i32, top);
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(seq);

@@ -2084,3 +2084,21 @@ box-then-bits form rather than either helper. None of them can see an immediate 
 nothing is unboxed yet, which is why the gate is still a true statement.
 
 Gate: 38/38 in all six phases, plain and assertion.
+
+## 2026-12-27 07:06 — the last four raw sites are closed, and the first unboxing went red
+
+Closed: UNPACK_SEQUENCE and BUILD_SLICE take bits and steal, so `stolenBits` boxes an immediate
+and hands over the bits of that new object; BUILD_LIST and BUILD_TUPLE take a whole array, so
+`boxSlotsInPlace` replaces every immediate in it before the bridge steals the array. Gate 38/38
+in all six phases with the representation unchanged.
+
+Then the first immediate on the stack, in BINARY_OP add/subtract/multiply: three of the 27 test
+programs went red, in both the plain and the assertion build. The failing output was a missing
+line rather than a wrong one, which points at an arm that consumed the value in a way the
+boundary helpers do not cover yet.
+
+Reverted that one change, kept the four site fixes, and the gate is green again. The next
+attempt starts by finding which three programs failed and which opcode consumed the immediate:
+run each of them with ALIF_RUST_COUNT=1 and a one-line trace of the arm that sees an immediate.
+That is a question with an answer, not a design problem, but it needs the failing arm named
+before anything else is unboxed.
