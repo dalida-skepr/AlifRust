@@ -49,11 +49,36 @@ if ! ./rust-port/eval/layoutcheck.sh > /tmp/alif-layout.log 2>&1; then
     exit 1
 fi
 
-echo "== tests"
+echo "== tests (C++ paths)"
 if ! ./scripts/run-tests.sh linuxBuild/build/alif cpp; then
     echo "TESTS FAILED - nothing committed"
     exit 1
 fi
+
+# The switches are make variables, not configure options: `./configure USE_...=1`
+# is silently ignored and builds the default tree. That mistake made a whole
+# session's "flag on" evidence an off build compared with an off build, so the
+# gate builds and tests the switched tree itself, and checks the Rust symbols
+# are really in the binary rather than trusting the label on the build.
+echo "== tests (USE_RUST_MODULES=1 USE_RUST_RUNTIME=1)"
+if ! ( cd linuxBuild && rm -f build/alif && make USE_RUST_MODULES=1 USE_RUST_RUNTIME=1 release -j4 > /tmp/alif-build-rust.log 2>&1 ); then
+    echo "RUST BUILD FAILED - nothing committed"
+    tail -20 /tmp/alif-build-rust.log
+    exit 1
+fi
+for sym in alifRustRuntime_initialize alifRustStatus_ok alifRustWStringList_clear; do
+    if ! nm linuxBuild/build/alif | grep -q " $sym$"; then
+        echo "SWITCHED BUILD IS MISSING $sym - nothing committed"
+        exit 1
+    fi
+done
+if ! ./scripts/run-tests.sh linuxBuild/build/alif rust; then
+    echo "RUST TESTS FAILED - nothing committed"
+    exit 1
+fi
+
+echo "== restore default build"
+( cd linuxBuild && rm -f build/alif && make release -j4 > /tmp/alif-build-restore.log 2>&1 ) || true
 
 echo "== commit"
 git add "$@"
