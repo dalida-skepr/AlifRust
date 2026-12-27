@@ -104,8 +104,10 @@ pub unsafe extern "C" fn alifRustTypes_alifStaticType_initBuiltin(
     type_: *mut c_void,
 ) -> i32 {
     let res = alifRustTypes_initBuiltinCpp(interp, type_);
-    if res >= 0 && alifRustTypes_isTypeType(type_) != 0 {
-        alifRustTypes_bindTypeCall(alifRustTypes_type_call as *mut c_void);
+    if res >= 0 {
+        if alifRustTypes_isTypeType(type_) != 0 {
+            alifRustTypes_bindTypeCall(alifRustTypes_type_call as *mut c_void);
+        }
     }
     res
 }

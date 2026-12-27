@@ -2736,3 +2736,14 @@ lookup, and the next two are the call path and the for-loop.
   b1 1.019, b2 1.013, b3 1.027, b4 1.002, b5 1.058, b6 1.013, total 1.023. Still slower, and
   expected to be: the slots it calls - tp_new, tp_init - are still C++, so the boundary is where it
   was. The chain is not finished until creation is Rust on both sides of the call.
+
+* **The chain's tp_new side cannot be re-bound at startup: `alifType_ready` never runs for the
+  static types.** Probed twice - a wrapper on `alifType_ready` printing on the first rebinds
+  printed nothing, both when the hook only watched the type type and when it watched every type.
+  The static types come up already ready from their initializers, so their slots are set before any
+  of our code runs and nothing re-enters ready for them. Consequence: `alifType_genericNew` sits in
+  the crate and in the switch, but the slot still points at the C++ one, so the chain is Rust only
+  on the `type_call` side. Making the tp_new side live needs a hook that runs after static type
+  setup and before user code - the interpreter's own init path - which is a C++ edit and has to be
+  measured like the `static` removal was. Not done yet; recorded so the next attempt does not
+  repeat the two dead ends.
