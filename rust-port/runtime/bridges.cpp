@@ -16,6 +16,7 @@
 #include <cstring>
 #include "AlifCore_SysModule.h"
 #include "FileObject.h"
+#include "AlifCore_Run.h"
 
 /* نسخة ابتدائية بنفس ماكرو ++C، لأن `_initial_` في AlifState.cpp ساكنة لا تُرى */
 static AlifRuntime _rustInitial_ = ALIF_RUNTIMESTATE_INIT(_rustInitial_);
@@ -347,6 +348,19 @@ int alifRustC_runPrintToStderr(void* _exc) {
 
 void alifRustC_runExit(int _code) {
 	alif_exit((AlifIntT)_code);
+}
+
+}
+
+extern "C" {
+
+void* alifRustC_runUStrFromString(const char* _s) {
+	return (void*)alifUStr_fromString(_s);
+}
+
+int alifRustC_runSimpleFileObject(void* _fp, void* _filename, int _closeIt, void* _flags) {
+	return (int)alifRun_simpleFileObject((FILE*)_fp, (AlifObject*)_filename,
+		(AlifIntT)_closeIt, (AlifCompilerFlags*)_flags);
 }
 
 }

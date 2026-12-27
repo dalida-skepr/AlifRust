@@ -29,6 +29,7 @@ static AlifObject* _alifRun_stringFlagsWithName(const char*, AlifObject*, AlifIn
 	AlifObject*, AlifObject*, AlifCompilerFlags*, AlifIntT); // 50
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT alifRun_fileObject(FILE* _fp, AlifObject* _filename,
 	AlifIntT _closeIt, AlifCompilerFlags* _flags) { // 55
 
@@ -58,6 +59,17 @@ AlifIntT alifRun_fileObject(FILE* _fp, AlifObject* _filename,
 	}
 	return res;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int alifRustRun_fileObject(void*, void*, int32_t, void*);
+}
+
+AlifIntT alifRun_fileObject(FILE* _fp, AlifObject* _filename,
+	AlifIntT _closeIt, AlifCompilerFlags* _flags) { // 55
+	return (AlifIntT)alifRustRun_fileObject((void*)_fp, (void*)_filename,
+		(int32_t)_closeIt, (void*)_flags);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 

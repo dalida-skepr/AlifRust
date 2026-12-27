@@ -91,3 +91,42 @@ pub unsafe extern "C" fn alifRustRun_handleSystemExitAndExit() {
         alifRustC_runExit(exitcode);
     }
 }
+
+// ---------------------------------------------------------------------------
+// `alifRun_fileObject`
+// ---------------------------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_runUStrFromString(s: *const std::ffi::c_char) -> P;
+    fn alifRustC_runSimpleFileObject(fp: P, filename: P, closeIt: c_int, flags: P) -> c_int;
+}
+
+/// `alifRun_fileObject`: اسم ملف افتراضي `???` إن لم يُعطَ، ثم التشغيل، ثم تحرير الاسم.
+///
+/// فرع الوضع التفاعلي معلَّق في ++C، فلم يُنقل: نقلُه كان سيعني تشغيل شيء
+/// لا يعمل في المرجع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_fileObject(
+    fp: P,
+    filename: P,
+    closeIt: c_int,
+    flags: P,
+) -> c_int {
+    let mut name = filename;
+    let mut decRefName = 0;
+
+    if name.is_null() {
+        name = alifRustC_runUStrFromString(b"???\0".as_ptr() as *const std::ffi::c_char);
+        if name.is_null() {
+            return -1;
+        }
+        decRefName = 1;
+    }
+
+    let res = alifRustC_runSimpleFileObject(fp, name, closeIt, flags);
+
+    if decRefName != 0 {
+        alifRustC_runDecRef(name);
+    }
+    res
+}
