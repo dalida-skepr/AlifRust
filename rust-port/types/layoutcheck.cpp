@@ -3,13 +3,14 @@
 // primitives are used: 10 numbers, printed, plus a count of mismatches.
 #include "alif.h"
 #include "AlifCore_Object.h"
+#include "TupleObject.h"
 #include <cstdio>
 #include <cstddef>
 
 extern "C" void alifRustTypes_layout(size_t*);
 
 int main() {
-    size_t c[10];
+    size_t c[16];
     size_t i = 0;
     c[i++] = sizeof(AlifObject);
     c[i++] = offsetof(AlifObject, type);
@@ -21,13 +22,17 @@ int main() {
     c[i++] = (size_t)ALIF_TPFLAGS_INLINE_VALUES;
     c[i++] = (size_t)ALIF_TPFLAGS_HAVE_GC;
     c[i++] = (size_t)SIZEOF_VOID_P;
+    c[i++] = offsetof(AlifTypeObject, base);
+    c[i++] = offsetof(AlifTypeObject, mro);
+    c[i++] = offsetof(AlifVarObject, objSize);
+    c[i++] = offsetof(AlifTupleObject, item);
 
-    size_t r[10] = {0};
+    size_t r[16] = {0};
     alifRustTypes_layout(r);
     int bad = 0;
-    for (size_t k = 0; k < 10; k++) {
+    for (size_t k = 0; k < 16; k++) {
         if (c[k] != r[k]) { printf("MISMATCH %zu: cpp=%zu rust=%zu\n", k, c[k], r[k]); bad++; }
     }
-    printf("%d/%d match\n", 10 - bad, 10);
+    printf("%d/%d match\n", 16 - bad, 16);
     return bad ? 1 : 0;
 }

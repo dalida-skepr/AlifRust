@@ -17,6 +17,12 @@ pub const BASIC_SIZE: usize = 48;
 pub const ITEM_SIZE: usize = 56;
 pub const FLAGS: usize = 176;
 pub const ALLOC: usize = 312;
+pub const BASE: usize = 264;
+pub const MRO: usize = 352;
+
+/// `offsetof(AlifVarObject, objSize)` and `offsetof(AlifTupleObject, item)`.
+pub const VAR_SIZE: usize = 32;
+pub const TUPLE_ITEM: usize = 40;
 
 /// `ALIF_TPFLAGS_*` as printed by the same program.
 pub const TPFLAGS_PREHEADER: u64 = 24;
@@ -61,6 +67,27 @@ pub unsafe fn varSize(type_: *mut c_void, nitems: isize) -> usize {
 
 /// `alifType_preHeaderSize`: two pointers when the type asks for a pre-header.
 #[inline(always)]
+pub unsafe fn mro(type_: *mut c_void) -> *mut c_void {
+    *(type_ as *const u8).add(MRO).cast::<*mut c_void>()
+}
+
+#[inline(always)]
+pub unsafe fn base(type_: *mut c_void) -> *mut c_void {
+    *(type_ as *const u8).add(BASE).cast::<*mut c_void>()
+}
+
+#[inline(always)]
+pub unsafe fn tupleLen(t: *mut c_void) -> isize {
+    *(t as *const u8).add(VAR_SIZE).cast::<isize>()
+}
+
+#[inline(always)]
+pub unsafe fn tupleItem(t: *mut c_void, i: usize) -> *mut c_void {
+    *((t as *const u8).add(TUPLE_ITEM) as *const *mut c_void).add(i)
+}
+
+/// `alifType_preHeaderSize`: two pointers when the type asks for a pre-header.
+#[inline(always)]
 pub unsafe fn preHeaderSize(type_: *mut c_void) -> usize {
     if hasFeature(type_, TPFLAGS_PREHEADER) { 2 * SIZEOF_VOID_P } else { 0 }
 }
@@ -79,6 +106,10 @@ pub unsafe extern "C" fn alifRustTypes_layout(out: *mut usize) {
         TPFLAGS_INLINE_VALUES as usize,
         TPFLAGS_HAVE_GC as usize,
         SIZEOF_VOID_P,
+        BASE,
+        MRO,
+        VAR_SIZE,
+        TUPLE_ITEM,
     ];
     for (k, n) in v.iter().enumerate() {
         *out.add(k) = *n;

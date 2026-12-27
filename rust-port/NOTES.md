@@ -2658,3 +2658,20 @@ lookup, and the next two are the call path and the for-loop.
   the mimalloc thread state and heap selection. That is the allocator, and it is its own slice.
   So `allocNoTrack` and `genericAlloc` stay in C++ for now, with this measurement next to the
   decision. `alifType_genericNew` stays in Rust (0.991, flat).
+
+* **The boundary itself is the tax: measured with a passthrough control.**
+  Slice 2 (`alifType_isSubType`, no allocation, one tuple walk) is performance-neutral against
+  slice 1: nine interleaved rounds, total 0.999 (b1 0.985, b2 0.992, b3 1.006, b4 0.990,
+  b5 1.004, b6 1.016). But against the same tree with the flag off, the crate costs about
+  1.6-2% overall and 3-4% on b5, and slice 2 is not what pays it.
+  The control that proves it: `alifType_genericNew` ported as a **pure passthrough** to
+  `alifType_genericNew_cpp` - the Rust body does nothing but call the C++ original - measured
+  total 1.022, b5 1.044. Same tax as the real port. So the cost is the call where C++ had a
+  direct inline, paid once per object creation, not anything the Rust code does.
+  **Consequence for the plan:** taking a hot chain out one function at a time shows a regression
+  at every step, because the callers are still C++. The tax only disappears when a whole chain -
+  creation and the code that calls it - is in Rust. So either port chains whole, or accept a
+  temporary regression and gate on the finished chain, and never judge a single function of a
+  hot chain by its own measurement.
+  Measurement note: always alternate the order of the two binaries inside a round. Running A then
+  B every round gave slice 1 an optimistic 0.991 that alternating order does not reproduce.

@@ -6,7 +6,12 @@
 #include "alif.h"
 
 extern "C" AlifObject* alifRustTypes_alifType_genericNew(AlifTypeObject*, AlifObject*, AlifObject*);
+extern "C" AlifIntT alifRustTypes_alifType_isSubType(AlifTypeObject*, AlifTypeObject*);
 
 AlifObject* alifType_genericNew(AlifTypeObject* _type, AlifObject* _args, AlifObject* _kwds) {
 	return alifRustTypes_alifType_genericNew(_type, _args, _kwds);
+}
+
+AlifIntT alifType_isSubType(AlifTypeObject* _a, AlifTypeObject* _b) {
+	return alifRustTypes_alifType_isSubType(_a, _b);
 }
