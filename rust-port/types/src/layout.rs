@@ -67,6 +67,11 @@ pub unsafe fn varSize(type_: *mut c_void, nitems: isize) -> usize {
 
 /// `alifType_preHeaderSize`: two pointers when the type asks for a pre-header.
 #[inline(always)]
+pub unsafe fn typeOf(o: *mut c_void) -> *mut c_void {
+    *(o as *const u8).add(TYPE_OFFSET).cast::<*mut c_void>()
+}
+
+#[inline(always)]
 pub unsafe fn mro(type_: *mut c_void) -> *mut c_void {
     *(type_ as *const u8).add(MRO).cast::<*mut c_void>()
 }

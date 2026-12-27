@@ -2697,3 +2697,19 @@ lookup, and the next two are the call path and the for-loop.
   Rust at all. Measured before and after on the C++ build alone, ten rounds alternating inside each
   round: b1 1.003, b2 0.981, b3 0.999, b4 1.009, b5 0.985, b6 1.002, total **0.995**. Flat, so the
   baseline is intact and the chain can be entered at `type_call`.
+
+* **Trap: the rename trick cannot take over a function whose address is taken in its own
+  translation unit.** `type_call` is assigned to `_alifTypeType_.call` inside TypeObject.cpp.
+  `switch_prep.sh` renames the symbol in TypeObject_rustc.o to `type_call_cpp`, and that
+  rename follows the *internal* reference too - so the type slot kept pointing at the C++
+  function while the switch's Rust-backed `type_call` sat in the binary unreferenced. The build
+  linked, 223/223 passed, and nothing had actually moved. Two guards came out of it:
+  `switch_prep.sh` only renamed names starting with `alif`, so `type_call` was skipped and the
+  count said 2 instead of 3 - read the rename count against the list you expect, every time;
+  and after any slice, check `nm` on the switch object for `<name>_cpp` *and* that the plain
+  name in the binary is the one the interpreter reaches. A port that links and passes is not
+  evidence that the port is live.
+  The `static` removal stays (it is still needed, and measured flat); the `type_call` port was
+  reverted. A chain that contains such a function needs its entry point re-bound from the
+  switch - for creation, that means taking `alifType_ready` (which sets the slots) or adding an
+  init hook, not renaming `type_call`.
