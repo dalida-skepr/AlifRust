@@ -1266,6 +1266,92 @@ Tooling added this stretch (all in compiler/tools or parser/tools):
 Order to rebuild after a translator change: gen_extra.py -> gen_all.py --crate -> cargo build.
 Verify the parser crate (gen_all.py) after EVERY translator change; it is 250/250 COMPILES as of 81 errors.
 
+## وحدة الرياضيات: منقولة إلى رست خلف USE_RUST_MODULES=1 (26 ديسمبر)
+- الشجرة: `rust-port/modules/` (حزمة `alif-modules`، staticlib). المنطق كله في `src/math.rs`،
+  والجسور في `bridges.cpp` (58 جسرًا: كائنات، أعداد، أخطاء، وسائط، مترابطات، وحدة، ومكتبة الرياضيات)،
+  و`math_def.cpp` وصف ABI فقط: جدول الدوال ووصف الوحدة و`alifInit_math`.
+- البناء: `cd rust-port/modules && cargo build --release` ثم ترجمة `bridges.cpp` و`math_def.cpp`
+  بنفس ترويسات `rust-port/build.sh`، ثم `cd linuxBuild && rm -f build/alif && make alif_release USE_RUST_MODULES=1 -j4`.
+  الميكفيل يستبعد `build/obj/Modules/MathModule.o` من الربط؛ كائن ++C يبقى في الشجرة مرجعًا.
+- البوابة: `tests/mod01_math.alif` + `.expected` (46 سطرًا، كل نداء بالاسم الكامل `الرياضيات.الدالة`،
+  وسبعة مسارات خطأ عبر `حاول/خلل`). الناتج متطابق حرفيًا بين البناءين، والاختبارات السبعة كلها خضراء.
+- إثبات أن الاختبار يقيس رست فعلًا: تحويل `alifRustMath_sqrt` إلى `x + 1` يجعل `mod01` يفشل (6 ناجح، 1 فاشل).
+- القياس (`benchmarks/modules/mathbench.alif`، 300000 نداء، متوسط 3 تشغيلات، زمن الحلقة وحدها):
+  الأساس (حلقة بلا نداء) 23.54 مللي مقابل 23.62؛ جذر 66.68 مقابل 67.96؛ حد_اعلى 74.80 مقابل 75.54؛
+  جيب 66.25 مقابل 67.86. الكلفة الحدية للنداء 143.8 نانو مقابل 147.8 (جذر)، أي أن الزيادة 1.3%–3.6%
+  من زمن النداء، وبضع نانوثانية لكل نداء؛ حلقة التقييم هي الكلفة الغالبة.
+- مصائد:
+  * مسار المكتبة يُحسب من موضع الملف التنفيذي. نسخة من `build/alif` إلى `/tmp` تطبع
+    «لم يتم العثور على مكتبة المنصة المنفصلة» وتفشل في استيراد ما يحتاج مكتبة ألف (`استورد الوقت`).
+    لذلك كل مقارنة تُجرى والملفان في `linuxBuild/build/`.
+  * `/` ليست عملية قسمة في ألف؛ استخدم `* 0.001`.
+  * عيب قائم في ++C لم يُصلح هنا: `الرياضيات.لوغ(-1)` (ولوغ لعدد صحيح غير موجب) يرجع بلا ضبط خطأ
+    فينهار المفسر بـ«قام بالإرجاع بدون ضبط خطأ»، لأن `alifErr_setString` معلَّقة في `logHelper`.
+    النقل يحافظ على السلوك نفسه، والعيب يحتاج قرارًا مستقلًا.
+
+## وحدة برمجيات_ترميز: منقولة إلى رست خلف USE_RUST_MODULES=1 (26 ديسمبر)
+- `modules/src/codecs.rs` فيه الدالة الوحيدة `سجل`؛ `codecs_def.cpp` وصف ABI (جدول دالة واحدة + وصف الوحدة
+  باسم «برمجيات_ترميز» + نفس الشرائح). الميكفيل يستبعد `build/obj/Modules/_CodecsModule.o` ويضيف `codecs_def.o`.
+- البوابة: `tests/mod02_codecs.alif` — يستورد `الترميزات` (الذي يسجّل دالة بحثه عبر `سجل` عند الاستيراد)،
+  ثم يرمّز ويفكّ نصًا، ثم يسجّل دالةً من الاختبار مباشرة ويتحقق أن النتيجة `عدم`، ثم يمرّر 5 في مسار الخطأ.
+  الناتج متطابق بين البناءين، والاختبارات 8/8.
+- إثبات الحساسية: جعل `سجل` ترجع فارغًا دائمًا يجعل استيراد `الترميزات` يفشل («فشل استيراد مكتبة الترميزات»)
+  وتسقط الاختبارات الثمانية. أما جعلها ترجع `عدم` دون تسجيل فلا يُسقط الاختبار، لأن ترميزات utf-8 مدمجة
+  في AlifCore أصلًا ولا تمر بالبحث المسجَّل — لذلك الاختبار يغطي عقد الدالة نفسها، لا البحث الداخلي.
+- القياس (`benchmarks/modules/codecsbench.alif`، 200000 دورة ترميز+فك، متوسط 3): ++C 81.60 مللي مقابل 81.17 — داخل التشتت.
+
+## وحدة عشوائي (المولّد الأساسي): منقولة إلى رست خلف USE_RUST_MODULES=1 (26 ديسمبر)
+- `modules/src/random.rs`: ميرسين-توستر كامل (genrand، init_genRand، init_byArray)، البذر من urandom أو
+  من الوقت/المعرّف عند فشله، البذر من عدد صحيح (قيمة مطلقة) أو من قيمة تجزئة، واجلب_بتات_عشوائي،
+  وتهيئة النوع. `random_def.cpp` فيه نوع `عشوائي.عشوائية` (TypeSpec + شرائح) وجدول الدوال والأقفال
+  ووصف الوحدة، ومؤشرا الوصول إلى حالة المولّد (`alifRustC_randomState` و`alifRustC_randomIndex`)
+  حتى لا نكرّر تخطيط الكائن في رست. الميكفيل يستبعد `build/obj/Modules/_RandomModule.o`.
+- البوابة: `tests/mod03_random.alif` — بذرة ثابتة فالتتابع حتمي: عشوائي() مرتين، واجلب_بتات_عشوائي
+  عند 0 و8 و32 و64 و100 بتة، وإعادة البذر، وبذر عبر الباني، وبذر بلا وسائط (يُفحص مداه فقط)،
+  وثلاثة مسارات خطأ (بتات سالبة، بذر بنص، بذر بوسيطين). الناتج متطابق حرفيًا، والاختبارات 9/9.
+- إثبات الحساسية: حذف خطوة التدريج الأخيرة `y ^= y >> 18` يغيّر التتابع فيسقط `mod03`.
+- القياس (`benchmarks/modules/randombench.alif`، متوسط 3): 300000 نداء عشوائي() — ++C 45.37 مللي مقابل
+  رست 47.68 (+5.1%، نحو 7.7 نانو لكل نداء)؛ 100000 نداء بتات 32 — 19.94 مقابل 20.81 (+4.4%).
+  الفارق من النداء غير المباشر الإضافي عبر غلاف القفل (ماكرو ++C يُدرج في المكان).
+- ملاحظات سلوك: أسماء دوال الوحدة هي `بذرة` و`عشوائي` و`اجلب_بتات_عشوائي`، ومكتبة ألف
+  (`library/العشوائي.aliflib`) تغلّفها في صنف `عشوائية`. البذر بنص يرفع خطأ_فائض لأن قيمة التجزئة
+  السالبة تُحوَّل إلى عدد بلا إشارة — سلوك ++C قائم والنقل يكرّره.
+
+## وحدة الوقت: منقولة إلى رست خلف USE_RUST_MODULES=1 (26 ديسمبر)
+- `modules/src/time.rs`: الدوال الأربع (الان، غفوة، وقت، منسق) وتهيئة نوع struct_time،
+  وبناء القاموس، وتنسيق النص، وفحوص المدى. `time_def.cpp` فيه نوع struct_time وجدول الدوال
+  وجسور `struct tm` (حقل/ضبط/نطاق/إزاحة) وفك الوسائط المتغيّرة (`alifArg_parseTuple` و`alifArg_unpackTuple`)
+  والنوم بمهلة مطلقة. الميكفيل يستبعد `build/obj/Modules/TimeModule.o`.
+- مطابقة السلوك الفعلي: البناء لا يعرّف `HAVE_STRUCT_TM_TM_ZONE`، لذلك `وقت` يبني مفتاحي
+  «النطاق» و«الإزاحة» (لا المفتاحين 9 و10) والإزاحة من `timegm - when`، و`get_tmArg` لا يقرأ
+  البندين 9 و10. النقل يحاكي هذا عبر `alifRustC_hasTmZone`.
+- البوابة: `tests/mod04_time.alif` — فحوص حتمية لا تعتمد على المنطقة الزمنية (مدى كل حقل، وجود المفاتيح،
+  نصان منسقان من مترابطة صريحة، غفوة 0.01 و0، وخمسة مسارات خطأ). الناتج متطابق، والاختبارات 10/10.
+- إثبات الحساسية: حذف `1900 +` من السنة يجعل `منسق` يطبع 120 بدل 2020 فيسقط `mod04`.
+- القياس (`benchmarks/modules/timebench.alif`، متوسط 3): 200000 نداء `الان` — ++C 38.63 مللي مقابل رست 39.15
+  (+1.3%)؛ 100000 نداء `منسق` — 78.84 مقابل 69.24 (**رست أسرع 12%**، لأن التنسيق `format!` بدل
+  `alifUStr_fromFormat` المتغيّرة).
+- مصيدة: `%.18s` و`%.14s` في ++C تحدّان بالبايت لا بالمحرف، فأسماء الأيام العربية تُقتطع عند 18 بايت
+  (9 محارف). القطع في رست يجري على حدود المحارف بحد بايتي.
+
+## وحدة الإشارة: منقولة إلى رست خلف USE_RUST_MODULES=1 (27 ديسمبر)
+- `modules/src/signal.rs`: الدالتان `alifRustSignal_init` و`alifRustSignal_isMainThread`، وتجاهل
+  SIGPIPE وSIGXFZ وSIGXFSZ عند البدء. الوصول إلى `_alifRuntime_.signals` يجري عبر جسور مؤشرات
+  (موضع المقبض الافتراضي، وموضع المتجاهَل، ومؤشر عدّاد `tripped` لكل إشارة) حتى لا يتكرر تخطيط
+  البنية في رست؛ و`ALIF_NSIG` يأتي من جسر لا من ثابت مكتوب بيد.
+- `signal_def.cpp`: يعرّف `_alifSignal_init` و`_alifOS_isMainThread` بترابط ++C ويفوّضان إلى رست،
+  كما في `time_def.cpp`؛ المنطق كله في رست. الميكفيل يستبعد `build/obj/Modules/SignalModule.o`.
+- البوابة: `tests/mod05_signal.alif` — البرنامج لا يبدأ إلا إذا رجعت التهيئة بالنجاح، ثم عشرون غفوة
+  صفرية، وغفوتان قصيرتان، وخمس دورات مطبوعة بترتيبها. الناتج متطابق حرفيًا بين البناءين،
+  والاختبارات 11/11.
+- إثبات أن رست هي الحيّة: إرجاع -1 من `alifRustSignal_init` يطبع
+  `Fatal Alif error: initInterpreter_main: can't initialize signals` ولا يبدأ المفسّر إطلاقًا.
+- إثبات سلوك SIGPIPE: الكتابة إلى أنبوب مغلق (`alif prog | head -1`) تنتهي في البناءين بالرسالة
+  نفسها ورمز الخروج 1، لا بقتل العملية بالإشارة 13.
+- القياس (200 تشغيل لبرنامج يطبع سطرًا، ثلاثة تكرارات): بناء الوحدات 2106/2170/2265 مللي مقابل
+  ++C 1545/1536/1783، أي نحو +0.9 مللي لكل بدء. الفرق من حجم الملف المنشور (8.4 مقابل 2.7
+  ميجابايت، أرشيف رست) لا من منطق الإشارة: حصة الإشارة ثلاث نداءات setSig عند البدء، ولا مسار
+  ساخن لهذه الوحدة أصلًا. تُقرأ الأرقام على أنها داخل تشتت البدء.
 ## Eval loop stage: started (26 Dec)
 Baseline first, before any change: `benchmarks/eval-baseline.md`.
 - C++ interpreter, best of 3: b1 721.6 / b2 1425.5 / b3 824.8 / b4 774.5 / b5 859.6 / b6 926.1 ms,
@@ -2174,9 +2260,9 @@ by amounts I cannot distinguish from run-to-run spread.
 ## 2026-12-27 10:57 — test names collide with the library branch
 
 The branch `alif-library` on `instinct-skepr/AlifRust` (at `817e167a`) has its own `tests/`
-directory. Only six file names are shared with ours. Their `t7`..`t20` are library work
+directory. Only six file names are shared with ours. Their `mod01`..`t20` are library work
 (sum parity, asctime, sorted, minmax, round, octal, tuple args, range len, max default, float
-exp, list eq, arg errors); our `t7`..`t19` are the port's (unary, slice, delete, exceptions,
+exp, list eq, arg errors); our `mod01`..`t19` are the port's (unary, slice, delete, exceptions,
 containers, truthiness, integers, arithmetic, listcomp, reraise, tracebacks, with/except).
 
 So a merge collides on names, not only on content: the same file name means two different
