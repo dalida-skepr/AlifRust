@@ -2616,3 +2616,17 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
   الثنائي، فكان رمز الخروج يُقرأ صفرًا دائمًا. صار المخرَج يُلتقط أولًا ثم يُطبَّع.
 - حالة التدقيق `parse_exit_always_ok` (تعامل مع كل رمز كأنه رقم 0) →
   **TESTS FAILED**، أي أن القطعة محروسة الآن. الاختبارات صارت 35/35 في الوضعين.
+
+### `_alif_handleSystemExit` و`handle_systemExit`
+
+- المنطق في `rust-port/runtime/src/run.rs`: فحص `inspect`، ثم مطابقة
+  `خروج_نظام`، ثم `fflush(stdout)`، ثم قراءة السمة `code`، ثم `parse_exitCode`
+  (المنقولة أصلًا)، ثم الكتابة على الخطأ القياسي، ثم `alif_exit` بالرمز.
+- كل عمليات الكائنات في ++C عبر حواشٍ: `alifRustC_runCfgInspect`,
+  `runExceptionMatchesSystemExit`, `runFflushStdout`, `runGetRaisedException`,
+  `runExcCodeAttr`, `runDecRef`, `runPrintToStderr`, `runExit`.
+- `ALIF_SETREF(exc, code)` صار تحرير القديم وتبنّي الجديد صراحةً في رست.
+- ترتيب الترويسات: `AlifCore_SysModule.h` و`FileObject.h` تُدرجان **بعد**
+  ترويسات النواة، وإلا فشلت الترجمة (`AlifIntT does not name a type`).
+- 35/35 بالعلم وبلا علم. حالة التدقيق `sysexit_not_matched` (إسقاط مطابقة
+  `خروج_نظام`) → **TESTS FAILED**، أي أن القطعة محروسة باختباري الخروج الجديدين.

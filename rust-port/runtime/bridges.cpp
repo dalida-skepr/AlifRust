@@ -14,6 +14,8 @@
 #include <cwchar>
 
 #include <cstring>
+#include "AlifCore_SysModule.h"
+#include "FileObject.h"
 
 /* نسخة ابتدائية بنفس ماكرو ++C، لأن `_initial_` في AlifState.cpp ساكنة لا تُرى */
 static AlifRuntime _rustInitial_ = ALIF_RUNTIMESTATE_INIT(_rustInitial_);
@@ -295,6 +297,56 @@ void alifRustC_runErrClear(void) {
 
 int alifRustC_objIsNone(void* _obj) {
 	return (((AlifObject*)_obj) == ALIF_NONE) ? 1 : 0;
+}
+
+}
+/* ---- AlifRun: `_alif_handleSystemExit` ---- */
+
+extern "C" {
+
+int alifRustC_runCfgInspect(void) {
+	return (int)_alif_getConfig()->inspect;
+}
+
+int alifRustC_runExceptionMatchesSystemExit(void) {
+	return alifErr_exceptionMatches(_alifExcSystemExit_) ? 1 : 0;
+}
+
+void alifRustC_runFflushStdout(void) {
+	fflush(stdout);
+}
+
+void* alifRustC_runGetRaisedException(void) {
+	return (void*)alifErr_getRaisedException();
+}
+
+void* alifRustC_runExcCodeAttr(void* _exc) {
+	return (void*)alifObject_getAttr((AlifObject*)_exc, &ALIF_STR(Code));
+}
+
+void alifRustC_runDecRef(void* _obj) {
+	ALIF_DECREF((AlifObject*)_obj);
+}
+
+int alifRustC_runPrintToStderr(void* _exc) {
+	AlifThread* thread = _alifThread_get();
+	AlifObject* sysStderr = _alifSys_getAttr(thread, &ALIF_ID(Stderr));
+	if (sysStderr != nullptr and sysStderr != ALIF_NONE) {
+		if (alifFile_writeObject((AlifObject*)_exc, sysStderr, ALIF_PRINT_RAW) < 0) {
+			alifErr_clear();
+		}
+	}
+	else {
+		if (alifObject_print((AlifObject*)_exc, stderr, ALIF_PRINT_RAW) < 0) {
+			alifErr_clear();
+		}
+		fflush(stderr);
+	}
+	return 0;
+}
+
+void alifRustC_runExit(int _code) {
+	alif_exit((AlifIntT)_code);
 }
 
 }

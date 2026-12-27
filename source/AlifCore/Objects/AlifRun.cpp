@@ -224,6 +224,7 @@ static AlifIntT parse_exitCode(AlifObject* _code, AlifIntT* _exitcodeP) { // 567
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT _alif_handleSystemExit(AlifIntT* _exitcodeP) { // 591
 	AlifIntT inspect = _alif_getConfig()->inspect;
 	if (inspect) {
@@ -280,6 +281,23 @@ static void handle_systemExit(void) { // 630
 		alif_exit(exitcode);
 	}
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int alifRustRun_handleSystemExit(int32_t*);
+void alifRustRun_handleSystemExitAndExit(void);
+}
+
+AlifIntT _alif_handleSystemExit(AlifIntT* _exitcodeP) { // 591
+	int32_t exitcode = 0;
+	int res = alifRustRun_handleSystemExit(&exitcode);
+	*_exitcodeP = (AlifIntT)exitcode;
+	return (AlifIntT)res;
+}
+
+static void handle_systemExit(void) { // 630
+	alifRustRun_handleSystemExitAndExit();
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static void _alifErr_printEx(AlifThread* _thread, AlifIntT _setSysLastVars) { // 640
 	AlifObject* typ{}, * tb{};

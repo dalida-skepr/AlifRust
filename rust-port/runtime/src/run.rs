@@ -34,3 +34,60 @@ pub unsafe extern "C" fn alifRustRun_parseExitCode(code: P, out: *mut c_int) -> 
     }
     0
 }
+
+// ---------------------------------------------------------------------------
+// `_alif_handleSystemExit` و`handle_systemExit`
+// ---------------------------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_runCfgInspect() -> c_int;
+    fn alifRustC_runExceptionMatchesSystemExit() -> c_int;
+    fn alifRustC_runFflushStdout();
+    fn alifRustC_runGetRaisedException() -> P;
+    fn alifRustC_runExcCodeAttr(exc: P) -> P;
+    fn alifRustC_runDecRef(obj: P);
+    fn alifRustC_runPrintToStderr(exc: P) -> c_int;
+    fn alifRustC_runExit(code: c_int) -> !;
+}
+
+/// `_alif_handleSystemExit`: يعيد 1 إن كان الخطأ المعلّق `خروج_نظام` (ويضبط الرمز)،
+/// و0 إن لم يكن. نفس الترتيب والنصوص كما في ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_handleSystemExit(out: *mut c_int) -> c_int {
+    if alifRustC_runCfgInspect() != 0 {
+        return 0;
+    }
+    if alifRustC_runExceptionMatchesSystemExit() == 0 {
+        return 0;
+    }
+
+    alifRustC_runFflushStdout();
+
+    let mut exc = alifRustC_runGetRaisedException();
+    let code = alifRustC_runExcCodeAttr(exc);
+    if code.is_null() {
+        alifRustC_runErrClear();
+    } else if alifRustRun_parseExitCode(code, out) != 0 {
+        alifRustC_runDecRef(code);
+        alifRustC_runDecRef(exc);
+        return 1;
+    } else {
+        // ALIF_SETREF(exc, code): تحرير القديم وتبنّي الجديد.
+        alifRustC_runDecRef(exc);
+        exc = code;
+    }
+
+    let _ = alifRustC_runPrintToStderr(exc);
+    alifRustC_runDecRef(exc);
+    *out = 1;
+    1
+}
+
+/// `handle_systemExit`
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_handleSystemExitAndExit() {
+    let mut exitcode: c_int = 0;
+    if alifRustRun_handleSystemExit(&mut exitcode) != 0 {
+        alifRustC_runExit(exitcode);
+    }
+}
