@@ -287,6 +287,27 @@ the character explicitly against `"0"` through `"9"`.
 
 ---
 
+## 9c. Files
+
+Files are opened with `افتح(name, mode)`; the modes are `"ق"` read, `"ك"` write and `"ض"`
+append. The handle has `اقرا()` and `اكتب(text)`, and `اغلق()`.
+
+```alif
+س = افتح("ملف_مثال.الف", "ك")
+س.اكتب("سطر اول")
+س.اغلق()
+س = افتح("ملف_مثال.الف", "ق")
+اطبع(س.اقرا())
+س.اغلق()
+```
+Output:
+```
+سطر اول
+```
+
+Opening a missing file for reading raises, and an ordinary `حاول`/`خلل` catches it.
+Closing matters: a file left open is not flushed.
+
 ## 10. Formatted text
 
 ```alif
