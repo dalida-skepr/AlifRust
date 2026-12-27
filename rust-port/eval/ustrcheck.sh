@@ -10,6 +10,15 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 cd "$ROOT" || exit 2
 
+# لا يعمل الفحص إلا إذا تغيّر شيء يخصّ النص: كرين eval أو جسوره أو كائن النص.
+# غير ذلك يُتخطّى، لأن دقيقتين على كل التزام في الشجرة تجعل الناس تلتف على البوابة.
+CHANGED=$(git -C "$ROOT" status --porcelain -- rust-port/eval/src rust-port/eval/ustr_bridges.cpp rust-port/eval/ustr_switch.cpp source/AlifCore/Objects/UStrObject.cpp 2>/dev/null)
+STAGED=$(git -C "$ROOT" diff --cached --name-only -- rust-port/eval/src rust-port/eval/ustr_bridges.cpp rust-port/eval/ustr_switch.cpp source/AlifCore/Objects/UStrObject.cpp 2>/dev/null)
+if [ "${USTRCHECK_FORCE:-0}" != "1" ] and [ -z "$CHANGED" ] and [ -z "$STAGED" ]; then
+	echo "ustrcheck: skipped - nothing under the string path changed (USTRCHECK_FORCE=1 to force)"
+	exit 0
+fi
+
 # The toolchain lives under /workspace in the development sandbox; on CI it is on
 # PATH already, so only pin it when that tree exists.
 if [ -d /workspace/toolchain/rustup ]; then

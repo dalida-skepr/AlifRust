@@ -633,14 +633,32 @@ pub unsafe extern "C" fn alifRustUStr_formatOne(
     spec: *const AlifFormatSpec,
     value: *const AlifFormatValue,
 ) -> i32 {
+    let mut buf: [u32; 256] = [0; 256];
+    let n = alifRustUStr_formatTo(buf.as_mut_ptr(), 256, spec, value);
+    if n < 0 {
+        return -1;
+    }
+    let maxChar = if (*spec).conversion == b'X' as i32 { 0x5A } else { 0x7A };
+    alifRustC_writerWriteUnits(writer, buf.as_ptr(), n, maxChar)
+}
+
+/// نفس المحرّك، لكنه يكتب في مخزن يستدعيه ++C ويعيد الطول: عبور جسر واحد
+/// لكل تحويل في المسار الحيّ بدل عبورين.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_formatTo(
+    out: *mut u32,
+    cap: i64,
+    spec: *const AlifFormatSpec,
+    value: *const AlifFormatValue,
+) -> i64 {
     let spec = &*spec;
     let value = &*value;
 
     if spec.conversion == b's' as i32 {
-        return formatStr(writer, spec, value.p as *const u8, null_mut());
+        return formatStr(out, cap, spec, value.p as *const u8, null_mut());
     }
     if spec.conversion == b'U' as i32 {
-        return formatStr(writer, spec, core::ptr::null(), value.o as P);
+        return formatStr(out, cap, spec, core::ptr::null(), value.o as P);
     }
     if spec.conversion == b'c' as i32 {
         /* ++C يرفض العرض والدقة مع الحرف (ويُنهار مع العرض: عيب ١٥) */
@@ -651,7 +669,11 @@ pub unsafe extern "C" fn alifRustUStr_formatOne(
         if ch > 0x10FFFF {
             return -1;
         }
-        return alifRustC_writerWriteUnits(writer, &ch, 1, ch);
+        if cap < 1 {
+            return -1;
+        }
+        *out = ch;
+        return 1;
     }
 
     if !isSigned(spec.conversion)
@@ -745,8 +767,12 @@ pub unsafe extern "C" fn alifRustUStr_formatOne(
         }
     }
 
-    let maxChar = if upper { 0x5A } else { 0x7A };
-    alifRustC_writerWriteUnits(writer, outBuf.as_ptr(), outLen as i64, maxChar)
+    let _ = upper;
+    if (outLen as i64) > cap {
+        return -1;
+    }
+    core::ptr::copy_nonoverlapping(outBuf.as_ptr(), out, outLen);
+    outLen as i64
 }
 
 #[inline]
@@ -760,14 +786,25 @@ fn put(buf: &mut [u32; 256], len: &mut usize, v: u32) {
 /// `%s` (نص C ب UTF-8) و`%U` (كائن نص): الدقة تحدّ عدد المحارف، والعرض حشو
 /// مسافات، والضبط يسارًا مع `-`. نفس ترتيب `uStr_fromFormatWriteStr` في ++C.
 unsafe fn formatStr(
-    writer: *mut c_void,
+    out: *mut u32,
+    cap: i64,
     spec: &AlifFormatSpec,
     cStr: *const u8,
     obj: P,
-) -> i32 {
-    /* الحالة الشائعة (%U بلا عرض ولا دقة): نداء جسر واحد يكتب الكائن كما هو */
+) -> i64 {
+    /* الحالة الشائعة (%U بلا عرض ولا دقة): ننسخ وحدات الكائن كما هي */
     if !obj.is_null() && spec.width < 0 && spec.precision < 0 && spec.flags & F_LJUST == 0 {
-        return alifRustC_writerWriteStr(writer, obj as *mut c_void);
+        let len = alifRustC_ustrLen(obj);
+        if len > cap {
+            return -1;
+        }
+        let (data, kind) = shape(obj);
+        let mut i: i64 = 0;
+        while i < len {
+            *out.offset(i as isize) = readUnit(data, kind, i);
+            i += 1;
+        }
+        return len;
     }
 
     let mut units: std::vec::Vec<u32> = std::vec::Vec::new();
@@ -860,8 +897,10 @@ unsafe fn formatStr(
         }
     }
 
-    if maxChar < b' ' as u32 {
-        maxChar = b' ' as u32;
+    let _ = maxChar;
+    if (outLen as i64) > cap {
+        return -1;
     }
-    alifRustC_writerWriteUnits(writer, outBuf.as_ptr(), outLen as i64, maxChar)
+    core::ptr::copy_nonoverlapping(outBuf.as_ptr(), out, outLen);
+    outLen as i64
 }
