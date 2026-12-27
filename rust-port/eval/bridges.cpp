@@ -332,6 +332,17 @@ extern "C" int alifRustC_eval_enterRecursiveCall(AlifThread* _thread) {
 	return _alif_enterRecursiveAlif(_thread);
 }
 
+// When a handler takes over, the depth counter has to say what the frame chain
+// says, not what the unwind arithmetic happened to leave behind: an exception
+// pops frames in an order that does not match the order their enters arrived in.
+extern "C" long alifRustC_eval_recursionRemaining(AlifThread* _thread) {
+	return (long)_thread->alifRecursionRemaining;
+}
+
+extern "C" void alifRustC_eval_setRecursionRemaining(AlifThread* _thread, long _value) {
+	_thread->alifRecursionRemaining = (AlifIntT)_value;
+}
+
 extern "C" void alifRustC_eval_bumpCppRecursion(AlifThread* _thread) {
 	_thread->cppRecursionRemaining += 2; // ALIF_EVAL_CPP_STACK_UNITS, defined in AlifEval.cpp
 }

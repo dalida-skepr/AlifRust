@@ -70,6 +70,8 @@ extern "C" {
     fn alifRustC_eval_previousFrame(frame: *mut AlifInterpreterFrame) -> *mut c_void;
     fn alifRustC_eval_leaveRecursiveCall(t: *mut c_void);
     fn alifRustC_eval_enterRecursiveCall(t: *mut c_void) -> i32;
+    fn alifRustC_eval_recursionRemaining(t: *mut c_void) -> i64;
+    fn alifRustC_eval_setRecursionRemaining(t: *mut c_void, v: i64);
     fn alifRustC_eval_bumpCppRecursion(t: *mut c_void);
     fn alifRustC_eval_frameClearAndPop(t: *mut c_void, frame: *mut AlifInterpreterFrame);
     fn alifRustC_eval_loadIp(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
@@ -686,6 +688,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
     entryFrame: *mut AlifInterpreterFrame,
     tracing: bool,
 ) -> *mut c_void {
+    let limit = alifRustC_eval_recursionRemaining(thread);
     if alifRustC_eval_enterRecursiveCall(thread) != 0 {
         return core::ptr::null_mut();
     }
@@ -2353,6 +2356,19 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 continue 'unwind;
+            }
+            // A handler takes over here, so the depth counter is set from the
+            // frame chain rather than left to the unwinding arithmetic: frames
+            // pop in an order that does not match the order their enters
+            // arrived in, and the next legal call would otherwise fail.
+            {
+                let mut d: i64 = 0;
+                let mut f = frame;
+                while f != entryFrame && !f.is_null() {
+                    d += 1;
+                    f = alifRustC_eval_previousFrame(f) as *mut AlifInterpreterFrame;
+                }
+                alifRustC_eval_setRecursionRemaining(thread, limit - d);
             }
             // a handler was found: cut the stack back to it and enter it
             let newTop = alifRustC_eval_stackBase(frame).add(level as usize);
