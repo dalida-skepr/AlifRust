@@ -199,11 +199,11 @@ jobs:
           linux-x86_64: the Rust interpreter is the default. Two assets: the bare binary
           (alif-$VERSION-linux-x86_64) and a tarball (alif-$VERSION-linux-x86_64.tar.gz) that
           contains the binary with library/ beside it - use the tarball unless you have a
-          checkout. Unpack it (tar -xzf) and run ./alif-<version>-linux-x86_64/alif prog.alif;
+          checkout. Unpack it (tar -xzf) and run ./alif-$VERSION-linux-x86_64/alif prog.alif;
           the bare download is not executable until you chmod +x it, because the binary finds the standard library by searching upward from its
           own directory and the bare download has none. Set ALIF_CPP_EVAL=1 to run the C++
-          interpreter instead of Rust. Currently about 1.5x slower than the C++ build on the
-          six benchmarks (8,671 ms against 5,710 ms, measured on one machine).
+          interpreter instead of Rust. On six benchmark programs it takes 7.283 s against
+          5.299 s for the C++ build, a ratio of 1.37, best of three runs on one machine.
           android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
           windows-x86_64: C++ path only (no Rust path on Windows yet).
           macOS: no asset, macOS runners are not being allocated to this repo (see the macOS probe workflow)."

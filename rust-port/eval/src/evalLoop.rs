@@ -612,6 +612,32 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(2);
                 let sub = *stackPointer.sub(1);
                 let container = *stackPointer.sub(2);
+                // A list indexed by a non-negative compact int is the whole of
+                // what a benchmark does with this opcode. Anything else - a
+                // negative index, an out-of-range one, a dict, a string, a
+                // subclass - falls through to the C++ so the error it raises is
+                // the same one it always raised.
+                if let Some(idx) = crate::object::compactValueFast(sub.asObjectBorrow()) {
+                    let listObj = container.asObjectBorrow();
+                    if idx >= 0 && crate::object::isExactList(listObj) {
+                        let len = crate::object::word(listObj, crate::object::VAR_SIZE) as isize;
+                        if idx < len {
+                            let items = crate::object::word(listObj, crate::object::LIST_ITEM)
+                                as *const *mut c_void;
+                            let element = *items.add(idx as usize);
+                            if !element.is_null() {
+                                increfFast(element);
+                                stackRefClose(container);
+                                stackRefClose(sub);
+                                *stackPointer.sub(2) = AlifStackRef {
+                                    bits: element as usize,
+                                };
+                                stackPointer = stackPointer.sub(1);
+                                continue;
+                            }
+                        }
+                    }
+                }
                 (*frame).stackPointer = stackPointer;
                 let res = alifRustC_eval_getItem(
                     container.asObjectBorrow(),

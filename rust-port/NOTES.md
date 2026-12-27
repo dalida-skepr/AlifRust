@@ -1902,3 +1902,23 @@ off. b3_queens 1.708 to 1.585, b2_sort 1.697 to 1.550. Gate 38/38 in all five ph
 22/22, run-tests 27/27.
 
 Against C++ at 5.299 s the ratio is now 1.37x, from 1.47x at the start of the night.
+
+## 2026-12-27 04:05 — the list subscript, and 8.3% off
+
+`BINARY_SUBSCR` called into C++ for every list index, 20.1M of b3's instructions. The fast
+path takes a list indexed by a non-negative compact int: the exact list type is compared
+through `&_alifListType_`, the length is read at `VAR_SIZE`, the item at `LIST_ITEM`, and the
+element is incref'd and pushed. A negative index, an out-of-range one, a dict, a string or a
+subclass all fall through to the C++ `getItem`, so the error a user sees is still the one the
+C++ raises.
+
+Interleaved, best of three, both binaries in one session: 7.213 s before, 6.612 s after, 8.3%
+off. b6_matmul 1.077 to 0.830, b3_queens 1.597 to 1.452, b2_sort 1.567 to 1.392.
+
+Against C++ at 5.299 s that is 1.25x, from 1.47x at the start of the night: refcount 5.5%,
+integer check 4.0%, list subscript 8.3%.
+
+The release notes also had a broken copy-paste line: the unpack command was written with a
+literal `<version>` placeholder inside a double-quoted bash string, so the published page told
+the user to run `./alif- -linux-x86_64/alif`. It interpolates `$VERSION` now, and the speed
+line carries 7.283 / 5.299 / 1.37, the numbers from the measurement before this change.

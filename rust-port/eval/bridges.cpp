@@ -44,6 +44,12 @@ extern "C" void* alifRustC_eval_longType() {
 	return (void*)&_alifLongType_;
 }
 
+// &_alifListType_: the exact list type, so the Rust side can take the list
+// subscript fast path without asking the type slots.
+extern "C" void* alifRustC_eval_listType() {
+	return (void*)&_alifListType_;
+}
+
 // &ALIFLONG_SMALL_INTS[ALIF_NSMALLNEGINTS + i] - immortal, never refcounted.
 extern "C" void* alifRustC_eval_smallInt(int _i) {
 	return (void*)&ALIFLONG_SMALL_INTS[ALIF_NSMALLNEGINTS + _i];

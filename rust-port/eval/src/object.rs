@@ -13,6 +13,7 @@ extern "C" {
     /// `ALIFLONG_CHECKEXACT`: `alifLong_isCompact` may only be read on a long.
     fn alifRustC_eval_isLongExact(o: *mut c_void) -> i32;
     fn alifRustC_eval_longType() -> *mut c_void;
+    fn alifRustC_eval_listType() -> *mut c_void;
 }
 
 /// `offsetof(AlifObject, type)`.
@@ -98,6 +99,23 @@ pub unsafe fn compactValueFast(o: *mut c_void) -> Option<isize> {
     Some(sign * digit)
 }
 
+/// The exact list type pointer, cached: a list is the only container the
+/// subscript fast path handles.
+#[inline(always)]
+pub unsafe fn isExactList(o: *mut c_void) -> bool {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static L: AtomicUsize = AtomicUsize::new(0);
+    let cached = L.load(Ordering::Relaxed);
+    let ty = if cached != 0 {
+        cached
+    } else {
+        let v = alifRustC_eval_listType() as usize;
+        L.store(v, Ordering::Relaxed);
+        v
+    };
+    !o.is_null() && word(o as *const c_void, TYPE_OFFSET) == ty
+}
+
 #[inline(always)]
 unsafe fn longType() -> usize {
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -131,7 +149,7 @@ pub fn isSmallInt(v: isize) -> bool {
 }
 
 #[inline]
-unsafe fn word(base: *const c_void, offset: usize) -> usize {
+pub unsafe fn word(base: *const c_void, offset: usize) -> usize {
     *((base as *const u8).add(offset) as *const usize)
 }
 
