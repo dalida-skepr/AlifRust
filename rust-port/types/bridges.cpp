@@ -1,4 +1,4 @@
-// The C++ side of the type-object slice: the slot calls the Rust functions make.
+// The C++ side of the type-object slice: the slot call the Rust functions make.
 #include "alif.h"
 
 // AlifTypeObject::alloc, called through the slot the type carries.

@@ -2632,3 +2632,17 @@ lookup, and the next two are the call path and the for-loop.
   slice set is complete, and `make` without `USE_RUST_TYPES=1` still builds the C++ one.
   Next slices, in order: `alifType_allocNoTrack`, `alifType_genericAlloc`, then `type_call` and
   `clear_slots` - each one gated the same way.
+
+* **Types slice 2 (allocNoTrack + genericAlloc) landed and was reverted: the bridges cost more
+  than the port saves.** Same crate, same gate. Nine interleaved rounds against the same tree
+  without the flag: b1 0.995, b2 1.003, b3 1.011, b4 1.007, **b5 1.049**, b6 1.001, total 1.013.
+  A second run reproduced b5 (1.037). The cause is the method, not the code: every primitive the
+  C++ function uses - `alifObject_varSize`, `alifType_preHeaderSize`, `alifInline_valuesSize`,
+  `alifObject_mallocWithType`, `ALIFTYPE_IS_GC`, `alifObject_gcLink`, `alifObject_init`,
+  `initVar`, `initInlineValues` - is a `static inline` in a header, so the C++ pays nothing for
+  it, while the Rust version pays a real call for each, about ten per allocation. b5 allocates on
+  every `م"{س}"`, so it is the benchmark that shows it.
+  **Rule for the object-model port:** a hot function is not ported by wrapping its inline
+  primitives. Either the primitives come across too - layout constants in Rust, checked by a
+  layout program the way `eval/layoutcheck.cpp` checks the frame - or the function stays in C++.
+  `alifType_genericNew` stays: it is one slot call and measured flat (0.991 total).
