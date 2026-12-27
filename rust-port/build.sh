@@ -46,6 +46,10 @@ $CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/random_def.cpp"  -o "$HERE/modules
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/time_def.cpp"    -o "$HERE/modules/time_def.o"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/signal_def.cpp"  -o "$HERE/modules/signal_def.o"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/posix_def.cpp"   -o "$HERE/modules/posix_def.o"
+echo "== bridges (runtime)"
+$CXX -std=c++20 -O2 -w $INC -DALIF_RUST_RUNTIME -c "$HERE/runtime/bridges.cpp" -o "$HERE/runtime/bridges.o"
+echo "== cargo: runtime"
+( cd "$HERE/runtime" && cargo build --release )
 echo "== cargo: modules"
 ( cd "$HERE/modules" && cargo build --release )
 echo "== cargo: eval"

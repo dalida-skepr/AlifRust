@@ -1,0 +1,11 @@
+[package]
+name = "alif-runtime"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "alif_runtime"
+crate-type = ["staticlib"]
+
+[profile.release]
+opt-level = 3

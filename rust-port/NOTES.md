@@ -2360,3 +2360,20 @@ through a method call plus 15M string builds.
 - فخان كلّفا وقتًا: (١) مصفوفة الكلمات المفتاحية يجب أن تنتهي بـ nullptr، وإلا فالمحلل يقرأ
   خارجها ويقول «اسم كلمة مفتاحية فارغ». (٢) `_alifArg_unpackKeywords` قد يعيد مصفوفة الوسائط
   الأصلية بلا تعبئة المخزن، فيجب نسخ القيم إلى المخزن في الجسر.
+
+## وقت التشغيل (الشريحة أ): التهيئة والإنهاء خلف USE_RUST_RUNTIME=1 (27 ديسمبر)
+- `rust-port/runtime/`: حزمة `alif-runtime` فيها `alifRustRuntime_stateInit/_stateFini/_initialize/_finalize`،
+  و`bridges.cpp` يملك الأسماء الأربعة نفسها التي تناديها النواة (`_alifRuntimeState_init`،
+  `_alifRuntimeState_fini`، `_alifRuntime_initialize`، `_alifRuntime_finalize`).
+- `_alifRuntime_` تبقى بنية ++C، ورست لا تحمل إلا `*mut c_void`: لا حقل ولا إزاحة تُنسخ في رست.
+  `_initial_` ساكنة داخل AlifState.cpp، فالجسر يبني نسخته الابتدائية بنفس ماكرو `ALIF_RUNTIMESTATE_INIT`.
+- عَلَم `runtimeInitialized` صار في رست، وترتيبه مقصود: يُرفع قبل العمل كما في ++C، فإذا فشلت
+  التهيئة بقي مرفوعًا وعادت النداءات التالية بالنجاح صامتة. مكتوب ذلك في تعليق داخل الملف.
+- البوابة: كل الاختبارات والأمثلة 33/33 متطابقة مع البناء ++C، بالعلم مطفأ ومشعلًا.
+- إثبات أن رست هي الحيّة: جعل `stateInit` تعيد الفشل يوقف البدء بـ
+  `Fatal Alif error: _alifRuntime_initialize: فشل الحجز في الذاكرة`. أما تخطي تعبئة الحقول فلم يُسقط
+  شيئًا، أي أن البدء متسامح معه — مسجَّل كما هو لا كما يُتوقَّع.
+- حارس البناء: الجسر يُترجم بـ`-DALIF_RUST_RUNTIME`، والكائنان `AlifState.o` و`AlifLifeCycle.o`
+  يُعاد بناؤهما قسرًا في كل بناء بالعلم (تعريف ++C محاط بـ`#ifndef`). وإذا بُني الجسر بلا التعريف
+  فالربط يفشل صراحةً (`undefined reference to _alifRuntime_initialize()`)، ولا يمرّ مسار ++C بصمت.
+  وبعد الربط يتحقق `nm` من وجود `alifRustRuntime_initialize` وإلا أوقف البناء.

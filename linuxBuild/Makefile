@@ -101,6 +101,25 @@ else
 	MODULES_LIBS =
 endif
 
+# USE_RUST_RUNTIME=1: تهيئة وقت التشغيل منقولة إلى رست (runtime crate).
+# `_alifRuntime_` تبقى بنية ++C؛ الجسر runtime/bridges.cpp يملك الأسماء الأربعة
+# وينادي رست. التعريف يمرّر إلى كل الكائنات، والكائنان اللذان يحملان تعريفات ++C
+# يُعاد بناؤهما قسرًا عند التفعيل حتى لا يبقى كائن قديم يمرّر المسار ++C بصمت.
+RUNTIME_DIR = $(RUSTPORT_DIR)/runtime
+# هذان الكائنان يحملان تعريفات ++C المحاطة بـ#ifndef ALIF_RUST_RUNTIME، فلا بد من
+# إعادة بنائهما في كل بناء بغضّ النظر عن العلم، وإلا بقي كائن قديم من البناء السابق
+# يمرّر المسار الآخر بصمت (خطأ ربط أو سلوك مختلط).
+RUNTIME_PREP = rm -f $(OBJ_DIR)/AlifCore/Objects/AlifState.o $(OBJ_DIR)/AlifCore/Objects/AlifLifeCycle.o
+RUNTIME_REBUILD = $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/AlifState.cpp -o $(OBJ_DIR)/AlifCore/Objects/AlifState.o && $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/AlifLifeCycle.cpp -o $(OBJ_DIR)/AlifCore/Objects/AlifLifeCycle.o
+ifeq ($(USE_RUST_RUNTIME), 1)
+	CPPFLAGS += -DALIF_RUST_RUNTIME
+	RUNTIME_LIBS = $(RUNTIME_DIR)/bridges.o -Wl,--start-group $(RUNTIME_DIR)/target/release/libalif_runtime.a -Wl,--end-group
+	RUNTIME_CHECK = nm $(TARGET_ALIF) | grep -q alifRustRuntime_initialize || { echo "USE_RUST_RUNTIME: رمز رست غير موجود في الملف — الجسر أو الحزمة لم يُبنَ"; exit 1; }
+else
+	RUNTIME_LIBS =
+	RUNTIME_CHECK = true
+endif
+
 # اكتشاف النظام
 OS_NAME := $(shell uname -s)
 
@@ -211,10 +230,12 @@ frozen_modules_folder:
 # يجب أن يكون موجودًا قبل بدء عملية الربط.
 $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
+	@$(RUNTIME_PREP)
+	@$(RUNTIME_REBUILD)
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
 	@$(RUSTE_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(MODULES_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(MODULES_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(MODULES_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"
@@ -230,12 +251,15 @@ $(TARGET_ALIF): $(OBJECTS) | $(BUILD_DIR)
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp -o $(OBJ_DIR)/AlifCore/Objects/Frozen.o
+	@$(RUNTIME_PREP)
+	@$(RUNTIME_REBUILD)
 	@echo "جاري ربط لغة ألف..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
 	@$(RUSTE_PREP)
 	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(MODULES_FILTER), $^)	\
-	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(MODULES_LIBS)
+	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS)
+	@$(RUNTIME_CHECK)
 	@echo "تم بناء لغة ألف بنجاح"
 
 
