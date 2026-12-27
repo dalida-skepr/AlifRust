@@ -1849,3 +1849,19 @@ Clean A/B, same session, previous commit c7f8ade1 built in a worktree, best of t
 Rust 7.722 s before, 7.294 s after, C++ 5.299 s. That is 5.5% off the Rust total and 1.46x to
 1.38x. b2 and b6 gained the most; b3 barely moved. b3_queens barely moved, so the cost there is not refcount traffic; it is the call
 opcodes themselves, which is the next thing to look at.
+
+## 2026-12-27 03:05 — the integer comparison fast path was tried and reverted
+
+COMPARE_OP called into C++ for every comparison. I added a path for two compact ints that
+compares them in Rust and pushes the boolean, mirroring the `oparg & 16` truth-value handling.
+The gate stayed 38/38, so it was correct.
+
+It moved the number by nothing. Interleaved best of three, both binaries in one session:
+previous 7.384 s, with the fast path 7.412 s. b3_queens, the program I wrote it for, went from
+1.707 to 1.695, which is inside the noise.
+
+So it is reverted rather than kept: an unmeasured extra branch in the hottest arm is exactly
+what makes the next measurement harder to read. The lesson for the next attempt is that the
+C++ call per comparison is not what costs in b3; the cost is somewhere in the call path
+itself, and the next step is to count where the time actually goes instead of guessing
+another arm.
