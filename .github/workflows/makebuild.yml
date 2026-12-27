@@ -120,6 +120,9 @@ jobs:
           nm build/alif | grep -q alifEval_evalFrameDefault_cpp
 
       - name: prove every opcode in the C++ switch has a Rust arm
+        # The job's default working directory is linuxBuild, so the script is
+        # addressed from the repository root explicitly.
+        working-directory: .
         run: scripts/check-opcode-coverage.sh
 
       - name: prove the Rust CLI is in the published binary
