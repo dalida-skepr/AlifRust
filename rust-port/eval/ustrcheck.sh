@@ -37,6 +37,9 @@ echo "ustrcheck: building the eval crate"
 echo "ustrcheck: building the C++ reference"
 cp -f "$OBJ" "$TMP/UStrObject.cpp.o"
 c++ -std=c++20 -O2 -w $INC -c "$SRC/AlifCore/Objects/UStrObject.cpp" -o "$OBJ" || fail "compile UStrObject.o (cpp)"
+# The objects left by any previous flagged build poison a plain C++ link (a stale
+# AlifParser.o still asks for the Rust parser). Delete them, never the directory.
+find linuxBuild/build/obj -name '*.o' -delete 2>/dev/null || true
 ( cd linuxBuild && make release -j4 > "$TMP/build-cpp.log" 2>&1 ) || { tail -5 "$TMP/build-cpp.log"; fail "build (cpp)"; }
 cp -f linuxBuild/build/alif "$TMP/alif_cpp"
 

@@ -142,6 +142,8 @@ jobs:
         # addressed from the repository root explicitly.
         working-directory: .
         run: scripts/check-opcode-coverage.sh
+      - name: differential string check
+        run: bash rust-port/eval/ustrcheck.sh
 
       - name: prove the Rust CLI is in the published binary
         run: |
