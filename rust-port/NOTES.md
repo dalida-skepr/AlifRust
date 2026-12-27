@@ -2892,3 +2892,9 @@ lookup, and the next two are the call path and the for-loop.
   about the string port is "b5 about 3.5% slower, everything else level", and the body's absolute
   numbers can only be refreshed by a measurement on the publishing environment - which means in CI,
   not on a worker's box.
+
+* **Symbol checks happen before the strip, or not at all.** The published artifact has zero
+  symbols: `nm` on the downloaded binary returns nothing, so "is the Rust path in what ships" cannot
+  be answered from the artifact. The workflow proves it from `linuxBuild/build/alif` before
+  `strip`, the same way it proves the Rust CLI is there, and the size delta between two artifacts is
+  not proof of anything on its own.

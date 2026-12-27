@@ -231,6 +231,18 @@ jobs:
 
       # Stripped here, after the symbol checks and the tests: both read the
       # symbol table, and only the uploaded copy has to be small.
+      - name: prove the Rust string path is in the published binary
+        # Before the strip: the published artifact has no symbol table at all, so a
+        # check like this can only run here. The size delta is not proof on its own.
+        run: |
+          for sym in alifRustUStr_subString alifRustUStr_concat alifRustUStr_hash; do
+            if ! nm build/alif | grep -q "$sym"; then
+              echo "::error::the Rust string path is missing from the binary ($sym)"
+              exit 1
+            fi
+          done
+          echo "ok: the Rust string path is in the binary"
+
       - name: strip the published binary
         run: strip build/alif
 
