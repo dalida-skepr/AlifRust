@@ -291,6 +291,7 @@ AlifIntT alifStatus_exception(AlifStatus _status) { // 556
 
 
 
+#ifndef ALIF_RUST_RUNTIME
 void _alifWStringList_clear(AlifWStringList* _list) { // 608
 	for (AlifSizeT i = 0; i < _list->length; i++) {
 		alifMem_dataFree(_list->items[i]);
@@ -383,6 +384,8 @@ AlifStatus _alifWStringList_extend(AlifWStringList* _list, const AlifWStringList
 	}
 	return ALIFSTATUS_OK();
 }
+
+#endif /* !ALIF_RUST_RUNTIME */
 
 static AlifIntT alif_setArgcArgv(AlifSizeT _argc, wchar_t* const* _argv) { // 673
 	const AlifWStringList argv_list = { .length = _argc, .items = (wchar_t**)_argv };

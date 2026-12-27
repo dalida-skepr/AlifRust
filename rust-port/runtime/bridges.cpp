@@ -9,6 +9,9 @@
 #include "AlifCore_RuntimeInit.h"
 #include "AlifCore_State.h"
 #include "AlifThread.h"
+#include "AlifCore_InitConfig.h"
+
+#include <cwchar>
 
 #include <cstring>
 
@@ -97,5 +100,95 @@ AlifStatus _alifRuntime_initialize() {
 
 void _alifRuntime_finalize(void) {
 	alifRustRuntime_finalize();
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+/* ---- AlifWStringList: حواشٍ لا تُكرّر التخطيط ---- */
+
+extern "C" {
+
+int64_t alifRustC_wslLength(void* _list) {
+	return (int64_t)((AlifWStringList*)_list)->length;
+}
+
+wchar_t** alifRustC_wslItems(void* _list) {
+	return ((AlifWStringList*)_list)->items;
+}
+
+void alifRustC_wslSetLength(void* _list, int64_t _len) {
+	((AlifWStringList*)_list)->length = (AlifSizeT)_len;
+}
+
+void alifRustC_wslSetItems(void* _list, wchar_t** _items) {
+	((AlifWStringList*)_list)->items = _items;
+}
+
+wchar_t* alifRustC_wcsDup(const wchar_t* _s) {
+	return alifMem_wcsDup(_s);
+}
+
+void* alifRustC_dataAlloc(uint64_t _size) {
+	return alifMem_dataAlloc((size_t)_size);
+}
+
+void* alifRustC_dataRealloc(void* _p, uint64_t _size) {
+	return alifMem_dataRealloc(_p, (size_t)_size);
+}
+
+void alifRustC_dataFree(void* _p) {
+	alifMem_dataFree(_p);
+}
+
+}
+
+#ifdef ALIF_RUST_RUNTIME
+/* الواجهة التي تناديها النواة: نفس أسماء ++C، والمنطق في رست */
+extern "C" {
+void alifRustWStringList_clear(void*);
+int alifRustWStringList_copy(void*, void*);
+int alifRustWStringList_insert(void*, int64_t, const wchar_t*);
+int alifRustWStringList_append(void*, const wchar_t*);
+int alifRustWStringList_extend(void*, void*);
+}
+
+void _alifWStringList_clear(AlifWStringList* _list) {
+	alifRustWStringList_clear(_list);
+}
+
+AlifIntT _alifWStringList_copy(AlifWStringList* _list, const AlifWStringList* _list2) {
+	return (AlifIntT)alifRustWStringList_copy(_list, (void*)_list2);
+}
+
+AlifStatus alifWStringList_insert(AlifWStringList* _list, AlifSizeT _index, const wchar_t* _item) {
+	switch (alifRustWStringList_insert(_list, (int64_t)_index, _item)) {
+	case 0:
+		return ALIFSTATUS_OK();
+	case 1:
+		return ALIFSTATUS_NO_MEMORY();
+	default:
+		return ALIFSTATUS_ERR("AlifWStringList_Insert index must be >= 0");
+	}
+}
+
+AlifStatus alifWStringList_append(AlifWStringList* _list, const wchar_t* _item) {
+	switch (alifRustWStringList_append(_list, _item)) {
+	case 0:
+		return ALIFSTATUS_OK();
+	case 1:
+		return ALIFSTATUS_NO_MEMORY();
+	default:
+		return ALIFSTATUS_ERR("AlifWStringList_Insert index must be >= 0");
+	}
+}
+
+AlifStatus _alifWStringList_extend(AlifWStringList* _list, const AlifWStringList* _list2) {
+	switch (alifRustWStringList_extend(_list, (void*)_list2)) {
+	case 0:
+		return ALIFSTATUS_OK();
+	case 1:
+		return ALIFSTATUS_NO_MEMORY();
+	default:
+		return ALIFSTATUS_ERR("AlifWStringList_Insert index must be >= 0");
+	}
 }
 #endif /* ALIF_RUST_RUNTIME */

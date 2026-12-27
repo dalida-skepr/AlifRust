@@ -109,8 +109,8 @@ RUNTIME_DIR = $(RUSTPORT_DIR)/runtime
 # هذان الكائنان يحملان تعريفات ++C المحاطة بـ#ifndef ALIF_RUST_RUNTIME، فلا بد من
 # إعادة بنائهما في كل بناء بغضّ النظر عن العلم، وإلا بقي كائن قديم من البناء السابق
 # يمرّر المسار الآخر بصمت (خطأ ربط أو سلوك مختلط).
-RUNTIME_PREP = rm -f $(OBJ_DIR)/AlifCore/Objects/AlifState.o $(OBJ_DIR)/AlifCore/Objects/AlifLifeCycle.o
-RUNTIME_REBUILD = $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/AlifState.cpp -o $(OBJ_DIR)/AlifCore/Objects/AlifState.o && $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/AlifLifeCycle.cpp -o $(OBJ_DIR)/AlifCore/Objects/AlifLifeCycle.o
+RUNTIME_PREP = rm -f $(OBJ_DIR)/AlifCore/Objects/AlifState.o $(OBJ_DIR)/AlifCore/Objects/AlifLifeCycle.o $(OBJ_DIR)/AlifCore/Objects/InitConfig.o
+RUNTIME_REBUILD = $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/AlifState.cpp -o $(OBJ_DIR)/AlifCore/Objects/AlifState.o && $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/AlifLifeCycle.cpp -o $(OBJ_DIR)/AlifCore/Objects/AlifLifeCycle.o && $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/InitConfig.cpp -o $(OBJ_DIR)/AlifCore/Objects/InitConfig.o
 ifeq ($(USE_RUST_RUNTIME), 1)
 	CPPFLAGS += -DALIF_RUST_RUNTIME
 	RUNTIME_LIBS = $(RUNTIME_DIR)/bridges.o -Wl,--start-group $(RUNTIME_DIR)/target/release/libalif_runtime.a -Wl,--end-group
