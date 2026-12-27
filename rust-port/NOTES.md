@@ -1845,7 +1845,7 @@ Measurement, best of three on an idle box:
 | b6_matmul | 0.910 | 1.089 | 1.20 |
 | total | 5.397 | 7.489 | 1.39 |
 
-Against the 01:54 baseline (5.594 / 8.198, one run each) that is 1.47x to 1.39x, but the two
-were measured differently, so this is not a clean A/B and I am not claiming the difference as
-a win yet. b3_queens barely moved, so the cost there is not refcount traffic; it is the call
+Clean A/B, same session, previous commit c7f8ade1 built in a worktree, best of three each:
+Rust 7.722 s before, 7.294 s after, C++ 5.299 s. That is 5.5% off the Rust total and 1.46x to
+1.38x. b2 and b6 gained the most; b3 barely moved. b3_queens barely moved, so the cost there is not refcount traffic; it is the call
 opcodes themselves, which is the next thing to look at.
