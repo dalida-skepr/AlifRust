@@ -2364,3 +2364,26 @@ The gate (`rust-port/cli/check.sh`) builds the C++ reference and the Rust CLI, t
 bytes and identical exit status on the 12 `tests/cli*.sh` transcripts, on all 27 language programs, and
 on the pty surfaces. It refuses a stale build: `make` links the crate rather than building it, and
 changing `CPPFLAGS` does not rebuild `Alif.o` on its own.
+
+
+## تخصيص الحلقة على علمي العدّ والتتبع: الإجمالي 0.966x من C++ (٢٧ ديسمبر)
+
+- **الملاحظة:** فحصا العدّ والتتبع (`counting`, `tracing`) كانا في رأس حلقة الإرسال، فيُدفع ثمنهما
+  مرة لكل تعليمة. هما ثابتان خلال الحلقة، لكن المُصرِّف لا يستطيع إخراجهما من حلقة جسمها هو المفسّر كله.
+- **التغيير:** `run` صارت تختار واحدة من أربع نسخ مُخصَّصة بـ const generics
+  (`runInner::<COUNTING, TRACING>`) مرة واحدة عند الدخول. النسخة التي تُشحن (العلمان مُطفأان) لا تحمل
+  أيًّا من الفرعين، ونسخة العدّ ما زالت موجودة ويعمل بها `ALIF_RUST_COUNT=1`.
+- **الأثر** (عشر جولات متبادلة، أفضل زمن لكل برنامج، والبرامج الستة تُخرج ناتجها الحقيقي):
+  b1 0.879، b2 0.751، b3 1.058، b4 1.369، b5 1.222، b6 0.723، والإجمالي 0.966x
+  (5094 مقابل 5276 مللي ثانية). مقارنةً بالنسخة السابقة وحدها: الإجمالي −5.8%.
+- **البنائي المنشور:** يبنى بـ USE_RUST_LEXER/PARSER/COMPILER/EVAL/CLI=1، ويحمل أربع نسخ
+  `runInner` ومدخل التقييم في رست. `ALIF_RUST_LOOP` مفعّل افتراضيًا حين لا يُضبط المتغير، فالثنائي
+  المنشور يأخذ نسخة (false,false). تحقّق على الثنائي نفسه بلا متغيرات: b1 0.874، b6 0.721.
+- **خطأ ربط أُصلح:** `RUSTCLI_LIBS` كانت في سطر ربط الهدف `freeze` لا `alif`، فبناء الإصدار كان
+  يفشل بـ `undefined reference to alifRustCli_main`.
+- **نتائج صفرية هذا اليوم، لا تُعاد:** حذف كتابات `frame->stackPointer` المكرَّرة (b4 −1.0%، b5 +0.4%)؛
+  تخزين قاعدة جدول الأعداد الصغيرة بدل نداء `smallInt` (−3% معزولًا، +0.9% على b4 وb5)؛ حذف كتابة
+  `instrPtr` في `LOAD_FAST_LOAD_FAST` (b2 +4.6%، b4 +3.9%)؛ مسار رست السريع لـ BINARY_SUBSCR على قاموس
+  (0.97x، لا مكسب).
+- **ما بقي:** b4 (1.369) وb5 (1.222). أغلبهما LOAD_ATTR وSTORE_SUBSCR على قاموس، والطريقة التي نفعت
+  هي التخصيص لا تقليم داخل الذراع.
