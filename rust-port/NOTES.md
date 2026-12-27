@@ -2000,3 +2000,35 @@ self-test is for.
 
 Still to do before any arithmetic is unboxed: the CALL family passes its arguments from
 call_handlers.rs, and those slots do not go through `boundary` yet.
+
+## 2026-12-27 05:42 — the CALL boundary is closed
+
+CALL, CALL_KW and CALL_FUNCTION_EX hand an array of slots to a callee's frame, which is the
+one place an unboxed value could leave this frame and turn up in someone else's.
+`checkArgSlots` walks the whole array before both the inline push and the vector call, and in
+assertion mode refuses an immediate in any slot. Gate: 38/38 in all six phases.
+
+## The boxing rule for the first unboxed arithmetic (written before the code)
+
+The next change puts an immediate in a slot instead of allocating a long object. Three places
+have to know about it, and only three:
+
+1. `stackRefClose` and `stackRefDup`: an immediate is not a pointer and owns nothing, so both
+   become no-ops for it. This is the refcount rule and it is why the tag was chosen so a
+   pointer can never look like an immediate.
+2. `compactValueFast`: reads an immediate's value directly instead of dereferencing it. Without
+   this, the comparison and arithmetic paths would dereference a tagged integer as an address.
+3. `boundary`: it stops refusing and starts boxing. It has to hand the caller both the object
+   and the fact that the object was created, because that object is a new reference and the
+   caller must release it after the bridge call returns. The shape to use is a small guard:
+
+       let arg = Boundary::new(slot.bits, opcode);   // boxes if needed, remembers it
+       let ptr = arg.ptr();                          // what the bridge sees
+       ... bridge call ...
+       // arg drops here and releases the boxed temporary
+
+   An arm that forgets the guard leaks one integer object per execution; an arm that releases
+   twice frees a live object. That is why the guard owns it rather than each arm remembering.
+
+Until all three are in, nothing gets unboxed: a half-applied representation is exactly the
+failure main warned about, where small inputs still print the right answer.

@@ -397,7 +397,7 @@ fn assertSelfTest() -> bool {
     }
 }
 
-fn assertEnabled() -> bool {
+pub(crate) fn assertEnabled() -> bool {
     use std::sync::atomic::{AtomicU8, Ordering};
     static STATE: AtomicU8 = AtomicU8::new(0);
     match STATE.load(Ordering::Relaxed) {
@@ -423,7 +423,7 @@ fn boundaryViolation(bits: usize, opcode: u8) -> ! {
 /// Every bridge call and every container store goes through here, so the one
 /// rule the representation depends on is checked in one place.
 #[inline(always)]
-unsafe fn boundary(bits: usize, opcode: u8) -> *mut c_void {
+pub(crate) unsafe fn boundary(bits: usize, opcode: u8) -> *mut c_void {
     if assertEnabled() && isImmediate(bits) {
         boundaryViolation(bits, opcode);
     }
@@ -433,6 +433,19 @@ unsafe fn boundary(bits: usize, opcode: u8) -> *mut c_void {
         boundaryViolation(immediateBits(7), opcode);
     }
     (bits & !1) as *mut c_void
+}
+
+/// Checks a run of argument slots before they cross into a callee. A call is the
+/// one place an unboxed value could leave this frame and appear in someone
+/// else's, so the whole array is checked, not just the first slot.
+#[inline(always)]
+pub(crate) unsafe fn checkArgSlots(args: *const AlifStackRef, count: i32, opcode: u8) {
+    if !assertEnabled() {
+        return;
+    }
+    for i in 0..count.max(0) {
+        boundary((*args.add(i as usize)).bits, opcode);
+    }
 }
 
 /// The True/False/None singletons as plain object pointers, fetched once.

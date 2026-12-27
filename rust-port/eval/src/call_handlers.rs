@@ -95,6 +95,7 @@ pub unsafe fn call(st: &mut LoopState) -> Flow {
 
     let mut new_frame = core::ptr::null_mut();
     (*frame).stackPointer = original_sp;
+    crate::evalLoop::checkArgSlots(args, total_args, crate::opcodes::CALL);
     let inline = alifRustC_eval_tryFramePushAndInit(
         st.thread,
         frame,
@@ -123,6 +124,7 @@ pub unsafe fn call(st: &mut LoopState) -> Flow {
     }
 
     (*frame).stackPointer = caller_sp;
+    crate::evalLoop::checkArgSlots(args, total_args, crate::opcodes::CALL);
     let result = alifRustC_eval_callVector(
         st.thread,
         callable_ref.asObjectBorrow(),
