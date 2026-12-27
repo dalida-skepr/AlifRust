@@ -673,10 +673,10 @@ pub unsafe fn run(
     // code and removes the two branches from the run that ships, where both are
     // off.
     match (countEnabled(), tracing) {
-        (false, false) => runInner::<false, false>(thread, frame, entryFrame, false),
-        (true, false) => runInner::<true, false>(thread, frame, entryFrame, false),
-        (false, true) => runInner::<false, true>(thread, frame, entryFrame, true),
-        (true, true) => runInner::<true, true>(thread, frame, entryFrame, true),
+        (false, false) => runInner::<false, false, false>(thread, frame, entryFrame, false, false),
+        (true, false) => runInner::<true, false, false>(thread, frame, entryFrame, false, false),
+        (false, true) => runInner::<false, true, false>(thread, frame, entryFrame, true, false),
+        (true, true) => runInner::<true, true, false>(thread, frame, entryFrame, true, false),
     }
 }
 
@@ -726,14 +726,17 @@ impl Drop for RecursionGuard {
     }
 }
 
-unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
+unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
     thread: *mut c_void,
     frame: *mut AlifInterpreterFrame,
     entryFrame: *mut AlifInterpreterFrame,
     tracing: bool,
+    // A re-entry continues a frame this function was already running, so the
+    // depth guard was entered once already and must not be entered again.
+    reentry: bool,
 ) -> *mut c_void {
     let limit = alifRustC_eval_recursionRemaining(thread);
-    if alifRustC_eval_enterRecursiveCall(thread) != 0 {
+    if !reentry && alifRustC_eval_enterRecursiveCall(thread) != 0 {
         return core::ptr::null_mut();
     }
     // The depth counter itself, so the per-frame push and pop below are a load,
@@ -786,8 +789,25 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
         'dispatch: loop {
         logTraceback = true;
         let word = *nextInstr;
-        let opcode = word.code();
-        let oparg = word.arg() as usize;
+        // EXTENDED_ARG carries the high bytes of the next instruction's operand,
+        // and the assembler emits it whenever an operand does not fit in one byte
+        // (instr_size in AlifAssemble.cpp), so any function with more than 256
+        // constants reaches it. Folding costs a compare per instruction, which is
+        // why it lives in a specialised copy of the loop: code without a wide
+        // operand runs the variant where the fold does not exist at all.
+        let (opcode, oparg) = if WIDE {
+            let mut code = word.code();
+            let mut arg = word.arg() as usize;
+            while code == opcodes::EXTENDED_ARG {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                arg = (arg << 8) | (*nextInstr).arg() as usize;
+                code = (*nextInstr).code();
+            }
+            (code, arg)
+        } else {
+            (word.code(), word.arg() as usize)
+        };
         if counting {
             OPCOUNTS[opcode as usize] += 1;
         }
@@ -1062,6 +1082,15 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 *stackPointer.sub(1) = AlifStackRef {
                     bits: alifRustC_eval_refFromSteal(matchObj),
                 };
+            }
+            opcodes::EXTENDED_ARG => {
+                // Only reachable in the non-wide variant, which means a frame with
+                // wide operands was pushed into this run. Hand the frame to the
+                // wide copy of the loop, resuming at this instruction; the depth
+                // guard is not entered again because this is the same frame.
+                (*frame).instrPtr = nextInstr;
+                (*frame).stackPointer = stackPointer;
+                return runInner::<COUNTING, TRACING, true>(thread, frame, entryFrame, tracing, true);
             }
             opcodes::STORE_FAST => {
                 (*frame).instrPtr = nextInstr;
