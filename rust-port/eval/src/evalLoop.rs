@@ -653,13 +653,34 @@ pub unsafe fn run(
     entryFrame: *mut AlifInterpreterFrame,
     tracing: bool,
 ) -> *mut c_void {
+    // The counting and tracing checks sit at the top of the dispatch loop, so
+    // they are paid once per instruction. They are loop-invariant, but the
+    // compiler cannot hoist them out of a loop whose body is the whole
+    // interpreter. Specialising the loop on both flags costs four copies of the
+    // code and removes the two branches from the run that ships, where both are
+    // off.
+    match (countEnabled(), tracing) {
+        (false, false) => runInner::<false, false>(thread, frame, entryFrame, false),
+        (true, false) => runInner::<true, false>(thread, frame, entryFrame, false),
+        (false, true) => runInner::<false, true>(thread, frame, entryFrame, true),
+        (true, true) => runInner::<true, true>(thread, frame, entryFrame, true),
+    }
+}
+
+unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
+    thread: *mut c_void,
+    frame: *mut AlifInterpreterFrame,
+    entryFrame: *mut AlifInterpreterFrame,
+    tracing: bool,
+) -> *mut c_void {
+    let tracing = TRACING;
     if tracing {
         trace(b"[run] entered\n");
     }
-    if countEnabled() {
+    if COUNTING {
         FRAMES += 1;
     }
-    let counting = countEnabled();
+    let counting = COUNTING;
     let _countGuard = if counting {
         COUNT_DEPTH.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
         Some(CountGuard)
