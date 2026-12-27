@@ -713,21 +713,11 @@ unsafe fn number_fraction(s: &mut TokenState, t: &mut AlifToken, _p0: *const u8)
         c = tok_next_char(s);
         if !is_digit(c) { tok_backup(s, c); return syntax_error(s, "رقم عشري غير صحيح"); }
     }
-    if c == b'e' as i32 || c == b'E' as i32 {
-        let mut e = tok_next_char(s);
-        if e == b'+' as i32 || e == b'-' as i32 { e = tok_next_char(s); }
-        if !is_digit(e) { tok_backup(s, e); tok_backup(s, c); }
-        else {
-            loop {
-                let mut d;
-                loop { d = tok_next_char(s); if !is_digit(d) { break; } }
-                if d != b'_' as i32 { c = d; break; }
-                d = tok_next_char(s);
-                if !is_digit(d) { tok_backup(s, d); return syntax_error(s, "رقم عشري غير صحيح"); }
-                c = d;
-            }
-        }
-    } else { tok_backup(s, c); }
+    // The C++ accepts no Latin exponent: 'e' after a number is an identifier
+    // character, so `1e10` is "تركيب عشري غير صحيح" there. The port stops where
+    // the reference stops. See عيوب-الـ-C++-الأصلية.md, entry ١٥.
+    if verify_end_of_number(s, c, "عشري") == 0 { return setup_token(s, t, ERRORTOKEN, null(), null()); }
+    tok_backup(s, c);
     let pstart = s.start; let pend = s.cur;
     setup_token(s, t, NUMBER, pstart, pend)
 }
@@ -821,27 +811,12 @@ unsafe fn number_token(s: &mut TokenState, t: &mut AlifToken, c0: i32, _p0: *con
     } else {
         tok_backup(s, c);
     }
-    // exponent
+    // No exponent form, same reason as number_fraction above.
     let c = tok_next_char(s);
-    if c == b'e' as i32 || c == b'E' as i32 {
-        let save_cur = s.cur;
-        let save_col = s.colOffset;
-        let mut d = tok_next_char(s);
-        if d == b'+' as i32 || d == b'-' as i32 { d = tok_next_char(s); }
-        if is_digit(d) {
-            loop {
-                let e = tok_next_char(s);
-                if is_digit(e) { continue; }
-                tok_backup(s, e);
-                break;
-            }
-        } else {
-            s.cur = save_cur;
-            s.colOffset = save_col;
-        }
-    } else {
-        tok_backup(s, c);
+    if verify_end_of_number(s, c, "عشري") == 0 {
+        return setup_token(s, t, ERRORTOKEN, null(), null());
     }
+    tok_backup(s, c);
     let pstart = s.start; let pend = s.cur;
     setup_token(s, t, NUMBER, pstart, pend)
 }
