@@ -2570,3 +2570,11 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
 (أعطى `CHECK FAILED` قبل الإصلاح و`NOT COVERED` بعده — يحتاج حسمًا)،
 `status_exit_ok`, `status_exception_true`, `config_read_nomem`, `config_globals_skip`.
 لا يُعتمد أي صفّ منها في `NOTES` قبل إعادة قياسه.
+
+**تناقض لم يُحسم بعد:** حالة `wsl_insert_nomem` (إرجاع `NO_MEMORY` من
+`alifRustWStringList_insert`) أعطت سابقًا فشلًا في البناء عند تشغيلها يدويًا
+(`Fatal Alif error: alifWStringList_append: فشل الحجز في الذاكرة`)، وأعطت
+بالسكربت `NOT COVERED` ثلاث مرات متتالية، حتى بعد إزالة بصمة cargo والناتج
+معًا قبل كل بناء. أحد الاحتمالين: السكربت لا يطبّق الحالة كما أطبّقها يدويًا،
+أو أن السكربت يقيس بناءً لم تدخله الشيفرة. لا يُعتمد على السكربت في هذه الحالة
+حتى يُحسم ذلك بالقياس المباشر.

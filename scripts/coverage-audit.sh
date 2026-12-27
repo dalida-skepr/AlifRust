@@ -54,6 +54,10 @@ for name in $cases; do
     # ادفع cargo إلى إعادة البناء: بصمة الطوابع الزمنية قد تعدّ الملف حديثًا
     # فيتخطى الترجمة، فتُقاس نسخة قديمة. اللمس يجعل المصدر أحدث من الناتج.
     find rust-port/runtime/src -name '*.rs' -exec touch {} +
+    # وأزل البصمة والناتج معًا: cargo قد يكتفي بإعادة الربط فيتغيّر ملف .a
+    # بينما الشيفرة القديمة هي التي دخلت، فيمرّ فحص الطابع الزمني كاذبًا.
+    rm -rf rust-port/runtime/target/release/.fingerprint/alif-runtime-*
+    rm -f rust-port/runtime/target/release/libalif_runtime.a
     # فخّ الطوابع الزمنية: التعديل في نفس الثانية التي كُتب فيها الملف السابق
     # يجعل cargo يعدّ الحزمة حديثة فيتخطى إعادة البناء، فتُقاس نسخة قديمة.
     sleep 1
