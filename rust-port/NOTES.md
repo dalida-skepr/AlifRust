@@ -2618,3 +2618,17 @@ lookup, and the next two are the call path and the for-loop.
   boundaries - a handler that crosses into C++, a frame push or pop, an exception - and hold it
   in a local the rest of the time. Same treatment as the recursion guard: one change, one
   measurement, the full suite, revert if it does not pay.
+
+* **Types slice 1 landed: creation and allocation, behind `USE_RUST_TYPES=1`.**
+  New crate `rust-port/types` with the same shape as eval: `bridges.cpp` for the slot calls,
+  `types_switch.cpp` owning the ported names, `switch_prep.sh` renaming them to `<name>_cpp` in
+  `TypeObject_rustc.o`, and a Makefile block that filters `TypeObject.o` out of the link.
+  First function: `alifType_genericNew` - one slot call, `type->alloc(type, 0)`. It is deliberately
+  the smallest thing that proves the wiring end to end, the way `eval_switch.cpp`'s passthrough did.
+  Gate: 223/223, coverage 101 targets / 0 gaps, and seven interleaved rounds of the types build
+  against the same tree without the flag - b1 0.978, b2 0.998, b3 0.985, b4 1.008, b5 0.993,
+  b6 0.974, total 0.991. Flat to slightly faster; nothing regressed beyond noise.
+  The workflow does NOT enable the flag yet: the release keeps building the proven path until the
+  slice set is complete, and `make` without `USE_RUST_TYPES=1` still builds the C++ one.
+  Next slices, in order: `alifType_allocNoTrack`, `alifType_genericAlloc`, then `type_call` and
+  `clear_slots` - each one gated the same way.
