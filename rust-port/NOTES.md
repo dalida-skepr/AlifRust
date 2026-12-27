@@ -2608,3 +2608,13 @@ lookup, and the next two are the call path and the for-loop.
   bulk of it. So the call path is closed as an explanation too.
   Decision: b5 is accepted as a known gap and named in the release body; effort goes to
   finishing the port (runtime, modules, strings) instead of the last percent here.
+
+* **Next after the port: the loop's per-instruction overhead, as its own slice.**
+  Named concretely by the b5 work: three `frame.stackPointer` stores per instruction, the
+  names-cache check, `refFromSteal` in every handler - a uniform cost on every instruction in
+  every program, which is what the dispatch measurement (0.70 ns) and the flat 10-30% in the
+  per-category table were showing. Not part of b5 and not to be started before the port is
+  finished. The safe shape when it starts: keep the frame's stack pointer authoritative only at
+  boundaries - a handler that crosses into C++, a frame push or pop, an exception - and hold it
+  in a local the rest of the time. Same treatment as the recursion guard: one change, one
+  measurement, the full suite, revert if it does not pay.
