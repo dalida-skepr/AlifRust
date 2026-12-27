@@ -210,7 +210,9 @@ jobs:
         run: ./configure
 
       - name: build the C++ reference with the measurement hooks and compare
-        run: ../scripts/check-opcode-emission.sh
+        # sh, not a bare path: the mode bit in the commit is one thing to get
+        # wrong, and a non-executable script fails with 126 before it prints why.
+        run: sh ../scripts/check-opcode-emission.sh
 
   publish:
     needs: linux-build
