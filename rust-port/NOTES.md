@@ -2133,3 +2133,27 @@ unboxed:
 The unboxing itself is reverted again. Next attempt has to box the frame's locals on the way out
 (or keep immediates out of locals entirely, which is simpler and probably the right first step:
 unbox only values that live on the stack between two instructions, never in a local).
+
+## 2026-12-27 07:51 — the first unboxed values, measured
+
+`setLocal` boxes an immediate before writing a local slot, so a local never holds one and the
+C++ teardown cannot walk into it; that is the whole safety argument in one sentence, and it is
+enforced at the single function every local store goes through. With that in place BINARY_OP
+returns an immediate for add, subtract and multiply when the result fits in 61 bits.
+
+Gate: 38/38 in all six phases, plain and assertion. run-tests 27/27.
+
+Interleaved, best of three, both binaries in one session:
+
+| program | before | after |
+| --- | --- | --- |
+| b1_nested | 0.993 | 0.840 |
+| b2_sort | 1.493 | 1.453 |
+| b3_queens | 1.549 | 1.453 |
+| b4_graph | 1.040 | 1.077 |
+| b5_hash | 0.989 | 0.991 |
+| b6_matmul | 0.890 | 0.724 |
+| total | 6.954 | 6.538 |
+
+6.0% off, with b6_matmul down 19% and b1 down 15%. Against C++ measured in the same session
+(5.274 s) the ratio goes from 1.32x to 1.24x.
