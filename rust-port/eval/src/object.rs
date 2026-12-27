@@ -150,6 +150,7 @@ pub const LIST_ALLOCATED: usize = 48;
 pub const NB_ADD: i32 = 0;
 pub const NB_MULTIPLY: i32 = 5;
 pub const NB_SUBTRACT: i32 = 10;
+pub const NB_REMAINDER: i32 = 6;
 
 /// Whether a value can come from the cached small-integer table.
 #[inline]

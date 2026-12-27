@@ -959,6 +959,21 @@ pub unsafe fn run(
                             crate::object::NB_ADD => a.checked_add(b),
                             crate::object::NB_MULTIPLY => a.checked_mul(b),
                             crate::object::NB_SUBTRACT => a.checked_sub(b),
+                            crate::object::NB_REMAINDER => {
+                                // Floored modulo, the way the C++ l_mod does it:
+                                // the truncated remainder, then moved into the
+                                // divisor's sign. A zero divisor falls through so
+                                // the C++ raises its own error.
+                                if b == 0 {
+                                    None
+                                } else {
+                                    let mut m = a % b;
+                                    if m != 0 && ((m < 0) != (b < 0)) {
+                                        m += b;
+                                    }
+                                    Some(m)
+                                }
+                            }
                             _ => None,
                         };
                         if let Some(v) = r {
