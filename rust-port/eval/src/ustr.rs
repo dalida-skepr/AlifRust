@@ -44,6 +44,8 @@ extern "C" {
 
     // ---- البصمة ----
     fn alifRustC_hashBuffer(data: *const c_void, len: i64) -> u64;
+    fn alifRustC_hashSecret(k0: *mut u64, k1: *mut u64, suffix: *mut u64);
+    fn alifRustC_hashCutoff() -> i32;
     fn alifRustC_ustrHashField(o: P) -> *mut i64;
 
     // ---- الأخطاء والثوابت ----
@@ -181,7 +183,7 @@ pub unsafe extern "C" fn alifRustUStr_hash(self_: P) -> i64 {
 
     let (data, kind) = shape(self_);
     let len = directLen(self_) * kind as i64;
-    let x = alifRustC_hashBuffer(data as *const core::ffi::c_void, len) as i64;
+    let x = rustHashBuffer(data, len);
     (*slot).store(x, Ordering::Relaxed);
     x
 }
@@ -262,4 +264,115 @@ pub unsafe extern "C" fn alifRustUStr_eq(left: P, right: P) -> i32 {
     } else {
         0
     }
+}
+
+// ---- بصمة المحتوى: نقل حرفي لـ `alif_hashBuffer` و`sipHash_13` ----
+
+static SECRET_READY: AtomicU32 = AtomicU32::new(0);
+static mut HASH_K0: u64 = 0;
+static mut HASH_K1: u64 = 0;
+static mut HASH_SUFFIX: u64 = 0;
+static mut HASH_CUTOFF: i32 = 0;
+
+unsafe fn ensure_secret() {
+    if SECRET_READY.load(Ordering::Relaxed) == 1 {
+        return;
+    }
+    let mut k0: u64 = 0;
+    let mut k1: u64 = 0;
+    let mut suffix: u64 = 0;
+    alifRustC_hashSecret(&mut k0, &mut k1, &mut suffix);
+    HASH_K0 = k0;
+    HASH_K1 = k1;
+    HASH_SUFFIX = suffix;
+    HASH_CUTOFF = alifRustC_hashCutoff();
+    SECRET_READY.store(1, Ordering::Relaxed);
+}
+
+#[inline(always)]
+fn rotl(x: u64, b: u32) -> u64 {
+    (x << b) | (x >> (64 - b))
+}
+
+#[inline(always)]
+fn half_round(a: &mut u64, b: &mut u64, c: &mut u64, d: &mut u64, s: u32, t: u32) {
+    *a = a.wrapping_add(*b);
+    *c = c.wrapping_add(*d);
+    *b = rotl(*b, s) ^ *a;
+    *d = rotl(*d, t) ^ *c;
+    *a = rotl(*a, 32);
+}
+
+#[inline(always)]
+fn single_round(v0: &mut u64, v1: &mut u64, v2: &mut u64, v3: &mut u64) {
+    half_round(v0, v1, v2, v3, 13, 16);
+    half_round(v2, v1, v0, v3, 17, 21);
+}
+
+/// `sipHash_13` كما هو: الكلمة الثمانية تُقرأ صغيرة النهاية، والبايت الأخير
+/// يحمل الطول في أعلى بايت.
+unsafe fn sip_hash13(k0: u64, k1: u64, data: *const u8, mut len: i64) -> u64 {
+    let mut b: u64 = (len as u64) << 56;
+    let mut input = data;
+
+    let mut v0 = k0 ^ 0x736f6d6570736575u64;
+    let mut v1 = k1 ^ 0x646f72616e646f6d;
+    let mut v2 = k0 ^ 0x6c7967656e657261;
+    let mut v3 = k1 ^ 0x7465646279746573;
+
+    while len >= 8 {
+        let mi = u64::from_le_bytes(core::slice::from_raw_parts(input, 8).try_into().unwrap());
+        input = input.add(8);
+        len -= 8;
+        v3 ^= mi;
+        single_round(&mut v0, &mut v1, &mut v2, &mut v3);
+        v0 ^= mi;
+    }
+
+    let mut t: [u8; 8] = [0; 8];
+    let mut i = 0;
+    while i < len as usize {
+        t[i] = *input.add(i);
+        i += 1;
+    }
+    b |= u64::from_le_bytes(t);
+
+    v3 ^= b;
+    single_round(&mut v0, &mut v1, &mut v2, &mut v3);
+    v0 ^= b;
+    v2 ^= 0xff;
+    single_round(&mut v0, &mut v1, &mut v2, &mut v3);
+    single_round(&mut v0, &mut v1, &mut v2, &mut v3);
+    single_round(&mut v0, &mut v1, &mut v2, &mut v3);
+
+    (v0 ^ v1) ^ (v2 ^ v3)
+}
+
+/// `alif_hashBuffer`: صفر للنص الفارغ، وdjbx33a للنص القصير، وsipHash_13 لبقية
+/// الأطوال، ثم -2 بدل -1.
+unsafe fn rustHashBuffer(data: *const u8, len: i64) -> i64 {
+    if len == 0 {
+        return 0;
+    }
+    ensure_secret();
+    let mut x: u64;
+    if HASH_CUTOFF > 0 && len < HASH_CUTOFF as i64 {
+        let mut hash: u64 = 5381;
+        let mut p = data;
+        let mut n = len;
+        while n > 0 {
+            hash = hash.wrapping_mul(33).wrapping_add(*p as u64);
+            p = p.add(1);
+            n -= 1;
+        }
+        hash ^= len as u64;
+        hash ^= HASH_SUFFIX;
+        x = hash;
+    } else {
+        x = sip_hash13(HASH_K0, HASH_K1, data, len);
+    }
+    if x == u64::MAX {
+        return -2;
+    }
+    x as i64
 }

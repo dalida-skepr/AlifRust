@@ -110,6 +110,21 @@ void alifRustC_ustrFastCopy(AlifObject* _dst, int64_t _dstStart, AlifObject* _sr
 
 /* ---- البصمة ---- */
 
+/* بذرة البصمة من مصدرها الوحيد في ++C، وحدّ التقطيع كما هو في الترويسات */
+extern AlifHashSecretT _alifHashSecret_;
+
+void alifRustC_hashSecret(uint64_t* _k0, uint64_t* _k1, uint64_t* _suffix) {
+	*_k0 = (uint64_t)_alifHashSecret_.sipHash.k0;
+	*_k1 = (uint64_t)_alifHashSecret_.sipHash.k1;
+	*_suffix = (uint64_t)_alifHashSecret_.djbx33a.suffix;
+}
+
+/* ALIF_HASH_CUTOFF غير معرَّف في الشجرة كلها، فشرط `#if ALIF_HASH_CUTOFF > 0`
+   في ++C يساوي صفرًا ومسار djbx33a ميت. نُبلّغ بالصفر كما هو الواقع. */
+int alifRustC_hashCutoff(void) {
+	return 0;
+}
+
 uint64_t alifRustC_hashBuffer(const void* _data, int64_t _len) {
 	return (uint64_t)alif_hashBuffer(_data, (AlifUSizeT)_len);
 }
