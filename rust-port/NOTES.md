@@ -1887,3 +1887,18 @@ The reason is visible in the code: `compactValue` calls `alifRustC_eval_isLongEx
 bridge for each operand, so a "fast path" still pays up to two C++ calls and saves one. The
 next attempt has to read the type pointer directly (TYPE_OFFSET is already in object.rs) and
 compare it with the long type, with no call at all, before any of this is worth enabling.
+
+## 2026-12-27 03:44 — the integer check with no call behind it
+
+`compactValue` asked the bridge `isLongExact` per operand, so every "fast path" paid two C++
+calls to save one. `compactValueFast` in object.rs reads the type pointer at `TYPE_OFFSET` and
+compares it with `&_alifLongType_` (fetched once through the new `alifRustC_eval_longType`
+bridge and cached), then decodes the tag and digit exactly as `compactValue` does. BINARY_OP
+and COMPARE_OP use it, and neither is gated on `ALIF_RUST_OBJ` any more: that gate is what hid
+the old path from every benchmark run.
+
+Interleaved, best of three, both binaries in one session: 7.586 s before, 7.283 s after, 4.0%
+off. b3_queens 1.708 to 1.585, b2_sort 1.697 to 1.550. Gate 38/38 in all five phases, layout
+22/22, run-tests 27/27.
+
+Against C++ at 5.299 s the ratio is now 1.37x, from 1.47x at the start of the night.

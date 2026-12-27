@@ -12,6 +12,7 @@ use core::ffi::c_void;
 extern "C" {
     /// `ALIFLONG_CHECKEXACT`: `alifLong_isCompact` may only be read on a long.
     fn alifRustC_eval_isLongExact(o: *mut c_void) -> i32;
+    fn alifRustC_eval_longType() -> *mut c_void;
 }
 
 /// `offsetof(AlifObject, type)`.
@@ -73,6 +74,41 @@ pub unsafe fn compactValue(o: *mut c_void) -> Option<isize> {
     let digit = *((o as *const u8).add(LONG_VALUE + LONG_DIGIT) as *const u32) as isize;
     let sign = 1 - (tag & LONG_SIGN_MASK) as isize;
     Some(sign * digit)
+}
+
+/// The same as `compactValue`, with no call into C++: the type pointer is read
+/// straight out of the object and compared with the exact long type, which is
+/// what `ALIFLONG_CHECKEXACT` does. Everything else about the tag and digit is
+/// identical, so a value this accepts is a value `compactValue` accepts.
+#[inline(always)]
+pub unsafe fn compactValueFast(o: *mut c_void) -> Option<isize> {
+    if o.is_null() {
+        return None;
+    }
+    let ty = word(o as *const c_void, TYPE_OFFSET);
+    if ty != longType() {
+        return None;
+    }
+    let tag = word(o as *const c_void, LONG_VALUE);
+    if tag >= (2usize << LONG_NON_SIZE_BITS) {
+        return None;
+    }
+    let digit = *((o as *const u8).add(LONG_VALUE + LONG_DIGIT) as *const u32) as isize;
+    let sign = 1 - (tag & LONG_SIGN_MASK) as isize;
+    Some(sign * digit)
+}
+
+#[inline(always)]
+unsafe fn longType() -> usize {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static T: AtomicUsize = AtomicUsize::new(0);
+    let cached = T.load(Ordering::Relaxed);
+    if cached != 0 {
+        return cached;
+    }
+    let v = alifRustC_eval_longType() as usize;
+    T.store(v, Ordering::Relaxed);
+    v
 }
 
 /// `offsetof(AlifVarObject, objSize)`: the element count of a list, tuple or

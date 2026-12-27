@@ -639,10 +639,10 @@ pub unsafe fn run(
                 // cannot overflow. Everything else - big integers, strings,
                 // sequences - falls through to the C++ type slots.
                 let mut done = false;
-                if rustObjectEnabled() {
+                {
                     if let (Some(a), Some(b)) = (
-                        crate::object::compactValue(lhs.asObjectBorrow()),
-                        crate::object::compactValue(rhs.asObjectBorrow()),
+                        crate::object::compactValueFast(lhs.asObjectBorrow()),
+                        crate::object::compactValueFast(rhs.asObjectBorrow()),
                     ) {
                         let r = match oparg as i32 {
                             crate::object::NB_ADD => a.checked_add(b),
@@ -829,6 +829,34 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(2);
                 let right = *stackPointer.sub(1);
                 let left = *stackPointer.sub(2);
+                // Two compact ints compare here, with no call: the type pointer
+                // is compared against the exact long type first. Anything else
+                // still goes to the C++ type slots below.
+                if let (Some(a), Some(b)) = (
+                    crate::object::compactValueFast(left.asObjectBorrow()),
+                    crate::object::compactValueFast(right.asObjectBorrow()),
+                ) {
+                    let truth = match oparg >> 5 {
+                        0 => a < b,
+                        1 => a <= b,
+                        2 => a == b,
+                        3 => a != b,
+                        4 => a > b,
+                        _ => a >= b,
+                    };
+                    stackRefClose(left);
+                    stackRefClose(right);
+                    stackPointer = stackPointer.sub(2);
+                    *stackPointer = AlifStackRef {
+                        bits: if truth {
+                            alifRustC_eval_trueBits()
+                        } else {
+                            alifRustC_eval_falseBits()
+                        },
+                    };
+                    stackPointer = stackPointer.add(1);
+                    continue;
+                }
                 (*frame).stackPointer = stackPointer;
                 let resObj = alifRustC_eval_richCompare(
                     left.asObjectBorrow(),

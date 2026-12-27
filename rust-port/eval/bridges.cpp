@@ -38,6 +38,12 @@ extern "C" void alifRustC_eval_decref(void* _o) {
 	ALIF_DECREF((AlifObject*)_o);
 }
 
+// &_alifLongType_: the exact long type, so the Rust side can tell a compact
+// integer apart by its type pointer without calling isLongExact per operand.
+extern "C" void* alifRustC_eval_longType() {
+	return (void*)&_alifLongType_;
+}
+
 // &ALIFLONG_SMALL_INTS[ALIF_NSMALLNEGINTS + i] - immortal, never refcounted.
 extern "C" void* alifRustC_eval_smallInt(int _i) {
 	return (void*)&ALIFLONG_SMALL_INTS[ALIF_NSMALLNEGINTS + _i];
