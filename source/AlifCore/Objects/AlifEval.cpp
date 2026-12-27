@@ -3411,7 +3411,7 @@ static void tooMany_positional(AlifThread* _thread, AlifCodeObject* _co,
 		kwOnlySig = alif_getConstant(ALIF_CONSTANT_EMPTY_STR);
 	}
 	_alifErr_format(_thread, _alifExcTypeError_,
-		"%U() تحتاج %U معامل مكاني%s ولكن تم تمرير %zd%U %s",
+		"%U() تحتاج %U معامل مكاني%s ولكن تم تمرير %zd%U",
 		_qualname, sig, plural ? "ات" : "", _given, kwOnlySig
 		/*,_given == 1 and !kwOnlyGiven ? "كان" : "كانوا"*/);
 	ALIF_DECREF(sig);
