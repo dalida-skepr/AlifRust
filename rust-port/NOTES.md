@@ -2182,3 +2182,31 @@ containers, truthiness, integers, arithmetic, listcomp, reraise, tracebacks, wit
 So a merge collides on names, not only on content: the same file name means two different
 tests on the two sides, and `run-tests.sh` would happily run whichever copy survived. Whoever
 merges has to renumber one side first and re-check the expected files after renumbering.
+
+## 2026-12-27 11:09 — the inline-call path is dead, and turning it on is not a one-liner
+
+Measured first: a loop with no calls is 1.24x the C++ (36 vs 29 ms); the same loop with 300k
+tiny calls is 3.62x (141 vs 39 ms). So a call costs us about 350 ns against their 33 ns, and
+that is the b3 gap, not the opcode fast paths.
+
+Why: every Alif call goes Rust CALL -> C++ `tryFramePushAndInit` declines -> C++ `callVector`
+-> C++ eval -> Rust `run()`. The frame counter (`ALIF_RUST_COUNT=1` prints `frames entered`)
+shows 300,269 entries for 300,000 calls, and b3 makes 1,974,901 entries.
+
+The decline is the `evalFrame == nullptr` guard. `AlifInterpreter::evalFrame` is value-
+initialised to null and nothing in the tree ever assigns it, yet reading it through
+bridges.cpp gives a non-null value (0x55…), so the guard fails on every call. The other two
+conditions are satisfied: the callable's type is `دالة` and its vectorCall equals
+`alifFunction_vectorCall`.
+
+I dropped that one condition and rebuilt. It does reach the inline path - frames on the
+call microbenchmark fell from 369 to 9 - but it breaks argument passing: the interpreter dies
+in the bootstrap with `الخصائص_من_المحمل() مفقود 2 معامل مكاني` (a call arriving with no
+positional args). So the inline path has never been exercised and its argument/stack bookkeeping
+is wrong somewhere; finding it needs its own pass with the bootstrap as the test, not a rushed
+edit. Reverted; the guard stays.
+
+Next time: start from the C++ `_DO_CALL` inline block and compare it against
+`call_handlers::call` slot by slot, especially `args`/`total_args` when `selfOrNull` is null
+and when the callee is a method. The frame counter is the instrument: 369 entries for 100
+calls means nothing is inlined; 9 means it is.
