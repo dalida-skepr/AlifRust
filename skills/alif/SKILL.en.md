@@ -88,6 +88,11 @@ These are the words the compiler knows, spelled as it reads them:
 | `+=` `-=` `*=` … | augmented assignment | `س += 1` |
 | `ا … اذا … والا …` | conditional expression | `1 اذا صح والا 2` → `1` |
 
+Chained comparisons work (`1 < 2 < 3` is `صح`), and `و` binds tighter than `او`, as in
+Python. Truthiness follows the same rule too: `0`, `0.0`, `""`, `[]`, `{}` and `عدم` are
+false, everything else is true. `1 == 1.0` is true, `"1" == 1` is false, and `1 هو 1` is
+true while `[] هو []` is false.
+
 Division and remainder signs follow the divisor as in Python: `-7 \\ 2` → `1`, `7 \\ -2` → `-1`.
 Floor division rounds down: `-7 \* 2` → `-4`. Power is right-associative: `2 ^ 3 ^ 2` → `512`.
 
