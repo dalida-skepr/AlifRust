@@ -2881,3 +2881,14 @@ lookup, and the next two are the call path and the for-loop.
   تعرّف دوال C متغيّرة الوسائط ولا تقرأ `va_list`، فأي «نقل» هنا يكون غلافًا يعيد النداء إلى ++C
   بلا فائدة. الخيار الوحيد الحقيقي: إضافة مدخل غير متغيّر يأخذ مصفوفة وسائط، يجمع فيه ++C الوسائط
   ثم يمرّرها إلى محرّك منقول. هذا تغيير في واجهة التنسيق وقرار المالك، لا شيء أفعله من جهتي.
+
+* **Release-body numbers are only reproducible on the machine that measured them.** Checked at
+  midnight on the same box: the *previous* artifact - the one the body says is b1 0.81 and b5 1.07 -
+  measures **b1 0.743 and b5 1.103** against a reference built from the same commit here. The ratio
+  itself moves with the machine (the C++ reference runs 1106 ms on b1 here against 590 ms when the
+  body was written), so a local ratio cannot be compared with a published one.
+  What is comparable is artifact against artifact on one box: the string port's artifact measures
+  **b1 1.002, b5 1.035** against the previous one, ten rounds alternating. So the honest statement
+  about the string port is "b5 about 3.5% slower, everything else level", and the body's absolute
+  numbers can only be refreshed by a measurement on the publishing environment - which means in CI,
+  not on a worker's box.
