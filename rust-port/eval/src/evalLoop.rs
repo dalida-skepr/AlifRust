@@ -324,6 +324,10 @@ static mut OPCOUNTS: [u64; 256] = [0; 256];
 /// objects (one allocation each). The representation work starts from these.
 static mut SMALL_INTS: u64 = 0;
 static mut ALLOCATED_INTS: u64 = 0;
+/// Integer results that stayed unboxed on the stack. Counted separately from the
+/// two boxing counters, because an immediate is neither: reading small=0
+/// allocated=0 as "the fast path never ran" is exactly the wrong conclusion.
+static mut IMMEDIATE_INTS: u64 = 0;
 static COUNT_DEPTH: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 fn countEnabled() -> bool {
@@ -355,8 +359,8 @@ impl Drop for CountGuard {
             }
             order.sort_by_key(|&i| core::cmp::Reverse(OPCOUNTS[i]));
             eprintln!(
-                "[opcount] ints small={} allocated={}",
-                SMALL_INTS, ALLOCATED_INTS
+                "[opcount] ints unboxed={} small={} allocated={}",
+                IMMEDIATE_INTS, SMALL_INTS, ALLOCATED_INTS
             );
             eprintln!("[opcount] opcode count");
             for k in 0..20 {
@@ -978,6 +982,9 @@ pub unsafe fn run(
                         };
                         if let Some(v) = r {
                             let bits = if v <= IMMEDIATE_MAX && v >= IMMEDIATE_MIN {
+                                if countEnabled() {
+                                    IMMEDIATE_INTS += 1;
+                                }
                                 immediateBits(v)
                             } else {
                                 intBits(v)
