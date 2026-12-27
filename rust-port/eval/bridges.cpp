@@ -228,6 +228,16 @@ extern "C" void* alifRustC_eval_codeName(AlifInterpreterFrame* _frame, int _i) {
 	return (void*)ALIFTUPLE_GET_ITEM(_alifFrame_getCode(_frame)->names, _i);
 }
 
+// The whole names array for a frame, so the loop fetches it once per frame
+// instead of one bridge call per name lookup. The length comes back with the
+// pointer because Rust indexing past the end is undefined behaviour, and a name
+// index bug would not announce itself.
+extern "C" void* alifRustC_eval_namesBase(AlifInterpreterFrame* _frame, long* _len) {
+	AlifObject* names = _alifFrame_getCode(_frame)->names;
+	*_len = (long)ALIFTUPLE_GET_SIZE(names);
+	return (void*)&ALIFTUPLE_GET_ITEM(names, 0);
+}
+
 extern "C" void* alifRustC_eval_loadName(AlifThread* _thread, AlifInterpreterFrame* _frame, void* _name) {
 	return (void*)_alifEval_loadName(_thread, _frame, (AlifObject*)_name);
 }
