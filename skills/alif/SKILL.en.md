@@ -34,7 +34,6 @@ time, or appears to work and produces a wrong answer. Do not try any of them:
 | `عائد`, `ارسل` (generators) | no generators | build a whole list and return it |
 | `اخيرا:` | no finally block | put cleanup after the `حاول`/`خلل` block |
 | `خاصية` | it builds a property object and does not make attribute access call it | use a plain method: `س.قيمة()` |
-| `صنف(الاب)` then calling `الاب.__تهيئة__(هذا)` | no inheritance that chains a parent constructor | repeat the initialisation inside the child class |
 | `خلل*` (exception groups) | it compiles, but running it crashes | use ordinary `خلل` |
 | generics with bounds | not available in the language | write the classes out explicitly |
 
@@ -196,6 +195,11 @@ Output:
 ```
 5
 ```
+
+Inheritance works: `صنف ابن(اب):`, and a method in the child overrides the parent's. The
+parent constructor is called automatically when the child does not define `__تهيئة__`, and
+you may call it explicitly to pass arguments: `اب.__تهيئة__(هذا, س)`. Class attributes work
+too: `صنف ش: س = 5` then `ش.س`.
 
 A context manager uses `__ادخل__` and `__اخرج__` with the `عند … ك …:` form. `خاصية`
 does **not** work as a decorator: reading `س.قيمة` returns a property object, not the
@@ -379,7 +383,7 @@ Names a Python-trained reader expects and that do **not** exist: `عدد`, `قا
 
 - No generics with bounds, no async, no generators.
 - No `اخيرا:` block and no `خلل*`.
-- `خاصية` does not work, and no inheritance chain links a parent constructor.
+- `خاصية` does not work: reading the attribute returns a property object.
 - Division by zero crashes the whole process: check before dividing.
 - `طول` on a set fails today: use `مميزة([...])`, print it directly, or convert it to a
   list with a comprehension.
