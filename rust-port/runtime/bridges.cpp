@@ -192,3 +192,73 @@ AlifStatus _alifWStringList_extend(AlifWStringList* _list, const AlifWStringList
 	}
 }
 #endif /* ALIF_RUST_RUNTIME */
+
+/* ---- AlifStatus: حواشٍ لا تُكرّر التخطيط ---- */
+
+extern "C" {
+
+void alifRustC_statusClear(void* _s) {
+	*(AlifStatus*)_s = AlifStatus{};
+}
+
+void alifRustC_statusSetType(void* _s, int _type) {
+	using StatusType = decltype(((AlifStatus*)nullptr)->type);
+	((AlifStatus*)_s)->type = (StatusType)_type;
+}
+
+void alifRustC_statusSetFunc(void* _s, const char* _func) {
+	((AlifStatus*)_s)->func = _func;
+}
+
+void alifRustC_statusSetErrMsg(void* _s, const char* _msg) {
+	((AlifStatus*)_s)->errMsg = _msg;
+}
+
+void alifRustC_statusSetExitCode(void* _s, int32_t _code) {
+	((AlifStatus*)_s)->exitcode = (AlifIntT)_code;
+}
+
+int alifRustC_statusType(void* _s) {
+	return (int)((AlifStatus*)_s)->type;
+}
+
+}
+
+#ifdef ALIF_RUST_RUNTIME
+/* الواجهة التي تناديها النواة: نفس أسماء ++C، والمنطق في رست */
+extern "C" {
+void alifRustStatus_ok(void*);
+void alifRustStatus_error(void*, const char*);
+void alifRustStatus_noMemory(void*);
+void alifRustStatus_exit(void*, int32_t);
+int alifRustStatus_exception(void*);
+}
+
+AlifStatus alifStatus_ok(void) {
+	AlifStatus status;
+	alifRustStatus_ok(&status);
+	return status;
+}
+
+AlifStatus alifStatus_error(const char* _errMsg) {
+	AlifStatus status;
+	alifRustStatus_error(&status, _errMsg);
+	return status;
+}
+
+AlifStatus alifStatus_noMemory(void) {
+	AlifStatus status;
+	alifRustStatus_noMemory(&status);
+	return status;
+}
+
+AlifStatus alifStatus_exit(AlifIntT _exitcode) {
+	AlifStatus status;
+	alifRustStatus_exit(&status, (int32_t)_exitcode);
+	return status;
+}
+
+AlifIntT alifStatus_exception(AlifStatus _status) {
+	return (AlifIntT)alifRustStatus_exception(&_status);
+}
+#endif /* ALIF_RUST_RUNTIME */

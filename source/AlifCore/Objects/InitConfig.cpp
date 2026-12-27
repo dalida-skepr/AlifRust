@@ -265,6 +265,7 @@ static void config_completeUsage(const wchar_t* _program) { // 2510
 
 /* ----------------------------------- AlifStatus ----------------------------------- */
 
+#ifndef ALIF_RUST_RUNTIME
 AlifStatus alifStatus_ok(void) { // 533
 	return ALIFSTATUS_OK();
 }
@@ -287,6 +288,8 @@ AlifStatus alifStatus_exit(AlifIntT _exitcode) { // 546
 AlifIntT alifStatus_exception(AlifStatus _status) { // 556
 	return ALIFSTATUS_EXCEPTION(_status);
 }
+
+#endif /* !ALIF_RUST_RUNTIME */
 
 
 

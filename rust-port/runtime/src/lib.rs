@@ -76,4 +76,5 @@ pub unsafe extern "C" fn alifRustRuntime_finalize() {
     RUNTIME_INITIALIZED = 0;
 }
 
+pub mod status;
 pub mod wstrlist;
