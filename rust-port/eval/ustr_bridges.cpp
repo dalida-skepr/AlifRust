@@ -54,6 +54,17 @@ const void* alifRustC_ustrData(AlifObject* _o) {
 	return (const void*)ALIFUSTR_DATA(_o);
 }
 
+void* alifRustC_ustrDataMut(AlifObject* _o) {
+	return (void*)ALIFUSTR_DATA(_o);
+}
+
+/* المرجع ++C للمقارنة التفاضلية وحدها (يُستدعى من فحص مؤقت) */
+extern "C++" AlifObject* alifUStr_decodeUTF8StatefulCpp(const char*, AlifSizeT, const char*, AlifSizeT*);
+
+const void* alifRustC_decodeUTF8Ref(const char* _s, int64_t _size, int64_t* _consumed) {
+	return (const void*)alifUStr_decodeUTF8StatefulCpp(_s, (AlifSizeT)_size, nullptr, (AlifSizeT*)_consumed);
+}
+
 /* نداء واحد يعطي المؤشر والنوع معًا: الحلقة الساخنة لا تعبر الجسر لكل محرف */
 const void* alifRustC_ustrDataKind(AlifObject* _o, int* _kind) {
 	*_kind = (int)ALIFUSTR_KIND(_o);

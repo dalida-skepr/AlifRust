@@ -27,6 +27,8 @@ extern "C" {
     fn alifRustC_ustrLen(o: P) -> i64;
     fn alifRustC_ustrKind(o: P) -> i32;
     fn alifRustC_ustrData(o: P) -> *const c_void;
+    fn alifRustC_ustrDataMut(o: P) -> *mut c_void;
+    fn alifRustC_decodeUTF8Ref(s: *const c_char, size: i64, consumed: *mut i64) -> *const c_void;
     fn alifRustC_ustrDataKind(o: P, kind: *mut i32) -> *const c_void;
     fn alifRustC_ustrIsAscii(o: P) -> i32;
     fn alifRustC_ustrCheck(o: P) -> i32;
@@ -375,4 +377,141 @@ unsafe fn rustHashBuffer(data: *const u8, len: i64) -> i64 {
         return -2;
     }
     x as i64
+}
+
+// ---- مفكّك UTF-8: نقل مسار النجاح من `unicode_decodeUTF8` ----
+
+/// `alifUStr_decodeUTF8Stateful` مع `errors == nullptr` (المسار الصارم):
+/// النص الفارغ يعطي النص الفارغ، وبايت لاتيني واحد يعطي محرفه من الذاكرة،
+/// وكل ASCII يُنسخ كما هو، وغير ذلك يُفكّ إلى وحدات ثم يُبنى بأضيق نوع يسعها.
+/// أي تسلسل غير صالح يعطي nullptr كما يعطيه المرجع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
+    s: *const u8,
+    size: i64,
+    consumed: *mut i64,
+) -> P {
+    ensure_layout();
+
+    /* حجم سالب ليس طلب فكّ: المرجع يتعامل معه بأسلوبه، فنمرّره إليه كما هو */
+    if size < 0 {
+        return alifRustC_decodeUTF8Ref(s as *const c_char, size, consumed) as P;
+    }
+
+    if size == 0 {
+        if !consumed.is_null() {
+            *consumed = 0;
+        }
+        return alifRustC_ustrEmpty();
+    }
+
+    if size == 1 && *s < 128 {
+        if !consumed.is_null() {
+            *consumed = 1;
+        }
+        return alifRustC_ustrFromAscii(s as *const c_char, 1);
+    }
+
+    let bytes = core::slice::from_raw_parts(s, size as usize);
+
+    /* مسار ASCII السريع: نفس ما يفعله `ascii_decode` في ++C */
+    let mut allAscii = true;
+    for i in 0..bytes.len() {
+        if bytes[i] >= 0x80 {
+            allAscii = false;
+            break;
+        }
+    }
+    if allAscii {
+        if !consumed.is_null() {
+            *consumed = size;
+        }
+        return alifRustC_ustrFromAscii(s as *const c_char, size);
+    }
+
+    let mut all: std::vec::Vec<u32> = std::vec::Vec::with_capacity(bytes.len());
+    let mut maxChar: u32 = 0;
+    let mut j: usize = 0;
+    while j < bytes.len() {
+        let b0 = bytes[j] as u32;
+        let (ch, n) = if b0 < 0x80 {
+            (b0, 1usize)
+        } else if b0 >= 0xC2 && b0 <= 0xDF {
+            if j + 1 >= bytes.len() || (bytes[j + 1] & 0xC0) != 0x80 {
+                return null_mut();
+            }
+            (((b0 & 0x1F) << 6) | (bytes[j + 1] as u32 & 0x3F), 2)
+        } else if b0 >= 0xE0 && b0 <= 0xEF {
+            if j + 2 >= bytes.len()
+                || (bytes[j + 1] & 0xC0) != 0x80
+                || (bytes[j + 2] & 0xC0) != 0x80
+            {
+                return null_mut();
+            }
+            (
+                ((b0 & 0x0F) << 12)
+                    | ((bytes[j + 1] as u32 & 0x3F) << 6)
+                    | (bytes[j + 2] as u32 & 0x3F),
+                3,
+            )
+        } else if b0 >= 0xF0 && b0 <= 0xF4 {
+            if j + 3 >= bytes.len()
+                || (bytes[j + 1] & 0xC0) != 0x80
+                || (bytes[j + 2] & 0xC0) != 0x80
+                || (bytes[j + 3] & 0xC0) != 0x80
+            {
+                return null_mut();
+            }
+            (
+                ((b0 & 0x07) << 18)
+                    | ((bytes[j + 1] as u32 & 0x3F) << 12)
+                    | ((bytes[j + 2] as u32 & 0x3F) << 6)
+                    | (bytes[j + 3] as u32 & 0x3F),
+                4,
+            )
+        } else {
+            return null_mut();
+        };
+        if ch > maxChar {
+            maxChar = ch;
+        }
+        all.push(ch);
+        j += n;
+    }
+
+    if !consumed.is_null() {
+        *consumed = size;
+    }
+
+    /* ++C ينشئ دائمًا بحد أدنى 127 ثم يوسّع عند الحاجة، فنمرّر الحد نفسه:
+       صفر يعني النص الفارغ المدموج في ++C، وتمريره هنا يكتب خارج المخزن. */
+    let maxCharArg = if maxChar < 127 { 127 } else { maxChar };
+    let out = alifRustC_ustrNew(all.len() as i64, maxCharArg);
+    if out.is_null() {
+        return null_mut();
+    }
+    let kind = alifRustC_ustrKind(out);
+    let data = alifRustC_ustrDataMut(out);
+    match kind {
+        1 => {
+            let p = data as *mut u8;
+            for (k, ch) in all.iter().enumerate() {
+                *p.add(k) = *ch as u8;
+            }
+        }
+        2 => {
+            let p = data as *mut u16;
+            for (k, ch) in all.iter().enumerate() {
+                *p.add(k) = *ch as u16;
+            }
+        }
+        _ => {
+            let p = data as *mut u32;
+            for (k, ch) in all.iter().enumerate() {
+                *p.add(k) = *ch;
+            }
+        }
+    }
+
+    out
 }

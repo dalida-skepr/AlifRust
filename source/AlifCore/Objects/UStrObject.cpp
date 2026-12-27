@@ -3228,9 +3228,27 @@ static AlifIntT uStr_decodeUTF8Writer(AlifUStrWriter* writer, const char* s,
 
 
 
-AlifObject* alifUStr_decodeUTF8Stateful(const char* _s, AlifSizeT size,
+AlifObject* alifUStr_decodeUTF8StatefulCpp(const char* _s, AlifSizeT size,
 	const char* errors, AlifSizeT* consumed) { // 5245
 	return unicode_decodeUTF8(_s, size, AlifErrorHandler_::Alif_Error_Unknown, errors, consumed);
+}
+
+
+// المفكّك في رست للمسار الصارم (`errors == nullptr`)، وكل مسار آخر يبقى في ++C
+// حتى يُنقل، فالمدخلان يتقاسمان الاسم نفسه بلا تغيير في أي نداء قائم.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifObject* alifRustUStr_decodeUTF8(const char*, AlifSizeT, AlifSizeT*);
+#endif
+
+
+AlifObject* alifUStr_decodeUTF8Stateful(const char* _s, AlifSizeT size,
+	const char* errors, AlifSizeT* consumed) { // 5245
+#if defined(ALIF_RUST_USTR)
+	if (errors == nullptr) {
+		return alifRustUStr_decodeUTF8(_s, size, consumed);
+	}
+#endif
+	return alifUStr_decodeUTF8StatefulCpp(_s, size, errors, consumed);
 }
 
 
