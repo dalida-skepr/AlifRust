@@ -2898,3 +2898,15 @@ lookup, and the next two are the call path and the for-loop.
   be answered from the artifact. The workflow proves it from `linuxBuild/build/alif` before
   `strip`, the same way it proves the Rust CLI is there, and the size delta between two artifacts is
   not proof of anything on its own.
+
+* **The tp_new slot has nothing to bind: measured, twice, two ways.** A hook installed from a
+  static initialiser and called by the interpreter after it sets up each static type fires
+  (probed: كائن, نوع, مصفوفة_ثمانية come past), but **no type's `new_` ever equals
+  `alifType_genericNew_cpp`** - each static type carries its own tp_new, and a heap type inherits
+  its base's slot rather than the default. So `alifType_genericNew` is a default the slot machinery
+  rarely stores, and binding it by pointer comparison binds nothing.
+  Two dead ends recorded so the next attempt does not repeat them: `alifType_ready` is not called
+  for static types (their slots are set in the initialisers), and the startup hook sees only types
+  that already have their own tp_new. The remaining route is different in kind: make the Rust
+  `type_call` call the Rust `genericNew` directly when the slot still points at the C++ one (one
+  comparison per call), or take over `alifType_ready`'s slot assignment itself. Neither is done.
