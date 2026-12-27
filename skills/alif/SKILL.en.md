@@ -171,6 +171,14 @@ Output:
 3
 ```
 
+Keyword arguments work: `ج(ب=1, ا=5)`. A default value is evaluated once and shared, so a
+list default accumulates across calls. Recursion works.
+
+A nested `دالة` inside another `دالة` is accepted **only when the enclosing function takes
+no parameters**; otherwise the nested definition is a syntax error. Returning the inner
+function and calling it works in the accepted shape, but you cannot close over the outer
+function's parameters.
+
 **The separator between parameters is the Latin comma `,`, not the Arabic `،`.** An Arabic
 comma gives a syntax error. Variadic parameters use `*name`, keyword parameters `**name`.
 
