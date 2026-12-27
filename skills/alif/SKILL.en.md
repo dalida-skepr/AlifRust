@@ -102,6 +102,10 @@ Floor division rounds down: `-7 \* 2` → `-4`. Power is right-associative: `2 ^
 
 - Integers and decimals: `42`, `-7`, `3.5`, `0x1F`, `0o17`, `0b101`.
 - **No** exponent form: `1e3` is a syntax error. **No** underscores: `1_000` is a syntax error.
+- Integers are arbitrary precision: `2 ^ 100` prints all 31 digits, and
+  `9223372036854775807 + 1` keeps going. Decimals are IEEE doubles, so `0.1 + 0.2` prints
+  `0.30000000000000004`.
+- `صحيح(...)` truncates toward zero: `صحيح(3.9)` is `3` and `صحيح(-3.9)` is `-3`.
 - Strings use single or double quotes, with `\n` and `\t` escapes as in C.
 - Formatted text uses the prefix `م`, the expression in `{}`, and an optional format spec
   after `:`: `م"القيمة {س}"`, `م"{س:>4}"`.
