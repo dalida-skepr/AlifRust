@@ -2722,3 +2722,17 @@ lookup, and the next two are the call path and the for-loop.
   switch may be C++). Both were tested against a bogus list entry and both fail loudly.
   The full gate for a types slice is now: build, layoutcheck, 223, check-port-symbols,
   check-opcode-coverage, then the benchmark comparison at the end of a chain.
+
+* **The creation chain, first landing: `type_call` is live, and proven live.** `alifType_ready` was
+  the wrong hook - the type type's slots are set in its static initializer, so a wrapper there never
+  fires (the probe printed nothing and the port was dead again, which is exactly why the probe
+  exists). `alifStaticType_initBuiltin` is the right hook: the interpreter visits every static type
+  through it at startup. The switch takes that name over, calls the C++ one, and when the type type
+  comes past it binds `_alifTypeType_.call` to the Rust `type_call` and reads the slot back; a
+  mismatch aborts. Probe run confirmed the slot moving from the C++ function to the Rust one.
+  `type_call` is therefore not in `ported.txt`: it is not renamed, it is re-bound, and its proof is
+  the bind's read-back rather than a symbol.
+  Measured as it stands, ten rounds alternating, against the same tree with the flag off:
+  b1 1.019, b2 1.013, b3 1.027, b4 1.002, b5 1.058, b6 1.013, total 1.023. Still slower, and
+  expected to be: the slots it calls - tp_new, tp_init - are still C++, so the boundary is where it
+  was. The chain is not finished until creation is Rust on both sides of the call.
