@@ -442,6 +442,15 @@ pub(crate) unsafe fn boundary(bits: usize, opcode: u8) -> *mut c_void {
     (bits & !1) as *mut c_void
 }
 
+/// The integer a slot holds, immediate or boxed, without crossing a bridge.
+#[inline(always)]
+unsafe fn slotInt(bits: usize) -> Option<isize> {
+    if isImmediate(bits) {
+        return Some(immediateValue(bits));
+    }
+    crate::object::compactValueFast((bits & !1) as *mut c_void)
+}
+
 /// An argument on its way to C++: boxes an immediate into a real object, exposes
 /// that object to the bridge, and releases the temporary when the guard drops.
 /// One integer object per crossing, freed exactly once, and no arm has to
@@ -879,9 +888,7 @@ pub unsafe fn run(
                 // negative index, an out-of-range one, a dict, a string, a
                 // subclass - falls through to the C++ so the error it raises is
                 // the same one it always raised.
-                if let Some(idx) =
-                    crate::object::compactValueFast(boundary(sub.bits, opcode))
-                {
+                if let Some(idx) = slotInt(sub.bits) {
                     let listObj = boundary(container.bits, opcode);
                     if idx >= 0 && crate::object::isExactList(listObj) {
                         let len = crate::object::word(listObj, crate::object::VAR_SIZE) as isize;
@@ -930,8 +937,8 @@ pub unsafe fn run(
                 let mut done = false;
                 {
                     if let (Some(a), Some(b)) = (
-                        crate::object::compactValueFast(boundary(lhs.bits, opcode)),
-                        crate::object::compactValueFast(boundary(rhs.bits, opcode)),
+                        slotInt(lhs.bits),
+                        slotInt(rhs.bits),
                     ) {
                         let r = match oparg as i32 {
                             crate::object::NB_ADD => a.checked_add(b),
@@ -1131,8 +1138,8 @@ pub unsafe fn run(
                 // is compared against the exact long type first. Anything else
                 // still goes to the C++ type slots below.
                 if let (Some(a), Some(b)) = (
-                    crate::object::compactValueFast(boundary(left.bits, opcode)),
-                    crate::object::compactValueFast(boundary(right.bits, opcode)),
+                    slotInt(left.bits),
+                    slotInt(right.bits),
                 ) {
                     let truth = match oparg >> 5 {
                         0 => a < b,
@@ -1676,9 +1683,10 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(1);
                 let value = *stackPointer.sub(1);
                 let res: AlifStackRef;
-                if alifRustC_eval_isExactUStr(value.asObjectBorrow()) == 0 {
+                let valueArg = Boundary::new(value.bits, opcode);
+                if alifRustC_eval_isExactUStr(valueArg.ptr()) == 0 {
                     (*frame).stackPointer = stackPointer;
-                    let resObj = alifRustC_eval_format(value.asObjectBorrow());
+                    let resObj = alifRustC_eval_format(valueArg.ptr());
                     stackPointer = (*frame).stackPointer;
                     (*frame).stackPointer = stackPointer;
                     stackRefClose(value);
@@ -1946,13 +1954,10 @@ pub unsafe fn run(
                 let level = *stackPointer.sub(2);
                 let name = alifRustC_eval_codeName(frame, oparg as i32);
                 (*frame).stackPointer = stackPointer;
-                let resObj = alifRustC_eval_importName(
-                    thread,
-                    frame,
-                    name,
-                    fromList.asObjectBorrow(),
-                    level.asObjectBorrow(),
-                );
+                let fromArg = Boundary::new(fromList.bits, opcode);
+                let levelArg = Boundary::new(level.bits, opcode);
+                let resObj =
+                    alifRustC_eval_importName(thread, frame, name, fromArg.ptr(), levelArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(level);

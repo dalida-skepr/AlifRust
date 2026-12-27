@@ -95,7 +95,10 @@ pub unsafe fn call(st: &mut LoopState) -> Flow {
 
     let mut new_frame = core::ptr::null_mut();
     (*frame).stackPointer = original_sp;
-    crate::evalLoop::checkArgSlots(args, total_args, crate::opcodes::CALL);
+    // The callee's frame takes these slots over, so an unboxed argument has to
+    // become a real object first. Boxing in place is right here: the array is
+    // consumed by the call.
+    crate::evalLoop::boxSlotsInPlace(args, total_args);
     let inline = alifRustC_eval_tryFramePushAndInit(
         st.thread,
         frame,
@@ -124,7 +127,7 @@ pub unsafe fn call(st: &mut LoopState) -> Flow {
     }
 
     (*frame).stackPointer = caller_sp;
-    crate::evalLoop::checkArgSlots(args, total_args, crate::opcodes::CALL);
+    crate::evalLoop::boxSlotsInPlace(args, total_args);
     let result = alifRustC_eval_callVector(
         st.thread,
         callable_ref.asObjectBorrow(),

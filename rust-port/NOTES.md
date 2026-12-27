@@ -2102,3 +2102,34 @@ attempt starts by finding which three programs failed and which opcode consumed 
 run each of them with ALIF_RUST_COUNT=1 and a one-line trace of the arm that sees an immediate.
 That is a question with an answer, not a design problem, but it needs the failing arm named
 before anything else is unboxed.
+
+## 2026-12-27 07:36 — the failing arm is named: the C++ frame teardown
+
+Re-applied the BINARY_OP immediate and bisected to a nine-line program:
+
+    دالة عمل(ن):
+        ج = 0
+        لكل س في مدى(ن):
+            ج = ج + س
+        ارجع ج
+    اطبع(عمل(5))
+
+Segfault. The same loop at module level is fine, and a function without the loop is fine, so
+the difference is an immediate stored in a **local**. `STORE_FAST` and `LOAD_FAST` are harmless
+(the loop's own refcount helpers know immediates), and `RETURN_VALUE` boxes through `stolen`.
+What breaks is the frame teardown: the C++ `frameClearAndPop` walks `localsPlus` and decrefs
+every slot as a pointer, and an immediate there is not a pointer.
+
+So the locals are a boundary, and the boundary rule as written did not include them. Three
+things fell out of the hunt and are kept, because they are correct whether or not anything is
+unboxed:
+- IMPORT_NAME passed `level` (an integer, so the first immediate in any program with an import)
+  straight to the bridge as an object: now boxed.
+- FORMAT_SIMPLE passed the value to `isExactUStr`/`format` raw: now boxed. This is the one that
+  broke the progress-bar example, a nested format spec `{ملء:░<{الطول+1}}`.
+- `slotInt` reads a slot that may already be an immediate, so the arithmetic and comparison fast
+  paths stop treating one as a pointer.
+
+The unboxing itself is reverted again. Next attempt has to box the frame's locals on the way out
+(or keep immediates out of locals entirely, which is simpler and probably the right first step:
+unbox only values that live on the stack between two instructions, never in a local).
