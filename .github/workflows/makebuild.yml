@@ -143,6 +143,8 @@ jobs:
         working-directory: .
         run: bash scripts/check-opcode-coverage.sh
       - name: scripts must be executable in the index
+        # The job's default working directory is linuxBuild; these paths are from the root.
+        working-directory: .
         # A mode is metadata: it survives some operations and not others, and twice
         # tonight a script reached CI as 644 and killed the build after it had
         # already compiled. Everything below is invoked through an explicit
@@ -161,10 +163,37 @@ jobs:
           done
           exit $bad
 
-      - name: differential string check
-        # Not twenty seconds: it builds both paths from clean objects and takes three
-        # to four minutes. The time is the price of not comparing against stale objects.
-        run: bash rust-port/eval/ustrcheck.sh
+      - name: scripts must run on a runner, not in a sandbox
+        # Three failures in one night, all the same shape: a script written where the
+        # author could see their own machine. A mode that is not 755 in the index, a
+        # path relative to the repository root run from linuxBuild, and an absolute
+        # /workspace/toolchain that exists only in the development sandbox. Syntax and
+        # a path check cost ten seconds and stop the class.
+        working-directory: .
+        run: |
+          bad=0
+          for f in scripts/run-tests.sh scripts/run-cli-tests.sh \
+                   scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
+                   scripts/commit-if-green.sh rust-port/build.sh rust-port/check.sh \
+                   rust-port/eval/ustrcheck.sh rust-port/eval/layoutcheck.sh \
+                   rust-port/eval/ustr_switch_prep.sh rust-port/eval/switch_prep.sh \
+                   rust-port/types/layoutcheck.sh rust-port/types/switch_prep.sh; do
+            [ -f "$f" ] || continue
+            if ! bash -n "$f"; then
+              echo "::error file=$f::syntax error"
+              bad=1
+            fi
+            # A /workspace or /home path is allowed only inside the guard that pins the
+            # toolchain when the development sandbox is present, and never in a comment.
+            if ! awk '/^[ \t]*if \[ .*\/workspace/{g=1}
+                      g && /^[ \t]*fi[ \t]*$/{g=0; next}
+                      !g && !/^[ \t]*#/ && /\/workspace|\/home\//{print FILENAME": "NR": "$0; bad=1}
+                      END{exit bad}' "$f"; then
+              echo "::error file=$f::absolute path that only exists in the sandbox"
+              bad=1
+            fi
+          done
+          exit $bad
 
       - name: prove the Rust CLI is in the published binary
         run: |
@@ -211,6 +240,16 @@ jobs:
           name: alif-linux-x86_64
           path: linuxBuild/build/alif
           if-no-files-found: error
+
+      - name: differential string check
+        # Last on purpose: it rebuilds the tree with its own flag set, so it must not
+        # run before anything that inspects build/alif. That is what broke the run on
+        # e0d7e7a1 - the check passed and the next step found a binary without the
+        # Rust CLI in it.
+        working-directory: .
+        # Not twenty seconds: it builds both paths from clean objects and takes three
+        # to four minutes. The time is the price of not comparing against stale objects.
+        run: bash rust-port/eval/ustrcheck.sh
 
   # What the compiler actually emits, against the pinned map. This is the check
   # that catches a new opcode the day it appears: a TARGET comparison cannot see
