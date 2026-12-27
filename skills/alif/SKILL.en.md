@@ -31,7 +31,8 @@ time, or appears to work and produces a wrong answer. Do not try any of them:
 | `1 \ 0` | division by zero **crashes the interpreter** (SIGSEGV); it does not raise | check the divisor before dividing |
 | `عدد(...)`, `قائمة(...)`, `مجموعة(...)`, `ترتيب(...)`, `مطلق(...)`, `جولة(...)`, `جرد(...)`, `مفتاح(...)`, `قيم(...)`, `خطأ_فهرس` | these names do not exist | see the builtin table below |
 | `غير_متزامن`, `انتظر` | no async support | there is no substitute; restructure synchronously |
-| `عائد`, `ارسل` (generators) | no generators | build a whole list and return it |
+| `التالي`, `عائد`, `ارسل` | no way to advance a generator by hand, and no `عائد` / `ارسل` names | `انتج` does work: a function that contains it returns a `مولد`, consumed by `لكل … في` or a comprehension, and only once |
+| `ك` as a variable name | `ك` is the keyword that binds the exception in `خلل … ك س`, so `لكل ك في س:` is a syntax error | name the loop variable something else, such as `مفتاح` |
 | `اخيرا:` | no finally block | put cleanup after the `حاول`/`خلل` block |
 | `خاصية` | it builds a property object and does not make attribute access call it | use a plain method: `س.قيمة()` |
 | `خلل*` (exception groups) | it compiles, but running it crashes | use ordinary `خلل` |
