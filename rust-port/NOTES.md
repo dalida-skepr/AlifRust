@@ -2504,3 +2504,21 @@ Specialisation, measured the same day and rejected: porting the C++ adaptive cou
 and a native `BINARY_OP_ADD_INT` made b2_sort 16% slower, because every unboxed
 integer pair has to deopt back to the generic instruction. Our generic arithmetic is
 already faster than their specialised arithmetic.
+
+## b5's remaining gap is the name path's crossings (27 December 2026)
+
+b5_hash is 1.176x after the getenv fix, and 46% of its instructions are LOAD_NAME
+and STORE_NAME because it runs at module level. Each of those pays several bridge
+crossings today:
+
+- LOAD_NAME: `codeName` (fetch the name object), `loadName`, `refFromSteal`, plus two
+  stack-pointer round-trips through the frame struct.
+- STORE_NAME: `codeName`, `storeName`, the ref close, plus the same round-trips.
+
+23.7M name operations in b5 means roughly 80M crossings at about a nanosecond each,
+which is most of the remaining 176 ms. The two that should not be crossings at all:
+`codeName` can be one bridge per frame that returns the names array, indexed in Rust
+afterwards, and `refFromSteal` is a header read and a bit-or.
+
+The next three call-path items, in the order they should be measured: cache the names
+array per frame, inline `refFromSteal`, batch the argument decrefs into one bridge.
