@@ -2691,3 +2691,9 @@ lookup, and the next two are the call path and the for-loop.
   the chain has to be entered from the nearest public symbol - which for creation is
   `alifType_ready` setting the slot, a much bigger surface. Decide this per chain, and record
   which way it went.
+
+* **`static` dropped from `type_repr`, `type_call` and `clear_slots` - and the C++ reference did not
+  move.** Visibility only, no behaviour change; it is what makes the creation chain reachable from
+  Rust at all. Measured before and after on the C++ build alone, ten rounds alternating inside each
+  round: b1 1.003, b2 0.981, b3 0.999, b4 1.009, b5 0.985, b6 1.002, total **0.995**. Flat, so the
+  baseline is intact and the chain can be entered at `type_call`.

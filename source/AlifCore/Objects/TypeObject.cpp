@@ -640,7 +640,7 @@ static AlifGetSetDef _typeGetSets_[] = { // 2076
 	{0}
 };
 
-static AlifObject* type_repr(AlifObject* _self) { // 2093
+AlifObject* type_repr(AlifObject* _self) { // 2093
 	AlifTypeObject* type = (AlifTypeObject*)_self;
 	if (type->name == nullptr) {
 		return alifUStr_fromFormat("<صنف في %p>", type);
@@ -674,7 +674,7 @@ static AlifObject* type_repr(AlifObject* _self) { // 2093
 }
 
 
-static AlifObject* type_call(AlifObject* _self, AlifObject* _args,
+AlifObject* type_call(AlifObject* _self, AlifObject* _args,
 	AlifObject* _kwds) { // 2136
 	AlifTypeObject* type = (AlifTypeObject*)_self;
 	AlifObject* obj{};
@@ -779,7 +779,7 @@ static inline AlifMemberDef* _alifHeapType_getMembers(AlifHeapTypeObject* _type)
 	return (AlifMemberDef*)alifObject_getItemData((AlifObject*)_type);
 }
 
-static void clear_slots(AlifTypeObject* _type, AlifObject* _self) { // 2363
+void clear_slots(AlifTypeObject* _type, AlifObject* _self) { // 2363
 	AlifSizeT i{}, n{};
 	AlifMemberDef* mp{};
 
