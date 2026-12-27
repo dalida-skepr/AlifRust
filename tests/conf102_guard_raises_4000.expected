@@ -1,0 +1,11 @@
+التتبع العكسي للخطأ (المعروض اولا مستدعى اخرا):
+  الملف "<repo>/tests/conf102_guard_raises_4000.alif", السطر 5, في <وحدة>
+    اطبع(عميق(4000))
+  الملف "<repo>/tests/conf102_guard_raises_4000.alif", السطر 4, في عميق
+    ارجع 1 + عميق(ن - 1)
+  الملف "<repo>/tests/conf102_guard_raises_4000.alif", السطر 4, في عميق
+    ارجع 1 + عميق(ن - 1)
+  الملف "<repo>/tests/conf102_guard_raises_4000.alif", السطر 4, في عميق
+    ارجع 1 + عميق(ن - 1)
+  [Previous line repeated 996 more times]
+خطأ_اثناء_التشغيل: تجاوز الحد الأقصى لعمق التكرار

@@ -109,6 +109,25 @@ correctness report that admits no speed was gained is worth more than an improve
 - The six benchmarks (ms, mean of 3 runs, Rust/C++): b1 742/773, b2 1481/1502, b3 782/805, b4 797/770, b5 902/883, b6 942/941.
 - Cost of writing it in Alif: a sum loop 2.25x, a sort with slicing and calls 30x.
 
+## The unboxed stack slot is a Rust-loop representation the C++ does not know about
+The loop keeps small integers in the stack slot itself, tagged, instead of boxing
+them. No C++ code knows this: it treats every slot as an object pointer or a tagged
+immortal. So any handler that hands a slot to C++ must guard it first, and must say
+in a comment at the call site which guard applies and why. Two bugs in one afternoon
+came from this boundary and nothing else: the specialisation attempt segfaulted
+because `_alifSpecialize_binaryOp` and the specialised guards dereferenced an unboxed
+slot as an object, and the `ALIFSTACKREF` close paths had to learn the same thing
+earlier. A new handler that skips the guard will look fine until a hot loop feeds it
+an unboxed value.
+
+## Attributing a cost before you remove it
+A per-frame or per-instruction change is priced with a build-time switch, not an argument. The depth
+guard is the worked example: `GUARD_ELIDED` in `rust-port/eval/src/evalLoop.rs` turns the loop's depth
+bookkeeping off completely, so a ten-round A/B of that build against the normal one measures the guard
+itself. Never commit it true, and never ship it true: the corpus recursion programs are what catch a
+guard that stopped working. Any new per-frame check gets the same switch before it lands, and the A/B is
+interleaved per program (both binaries inside every round), ten rounds, medians, ranges reported.
+
 ## Tests
 `tests/` holds programs with expected output (`.expected`), and `defects/` holds a reproduction of each defect.
 Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expected file, or run the
@@ -181,6 +200,52 @@ order is the decision:
   exists to notice when that changes. The workflow no longer has a macOS job, because one that can
   never start turns the whole run red.
 
+## The language reference is part of the change
+
+`skills/alif/SKILL.md` is a living reference to the language, written so an assistant with nothing
+but that file can write Alif correctly. It describes what this repository's binary does, not what
+the C++ reference does, and it is part of the definition of done:
+
+- **A change to what the language does updates it in the same commit.** A ported behaviour, a
+  deliberate divergence, a fixed defect, a new capability - all of them. A slice that changes
+  behaviour and leaves the reference stale is not finished.
+- **It describes our shipped behaviour.** Where we differ from the C++ reference on purpose -
+  because the reference crashes, or because we chose differently - it says what we do and notes
+  that the reference differs. It is not a description of the C++ source.
+- **Its examples are real programs, gated by the test runner.** A claim in the reference cannot
+  drift from the language, because the example that makes the claim runs in the suite. When a
+  change makes an example stop passing, the gate fails and the reference gets fixed with it.
+- **It is written for a reader who has nothing but the file** - no repository, no source, no
+  history. That is what makes it usable when it is sent to an assistant outside this project.
+
+The object-model port is where this starts to bite: any slice that changes what a program can do
+brings the reference with it.
+
+## A script the workflow runs must work on a runner
+
+Three failures in one night, all the same shape - a script written where its author could see
+their own machine:
+
+1. `ustr_switch_prep.sh` reached CI as mode 644 and the build died on `Permission denied` after it
+   had already compiled.
+2. A workflow step addressed `scripts/...` from the repository root while the job's default
+   working directory is `linuxBuild`, so it read nothing and failed on an empty mode.
+3. `ustrcheck.sh` pinned `RUSTUP_HOME=/workspace/toolchain/rustup`, a path that exists only in the
+   development sandbox, so CI could not create the home directory.
+
+So, for any script the pipeline invokes:
+
+- **Invoke it explicitly** - `bash path/to/script` - and never rely on the executable bit. A mode is
+  metadata: it survives some operations and not others, and an explicit interpreter does not care.
+- **Assume nothing but `PATH`.** No absolute path that exists only in the sandbox. Where a sandbox
+  path is genuinely useful, pin it only when it exists (`if [ -d /workspace/toolchain/rustup ]`),
+  and let CI use the toolchain already on `PATH`.
+- **Mind the working directory.** The workflow's jobs default to `linuxBuild`; a step that wants
+  repository-root paths says `working-directory: .`.
+- The workflow checks all of this before a build: modes from the git index, `bash -n` on each
+  script, and a path scan that allows a sandbox path only inside that guard. It costs ten seconds
+  and it stops the class rather than the instance.
+
 ## Practical notes
 - `make` does not rebuild `rust-port/eval/bridges.cpp`. There is no rule and no prerequisite for
   `eval/bridges.o` in `linuxBuild/Makefile`; only `rust-port/build.sh` compiles it. Editing a bridge and
@@ -190,6 +255,8 @@ order is the decision:
 - `linuxBuild/Makefile` is generated: `configure` rewrites it from `linuxBuild/Makefile.in`, so a hand edit to `Makefile` alone disappears the next time anyone runs `./configure` (which the eval gate does). Add the change to `Makefile.in` and regenerate.
 - Switching a `USE_RUST_*` flag that changes `CPPFLAGS` (today `USE_RUST_CLI`, which adds `-DALIF_RUST_CLI=1`) needs `rm -f build/obj/Alif/alif.o`, not just `rm -f build/alif`: `make` does not rebuild an object because a `CPPFLAGS` define changed. Turn it on without the rm and the link dies on `undefined reference to alifRustCli_main`; turn it off without the rm and the stale object silently ships the C++ CLI, which looks like it worked. The workflow does the rm; the Makefile does not.
 - Latin-named methods cannot be written in Alif source at all, so a test for one can only reach it from inside the module; plan the test that way instead of assuming a spelling problem.
+- **A C++ file with a `#ifdef`-guarded definition is never trusted to a plain rebuild, in either flag state.** When a file gains a guarded definition it must be added to that slice's forced-rebuild list in `linuxBuild/Makefile.in` - `RUSTLEX_PREP`, `RUSTC_PREP`, `RUSTE_PREP` today, `RUNTIME_PREP`/`RUNTIME_REBUILD` on the runtime branch - and a new guarded file without its forced rebuild is a bug in the change, not a surprise later. Two measured cases: after a flagged build, `AlifState.o`/`AlifLifeCycle.o` failed in `freezemodule`; after the reverse, `InitConfig.o` failed at link with `undefined reference to _alifWStringList_clear`. Both were fixed by adding to the list; the list is the mechanism.
+- **The reference build is the C++ build.** A slice is not done until both flag states build from clean and the usage text diffs byte for byte against the reference after normalising `argv[0]`. Three slices have met that standard; it is the standard.
 - The repo contains earlier modified files that are not our work: add only your own paths to git, never `git add -A`.
 - Traps, measurements and working steps are kept in `rust-port/NOTES.md` (the Rust crates live in
   `rust-port/`; `rust-port/build.sh` builds the libraries the Rust make paths need).

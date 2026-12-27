@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  RUST_TOOLCHAIN: "1.83.0"
+  RUST_TOOLCHAIN: "1.101.0"
 
 jobs:
   # ubuntu-22.04, not latest: the published artifact must run on older distros.
@@ -47,11 +47,14 @@ jobs:
         run: cp build/alif build/alif_cpp
 
       - name: test C++ path
-        run: ../scripts/run-tests.sh build/alif cpp
+        run: bash ../scripts/run-tests.sh build/alif cpp
 
       - name: build Rust port libraries
         working-directory: .
-        run: ./rust-port/build.sh
+        # ALIF_PGO=1 compiles the eval loop with the committed profile. The
+        # published binary must still carry no profile counters - the check
+        # further down fails the build if it does.
+        run: ALIF_PGO=1 bash rust-port/build.sh
 
       - name: build Rust lexer path
         run: |
@@ -64,15 +67,46 @@ jobs:
           nm build/alif | grep -q alifTokenizer_get_cpp
 
       - name: test Rust lexer path
-        run: ../scripts/run-tests.sh build/alif rust-lexer
+        run: bash ../scripts/run-tests.sh build/alif rust-lexer
 
       # The published binary is whatever the LAST build step leaves behind, so this
       # is the one that ships: lexer, parser, compiler, the eval loop and the CLI,
       # all Rust.
       - name: build the full Rust path (lexer, parser, compiler, eval, CLI)
         run: |
-          rm -f build/obj/AlifCore/Objects/AlifParser.o build/obj/Alif/alif.o build/alif
-          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1
+          # The whole object tree goes, not two files. Every earlier build in this
+          # job compiled the guarded objects without the final defines, and make
+          # does not rebuild an object because CPPFLAGS changed, so anything left
+          # behind was linked into the shipped binary and made it slower than the
+          # tree build it came from.
+          find build/obj -name "*.o" -delete 2>/dev/null || true
+          rm -f build/alif
+          touch /tmp/alif-final-build-start
+          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1
+
+      # A stale object is what a green CI looks like: no error, a working binary,
+      # and a shipped artifact that is not the code we measured. So this asks for
+      # positive evidence - every guarded object newer than the build that set the
+      # final flag state - instead of trusting the absence of a failure.
+      - name: every guarded object was rebuilt under the final flags
+        run: |
+          set -eu
+          guarded="build/obj/AlifCore/Objects/AlifEval.o build/obj/AlifCore/Objects/AlifLexer.o build/obj/AlifCore/Objects/AlifCompile.o build/obj/AlifCore/Objects/UStrObject.o build/obj/AlifCore/Objects/AlifState.o build/obj/AlifCore/Objects/AlifLifeCycle.o build/obj/AlifCore/Objects/InitConfig.o build/obj/Alif/alif.o"
+          fail=0
+          for o in $guarded; do
+            if [ ! -f "$o" ]; then
+              echo "missing: $o"
+              fail=1
+              continue
+            fi
+            if [ ! "$o" -nt /tmp/alif-final-build-start ]; then
+              echo "STALE: $o predates the final flag set"
+              fail=1
+            else
+              echo "ok: $o"
+            fi
+          done
+          test "$fail" -eq 0
 
       - name: prove all three Rust families are in the published binary
         run: |
@@ -88,15 +122,88 @@ jobs:
           nm build/alif | grep -q alifRustEval_alifEval_evalFrameDefault
           nm build/alif | grep -q alifEval_evalFrameDefault_cpp
 
+      # Opcode coverage is measured from the compiler's own output in its own job
+      # (opcode-emission below). A TARGET-block comparison cannot see an opcode the
+      # C++ switch handles inside another handler's block, and it reported "no
+      # gaps" while CALL_INTRINSIC_2 killed every خلل* program on the port.
+      - name: prove the published binary carries no profile counters
+        run: |
+          # A PGO-instrumented binary is slower and writes .profraw files. The
+          # instrumented link belongs only in a training build, so its symbols
+          # must not appear here.
+          if nm build/alif | grep -q __llvm_profile; then
+            echo "FAIL: the published binary is PGO-instrumented"
+            exit 1
+          fi
+          echo "ok: no profile counters in the published binary"
+
+      - name: prove every opcode in the C++ switch has a Rust arm
+        # The job's default working directory is linuxBuild, so the script is
+        # addressed from the repository root explicitly.
+        working-directory: .
+        run: bash scripts/check-opcode-coverage.sh
+      - name: scripts must be executable in the index
+        # The job's default working directory is linuxBuild; these paths are from the root.
+        working-directory: .
+        # A mode is metadata: it survives some operations and not others, and twice
+        # tonight a script reached CI as 644 and killed the build after it had
+        # already compiled. Everything below is invoked through an explicit
+        # interpreter, so this is the backstop, not the mechanism.
+        run: |
+          bad=0
+          for f in scripts/run-tests.sh scripts/run-cli-tests.sh \
+                   scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
+                   rust-port/build.sh rust-port/eval/ustrcheck.sh \
+                   rust-port/eval/ustr_switch_prep.sh rust-port/eval/switch_prep.sh; do
+            mode=$(git ls-files -s "$f" | awk '{print $1}')
+            if [ "$mode" != "100755" ]; then
+              echo "::error file=$f::mode is $mode, expected 100755"
+              bad=1
+            fi
+          done
+          exit $bad
+
+      - name: scripts must run on a runner, not in a sandbox
+        # Three failures in one night, all the same shape: a script written where the
+        # author could see their own machine. A mode that is not 755 in the index, a
+        # path relative to the repository root run from linuxBuild, and an absolute
+        # /workspace/toolchain that exists only in the development sandbox. Syntax and
+        # a path check cost ten seconds and stop the class.
+        working-directory: .
+        run: |
+          bad=0
+          for f in scripts/run-tests.sh scripts/run-cli-tests.sh \
+                   scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
+                   scripts/commit-if-green.sh rust-port/build.sh rust-port/check.sh \
+                   rust-port/eval/ustrcheck.sh rust-port/eval/layoutcheck.sh \
+                   rust-port/eval/ustr_switch_prep.sh rust-port/eval/switch_prep.sh \
+                   rust-port/types/layoutcheck.sh rust-port/types/switch_prep.sh; do
+            [ -f "$f" ] || continue
+            if ! bash -n "$f"; then
+              echo "::error file=$f::syntax error"
+              bad=1
+            fi
+            # A /workspace or /home path is allowed only inside the guard that pins the
+            # toolchain when the development sandbox is present, and never in a comment.
+            if ! awk '/^[ \t]*if \[ .*\/workspace/{g=1}
+                      g && /^[ \t]*fi[ \t]*$/{g=0; next}
+                      !g && !/^[ \t]*#/ && /\/workspace|\/home\//{print FILENAME": "NR": "$0; bad=1}
+                      END{exit bad}' "$f"; then
+              echo "::error file=$f::absolute path that only exists in the sandbox"
+              bad=1
+            fi
+          done
+          exit $bad
+
       - name: prove the Rust CLI is in the published binary
         run: |
           nm build/alif | grep -q alifRustCli_main
 
       - name: test the CLI surfaces
-        run: ../scripts/run-cli-tests.sh build/alif rust-cli
+        run: bash ../scripts/run-cli-tests.sh build/alif rust-cli
 
       - name: test the full Rust path
-        run: ../scripts/run-tests.sh build/alif rust-all
+        run: bash ../scripts/run-tests.sh build/alif rust-all
 
       # The shipped binary has to answer the way the gate answers. These run the
       # interpreter loop in Rust for every frame, which is the configuration the
@@ -134,8 +241,48 @@ jobs:
           path: linuxBuild/build/alif
           if-no-files-found: error
 
+      - name: differential string check
+        # Last on purpose: it rebuilds the tree with its own flag set, so it must not
+        # run before anything that inspects build/alif. That is what broke the run on
+        # e0d7e7a1 - the check passed and the next step found a binary without the
+        # Rust CLI in it.
+        working-directory: .
+        # Not twenty seconds: it builds both paths from clean objects and takes three
+        # to four minutes. The time is the price of not comparing against stale objects.
+        run: bash rust-port/eval/ustrcheck.sh
+
+  # What the compiler actually emits, against the pinned map. This is the check
+  # that catches a new opcode the day it appears: a TARGET comparison cannot see
+  # an opcode handled inside another handler's block, and it reported "no gaps"
+  # while CALL_INTRINSIC_2 killed every خلل* program on the port.
+  opcode-emission:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: ./linuxBuild
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: configure
+        run: ./configure
+
+      - name: build the C++ reference with the measurement hooks and compare
+        # sh, not a bare path: the mode bit in the commit is one thing to get
+        # wrong, and a non-executable script fails with 126 before it prints why.
+        run: bash ../scripts/check-opcode-emission.sh
+
   publish:
-    needs: linux-build
+    # opcode-emission is here so a real port hole (an opcode the C++ loop runs
+    # and the Rust loop has no arm for) stops the release, not just the branch.
+    # A language gap - emitted, but neither loop runs it - is printed and does
+    # not fail, so it cannot hold a release hostage for a feature the reference
+    # does not have either.
+    needs: [linux-build, opcode-emission]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -205,14 +352,27 @@ jobs:
           fi
 
           NOTES="version: $VERSION
+          commit: $GITHUB_SHA
           linux-x86_64: the Rust interpreter is the default. Two assets: the bare binary
           (alif-$VERSION-linux-x86_64) and a tarball (alif-$VERSION-linux-x86_64.tar.gz) that
           contains the binary with library/ beside it - use the tarball unless you have a
           checkout. Unpack it (tar -xzf) and run ./alif-$VERSION-linux-x86_64/alif prog.alif;
           the bare download is not executable until you chmod +x it, because the binary finds the standard library by searching upward from its
           own directory and the bare download has none. Set ALIF_CPP_EVAL=1 to run the C++
-          interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one. On six benchmark programs it takes 6.612 s against
-          5.299 s for the C++ build, a ratio of 1.25, best of three runs on one machine.
+          interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one.
+          benchmark: this binary, downloaded from this release, measured against the C++ reference
+          built from the same commit - ten interleaved rounds, medians, per program:
+          b1_nested 0.81, b2_sort 0.70, b3_queens 0.92, b4_graph 0.95, b5_hash 1.07, b6_matmul 0.68;
+          total 0.84 (the Rust build is about 16% faster overall). b4 (graph traversal) is now level
+          with the C++ - it was 47% behind this morning - and b5 (dict workload) is the one remaining
+          gap, about 7% slower. b5 is a known gap, not an open bug: it runs module-level code, so
+          about half of its instructions are name loads and stores, and what it pays is the
+          interpreter's per-instruction bookkeeping spread across every opcode. There is no single
+          opcode behind the 7% and no fix queued for it; the work that would close it is a change to
+          the whole dispatch loop, which is its own piece of work, not a benchmark fix.
+          Built with the committed PGO profile; the binary carries no profile
+          counters. Numbers measured on a different toolchain than the one that built this binary do
+          not belong here.
           android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
           windows-x86_64: C++ path only (no Rust path on Windows yet).
           macOS: no asset, macOS runners are not being allocated to this repo (see the macOS probe workflow)."

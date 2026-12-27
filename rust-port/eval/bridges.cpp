@@ -228,6 +228,16 @@ extern "C" void* alifRustC_eval_codeName(AlifInterpreterFrame* _frame, int _i) {
 	return (void*)ALIFTUPLE_GET_ITEM(_alifFrame_getCode(_frame)->names, _i);
 }
 
+// The whole names array for a frame, so the loop fetches it once per frame
+// instead of one bridge call per name lookup. The length comes back with the
+// pointer because Rust indexing past the end is undefined behaviour, and a name
+// index bug would not announce itself.
+extern "C" void* alifRustC_eval_namesBase(AlifInterpreterFrame* _frame, long* _len) {
+	AlifObject* names = _alifFrame_getCode(_frame)->names;
+	*_len = (long)ALIFTUPLE_GET_SIZE(names);
+	return (void*)&ALIFTUPLE_GET_ITEM(names, 0);
+}
+
 extern "C" void* alifRustC_eval_loadName(AlifThread* _thread, AlifInterpreterFrame* _frame, void* _name) {
 	return (void*)_alifEval_loadName(_thread, _frame, (AlifObject*)_name);
 }
@@ -325,8 +335,50 @@ extern "C" void alifRustC_eval_leaveRecursiveCall(AlifThread* _thread) {
 	_alif_leaveRecursiveCallAlif(_thread);
 }
 
+// The Alif depth guard. The C++ runs it at evalFrameDefault entry; the Rust loop
+// pushes frames itself, so it has to ask the same question at the same moment or
+// a program the reference rejects runs to completion here.
+extern "C" int alifRustC_eval_enterRecursiveCall(AlifThread* _thread) {
+	return _alif_enterRecursiveAlif(_thread);
+}
+
+// When a handler takes over, the depth counter has to say what the frame chain
+// says, not what the unwind arithmetic happened to leave behind: an exception
+// pops frames in an order that does not match the order their enters arrived in.
+extern "C" long alifRustC_eval_recursionRemaining(AlifThread* _thread) {
+	return (long)_thread->alifRecursionRemaining;
+}
+
+extern "C" void alifRustC_eval_setRecursionRemaining(AlifThread* _thread, long _value) {
+	_thread->alifRecursionRemaining = (AlifIntT)_value;
+}
+
+// The address of the Alif depth counter. The loop decrements and compares it in
+// place instead of paying two bridge calls per frame; it is the same field the
+// C++ frames use, so there is still exactly one counter and one authority.
+extern "C" AlifIntT* alifRustC_eval_recursionCounterAddr(AlifThread* _thread) {
+	return &_thread->alifRecursionRemaining;
+}
+
 extern "C" void alifRustC_eval_bumpCppRecursion(AlifThread* _thread) {
 	_thread->cppRecursionRemaining += 2; // ALIF_EVAL_CPP_STACK_UNITS, defined in AlifEval.cpp
+}
+
+extern "C" int alifRustC_eval_checkExceptStarTypeValid(AlifThread* _thread, AlifObject* _type) {
+	return _alifEval_checkExceptStarTypeValid(_thread, _type);
+}
+
+extern "C" int alifRustC_eval_exceptionGroupMatch(AlifObject* _exc, AlifObject* _type,
+		AlifObject** _match, AlifObject** _rest) {
+	return _alifEval_exceptionGroupMatch(_exc, _type, _match, _rest);
+}
+
+extern "C" int alifRustC_eval_isNone(AlifObject* _o) {
+	return ALIF_ISNONE(_o);
+}
+
+extern "C" void alifRustC_eval_setHandledException(AlifObject* _o) {
+	alifErr_setHandledException(_o);
 }
 
 extern "C" void alifRustC_eval_frameClearAndPop(AlifThread* _thread, AlifInterpreterFrame* _frame) {
@@ -475,13 +527,23 @@ extern "C" int alifRustC_eval_tryFramePushAndInit(
     return *out_frame == nullptr ? -1 : 1;
 }
 
+// getenv walks the environment on every call, and this sits in the builtin call
+// path: two scans of environ per call showed up as a measurable share of a call.
+static inline bool rustTrace() {
+	static int cached = -1;
+	if (cached < 0) {
+		cached = getenv("ALIF_RUST_TRACE") != nullptr ? 1 : 0;
+	}
+	return cached != 0;
+}
+
 extern "C" void* alifRustC_eval_callVector(
     AlifThread* thread, void* callable, AlifStackRef* args, int total_args,
     void* kw_names) {
     AlifInterpreterFrame* caller = thread->currentFrame;
     AlifStackRef* saved_sp = caller == nullptr ? nullptr : caller->stackPointer;
     AlifObject* result = nullptr;
-    if (getenv("ALIF_RUST_TRACE") != nullptr && caller != nullptr) {
+    if (rustTrace() && caller != nullptr) {
         int nulls = 0;
         for (int i = 0; i < total_args; i++) {
             AlifObject* a = alifStackRef_asAlifObjectBorrow(args[i]);
@@ -498,13 +560,13 @@ extern "C" void* alifRustC_eval_callVector(
             (long)(caller->instrPtr - _alifFrame_getBytecode(caller)));
     }
     if (callable == nullptr) {
-        if (getenv("ALIF_RUST_TRACE") != nullptr)
+        if (rustTrace())
             fprintf(stderr, "[callVector] NULL callable total=%d\n", total_args);
         if (caller != nullptr) caller->stackPointer = saved_sp;
         return nullptr;
     }
     STACKREFS_TO_ALIFOBJECTS(args, total_args, argsObj);
-    if (!CONVERSION_FAILED(argsObj) && getenv("ALIF_RUST_TRACE") != nullptr) {
+    if (!CONVERSION_FAILED(argsObj) && rustTrace()) {
         int cnull = 0;
         for (int i = 0; i < total_args; i++) if (argsObj[i] == nullptr) cnull++;
         fprintf(stderr, "[callVector] converted nulls=%d total=%d arr=%p\n", cnull, total_args, (void*)argsObj);
@@ -514,7 +576,7 @@ extern "C" void* alifRustC_eval_callVector(
             total_args | ALIF_VECTORCALL_ARGUMENTS_OFFSET, (AlifObject*)kw_names);
         STACKREFS_TO_ALIFOBJECTS_CLEANUP(argsObj);
     }
-    if (getenv("ALIF_RUST_TRACE") != nullptr)
+    if (rustTrace())
         fprintf(stderr, "[callVector] exit res=%p\n", (void*)result);
     if (caller != nullptr) caller->stackPointer = saved_sp;
     return (void*)result;

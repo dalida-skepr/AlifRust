@@ -1,0 +1,74 @@
+// The C++ side of the type-object slice: the slot call the Rust functions make.
+#include "alif.h"
+
+// AlifTypeObject::alloc, called through the slot the type carries.
+extern "C" void* alifRustTypes_alloc(void* _type, AlifSizeT _nitems) {
+	AlifTypeObject* type = (AlifTypeObject*)_type;
+	return (void*)type->alloc(type, _nitems);
+}
+
+// &_alifBaseObjectType_: the root of every base chain.
+extern "C" void* alifRustTypes_baseObjectType() {
+	return (void*)&_alifBaseObjectType_;
+}
+
+// ---- the creation chain --------------------------------------------------
+// The C++ alifType_ready, reachable after the switch takes the name over.
+// objcopy renamed the mangled symbol to this plain name, so it is extern "C".
+extern "C" AlifIntT alifStaticType_initBuiltin_cpp(AlifInterpreter*, AlifTypeObject*);
+
+extern "C" AlifIntT alifRustTypes_initBuiltinCpp(void* _interp, void* _t) {
+	return alifStaticType_initBuiltin_cpp((AlifInterpreter*)_interp, (AlifTypeObject*)_t);
+}
+
+// Bind the call slot of the type type to the Rust implementation, and prove it
+// took: a hook that silently loses to a later assignment is the same dead port
+// one layer up, so a mismatch aborts rather than shipping a slower C++ path.
+extern "C" int alifRustTypes_bindTypeCall(void* _fn) {
+	_alifTypeType_.call = (TernaryFunc)_fn;
+	if (_alifTypeType_.call != (TernaryFunc)_fn) {
+		fprintf(stderr, "types: the call slot did not take - refusing to continue\n");
+		abort();
+	}
+	return 1;
+}
+
+// These carry C++ linkage in the tree (the symbols are mangled).
+AlifThread* alifThread_get(void);
+AlifObject* _alif_checkFunctionResult(AlifThread*, AlifObject*, AlifObject*, const wchar_t*);
+
+extern "C" void* alifRustTypes_thread() { return (void*)alifThread_get(); }
+
+extern "C" int alifRustTypes_isTypeType(void* _t) { return ((AlifTypeObject*)_t) == &_alifTypeType_; }
+
+extern "C" AlifSizeT alifRustTypes_dictSize(void* _d) {
+	if (_d == nullptr or !ALIFDICT_CHECK((AlifObject*)_d)) return 0;
+	return ALIFDICT_GET_SIZE((AlifObject*)_d);
+}
+
+extern "C" void* alifRustTypes_newRef(void* _o) { return (void*)ALIF_NEWREF((AlifObject*)_o); }
+
+extern "C" int alifRustTypes_hasNew(void* _t) { return ((AlifTypeObject*)_t)->new_ != nullptr; }
+
+extern "C" void* alifRustTypes_callNew(void* _t, void* _args, void* _kwds) {
+	AlifTypeObject* type = (AlifTypeObject*)_t;
+	return (void*)type->new_(type, (AlifObject*)_args, (AlifObject*)_kwds);
+}
+
+extern "C" void* alifRustTypes_checkFunctionResult(void* _thread, void* _type, void* _obj) {
+	return (void*)_alif_checkFunctionResult((AlifThread*)_thread, (AlifObject*)_type,
+		(AlifObject*)_obj, nullptr);
+}
+
+extern "C" int alifRustTypes_typeCheck(void* _obj, void* _type) {
+	return (int)alifObject_typeCheck((AlifObject*)_obj, (AlifTypeObject*)_type);
+}
+
+extern "C" int alifRustTypes_hasInit(void* _t) { return ((AlifTypeObject*)_t)->init != nullptr; }
+
+extern "C" int alifRustTypes_callInit(void* _t, void* _obj, void* _args, void* _kwds) {
+	AlifTypeObject* type = (AlifTypeObject*)_t;
+	return (int)type->init((AlifObject*)_obj, (AlifObject*)_args, (AlifObject*)_kwds);
+}
+
+extern "C" void alifRustTypes_decrefObj(void* _o) { ALIF_DECREF((AlifObject*)_o); }

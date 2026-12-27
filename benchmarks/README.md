@@ -38,3 +38,43 @@ Notes for whoever runs the comparison later:
   run that prints a different value is wrong, not faster.
 - Negative list indices wrap around silently (س[-1] is the last element), which
   is why the sort is written as insertion sort with an explicit bound.
+
+## Per-instruction cost, Rust loop vs the C++ loop (27 December 2026)
+
+Measured with the loop's own counter: `ALIF_RUST_COUNT=1 ./alif <program>` prints
+the executed-opcode histogram on stderr. Instruction counts below are the sum of
+that histogram (top twenty opcodes), so they are a floor: instructions executed
+inside C++-evaluated frames are not counted. Times are medians of ten interleaved
+rounds. Rust binary: `linuxBuild/build/alif`, USE_RUST_LEXER/PARSER/COMPILER/EVAL/CLI
+at commit 1690eb62. C++ binary: `linuxBuild/build/alif_cpp`, unchanged since
+12:16 the same day.
+
+| program | instructions | Rust ms | C++ ms | Rust ns/instr | C++ ns/instr | gap |
+|---|---|---|---|---|---|---|
+| b1_nested | 158.9M | 678 | 734 | 4.27 | 4.62 | -0.35 |
+| b2_sort | 319.1M | 1141 | 1412 | 3.58 | 4.42 | -0.85 |
+| b3_queens | 193.5M | 887 | 776 | 4.58 | 4.01 | +0.57 |
+| b4_graph | 121.3M | 1102 | 770 | 9.09 | 6.35 | +2.74 |
+| b5_hash | 51.8M | 1104 | 874 | 21.29 | 16.86 | +4.44 |
+| b6_matmul | 205.1M | 713 | 938 | 3.48 | 4.57 | -1.10 |
+
+Dispatch alone, priced with a synthetic loop whose body is one cheap instruction
+repeated (`دالة ع(): س=0; بينما س < 50000000: س = س + 1`): 450.0M instructions,
+Rust best-of-three 1562 ms, C++ 1247 ms, so 3.47 against 2.77 ns per instruction.
+The Rust dispatch tax is therefore about 0.70 ns per instruction, not the 2.74 ns
+b4 pays: the rest of b4's gap is the handler boundary crossings (BINARY_SUBSCR,
+TO_BOOL, BINARY_OP, LOAD_GLOBAL, CALL, LIST_APPEND), where each handler enters C++.
+
+Opcode mix, which is what sent the search to the wrong place first: b4 is 41.5%
+stack and local traffic, 31.4% loop and branch control, 11.3% subscript and only
+1.9% attribute access, so attribute access is not b4's cost. b5 is 45.9%
+LOAD_NAME/STORE_NAME because it runs at module level; b10_dict_func.alif is the
+same dict workload inside a function for the case real programs hit: 1.42-1.48x
+the C++ over three rounds (826-856 ms against 578-589 ms), worse than the
+module-level b5, which is the opposite of what the LOAD_NAME share predicted.
+
+b10 first aborted on opcode 83 (LOAD_FAST_CHECK), which the Rust loop had not
+ported; that is ported now. The port has not fixed the reference's own bug there:
+`defects/d9_unbound_local_segfault.alif` reads a local that is assigned on one
+path only, and the C++ segfaults on it because the UnboundLocalError formatting
+is commented out at the LOAD_FAST_CHECK handler in AlifEval.cpp:2189.

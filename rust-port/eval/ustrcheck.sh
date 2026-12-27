@@ -10,9 +10,14 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 cd "$ROOT" || exit 2
 
-export PATH=/workspace/toolchain/cargo/bin:$PATH
-export RUSTUP_HOME=/workspace/toolchain/rustup
-export CARGO_HOME=/workspace/toolchain/cargo
+# The toolchain lives under /workspace in the development sandbox; on CI it is on
+# PATH already, so only pin it when that tree exists.
+if [ -d /workspace/toolchain/rustup ]; then
+
+    export PATH=/workspace/toolchain/cargo/bin:$PATH
+    export RUSTUP_HOME=/workspace/toolchain/rustup
+    export CARGO_HOME=/workspace/toolchain/cargo
+fi
 SRC="$ROOT/source"
 INC="-I $SRC/Alif -I $SRC/AlifCore/Include/Core -I $SRC/AlifCore/Include/Main
  -I $SRC/AlifCore/Include/Main/Atomics -I $SRC/AlifCore/Include/Main/mimalloc
@@ -37,6 +42,9 @@ echo "ustrcheck: building the eval crate"
 echo "ustrcheck: building the C++ reference"
 cp -f "$OBJ" "$TMP/UStrObject.cpp.o"
 c++ -std=c++20 -O2 -w $INC -c "$SRC/AlifCore/Objects/UStrObject.cpp" -o "$OBJ" || fail "compile UStrObject.o (cpp)"
+# The objects left by any previous flagged build poison a plain C++ link (a stale
+# AlifParser.o still asks for the Rust parser). Delete them, never the directory.
+find linuxBuild/build/obj -name '*.o' -delete 2>/dev/null || true
 ( cd linuxBuild && make release -j4 > "$TMP/build-cpp.log" 2>&1 ) || { tail -5 "$TMP/build-cpp.log"; fail "build (cpp)"; }
 cp -f linuxBuild/build/alif "$TMP/alif_cpp"
 

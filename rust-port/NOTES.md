@@ -2388,6 +2388,365 @@ changing `CPPFLAGS` does not rebuild `Alif.o` on its own.
 - **ما بقي:** b4 (1.369) وb5 (1.222). أغلبهما LOAD_ATTR وSTORE_SUBSCR على قاموس، والطريقة التي نفعت
   هي التخصيص لا تقليم داخل الذراع.
 
+## ثقب في المنفذ: حارس عمق التكرار غائب من حلقة رست (٢٧ ديسمبر)
+
+- **الثقب:** حلقة رست لا تفحص حدّ عمق التكرار. المرجع يرفع
+  `خطأ_اثناء_التشغيل: تجاوز الحد الأقصى لعمق التكرار` عند ١٠٠٠ (و٩٠٠ تمرّ)، والبناء الذي
+  يحمل مسار رست ينفّذ ٢٠٠٠٠٠ بلا حدّ وبلا خطأ ورمز خروج ٠.
+- **المُعيد:** `tests/conformance/147_deep_recursion.alif`، وجدته مجموعة المطابقة عند f41dd98d.
+- **الموضع في C++:** `alifEval_evalFrameDefault` عند الدخول: `cppRecursionRemaining -=
+  (ALIF_EVAL_CPP_STACK_UNITS - 1)` ثم `_alif_enterRecursiveCallThread` (حارس مكدس C)، ثم
+  `_alif_enterRecursiveAlif` عند مسار `throwflag` (حارس عمق ألف: `alifRecursionRemaining <= 0`
+  ← `_alif_checkRecursiveCallAlif`، AlifEval.cpp:210). والزيادة/النقصان في
+  `_alif_enterRecursiveAlif` / `_alif_leaveRecursiveCallAlif` (AlifEvalMacros.h:154-162).
+- **حالة المنفذ:** حارس مكدس C موجود (`alifRustC_eval_bumpCppRecursion` عند موضعين في
+  evalLoop.rs)، وحارس عمق ألف غائب تمامًا: لا نداء ولا جسر.
+- **الإصلاح:** جسر إلى `_alif_enterRecursiveAlif` + نقصان `alifRecursionRemaining` عند كل دفع إطار
+  في الحلقة، وزيادته عند كل خروج، مع نفس الرسالة ونفس رمز الخروج ونفس شكل التتبّع المختصر.
+- **درس:** نجاح المجموعة لم يكشف هذا لأن لا برنامج فيها يتكرّر عميقًا. لكل حارس في C++ يجب أن
+  يكون في المجموعة برنامج يطلقه، وإلا يمرّ المنفذ وهو خاطئ. عدد فروق المجموعة هو بوابة الإصدار،
+  لا لوحة نتائج.
+
+## Specialisation is not what b4 is missing (27 December 2026)
+
+The C++ rewrites bytecode at run time: `_alifSpecialize_binaryOp` and
+`_alifSpecialize_containsOp` in `source/AlifCore/Objects/Specialize.cpp`, gated by
+`ADAPTIVE_COUNTER_TRIGGERS` (`AlifEvalMacros.h:129`). Ten specialisations exist -
+eight `BINARY_OP` variants and `CONTAINS_OP_DICT`/`CONTAINS_OP_SET`. `FOR_ITER`
+has a specialise call that rewrites to no new opcode, so it adds no family.
+
+The Rust loop does not rewrite anything, so it always runs the generic instruction
+with type dispatch inside. To price what that costs the reference, build the C++
+with the trigger forced to 0 and compare it against the pristine C++ (four
+interleaved rounds, same session):
+
+| program | C++ with spec | C++ without | what spec buys |
+|---|---|---|---|
+| b4_graph | 789 ms | 804 ms | 1.9% |
+| b5_hash | 898 ms | 871 ms | -3.1% (noise) |
+| b2_sort | 1405 ms | 1779 ms | 26.6% |
+| b6_matmul | 917 ms | 1328 ms | 44.8% |
+
+So specialisation pays on the two arithmetic-heavy programs, where the Rust loop
+already beats the C++ (0.80x on b2, 0.76x on b6), and it pays nothing on b4 or b5.
+The useful comparison is generic against generic: b2 1101 Rust vs 1779 unspecialised
+C++ (0.62x), b6 665 vs 1328 (0.50x). The Rust generic loop is much faster than the
+C++ generic loop; the C++ only competes on b2 and b6 because it rewrites the hot
+arithmetic instruction.
+
+b4 is still 1.30x slower than an unspecialised C++ (1047 against 804), so its gap
+is neither specialisation nor dispatch. The unspecialised build is the right control
+for hunting it, because it removes the "they are running different instructions"
+confound.
+
+## Three ways a measurement can be of the wrong thing (27 December 2026)
+
+All three happened on this port in one day, and each one produced a confident wrong
+answer before it was caught:
+
+1. **A stale binary.** The release shipped with objects compiled without the final
+   defines, so the artefact was 8-16% slower than a local build of the same commit.
+   Fixed by deleting the objects before the final build and by a CI step that fails
+   when any guarded object predates it.
+2. **An un-emitted opcode.** A test for `EXTENDED_ARG` that never emitted it proved
+   nothing. The fix is to prove the opcode appears in the bytecode, not that a program
+   ran.
+3. **Executed opcodes counted as if they described the code object.** Counting
+   executed opcodes said `EXTENDED_ARG` was never emitted; it was in the bytecode the
+   whole time, inside branches that never ran. A function with more than 256 executed
+   constants proves it: the shipped binary aborted on "opcode 66 is not ported yet"
+   while the C++ printed the answer.
+
+4. **A pipe drops the exit code.** `prog | tail -1` reports tail's status, so a
+   program that printed its first line and then died with SIGSEGV looks like a clean
+   run. That is how a `خلل*` program was first reported as working on the reference
+   when the reference was crashing: the output was there, the exit code was not.
+   Capture the status of the binary, never of the pipeline.
+
+The rule that covers all four: a measurement has to name the thing it measured and
+show that thing actually happened - the artefact that was downloaded, the instruction
+that was executed, the opcode that was emitted, the exit code of the process itself.
+
+## The twelve aliased opcode arms are coverage, not a foundation (27 December 2026)
+
+`BINARY_OP_ADD_INT`, `BINARY_OP_SUBTRACT_INT`, `BINARY_OP_MULTIPLY_INT`, the three
+float variants, the two unicode variants, `CONTAINS_OP_DICT` and `CONTAINS_OP_SET`
+execute the generic body in the Rust loop. That is correct today only because those
+opcodes are unreachable: the compiler never emits them and the Rust loop does not
+rewrite instructions.
+
+They must not be used as the basis for specialisation. The C++ specialised handlers
+own their operands differently: `ALIFSTACKREF_CLOSE_SPECIALIZED` frees the object
+outright (`alifMem_objFree`), while the generic body decrefs it. Run a specialised
+instruction through the generic body and the operands are freed once and then
+decrefed again - a double free. Measured, not theorised: switching the adaptive
+counter on with these arms in place segfaulted b1_nested, b4_graph and b6_matmul
+while b2_sort and b5_hash survived.
+
+So specialisation needs native arms with the C++ ownership rules first, and the
+counter only after them. Any native arm states in a comment which operand it owns
+after the instruction.
+
+## Where the Rust loop actually loses to the C++ (27 December 2026)
+
+Four micro-programs, each a hot loop whose body is one category of work, measured
+with the loop's instruction counter so the cost is per instruction:
+
+| category | instructions | Rust | C++ | Rust ns/instr | C++ ns/instr | gap |
+|---|---|---|---|---|---|---|
+| plain loop + locals | 450.0M | 1562 ms | 1247 ms | 3.47 | 2.77 | +0.70 |
+| subscript (list index) | 144.0M | 730 ms | 619 ms | 5.07 | 4.30 | +0.77 |
+| function call | 36.0M | 241 ms | 167 ms | 6.69 | 4.64 | +2.05 |
+| builtin call (`طول`) | 18.0M | 236 ms | 112 ms | 13.10 | 6.22 | +6.88 |
+
+Stack and local traffic is the cheapest category - the same 0.70 ns as raw dispatch,
+because LOAD_FAST/STORE_FAST are already plain loads and stores against the frame.
+The loss is in calls, and it grows with how much of the call is C++: +2.05 ns for a
+function call and +6.88 for a builtin. That is the cost to attack, and it explains
+both b5 (46% of its instructions in the name path, 2.16M `احضر` calls, 1.22x) and
+b4 (4.6M CALLs, 1.41x).
+
+Specialisation, measured the same day and rejected: porting the C++ adaptive counter
+and a native `BINARY_OP_ADD_INT` made b2_sort 16% slower, because every unboxed
+integer pair has to deopt back to the generic instruction. Our generic arithmetic is
+already faster than their specialised arithmetic.
+
+## b5's remaining gap is the name path's crossings (27 December 2026)
+
+b5_hash is 1.176x after the getenv fix, and 46% of its instructions are LOAD_NAME
+and STORE_NAME because it runs at module level. Each of those pays several bridge
+crossings today:
+
+- LOAD_NAME: `codeName` (fetch the name object), `loadName`, `refFromSteal`, plus two
+  stack-pointer round-trips through the frame struct.
+- STORE_NAME: `codeName`, `storeName`, the ref close, plus the same round-trips.
+
+23.7M name operations in b5 means roughly 80M crossings at about a nanosecond each,
+which is most of the remaining 176 ms. The two that should not be crossings at all:
+`codeName` can be one bridge per frame that returns the names array, indexed in Rust
+afterwards, and `refFromSteal` is a header read and a bit-or.
+
+The next three call-path items, in the order they should be measured: cache the names
+array per frame, inline `refFromSteal`, batch the argument decrefs into one bridge.
+
+## b4: every hypothesis tested, none of them it (27 December 2026)
+
+b4_graph has been the slowest program all day. Each of these was measured and none
+of them explains it:
+
+| hypothesis | test | result |
+|---|---|---|
+| dispatch overhead | synthetic single-opcode loop | 0.70 ns/instr, ~85 ms of b4's gap |
+| the recursion guard | GUARD_ELIDED build, ten rounds | 2.8% total, of which the bridges were 0.7% |
+| C++ specialisation | C++ built with the adaptive counter off | 1.9% on b4 (26.6% on b2, 44.8% on b6) |
+| working set / cache | b4 with 500 nodes instead of 4000 | 1.210 at 500, 1.172 at 4000 - no |
+| call path crossings | getenv caching, names array, decref batching | first two won 5-11%, batching lost 4% |
+| instruction footprint | symbol sizes | Rust loop 27,178 bytes, C++ 28,508 - ours is smaller |
+
+What remains is a uniform 10-30% per execution across every category in the
+microbenchmark table, which is per-instruction overhead inside the handlers rather
+than any one of them. There is no profiler on this box (no perf, no gdb, no valgrind),
+so the next attempt needs either one or a much more careful differential experiment.
+
+The WIDE variants of the loop are 38.9-39.4 KB against 27.2 KB for the shipped one:
+a run that executes a wide-operand frame pays 44% more instruction footprint. Worth
+remembering if a large program ever slows down after EXTENDED_ARG.
+
+## PGO: the biggest single win of the port so far (27 December 2026)
+
+Build the eval crate with `-Cprofile-generate=/tmp/pgo`, link the instrumented
+binary with rustc's own runtime (`libprofiler_builtins-*.rlib` from the target
+libdir, wrapped in `--whole-archive` - without whole-archive the binary runs but
+writes no profile at all), run the training workload, `llvm-profdata merge`, then
+rebuild with `-Cprofile-use=<repo>/rust-port/eval/pgo/eval.profdata`. `ALIF_PGO=1`
+does the last step; the profile and its training list are committed.
+
+Measured on the published artifact against the C++ reference, ten interleaved
+rounds, medians: total 0.837 (0.915 before PGO). Per program: b1 0.811, b2 0.696,
+b3 0.917, b4 0.949, b5 1.069, b6 0.684. b4 went from 1.19 to 0.95 - the program
+that was the hole all day is level with a profile.
+
+Regenerate the profile whenever the eval loop, the handler set, or the training
+list changes materially. A stale profile does not fail; it quietly costs a few
+percent. The shipped binary must carry no `__llvm_profile` symbols and CI fails
+the build if it does.
+
+What is still behind, per category, on the PGO build: dict subscript 1.187,
+function calls 1.174, builtin calls 1.162, for-loop control 1.216. List subscript
+and list append are level (0.995 and 1.008). So b5's remaining gap is the dict
+lookup, and the next two are the call path and the for-loop.
+
+* **Dict subscript fast path: correct now, and slower. Does not land.**
+  Three attempts. The first two crashed every program, and the cause was not the dict at all:
+  the stack slot's raw `bits` were handed to the C++ as the object pointer. A stack ref's bits
+  are not always a bare pointer - `boundary(bits, op)` resolves them - and the C++ dereferenced
+  the tag, so even `س = 1; اطبع(س)` died, because the standard library subscripts dicts while it
+  loads. With `boundary()` on both operands the path is correct: 223/223. Two facts that make it
+  safe: `alifDict_getItemWithError` returns a BORROWED reference (incref before storing, which is
+  what the earlier segfaults were), and a miss returns null with the exception already set, so the
+  loop falls through and the generic path raises the error the C++ always raised.
+  Then measured, nine interleaved rounds, same tree, only this change differing:
+  b5_hash dict/nodict 1.051, b2_sort dict/nodict 1.066. It costs 5-7% on both - including b2,
+  which barely subscripts a dict - so the price is the extra arm in the hot dispatch, not the
+  call it saves. Reverted. b5 has to be closed on the call path, not on this opcode.
+
+* **b5 closed: no single opcode. The gap is the name path, and it is diffuse.**
+  Instruction mix for b5 (`ALIF_RUST_COUNT=1`), 51.86M instructions: LOAD_NAME 15.1M (29%),
+  STORE_NAME 8.6M (17%), then FOR_ITER / JUMP_BACKWARD / LOAD_SMALL_INT / BINARY_OP /
+  FORMAT_SIMPLE at 4.32M each, then CALL / LOAD_ATTR / STORE_SUBSCR at 2.16M each, and
+  LOAD_FAST at 1,044 - b5 is module-level code over globals, not functions. That is also
+  why its 2.16M calls are all builtin: `احضر` is a builtin, not a plain call.
+  Isolated, five interleaved rounds each: a module-level name loop runs 1.094 against the
+  C++ (321.9 vs 294.2 ms) while a STORE_SUBSCR-into-dict loop runs 0.988 - the store path
+  is faster than the reference, the name path is slower.
+  The name path is not one slow opcode: `alifRustC_eval_loadName` is a thin wrapper over
+  `_alifEval_loadName`, the same function the reference calls. What is left is the loop's
+  per-instruction bookkeeping around it - three `frame.stackPointer` stores per instruction,
+  the names-cache check, `refFromSteal` - spread over every instruction, not fixable in one
+  arm. Call-path probe for the same question: per call inside the handler, method expansion
+  and push+bind are inside probe noise, and the vectorcall that both interpreters run is the
+  bulk of it. So the call path is closed as an explanation too.
+  Decision: b5 is accepted as a known gap and named in the release body; effort goes to
+  finishing the port (runtime, modules, strings) instead of the last percent here.
+
+* **Next after the port: the loop's per-instruction overhead, as its own slice.**
+  Named concretely by the b5 work: three `frame.stackPointer` stores per instruction, the
+  names-cache check, `refFromSteal` in every handler - a uniform cost on every instruction in
+  every program, which is what the dispatch measurement (0.70 ns) and the flat 10-30% in the
+  per-category table were showing. Not part of b5 and not to be started before the port is
+  finished. The safe shape when it starts: keep the frame's stack pointer authoritative only at
+  boundaries - a handler that crosses into C++, a frame push or pop, an exception - and hold it
+  in a local the rest of the time. Same treatment as the recursion guard: one change, one
+  measurement, the full suite, revert if it does not pay.
+
+* **Types slice 1 landed: creation and allocation, behind `USE_RUST_TYPES=1`.**
+  New crate `rust-port/types` with the same shape as eval: `bridges.cpp` for the slot calls,
+  `types_switch.cpp` owning the ported names, `switch_prep.sh` renaming them to `<name>_cpp` in
+  `TypeObject_rustc.o`, and a Makefile block that filters `TypeObject.o` out of the link.
+  First function: `alifType_genericNew` - one slot call, `type->alloc(type, 0)`. It is deliberately
+  the smallest thing that proves the wiring end to end, the way `eval_switch.cpp`'s passthrough did.
+  Gate: 223/223, coverage 101 targets / 0 gaps, and seven interleaved rounds of the types build
+  against the same tree without the flag - b1 0.978, b2 0.998, b3 0.985, b4 1.008, b5 0.993,
+  b6 0.974, total 0.991. Flat to slightly faster; nothing regressed beyond noise.
+  The workflow does NOT enable the flag yet: the release keeps building the proven path until the
+  slice set is complete, and `make` without `USE_RUST_TYPES=1` still builds the C++ one.
+  Next slices, in order: `alifType_allocNoTrack`, `alifType_genericAlloc`, then `type_call` and
+  `clear_slots` - each one gated the same way.
+
+* **Types slice 2 (allocNoTrack + genericAlloc) landed and was reverted: the bridges cost more
+  than the port saves.** Same crate, same gate. Nine interleaved rounds against the same tree
+  without the flag: b1 0.995, b2 1.003, b3 1.011, b4 1.007, **b5 1.049**, b6 1.001, total 1.013.
+  A second run reproduced b5 (1.037). The cause is the method, not the code: every primitive the
+  C++ function uses - `alifObject_varSize`, `alifType_preHeaderSize`, `alifInline_valuesSize`,
+  `alifObject_mallocWithType`, `ALIFTYPE_IS_GC`, `alifObject_gcLink`, `alifObject_init`,
+  `initVar`, `initInlineValues` - is a `static inline` in a header, so the C++ pays nothing for
+  it, while the Rust version pays a real call for each, about ten per allocation. b5 allocates on
+  every `م"{س}"`, so it is the benchmark that shows it.
+  **Rule for the object-model port:** a hot function is not ported by wrapping its inline
+  primitives. Either the primitives come across too - layout constants in Rust, checked by a
+  layout program the way `eval/layoutcheck.cpp` checks the frame - or the function stays in C++.
+  `alifType_genericNew` stays: it is one slot call and measured flat (0.991 total).
+
+* **Layout verifier for TypeObject is in, and it is what made the second attempt measurable.**
+  `types/src/layout.rs` holds the offsets the crate may read (type 24, basicSize 48, itemSize 56,
+  flags 176, alloc 312, the three TPFLAGS values, sizeof(void*)), and `types/layoutcheck.sh` builds
+  a C++ program that compares every one of them against `offsetof` and the macros: **10/10 match**.
+  A wrong offset is a wrong answer rather than a crash, so this runs before anything reads a field.
+  With the arithmetic moved into Rust (varSize and preHeaderSize inlined, flags read with a relaxed
+  atomic load), the allocation slice went from b5 1.049 to **b5 1.022, total 1.014** - better, still
+  slower than C++. The remaining tax is `alifObject_mallocWithType`: inline in C++, and behind it
+  the mimalloc thread state and heap selection. That is the allocator, and it is its own slice.
+  So `allocNoTrack` and `genericAlloc` stay in C++ for now, with this measurement next to the
+  decision. `alifType_genericNew` stays in Rust (0.991, flat).
+
+* **The boundary itself is the tax: measured with a passthrough control.**
+  Slice 2 (`alifType_isSubType`, no allocation, one tuple walk) is performance-neutral against
+  slice 1: nine interleaved rounds, total 0.999 (b1 0.985, b2 0.992, b3 1.006, b4 0.990,
+  b5 1.004, b6 1.016). But against the same tree with the flag off, the crate costs about
+  1.6-2% overall and 3-4% on b5, and slice 2 is not what pays it.
+  The control that proves it: `alifType_genericNew` ported as a **pure passthrough** to
+  `alifType_genericNew_cpp` - the Rust body does nothing but call the C++ original - measured
+  total 1.022, b5 1.044. Same tax as the real port. So the cost is the call where C++ had a
+  direct inline, paid once per object creation, not anything the Rust code does.
+  **Consequence for the plan:** taking a hot chain out one function at a time shows a regression
+  at every step, because the callers are still C++. The tax only disappears when a whole chain -
+  creation and the code that calls it - is in Rust. So either port chains whole, or accept a
+  temporary regression and gate on the finished chain, and never judge a single function of a
+  hot chain by its own measurement.
+  Measurement note: always alternate the order of the two binaries inside a round. Running A then
+  B every round gave slice 1 an optimistic 0.991 that alternating order does not reproduce.
+
+* **Rule: a slice is a chain, not a function.** Object creation plus the direct callers that
+  call it, ported together, gated at the end of the chain. Intermediate states are not measured
+  for regression: the boundary tax guarantees they look worse (the passthrough control above).
+  The gate is a fully-Rust chain against a fully-C++ chain, same tree, same flags otherwise.
+  Every chain keeps the C++ path behind `USE_RUST_TYPES`, so a broken chain is one flag away.
+* **Measurement trap 5: alternate the two binaries inside every round.** Running A for the whole
+  round and then B gave slice 1 an optimistic 0.991 that alternating order does not reproduce
+  (the first binary in a round pays the cache warm-up). Every number since has alternated.
+* **Static functions are a boundary problem for chains.** `type_call`, `clear_slots` and the
+  other members of the creation chain are `static` in TypeObject.cpp, so they have no symbol to
+  rename and no way for Rust to take them over. A chain that contains one needs the C++ file to
+  drop the `static` (a visibility change only, no behaviour change, the C++ path unchanged), or
+  the chain has to be entered from the nearest public symbol - which for creation is
+  `alifType_ready` setting the slot, a much bigger surface. Decide this per chain, and record
+  which way it went.
+
+* **`static` dropped from `type_repr`, `type_call` and `clear_slots` - and the C++ reference did not
+  move.** Visibility only, no behaviour change; it is what makes the creation chain reachable from
+  Rust at all. Measured before and after on the C++ build alone, ten rounds alternating inside each
+  round: b1 1.003, b2 0.981, b3 0.999, b4 1.009, b5 0.985, b6 1.002, total **0.995**. Flat, so the
+  baseline is intact and the chain can be entered at `type_call`.
+
+* **Trap: the rename trick cannot take over a function whose address is taken in its own
+  translation unit.** `type_call` is assigned to `_alifTypeType_.call` inside TypeObject.cpp.
+  `switch_prep.sh` renames the symbol in TypeObject_rustc.o to `type_call_cpp`, and that
+  rename follows the *internal* reference too - so the type slot kept pointing at the C++
+  function while the switch's Rust-backed `type_call` sat in the binary unreferenced. The build
+  linked, 223/223 passed, and nothing had actually moved. Two guards came out of it:
+  `switch_prep.sh` only renamed names starting with `alif`, so `type_call` was skipped and the
+  count said 2 instead of 3 - read the rename count against the list you expect, every time;
+  and after any slice, check `nm` on the switch object for `<name>_cpp` *and* that the plain
+  name in the binary is the one the interpreter reaches. A port that links and passes is not
+  evidence that the port is live.
+  The `static` removal stays (it is still needed, and measured flat); the `type_call` port was
+  reverted. A chain that contains such a function needs its entry point re-bound from the
+  switch - for creation, that means taking `alifType_ready` (which sets the slots) or adding an
+  init hook, not renaming `type_call`.
+
+* **Two gates now catch the dead-port trap automatically.** `switch_prep.sh` reads
+  `types/ported.txt` and fails, naming the symbol, if the crate exports a function the object did
+  not rename - that is the check that would have caught `type_call` (the count said 2 and nobody
+  was counting). `scripts/check-port-symbols.sh <binary> <ported.txt>` asserts, for every ported
+  name, that `<name>_cpp` exists and that the plain name is defined in the binary (demangled: the
+  switch may be C++). Both were tested against a bogus list entry and both fail loudly.
+  The full gate for a types slice is now: build, layoutcheck, 223, check-port-symbols,
+  check-opcode-coverage, then the benchmark comparison at the end of a chain.
+
+* **The creation chain, first landing: `type_call` is live, and proven live.** `alifType_ready` was
+  the wrong hook - the type type's slots are set in its static initializer, so a wrapper there never
+  fires (the probe printed nothing and the port was dead again, which is exactly why the probe
+  exists). `alifStaticType_initBuiltin` is the right hook: the interpreter visits every static type
+  through it at startup. The switch takes that name over, calls the C++ one, and when the type type
+  comes past it binds `_alifTypeType_.call` to the Rust `type_call` and reads the slot back; a
+  mismatch aborts. Probe run confirmed the slot moving from the C++ function to the Rust one.
+  `type_call` is therefore not in `ported.txt`: it is not renamed, it is re-bound, and its proof is
+  the bind's read-back rather than a symbol.
+  Measured as it stands, ten rounds alternating, against the same tree with the flag off:
+  b1 1.019, b2 1.013, b3 1.027, b4 1.002, b5 1.058, b6 1.013, total 1.023. Still slower, and
+  expected to be: the slots it calls - tp_new, tp_init - are still C++, so the boundary is where it
+  was. The chain is not finished until creation is Rust on both sides of the call.
+
+* **The chain's tp_new side cannot be re-bound at startup: `alifType_ready` never runs for the
+  static types.** Probed twice - a wrapper on `alifType_ready` printing on the first rebinds
+  printed nothing, both when the hook only watched the type type and when it watched every type.
+  The static types come up already ready from their initializers, so their slots are set before any
+  of our code runs and nothing re-enters ready for them. Consequence: `alifType_genericNew` sits in
+  the crate and in the switch, but the slot still points at the C++ one, so the chain is Rust only
+  on the `type_call` side. Making the tp_new side live needs a hook that runs after static type
+  setup and before user code - the interpreter's own init path - which is a C++ edit and has to be
+  measured like the `static` removal was. Not done yet; recorded so the next attempt does not
+  repeat the two dead ends.
 
 ## نقل دوال النص الساخنة إلى رست: التقطيع والوصل والبصمة (٢٧ ديسمبر)
 
@@ -2586,3 +2945,13 @@ int alifRustUStr_formatOne(void* writer, const AlifFormatSpec* spec, const AlifF
   سلوكًا واحدًا من البنائيين، وأي إصلاح قرار لغة لا قرار نقل.
 - **حيلة بناء لازمة للجدول:** حزمة eval تحمل مدخل الحلقة، فيكفي الجدولَ رمزُ `alifEval_evalFrameDefault_cpp`
   موجودًا (سطر واحد يعيد nullptr) مع `--allow-multiple-definition`، وإلا لم يُربط.
+* **Release-body numbers are only reproducible on the machine that measured them.** Checked at
+  midnight on the same box: the *previous* artifact - the one the body says is b1 0.81 and b5 1.07 -
+  measures **b1 0.743 and b5 1.103** against a reference built from the same commit here. The ratio
+  itself moves with the machine (the C++ reference runs 1106 ms on b1 here against 590 ms when the
+  body was written), so a local ratio cannot be compared with a published one.
+  What is comparable is artifact against artifact on one box: the string port's artifact measures
+  **b1 1.002, b5 1.035** against the previous one, ten rounds alternating. So the honest statement
+  about the string port is "b5 about 3.5% slower, everything else level", and the body's absolute
+  numbers can only be refreshed by a measurement on the publishing environment - which means in CI,
+  not on a worker's box.
