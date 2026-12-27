@@ -467,12 +467,26 @@ static int alif_mainBytes(int _argc, char** _argv) {
 	return (int)alifMain_main(&args_);
 }
 
+#if defined(ALIF_RUST_CLI)
+// USE_RUST_CLI=1: الواجهة نفسها بلغة رست (rust-port/cli). تبقى البداية المكتوبة
+// بلغة C++ في هذا الملف مُصرَّفة ويُختار بينها وبين رست بمتغير البيئة
+// ALIF_CPP_CLI، لأنها المرجع الذي تقارن به البوابة.
+extern "C" int alifRustCli_main(int, char**);
+#endif
+
 #ifdef _WINDOWS
 int wmain(int _argc, wchar_t** _argv) {
 	return alif_mainWchar(_argc, _argv);
 }
 #else
 int main(int _argc, char** _argv) {
+#if defined(ALIF_RUST_CLI)
+	if (getenv("ALIF_CPP_CLI") != nullptr) {
+		return alif_mainBytes(_argc, _argv);
+	}
+	return alifRustCli_main(_argc, _argv);
+#else
 	return alif_mainBytes(_argc, _argv);
+#endif
 }
 #endif

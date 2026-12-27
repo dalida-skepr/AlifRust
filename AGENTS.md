@@ -59,6 +59,11 @@ correctness report that admits no speed was gained is worth more than an improve
   Removing that object is required when switching the flag: make does not track it, and a stale object leaves the
   link either undefined or pointed at the wrong parser.
 - If the numbers look 5-6x slower than they should: check `nm build/obj/Alif/Alif.o | grep mcount` (stale profiling objects left in the tree).
+- CLI path: `USE_RUST_CLI=1` makes the entry point in `source/Alif/alif.cpp` dispatch to the `alif-cli` crate
+  (`rust-port/cli`), and `ALIF_CPP_CLI=1` selects the C++ entry, which stays compiled in the same object. Run
+  `rust-port/build.sh` for the crate and its bridges, and `rust-port/cli/check.sh` for the gate. Remove
+  `build/obj/Alif/alif.o` when switching the flag: make does not track a change of CPPFLAGS, and a stale object
+  leaves the binary without the Rust entry (the gate checks `alifRustCli_main` and fails loudly).
 
 ## Gates (nothing counts as ported until it passes)
 1. **Token dump**: `/workspace/tokdump/tokdump <file>` against `/tmp/rdump <file>` (the Rust lexer on the same input) - must match byte for byte.
@@ -89,6 +94,12 @@ correctness report that admits no speed was gained is worth more than an improve
   translator emits all 30 of AlifCompile.cpp's functions. 264 compiler errors remain in the generated code; nothing
   is swapped in yet, so the C++ compiler still produces all bytecode.
 - **Standard library: work in progress in Alif.** The inventory is in `documents/مخزون_المكتبة_في_ألف.md`.
+- **CLI: ported to Rust and equivalent.** `rust-port/cli` owns the entry point, running a file, running a command
+  string (`-ص`) and the flags routing; the C++ entry is the reference behind `ALIF_CPP_CLI=1`. Gate:
+  `rust-port/cli/check.sh` - identical transcripts for the `tests/cli*.sh` series, identical output and exit
+  status on all 27 language programs, and identical behaviour on a pty. What the reference does, the port does:
+  there is no REPL (stdin is never read, so `alif`, `alif -` and a piped program all exit 2) and the interactive
+  path segfaults on a terminal - defect 12 in `عيوب-الـ-C++-الأصلية.md`, inherited on purpose, not fixed in a port.
 
 ## Measured numbers
 - lexbench (596,201 tokens): C++ 502.7 ms, Rust 17.7 ms (mean of 5 runs).
@@ -102,6 +113,9 @@ correctness report that admits no speed was gained is worth more than an improve
 `tests/` holds programs with expected output (`.expected`), and `defects/` holds a reproduction of each defect.
 Run with: `./linuxBuild/build/alif tests/tN_*.alif` and compare against the expected file, or run the
 whole set with `scripts/run-tests.sh linuxBuild/build/alif x` (pass `a` for the assert-boundary mode).
+The CLI series is separate: `scripts/run-cli-tests.sh <binary> [label]` runs `tests/cli*.sh` against its
+`.expected` (the scripts are shell, not Alif programs, so `run-tests.sh` skips them), and `--record`
+rewrites the expectations from the binary given, which should be the C++ reference.
 
 `عيوب-الـ-C++-الأصلية.md` is the record of defects in the original C++ implementation: **eleven
 entries**, each with a minimal reproducer, the actual and expected result, the file and function at

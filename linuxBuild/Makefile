@@ -101,6 +101,20 @@ else
 	MODULES_LIBS =
 endif
 
+# USE_RUST_CLI=1: run the command line ported to Rust (alif-cli crate): the
+# entry point, running a file, running a command string and the flags routing.
+# alif.cpp keeps the C++ entry compiled as alif_mainBytes and ALIF_CPP_CLI=1
+# selects it at run time, so the reference the gate compares against is always
+# in the binary. Nothing else in the CLI is C++ any more.
+CLI_DIR = $(RUSTPORT_DIR)/cli
+ifeq ($(USE_RUST_CLI), 1)
+	RUSTCLI_DEF = -DALIF_RUST_CLI=1
+	RUSTCLI_LIBS = $(CLI_DIR)/bridges.o -Wl,--start-group $(CLI_DIR)/target/release/libalif_cli.a -Wl,--end-group
+else
+	RUSTCLI_DEF =
+	RUSTCLI_LIBS =
+endif
+
 # اكتشاف النظام
 OS_NAME := $(shell uname -s)
 
@@ -166,6 +180,7 @@ OBJECTS = $(OBJS:$(SOURCE_DIR)/%.o=$(OBJ_DIR)/%.o)
 # تقوم هذه التعليمة بإضافة أمر جديد الى المتغير CPPFLAGS
 CPPFLAGS += $(addprefix ,$(INCLUDES))
 CPPFLAGS += $(RUSTPARSE_DEF)
+CPPFLAGS += $(RUSTCLI_DEF)
 
 
 # تقوم هذه التعليمة
@@ -214,7 +229,7 @@ $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
 	@$(RUSTE_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(MODULES_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(MODULES_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(MODULES_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(MODULES_LIBS) $(RUSTCLI_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"

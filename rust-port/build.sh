@@ -49,4 +49,8 @@ echo "== cargo: modules"
 ( cd "$HERE/modules" && cargo build --release )
 echo "== cargo: eval"
 ( cd "$HERE/eval" && cargo build --release )
+echo "== bridges (cli)"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/cli/bridges.cpp" -o "$HERE/cli/bridges.o"
+echo "== cargo: cli"
+( cd "$HERE/cli" && cargo build --release )
 echo "== done"
