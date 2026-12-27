@@ -408,6 +408,68 @@ int main() {
 		AlifFormatValue value{}; value.type = 3; value.i = (int64_t)0x8000000000000000ULL;
 		both("%lld-min", cpp, spec, value);
 	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%.0x", 0);
+		AlifFormatSpec spec{ 'x', 0, -1, 0 };
+		AlifFormatValue value{}; value.type = 1; value.u = 0;
+		both("%.0x-0", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%*d", -6, 42);
+		AlifFormatSpec spec{ 'd', 1, 6, -1 };
+		AlifFormatValue value{}; value.type = 1; value.i = 42;
+		both("%*d-neg", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%*.*d", 8, 4, 7);
+		AlifFormatSpec spec{ 'd', 0, 8, 4 };
+		AlifFormatValue value{}; value.type = 1; value.i = 7;
+		both("%*.*d", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%5.0d", 0);
+		AlifFormatSpec spec{ 'd', 0, 5, 0 };
+		AlifFormatValue value{}; value.type = 1; value.i = 0;
+		both("%5.0d", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%20d", 123456789);
+		AlifFormatSpec spec{ 'd', 0, 20, -1 };
+		AlifFormatValue value{}; value.type = 1; value.i = 123456789;
+		both("%20d", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%5s", "");
+		AlifFormatSpec spec{ 's', 0, 5, -1 };
+		AlifFormatValue value{}; value.type = 8; value.p = "";
+		both("%5s-empty", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%c", 0x10FFFF);
+		AlifFormatSpec spec{ 'c', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 1; value.i = 0x10FFFF;
+		both("%c-max", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%c", 0x65E5);
+		AlifFormatSpec spec{ 'c', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 1; value.i = 0x65E5;
+		both("%c-cjk", cpp, spec, value);
+	}
+	{
+		AlifObject* obj = alifUStr_fromString("مرحبا");
+		AlifObject* cpp = alifUStr_fromFormat("%.2U", obj);
+		AlifFormatSpec spec{ 'U', 0, -1, 2 };
+		AlifFormatValue value{}; value.type = 10; value.o = (void*)obj;
+		both("%.2U", cpp, spec, value);
+	}
+	{
+		AlifObject* obj = alifUStr_fromString("abc");
+		AlifObject* cpp = alifUStr_fromFormat("%6U", obj);
+		AlifFormatSpec spec{ 'U', 0, 6, -1 };
+		AlifFormatValue value{}; value.type = 10; value.o = (void*)obj;
+		both("%6U", cpp, spec, value);
+	}
 	printf("diffs=%d\n", diffs);
 	return diffs == 0 ? 0 : 1;
 }
