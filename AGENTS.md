@@ -109,6 +109,17 @@ correctness report that admits no speed was gained is worth more than an improve
 - The six benchmarks (ms, mean of 3 runs, Rust/C++): b1 742/773, b2 1481/1502, b3 782/805, b4 797/770, b5 902/883, b6 942/941.
 - Cost of writing it in Alif: a sum loop 2.25x, a sort with slicing and calls 30x.
 
+## The unboxed stack slot is a Rust-loop representation the C++ does not know about
+The loop keeps small integers in the stack slot itself, tagged, instead of boxing
+them. No C++ code knows this: it treats every slot as an object pointer or a tagged
+immortal. So any handler that hands a slot to C++ must guard it first, and must say
+in a comment at the call site which guard applies and why. Two bugs in one afternoon
+came from this boundary and nothing else: the specialisation attempt segfaulted
+because `_alifSpecialize_binaryOp` and the specialised guards dereferenced an unboxed
+slot as an object, and the `ALIFSTACKREF` close paths had to learn the same thing
+earlier. A new handler that skips the guard will look fine until a hot loop feeds it
+an unboxed value.
+
 ## Attributing a cost before you remove it
 A per-frame or per-instruction change is priced with a build-time switch, not an argument. The depth
 guard is the worked example: `GUARD_ELIDED` in `rust-port/eval/src/evalLoop.rs` turns the loop's depth

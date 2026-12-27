@@ -2406,3 +2406,101 @@ changing `CPPFLAGS` does not rebuild `Alif.o` on its own.
 - **درس:** نجاح المجموعة لم يكشف هذا لأن لا برنامج فيها يتكرّر عميقًا. لكل حارس في C++ يجب أن
   يكون في المجموعة برنامج يطلقه، وإلا يمرّ المنفذ وهو خاطئ. عدد فروق المجموعة هو بوابة الإصدار،
   لا لوحة نتائج.
+
+## Specialisation is not what b4 is missing (27 December 2026)
+
+The C++ rewrites bytecode at run time: `_alifSpecialize_binaryOp` and
+`_alifSpecialize_containsOp` in `source/AlifCore/Objects/Specialize.cpp`, gated by
+`ADAPTIVE_COUNTER_TRIGGERS` (`AlifEvalMacros.h:129`). Ten specialisations exist -
+eight `BINARY_OP` variants and `CONTAINS_OP_DICT`/`CONTAINS_OP_SET`. `FOR_ITER`
+has a specialise call that rewrites to no new opcode, so it adds no family.
+
+The Rust loop does not rewrite anything, so it always runs the generic instruction
+with type dispatch inside. To price what that costs the reference, build the C++
+with the trigger forced to 0 and compare it against the pristine C++ (four
+interleaved rounds, same session):
+
+| program | C++ with spec | C++ without | what spec buys |
+|---|---|---|---|
+| b4_graph | 789 ms | 804 ms | 1.9% |
+| b5_hash | 898 ms | 871 ms | -3.1% (noise) |
+| b2_sort | 1405 ms | 1779 ms | 26.6% |
+| b6_matmul | 917 ms | 1328 ms | 44.8% |
+
+So specialisation pays on the two arithmetic-heavy programs, where the Rust loop
+already beats the C++ (0.80x on b2, 0.76x on b6), and it pays nothing on b4 or b5.
+The useful comparison is generic against generic: b2 1101 Rust vs 1779 unspecialised
+C++ (0.62x), b6 665 vs 1328 (0.50x). The Rust generic loop is much faster than the
+C++ generic loop; the C++ only competes on b2 and b6 because it rewrites the hot
+arithmetic instruction.
+
+b4 is still 1.30x slower than an unspecialised C++ (1047 against 804), so its gap
+is neither specialisation nor dispatch. The unspecialised build is the right control
+for hunting it, because it removes the "they are running different instructions"
+confound.
+
+## Three ways a measurement can be of the wrong thing (27 December 2026)
+
+All three happened on this port in one day, and each one produced a confident wrong
+answer before it was caught:
+
+1. **A stale binary.** The release shipped with objects compiled without the final
+   defines, so the artefact was 8-16% slower than a local build of the same commit.
+   Fixed by deleting the objects before the final build and by a CI step that fails
+   when any guarded object predates it.
+2. **An un-emitted opcode.** A test for `EXTENDED_ARG` that never emitted it proved
+   nothing. The fix is to prove the opcode appears in the bytecode, not that a program
+   ran.
+3. **Executed opcodes counted as if they described the code object.** Counting
+   executed opcodes said `EXTENDED_ARG` was never emitted; it was in the bytecode the
+   whole time, inside branches that never ran. A function with more than 256 executed
+   constants proves it: the shipped binary aborted on "opcode 66 is not ported yet"
+   while the C++ printed the answer.
+
+The rule that covers all three: a measurement has to name the thing it measured and
+show that thing actually happened - the artefact that was downloaded, the instruction
+that was executed, the opcode that was emitted.
+
+## The twelve aliased opcode arms are coverage, not a foundation (27 December 2026)
+
+`BINARY_OP_ADD_INT`, `BINARY_OP_SUBTRACT_INT`, `BINARY_OP_MULTIPLY_INT`, the three
+float variants, the two unicode variants, `CONTAINS_OP_DICT` and `CONTAINS_OP_SET`
+execute the generic body in the Rust loop. That is correct today only because those
+opcodes are unreachable: the compiler never emits them and the Rust loop does not
+rewrite instructions.
+
+They must not be used as the basis for specialisation. The C++ specialised handlers
+own their operands differently: `ALIFSTACKREF_CLOSE_SPECIALIZED` frees the object
+outright (`alifMem_objFree`), while the generic body decrefs it. Run a specialised
+instruction through the generic body and the operands are freed once and then
+decrefed again - a double free. Measured, not theorised: switching the adaptive
+counter on with these arms in place segfaulted b1_nested, b4_graph and b6_matmul
+while b2_sort and b5_hash survived.
+
+So specialisation needs native arms with the C++ ownership rules first, and the
+counter only after them. Any native arm states in a comment which operand it owns
+after the instruction.
+
+## Where the Rust loop actually loses to the C++ (27 December 2026)
+
+Four micro-programs, each a hot loop whose body is one category of work, measured
+with the loop's instruction counter so the cost is per instruction:
+
+| category | instructions | Rust | C++ | Rust ns/instr | C++ ns/instr | gap |
+|---|---|---|---|---|---|---|
+| plain loop + locals | 450.0M | 1562 ms | 1247 ms | 3.47 | 2.77 | +0.70 |
+| subscript (list index) | 144.0M | 730 ms | 619 ms | 5.07 | 4.30 | +0.77 |
+| function call | 36.0M | 241 ms | 167 ms | 6.69 | 4.64 | +2.05 |
+| builtin call (`طول`) | 18.0M | 236 ms | 112 ms | 13.10 | 6.22 | +6.88 |
+
+Stack and local traffic is the cheapest category - the same 0.70 ns as raw dispatch,
+because LOAD_FAST/STORE_FAST are already plain loads and stores against the frame.
+The loss is in calls, and it grows with how much of the call is C++: +2.05 ns for a
+function call and +6.88 for a builtin. That is the cost to attack, and it explains
+both b5 (46% of its instructions in the name path, 2.16M `احضر` calls, 1.22x) and
+b4 (4.6M CALLs, 1.41x).
+
+Specialisation, measured the same day and rejected: porting the C++ adaptive counter
+and a native `BINARY_OP_ADD_INT` made b2_sort 16% slower, because every unboxed
+integer pair has to deopt back to the generic instruction. Our generic arithmetic is
+already faster than their specialised arithmetic.

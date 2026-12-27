@@ -16,10 +16,7 @@ for m in re.finditer(r'((?:opcodes::\w+\s*\|\s*)*opcodes::\w+)\s*=>', src):
     rs.update(re.findall(r'opcodes::(\w+)', m.group(1)))
 # Known gaps: a name here is a documented exception with its reason, and the
 # check still fails on any opcode that is not covered and not listed.
-EXCEPTIONS = {
-    'EXTENDED_ARG': 'needs a compare in the dispatch head that every instruction '
-                    'would pay for; waiting on whether the Alif compiler emits it at all',
-}
+EXCEPTIONS = {}
 missing = sorted(cpp - rs)
 unexpected = [name for name in missing if name not in EXCEPTIONS]
 for name in missing:
