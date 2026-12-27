@@ -593,6 +593,7 @@ pub struct AlifFormatValue {
 extern "C" {
     fn alifRustC_writerWriteStr(writer: *mut c_void, obj: *mut c_void) -> i32;
     fn alifRustC_objectStr(obj: *mut c_void) -> *mut c_void;
+    fn alifRustC_objectRepr(obj: *mut c_void) -> *mut c_void;
     fn alifRustC_writerWriteUnits(
         writer: *mut c_void,
         units: *const u32,
