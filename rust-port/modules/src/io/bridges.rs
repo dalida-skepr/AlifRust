@@ -144,3 +144,42 @@ extern "C" {
     pub fn alifRustC_errno() -> i32;
     pub fn alifRustC_setErrno(v: i32);
 }
+
+extern "C" {
+    // ---- المخزن (BufferedIO): الحقول، من io_buffered_def.cpp ----
+    pub fn alifRustC_buffered_raw(o: P) -> *mut P;
+    pub fn alifRustC_buffered_int(o: P, which: i32) -> i32;
+    pub fn alifRustC_buffered_setInt(o: P, which: i32, value: i32);
+    pub fn alifRustC_buffered_off(o: P, which: i32) -> i64;
+    pub fn alifRustC_buffered_setOff(o: P, which: i32, value: i64);
+    pub fn alifRustC_buffered_buffer(o: P) -> *mut *mut c_char;
+    pub fn alifRustC_buffered_allocLock() -> *mut c_void;
+    pub fn alifRustC_buffered_setLock(o: P, lock: *mut c_void);
+    pub fn alifRustC_buffered_setOwner(o: P, owner: u64);
+    pub fn alifRustC_memAlloc(size: i64) -> *mut c_void;
+    pub fn alifRustC_memFree(p: *mut c_void);
+
+    // ---- المخزن: نداءات وبروتوكول، من io_buffered_bridges.cpp ----
+    pub fn alifRustC_rawReadIntoCall(raw: P, start: *mut c_char, len: i64) -> P;
+    pub fn alifRustC_rawWriteCall(raw: P, start: *mut c_char, len: i64, errnum: *mut i32) -> P;
+    pub fn alifRustC_numberAsSizeT(o: P, exc: P) -> i64;
+    pub fn alifRustC_exceptionMatches(exc: P) -> i32;
+    pub fn alifRustC_osErrorErrno(exc: P) -> P;
+    pub fn alifRustC_longAsLongAndOverflow(o: P, overflow: *mut i32) -> i64;
+    pub fn alifRustC_blockingWritten() -> *mut i64;
+    pub fn alifRustC_callNoArgsObj(callable: P) -> P;
+    pub fn alifRustC_bytesConcat(p: *mut P, b: P) -> i32;
+    pub fn alifRustC_ioStateByCls(cls: P) -> *mut c_void;
+    pub fn alifRustC_ioStateByDef(self_: P) -> *mut c_void;
+    pub fn alifRustC_ioStateUnsupported(state: *mut c_void) -> P;
+    pub fn alifRustC_ioStateReaderType(state: *mut c_void) -> P;
+    pub fn alifRustC_ioStateWriterType(state: *mut c_void) -> P;
+    pub fn alifRustC_ioStateRandomType(state: *mut c_void) -> P;
+    pub fn alifRustC_ioStateFileType(state: *mut c_void) -> P;
+    pub fn alifRustC_isType(o: P, cls: P) -> i32;
+    pub fn alifRustC_ioBaseCheckReadable(state: *mut c_void, self_: P, args: P) -> P;
+    pub fn alifRustC_ioBaseCheckWritable(state: *mut c_void, self_: P, args: P) -> P;
+    pub fn alifRustC_ioBaseCheckSeekable(state: *mut c_void, self_: P, args: P) -> P;
+    pub fn alifRustC_excRuntimeError() -> P;
+    pub fn alifRustC_fileIO_closed(o: P) -> i32;
+}

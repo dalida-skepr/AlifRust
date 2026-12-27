@@ -119,6 +119,10 @@ void alifRustC_chainExceptions1(AlifObject* _exc) {
 	_alifErr_chainExceptions1(_exc);
 }
 
+AlifObject* alifRustC_excRuntimeError(void) {
+	return _alifExcRuntimeError_;
+}
+
 AlifObject* alifRustC_excOSError(void) {
 	return _alifExcOSError_;
 }
