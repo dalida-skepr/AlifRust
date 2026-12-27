@@ -2881,3 +2881,58 @@ lookup, and the next two are the call path and the for-loop.
   تعرّف دوال C متغيّرة الوسائط ولا تقرأ `va_list`، فأي «نقل» هنا يكون غلافًا يعيد النداء إلى ++C
   بلا فائدة. الخيار الوحيد الحقيقي: إضافة مدخل غير متغيّر يأخذ مصفوفة وسائط، يجمع فيه ++C الوسائط
   ثم يمرّرها إلى محرّك منقول. هذا تغيير في واجهة التنسيق وقرار المالك، لا شيء أفعله من جهتي.
+
+* **Release-body numbers are only reproducible on the machine that measured them.** Checked at
+  midnight on the same box: the *previous* artifact - the one the body says is b1 0.81 and b5 1.07 -
+  measures **b1 0.743 and b5 1.103** against a reference built from the same commit here. The ratio
+  itself moves with the machine (the C++ reference runs 1106 ms on b1 here against 590 ms when the
+  body was written), so a local ratio cannot be compared with a published one.
+  What is comparable is artifact against artifact on one box: the string port's artifact measures
+  **b1 1.002, b5 1.035** against the previous one, ten rounds alternating. So the honest statement
+  about the string port is "b5 about 3.5% slower, everything else level", and the body's absolute
+  numbers can only be refreshed by a measurement on the publishing environment - which means in CI,
+  not on a worker's box.
+
+* **Symbol checks happen before the strip, or not at all.** The published artifact has zero
+  symbols: `nm` on the downloaded binary returns nothing, so "is the Rust path in what ships" cannot
+  be answered from the artifact. The workflow proves it from `linuxBuild/build/alif` before
+  `strip`, the same way it proves the Rust CLI is there, and the size delta between two artifacts is
+  not proof of anything on its own.
+
+* **The tp_new slot has nothing to bind: measured, twice, two ways.** A hook installed from a
+  static initialiser and called by the interpreter after it sets up each static type fires
+  (probed: كائن, نوع, مصفوفة_ثمانية come past), but **no type's `new_` ever equals
+  `alifType_genericNew_cpp`** - each static type carries its own tp_new, and a heap type inherits
+  its base's slot rather than the default. So `alifType_genericNew` is a default the slot machinery
+  rarely stores, and binding it by pointer comparison binds nothing.
+  Two dead ends recorded so the next attempt does not repeat them: `alifType_ready` is not called
+  for static types (their slots are set in the initialisers), and the startup hook sees only types
+  that already have their own tp_new. The remaining route is different in kind: make the Rust
+  `type_call` call the Rust `genericNew` directly when the slot still points at the C++ one (one
+  comparison per call), or take over `alifType_ready`'s slot assignment itself. Neither is done.
+
+* **Three dead ends in one place: our model of static type initialisation is wrong.** Collected
+  here so the next attempt starts from the measurements instead of the assumption.
+
+  What we expected: `alifType_ready` fills a type's slots, so wrapping it and rebinding
+  `new_`/`call` there would move the Rust functions into the live slots; and if that missed the
+  static types, a hook called by the interpreter after each `alifStaticType_initBuiltin` would
+  catch them.
+
+  What we measured, in order:
+  1. A wrapper on `alifType_ready` that printed whenever the type type came past printed **nothing**:
+     static types never reach ready, their slots come from their initialisers.
+  2. `alifStaticType_initBuiltin` **does** fire for every static type (probed: كائن, نوع,
+     مصفوفة_ثمانية), and a hook called from `alifTypes_initTypes` after it fires too - so the
+     startup path is reachable. `type_call` was bound successfully this way and is live.
+  3. But **no type's `new_` equals `alifType_genericNew_cpp`**: each static type carries its own
+     tp_new, and a heap type inherits its base's slot. `alifType_genericNew` is a default the slot
+     machinery rarely stores, so a rebind guarded on that comparison binds nothing. Probed twice,
+     with the hook on the static path and on the ready path.
+
+  What that tells us: slots are not "filled by ready and then left alone". For a static type they
+  are set in the initialiser before any of our code runs; for a heap type they are copied from the
+  base during ready; and the default `genericNew` appears in neither. So a binding strategy has to
+  target the slot's *current* value per type (whatever it is) rather than a single expected
+  default - or take over the assignment itself. Neither is done, and neither should be attempted
+  without deciding that first.

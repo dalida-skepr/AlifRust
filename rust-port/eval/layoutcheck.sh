@@ -21,10 +21,14 @@ STUB=$(mktemp --suffix=.cpp)
 # crate on its own, without the interpreter. None of them is ever called.
 {
   printf 'extern "C" void* alifEval_evalFrameDefault_cpp(void*, void*, int) { return nullptr; }\n'
-  grep -rhoE 'fn alifRustC_eval_[A-Za-z0-9_]+' "$HERE/src" | sed 's/^fn //' | sort -u | \
+  # Every alifRustC_* bridge the crate references - eval and ustr alike. Stubbing
+  # them all is what keeps this check free of the interpreter: linking
+  # ustr_bridges.o instead would drag the whole C++ runtime in and fail on
+  # alifErr_setString.
+  grep -rhoE 'fn alifRustC_[A-Za-z0-9_]+' "$HERE/src" | sed 's/^fn //' | sort -u | \
     sed 's/.*/extern "C" void &() {}/'
 } > "$STUB"
-${CXX:-c++} -std=c++20 -O2 -w $INC "$HERE/layoutcheck.cpp" "$HERE/ustr_bridges.o" "$STUB" -o /tmp/layoutcheck_eval \
+${CXX:-c++} -std=c++20 -O2 -w $INC "$HERE/layoutcheck.cpp" "$STUB" -o /tmp/layoutcheck_eval \
   -Wl,--allow-multiple-definition -Wl,--start-group "$HERE/target/release/libalif_eval.a" -Wl,--end-group
 rm -f "$STUB"
 /tmp/layoutcheck_eval
