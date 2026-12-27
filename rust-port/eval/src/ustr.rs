@@ -555,3 +555,176 @@ pub unsafe extern "C" fn alifRustUStr_fromString(u: *const c_char) -> P {
     }
     alifRustUStr_decodeUTF8(u as *const u8, size, null_mut())
 }
+
+// ---- محرّك التنسيق: التحويل بعد أن يقرأ ++C المواصفة والوسيط ----
+
+/// أعلام ++C في `uStr_fromFormatArg`.
+pub const F_LJUST: i32 = 1;
+pub const F_ZERO: i32 = 2;
+pub const F_ALT: i32 = 4;
+
+/// أنواع الوسائط في العقد (انظر NOTES.md).
+pub const ALIF_FMT_INT: i32 = 1;
+pub const ALIF_FMT_LONG: i32 = 2;
+pub const ALIF_FMT_LONGLONG: i32 = 3;
+pub const ALIF_FMT_SIZE: i32 = 4;
+pub const ALIF_FMT_PTRDIFF: i32 = 5;
+pub const ALIF_FMT_INTMAX: i32 = 6;
+
+#[repr(C)]
+pub struct AlifFormatSpec {
+    pub conversion: i32,
+    pub flags: i32,
+    pub width: i64,
+    pub precision: i64,
+}
+
+#[repr(C)]
+pub struct AlifFormatValue {
+    pub type_: i32,
+    pub i: i64,
+    pub u: u64,
+    pub d: f64,
+    pub p: *const c_void,
+    pub o: *mut c_void,
+}
+
+extern "C" {
+    fn alifRustC_writerWriteUnits(
+        writer: *mut c_void,
+        units: *const u32,
+        len: i64,
+        maxChar: u32,
+    ) -> i32;
+}
+
+/// أرقام صحيحة فقط في هذه الشريحة: d i u o x X.
+#[inline]
+fn isSigned(conv: i32) -> bool {
+    conv == b'd' as i32 || conv == b'i' as i32
+}
+
+#[inline]
+fn baseOf(conv: i32) -> u32 {
+    match conv as u8 {
+        b'o' => 8,
+        b'x' | b'X' => 16,
+        _ => 10,
+    }
+}
+
+#[inline]
+fn digitOf(v: u32, upper: bool) -> u32 {
+    if v < 10 {
+        b'0' as u32 + v
+    } else if upper {
+        b'A' as u32 + (v - 10)
+    } else {
+        b'a' as u32 + (v - 10)
+    }
+}
+
+/// `alifRustUStr_formatOne`: يستقبل ما قرأه ++C، ويعيد 0 أو -1.
+/// الكتابة كلها في مخزن رست ثم نداء جسر واحد، لا نداء لكل محرف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_formatOne(
+    writer: *mut c_void,
+    spec: *const AlifFormatSpec,
+    value: *const AlifFormatValue,
+) -> i32 {
+    let spec = &*spec;
+    let value = &*value;
+
+    if !isSigned(spec.conversion)
+        && spec.conversion != b'u' as i32
+        && spec.conversion != b'o' as i32
+        && spec.conversion != b'x' as i32
+        && spec.conversion != b'X' as i32
+    {
+        return -1;
+    }
+
+    let signed = isSigned(spec.conversion);
+    let negative = signed && value.i < 0;
+    let mut magnitude: u64 = if signed {
+        if negative {
+            (value.i as i128).unsigned_abs() as u64
+        } else {
+            value.i as u64
+        }
+    } else {
+        value.u
+    };
+
+    let base = baseOf(spec.conversion);
+    let upper = spec.conversion == b'X' as i32;
+
+    /* الأرقام بلا عرض ولا دقة، كما يفعل libc داخل ++C */
+    let mut digits: [u32; 72] = [0; 72];
+    let mut n: usize = 0;
+    if magnitude == 0 {
+        /* ++C يطبع الصفر دائمًا ولو كانت الدقة صفرًا (خلافًا للمعيار) */
+        digits[n] = b'0' as u32;
+        n += 1;
+    } else {
+        while magnitude > 0 {
+            digits[n] = digitOf((magnitude % base as u64) as u32, upper);
+            n += 1;
+            magnitude /= base as u64;
+        }
+    }
+
+    /* الدقة: أقل عدد أرقام، بأصفار بادئة */
+    let mut zeros: usize = 0;
+    if spec.precision > 0 && (spec.precision as usize) > n {
+        zeros = spec.precision as usize - n;
+    }
+
+    /* ++C لا يطبّق العلم # في هذا المسار: %#x يعطي ff لا 0xff. نُكرّره حرفيًا. */
+    let prefix: [u32; 2] = [0; 2];
+    let prefixLen: usize = 0;
+    let _ = F_ALT;
+
+    let signLen: usize = if negative { 1 } else { 0 };
+    let bodyLen = signLen + prefixLen + zeros + n;
+    let mut pad: usize = 0;
+    if spec.width > 0 && (spec.width as usize) > bodyLen {
+        pad = spec.width as usize - bodyLen;
+    }
+
+    let mut out: std::vec::Vec<u32> = std::vec::Vec::with_capacity(bodyLen + pad);
+    let padWithZero = spec.flags & F_ZERO != 0 && spec.flags & F_LJUST == 0 && spec.precision < 0;
+
+    if !padWithZero && spec.flags & F_LJUST == 0 {
+        for _ in 0..pad {
+            out.push(b' ' as u32);
+        }
+    }
+    if negative {
+        out.push(b'-' as u32);
+    }
+    for i in 0..prefixLen {
+        out.push(prefix[i]);
+    }
+    if padWithZero {
+        for _ in 0..pad {
+            out.push(b'0' as u32);
+        }
+    }
+    for _ in 0..zeros {
+        out.push(b'0' as u32);
+    }
+    let mut k = n;
+    while k > 0 {
+        k -= 1;
+        out.push(digits[k]);
+    }
+    if spec.flags & F_LJUST != 0 {
+        for _ in 0..pad {
+            out.push(b' ' as u32);
+        }
+    }
+
+    let maxChar = if upper { 0x5A } else { 0x7A };
+    alifRustC_writerWriteUnits(writer, out.as_ptr(), out.len() as i64, maxChar)
+}

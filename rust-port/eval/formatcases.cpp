@@ -1,3 +1,5 @@
+// جدول حالات التنسيق: كل حالة تُنسَّق مرتين — مرة بمحرّك ++C ومرة بمحرّك رست —
+// ويُقارن الناتج بايتًا ببايت في نفس التشغيل. انظر NOTES.md (عقد محرّك التنسيق).
 #include "alif.h"
 #include "AlifCore_UStrObject.h"
 #include "UStrObject.h"
@@ -6,25 +8,51 @@
 #include "AlifCore_InitConfig.h"
 #include "AlifCore_PathConfig.h"
 #include <cstdio>
+#include <cstring>
+
+struct AlifFormatSpec { int conversion; int flags; int64_t width; int64_t precision; };
+struct AlifFormatValue { int type; int64_t i; uint64_t u; double d; const void* p; void* o; };
+// الحزمة تحمل مدخل الحلقة، ولا يُستدعى في هذا الجدول: يكفيه رمز موجود.
+extern "C" void* alifEval_evalFrameDefault_cpp() { return nullptr; }
+
+extern "C" int alifRustUStr_formatOne(void* writer, const AlifFormatSpec* spec, const AlifFormatValue* value);
 
 static int idx = 0;
+static int diffs = 0;
 
-static void dump(const char* fmt, AlifObject* o) {
-	printf("%02d %-14s", idx++, fmt);
-	if (o == nullptr) { printf(" null\n"); return; }
+static void units(AlifObject* o, char* out, size_t outSize) {
+	out[0] = 0;
+	if (!o) { snprintf(out, outSize, "null"); return; }
 	long long len = (long long)ALIFUSTR_GET_LENGTH(o);
 	int kind = (int)ALIFUSTR_KIND(o);
-	printf(" len=%lld kind=%d max=%u units=", len, kind, (unsigned)ALIFUSTR_MAX_CHAR_VALUE(o));
 	const void* d = ALIFUSTR_DATA(o);
-	for (long long i = 0; i < len; i++) {
+	size_t used = (size_t)snprintf(out, outSize, "");
+	for (long long i = 0; i < len and used + 5 < outSize; i++) {
 		unsigned u = (kind == 1) ? ((const unsigned char*)d)[i] : (kind == 2) ? ((const unsigned short*)d)[i] : ((const unsigned int*)d)[i];
-		printf("%04x", u);
+		if (u < 0x80) { out[used++] = (char)u; }
+		else if (u < 0x800) { out[used++] = (char)(0xC0 | (u >> 6)); out[used++] = (char)(0x80 | (u & 0x3F)); }
+		else if (u < 0x10000) { out[used++] = (char)(0xE0 | (u >> 12)); out[used++] = (char)(0x80 | ((u >> 6) & 0x3F)); out[used++] = (char)(0x80 | (u & 0x3F)); }
+		else { out[used++] = (char)(0xF0 | (u >> 18)); out[used++] = (char)(0x80 | ((u >> 12) & 0x3F)); out[used++] = (char)(0x80 | ((u >> 6) & 0x3F)); out[used++] = (char)(0x80 | (u & 0x3F)); }
 	}
-	printf("\n"); fflush(stdout);
+	out[used] = 0;
 }
 
-#define CASE(fmtlit, ...) dump(fmtlit, alifUStr_fromFormat(fmtlit, __VA_ARGS__))
-#define CASE0(fmtlit) dump(fmtlit, alifUStr_fromFormat(fmtlit))
+static void both(const char* fmt, AlifObject* cpp, AlifFormatSpec spec, AlifFormatValue value) {
+	char a[1024], b[1024];
+	units(cpp, a, sizeof(a));
+	AlifUStrWriter* w = alifUStrWriter_create(64);
+	if (w == nullptr) { printf("%02d %-12s writer null\n", idx++, fmt); diffs++; return; }
+	w->minLength += 100;
+	w->overAllocate = 1;
+	if (alifUStrWriter_prepareInternal(w, 256, 0xFFFF) < 0) { printf("%02d %-12s prepare failed\n", idx++, fmt); diffs++; return; }
+	int rc = alifRustUStr_formatOne((void*)w, &spec, &value);
+	AlifObject* rust = (rc == 0) ? _alifUStrWriter_finish(w) : nullptr;
+	units(rust, b, sizeof(b));
+	bool same = strcmp(a, b) == 0;
+	if (!same) diffs++;
+	printf("%02d %-12s %s\n", idx++, fmt, same ? "SAME" : "DIFF");
+	if (!same) { printf("   cpp  %s\n   rust %s\n", a, b); }
+}
 
 int main() {
 	char arg0[] = "alif";
@@ -40,37 +68,182 @@ int main() {
 	alifConfig_initAlifConfig(&config);
 	alifConfig_setBytesArgv(&config, 1, argv);
 	alif_initFromConfig(&config);
-	CASE("%d|", 42);
-	CASE("%d|", -42);
-	CASE("%i|", 0);
-	CASE("%u|", 4294967295u);
-	CASE("%o|", 8);
-	CASE("%x|", 255);
-	CASE("%X|", 255);
-	CASE("%#x|", 255);
-	CASE("%#o|", 8);
-	CASE("%5d|", 42);
-	CASE("%-5d|", 42);
-	CASE("%05d|", 42);
-	CASE("%.3d|", 7);
-	CASE("%.0d|", 0);
-	CASE("%8.3d|", 7);
-	CASE("%-8.3d|", 7);
-	CASE("%*d|", 6, 42);
-	CASE("%-*d|", 6, 42);
-	CASE("%.*d|", 3, 7);
-	CASE("%zd|", (long)123456);
-	CASE("%lld|", (long long)-7);
-	CASE("%ld|", (long)-7);
-	CASE("%c|", 65);
-	/* %5c مع العرض: ينهار في ++C — العيب مسجَّل في defects/ ولا يُختبَر هنا. */
-	CASE("%s|", "abc");
-	CASE("%5s|", "abc");
-	CASE("%-5s|", "abc");
-	CASE("%.2s|", "abc");
-	CASE("%U|", alifUStr_fromString("نص"));
-	CASE0("%%|");
-	CASE("a%db%sc|", 1, "x");
-	CASE("%d %d %d|", 1, 2, 3);
-	return 0;
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%d", 42);
+		AlifFormatSpec spec{ 'd', 0, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 42; value.u = 42;
+		both("%d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%d", -42);
+		AlifFormatSpec spec{ 'd', 0, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = -42; value.u = -42;
+		both("%d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%i", 0);
+		AlifFormatSpec spec{ 'i', 0, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 0; value.u = 0;
+		both("%i|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%u", 4294967295u);
+		AlifFormatSpec spec{ 'u', 0, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 4294967295u; value.u = 4294967295u;
+		both("%u|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%o", 8);
+		AlifFormatSpec spec{ 'o', 0, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 8u; value.u = 8u;
+		both("%o|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%x", 255);
+		AlifFormatSpec spec{ 'x', 0, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 255u; value.u = 255u;
+		both("%x|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%X", 255);
+		AlifFormatSpec spec{ 'X', 0, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 255u; value.u = 255u;
+		both("%X|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%#x", 255);
+		AlifFormatSpec spec{ 'x', 4, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 255u; value.u = 255u;
+		both("%#x|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%#o", 8);
+		AlifFormatSpec spec{ 'o', 4, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 8u; value.u = 8u;
+		both("%#o|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%5d", 42);
+		AlifFormatSpec spec{ 'd', 0, 5, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 42; value.u = 42;
+		both("%5d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%-5d", 42);
+		AlifFormatSpec spec{ 'd', 1, 5, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 42; value.u = 42;
+		both("%-5d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%05d", 42);
+		AlifFormatSpec spec{ 'd', 2, 5, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 42; value.u = 42;
+		both("%05d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%.3d", 7);
+		AlifFormatSpec spec{ 'd', 0, -1, 3 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 7; value.u = 7;
+		both("%.3d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%.0d", 0);
+		AlifFormatSpec spec{ 'd', 0, -1, 0 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 0; value.u = 0;
+		both("%.0d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%8.3d", 7);
+		AlifFormatSpec spec{ 'd', 0, 8, 3 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 7; value.u = 7;
+		both("%8.3d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%-8.3d", 7);
+		AlifFormatSpec spec{ 'd', 1, 8, 3 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 7; value.u = 7;
+		both("%-8.3d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%*d", 6, 42);
+		AlifFormatSpec spec{ 'd', 0, 6, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 42; value.u = 42;
+		both("%*d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%-*d", 6, 42);
+		AlifFormatSpec spec{ 'd', 1, 6, -1 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 42; value.u = 42;
+		both("%-*d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%.*d", 3, 7);
+		AlifFormatSpec spec{ 'd', 0, -1, 3 };
+		AlifFormatValue value{};
+		value.type = 1;
+		value.i = 7; value.u = 7;
+		both("%.*d|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%zd", (long)123456);
+		AlifFormatSpec spec{ 'd', 0, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 4;
+		value.i = (int64_t)123456; value.u = (int64_t)123456;
+		both("%zd|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%lld", (long long)-7);
+		AlifFormatSpec spec{ 'd', 0, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 3;
+		value.i = (int64_t)-7; value.u = (int64_t)-7;
+		both("%lld|", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%ld", (long)-7);
+		AlifFormatSpec spec{ 'd', 0, -1, -1 };
+		AlifFormatValue value{};
+		value.type = 2;
+		value.i = (int64_t)-7; value.u = (int64_t)-7;
+		both("%ld|", cpp, spec, value);
+	}
+	printf("diffs=%d\n", diffs);
+	return diffs == 0 ? 0 : 1;
 }
