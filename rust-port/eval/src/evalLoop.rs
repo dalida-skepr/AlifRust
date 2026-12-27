@@ -1440,6 +1440,49 @@ pub unsafe fn run(
                 let sub = *stackPointer.sub(1);
                 let container = *stackPointer.sub(2);
                 let v = *stackPointer.sub(3);
+                // An exact list with a non-negative index in range: the store is a
+                // pointer swap. The list takes the new element and releases the one
+                // it replaces, so the new ref is taken first; an immediate becomes
+                // the cached immortal object when it fits. Anything else - a
+                // negative or out-of-range index, a dict, a string, a subclass -
+                // stays with C++ so the error it raises is the same one.
+                if !isImmediate(container.bits) {
+                    let listObj = (container.bits & !1) as *mut c_void;
+                    if !listObj.is_null() && crate::object::isExactList(listObj) {
+                        if let Some(idx) = slotInt(sub.bits) {
+                            let len = crate::object::word(listObj, crate::object::VAR_SIZE) as isize;
+                            if idx >= 0 && idx < len {
+                                let items = crate::object::word(listObj, crate::object::LIST_ITEM)
+                                    as *mut *mut c_void;
+                                let slot = items.add(idx as usize);
+                                let old = *slot;
+                                // The list keeps its own reference: an immediate is
+                                // boxed once and that box is the list's, while a real
+                                // object is increfed here and the stack's reference is
+                                // released with the others below. Stealing the stack
+                                // ref and closing it as well would drop it twice.
+                                let newObj = if isImmediate(v.bits) {
+                                    stolen(v.bits)
+                                } else {
+                                    let o = (v.bits & !1) as *mut c_void;
+                                    increfFast(o);
+                                    o
+                                };
+                                if !newObj.is_null() {
+                                    *slot = newObj;
+                                    if !old.is_null() {
+                                        decrefFast(old);
+                                    }
+                                    stackRefClose(v);
+                                    stackRefClose(container);
+                                    stackRefClose(sub);
+                                    stackPointer = stackPointer.sub(3);
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                }
                 (*frame).stackPointer = stackPointer;
                 let containerArg = Boundary::new(container.bits, opcode);
                 let subArg = Boundary::new(sub.bits, opcode);
