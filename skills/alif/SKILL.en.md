@@ -331,6 +331,11 @@ Closing matters: a file left open is not flushed.
 
 ## 10. Formatted text
 
+Supported specs: alignment `>` `<` `^` with a width (`{س:>4}`), zero fill and sign
+(`{س:04}`, `{س:+}`), precision as `.2` with no letter (`{س:.2}` gives `3.14`), and `%`.
+Type letters are **not** supported: `{س:.2f}`, `{س:e}` and `{س:g}` raise
+`خطأ_قيمة: رمز تنسيق غير معروف`.
+
 ```alif
 س = 5
 اطبع(م"القيمة {س}")
