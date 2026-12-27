@@ -2221,3 +2221,10 @@ lands there on return, and the next call in that frame then reads its callable/s
 slots that no longer line up. Check that against the C++'s `stackPointer += -2 - oparg;` plus
 `DISPATCH_INLINED`, and against how `_alifFrame_getStackPointer` reads back the field, before
 touching anything else.
+
+Third probe: our RETURN_VALUE resumed the caller at `instrPtr` with no offset, while the C++ does
+`LOAD_IP(frame->returnOffset)` - `nextInstr = frame->instrPtr + returnOffset`, with 4 recorded on
+the caller before an inline call. That is a real difference and worth fixing on its own, but
+fixing it did NOT move the bootstrap failure: it still dies on
+`الخصائص_من_المحمل() مفقود 2 معامل مكاني`. So the wrong-instruction theory is out, and the
+inline frame's own argument/stack state is where to look next. Both probes reverted; tree green.
