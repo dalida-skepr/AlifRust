@@ -2494,8 +2494,19 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
 - **فشل متعمّد:** إرجاع `NO_MEMORY` من أول `alifRustConfig_read` يُفشل **البناء** في
   خطوة التجميد بـ`Fatal Alif error: alifStatus_error: لم يتمكن من الحجز في الذاكرة`
   (`Error 1`). أي أن الدالة على مسار البدء الحيّ.
-- **سلبيّة صادقة:** حذف نداء `config_getGlobalVars` من النسخة المنقولة لم يُسقط أي
-  اختبار (33/33). أي أن مسار الاختبارات الحالي لا يعتمد على ما تضبطه تلك الدالة،
-  فحذفها لا يُكتشف من الاختبارات — سُجّل كما هو ولم يُبرَّر.
+- **سلبيّة صادقة، ثم سُدَّت ثغرتها:** حذف نداء `config_getGlobalVars` من النسخة المنقولة
+  لم يُسقط أي اختبار (33/33) — كان ذلك ثغرة تغطية لا معلومة. السبب أن `alifConfig_initAlifConfig`
+  يضبط `configInit = ALIF`، والدالة تعود فورًا إن لم يكن `COMPAT`، فلم يكن مسارها يُنفَّذ
+  في المُقارن أصلًا. أُضيف في `config_check.cpp` سيناريو ثانٍ: تكوين `COMPAT` عبر
+  `_alifConfig_initCompatConfig`، مع ضبط المتغيرات العامة التي تقرأها الدالة
+  (`_alifVerboseFlag_=1`, `_alifOptimizeFlag_=2`, `_alifNoSiteFlag_=1`) ثم التحقق أن
+  التكوين أخذها (`verbose=1`, `optimizationLevel=2`, `siteImport=0` — الأخير مقلوب).
+  الآن حذف النداء يُسقط المُقارن:
+
+      globals: verbose=-1 optimizationLevel=-1 siteImport=-1
+      FAIL: field=verbose expected=1 actual=-1
+      FAIL: field=optimizationLevel expected=2 actual=-1
+      FAIL: field=siteImport expected=0 actual=-1
+      config: FAILED (3)
 - `config_check` صار يفحص أثر `_alifConfig_read` نفسه أيضًا: `origArgv` يجب أن يكون
   قائمة بعنصر واحد نصّه `alif` بعد القراءة، في المسارين.

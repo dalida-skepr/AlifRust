@@ -10,11 +10,15 @@
 #include "AlifCore_InitConfig.h"
 #include "AlifCore_Memory.h"
 #include "AlifCore_Runtime.h"
+#include "AlifDebug.h"
 #include "AlifCore_PathConfig.h"
 
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+
+// غير معلنة في ترويسة عامة، لكنها غير ساكنة في InitConfig.cpp.
+extern void _alifConfig_initCompatConfig(AlifConfig*);
 
 static int failures = 0;
 
@@ -37,6 +41,15 @@ static void checkWide(const char* _field, const wchar_t* _actual, const char* _e
 	if (_actual != nullptr) {
 		printf("      actual value: %ls\n", _actual);
 	}
+	failures++;
+}
+
+static void checkInt(const char* _field, AlifIntT _actual, AlifIntT _expected) {
+	if (_actual == _expected) {
+		return;
+	}
+	printf("FAIL: field=%s expected=%lld actual=%lld\n",
+		_field, (long long)_expected, (long long)_actual);
 	failures++;
 }
 
@@ -112,10 +125,46 @@ int main(void) {
 		failures++;
 	}
 
+	// ---- ما تضبطه config_getGlobalVars ----
+	// لا يكفي أن نعرف أن الدالة موجودة: نضبط المتغيرات العامة التي تقرأها،
+	// ثم نتأكد أن التكوين أخذها. حذف النداء من المسار المنقول يُسقط هذا الفحص،
+	// فيصبح للكود المنتج اختبار يسقط عند حذفه.
+	AlifIntT savedVerbose = _alifVerboseFlag_;
+	AlifIntT savedOptimize = _alifOptimizeFlag_;
+	AlifIntT savedNoSite = _alifNoSiteFlag_;
+	_alifVerboseFlag_ = 1;
+	_alifOptimizeFlag_ = 2;
+	_alifNoSiteFlag_ = 1;
+
+	AlifConfig compat{};
+	_alifConfig_initCompatConfig(&compat);
+	AlifStatus compatStatus = alifConfig_setArgv(&compat, 1, argv);
+	if (ALIFSTATUS_EXCEPTION(compatStatus)) {
+		printf("FAIL: alifConfig_setArgv (compat) returned a non-OK status\n");
+		return 1;
+	}
+	compatStatus = _alifConfig_read(&compat, 0);
+	if (ALIFSTATUS_EXCEPTION(compatStatus)) {
+		printf("FAIL: _alifConfig_read (compat) returned a non-OK status\n");
+		return 1;
+	}
+
+	printf("globals: verbose=%d optimizationLevel=%d siteImport=%d\n",
+		(int)compat.verbose, (int)compat.optimizationLevel, (int)compat.siteImport);
+
+	checkInt("verbose", compat.verbose, 1);
+	checkInt("optimizationLevel", compat.optimizationLevel, 2);
+	// siteImport مقلوب: _alifNoSiteFlag_ = 1 يعني siteImport = 0
+	checkInt("siteImport", compat.siteImport, 0);
+
+	_alifVerboseFlag_ = savedVerbose;
+	_alifOptimizeFlag_ = savedOptimize;
+	_alifNoSiteFlag_ = savedNoSite;
+
 	if (failures != 0) {
 		printf("config: FAILED (%d)\n", failures);
 		return 1;
 	}
-	printf("config: OK (6 fields, all عدم, type checked; origArgv copied)\n");
+	printf("config: OK (6 fields, all عدم, type checked; origArgv copied; globals copied)\n");
 	return 0;
 }
