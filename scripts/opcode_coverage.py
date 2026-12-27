@@ -144,6 +144,11 @@ def main():
     ap.add_argument('--set', action='append', default=[])
     ap.add_argument('--out',
                     default=os.path.join(ROOT, 'benchmarks/eval/opcode-coverage.md'))
+    ap.add_argument('--write-baseline',
+                    help='write the emitted opcode set to this file and exit')
+    ap.add_argument('--check-baseline',
+                    help='compare the emitted opcode set with this file; exit 1 on '
+                         'drift or on an emitted opcode the Rust loop does not match')
     args = ap.parse_args()
 
     binary = args.bin if os.path.isabs(args.bin) else os.path.join(ROOT, args.bin)
@@ -264,15 +269,49 @@ def main():
         for rel, why in notes:
             lines.append('- `%s`: %s' % (rel, why))
 
+    emitted_lines = ['%d %s' % (op, names.get(op, '?')) for op in sorted(all_emit)]
+    if args.write_baseline:
+        with open(args.write_baseline, 'w', encoding='utf-8') as f:
+            f.write('\n'.join(emitted_lines) + '\n')
+        print('[baseline] wrote %d opcodes to %s' % (len(emitted_lines),
+                                                     args.write_baseline))
+        return 0
+
     text = '\n'.join(lines) + '\n'
     with open(args.out, 'w', encoding='utf-8') as f:
         f.write(text)
     print('\n'.join(text.splitlines()[-40:]))
     print('\n[wrote %s]' % os.path.relpath(args.out, ROOT))
+    if args.check_baseline:
+        want = set()
+        if os.path.exists(args.check_baseline):
+            for line in open(args.check_baseline, encoding='utf-8'):
+                line = line.strip()
+                if line and not line.startswith('#'):
+                    want.add(int(line.split()[0]))
+        new = sorted(all_emit - want)
+        gone = sorted(want - all_emit)
+        if new:
+            print('[drift] opcodes the compiler emits that the baseline does not list:')
+            for op in new:
+                print('  %s (%d)' % (names.get(op, '?'), op))
+        if gone:
+            print('[drift] baseline opcodes no program emits any more:')
+            for op in gone:
+                print('  %s (%d)' % (names.get(op, '?'), op))
+        if holes:
+            print('[port hole] emitted but not matched by the Rust loop:')
+            for op, nm in holes:
+                print('  %s (%d)' % (nm, op))
+        if new or gone or holes:
+            return 1
+        print('[baseline] no drift, no port hole: %d opcodes' % len(all_emit))
+        return 0
+
     print('[coverage] emitted %d distinct opcodes; %d handlers never emitted; '
           '%d emitted-but-not-in-Rust; %d executed without a handler'
           % (len(all_emit), len(never), len(holes), len(unhandled)))
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

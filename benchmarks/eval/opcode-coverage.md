@@ -8,7 +8,7 @@ python3 scripts/opcode_coverage.py --bin linuxBuild/build/alif-cpp-count
 python3 scripts/opcode_instrument.py --revert
 ```
 
-Sets measured: corpus, suite, examples, benchmarks (corpus=202, suite=207, examples=8, benchmarks=10 programs).
+Sets measured: corpus, suite, examples, benchmarks (corpus=203, suite=213, examples=8, benchmarks=11 programs).
 
 `emitted` is static: every instruction the compiler put in the program's own code objects, including branches that never ran. `executed` counts only what ran, above what an empty program runs. The C++ loop rewrites bytecode to specialized opcodes at runtime and the Rust loop never does, so specialized opcodes can appear in `executed` and never in `emitted`.
 
@@ -17,127 +17,127 @@ Sets measured: corpus, suite, examples, benchmarks (corpus=202, suite=207, examp
 
 | opcode | id | C++ handler | Rust loop | emitted | executed |
 |---|---|---|--:|--:|--:|
-| `CACHE` | 0 | yes | yes | 194 | 196 | 8 | 10 | 0 | 0 | 0 | 0 |
+| `CACHE` | 0 | yes | yes | 195 | 202 | 8 | 11 | 0 | 0 | 0 | 0 |
 | `BINARY_SLICE` | 1 | yes | yes | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `BINARY_SUBSCR` | 2 | yes | yes | 27 | 30 | 3 | 4 | 39 | 45 | 5 | 8 |
-| `BINARY_OP_INPLACE_ADD_UNICODE` | 3 | yes | NO | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
-| `CHECK_EG_MATCH` | 4 | yes | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `CHECK_EXC_MATCH` | 5 | yes | yes | 23 | 28 | 7 | 0 | 26 | 31 | 6 | 0 |
+| `BINARY_OP_INPLACE_ADD_UNICODE` | 3 | yes | yes | 0 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |
+| `CHECK_EG_MATCH` | 4 | yes | yes | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 |
+| `CHECK_EXC_MATCH` | 5 | yes | yes | 23 | 29 | 7 | 0 | 26 | 32 | 6 | 0 |
 | `CLEANUP_THROW` | 6 | yes | yes | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `DELETE_SUBSCR` | 7 | yes | yes | 4 | 6 | 0 | 0 | 4 | 6 | 0 | 0 |
 | `END_ASYNC_FOR` | 8 | yes | yes | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `END_FOR` | 9 | yes | yes | 15 | 17 | 5 | 10 | 0 | 0 | 0 | 0 |
-| `END_SEND` | 10 | yes | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `FORMAT_SIMPLE` | 12 | yes | yes | 3 | 3 | 7 | 2 | 4 | 8 | 2 | 2 |
+| `END_FOR` | 9 | yes | yes | 15 | 18 | 5 | 11 | 0 | 0 | 0 | 0 |
+| `END_SEND` | 10 | yes | yes | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `FORMAT_SIMPLE` | 12 | yes | yes | 3 | 3 | 7 | 3 | 4 | 8 | 2 | 3 |
 | `FORMAT_WITH_SPEC` | 13 | yes | yes | 7 | 8 | 5 | 0 | 7 | 8 | 2 | 0 |
 | `GET_AITER` | 14 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `GET_ANEXT` | 15 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `GET_ITER` | 16 | yes | yes | 15 | 17 | 5 | 10 | 29 | 34 | 5 | 10 |
+| `GET_ITER` | 16 | yes | yes | 15 | 18 | 5 | 11 | 29 | 35 | 5 | 11 |
 | `GET_YIELD_FROM_ITER` | 19 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `INTERPRETER_EXIT` | 20 | yes | yes | 0 | 0 | 0 | 0 | 28 | 31 | 4 | 4 |
 | `LOAD_BUILD_CLASS` | 21 | yes | yes | 11 | 10 | 2 | 0 | 11 | 10 | 1 | 0 |
 | `LOAD_LOCALS` | 22 | yes | yes | 10 | 9 | 2 | 0 | 10 | 9 | 1 | 0 |
-| `MAKE_FUNCTION` | 23 | yes | yes | 46 | 50 | 8 | 5 | 50 | 54 | 7 | 5 |
-| `NOP` | 27 | yes | yes | 24 | 32 | 7 | 0 | 37 | 46 | 7 | 4 |
-| `POP_EXCEPT` | 28 | yes | yes | 25 | 32 | 7 | 0 | 26 | 33 | 6 | 0 |
-| `POP_TOP` | 29 | yes | yes | 192 | 195 | 8 | 10 | 158 | 162 | 8 | 10 |
-| `PUSH_EXC_INFO` | 30 | yes | yes | 25 | 32 | 7 | 0 | 26 | 33 | 6 | 0 |
-| `PUSH_NULL` | 31 | yes | yes | 192 | 194 | 8 | 10 | 187 | 189 | 8 | 10 |
+| `MAKE_FUNCTION` | 23 | yes | yes | 46 | 54 | 8 | 6 | 50 | 58 | 7 | 6 |
+| `NOP` | 27 | yes | yes | 25 | 34 | 7 | 0 | 38 | 48 | 7 | 4 |
+| `POP_EXCEPT` | 28 | yes | yes | 26 | 34 | 7 | 0 | 27 | 35 | 6 | 0 |
+| `POP_TOP` | 29 | yes | yes | 193 | 201 | 8 | 11 | 159 | 168 | 8 | 11 |
+| `PUSH_EXC_INFO` | 30 | yes | yes | 26 | 34 | 7 | 0 | 27 | 35 | 6 | 0 |
+| `PUSH_NULL` | 31 | yes | yes | 193 | 200 | 8 | 11 | 188 | 195 | 8 | 11 |
 | `RETURN_GENERATOR` | 32 | yes | yes | 1 | 1 | 2 | 0 | 6 | 6 | 1 | 0 |
-| `RETURN_VALUE` | 33 | yes | yes | 196 | 198 | 8 | 10 | 46 | 49 | 4 | 9 |
+| `RETURN_VALUE` | 33 | yes | yes | 197 | 204 | 8 | 11 | 46 | 53 | 4 | 10 |
 | `STORE_SLICE` | 35 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `STORE_SUBSCR` | 36 | yes | yes | 7 | 8 | 3 | 5 | 20 | 25 | 4 | 9 |
+| `STORE_SUBSCR` | 36 | yes | yes | 7 | 8 | 3 | 6 | 20 | 25 | 4 | 10 |
 | `TO_BOOL` | 37 | yes | yes | 4 | 7 | 5 | 2 | 17 | 23 | 5 | 6 |
 | `UNARY_INVERT` | 38 | no | yes | 1 | 1 | 0 | 0 | 1 | 1 | 0 | 0 |
 | `UNARY_NEGATIVE` | 39 | yes | yes | 0 | 1 | 3 | 0 | 0 | 1 | 0 | 0 |
 | `UNARY_NOT` | 40 | yes | yes | 1 | 1 | 2 | 0 | 1 | 1 | 1 | 0 |
 | `WITH_EXCEPT_START` | 41 | yes | yes | 1 | 2 | 1 | 0 | 0 | 1 | 0 | 0 |
-| `BINARY_OP` | 42 | yes | yes | 56 | 58 | 8 | 10 | 56 | 59 | 3 | 10 |
-| `BUILD_LIST` | 43 | yes | yes | 42 | 45 | 3 | 4 | 53 | 60 | 5 | 8 |
-| `BUILD_MAP` | 44 | yes | yes | 16 | 19 | 2 | 1 | 30 | 37 | 4 | 5 |
-| `BUILD_SET` | 45 | yes | yes | 1 | 1 | 1 | 0 | 1 | 1 | 0 | 0 |
+| `BINARY_OP` | 42 | yes | yes | 56 | 61 | 8 | 11 | 56 | 62 | 3 | 11 |
+| `BUILD_LIST` | 43 | yes | yes | 43 | 45 | 3 | 4 | 54 | 60 | 5 | 8 |
+| `BUILD_MAP` | 44 | yes | yes | 16 | 19 | 2 | 2 | 30 | 37 | 4 | 6 |
+| `BUILD_SET` | 45 | yes | yes | 1 | 2 | 1 | 0 | 1 | 2 | 0 | 0 |
 | `BUILD_SLICE` | 46 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `BUILD_STRING` | 47 | yes | yes | 3 | 3 | 8 | 1 | 4 | 8 | 2 | 1 |
 | `BUILD_TUPLE` | 48 | yes | yes | 3 | 3 | 3 | 0 | 8 | 8 | 1 | 0 |
-| `CALL` | 49 | yes | yes | 192 | 194 | 8 | 10 | 182 | 184 | 8 | 10 |
+| `CALL` | 49 | yes | yes | 193 | 200 | 8 | 11 | 183 | 190 | 8 | 11 |
 | `CALL_FUNCTION_EX` | 50 | yes | yes | 0 | 0 | 1 | 0 | 14 | 18 | 4 | 4 |
 | `CALL_INTRINSIC_1` | 51 | yes | yes | 2 | 2 | 2 | 0 | 6 | 6 | 1 | 0 |
-| `CALL_INTRINSIC_2` | 52 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `CALL_INTRINSIC_2` | 52 | no | NO | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 |
 | `CALL_KW` | 53 | yes | yes | 8 | 8 | 4 | 0 | 22 | 26 | 4 | 4 |
-| `COMPARE_OP` | 54 | yes | yes | 43 | 47 | 7 | 7 | 48 | 52 | 2 | 7 |
+| `COMPARE_OP` | 54 | yes | yes | 43 | 50 | 7 | 7 | 48 | 55 | 2 | 7 |
 | `CONTAINS_OP` | 55 | yes | yes | 4 | 4 | 3 | 0 | 12 | 16 | 4 | 4 |
 | `CONVERT_VALUE` | 56 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `COPY` | 57 | yes | yes | 28 | 35 | 7 | 0 | 14 | 17 | 7 | 0 |
+| `COPY` | 57 | yes | yes | 29 | 37 | 7 | 0 | 15 | 17 | 7 | 0 |
 | `COPY_FREE_VARS` | 58 | yes | yes | 1 | 1 | 2 | 0 | 6 | 6 | 1 | 0 |
 | `DELETE_ATTR` | 59 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `DELETE_DEREF` | 60 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `DELETE_FAST` | 61 | yes | yes | 0 | 1 | 0 | 0 | 0 | 1 | 0 | 0 |
 | `DELETE_GLOBAL` | 62 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `DELETE_NAME` | 63 | yes | yes | 16 | 14 | 1 | 0 | 15 | 13 | 1 | 0 |
+| `DELETE_NAME` | 63 | yes | yes | 17 | 15 | 1 | 0 | 16 | 14 | 1 | 0 |
 | `DICT_MERGE` | 64 | yes | yes | 0 | 0 | 1 | 0 | 14 | 18 | 4 | 4 |
 | `DICT_UPDATE` | 65 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `EXTENDED_ARG` | 66 | yes | NO | 1 | 0 | 3 | 0 | 1 | 0 | 0 | 0 |
-| `FOR_ITER` | 67 | yes | yes | 15 | 17 | 5 | 10 | 28 | 33 | 5 | 10 |
+| `FOR_ITER` | 67 | yes | yes | 15 | 18 | 5 | 11 | 28 | 34 | 5 | 11 |
 | `GET_AWAITABLE` | 68 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `IMPORT_FROM` | 69 | yes | yes | 3 | 3 | 1 | 0 | 0 | 0 | 1 | 0 |
 | `IMPORT_NAME` | 70 | yes | yes | 18 | 23 | 5 | 4 | 15 | 20 | 4 | 4 |
 | `IS_OP` | 71 | yes | yes | 0 | 0 | 1 | 0 | 14 | 18 | 4 | 4 |
-| `JUMP_BACKWARD` | 72 | yes | yes | 16 | 18 | 7 | 10 | 20 | 22 | 3 | 10 |
-| `JUMP_BACKWARD_NO_INTERRUPT` | 73 | yes | yes | 8 | 11 | 1 | 0 | 6 | 9 | 0 | 0 |
-| `JUMP_FORWARD` | 74 | yes | yes | 4 | 7 | 2 | 1 | 18 | 25 | 4 | 5 |
-| `LIST_APPEND` | 75 | yes | yes | 3 | 5 | 3 | 3 | 8 | 10 | 2 | 3 |
+| `JUMP_BACKWARD` | 72 | yes | yes | 16 | 19 | 7 | 11 | 20 | 23 | 3 | 11 |
+| `JUMP_BACKWARD_NO_INTERRUPT` | 73 | yes | yes | 8 | 13 | 1 | 0 | 6 | 11 | 0 | 0 |
+| `JUMP_FORWARD` | 74 | yes | yes | 5 | 7 | 2 | 1 | 19 | 25 | 4 | 5 |
+| `LIST_APPEND` | 75 | yes | yes | 4 | 5 | 3 | 3 | 9 | 10 | 2 | 3 |
 | `LIST_EXTEND` | 76 | yes | yes | 16 | 18 | 3 | 0 | 20 | 23 | 1 | 0 |
-| `LOAD_ATTR` | 77 | yes | yes | 36 | 33 | 5 | 7 | 43 | 41 | 4 | 7 |
+| `LOAD_ATTR` | 77 | yes | yes | 36 | 33 | 5 | 8 | 43 | 41 | 4 | 8 |
 | `LOAD_COMMON_CONSTANT` | 78 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `LOAD_CONST` | 79 | yes | yes | 196 | 198 | 8 | 10 | 50 | 54 | 7 | 5 |
+| `LOAD_CONST` | 79 | yes | yes | 197 | 204 | 8 | 11 | 50 | 58 | 7 | 6 |
 | `LOAD_DEREF` | 80 | yes | yes | 1 | 1 | 2 | 0 | 6 | 6 | 1 | 0 |
-| `LOAD_FAST` | 81 | yes | yes | 41 | 43 | 8 | 5 | 55 | 61 | 4 | 9 |
-| `LOAD_FAST_AND_CLEAR` | 82 | yes | yes | 4 | 5 | 3 | 3 | 9 | 10 | 2 | 3 |
-| `LOAD_FAST_CHECK` | 83 | yes | NO | 1 | 0 | 1 | 0 | 1 | 0 | 0 | 0 |
-| `LOAD_FAST_LOAD_FAST` | 84 | yes | yes | 7 | 8 | 7 | 5 | 20 | 25 | 4 | 9 |
+| `LOAD_FAST` | 81 | yes | yes | 42 | 46 | 8 | 6 | 56 | 64 | 4 | 10 |
+| `LOAD_FAST_AND_CLEAR` | 82 | yes | yes | 4 | 6 | 3 | 3 | 9 | 11 | 2 | 3 |
+| `LOAD_FAST_CHECK` | 83 | yes | yes | 1 | 1 | 1 | 0 | 1 | 1 | 0 | 0 |
+| `LOAD_FAST_LOAD_FAST` | 84 | yes | yes | 7 | 8 | 7 | 6 | 20 | 25 | 4 | 10 |
 | `LOAD_FROM_DICT_OR_DEREF` | 85 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `LOAD_FROM_DICT_OR_GLOBALS` | 86 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `LOAD_GLOBAL` | 87 | yes | yes | 29 | 32 | 7 | 5 | 41 | 49 | 5 | 9 |
-| `LOAD_NAME` | 88 | yes | yes | 194 | 196 | 8 | 10 | 188 | 190 | 8 | 10 |
-| `LOAD_SMALL_INT` | 89 | yes | yes | 133 | 141 | 8 | 10 | 125 | 134 | 6 | 10 |
+| `LOAD_GLOBAL` | 87 | yes | yes | 30 | 35 | 7 | 6 | 42 | 52 | 5 | 10 |
+| `LOAD_NAME` | 88 | yes | yes | 195 | 202 | 8 | 11 | 189 | 196 | 8 | 11 |
+| `LOAD_SMALL_INT` | 89 | yes | yes | 133 | 146 | 8 | 11 | 125 | 139 | 6 | 11 |
 | `LOAD_SPECIAL` | 90 | yes | yes | 1 | 2 | 1 | 0 | 5 | 2 | 1 | 0 |
 | `LOAD_SUPER_ATTR` | 91 | yes | yes | 0 | 0 | 1 | 0 | 0 | 0 | 1 | 0 |
 | `MAKE_CELL` | 92 | yes | yes | 11 | 10 | 2 | 0 | 16 | 15 | 1 | 0 |
 | `MAP_ADD` | 93 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `MATCH_CLASS` | 94 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `POP_JUMP_IF_FALSE` | 95 | yes | yes | 45 | 53 | 7 | 3 | 56 | 66 | 8 | 7 |
-| `POP_JUMP_IF_NONE` | 96 | yes | yes | 1 | 0 | 0 | 0 | 15 | 18 | 4 | 4 |
-| `POP_JUMP_IF_NOT_NONE` | 97 | yes | yes | 0 | 0 | 1 | 0 | 14 | 18 | 4 | 4 |
+| `POP_JUMP_IF_FALSE` | 95 | yes | yes | 45 | 56 | 7 | 3 | 56 | 69 | 8 | 7 |
+| `POP_JUMP_IF_NONE` | 96 | yes | yes | 2 | 1 | 0 | 0 | 16 | 19 | 4 | 4 |
+| `POP_JUMP_IF_NOT_NONE` | 97 | yes | yes | 1 | 0 | 1 | 0 | 15 | 18 | 4 | 4 |
 | `POP_JUMP_IF_TRUE` | 98 | yes | yes | 3 | 4 | 4 | 3 | 16 | 21 | 5 | 5 |
-| `RAISE_VARARGS` | 99 | yes | yes | 12 | 17 | 1 | 0 | 13 | 22 | 0 | 0 |
-| `RERAISE` | 100 | yes | yes | 29 | 36 | 7 | 3 | 5 | 7 | 5 | 0 |
+| `RAISE_VARARGS` | 99 | yes | yes | 13 | 17 | 1 | 0 | 14 | 22 | 0 | 0 |
+| `RERAISE` | 100 | yes | yes | 30 | 39 | 7 | 3 | 6 | 7 | 5 | 0 |
 | `SEND` | 101 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `SET_ADD` | 102 | yes | yes | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 |
+| `SET_ADD` | 102 | yes | yes | 1 | 1 | 0 | 0 | 1 | 1 | 0 | 0 |
 | `SET_FUNCTION_ATTRIBUTE` | 103 | yes | yes | 4 | 5 | 4 | 0 | 9 | 10 | 3 | 0 |
 | `SET_UPDATE` | 104 | yes | yes | 0 | 1 | 1 | 0 | 0 | 1 | 0 | 0 |
 | `STORE_ATTR` | 105 | yes | yes | 6 | 4 | 2 | 0 | 19 | 21 | 4 | 4 |
 | `STORE_DEREF` | 106 | yes | yes | 10 | 9 | 2 | 0 | 15 | 14 | 1 | 0 |
-| `STORE_FAST` | 107 | yes | yes | 10 | 10 | 8 | 5 | 24 | 28 | 5 | 9 |
-| `STORE_FAST_LOAD_FAST` | 108 | yes | yes | 4 | 5 | 2 | 1 | 9 | 10 | 1 | 1 |
+| `STORE_FAST` | 107 | yes | yes | 10 | 12 | 8 | 6 | 24 | 30 | 5 | 10 |
+| `STORE_FAST_LOAD_FAST` | 108 | yes | yes | 4 | 6 | 2 | 1 | 9 | 11 | 1 | 1 |
 | `STORE_FAST_STORE_FAST` | 109 | yes | yes | 0 | 0 | 1 | 0 | 5 | 5 | 1 | 0 |
-| `STORE_GLOBAL` | 110 | yes | yes | 1 | 0 | 0 | 0 | 1 | 0 | 0 | 0 |
-| `STORE_NAME` | 111 | yes | yes | 130 | 131 | 8 | 10 | 120 | 118 | 8 | 10 |
-| `SWAP` | 112 | yes | yes | 7 | 9 | 3 | 3 | 21 | 27 | 5 | 7 |
+| `STORE_GLOBAL` | 110 | yes | yes | 1 | 1 | 0 | 0 | 1 | 1 | 0 | 0 |
+| `STORE_NAME` | 111 | yes | yes | 131 | 136 | 8 | 11 | 121 | 123 | 8 | 11 |
+| `SWAP` | 112 | yes | yes | 8 | 10 | 3 | 3 | 22 | 28 | 5 | 7 |
 | `UNPACK_EX` | 113 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `UNPACK_SEQUENCE` | 114 | yes | yes | 4 | 4 | 2 | 0 | 9 | 9 | 2 | 0 |
 | `YIELD_VALUE` | 115 | yes | yes | 1 | 1 | 2 | 0 | 6 | 6 | 1 | 0 |
-| `RESUME` | 149 | yes | yes | 196 | 198 | 8 | 10 | 49 | 48 | 4 | 5 |
-| `BINARY_OP_ADD_FLOAT` | 150 | yes | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 3 |
-| `BINARY_OP_ADD_INT` | 151 | yes | NO | 0 | 0 | 0 | 0 | 11 | 13 | 1 | 10 |
-| `BINARY_OP_ADD_UNICODE` | 152 | yes | NO | 0 | 0 | 0 | 0 | 6 | 6 | 1 | 0 |
-| `BINARY_OP_MULTIPLY_FLOAT` | 153 | yes | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `BINARY_OP_MULTIPLY_INT` | 154 | yes | NO | 0 | 0 | 0 | 0 | 5 | 6 | 1 | 5 |
-| `BINARY_OP_SUBTRACT_FLOAT` | 155 | yes | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| `BINARY_OP_SUBTRACT_INT` | 156 | yes | NO | 0 | 0 | 0 | 0 | 20 | 23 | 0 | 3 |
-| `CONTAINS_OP_DICT` | 188 | yes | NO | 0 | 0 | 0 | 0 | 14 | 18 | 4 | 4 |
-| `CONTAINS_OP_SET` | 189 | yes | NO | 0 | 0 | 0 | 0 | 5 | 5 | 1 | 0 |
-| `LOAD_CONST_IMMORTAL` | 207 | yes | yes | 0 | 0 | 0 | 0 | 150 | 155 | 8 | 9 |
-| `RESUME_CHECK` | 212 | yes | yes | 0 | 0 | 0 | 0 | 45 | 52 | 4 | 6 |
+| `RESUME` | 149 | yes | yes | 197 | 204 | 8 | 11 | 49 | 52 | 4 | 6 |
+| `BINARY_OP_ADD_FLOAT` | 150 | yes | yes | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 3 |
+| `BINARY_OP_ADD_INT` | 151 | yes | yes | 0 | 0 | 0 | 0 | 11 | 15 | 1 | 11 |
+| `BINARY_OP_ADD_UNICODE` | 152 | yes | yes | 0 | 0 | 0 | 0 | 6 | 6 | 1 | 0 |
+| `BINARY_OP_MULTIPLY_FLOAT` | 153 | yes | yes | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `BINARY_OP_MULTIPLY_INT` | 154 | yes | yes | 0 | 0 | 0 | 0 | 5 | 7 | 1 | 6 |
+| `BINARY_OP_SUBTRACT_FLOAT` | 155 | yes | yes | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `BINARY_OP_SUBTRACT_INT` | 156 | yes | yes | 0 | 0 | 0 | 0 | 20 | 25 | 0 | 3 |
+| `CONTAINS_OP_DICT` | 188 | yes | yes | 0 | 0 | 0 | 0 | 14 | 18 | 4 | 4 |
+| `CONTAINS_OP_SET` | 189 | yes | yes | 0 | 0 | 0 | 0 | 5 | 5 | 1 | 0 |
+| `LOAD_CONST_IMMORTAL` | 207 | yes | yes | 0 | 0 | 0 | 0 | 151 | 160 | 8 | 10 |
+| `RESUME_CHECK` | 212 | yes | yes | 0 | 0 | 0 | 0 | 45 | 54 | 4 | 6 |
 | `MIN_INSTRUMENTED_OPCODE` | 237 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `INSTRUMENTED_CALL_KW` | 241 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | `INSTRUMENTED_CALL_FUNCTION_EX` | 242 | no | NO | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -153,22 +153,21 @@ These are the constructs the corpus cannot catch a port hole in, because nothing
 | opcode | id | Rust loop |
 |---|---|---|
 | `BINARY_SLICE` | 1 | yes |
-| `CHECK_EG_MATCH` | 4 | NO |
 | `CLEANUP_THROW` | 6 | yes |
 | `END_ASYNC_FOR` | 8 | yes |
-| `END_SEND` | 10 | NO |
+| `END_SEND` | 10 | yes |
 | `INTERPRETER_EXIT` | 20 | yes |
 
 ## Port holes: emitted by the compiler, not matched by the Rust loop
 
 | opcode | id | programs that emit it |
 |---|---|---|
+| `CALL_INTRINSIC_2` | 52 | `tests/conformance/195_exception_group_star.alif` |
 | `EXTENDED_ARG` | 66 | `examples/Statements.alif`, `examples/XOGame.alif`, `examples/لعبة_اكس-او_بالذكاء_الإصطناعي.alif`, `tests/conformance/191_opcode_extended_arg.alif` |
-| `LOAD_FAST_CHECK` | 83 | `examples/Statements.alif`, `tests/conformance/190_opcode_load_fast_check.alif` |
 
 ## Executed with no C++ handler of its own (specialized rewrites)
 
-`UNARY_INVERT` (38)
+`UNARY_INVERT` (38), `CALL_INTRINSIC_2` (52)
 
 ## Specialized forms the reference executed (never emitted, so the Rust loop never sees them)
 

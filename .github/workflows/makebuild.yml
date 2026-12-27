@@ -119,8 +119,10 @@ jobs:
           nm build/alif | grep -q alifRustEval_alifEval_evalFrameDefault
           nm build/alif | grep -q alifEval_evalFrameDefault_cpp
 
-      - name: prove every opcode in the C++ switch has a Rust arm
-        run: scripts/check-opcode-coverage.sh
+      # Opcode coverage is measured from the compiler's own output in its own job
+      # (opcode-emission below). A TARGET-block comparison cannot see an opcode the
+      # C++ switch handles inside another handler's block, and it reported "no
+      # gaps" while CALL_INTRINSIC_2 killed every خلل* program on the port.
 
       - name: prove the Rust CLI is in the published binary
         run: |
@@ -167,6 +169,29 @@ jobs:
           name: alif-linux-x86_64
           path: linuxBuild/build/alif
           if-no-files-found: error
+
+  # What the compiler actually emits, against the pinned map. This is the check
+  # that catches a new opcode the day it appears: a TARGET comparison cannot see
+  # an opcode handled inside another handler's block, and it reported "no gaps"
+  # while CALL_INTRINSIC_2 killed every خلل* program on the port.
+  opcode-emission:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: ./linuxBuild
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: configure
+        run: ./configure
+
+      - name: build the C++ reference with the measurement hooks and compare
+        run: ../scripts/check-opcode-emission.sh
 
   publish:
     needs: linux-build
