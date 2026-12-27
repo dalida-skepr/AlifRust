@@ -40,4 +40,8 @@ $CXX -std=c++20 -O2 -w $INC -c "$HERE/eval/bridges.cpp" -o "$HERE/eval/bridges.o
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/eval/eval_switch.cpp" -o "$HERE/eval/eval_switch.o"
 echo "== cargo: eval"
 ( cd "$HERE/eval" && cargo build --release )
+echo "== bridges (cli)"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/cli/bridges.cpp" -o "$HERE/cli/bridges.o"
+echo "== cargo: cli"
+( cd "$HERE/cli" && cargo build --release )
 echo "== done"

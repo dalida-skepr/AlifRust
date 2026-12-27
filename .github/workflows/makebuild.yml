@@ -32,6 +32,7 @@ jobs:
             ~/.cargo/git
             rust-port/abiport/target
             rust-port/parser/target
+            rust-port/cli/target
           key: ${{ runner.os }}-cargo-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('rust-port/**/Cargo.toml', 'rust-port/**/Cargo.lock') }}
 
       - name: configure
@@ -66,11 +67,12 @@ jobs:
         run: ../scripts/run-tests.sh build/alif rust-lexer
 
       # The published binary is whatever the LAST build step leaves behind, so this
-      # is the one that ships: lexer, parser, compiler and the eval loop, all Rust.
-      - name: build the full Rust path (lexer, parser, compiler, eval)
+      # is the one that ships: lexer, parser, compiler, the eval loop and the CLI,
+      # all Rust.
+      - name: build the full Rust path (lexer, parser, compiler, eval, CLI)
         run: |
-          rm -f build/obj/AlifCore/Objects/AlifParser.o build/alif
-          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1
+          rm -f build/obj/AlifCore/Objects/AlifParser.o build/obj/Alif/alif.o build/alif
+          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1
 
       - name: prove all three Rust families are in the published binary
         run: |
@@ -85,6 +87,13 @@ jobs:
         run: |
           nm build/alif | grep -q alifRustEval_alifEval_evalFrameDefault
           nm build/alif | grep -q alifEval_evalFrameDefault_cpp
+
+      - name: prove the Rust CLI is in the published binary
+        run: |
+          nm build/alif | grep -q alifRustCli_main
+
+      - name: test the CLI surfaces
+        run: ../scripts/run-cli-tests.sh build/alif rust-cli
 
       - name: test the full Rust path
         run: ../scripts/run-tests.sh build/alif rust-all
@@ -202,7 +211,7 @@ jobs:
           checkout. Unpack it (tar -xzf) and run ./alif-$VERSION-linux-x86_64/alif prog.alif;
           the bare download is not executable until you chmod +x it, because the binary finds the standard library by searching upward from its
           own directory and the bare download has none. Set ALIF_CPP_EVAL=1 to run the C++
-          interpreter instead of Rust. On six benchmark programs it takes 6.612 s against
+          interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one. On six benchmark programs it takes 6.612 s against
           5.299 s for the C++ build, a ratio of 1.25, best of three runs on one machine.
           android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
           windows-x86_64: C++ path only (no Rust path on Windows yet).

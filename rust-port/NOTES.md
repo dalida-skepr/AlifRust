@@ -2251,3 +2251,30 @@ tests 27/27 both modes.
 
 Left: b4 (1.37) and b5 (1.24), both dict-heavy and no longer call-bound. b5 is 2.16M dict lookups
 through a method call plus 15M string builds.
+
+## CLI stage: ported to Rust, and the two things it inherited on purpose
+
+`rust-port/cli` is a line-by-line translation of `source/Alif/alif.cpp`: the entry point, the
+initialisation order, running a file, running a command string (`-ص`), the empty module branch (`-ك`),
+the stdin path, and the exit codes. The C++ entry stays in the binary and `ALIF_CPP_CLI=1` selects it,
+which is what `rust-port/cli/check.sh` compares against.
+
+Two reference behaviours are kept rather than fixed, because a port that answers differently fails the
+gate and a fix hidden in a port is how the two diverge for good (both in `عيوب-الـ-C++-الأصلية.md`, defect 12):
+
+- **There is no REPL.** `alifMain_runStdin` returns 2 and every interactive call in `alif.cpp` is
+  commented out, so `alif`, `alif -` and a piped program all exit 2 without reading a byte. The three
+  cases the port is tested on (empty input, a syntax error on stdin, Ctrl-D) are therefore all "exit 2,
+  nothing printed", and that is what the `cli08`-`cli11` tests record.
+- **The interactive path segfaults.** With a real tty, `stdin_isInteractive` is true, `alifMain_runStartup`
+  runs, its startup object stays null because the ALIFSTARTUP lookup is commented out, and it calls
+  `_alif_fOpenObj(nullptr, "r")`. The Rust port makes the same call and crashes the same way: the gate's
+  pty step requires the same status (139) and the same bytes from both binaries.
+
+Also inherited, and not a CLI bug: `-ص` with a successful program prints nothing through a pipe
+(exit 0) while errors reach stderr. The buffering is in `AlifRun.cpp`; the port adds no flush.
+
+The gate (`rust-port/cli/check.sh`) builds the C++ reference and the Rust CLI, then requires identical
+bytes and identical exit status on the 12 `tests/cli*.sh` transcripts, on all 27 language programs, and
+on the pty surfaces. It refuses a stale build: `make` links the crate rather than building it, and
+changing `CPPFLAGS` does not rebuild `Alif.o` on its own.

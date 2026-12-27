@@ -1,0 +1,7 @@
+--- missing_file
+exit: 2
+stdout:
+<alif>: لا يمكن فتح الملف <repo>/tests/cli_fixtures/no_such_file.alif: [Errno 2] لا يوجد ملف او مسار بهذا الاسم
+<eof>
+stderr:
+<eof>

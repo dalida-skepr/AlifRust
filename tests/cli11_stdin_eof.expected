@@ -1,0 +1,12 @@
+--- eof_at_once
+exit: 2
+stdout:
+<eof>
+stderr:
+<eof>
+--- dash_and_eof
+exit: 2
+stdout:
+<eof>
+stderr:
+<eof>
