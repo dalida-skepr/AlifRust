@@ -2457,9 +2457,15 @@ answer before it was caught:
    constants proves it: the shipped binary aborted on "opcode 66 is not ported yet"
    while the C++ printed the answer.
 
-The rule that covers all three: a measurement has to name the thing it measured and
+4. **A pipe drops the exit code.** `prog | tail -1` reports tail's status, so a
+   program that printed its first line and then died with SIGSEGV looks like a clean
+   run. That is how a `خلل*` program was first reported as working on the reference
+   when the reference was crashing: the output was there, the exit code was not.
+   Capture the status of the binary, never of the pipeline.
+
+The rule that covers all four: a measurement has to name the thing it measured and
 show that thing actually happened - the artefact that was downloaded, the instruction
-that was executed, the opcode that was emitted.
+that was executed, the opcode that was emitted, the exit code of the process itself.
 
 ## The twelve aliased opcode arms are coverage, not a foundation (27 December 2026)
 
