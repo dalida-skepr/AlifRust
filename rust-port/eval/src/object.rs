@@ -77,6 +77,11 @@ pub unsafe fn compactValue(o: *mut c_void) -> Option<isize> {
     Some(sign * digit)
 }
 
+#[inline(always)]
+pub fn isImmediate(bits: usize) -> bool {
+    bits & 0b111 == 0b010
+}
+
 /// The same as `compactValue`, with no call into C++: the type pointer is read
 /// straight out of the object and compared with the exact long type, which is
 /// what `ALIFLONG_CHECKEXACT` does. Everything else about the tag and digit is
@@ -85,6 +90,10 @@ pub unsafe fn compactValue(o: *mut c_void) -> Option<isize> {
 pub unsafe fn compactValueFast(o: *mut c_void) -> Option<isize> {
     if o.is_null() {
         return None;
+    }
+    // A tagged immediate is not a pointer: read the value, never dereference it.
+    if isImmediate(o as usize) {
+        return Some((o as isize) >> 3);
     }
     let ty = word(o as *const c_void, TYPE_OFFSET);
     if ty != longType() {

@@ -185,7 +185,7 @@ const ALIF_EVAL_EVENTS_MASK: usize = 0xFF;
 /// anything else gets a new reference.
 #[inline(always)]
 unsafe fn stackRefDup(r: AlifStackRef) -> AlifStackRef {
-    if r.bits & 1 == 1 {
+    if isImmediate(r.bits) || r.bits & 1 == 1 {
         return r;
     }
     let object = r.asObjectBorrow();
@@ -200,6 +200,10 @@ unsafe fn stackRefDup(r: AlifStackRef) -> AlifStackRef {
 /// `ALIFSTACKREF_CLOSE`.
 #[inline(always)]
 unsafe fn stackRefClose(r: AlifStackRef) {
+    if isImmediate(r.bits) {
+        // An unboxed integer is not an object: there is nothing to release.
+        return;
+    }
     if r.bits & 1 != 1 {
         let object = r.asObjectBorrow();
         if object.is_null() {
@@ -433,6 +437,48 @@ pub(crate) unsafe fn boundary(bits: usize, opcode: u8) -> *mut c_void {
         boundaryViolation(immediateBits(7), opcode);
     }
     (bits & !1) as *mut c_void
+}
+
+/// An argument on its way to C++: boxes an immediate into a real object, exposes
+/// that object to the bridge, and releases the temporary when the guard drops.
+/// One integer object per crossing, freed exactly once, and no arm has to
+/// remember either half.
+pub(crate) struct Boundary {
+    ptr: *mut c_void,
+    boxed: bool,
+}
+
+impl Boundary {
+    #[inline(always)]
+    pub(crate) unsafe fn new(bits: usize, opcode: u8) -> Boundary {
+        if isImmediate(bits) {
+            let v = immediateValue(bits) as usize;
+            let o = alifRustC_eval_longFromSizeT(v);
+            if o.is_null() {
+                boundaryViolation(bits, opcode);
+            }
+            Boundary { ptr: o, boxed: true }
+        } else {
+            Boundary {
+                ptr: boundary(bits, opcode),
+                boxed: false,
+            }
+        }
+    }
+
+    #[inline(always)]
+    pub(crate) fn ptr(&self) -> *mut c_void {
+        self.ptr
+    }
+}
+
+impl Drop for Boundary {
+    #[inline(always)]
+    fn drop(&mut self) {
+        if self.boxed && !self.ptr.is_null() {
+            unsafe { alifRustC_eval_decref(self.ptr) };
+        }
+    }
 }
 
 /// Checks a run of argument slots before they cross into a callee. A call is the
@@ -808,10 +854,9 @@ pub unsafe fn run(
                     }
                 }
                 (*frame).stackPointer = stackPointer;
-                let res = alifRustC_eval_getItem(
-                    boundary(container.bits, opcode),
-                    boundary(sub.bits, opcode),
-                );
+                let containerArg = Boundary::new(container.bits, opcode);
+                let subArg = Boundary::new(sub.bits, opcode);
+                let res = alifRustC_eval_getItem(containerArg.ptr(), subArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(container);
@@ -861,11 +906,9 @@ pub unsafe fn run(
                     continue;
                 }
                 (*frame).stackPointer = stackPointer;
-                let res = alifRustC_eval_binaryOp(
-                    oparg as i32,
-                    boundary(lhs.bits, opcode),
-                    boundary(rhs.bits, opcode),
-                );
+                let lhsArg = Boundary::new(lhs.bits, opcode);
+                let rhsArg = Boundary::new(rhs.bits, opcode);
+                let res = alifRustC_eval_binaryOp(oparg as i32, lhsArg.ptr(), rhsArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(lhs);
@@ -1053,9 +1096,11 @@ pub unsafe fn run(
                     continue;
                 }
                 (*frame).stackPointer = stackPointer;
+                let leftArg = Boundary::new(left.bits, opcode);
+                let rightArg = Boundary::new(right.bits, opcode);
                 let resObj = alifRustC_eval_richCompare(
-                    boundary(left.bits, opcode),
-                    boundary(right.bits, opcode),
+                    leftArg.ptr(),
+                    rightArg.ptr(),
                     (oparg >> 5) as i32,
                 );
                 stackPointer = (*frame).stackPointer;
@@ -1100,7 +1145,8 @@ pub unsafe fn run(
                 nextInstr = nextInstr.add(2);
                 let iter = *stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
-                let nextObj = alifRustC_eval_iterNext(boundary(iter.bits, opcode));
+                let iterArg = Boundary::new(iter.bits, opcode);
+                let nextObj = alifRustC_eval_iterNext(iterArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 if nextObj.is_null() {

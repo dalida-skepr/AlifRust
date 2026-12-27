@@ -2032,3 +2032,22 @@ have to know about it, and only three:
 
 Until all three are in, nothing gets unboxed: a half-applied representation is exactly the
 failure main warned about, where small inputs still print the right answer.
+
+## 2026-12-27 06:02 — the groundwork for unboxing, and why the last step is not done
+
+In: `stackRefClose`/`stackRefDup` treat an immediate as owning nothing; `compactValueFast`
+reads an immediate instead of dereferencing it; `Boundary` boxes an immediate into a real
+object for a bridge call and releases the temporary on drop, and BINARY_OP, COMPARE_OP,
+BINARY_SUBSCR and FOR_ITER use it. Gate 38/38 in all six phases, plain and assertion builds.
+
+Not in: an actual immediate on the stack. The reason is a count, not a doubt. An unboxed value
+that survives one instruction can reach any arm that reads a slot and hands it to C++, and
+there are 56 such reads (42 in evalLoop.rs, 14 in call_handlers.rs). TO_BOOL is the smallest
+example: it calls `objIsTrue(value.asObjectBorrow())`, which would dereference a tagged integer
+as a pointer. Converting all 56 to the owning helper is mechanical, but each one has to be read
+for who owns the boxed temporary, and that is a session of its own rather than the last ten
+minutes of this one.
+
+The order for that session: convert the 56 reads to `Boundary` first with the representation
+unchanged (the gate proves no behaviour moved), then put the first immediate on the stack in
+BINARY_OP, then measure.
