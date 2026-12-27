@@ -274,8 +274,23 @@ unsafe fn decrefFast(o: *mut c_void) {
 unsafe fn setLocal(frame: *mut AlifInterpreterFrame, i: usize, v: AlifStackRef) {
     let slot = (*frame).localsPlus().add(i);
     let old = *slot;
-    *slot = v;
+    // A local is a boundary: the C++ frame teardown walks localsPlus and decrefs
+    // every slot as a pointer, so an unboxed integer must never be written here.
+    *slot = boxSlot(v.bits);
     stackRefClose(old);
+}
+
+/// A stack ref that is safe to store where C++ may walk it: an immediate is
+/// boxed into a real object the slot then owns.
+#[inline(always)]
+unsafe fn boxSlot(bits: usize) -> AlifStackRef {
+    if isImmediate(bits) {
+        AlifStackRef {
+            bits: alifRustC_eval_refFromSteal(stolen(bits)),
+        }
+    } else {
+        AlifStackRef { bits }
+    }
 }
 
 #[cold]
@@ -947,7 +962,11 @@ pub unsafe fn run(
                             _ => None,
                         };
                         if let Some(v) = r {
-                            let bits = intBits(v);
+                            let bits = if v <= IMMEDIATE_MAX && v >= IMMEDIATE_MIN {
+                                immediateBits(v)
+                            } else {
+                                intBits(v)
+                            };
                             if bits != 0 {
                                 stackRefClose(lhs);
                                 stackRefClose(rhs);
