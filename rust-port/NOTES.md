@@ -2210,3 +2210,14 @@ Next time: start from the C++ `_DO_CALL` inline block and compare it against
 `call_handlers::call` slot by slot, especially `args`/`total_args` when `selfOrNull` is null
 and when the callee is a method. The frame counter is the instrument: 369 entries for 100
 calls means nothing is inlined; 9 means it is.
+
+Second probe, same session: with the guard dropped, the inline calls that DO happen are sound - the
+bridge logged total=2 pos=2 and total=4 pos=4 frames with sane stackPointer, localsPlus and
+instrPtr. The failure comes later and lands on a call that is NOT inlined (a builtin reached
+through vectorcall, `الخصائص_من_المحمل`), which reports both of its positional args missing.
+That points at the caller's stack pointer left behind by the inline call rather than at the
+frame push: after an inline call we set the caller's sp to `original - 2 - oparg` and the result
+lands there on return, and the next call in that frame then reads its callable/self/args from
+slots that no longer line up. Check that against the C++'s `stackPointer += -2 - oparg;` plus
+`DISPATCH_INLINED`, and against how `_alifFrame_getStackPointer` reads back the field, before
+touching anything else.
