@@ -82,7 +82,7 @@ jobs:
           find build/obj -name "*.o" -delete 2>/dev/null || true
           rm -f build/alif
           touch /tmp/alif-final-build-start
-          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1
+          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1
 
       # A stale object is what a green CI looks like: no error, a working binary,
       # and a shipped artifact that is not the code we measured. So this asks for
@@ -143,6 +143,8 @@ jobs:
         working-directory: .
         run: scripts/check-opcode-coverage.sh
       - name: differential string check
+        # Not twenty seconds: it builds both paths from clean objects and takes three
+        # to four minutes. The time is the price of not comparing against stale objects.
         run: bash rust-port/eval/ustrcheck.sh
 
       - name: prove the Rust CLI is in the published binary
