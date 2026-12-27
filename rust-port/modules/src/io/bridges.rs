@@ -94,3 +94,53 @@ pub unsafe fn lit(slot: &OnceLock<usize>, name: &CStr) -> P {
         }
     }
 }
+
+extern "C" {
+    // ---- ملف الأوصاف (FileIO): الحقول، من io_file_def.cpp ----
+    pub fn alifRustC_fileIO_fd(o: P) -> *mut i32;
+    pub fn alifRustC_fileIO_flag(o: P, which: i32) -> i32;
+    pub fn alifRustC_fileIO_setFlag(o: P, which: i32, value: i32);
+    pub fn alifRustC_fileIO_stat(o: P) -> *mut *mut c_void;
+
+    // ---- نداءات النظام، من io_file_bridges.cpp ----
+    pub fn alifRustC_openPath(path: *const c_char, flags: i32, err: *mut i32) -> i32;
+    pub fn alifRustC_closeFd(fd: i32, err: *mut i32) -> i32;
+    pub fn alifRustC_readFd(fd: i32, buf: *mut c_void, len: i64, err: *mut i32) -> i64;
+    pub fn alifRustC_writeFd(fd: i32, buf: *const c_void, len: i64, err: *mut i32) -> i64;
+    pub fn alifRustC_lseekFd(fd: i32, pos: i64, whence: i32) -> i64;
+    pub fn alifRustC_isattyFd(fd: i32) -> i32;
+    pub fn alifRustC_oflag(which: i32) -> i32;
+    pub fn alifRustC_errnoCode(which: i32) -> i32;
+    pub fn alifRustC_readMax() -> i64;
+    pub fn alifRustC_sizeTMax() -> i64;
+    pub fn alifRustC_smallChunk() -> i64;
+    pub fn alifRustC_defaultBufferSize() -> i64;
+
+    // ---- stat ----
+    pub fn alifRustC_statAlloc() -> *mut c_void;
+    pub fn alifRustC_statFree(stat: *mut c_void);
+    pub fn alifRustC_fstatNoraise(fd: i32, stat: *mut c_void) -> i32;
+    pub fn alifRustC_statSize(stat: *mut c_void) -> i64;
+    pub fn alifRustC_statIsDir(stat: *mut c_void) -> i32;
+    pub fn alifRustC_statIsChr(stat: *mut c_void) -> i32;
+    pub fn alifRustC_statBlkSize(stat: *mut c_void) -> i64;
+
+    // ---- AlifCore ----
+    pub fn alifRustC_longAsInt(o: P) -> i32;
+    pub fn alifRustC_longAsLongLong(o: P) -> i64;
+    pub fn alifRustC_longFromLongLong(v: i64) -> P;
+    pub fn alifRustC_longFromLong(v: i64) -> P;
+    pub fn alifRustC_longFromSizeT(v: i64) -> P;
+    pub fn alifRustC_boolFromLong(v: i64) -> P;
+    pub fn alifRustC_longCheckObj(o: P) -> i32;
+    pub fn alifRustC_uStrFsConverter(o: P, result: *mut P) -> i32;
+    pub fn alifRustC_setFromErrnoWithFilenameObject(exc: P, filename: P) -> i32;
+    pub fn alifRustC_bytesResize(p: *mut P, n: i64) -> i32;
+    pub fn alifRustC_excOverflowError() -> P;
+    pub fn alifRustC_setRaisedException(exc: P);
+    pub fn alifRustC_typeAlloc(typ: P, nitems: i64) -> P;
+    pub fn alifRustC_rawIOBaseClose(cls: P, self_: P) -> P;
+    pub fn alifRustC_callFunctionOi(callable: P, name: P, flags: i32) -> P;
+    pub fn alifRustC_errno() -> i32;
+    pub fn alifRustC_setErrno(v: i32);
+}

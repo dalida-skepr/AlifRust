@@ -47,6 +47,8 @@ $CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/time_def.cpp"    -o "$HERE/modules
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/signal_def.cpp"  -o "$HERE/modules/signal_def.o"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/io_bridges.cpp"  -o "$HERE/modules/io_bridges.o"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/io_base_def.cpp" -o "$HERE/modules/io_base_def.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/io_file_bridges.cpp" -o "$HERE/modules/io_file_bridges.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/io_file_def.cpp" -o "$HERE/modules/io_file_def.o"
 echo "== cargo: modules"
 ( cd "$HERE/modules" && cargo build --release )
 echo "== cargo: eval"

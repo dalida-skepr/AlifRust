@@ -5,4 +5,5 @@
 //! الثابتة تُخزَّن في كائنات ألف، وتستدعي دوال رست عبر ترابط C.
 
 pub mod base;
+pub mod file;
 pub mod bridges;

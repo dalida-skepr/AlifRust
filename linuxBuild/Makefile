@@ -94,8 +94,8 @@ endif
 # الذي ينادي دوال رست. النسخة ++C تبقى في الشجرة كمرجع للمقارنة.
 MODULES_DIR = $(RUSTPORT_DIR)/modules
 ifeq ($(USE_RUST_MODULES), 1)
-	MODULES_FILTER = $(OBJ_DIR)/Modules/MathModule.o $(OBJ_DIR)/Modules/_CodecsModule.o $(OBJ_DIR)/Modules/_RandomModule.o $(OBJ_DIR)/Modules/TimeModule.o $(OBJ_DIR)/Modules/SignalModule.o $(OBJ_DIR)/Modules/_io/IOBase.o
-	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o $(MODULES_DIR)/codecs_def.o $(MODULES_DIR)/random_def.o $(MODULES_DIR)/time_def.o $(MODULES_DIR)/signal_def.o $(MODULES_DIR)/io_bridges.o $(MODULES_DIR)/io_base_def.o -Wl,--start-group $(MODULES_DIR)/target/release/libalif_modules.a -Wl,--end-group
+	MODULES_FILTER = $(OBJ_DIR)/Modules/MathModule.o $(OBJ_DIR)/Modules/_CodecsModule.o $(OBJ_DIR)/Modules/_RandomModule.o $(OBJ_DIR)/Modules/TimeModule.o $(OBJ_DIR)/Modules/SignalModule.o $(OBJ_DIR)/Modules/_io/IOBase.o $(OBJ_DIR)/Modules/_io/FileIO.o
+	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o $(MODULES_DIR)/codecs_def.o $(MODULES_DIR)/random_def.o $(MODULES_DIR)/time_def.o $(MODULES_DIR)/signal_def.o $(MODULES_DIR)/io_bridges.o $(MODULES_DIR)/io_base_def.o $(MODULES_DIR)/io_file_bridges.o $(MODULES_DIR)/io_file_def.o -Wl,--start-group $(MODULES_DIR)/target/release/libalif_modules.a -Wl,--end-group
 else
 	MODULES_FILTER =
 	MODULES_LIBS =

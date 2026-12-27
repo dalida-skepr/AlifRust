@@ -1,3 +1,19 @@
+## وحدة التبادل (_io): الجزء الثاني — ملف الأوصاف (27 Dec)
+- `source/Modules/_io/FileIO.cpp` منقول إلى `rust-port/modules/src/io/file.rs`: تحليل النمط
+  إلى أعلام فتح، فتح الوصف أو استعمال موصوف جاهز، الإغلاق الداخلي، `اقرا_الكل` بنمو المخزن،
+  `اكتب`، `ReadInto`، `Seekable/Readable/Writable`، `Fileno`، `isatty`، و`_blksize`/`Closed`.
+- تعريف النوع والتخطيط في `rust-port/modules/io_file_def.cpp`، وحقول الكائن تُقرأ وتُكتب من رست
+  عبر دوال هناك (فيها حقلان بتّيان لا يمكن أخذ عنوانهما).
+- نداءات النظام في `rust-port/modules/io_file_bridges.cpp` (`open/close/read/write/lseek/isatty/
+  fstat`)، مع `_alif_read`/`_alif_write` من AlifCore كما هي حتى تبقى معالجة EINTR وerrno مثل ++C.
+- `alifOS_fsPath` لم يُلمس: `__init__` يستعمل `alifUStr_fsConverter` كما في ++C، ومسار فتح
+  الوحدة (open) هو الذي ينادي `alifOS_fsPath`، وهو في _IOModule.cpp (الجزء الخامس).
+- البوابة: `tests/io02_fileio.alif` مع `.expected`، متطابق حرفًا بحرف، و34/34 في المجموعة.
+- إثبات أن رست هو الحيّ: `alifRustIO_fileIO_write` مؤقتًا يعيد n+1 فصار السطر `اكتب: 29` بدل 28،
+  ثم أُعيد.
+- قيود اكتُشفت في اختبار الوحدة: `مصفوفة_ثمانية` ليست مخزنًا قابلًا للكتابة في هذا البناء، فـ
+  `ReadInto` لا يمكن اختباره من برنامج ألف؛ وأسماء الدوال اللاتينية تُطلب بـ `احضر_صفة`.
+
 ## وحدة التبادل (_io): الجزء الأول — قاعدة وخام (27 Dec)
 - `source/Modules/_io/IOBase.cpp` منقول إلى `rust-port/modules/src/io/base.rs`:
   `مباشر` (flush)، `اغلق` (close)، الحالة المغلقة، الفحوص الثلاثة
