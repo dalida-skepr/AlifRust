@@ -74,6 +74,15 @@ extern "C" {
     fn alifRustC_eval_setRecursionRemaining(t: *mut c_void, v: i64);
     fn alifRustC_eval_bumpCppRecursion(t: *mut c_void);
     fn alifRustC_eval_recursionCounterAddr(t: *mut c_void) -> *mut i32;
+    fn alifRustC_eval_checkExceptStarTypeValid(t: *mut c_void, ty: *mut c_void) -> i32;
+    fn alifRustC_eval_exceptionGroupMatch(
+        exc: *mut c_void,
+        ty: *mut c_void,
+        matchOut: *mut *mut c_void,
+        restOut: *mut *mut c_void,
+    ) -> i32;
+    fn alifRustC_eval_isNone(o: *mut c_void) -> i32;
+    fn alifRustC_eval_setHandledException(o: *mut c_void);
     fn alifRustC_eval_frameClearAndPop(t: *mut c_void, frame: *mut AlifInterpreterFrame);
     fn alifRustC_eval_loadIp(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
     fn alifRustC_eval_bytecode(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
@@ -970,6 +979,90 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 *stackPointer = v;
                 stackPointer = stackPointer.add(1);
             }
+            opcodes::BINARY_OP_INPLACE_ADD_UNICODE => {
+                // Fused with the STORE_FAST that follows it: the sum goes straight
+                // into the local and both stack slots are consumed, so the next
+                // instruction is skipped.
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(2);
+                let target = (*nextInstr).arg() as usize;
+                nextInstr = nextInstr.add(1);
+                let rhs = *stackPointer.sub(1);
+                let lhs = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let lhsArg = Boundary::new(lhs.bits, opcode);
+                let rhsArg = Boundary::new(rhs.bits, opcode);
+                let res =
+                    alifRustC_eval_binaryOp(crate::object::NB_ADD, lhsArg.ptr(), rhsArg.ptr());
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                stackRefClose(lhs);
+                stackRefClose(rhs);
+                if res.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    break 'dispatch;
+                }
+                setLocal(frame, target, AlifStackRef { bits: res as usize });
+                stackPointer = stackPointer.sub(2);
+            }
+            opcodes::END_SEND => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let value = *stackPointer.sub(1);
+                let receiver = *stackPointer.sub(2);
+                stackRefClose(receiver);
+                *stackPointer.sub(2) = value;
+                stackPointer = stackPointer.sub(1);
+            }
+            opcodes::CHECK_EG_MATCH => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let matchTypeSt = *stackPointer.sub(1);
+                let excValueSt = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_checkExceptStarTypeValid(
+                    thread,
+                    Boundary::new(matchTypeSt.bits, opcode).ptr(),
+                );
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                if err < 0 {
+                    stackRefClose(excValueSt);
+                    stackRefClose(matchTypeSt);
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    break 'dispatch;
+                }
+                let mut matchObj: *mut c_void = core::ptr::null_mut();
+                let mut restObj: *mut c_void = core::ptr::null_mut();
+                (*frame).stackPointer = stackPointer;
+                let res = alifRustC_eval_exceptionGroupMatch(
+                    Boundary::new(excValueSt.bits, opcode).ptr(),
+                    Boundary::new(matchTypeSt.bits, opcode).ptr(),
+                    &mut matchObj,
+                    &mut restObj,
+                );
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                stackRefClose(excValueSt);
+                stackRefClose(matchTypeSt);
+                if res < 0 || matchObj.is_null() {
+                    (*frame).stackPointer = stackPointer.sub(2);
+                    break 'dispatch;
+                }
+                if alifRustC_eval_isNone(matchObj) == 0 {
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
+                    alifRustC_eval_setHandledException(matchObj);
+                    stackPointer = (*frame).stackPointer;
+                    stackPointer = stackPointer.add(2);
+                }
+                *stackPointer.sub(2) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(restObj),
+                };
+                *stackPointer.sub(1) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(matchObj),
+                };
+            }
             opcodes::STORE_FAST => {
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);
@@ -1073,7 +1166,37 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 };
                 stackPointer = stackPointer.sub(1);
             }
-            opcodes::BINARY_OP => {
+            opcodes::BINARY_OP
+            | opcodes::BINARY_OP_ADD_INT
+            | opcodes::BINARY_OP_SUBTRACT_INT
+            | opcodes::BINARY_OP_MULTIPLY_INT
+            | opcodes::BINARY_OP_ADD_FLOAT
+            | opcodes::BINARY_OP_SUBTRACT_FLOAT
+            | opcodes::BINARY_OP_MULTIPLY_FLOAT
+            | opcodes::BINARY_OP_ADD_UNICODE => {
+                // The specialised variants are BINARY_OP with the operation fixed
+                // by the opcode instead of by oparg. The C++ deopts to BINARY_OP
+                // when a guard fails, so executing the generic body here is the
+                // same answer by a slower route; the port has no specialisation.
+                // One predictable compare on the hot path: the generic opcode is
+                // what nearly every arithmetic instruction is, and only the
+                // specialised forms pay for the match.
+                let nbop = if opcode == opcodes::BINARY_OP {
+                    oparg as i32
+                } else {
+                    match opcode {
+                        opcodes::BINARY_OP_ADD_INT
+                        | opcodes::BINARY_OP_ADD_FLOAT
+                        | opcodes::BINARY_OP_ADD_UNICODE => crate::object::NB_ADD,
+                        opcodes::BINARY_OP_SUBTRACT_INT | opcodes::BINARY_OP_SUBTRACT_FLOAT => {
+                            crate::object::NB_SUBTRACT
+                        }
+                        opcodes::BINARY_OP_MULTIPLY_INT | opcodes::BINARY_OP_MULTIPLY_FLOAT => {
+                            crate::object::NB_MULTIPLY
+                        }
+                        _ => oparg as i32,
+                    }
+                };
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(2);
                 let rhs = *stackPointer.sub(1);
@@ -1087,7 +1210,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                         slotInt(lhs.bits),
                         slotInt(rhs.bits),
                     ) {
-                        let r = match oparg as i32 {
+                        let r = match nbop {
                             crate::object::NB_ADD => a.checked_add(b),
                             crate::object::NB_MULTIPLY => a.checked_mul(b),
                             crate::object::NB_SUBTRACT => a.checked_sub(b),
@@ -1133,7 +1256,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 (*frame).stackPointer = stackPointer;
                 let lhsArg = Boundary::new(lhs.bits, opcode);
                 let rhsArg = Boundary::new(rhs.bits, opcode);
-                let res = alifRustC_eval_binaryOp(oparg as i32, lhsArg.ptr(), rhsArg.ptr());
+                let res = alifRustC_eval_binaryOp(nbop, lhsArg.ptr(), rhsArg.ptr());
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(lhs);
@@ -1789,7 +1912,9 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 return stolen(retval.bits);
             }
 
-            opcodes::CONTAINS_OP => {
+            opcodes::CONTAINS_OP | opcodes::CONTAINS_OP_DICT | opcodes::CONTAINS_OP_SET => {
+                // The specialised forms deopt to CONTAINS_OP when the container is
+                // not the type they expect, so the generic call is the same answer.
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(2);
                 let right = *stackPointer.sub(1);

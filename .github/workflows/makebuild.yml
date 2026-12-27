@@ -119,6 +119,9 @@ jobs:
           nm build/alif | grep -q alifRustEval_alifEval_evalFrameDefault
           nm build/alif | grep -q alifEval_evalFrameDefault_cpp
 
+      - name: prove every opcode in the C++ switch has a Rust arm
+        run: scripts/check-opcode-coverage.sh
+
       - name: prove the Rust CLI is in the published binary
         run: |
           nm build/alif | grep -q alifRustCli_main

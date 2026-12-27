@@ -354,6 +354,23 @@ extern "C" void alifRustC_eval_bumpCppRecursion(AlifThread* _thread) {
 	_thread->cppRecursionRemaining += 2; // ALIF_EVAL_CPP_STACK_UNITS, defined in AlifEval.cpp
 }
 
+extern "C" int alifRustC_eval_checkExceptStarTypeValid(AlifThread* _thread, AlifObject* _type) {
+	return _alifEval_checkExceptStarTypeValid(_thread, _type);
+}
+
+extern "C" int alifRustC_eval_exceptionGroupMatch(AlifObject* _exc, AlifObject* _type,
+		AlifObject** _match, AlifObject** _rest) {
+	return _alifEval_exceptionGroupMatch(_exc, _type, _match, _rest);
+}
+
+extern "C" int alifRustC_eval_isNone(AlifObject* _o) {
+	return ALIF_ISNONE(_o);
+}
+
+extern "C" void alifRustC_eval_setHandledException(AlifObject* _o) {
+	alifErr_setHandledException(_o);
+}
+
 extern "C" void alifRustC_eval_frameClearAndPop(AlifThread* _thread, AlifInterpreterFrame* _frame) {
 	_alifEval_frameClearAndPop(_thread, _frame);
 }
