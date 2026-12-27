@@ -106,6 +106,10 @@ Floor division rounds down: `-7 \* 2` → `-4`. Power is right-associative: `2 ^
   `9223372036854775807 + 1` keeps going. Decimals are IEEE doubles, so `0.1 + 0.2` prints
   `0.30000000000000004`.
 - `صحيح(...)` truncates toward zero: `صحيح(3.9)` is `3` and `صحيح(-3.9)` is `-3`.
+- Arabic text is counted and indexed by code point, not by byte: `طول("مرحبا")` is `5`,
+  `"مرحبا"[0]` is `م`, and iterating a string yields one letter at a time. Combining marks
+  count as their own code points, so `طول("مَرْحَبًا")` is `9`. There is no normalisation:
+  `"أ" == "ا"` is false.
 - Strings use single or double quotes, with `\n` and `\t` escapes as in C.
 - Formatted text uses the prefix `م`, the expression in `{}`, and an optional format spec
   after `:`: `م"القيمة {س}"`, `م"{س:>4}"`.
