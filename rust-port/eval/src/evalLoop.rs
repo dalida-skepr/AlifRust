@@ -329,6 +329,9 @@ static mut ALLOCATED_INTS: u64 = 0;
 /// two boxing counters, because an immediate is neither: reading small=0
 /// allocated=0 as "the fast path never ran" is exactly the wrong conclusion.
 static mut IMMEDIATE_INTS: u64 = 0;
+/// Frames entered through run(). A call that stays inside one loop does not
+/// count here; a nested run() does.
+static mut FRAMES: u64 = 0;
 static COUNT_DEPTH: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 
 fn countEnabled() -> bool {
@@ -361,6 +364,10 @@ impl Drop for CountGuard {
             order.sort_by_key(|&i| core::cmp::Reverse(OPCOUNTS[i]));
             eprintln!(
                 "[opcount] ints unboxed={} small={} allocated={}",
+                IMMEDIATE_INTS, SMALL_INTS, ALLOCATED_INTS
+            );
+            eprintln!("[opcount] frames entered={}", FRAMES);
+            eprintln!("[opcount] ints unboxed={} small={} allocated={}",
                 IMMEDIATE_INTS, SMALL_INTS, ALLOCATED_INTS
             );
             eprintln!("[opcount] opcode count");
@@ -648,6 +655,9 @@ pub unsafe fn run(
 ) -> *mut c_void {
     if tracing {
         trace(b"[run] entered\n");
+    }
+    if countEnabled() {
+        FRAMES += 1;
     }
     let counting = countEnabled();
     let _countGuard = if counting {
