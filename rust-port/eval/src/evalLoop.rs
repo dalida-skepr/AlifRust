@@ -951,6 +951,25 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                 *stackPointer = v;
                 stackPointer = stackPointer.add(1);
             }
+            opcodes::LOAD_FAST_CHECK => {
+                // Same as LOAD_FAST, but a null local is an error instead of a
+                // null on the stack. The C++ comments out the UnboundLocalError
+                // formatting and jumps to `error:` with nothing set, so the
+                // message that reaches the user is the internal one; that is a
+                // defect in the reference, recorded in the defects file, and the
+                // port has to reproduce the control flow, not the intention.
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let local = *(*frame).localsPlus().add(oparg);
+                if local.bits == 0 {
+                    (*frame).stackPointer = stackPointer;
+                    stackPointer = (*frame).stackPointer;
+                    break 'dispatch;
+                }
+                let v = stackRefDup(local);
+                *stackPointer = v;
+                stackPointer = stackPointer.add(1);
+            }
             opcodes::STORE_FAST => {
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);

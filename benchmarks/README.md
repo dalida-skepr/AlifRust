@@ -59,6 +59,12 @@ Opcode mix, which is what sent the search to the wrong place first: b4 is 41.5%
 stack and local traffic, 31.4% loop and branch control, 11.3% subscript and only
 1.9% attribute access, so attribute access is not b4's cost. b5 is 45.9%
 LOAD_NAME/STORE_NAME because it runs at module level; b10_dict_func.alif is the
-same dict workload inside a function for the case real programs hit. b10 does not
-run yet: it reaches opcode 83 (LOAD_FAST_CHECK), which the Rust loop has not
-ported, so it aborts where the C++ completes.
+same dict workload inside a function for the case real programs hit: 1.42-1.48x
+the C++ over three rounds (826-856 ms against 578-589 ms), worse than the
+module-level b5, which is the opposite of what the LOAD_NAME share predicted.
+
+b10 first aborted on opcode 83 (LOAD_FAST_CHECK), which the Rust loop had not
+ported; that is ported now. The port has not fixed the reference's own bug there:
+`defects/d9_unbound_local_segfault.alif` reads a local that is assigned on one
+path only, and the C++ segfaults on it because the UnboundLocalError formatting
+is commented out at the LOAD_FAST_CHECK handler in AlifEval.cpp:2189.
