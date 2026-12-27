@@ -570,6 +570,7 @@ pub const ALIF_FMT_LONGLONG: i32 = 3;
 pub const ALIF_FMT_SIZE: i32 = 4;
 pub const ALIF_FMT_PTRDIFF: i32 = 5;
 pub const ALIF_FMT_INTMAX: i32 = 6;
+pub const ALIF_FMT_WSTR: i32 = 9;
 
 #[repr(C)]
 pub struct AlifFormatSpec {
@@ -655,6 +656,13 @@ pub unsafe extern "C" fn alifRustUStr_formatTo(
     let spec = &*spec;
     let value = &*value;
 
+    if spec.conversion == b'V' as i32 {
+        /* وسيطان: كائن (قد يكون فارغًا) ونص C؛ ++C يفضّل الكائن إن وُجد */
+        if !value.o.is_null() {
+            return formatStr(out, cap, spec, core::ptr::null(), value.o as P);
+        }
+        return formatStr(out, cap, spec, value.p as *const u8, null_mut());
+    }
     if spec.conversion == b'p' as i32 {
         /* ++C: sprintf("%p") ثم يضمن البادئة 0x، ويكتب بلا عرض ولا حشو */
         let v = value.p as usize;
@@ -710,6 +718,9 @@ pub unsafe extern "C" fn alifRustUStr_formatTo(
         return formatStr(out, cap, spec, core::ptr::null(), strObj as P);
     }
     if spec.conversion == b's' as i32 {
+        if value.type_ == ALIF_FMT_WSTR {
+            return formatWideStr(out, cap, spec, value.p as *const i32);
+        }
         return formatStr(out, cap, spec, value.p as *const u8, null_mut());
     }
     if spec.conversion == b'U' as i32 {
@@ -836,6 +847,52 @@ fn put(buf: &mut [u32; 256], len: &mut usize, v: u32) {
         buf[*len] = v;
         *len += 1;
     }
+}
+
+/// `%ls`: نص عريض (wchar_t عرضه ٤ بايت على لينكس) بنفس قواعد العرض والدقة.
+unsafe fn formatWideStr(
+    out: *mut u32,
+    cap: i64,
+    spec: &AlifFormatSpec,
+    w: *const i32,
+) -> i64 {
+    if w.is_null() {
+        return -1;
+    }
+    let mut len: usize = 0;
+    while *w.add(len) != 0 {
+        if spec.precision >= 0 && len >= spec.precision as usize {
+            break;
+        }
+        len += 1;
+    }
+    let mut pad: usize = 0;
+    if spec.width > 0 && (spec.width as usize) > len {
+        pad = spec.width as usize - len;
+    }
+    if ((len + pad) as i64) > cap {
+        return -1;
+    }
+    let mut k: usize = 0;
+    if spec.flags & F_LJUST == 0 {
+        while k < pad {
+            *out.add(k) = b' ' as u32;
+            k += 1;
+        }
+    }
+    let mut i: usize = 0;
+    while i < len {
+        *out.add(k) = *w.add(i) as u32;
+        k += 1;
+        i += 1;
+    }
+    if spec.flags & F_LJUST != 0 {
+        while k < pad + len {
+            *out.add(k) = b' ' as u32;
+            k += 1;
+        }
+    }
+    (len + pad) as i64
 }
 
 /// `%s` (نص C ب UTF-8) و`%U` (كائن نص): الدقة تحدّ عدد المحارف، والعرض حشو

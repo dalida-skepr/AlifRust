@@ -315,6 +315,33 @@ int main() {
 		AlifFormatValue value{}; value.type = 11; value.p = p;
 		both("%p-null", cpp, spec, value);
 	}
+	{
+		AlifObject* obj = alifUStr_fromString("نص");
+		AlifObject* cpp = alifUStr_fromFormat("%V", obj, "x");
+		AlifFormatSpec spec{ 'V', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 10; value.o = (void*)obj; value.p = "x";
+		both("%V-obj", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%V", nullptr, "abc");
+		AlifFormatSpec spec{ 'V', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 10; value.o = nullptr; value.p = "abc";
+		both("%V-str", cpp, spec, value);
+	}
+	{
+		const wchar_t* w = L"abc";
+		AlifObject* cpp = alifUStr_fromFormat("%ls", w);
+		AlifFormatSpec spec{ 's', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 9; value.p = (const void*)w;
+		both("%ls", cpp, spec, value);
+	}
+	{
+		const wchar_t* w = L"abc";
+		AlifObject* cpp = alifUStr_fromFormat("%5ls", w);
+		AlifFormatSpec spec{ 's', 0, 5, -1 };
+		AlifFormatValue value{}; value.type = 9; value.p = (const void*)w;
+		both("%5ls", cpp, spec, value);
+	}
 	printf("diffs=%d\n", diffs);
 	return diffs == 0 ? 0 : 1;
 }
