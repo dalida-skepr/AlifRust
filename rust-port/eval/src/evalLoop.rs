@@ -1178,8 +1178,13 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool>(
                     let valueArg = Boundary::new(value.bits, opcode);
                     alifRustC_eval_numberNegative(valueArg.ptr())
                 } else {
-                    let valueArg = Boundary::new(value.bits, opcode);
-                    alifRustC_eval_numberInvert(valueArg.ptr())
+                    // Opcode 38 has no handler in the C++ interpreter at all: a
+                    // folded literal is inverted at compile time, but a value
+                    // loaded at run time passes through untouched. The port
+                    // matches the reference here on purpose, and the defect is
+                    // recorded in عيوب-الـ-C++-الأصلية.md; the fix is a language
+                    // decision, not a port decision.
+                    value.bits
                 };
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
