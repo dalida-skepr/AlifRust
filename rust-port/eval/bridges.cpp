@@ -517,13 +517,23 @@ extern "C" int alifRustC_eval_tryFramePushAndInit(
     return *out_frame == nullptr ? -1 : 1;
 }
 
+// getenv walks the environment on every call, and this sits in the builtin call
+// path: two scans of environ per call showed up as a measurable share of a call.
+static inline bool rustTrace() {
+	static int cached = -1;
+	if (cached < 0) {
+		cached = getenv("ALIF_RUST_TRACE") != nullptr ? 1 : 0;
+	}
+	return cached != 0;
+}
+
 extern "C" void* alifRustC_eval_callVector(
     AlifThread* thread, void* callable, AlifStackRef* args, int total_args,
     void* kw_names) {
     AlifInterpreterFrame* caller = thread->currentFrame;
     AlifStackRef* saved_sp = caller == nullptr ? nullptr : caller->stackPointer;
     AlifObject* result = nullptr;
-    if (getenv("ALIF_RUST_TRACE") != nullptr && caller != nullptr) {
+    if (rustTrace() && caller != nullptr) {
         int nulls = 0;
         for (int i = 0; i < total_args; i++) {
             AlifObject* a = alifStackRef_asAlifObjectBorrow(args[i]);
@@ -540,13 +550,13 @@ extern "C" void* alifRustC_eval_callVector(
             (long)(caller->instrPtr - _alifFrame_getBytecode(caller)));
     }
     if (callable == nullptr) {
-        if (getenv("ALIF_RUST_TRACE") != nullptr)
+        if (rustTrace())
             fprintf(stderr, "[callVector] NULL callable total=%d\n", total_args);
         if (caller != nullptr) caller->stackPointer = saved_sp;
         return nullptr;
     }
     STACKREFS_TO_ALIFOBJECTS(args, total_args, argsObj);
-    if (!CONVERSION_FAILED(argsObj) && getenv("ALIF_RUST_TRACE") != nullptr) {
+    if (!CONVERSION_FAILED(argsObj) && rustTrace()) {
         int cnull = 0;
         for (int i = 0; i < total_args; i++) if (argsObj[i] == nullptr) cnull++;
         fprintf(stderr, "[callVector] converted nulls=%d total=%d arr=%p\n", cnull, total_args, (void*)argsObj);
@@ -556,7 +566,7 @@ extern "C" void* alifRustC_eval_callVector(
             total_args | ALIF_VECTORCALL_ARGUMENTS_OFFSET, (AlifObject*)kw_names);
         STACKREFS_TO_ALIFOBJECTS_CLEANUP(argsObj);
     }
-    if (getenv("ALIF_RUST_TRACE") != nullptr)
+    if (rustTrace())
         fprintf(stderr, "[callVector] exit res=%p\n", (void*)result);
     if (caller != nullptr) caller->stackPointer = saved_sp;
     return (void*)result;
