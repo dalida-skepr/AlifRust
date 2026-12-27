@@ -76,7 +76,8 @@ jobs:
           # does not rebuild an object because CPPFLAGS changed, so anything left
           # behind was linked into the shipped binary and made it slower than the
           # tree build it came from.
-          rm -rf build/obj build/alif
+          find build/obj -name "*.o" -delete 2>/dev/null || true
+          rm -f build/alif
           touch /tmp/alif-final-build-start
           make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1
 
