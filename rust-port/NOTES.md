@@ -2551,3 +2551,27 @@ so the next attempt needs either one or a much more careful differential experim
 The WIDE variants of the loop are 38.9-39.4 KB against 27.2 KB for the shipped one:
 a run that executes a wide-operand frame pays 44% more instruction footprint. Worth
 remembering if a large program ever slows down after EXTENDED_ARG.
+
+## PGO: the biggest single win of the port so far (27 December 2026)
+
+Build the eval crate with `-Cprofile-generate=/tmp/pgo`, link the instrumented
+binary with rustc's own runtime (`libprofiler_builtins-*.rlib` from the target
+libdir, wrapped in `--whole-archive` - without whole-archive the binary runs but
+writes no profile at all), run the training workload, `llvm-profdata merge`, then
+rebuild with `-Cprofile-use=<repo>/rust-port/eval/pgo/eval.profdata`. `ALIF_PGO=1`
+does the last step; the profile and its training list are committed.
+
+Measured on the published artifact against the C++ reference, ten interleaved
+rounds, medians: total 0.837 (0.915 before PGO). Per program: b1 0.811, b2 0.696,
+b3 0.917, b4 0.949, b5 1.069, b6 0.684. b4 went from 1.19 to 0.95 - the program
+that was the hole all day is level with a profile.
+
+Regenerate the profile whenever the eval loop, the handler set, or the training
+list changes materially. A stale profile does not fail; it quietly costs a few
+percent. The shipped binary must carry no `__llvm_profile` symbols and CI fails
+the build if it does.
+
+What is still behind, per category, on the PGO build: dict subscript 1.187,
+function calls 1.174, builtin calls 1.162, for-loop control 1.216. List subscript
+and list append are level (0.995 and 1.008). So b5's remaining gap is the dict
+lookup, and the next two are the call path and the for-loop.
