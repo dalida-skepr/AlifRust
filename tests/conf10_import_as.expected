@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conf10_import_as.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conf10_import_as.alif', 1, 16, 'استورد الوقت ك و\n', 1, 17))
