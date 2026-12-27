@@ -590,6 +590,7 @@ pub struct AlifFormatValue {
 }
 
 extern "C" {
+    fn alifRustC_writerWriteStr(writer: *mut c_void, obj: *mut c_void) -> i32;
     fn alifRustC_writerWriteUnits(
         writer: *mut c_void,
         units: *const u32,
@@ -634,6 +635,24 @@ pub unsafe extern "C" fn alifRustUStr_formatOne(
 ) -> i32 {
     let spec = &*spec;
     let value = &*value;
+
+    if spec.conversion == b's' as i32 {
+        return formatStr(writer, spec, value.p as *const u8, null_mut());
+    }
+    if spec.conversion == b'U' as i32 {
+        return formatStr(writer, spec, core::ptr::null(), value.o as P);
+    }
+    if spec.conversion == b'c' as i32 {
+        /* ++C يرفض العرض والدقة مع الحرف (ويُنهار مع العرض: عيب ١٥) */
+        if spec.width >= 0 || spec.precision >= 0 {
+            return -1;
+        }
+        let ch = value.i as u32;
+        if ch > 0x10FFFF {
+            return -1;
+        }
+        return alifRustC_writerWriteUnits(writer, &ch, 1, ch);
+    }
 
     if !isSigned(spec.conversion)
         && spec.conversion != b'u' as i32
@@ -692,39 +711,157 @@ pub unsafe extern "C" fn alifRustUStr_formatOne(
         pad = spec.width as usize - bodyLen;
     }
 
-    let mut out: std::vec::Vec<u32> = std::vec::Vec::with_capacity(bodyLen + pad);
+    let mut outBuf: [u32; 256] = [0; 256];
+    let mut outLen: usize = 0;
     let padWithZero = spec.flags & F_ZERO != 0 && spec.flags & F_LJUST == 0 && spec.precision < 0;
 
     if !padWithZero && spec.flags & F_LJUST == 0 {
         for _ in 0..pad {
-            out.push(b' ' as u32);
+            put(&mut outBuf, &mut outLen, b' ' as u32);
         }
     }
     if negative {
-        out.push(b'-' as u32);
+        put(&mut outBuf, &mut outLen, b'-' as u32);
     }
     for i in 0..prefixLen {
-        out.push(prefix[i]);
+        put(&mut outBuf, &mut outLen, prefix[i]);
     }
     if padWithZero {
         for _ in 0..pad {
-            out.push(b'0' as u32);
+            put(&mut outBuf, &mut outLen, b'0' as u32);
         }
     }
     for _ in 0..zeros {
-        out.push(b'0' as u32);
+        put(&mut outBuf, &mut outLen, b'0' as u32);
     }
     let mut k = n;
     while k > 0 {
         k -= 1;
-        out.push(digits[k]);
+        put(&mut outBuf, &mut outLen, digits[k]);
     }
     if spec.flags & F_LJUST != 0 {
         for _ in 0..pad {
-            out.push(b' ' as u32);
+            put(&mut outBuf, &mut outLen, b' ' as u32);
         }
     }
 
     let maxChar = if upper { 0x5A } else { 0x7A };
-    alifRustC_writerWriteUnits(writer, out.as_ptr(), out.len() as i64, maxChar)
+    alifRustC_writerWriteUnits(writer, outBuf.as_ptr(), outLen as i64, maxChar)
+}
+
+#[inline]
+fn put(buf: &mut [u32; 256], len: &mut usize, v: u32) {
+    if *len < 256 {
+        buf[*len] = v;
+        *len += 1;
+    }
+}
+
+/// `%s` (نص C ب UTF-8) و`%U` (كائن نص): الدقة تحدّ عدد المحارف، والعرض حشو
+/// مسافات، والضبط يسارًا مع `-`. نفس ترتيب `uStr_fromFormatWriteStr` في ++C.
+unsafe fn formatStr(
+    writer: *mut c_void,
+    spec: &AlifFormatSpec,
+    cStr: *const u8,
+    obj: P,
+) -> i32 {
+    /* الحالة الشائعة (%U بلا عرض ولا دقة): نداء جسر واحد يكتب الكائن كما هو */
+    if !obj.is_null() && spec.width < 0 && spec.precision < 0 && spec.flags & F_LJUST == 0 {
+        return alifRustC_writerWriteStr(writer, obj as *mut c_void);
+    }
+
+    let mut units: std::vec::Vec<u32> = std::vec::Vec::new();
+
+    if !obj.is_null() {
+        let len = alifRustC_ustrLen(obj);
+        let (data, kind) = shape(obj);
+        let mut i: i64 = 0;
+        while i < len {
+            units.push(readUnit(data, kind, i));
+            i += 1;
+        }
+    } else {
+        if cStr.is_null() {
+            return -1;
+        }
+        let mut n: usize = 0;
+        while *cStr.add(n) != 0 {
+            n += 1;
+        }
+        let bytes = core::slice::from_raw_parts(cStr, n);
+        let mut i: usize = 0;
+        while i < bytes.len() {
+            let b0 = bytes[i] as u32;
+            if b0 < 0x80 {
+                units.push(b0);
+                i += 1;
+            } else if b0 >= 0xC2 && b0 <= 0xDF {
+                if i + 1 >= bytes.len() {
+                    return -1;
+                }
+                units.push(((b0 & 0x1F) << 6) | (bytes[i + 1] as u32 & 0x3F));
+                i += 2;
+            } else if b0 >= 0xE0 && b0 <= 0xEF {
+                if i + 2 >= bytes.len() {
+                    return -1;
+                }
+                units.push(
+                    ((b0 & 0x0F) << 12)
+                        | ((bytes[i + 1] as u32 & 0x3F) << 6)
+                        | (bytes[i + 2] as u32 & 0x3F),
+                );
+                i += 3;
+            } else if b0 >= 0xF0 && b0 <= 0xF4 {
+                if i + 3 >= bytes.len() {
+                    return -1;
+                }
+                units.push(
+                    ((b0 & 0x07) << 18)
+                        | ((bytes[i + 1] as u32 & 0x3F) << 12)
+                        | ((bytes[i + 2] as u32 & 0x3F) << 6)
+                        | (bytes[i + 3] as u32 & 0x3F),
+                );
+                i += 4;
+            } else {
+                return -1;
+            }
+        }
+    }
+
+    if spec.precision >= 0 && (spec.precision as usize) < units.len() {
+        units.truncate(spec.precision as usize);
+    }
+
+    let mut maxChar: u32 = 0;
+    for u in units.iter() {
+        if *u > maxChar {
+            maxChar = *u;
+        }
+    }
+
+    let mut pad: usize = 0;
+    if spec.width > 0 && (spec.width as usize) > units.len() {
+        pad = spec.width as usize - units.len();
+    }
+
+    let mut outBuf: [u32; 256] = [0; 256];
+    let mut outLen: usize = 0;
+    if spec.flags & F_LJUST == 0 {
+        for _ in 0..pad {
+            put(&mut outBuf, &mut outLen, b' ' as u32);
+        }
+    }
+    for u in units.iter() {
+        put(&mut outBuf, &mut outLen, *u);
+    }
+    if spec.flags & F_LJUST != 0 {
+        for _ in 0..pad {
+            put(&mut outBuf, &mut outLen, b' ' as u32);
+        }
+    }
+
+    if maxChar < b' ' as u32 {
+        maxChar = b' ' as u32;
+    }
+    alifRustC_writerWriteUnits(writer, outBuf.as_ptr(), outLen as i64, maxChar)
 }

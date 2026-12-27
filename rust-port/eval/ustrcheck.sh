@@ -25,14 +25,7 @@ INC="-I $SRC/Alif -I $SRC/AlifCore/Include/Core -I $SRC/AlifCore/Include/Main
  -I $SRC/AlifCore/Objects/clinic"
 OBJ="$ROOT/linuxBuild/build/obj/AlifCore/Objects/UStrObject.o"
 TMP=$(mktemp -d)
-trap 'restore_lib; rm -rf "$TMP"; cp -f "$TMP/UStrObject.cpp.o" "$OBJ" 2>/dev/null' EXIT
-
-# الوصل في lib.rs عند العامل الرئيسي ولم يصل بعد: نضيفه هنا مؤقتًا ونعيده كما كان،
-# حتى يعمل الفحص قبل الوصل وبعده بلا فرق.
-LIB="$HERE/src/lib.rs"
-cp -f "$LIB" "$TMP/lib.rs.orig"
-grep -q "pub mod ustr" "$LIB" || printf '\npub mod ustr;\n' >> "$LIB"
-restore_lib() { cp -f "$TMP/lib.rs.orig" "$LIB"; }
+trap 'rm -rf "$TMP"; cp -f "$TMP/UStrObject.cpp.o" "$OBJ" 2>/dev/null' EXIT
 
 fail() { echo "ustrcheck: FAILED - $1"; [ -n "${2:-}" ] && { echo "--- expected (++C)"; head -5 "$2"; echo "--- got (rust)"; head -5 "$3"; }; exit 1; }
 

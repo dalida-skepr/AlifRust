@@ -2955,3 +2955,10 @@ int alifRustUStr_formatOne(void* writer, const AlifFormatSpec* spec, const AlifF
   about the string port is "b5 about 3.5% slower, everything else level", and the body's absolute
   numbers can only be refreshed by a measurement on the publishing environment - which means in CI,
   not on a worker's box.
+- **تحويلات النص في المحرّك:** `%s` (نص C ب UTF-8) و`%U` (كائن نص) و`%c` نُقلت إلى نفس
+  `alifRustUStr_formatOne`: الدقة تحدّ عدد المحارف، والعرض حشو مسافات، و`%c` يرفض العرض والدقة كما
+  يرفضهما ++C. والحالة الشائعة `%U` بلا عرض ولا دقة تمرّ بنداء جسر واحد يكتب الكائن كما هو
+  (`alifRustC_writerWriteStr`) بدل نسخ وحداته. **٢٩/٢٩ حالة متطابقة** في `formatcases.sh`.
+- **درس في البوابة نفسها:** أول تشغيل للجدول أعطى «٢٢/٢٢ متطابقة» وهو **دليل دائري**، لأن كائن
+  `UStrObject.o` في `build/obj` كان مبنائيًّا بالعلم فعمود «++C» كان يمرّ برست. الآن `formatcases.sh`
+  يبني كائن المرجع بنفسه بلا علم ويستبعد كائن الشجرة من الربط، فلا يمكن أن يحدث ذلك مرة أخرى.

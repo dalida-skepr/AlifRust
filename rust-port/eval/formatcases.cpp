@@ -244,6 +244,49 @@ int main() {
 		value.i = (int64_t)-7; value.u = (int64_t)-7;
 		both("%ld|", cpp, spec, value);
 	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%s", "abc");
+		AlifFormatSpec spec{ 's', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 8; value.p = "abc";
+		both("%s", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%5s", "abc");
+		AlifFormatSpec spec{ 's', 0, 5, -1 };
+		AlifFormatValue value{}; value.type = 8; value.p = "abc";
+		both("%5s", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%-5s", "abc");
+		AlifFormatSpec spec{ 's', 1, 5, -1 };
+		AlifFormatValue value{}; value.type = 8; value.p = "abc";
+		both("%-5s", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%.2s", "abc");
+		AlifFormatSpec spec{ 's', 0, -1, 2 };
+		AlifFormatValue value{}; value.type = 8; value.p = "abc";
+		both("%.2s", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%s", "مرحبا");
+		AlifFormatSpec spec{ 's', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 8; value.p = "مرحبا";
+		both("%s-ar", cpp, spec, value);
+	}
+	{
+		AlifObject* cpp = alifUStr_fromFormat("%c", 65);
+		AlifFormatSpec spec{ 'c', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 1; value.i = 65;
+		both("%c", cpp, spec, value);
+	}
+	{
+		AlifObject* obj = alifUStr_fromString("نص");
+		AlifObject* cpp = alifUStr_fromFormat("%U", obj);
+		AlifFormatSpec spec{ 'U', 0, -1, -1 };
+		AlifFormatValue value{}; value.type = 10; value.o = (void*)obj;
+		both("%U", cpp, spec, value);
+	}
 	printf("diffs=%d\n", diffs);
 	return diffs == 0 ? 0 : 1;
 }

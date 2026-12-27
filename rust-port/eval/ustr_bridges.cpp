@@ -91,6 +91,10 @@ struct AlifFormatValue {
 
 /* نداء واحد لكل تحويل: رست يبني وحدات التحويل كاملة في مخزنه، ثم تُكتب هنا
    دفعة واحدة. لا نداء جسر لكل محرف ولا لكل بايت. */
+int alifRustC_writerWriteStr(void* _writer, void* _str) {
+	return alifUStrWriter_writeStr((AlifUStrWriter*)_writer, (AlifObject*)_str);
+}
+
 int alifRustC_writerWriteUnits(void* _writer, const uint32_t* _units, int64_t _len,
 		uint32_t _maxChar) {
 	AlifUStrWriter* writer = (AlifUStrWriter*)_writer;

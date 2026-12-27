@@ -17,21 +17,21 @@ INC="-I $SRC/Alif -I $SRC/AlifCore/Include/Core -I $SRC/AlifCore/Include/Main
  -I $SRC/AlifCore/Include/Main/StringLib -I $SRC/AlifCore/Include/Main/FrozenModules
  -I $SRC/AlifCore/Objects/clinic"
 TMP=$(mktemp -d)
-# الوصل في lib.rs عند العامل الرئيسي ولم يصل بعد: يُضاف هنا مؤقتًا ويُعاد كما كان.
-LIB="$HERE/src/lib.rs"
-cp -f "$LIB" "$TMP/lib.rs.orig"
-grep -q "pub mod ustr" "$LIB" || printf '\npub mod ustr;\n' >> "$LIB"
-trap 'cp -f "$TMP/lib.rs.orig" "$LIB"; rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP"' EXIT
 
 ( cd "$HERE" && cargo build --release > "$TMP/cargo.log" 2>&1 ) || { tail -5 "$TMP/cargo.log"; echo "formatcases: FAILED - crate build"; exit 1; }
 c++ -std=c++20 -O2 -w $INC -c "$HERE/ustr_bridges.cpp" -o "$TMP/ustr_bridges.o" || { echo "formatcases: FAILED - bridges"; exit 1; }
 
+# المرجع يجب أن يكون ++C خالصًا: نستبعد كائن النص من القائمة ونبني نسخة بلا علم.
+c++ -std=c++20 -O2 -w $INC -c "$SRC/AlifCore/Objects/UStrObject.cpp" -o "$TMP/UStrObject_cpp.o" || { echo "formatcases: FAILED - compile the C++ reference object"; exit 1; }
+
 OBJS=$(find linuxBuild/build/obj -name '*.o' \
+	| grep -v 'AlifCore/Objects/UStrObject.o' \
 	| grep -v 'build/obj/Alif/alif.o' \
 	| grep -v 'build/obj/FreezeModule/FreezeModule.o' \
 	| grep -v 'AlifCore/Objects/GetPath.o' | tr '\n' ' ')
 
-c++ -std=c++20 -O1 -w $INC "$HERE/formatcases.cpp" "$HERE/bridges.o" "$TMP/ustr_bridges.o" $OBJS \
+c++ -std=c++20 -O1 -w $INC "$HERE/formatcases.cpp" "$HERE/bridges.o" "$TMP/ustr_bridges.o" "$TMP/UStrObject_cpp.o" $OBJS \
 	-Wl,--allow-multiple-definition -Wl,--start-group "$HERE/target/release/libalif_eval.a" -Wl,--end-group \
 	-rdynamic -ldl -lpthread -lm -o "$TMP/formatcases" || { echo "formatcases: FAILED - link"; exit 1; }
 
