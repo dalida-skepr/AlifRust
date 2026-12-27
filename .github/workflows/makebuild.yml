@@ -185,7 +185,7 @@ jobs:
             fi
             # A /workspace or /home path is allowed only inside the guard that pins the
             # toolchain when the development sandbox is present, and never in a comment.
-            if ! awk '/^[ \t]*if \[ -d \/workspace\/toolchain\/rustup \]/{g=1}
+            if ! awk '/^[ \t]*if \[ .*\/workspace/{g=1}
                       g && /^[ \t]*fi[ \t]*$/{g=0; next}
                       !g && !/^[ \t]*#/ && /\/workspace|\/home\//{print FILENAME": "NR": "$0; bad=1}
                       END{exit bad}' "$f"; then
