@@ -119,6 +119,17 @@ jobs:
           nm build/alif | grep -q alifRustEval_alifEval_evalFrameDefault
           nm build/alif | grep -q alifEval_evalFrameDefault_cpp
 
+      - name: prove the published binary carries no profile counters
+        run: |
+          # A PGO-instrumented binary is slower and writes .profraw files. The
+          # instrumented link belongs only in a training build, so its symbols
+          # must not appear here.
+          if nm build/alif | grep -q __llvm_profile; then
+            echo "FAIL: the published binary is PGO-instrumented"
+            exit 1
+          fi
+          echo "ok: no profile counters in the published binary"
+
       - name: prove every opcode in the C++ switch has a Rust arm
         # The job's default working directory is linuxBuild, so the script is
         # addressed from the repository root explicitly.
