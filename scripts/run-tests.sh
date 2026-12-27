@@ -38,14 +38,34 @@ for t in tests/*.alif examples/*.alif; do
         skip=$((skip + 1))
         continue
     fi
-    got="$("$BIN" "$t" 2>&1 | norm)"
+    expExit="${t%.alif}.exit"
+    wantExit=0
+    if [ -f "$expExit" ]; then
+        wantExit=$(cat "$expExit")
+    fi
+    status=0
+    # المخرَج يُلتقط أولًا ثم يُطبَّع: داخل أنبوب، $? يعود لآخر أمر في الأنبوب
+    # (norm) لا للثنائي، فرّمز الخروج كان يُقرأ صفرًا دائمًا.
+    raw="$("$BIN" "$t" 2>&1)" || status=$?
+    got="$(printf '%s\n' "$raw" | norm)"
+    # رمز الخروج يُقارن فقط حين يوجد ملف .exit بجانب الاختبار، وإلا بقي السلوك
+    # كما كان: المخرَج وحده. أُضيف لأن خروج_النظام لا يترك أثرًا في المخرَج
+    # حين يكون رمزه رقمًا، فالاختبار بلا رمز خروج لا يفحص شيئًا.
     want="$(norm < "$exp")"
-    if [ "$got" = "$want" ]; then
+    ok=1
+    [ "$got" = "$want" ] || ok=0
+    if [ -f "$expExit" ] && [ "$status" != "$wantExit" ]; then
+        ok=0
+    fi
+    if [ "$ok" = "1" ]; then
         pass=$((pass + 1))
         echo "PASS [$LABEL] $t"
     else
         fail=$((fail + 1))
         echo "FAIL [$LABEL] $t"
+        if [ -f "$expExit" ] && [ "$status" != "$wantExit" ]; then
+            echo "  exit status: want $wantExit, got $status"
+        fi
         printf '%s\n' "$got" > /tmp/alif-test-got.$$ 
         printf '%s\n' "$want" > /tmp/alif-test-want.$$
         diff -u /tmp/alif-test-want.$$ /tmp/alif-test-got.$$ | head -20
