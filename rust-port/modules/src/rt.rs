@@ -164,4 +164,18 @@ extern "C" {
     pub fn alifRustC_fma(x: f64, y: f64, z: f64) -> f64;
     pub fn alifRustC_frexp(x: f64, e: *mut i32) -> f64;
     pub fn alifRustC_ldexp(x: f64, e: i32) -> f64;
+
+    // ---- الإشارة ----
+    pub fn alifRustC_longFromVoidPtr(p: *mut c_void) -> P;
+    pub fn alifRustC_defaultHandlerSlot() -> *mut P;
+    pub fn alifRustC_ignoreHandlerSlot() -> *mut P;
+    pub fn alifRustC_nsig() -> i32;
+    pub fn alifRustC_handlerTripped(signum: i32) -> *mut i32;
+    pub fn alifRustC_atomicStoreIntRelaxed(p: *mut i32, v: i32);
+    pub fn alifRustC_setSig(signum: i32, handlerValue: i32) -> i32;
+    pub fn alifRustC_sigPipe() -> i32;
+    pub fn alifRustC_sigXfz() -> i32;
+    pub fn alifRustC_sigXfsz() -> i32;
+    pub fn alifRustC_interpreterGet() -> *mut c_void;
+    pub fn alifRustC_threadCanHandleSignals(interp: *mut c_void) -> i32;
 }

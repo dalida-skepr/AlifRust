@@ -15,6 +15,9 @@
 #include "AlifCore_ModuleObject.h"
 #include "AlifCore_Object.h"
 #include "AlifErrors.h"
+#include "AlifCore_Runtime.h"
+#include "AlifCore_Signal.h"
+#include "AlifCore_State.h"
 #include "FloatObject.h"
 #include "LongObject.h"
 
@@ -324,5 +327,73 @@ double alifRustC_fabs(double _x) { return fabs(_x); }
 double alifRustC_fma(double _x, double _y, double _z) { return fma(_x, _y, _z); }
 double alifRustC_frexp(double _x, int* _e) { return frexp(_x, _e); }
 double alifRustC_ldexp(double _x, int _e) { return ldexp(_x, _e); }
+
+
+/* ---- الإشارة ---- */
+
+AlifObject* alifRustC_longFromVoidPtr(void* _p) {
+	return alifLong_fromVoidPtr(_p);
+}
+
+AlifObject** alifRustC_defaultHandlerSlot(void) {
+	return &_alifRuntime_.signals.defaultHandler;
+}
+
+AlifObject** alifRustC_ignoreHandlerSlot(void) {
+	return &_alifRuntime_.signals.ignoreHandler;
+}
+
+int alifRustC_nsig(void) {
+	return (int)ALIF_NSIG;
+}
+
+int* alifRustC_handlerTripped(int _signum) {
+	if (_signum < 0 or _signum >= (int)ALIF_NSIG) {
+		return nullptr;
+	}
+	return (int*)&_alifRuntime_.signals.handlers[_signum].tripped;
+}
+
+void alifRustC_atomicStoreIntRelaxed(int* _p, int _v) {
+	alifAtomic_storeIntRelaxed(_p, (AlifIntT)_v);
+}
+
+/* القيمة 0 هي SIG_DFL و1 هي SIG_IGN، كما تمرّ إلى alifOS_setSig */
+int alifRustC_setSig(int _signum, int _handlerValue) {
+	alifOS_setSig((AlifIntT)_signum, (AlifOSSigHandlerT)(intptr_t)_handlerValue);
+	return 0;
+}
+
+int alifRustC_sigPipe(void) {
+#ifdef SIGPIPE
+	return SIGPIPE;
+#else
+	return -1;
+#endif
+}
+
+int alifRustC_sigXfz(void) {
+#ifdef SIGXFZ
+	return SIGXFZ;
+#else
+	return -1;
+#endif
+}
+
+int alifRustC_sigXfsz(void) {
+#ifdef SIGXFSZ
+	return SIGXFSZ;
+#else
+	return -1;
+#endif
+}
+
+void* alifRustC_interpreterGet(void) {
+	return (void*)_alifInterpreter_get();
+}
+
+int alifRustC_threadCanHandleSignals(void* _interp) {
+	return (int)alif_threadCanHandleSignals((AlifInterpreter*)_interp);
+}
 
 } /* extern "C" */
