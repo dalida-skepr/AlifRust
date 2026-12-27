@@ -11,3 +11,6 @@ DerivedData
 *.xopp
 *.DS_Store
 /linuxBuild/build
+
+# ملفات تكتبها برامج الاختبار وقت التشغيل
+ملف_*.الف
