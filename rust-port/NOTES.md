@@ -2323,3 +2323,17 @@ handler. Its inputs match the C++ caller's (same function stack ref, same args p
 positional count, same null kw_names, same previous frame, locals null when CO_OPTIMIZED), so the
 next thing to check is the caller's stack pointer as `_alifThreadState_pushFrame` sees it, and
 whether the new frame's memory overlaps the arguments. Needs a debugger; this box has none.
+
+## 2026-12-27 11:39 — inline calls land: total 1.19x -> 1.022x
+
+Two lines. The `evalFrame` guard in the bridge was wrong (the field is value-initialised to null and
+never assigned, but read non-null through that translation unit), and with frames inlined each frame
+that unwinds has to record its own traceback entry the way the C++ `error:` block does - gated on
+`frameIncomplete`, NOT on the reraise flag.
+
+Numbers, one session, interleaved, best of five: total 5284 vs 5170 = 1.022x. b1 0.92, b2 0.85,
+b3 1.10, b4 1.37, b5 1.24, b6 0.80. The call microbenchmark 141 -> 43 ms. Gate 38/38 six phases,
+tests 27/27 both modes.
+
+Left: b4 (1.37) and b5 (1.24), both dict-heavy and no longer call-bound. b5 is 2.16M dict lookups
+through a method call plus 15M string builds.

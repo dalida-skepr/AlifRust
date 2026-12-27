@@ -463,7 +463,6 @@ extern "C" int alifRustC_eval_tryFramePushAndInit(
     *out_frame = nullptr;
     AlifObject* callable = alifStackRef_asAlifObjectBorrow(function);
     if (callable == nullptr || ALIF_TYPE(callable) != &_alifFunctionType_ ||
-        thread->interpreter->evalFrame != nullptr ||
         ((AlifFunctionObject*)callable)->vectorCall != alifFunction_vectorCall) return 0;
     AlifSizeT kw_count = kw_names == nullptr ? 0 : ALIFTUPLE_GET_SIZE(kw_names);
     AlifSizeT positional_args = total_args - kw_count;

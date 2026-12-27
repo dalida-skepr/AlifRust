@@ -27,7 +27,17 @@ echo "== rust crates"
 # The Rust crates are part of the build too: a C++ green build with a crate that
 # does not compile still ships a red CI run. This is the hole that let three
 # commits through on 26 Dec with build.sh failing on eval/bridges.cpp.
-export PATH=/workspace/toolchain/cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo
+# A fresh box may have the toolchain somewhere else, or on PATH already. Only
+# point at the workspace copy when it is actually there, so this guard cannot
+# fail for a reason that has nothing to do with the code.
+if [ -x /workspace/toolchain/cargo/bin/cargo ]; then
+    export PATH=/workspace/toolchain/cargo/bin:$PATH
+    export RUSTUP_HOME=/workspace/toolchain/rustup
+    export CARGO_HOME=/workspace/toolchain/cargo
+elif ! command -v cargo >/dev/null 2>&1; then
+    echo "NO RUST TOOLCHAIN - install the pinned 1.83.0 toolchain or put cargo on PATH"
+    exit 1
+fi
 if ! ./rust-port/build.sh > /tmp/alif-rust-build.log 2>&1; then
     echo "RUST BUILD FAILED - nothing committed"
     grep -E "error" /tmp/alif-rust-build.log | head -20

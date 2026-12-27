@@ -38,6 +38,15 @@ $CXX -std=c++20 -O2 -w $INC -c "$HERE/eval/bridges.cpp" -o "$HERE/eval/bridges.o
 # The switch object owns the original symbol name; linuxBuild links it when
 # USE_RUST_EVAL=1, so it has to exist before that build runs.
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/eval/eval_switch.cpp" -o "$HERE/eval/eval_switch.o"
+echo "== bridges (modules)"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/bridges.cpp"     -o "$HERE/modules/bridges.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/math_def.cpp"    -o "$HERE/modules/math_def.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/codecs_def.cpp"  -o "$HERE/modules/codecs_def.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/random_def.cpp"  -o "$HERE/modules/random_def.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/time_def.cpp"    -o "$HERE/modules/time_def.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/signal_def.cpp"  -o "$HERE/modules/signal_def.o"
+echo "== cargo: modules"
+( cd "$HERE/modules" && cargo build --release )
 echo "== cargo: eval"
 ( cd "$HERE/eval" && cargo build --release )
 echo "== done"
