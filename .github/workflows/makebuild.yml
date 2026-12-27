@@ -71,8 +71,38 @@ jobs:
       # all Rust.
       - name: build the full Rust path (lexer, parser, compiler, eval, CLI)
         run: |
-          rm -f build/obj/AlifCore/Objects/AlifParser.o build/obj/Alif/alif.o build/alif
+          # The whole object tree goes, not two files. Every earlier build in this
+          # job compiled the guarded objects without the final defines, and make
+          # does not rebuild an object because CPPFLAGS changed, so anything left
+          # behind was linked into the shipped binary and made it slower than the
+          # tree build it came from.
+          rm -rf build/obj build/alif
+          touch /tmp/alif-final-build-start
           make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1
+
+      # A stale object is what a green CI looks like: no error, a working binary,
+      # and a shipped artifact that is not the code we measured. So this asks for
+      # positive evidence - every guarded object newer than the build that set the
+      # final flag state - instead of trusting the absence of a failure.
+      - name: every guarded object was rebuilt under the final flags
+        run: |
+          set -eu
+          guarded="build/obj/AlifCore/Objects/AlifEval.o build/obj/AlifCore/Objects/AlifLexer.o build/obj/AlifCore/Objects/AlifCompile.o build/obj/AlifCore/Objects/UStrObject.o build/obj/AlifCore/Objects/AlifState.o build/obj/AlifCore/Objects/AlifLifeCycle.o build/obj/AlifCore/Objects/InitConfig.o build/obj/Alif/alif.o"
+          fail=0
+          for o in $guarded; do
+            if [ ! -f "$o" ]; then
+              echo "missing: $o"
+              fail=1
+              continue
+            fi
+            if [ ! "$o" -nt /tmp/alif-final-build-start ]; then
+              echo "STALE: $o predates the final flag set"
+              fail=1
+            else
+              echo "ok: $o"
+            fi
+          done
+          test "$fail" -eq 0
 
       - name: prove all three Rust families are in the published binary
         run: |
@@ -205,6 +235,7 @@ jobs:
           fi
 
           NOTES="version: $VERSION
+          commit: $GITHUB_SHA
           linux-x86_64: the Rust interpreter is the default. Two assets: the bare binary
           (alif-$VERSION-linux-x86_64) and a tarball (alif-$VERSION-linux-x86_64.tar.gz) that
           contains the binary with library/ beside it - use the tarball unless you have a
