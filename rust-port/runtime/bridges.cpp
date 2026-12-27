@@ -261,4 +261,14 @@ AlifStatus alifStatus_exit(AlifIntT _exitcode) {
 AlifIntT alifStatus_exception(AlifStatus _status) {
 	return (AlifIntT)alifRustStatus_exception(&_status);
 }
+
+extern "C" {
+void alifRustConfig_read(void*, int32_t, void*);
+}
+
+AlifStatus _alifConfig_read(AlifConfig* _config, AlifIntT _computePathConfig) {
+	AlifStatus status;
+	alifRustConfig_read((void*)_config, (int32_t)_computePathConfig, (void*)&status);
+	return status;
+}
 #endif /* ALIF_RUST_RUNTIME */

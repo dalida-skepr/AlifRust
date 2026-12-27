@@ -98,10 +98,24 @@ int main(void) {
 	// المسار العام (نتيجة GetPath) يجب أن يكون بلا قيمة أيضًا.
 	checkWide("moduleSearchPath", _alifPathConfig_getGlobalModuleSearchPath(), "عدم");
 
+	// أثر `_alifConfig_read` نفسه: يجب أن يكون قد نسخ argv إلى origArgv.
+	checkList("origArgv", &config.origArgv, "قائمة");
+	if (config.origArgv.length == 1 and config.origArgv.items != nullptr) {
+		if (wcscmp(config.origArgv.items[0], L"alif") != 0) {
+			printf("FAIL: field=origArgv[0] expected=alif actual=%ls\n", config.origArgv.items[0]);
+			failures++;
+		}
+	}
+	else if (config.origArgv.length != 1) {
+		printf("FAIL: field=origArgv.length expected=1 actual=%lld\n",
+			(long long)config.origArgv.length);
+		failures++;
+	}
+
 	if (failures != 0) {
 		printf("config: FAILED (%d)\n", failures);
 		return 1;
 	}
-	printf("config: OK (6 fields, all عدم, type checked)\n");
+	printf("config: OK (6 fields, all عدم, type checked; origArgv copied)\n");
 	return 0;
 }

@@ -2476,3 +2476,26 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
     config: FAILED (2)
 
 أي أنه يفشل بصوت عالٍ ويسمّي الحقل والمتوقّع والفعلي، ولا يمرّر اختلاف نوع.
+
+## شريحة `_alifConfig_read`
+
+- المنقول هو **الترتيب** لا الدوالّ التي يناديها: `_alif_preInitializeFromConfig`،
+  `config_getGlobalVars`، `core_readPreCMDLine`، `config_readCMDLine`، `config_read`
+  كلها ساكنة في `InitConfig.cpp` وتبقى ++C في هذه الشريحة. رست تحمل التسلسل والتحقق
+  في `rust-port/runtime/src/config.rs`، وتصل إليها عبر حواشٍ `alifRustC_cfg*`
+  معرَّفة في `InitConfig.cpp` نفسه (حيث تُرى الدوالّ الساكنة) لا في الجسر، حتى لا
+  يتغيّر ارتباط أي دالة ساكنة.
+- `AlifPreCmdline` بنية ++C لا يعرف رست حجمها: تُنشأ وتُحرَّر بحاشيتين
+  (`alifRustC_preCMDLineNew/Delete`)، وتُصفَّر بـ`_alifPreCMDLine_clear` نفسها.
+- تفصيل محفوظ كما هو: الشرط `origArgv.length == 0 and not (argv.length == 1 and
+  wcscmp(argv.items[0], L"") == 0)` منقول حرفيًا، وكذلك وضع `isolated` الذي يضبط
+  `safePath=1` و`useEnvironment=0` و`userSiteDirectory=0` **بعد** قراءة سطر الأوامر
+  المسبق وقبل `config_readCMDLine`، والحالة `OK` تُكتب صراحةً عند النجاح كما في `goto done`.
+- **فشل متعمّد:** إرجاع `NO_MEMORY` من أول `alifRustConfig_read` يُفشل **البناء** في
+  خطوة التجميد بـ`Fatal Alif error: alifStatus_error: لم يتمكن من الحجز في الذاكرة`
+  (`Error 1`). أي أن الدالة على مسار البدء الحيّ.
+- **سلبيّة صادقة:** حذف نداء `config_getGlobalVars` من النسخة المنقولة لم يُسقط أي
+  اختبار (33/33). أي أن مسار الاختبارات الحالي لا يعتمد على ما تضبطه تلك الدالة،
+  فحذفها لا يُكتشف من الاختبارات — سُجّل كما هو ولم يُبرَّر.
+- `config_check` صار يفحص أثر `_alifConfig_read` نفسه أيضًا: `origArgv` يجب أن يكون
+  قائمة بعنصر واحد نصّه `alif` بعد القراءة، في المسارين.
