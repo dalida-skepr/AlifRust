@@ -1,0 +1,381 @@
+# Alif (ألف): A Guide to Writing the Language
+
+Alif is an Arabic-first programming language: its keywords and builtin names are Arabic,
+and its source is written right to left like ordinary Arabic text. It looks close to
+Python at a glance and it is not Python. Its keywords are spelled in Arabic, and several
+constructs that a Python-trained writer produces from memory simply do not exist here.
+
+This file is written for someone writing Alif for the first time. Every example in it is a
+real program that is executed and checked against its expected output, so the document
+cannot quietly drift away from the language.
+
+Read the "Never use these" section first. Most mistakes come from writing something that
+looks like Python and is not Alif.
+
+---
+
+## 1. Never use these
+
+None of these forms exist in Alif. Writing them gives `خطأ_نسق` (a syntax error) at compile
+time, or appears to work and produces a wrong answer. Do not try any of them:
+
+| Do not write | Because | Write instead |
+|---|---|---|
+| `f"text {x}"` | there are no f-strings; the Latin `f` is not a prefix | `م"text {س}"` — the prefix is the Arabic letter م |
+| `"{}".format(x)` or `"{}".تنسيق(x)` | the string type has no `تنسيق` method | `م"{}"` or `م"{س}"` |
+| `elif` / `والا اذا` | there is no "else if" keyword | nest `اذا` inside `والا:` |
+| `1e3` or `1.5e-3` | there is no exponent notation for decimals | write the number out: `1000.0` |
+| `1_000` | underscores are not allowed in numbers | `1000` |
+| `7 / 2`, `7 // 2`, `7 % 2` | `/`, `//` and `%` are not arithmetic operators | `7 \ 2` divide, `7 \\ 2` remainder, `7 \* 2` floor-divide |
+| `2 ** 3` | `**` does not exist | `2 ^ 3` — `^` is the power operator |
+| `1 \ 0` | division by zero **crashes the interpreter** (SIGSEGV); it does not raise | check the divisor before dividing |
+| `عدد(...)`, `قائمة(...)`, `مجموعة(...)`, `ترتيب(...)`, `مطلق(...)`, `جولة(...)`, `جرد(...)`, `مفتاح(...)`, `قيم(...)`, `خطأ_فهرس` | these names do not exist | see the builtin table below |
+| `غير_متزامن`, `انتظر` | no async support | there is no substitute; restructure synchronously |
+| `عائد`, `ارسل` (generators) | no generators | build a whole list and return it |
+| `اخيرا:` | no finally block | put cleanup after the `حاول`/`خلل` block |
+| `خاصية` | it builds a property object and does not make attribute access call it | use a plain method: `س.قيمة()` |
+| `صنف(الاب)` then calling `الاب.__تهيئة__(هذا)` | no inheritance that chains a parent constructor | repeat the initialisation inside the child class |
+| `خلل*` (exception groups) | it compiles, but running it crashes | use ordinary `خلل` |
+| generics with bounds | not available in the language | write the classes out explicitly |
+
+---
+
+## 2. Keywords
+
+These are the words the compiler knows, spelled as it reads them:
+
+| Word | Meaning | Note |
+|---|---|---|
+| `اذا` | if | `إذا` (with hamza) is also accepted |
+| `والا` | else | `وإلا` also accepted |
+| `بينما` | while | |
+| `لكل` … `في` | for … in | `لكل ع في مدى(3):` |
+| `توقف` | break | |
+| `استمر` | continue | |
+| `دالة` | def | |
+| `ارجع` | return | `أرجع` also accepted |
+| `صنف` | class | |
+| `عند` | with | `عند مورد() ك س:` |
+| `حاول` / `خلل` | try / except | `خلل` alone catches anything |
+| `اطلق` | raise | |
+| `من` | from (in imports, and in `اطلق … من …`) | |
+| `ك` | as | |
+| `استورد` | import | |
+| `عام` | global | `عام س` inside a function |
+| `عدم` | None | |
+| `صح` / `خطأ` | True / False | `خطا` also accepted |
+| `و` / `او` / `ليس` | and / or / not | |
+| `هو` | is | `اذا س هو عدم:` |
+| `مرر` | pass | |
+| `نطاق`, `نهاية`, `نوع`, `مزامنة`, `انتج`, `انتظر`, `اذن`, `حذف` | reserved words in the compiler | some have no usable form today |
+
+---
+
+## 3. Operators
+
+| Operator | Meaning | Example and result |
+|---|---|---|
+| `+` `-` `*` | add, subtract, multiply | `2 * 3` → `6` |
+| `\` | divide (decimal result) | `7 \ 2` → `3.5` |
+| `\\` | remainder | `7 \\ 2` → `1` |
+| `\*` | floor division | `7 \* 2` → `3` |
+| `^` | power | `2 ^ 10` → `1024` |
+| `%` | **not** a remainder operator | syntax error |
+| `<` `>` `<=` `>=` `==` `!=` | comparisons | `1 < 2 < 3` → `صح` |
+| `و` `او` `ليس` | logic | `ليس صح` → `خطأ` |
+| `في` / `ليس في` | membership | `1 في [1,2]` → `صح` |
+| `هو` / `هو ليس` | identity | `س هو عدم` |
+| `~` `<<` `>>` `و` `او` on integers | bitwise | `6 و 3` → `3` |
+| `+=` `-=` `*=` … | augmented assignment | `س += 1` |
+| `ا … اذا … والا …` | conditional expression | `1 اذا صح والا 2` → `1` |
+
+Division and remainder signs follow the divisor as in Python: `-7 \\ 2` → `1`, `7 \\ -2` → `-1`.
+Floor division rounds down: `-7 \* 2` → `-4`. Power is right-associative: `2 ^ 3 ^ 2` → `512`.
+
+---
+
+## 4. Numbers and strings
+
+- Integers and decimals: `42`, `-7`, `3.5`, `0x1F`, `0o17`, `0b101`.
+- **No** exponent form: `1e3` is a syntax error. **No** underscores: `1_000` is a syntax error.
+- Strings use single or double quotes, with `\n` and `\t` escapes as in C.
+- Formatted text uses the prefix `م`, the expression in `{}`, and an optional format spec
+  after `:`: `م"القيمة {س}"`, `م"{س:>4}"`.
+
+```alif
+اطبع("مرحبا")
+اطبع(42, -7, 3.5)
+اطبع(صح, خطأ, عدم)
+اطبع(2 ^ 10)
+اطبع(0x1F, 0o17, 0b101)
+```
+Output:
+```
+مرحبا
+42 -7 3.5
+صح خطأ عدم
+1024
+31 15 5
+```
+
+---
+
+## 5. Conditions and loops
+
+`اذا` and `والا`; there is no "else if", so nest `اذا` inside `والا`. `بينما` is the while
+loop and `لكل … في` iterates. `توقف` breaks and `استمر` continues.
+
+```alif
+اذا 5 > 3:
+	اطبع("أكبر")
+والا:
+	اطبع("أصغر")
+ع = 0
+بينما ع < 3:
+	اطبع(ع)
+	ع += 1
+لكل س في [10, 20, 30]:
+	اذا س == 20:
+		استمر
+	اطبع(س)
+```
+Output:
+```
+أكبر
+0
+1
+2
+10
+30
+```
+
+Indentation may be tabs or spaces, and mixing them in one file does not fail. The body
+starts on the line after the `:` and must be indented deeper than the block header.
+
+---
+
+## 6. Functions
+
+```alif
+دالة جمع(ا, ب=10):
+	ارجع ا + ب
+اطبع(جمع(1))
+اطبع(جمع(1, 2))
+دالة عدد_المعاملات(*وسائط):
+	ارجع طول(وسائط)
+اطبع(عدد_المعاملات(1, 2, 3))
+```
+Output:
+```
+11
+3
+3
+```
+
+**The separator between parameters is the Latin comma `,`, not the Arabic `،`.** An Arabic
+comma gives a syntax error. Variadic parameters use `*name`, keyword parameters `**name`.
+
+---
+
+## 7. Classes
+
+The constructor is named `__تهيئة__`, and the first parameter is conventionally `هذا`.
+No parentheses after the class name.
+
+```alif
+صنف نقطة:
+	دالة __تهيئة__(هذا, س, ص):
+		هذا.س = س
+		هذا.ص = ص
+	دالة مجموع(هذا):
+		ارجع هذا.س + هذا.ص
+ن = نقطة(2, 3)
+اطبع(ن.مجموع())
+```
+Output:
+```
+5
+```
+
+A context manager uses `__ادخل__` and `__اخرج__` with the `عند … ك …:` form. `خاصية`
+does **not** work as a decorator: reading `س.قيمة` returns a property object, not the
+value, so use a plain method `س.قيمة()`.
+
+---
+
+## 8. Exceptions
+
+```alif
+حاول:
+	اطلق خطأ_قيمة("رسالة")
+خلل خطأ_قيمة ك خ:
+	اطبع("التقطنا:", خ)
+دالة افحص(ن):
+	اذا ن < 0:
+		اطلق خطأ_قيمة("سالب") من خطأ_نوع("سبب")
+	ارجع ن
+حاول:
+	افحص(-1)
+خلل خطأ_قيمة ك خ:
+	اطبع("التقطنا الثاني")
+```
+Output:
+```
+التقطنا: رسالة
+التقطنا الثاني
+```
+
+- `خلل` alone catches any exception.
+- `اطلق` with no exception inside a handler re-raises the current one.
+- `اطلق … من …` raises with a cause.
+- There is no `اخيرا:` and no `خلل*`.
+
+---
+
+## 9. Collections
+
+```alif
+س = [1, 2, 3]
+س.اضف(4)
+اطبع(س, س[1:3], طول(س))
+ق = {"ا": 1, "ب": 2}
+ق["ج"] = 3
+اطبع(طول(ق), ق["ب"])
+اطبع({1, 2, 2, 3})
+اطبع([ع * 2 لكل ع في مدى(3)])
+```
+Output:
+```
+[1, 2, 3, 4] [2, 3] 4
+3 2
+{1, 2, 3}
+[0, 2, 4]
+```
+
+Comprehensions work for lists and sets: `[expr لكل س في source]`, with an optional
+`اذا condition`. Slicing and indexing work on strings and lists: `س[0]`, `س[-1]`,
+`س[1:3]`, `س[:2]`, `س[2:]`.
+
+---
+
+## 9b. String methods that exist
+
+These are the string methods that actually work. Anything else gives
+`خطأ_صفة: الكائن 'نص' لا يملك هذه الصفة '…'`:
+
+| Method | Effect | Example |
+|---|---|---|
+| `جرد()` | strip surrounding whitespace | `"  ابج  ".جرد()` → `"ابج"` |
+| `يبدا_ب(ن)` | does it start with ن | `"ابج".يبدا_ب("ا")` → `صح` |
+| `ينتهي_ب(ن)` | does it end with ن | `"ابج".ينتهي_ب("ج")` → `صح` |
+| `استبدل(قديم, جديد)` | replace every occurrence | `"ابج".استبدل("ب", "س")` → `"اسج"` |
+| `اوجد(ن)` | index of first occurrence, or -1 | `"ابج".اوجد("ب")` → `1` |
+| `هل_حرف_عدد()` | are the characters digits | `"12".هل_حرف_عدد()` → `صح` |
+
+Missing, and commonly guessed: `عليا` and `سفلى` (no case conversion at all), `قسم`
+(no split), `انضم` (no join), `بدل`, `تنسيق`. Note that `هل_حرف_عدد()` returns `صح` for
+an Arabic letter such as `"ا"`, which is a known defect; do not rely on it to validate
+numbers.
+
+---
+
+## 10. Formatted text
+
+```alif
+س = 5
+اطبع(م"القيمة {س}")
+اطبع(م"{س:>4}|")
+اطبع(م"{س + 1}")
+```
+Output:
+```
+القيمة 5
+   5|
+6
+```
+
+---
+
+## 11. Imports
+
+```alif
+استورد الرياضيات
+اطبع(الرياضيات.جذر(16))
+من الرياضيات استورد جذر ك ج
+اطبع(ج(25))
+```
+Output:
+```
+4.0
+5.0
+```
+
+A module sitting beside the program is found by name. There is no environment-variable
+search path.
+
+---
+
+## 12. Builtins that exist
+
+| Name | Effect | Note |
+|---|---|---|
+| `اطبع` | print arguments | |
+| `ادخل` | read a line of input | |
+| `طول` | length of a string, list or dict | fails on a set today |
+| `مدى` | range of numbers | returns a range object; wrap in `[...]` or use in `لكل` |
+| `نص` | convert to string | |
+| `صحيح` | convert to integer | |
+| `عشري` | convert to decimal | |
+| `قاموس` | build a dict | `قاموس([("ا", 1)])` fails today; use `{}` |
+| `مميزة` | build a set | |
+| `اقصى` / `ادنى` | largest / smallest | |
+| `مرتب` | sorted copy | |
+| `تعداد` | enumerate | |
+| `نوع` | type of an object | |
+| `خطأ_قيمة`, `خطأ_نوع`, `خطأ_اسم`, `خطأ_نظام`, `خطأ_نسق` | exception types | |
+
+Names a Python-trained reader expects and that do **not** exist: `عدد`, `قائمة`,
+`مجموعة`, `ترتيب`, `مطلق`, `جولة`, `جرد`, `اقلب`, `مفتاح`, `قيم`, `عناصر`, `حد_اقصى`,
+`حد_ادنى`, `جمع`, `اي`, `كل`, `نقطي`, `خطأ_فهرس`.
+
+---
+
+## 13. Error message shapes
+
+| Situation | Message as printed |
+|---|---|
+| syntax error | `خطأ_نسق: ('خطأ في النسق', ('file name', line, column, source line, ...))` |
+| unknown name | `خطأ_اسم: الاسم 'س' غير معرف` |
+| missing attribute | `خطأ_صفة: الكائن 'نص' لا يملك هذه الصفة 'تنسيق'` |
+| uncaught exception | `خطأ_اثناء_التشغيل: …` followed by a traceback with file and line |
+| division by zero | no message: the process crashes |
+
+---
+
+## 14. Ten mistakes a model makes when writing Alif from memory
+
+1. **The `f` prefix instead of `م`** in formatted strings: `f"…"` is a syntax error. The
+   correct form is `م"…"`.
+2. **Division and remainder**: `/`, `//` and `%` do not exist; the correct forms are `\`,
+   `\\` and `\*`.
+3. **`**` for power**: the correct operator is `^`, and `**` is a syntax error.
+4. **The Arabic comma `،` between function parameters**: it must be the Latin `,`.
+5. **`elif` or `والا اذا`**: neither exists; nest `اذا` inside `والا`.
+6. **`__init__` in Latin letters**: the constructor is `__تهيئة__`, and `__ادخل__` /
+   `__اخرج__` are the context-manager pair. Writing `__init__` gives "name is not defined".
+7. **`None` / `True` / `False`**: the language uses `عدم`, `صح`, `خطأ`.
+8. **`raise` / `try` / `except` / `import` in Latin**: use `اطلق`, `حاول`, `خلل`, `استورد`.
+9. **Invented builtins** (`قائمة`, `عدد`, `مطلق`): they do not exist; see the table above.
+10. **Assuming `خلل` alone is an error**: `خلل` with no type catches anything, and `اطلق`
+    with no exception inside a handler re-raises the current one.
+
+---
+
+## 15. What not to assume
+
+- No generics with bounds, no async, no generators.
+- No `اخيرا:` block and no `خلل*`.
+- `خاصية` does not work, and no inheritance chain links a parent constructor.
+- Division by zero crashes the whole process: check before dividing.
+- `طول` on a set fails today: use `مميزة([...])`, print it directly, or convert it to a
+  list with a comprehension.
