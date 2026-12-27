@@ -2387,3 +2387,22 @@ changing `CPPFLAGS` does not rebuild `Alif.o` on its own.
   (0.97x، لا مكسب).
 - **ما بقي:** b4 (1.369) وb5 (1.222). أغلبهما LOAD_ATTR وSTORE_SUBSCR على قاموس، والطريقة التي نفعت
   هي التخصيص لا تقليم داخل الذراع.
+
+## ثقب في المنفذ: حارس عمق التكرار غائب من حلقة رست (٢٧ ديسمبر)
+
+- **الثقب:** حلقة رست لا تفحص حدّ عمق التكرار. المرجع يرفع
+  `خطأ_اثناء_التشغيل: تجاوز الحد الأقصى لعمق التكرار` عند ١٠٠٠ (و٩٠٠ تمرّ)، والبناء الذي
+  يحمل مسار رست ينفّذ ٢٠٠٠٠٠ بلا حدّ وبلا خطأ ورمز خروج ٠.
+- **المُعيد:** `tests/conformance/147_deep_recursion.alif`، وجدته مجموعة المطابقة عند f41dd98d.
+- **الموضع في C++:** `alifEval_evalFrameDefault` عند الدخول: `cppRecursionRemaining -=
+  (ALIF_EVAL_CPP_STACK_UNITS - 1)` ثم `_alif_enterRecursiveCallThread` (حارس مكدس C)، ثم
+  `_alif_enterRecursiveAlif` عند مسار `throwflag` (حارس عمق ألف: `alifRecursionRemaining <= 0`
+  ← `_alif_checkRecursiveCallAlif`، AlifEval.cpp:210). والزيادة/النقصان في
+  `_alif_enterRecursiveAlif` / `_alif_leaveRecursiveCallAlif` (AlifEvalMacros.h:154-162).
+- **حالة المنفذ:** حارس مكدس C موجود (`alifRustC_eval_bumpCppRecursion` عند موضعين في
+  evalLoop.rs)، وحارس عمق ألف غائب تمامًا: لا نداء ولا جسر.
+- **الإصلاح:** جسر إلى `_alif_enterRecursiveAlif` + نقصان `alifRecursionRemaining` عند كل دفع إطار
+  في الحلقة، وزيادته عند كل خروج، مع نفس الرسالة ونفس رمز الخروج ونفس شكل التتبّع المختصر.
+- **درس:** نجاح المجموعة لم يكشف هذا لأن لا برنامج فيها يتكرّر عميقًا. لكل حارس في C++ يجب أن
+  يكون في المجموعة برنامج يطلقه، وإلا يمرّ المنفذ وهو خاطئ. عدد فروق المجموعة هو بوابة الإصدار،
+  لا لوحة نتائج.
