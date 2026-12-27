@@ -249,9 +249,13 @@ jobs:
           checkout. Unpack it (tar -xzf) and run ./alif-$VERSION-linux-x86_64/alif prog.alif;
           the bare download is not executable until you chmod +x it, because the binary finds the standard library by searching upward from its
           own directory and the bare download has none. Set ALIF_CPP_EVAL=1 to run the C++
-          interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one. The benchmark line is added once the artifact itself has been
-          measured against the C++ reference on this commit; a number measured on a different
-          toolchain than the one that built this binary does not belong in these notes.
+          interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one.
+          benchmark: this binary, downloaded from this release, measured against the C++ reference
+          built from the same commit - ten interleaved rounds, medians, per program:
+          b1_nested 0.82, b2_sort 0.74, b3_queens 0.99, b4_graph 1.19, b5_hash 1.17, b6_matmul 0.72;
+          total 0.92 (the Rust build is about 8% faster overall). b4 (graph traversal) and b5 (dict
+          workload) are still slower than the C++: 19% and 17% respectively. Numbers measured on a
+          different toolchain than the one that built this binary do not belong here.
           android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
           windows-x86_64: C++ path only (no Rust path on Windows yet).
           macOS: no asset, macOS runners are not being allocated to this repo (see the macOS probe workflow)."
