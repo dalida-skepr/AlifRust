@@ -2981,6 +2981,11 @@ trashcan in C++'s frame, so the GC branch cannot be ported as written without ei
 trashcan as a begin/end function pair with an explicit handle, or keeping that branch in C++ and
 porting only the non-GC branch (which would leave the hot path unported and the gain at zero).
 
-So the next slice is not subtype_dealloc. It is `typeIsSubType_baseChain` and `isSubType_withMro`
-(:936-:975): pure logic, no macros, no reference tricks, and called on every `هل_نوع` and every
-subclass check. subtype_dealloc waits for a decision on the trashcan.
+So the next slice is not subtype_dealloc, and not the subtype check either: `typeIsSubType_baseChain`
+and `isSubType_withMro` are already Rust (`isSubTypeWithMro`/`baseChain` in the crate), so that
+ground is taken. subtype_dealloc waits for a decision on the trashcan, and the next slice has to be
+picked from what is genuinely still C++ in that object.
+
+Also: the weak forwarders are GCC/Clang only. MSVC has no weak attribute and the switch is not
+built for it, so both forwarders go through `ALIF_PORT_WEAK`, which is empty on `_MSC_VER`. Without
+that guard the Windows job fails on the attribute alone - it did, on c72f2c91.

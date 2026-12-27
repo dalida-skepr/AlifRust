@@ -797,19 +797,28 @@ void clear_slots(AlifTypeObject* _type, AlifObject* _self) { // 2363
 	}
 }
 
+// The forwarders below are weak so the port switch can override them. MSVC has no
+// weak attribute and the switch is not built for it, so there the plain definition
+// is the only one.
+#ifdef _MSC_VER
+#define ALIF_PORT_WEAK
+#else
+#define ALIF_PORT_WEAK __attribute__((weak))
+#endif
+
 // clear_slots is called only from subtype_dealloc, in this same object, so a
 // link-time rename cannot redirect it: objcopy rewrites the internal reference
 // too and the C++ copy keeps running. The call site goes through a weak
 // forwarder instead, and types_switch.cpp overrides it with the Rust one when
 // USE_RUST_TYPES=1. Without that define the weak definition below is the C++ path.
-__attribute__((weak)) void clear_slots_port(AlifTypeObject* _type, AlifObject* _self) {
+ALIF_PORT_WEAK void clear_slots_port(AlifTypeObject* _type, AlifObject* _self) {
 	clear_slots(_type, _self);
 }
 
 // type_repr is reached through a slot set in a static initializer, so a
 // link-time rename would only rewrite that reference and leave the Rust copy
 // unreachable. Same weak-forwarder override as clear_slots.
-__attribute__((weak)) AlifObject* type_repr_port(AlifObject* _self) {
+ALIF_PORT_WEAK AlifObject* type_repr_port(AlifObject* _self) {
 	return type_repr(_self);
 }
 
