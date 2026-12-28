@@ -5021,83 +5021,6 @@ AlifObject* _alifUStr_transformDecimalAndSpaceToASCII(AlifObject* unicode) { // 
     } while (0)
 
 
-static AlifSizeT any_findSlice(AlifObject* s1, AlifObject* s2,
-	AlifSizeT start, AlifSizeT end, AlifIntT direction) { // 9372
-	AlifIntT kind1{}, kind2{};
-	const void *buf1{}, * buf2{};
-	AlifSizeT len1{}, len2{}, result{};
-
-	kind1 = ALIFUSTR_KIND(s1);
-	kind2 = ALIFUSTR_KIND(s2);
-	if (kind1 < kind2)
-		return -1;
-
-	len1 = ALIFUSTR_GET_LENGTH(s1);
-	len2 = ALIFUSTR_GET_LENGTH(s2);
-	ADJUST_INDICES(start, end, len1);
-	if (end - start < len2)
-		return -1;
-
-	buf1 = ALIFUSTR_DATA(s1);
-	buf2 = ALIFUSTR_DATA(s2);
-	if (len2 == 1) {
-		AlifUCS4 ch = ALIFUSTR_READ(kind2, buf2, 0);
-		result = find_char((const char *)buf1 + kind1*start,
-			kind1, end - start, ch, direction);
-		if (result == -1)
-			return -1;
-		else
-			return start + result;
-	}
-
-	if (kind2 != kind1) {
-		buf2 = uStr_asKind(kind2, buf2, len2, kind1);
-		if (!buf2)
-			return -2;
-	}
-
-	if (direction > 0) {
-		switch (kind1) {
-		case AlifUStrKind_::AlifUStr_1Byte_Kind:
-			if (ALIFUSTR_IS_ASCII(s1) and ALIFUSTR_IS_ASCII(s2))
-				result = asciiLib_findSlice((AlifUCS1*)buf1, len1, (AlifUCS1*)buf2, len2, start, end);
-			else
-				result = ucs1Lib_findSlice((AlifUCS1*)buf1, len1, (AlifUCS1*)buf2, len2, start, end);
-			break;
-		case AlifUStrKind_::AlifUStr_2Byte_Kind:
-			result = ucs2Lib_findSlice((AlifUCS2*)buf1, len1, (AlifUCS2*)buf2, len2, start, end);
-			break;
-		case AlifUStrKind_::AlifUStr_4Byte_Kind:
-			result = ucs4Lib_findSlice((AlifUCS4*)buf1, len1, (AlifUCS4*)buf2, len2, start, end);
-			break;
-		default:
-			ALIF_UNREACHABLE();
-		}
-	}
-	else {
-		switch (kind1) {
-		case AlifUStrKind_::AlifUStr_1Byte_Kind:
-			if (ALIFUSTR_IS_ASCII(s1) and ALIFUSTR_IS_ASCII(s2))
-				result = asciiLib_rfindSlice((AlifUCS1*)buf1, len1, (AlifUCS1*)buf2, len2, start, end);
-			else
-				result = ucs1Lib_rfindSlice((AlifUCS1*)buf1, len1, (AlifUCS1*)buf2, len2, start, end);
-			break;
-		case AlifUStrKind_::AlifUStr_2Byte_Kind:
-			result = ucs2Lib_rfindSlice((AlifUCS2*)buf1, len1, (AlifUCS2*)buf2, len2, start, end);
-			break;
-		case AlifUStrKind_::AlifUStr_4Byte_Kind:
-			result = ucs4Lib_rfindSlice((AlifUCS4*)buf1, len1, (AlifUCS4*)buf2, len2, start, end);
-			break;
-		default:
-			ALIF_UNREACHABLE();
-		}
-	}
-
-	if (kind2 != kind1)
-		alifMem_dataFree((void *)buf2);
-
-	return result;
-}
 
 
 
@@ -5782,75 +5705,22 @@ void alifUStr_appendAndDel(AlifObject** _pleft, AlifObject* _right) { // 11448
 }
 
 
+// اوجد و كم في رست: الاختيار وtwo-way والتسليم كما في FastSearch.h. جسم ++C
+// حُذف مع any_findSlice، والمسار الحيّ يمر من هنا.
+extern "C" AlifSizeT alifRustUStr_findImpl(AlifObject*, AlifObject*, AlifSizeT, AlifSizeT);
+extern "C" AlifSizeT alifRustUStr_countImpl(AlifObject*, AlifObject*, AlifSizeT, AlifSizeT);
+
+
 static AlifSizeT uStr_countImpl(AlifObject* str, AlifObject* substr,
 	AlifSizeT start, AlifSizeT end) { // 11470
-	AlifSizeT result{};
-	AlifIntT kind1{}, kind2;
-	const void* buf1{}, *buf2{};
-	AlifSizeT len1{}, len2{};
-
-	kind1 = ALIFUSTR_KIND(str);
-	kind2 = ALIFUSTR_KIND(substr);
-	if (kind1 < kind2)
-		return 0;
-
-	len1 = ALIFUSTR_GET_LENGTH(str);
-	len2 = ALIFUSTR_GET_LENGTH(substr);
-	ADJUST_INDICES(start, end, len1);
-	if (end - start < len2)
-		return 0;
-
-	buf1 = ALIFUSTR_DATA(str);
-	buf2 = ALIFUSTR_DATA(substr);
-	if (kind2 != kind1) {
-		buf2 = uStr_asKind(kind2, buf2, len2, kind1);
-		if (!buf2)
-			goto onError;
-	}
-
-	// We don't reuse `anyLib_count` here because of the explicit casts.
-	switch (kind1) {
-	case AlifUStrKind_::AlifUStr_1Byte_Kind:
-		result = ucs1Lib_count(
-			((const AlifUCS1*)buf1) + start, end - start,
-			(AlifUCS1*)buf2, len2, ALIF_SIZET_MAX
-		);
-		break;
-	case AlifUStrKind_::AlifUStr_2Byte_Kind:
-		result = ucs2Lib_count(
-			((const AlifUCS2*)buf1) + start, end - start,
-			(AlifUCS2*)buf2, len2, ALIF_SIZET_MAX
-		);
-		break;
-	case AlifUStrKind_::AlifUStr_4Byte_Kind:
-		result = ucs4Lib_count(
-			((const AlifUCS4*)buf1) + start, end - start,
-			(AlifUCS4*)buf2, len2, ALIF_SIZET_MAX
-		);
-		break;
-	default:
-		ALIF_UNREACHABLE();
-	}
-
-	if (kind2 != kind1)
-		alifMem_dataFree((void *)buf2);
-
-	return result;
-onError:
-	if (kind2 != kind1)
-		alifMem_dataFree((void *)buf2);
-	return -1;
+	return alifRustUStr_countImpl(str, substr, start, end);
 }
 
 
 
 static AlifSizeT uStr_findImpl(AlifObject* str, AlifObject* substr, AlifSizeT start,
 	AlifSizeT end) { // 11655
-	AlifSizeT result = any_findSlice(str, substr, start, end, 1);
-	if (result < 0) {
-		return -1;
-	}
-	return result;
+	return alifRustUStr_findImpl(str, substr, start, end);
 }
 
 

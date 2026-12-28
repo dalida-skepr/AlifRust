@@ -13,6 +13,8 @@
 //! الإزاحات التي يعرفها رست قبل أول استعمال، فإن اختلفت توقّفت loudly بدل أن
 //! تقرأ ذاكرة خاطئة.
 
+mod fastsearch;
+
 use core::ffi::{c_char, c_void};
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicI64, AtomicU32, Ordering};
@@ -2184,4 +2186,118 @@ pub unsafe extern "C" fn alifRustUStr_startsWith(s: P, sub: P, start: i64, end: 
 #[no_mangle]
 pub unsafe extern "C" fn alifRustUStr_endsWith(s: P, sub: P, start: i64, end: i64) -> P {
     affix_impl(s, sub, start, end, true)
+}
+
+// ---- اوجد و كم ----
+//
+// المدخلان يتبعان `any_findSlice` و`uStr_countImpl` خطوة بخطوة: النوع، ثم
+// الحدود، ثم مسار المحرف الواحد في الأول، ثم الاختيار بحسب نوع النص. الفرق
+// الوحيد أن ++C يوسّع الإبرة إلى نوع النص بتخصيص وفك، وهنا تُقرأ قيمًا في
+// `Vec<u32>`، والقيمة بعد التوسيع هي القيمة نفسها، فلا فرق في أي مقارنة.
+
+/// `ADJUST_INDICES`.
+#[inline]
+fn adjust_indices(start: &mut i64, end: &mut i64, len: i64) {
+    if *end > len {
+        *end = len;
+    } else if *end < 0 {
+        *end += len;
+        if *end < 0 {
+            *end = 0;
+        }
+    }
+    if *start < 0 {
+        *start += len;
+        if *start < 0 {
+            *start = 0;
+        }
+    }
+}
+
+/// إبرة النص قيمًا.
+#[inline]
+unsafe fn needle_values(data: *const u8, kind: i32, len: i64) -> Vec<u32> {
+    let mut out = Vec::with_capacity(len as usize);
+    let mut i = 0;
+    while i < len {
+        out.push(readUnit(data, kind, i));
+        i += 1;
+    }
+    out
+}
+
+/// `uStr_findImpl`: `اوجد`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_findImpl(s: P, sub: P, mut start: i64, mut end: i64) -> i64 {
+    ensure_layout();
+
+    let kind1 = alifRustC_ustrKind(s);
+    let kind2 = alifRustC_ustrKind(sub);
+    if kind1 < kind2 {
+        return -1;
+    }
+
+    let len1 = directLen(s);
+    let len2 = directLen(sub);
+    adjust_indices(&mut start, &mut end, len1);
+    if end - start < len2 {
+        return -1;
+    }
+
+    let data1 = alifRustC_ustrData(s) as *const u8;
+    let data2 = alifRustC_ustrData(sub) as *const u8;
+
+    if len2 == 1 {
+        // ++C يرفض المحرف الذي لا يسعه نوع النص قبل البحث.
+        let ch = readUnit(data2, kind2, 0);
+        let fits = match kind1 {
+            1 => ch <= 0xFF,
+            2 => ch <= 0xFFFF,
+            _ => true,
+        };
+        if !fits {
+            return -1;
+        }
+        return match kind1 {
+            1 => fastsearch::find_char_slice::<fastsearch::K1>(data1, start, end, ch),
+            2 => fastsearch::find_char_slice::<fastsearch::K2>(data1, start, end, ch),
+            _ => fastsearch::find_char_slice::<fastsearch::K4>(data1, start, end, ch),
+        };
+    }
+
+    let needle = needle_values(data2, kind2, len2);
+    match kind1 {
+        1 => fastsearch::find_slice::<fastsearch::K1>(data1, &needle, start, end),
+        2 => fastsearch::find_slice::<fastsearch::K2>(data1, &needle, start, end),
+        _ => fastsearch::find_slice::<fastsearch::K4>(data1, &needle, start, end),
+    }
+}
+
+/// `uStr_countImpl`: `كم`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_countImpl(s: P, sub: P, mut start: i64, mut end: i64) -> i64 {
+    ensure_layout();
+
+    let kind1 = alifRustC_ustrKind(s);
+    let kind2 = alifRustC_ustrKind(sub);
+    if kind1 < kind2 {
+        return 0;
+    }
+
+    let len1 = directLen(s);
+    let len2 = directLen(sub);
+    adjust_indices(&mut start, &mut end, len1);
+    if end - start < len2 {
+        return 0;
+    }
+
+    let data1 = alifRustC_ustrData(s) as *const u8;
+    let needle = needle_values(alifRustC_ustrData(sub) as *const u8, kind2, len2);
+    let n = end - start;
+    let maxcount = i64::MAX;
+    match kind1 {
+        1 => fastsearch::count::<fastsearch::K1>(fastsearch::elem::<fastsearch::K1>(data1, start), n, &needle, maxcount),
+        2 => fastsearch::count::<fastsearch::K2>(fastsearch::elem::<fastsearch::K2>(data1, start), n, &needle, maxcount),
+        _ => fastsearch::count::<fastsearch::K4>(fastsearch::elem::<fastsearch::K4>(data1, start), n, &needle, maxcount),
+    }
 }

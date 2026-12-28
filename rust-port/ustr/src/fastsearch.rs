@@ -13,6 +13,22 @@
 // القيم والأسماء منقولة كما هي: عتبات `FASTSEARCH`، وعرض البصمة 64 (LONG_BIT
 // 64 على المنصّات الثلاث)، و`gap`/`table`، و`hits > m / 4 && w - i > 2000`.
 
+/// أثر الفروع على stderr، ليُقارن بأثر `tools/fastsearch-trace` حرفًا بحرف.
+/// مطفأ إلا إن كان `ALIF_FASTSEARCH_TRACE` مضبوطًا، فالمسار الحيّ لا يدفع ثمنه.
+fn tracing() -> bool {
+    use std::sync::OnceLock;
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("ALIF_FASTSEARCH_TRACE").is_some())
+}
+
+macro_rules! trace {
+    ($($arg:tt)*) => {
+        if tracing() {
+            eprintln!("  [{}]", format_args!($($arg)*));
+        }
+    };
+}
+
 pub const FAST_COUNT: i32 = 0;
 pub const FAST_SEARCH: i32 = 1;
 pub const FAST_RSEARCH: i32 = 2;
@@ -53,7 +69,7 @@ kind!(K4, u32, 4);
 
 /// مؤشر إلى الوحدة `i`، لا إلى البايت `i`: ++C يزيد المؤشر بالوحدات.
 #[inline]
-fn elem<K: Kind>(base: *const u8, i: i64) -> *const u8 {
+pub fn elem<K: Kind>(base: *const u8, i: i64) -> *const u8 {
     unsafe { base.offset((i * K::W as i64) as isize) }
 }
 
@@ -69,6 +85,7 @@ fn bloom(mask: u64, ch: u32) -> bool {
 
 /// `findChar`: أول موضع للمحرف.
 fn find_char<K: Kind>(s: *const u8, n: i64, ch: u32) -> i64 {
+    trace!("findChar");
     let mut i = 0;
     while i < n {
         if unsafe { K::at(s, n, i) } == ch {
@@ -216,6 +233,7 @@ fn pre_process(needle: &[u32]) -> PreWork {
 
 /// `STRINGLIB(twoWay)`: خوارزمية Crochemore–Perrin.
 fn two_way<K: Kind>(haystack: *const u8, len_haystack: i64, needle: &[u32], p: &PreWork) -> i64 {
+    trace!("twoWay");
     let len_needle = needle.len() as i64;
     let cut = p.cut;
     let mut period = p.period;
@@ -322,12 +340,14 @@ fn two_way<K: Kind>(haystack: *const u8, len_haystack: i64, needle: &[u32], p: &
 
 /// `STRINGLIB(twoWayFind)`.
 fn two_way_find<K: Kind>(haystack: *const u8, len_haystack: i64, needle: &[u32]) -> i64 {
+    trace!("twoWayFind");
     let p = pre_process(needle);
     two_way::<K>(haystack, len_haystack, needle, &p)
 }
 
 /// `STRINGLIB(twoWayCount)`: مطابقات غير متداخلة.
 fn two_way_count<K: Kind>(haystack: *const u8, len_haystack: i64, needle: &[u32], maxcount: i64) -> i64 {
+    trace!("twoWayCount");
     let p = pre_process(needle);
     let len_needle = needle.len() as i64;
     let mut index: i64 = 0;
@@ -352,6 +372,7 @@ fn two_way_count<K: Kind>(haystack: *const u8, len_haystack: i64, needle: &[u32]
 
 /// `STRINGLIB(defaultFind)`: البصمة، و`gap`، وقفزة `m` أو `gap`.
 fn default_find<K: Kind>(s: *const u8, n: i64, needle: &[u32], maxcount: i64, mode: i32) -> i64 {
+    trace!("defaultFind");
     let m = needle.len() as i64;
     let w = n - m;
     let mlast = m - 1;
@@ -408,6 +429,7 @@ fn default_find<K: Kind>(s: *const u8, n: i64, needle: &[u32], maxcount: i64, mo
 
 /// `STRINGLIB(adaptiveFind)`: كما فوق، مع تسليم ما تبقّى إلى two-way.
 fn adaptive_find<K: Kind>(s: *const u8, n: i64, needle: &[u32], maxcount: i64, mode: i32) -> i64 {
+    trace!("adaptiveFind");
     let m = needle.len() as i64;
     let w = n - m;
     let mlast = m - 1;
@@ -452,6 +474,7 @@ fn adaptive_find<K: Kind>(s: *const u8, n: i64, needle: &[u32], maxcount: i64, m
             }
             hits += j + 1;
             if hits > m / 4 && w - i > 2000 {
+                trace!("HANDOFF i={} hits={} w-i={} count={}", i, hits, w - i, count);
                 if mode == FAST_SEARCH {
                     let res = two_way_find::<K>(elem::<K>(s, i), n - i, needle);
                     return if res == -1 { -1 } else { res + i };
@@ -544,19 +567,30 @@ pub fn fast_search<K: Kind>(s: *const u8, n: i64, needle: &[u32], maxcount: i64,
 
     if mode != FAST_RSEARCH {
         if n < 2500 || (m < 100 && n < 30000) || m < 6 {
+            trace!("DISPATCH default n={} m={}", n, m);
             return default_find::<K>(s, n, needle, maxcount, mode);
         } else if (m >> 2) * 3 < (n >> 2) {
             if mode == FAST_SEARCH {
+                trace!("DISPATCH twoway n={} m={}", n, m);
                 return two_way_find::<K>(s, n, needle);
             } else {
+                trace!("DISPATCH twowaycount n={} m={}", n, m);
                 return two_way_count::<K>(s, n, needle, maxcount);
             }
         } else {
+            trace!("DISPATCH adaptive n={} m={}", n, m);
             return adaptive_find::<K>(s, n, needle, maxcount, mode);
         }
     } else {
+        trace!("DISPATCH rsearch n={} m={}", n, m);
         default_rfind::<K>(s, n, needle)
     }
+}
+
+/// `find_char` على المدى `[start, end)`، والنتيجة بإزاحة `start` كما في `any_findSlice`.
+pub fn find_char_slice<K: Kind>(s: *const u8, start: i64, end: i64, ch: u32) -> i64 {
+    let r = find_char::<K>(elem::<K>(s, start), end - start, ch);
+    if r == -1 { -1 } else { start + r }
 }
 
 /// `STRINGLIB(find)`: الإبرة الفارغة ترد الإزاحة، والنص يُقرأ من `offset`.
