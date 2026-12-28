@@ -67,6 +67,10 @@ extern "C" {
     fn alifRustC_joinSepTypeError(sep: P);
     fn alifRustC_joinItemTypeError(i: i64, item: P);
 
+    // ---- الاستعلام ----
+    fn alifRustC_boolFromLong(v: i32) -> P;
+    fn alifRustC_ustrIsAlnum(ch: u32) -> i32;
+
     // ---- التقسيم إلى قائمة (split) ----
     fn alifRustC_listFromSteal(items: *const P, n: i64) -> P;
 
@@ -2011,4 +2015,75 @@ pub unsafe extern "C" fn alifRustUStr_split(s: P, sep: P, maxCount: i64) -> P {
 #[no_mangle]
 pub unsafe extern "C" fn alifRustUStr_rsplit(s: P, sep: P, maxCount: i64) -> P {
     split_impl(s, sep, maxCount, true)
+}
+
+/// `isascii`: هل كل وحدات النص آسكي.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_isAscii(s: P) -> P {
+    ensure_layout();
+    alifRustC_boolFromLong(alifRustC_ustrIsAscii(s))
+}
+
+/// `isalnum`: كل المحارف حروف أو أرقام، والنص الفارغ ليس كذلك.
+///
+/// ++C يختصر النص ذا المحرف الواحد؛ الاختصار تحسين لا سلوك، والحلقة هنا
+/// تغطي الحالتين بنفس النتيجة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_isAlnum(s: P) -> P {
+    ensure_layout();
+
+    let len = directLen(s);
+    if len == 0 {
+        return alifRustC_boolFromLong(0);
+    }
+    let (data, kind) = shape(s);
+    let mut i: i64 = 0;
+    while i < len {
+        if alifRustC_ustrIsAlnum(readUnit(data, kind, i)) == 0 {
+            return alifRustC_boolFromLong(0);
+        }
+        i += 1;
+    }
+    alifRustC_boolFromLong(1)
+}
+
+/// `removeprefix` و`removesuffix` معًا: مقارنة الطرف ثم قصّه.
+unsafe fn remove_affix(s: P, affix: P, suffix: bool) -> P {
+    ensure_layout();
+
+    if alifRustC_ustrEnsure(s) < 0 || alifRustC_ustrEnsure(affix) < 0 {
+        return null_mut();
+    }
+    let len1 = directLen(s);
+    let len2 = directLen(affix);
+    if len2 > len1 {
+        return alifRustC_ustrResultUnchanged(s);
+    }
+    let (d1, k1) = shape(s);
+    let (d2, k2) = shape(affix);
+    let offset = if suffix { len1 - len2 } else { 0 };
+    let mut j: i64 = 0;
+    while j < len2 {
+        if readUnit(d1, k1, offset + j) != readUnit(d2, k2, j) {
+            return alifRustC_ustrResultUnchanged(s);
+        }
+        j += 1;
+    }
+    if suffix {
+        alifRustUStr_subString(s, 0, len1 - len2)
+    } else {
+        alifRustUStr_subString(s, len2, len1)
+    }
+}
+
+/// `removeprefix`: يحذف البادئة إن طابقت.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_removePrefix(s: P, prefix: P) -> P {
+    remove_affix(s, prefix, false)
+}
+
+/// `removesuffix`: يحذف اللاحقة إن طابقت.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_removeSuffix(s: P, suffix: P) -> P {
+    remove_affix(s, suffix, true)
 }
