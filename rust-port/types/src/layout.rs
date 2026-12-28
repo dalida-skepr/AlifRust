@@ -30,6 +30,20 @@ pub const MEMBER_TYPE: usize = 8;
 pub const MEMBER_OFFSET: usize = 16;
 pub const MEMBER_FLAGS: usize = 24;
 
+/// `TypeCacheEntry`: version, sequence, name, value. The attribute cache probe
+/// reads these fields directly, so their offsets are checked, not assumed.
+pub const CACHE_ENTRY_SIZE: usize = 24;
+pub const CACHE_ENTRY_VERSION: usize = 0;
+pub const CACHE_ENTRY_SEQUENCE: usize = 4;
+pub const CACHE_ENTRY_NAME: usize = 8;
+pub const CACHE_ENTRY_VALUE: usize = 16;
+
+/// `MCACHE_SIZE_EXP`: the table is `1 << 12` entries.
+pub const MCACHE_SIZE_EXP: usize = 12;
+
+/// `AlifTypeObject::versionTag`.
+pub const TYPE_VERSION_TAG: usize = 384;
+
 /// `ALIF_T_OBJECT_EX` and `ALIF_READONLY`.
 pub const T_OBJECT_EX: i32 = 16;
 pub const READONLY: i32 = 1;
@@ -135,6 +149,12 @@ pub unsafe extern "C" fn alifRustTypes_layout(out: *mut usize) {
         MEMBER_TYPE,
         MEMBER_OFFSET,
         MEMBER_FLAGS,
+        CACHE_ENTRY_SIZE,
+        CACHE_ENTRY_VERSION,
+        CACHE_ENTRY_SEQUENCE,
+        CACHE_ENTRY_NAME,
+        CACHE_ENTRY_VALUE,
+        TYPE_VERSION_TAG,
     ];
     for (k, n) in v.iter().enumerate() {
         *out.add(k) = *n;
