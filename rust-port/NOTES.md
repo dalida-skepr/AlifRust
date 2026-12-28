@@ -75,6 +75,24 @@
   `benchmarks/eval/check.sh` phases green, 266 programs each, 0 differ in every phase; suite 250/250;
   formatcases 85/85; b1..b11 output checksums identical. After the C++ loop is deleted, the gate compares
   against that record, not against a binary that already contains the Rust loop.
+- **FIXED (b7afd6e6): double close on the error path, 25 sites.** Each site set
+  `(*frame).stackPointer = stackPointer.sub(N)` and then jumped to the error path without moving the
+  local pointer, so the unwind's pop loop walked from N slots higher and closed those slots a second
+  time. The C++ at `pop_2_error` does `STACK_SHRINK` twice with no close, because the handler already
+  closed them. The container was freed while a local still pointed at it, and the next allocation
+  reused that memory: `[[...]]`, the previous print's arguments as bytes, or a null callable that
+  killed `cfunction_vectorCallFastCallKeywords`. **Why it shipped:** the extra decref frees the object
+  only when it crosses zero, which depends on how many references the surrounding configuration
+  holds - the release configuration survived one spurious decref and the all-rust one did not. The
+  bug was invisible until the count happened to sit at one, not untested. Regression test:
+  `tests/t15_subscr_error_slot.alif`, expectations from the C++ binary.
+- **Sweep for the same shape, done:** no site outside those 25 remains in `evalLoop.rs`. The
+  `call_handlers.rs` sites that set the field to null bracket a C++ call that may move the stack and
+  restore `caller_sp` afterwards; they are deliberate, but "null means stack base" on the C++ side
+  makes them the next place to look if a stack-pointer symptom appears in a call path.
+- **Tool limit worth remembering:** `ALIF_RUST_TRACE` prints at most 4,000 `[op]` lines per entry, so
+  it cannot reach a crash late in a program. What located this bug was the fault handler's backtrace
+  plus `addr2line` on its offsets.
 - **Shipped bug, exception path (28 Dec, from the conformance lane), OPEN.** A caught slice-assign
   TypeError, a print inside the handler, then a print of a list in the same frame: C++ prints the list,
   the Rust tree build prints the previous print's arguments as bytes, exit 0 on both. Hypothesis, written
