@@ -30,6 +30,8 @@ extern AlifObject* _alifUStr_isAscii(AlifObject*);
 extern AlifObject* _alifUStr_isAlnum(AlifObject*);
 extern AlifObject* _alifUStr_removePrefix(AlifObject*, AlifObject*);
 extern AlifObject* _alifUStr_removeSuffix(AlifObject*, AlifObject*);
+extern AlifObject* _alifUStr_startsWith(AlifObject*, AlifObject*, AlifSizeT, AlifSizeT);
+extern AlifObject* _alifUStr_endsWith(AlifObject*, AlifObject*, AlifSizeT, AlifSizeT);
 
 extern void _alifUStr_fastCopyCharacters(AlifObject*, AlifSizeT,
 	AlifObject*, AlifSizeT, AlifSizeT); // 55

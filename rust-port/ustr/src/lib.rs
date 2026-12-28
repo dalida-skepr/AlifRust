@@ -67,6 +67,12 @@ extern "C" {
     fn alifRustC_joinSepTypeError(sep: P);
     fn alifRustC_joinItemTypeError(i: i64, item: P);
 
+    // ---- الطرف (startswith/endswith) ----
+    fn alifRustC_isTuple(o: P) -> i32;
+    fn alifRustC_tupleSize(o: P) -> i64;
+    fn alifRustC_tupleItem(o: P, i: i64) -> P;
+    fn alifRustC_affixTypeError(o: P, isTuple: i32, isStart: i32);
+
     // ---- الاستعلام ----
     fn alifRustC_boolFromLong(v: i32) -> P;
     fn alifRustC_ustrIsAlnum(ch: u32) -> i32;
@@ -2086,4 +2092,96 @@ pub unsafe extern "C" fn alifRustUStr_removePrefix(s: P, prefix: P) -> P {
 #[no_mangle]
 pub unsafe extern "C" fn alifRustUStr_removeSuffix(s: P, suffix: P) -> P {
     remove_affix(s, suffix, true)
+}
+
+/// `tail_match`: هل يطابق الطرفُ المدى [start, end) بعد ضبط الفهارس السالبة.
+///
+/// ++C يضبط الفهرسين ثم يقارن وحدة وحدة من الطرف المطلوب. البادئة/اللاحقة
+/// الفارغة تطابق دائمًا، والمدى الأقصر من الطرف لا يطابق.
+unsafe fn tail_match(s: P, sub: P, start: i64, end: i64, suffix: bool) -> i32 {
+    let len1 = directLen(s);
+    let len2 = directLen(sub);
+    // ADJUST_INDICES
+    let mut st = start;
+    let mut en = end;
+    if st < 0 {
+        st += len1;
+        if st < 0 {
+            st = 0;
+        }
+    }
+    if en < 0 {
+        en += len1;
+        if en < 0 {
+            en = 0;
+        }
+    }
+    if en > len1 {
+        en = len1;
+    }
+    en -= len2;
+    if en < st {
+        return 0;
+    }
+    if len2 == 0 {
+        return 1;
+    }
+    let (d1, k1) = shape(s);
+    let (d2, k2) = shape(sub);
+    let offset = if suffix { en } else { st };
+    let mut i: i64 = 0;
+    while i < len2 {
+        if readUnit(d1, k1, offset + i) != readUnit(d2, k2, i) {
+            return 0;
+        }
+        i += 1;
+    }
+    1
+}
+
+/// `startswith`/`endswith`: طرف واحد أو مترابطة أطراف، مع بداية ونهاية.
+unsafe fn affix_impl(s: P, sub: P, start: i64, end: i64, suffix: bool) -> P {
+    ensure_layout();
+
+    if alifRustC_isTuple(sub) != 0 {
+        let n = alifRustC_tupleSize(sub);
+        let mut i: i64 = 0;
+        while i < n {
+            let item = alifRustC_tupleItem(sub, i);
+            if alifRustC_ustrCheck(item) == 0 {
+                alifRustC_affixTypeError(item, 1, if suffix { 0 } else { 1 });
+                return null_mut();
+            }
+            let r = tail_match(s, item, start, end, suffix);
+            if r < 0 {
+                return null_mut();
+            }
+            if r != 0 {
+                return alifRustC_boolFromLong(1);
+            }
+            i += 1;
+        }
+        return alifRustC_boolFromLong(0);
+    }
+    if alifRustC_ustrCheck(sub) == 0 {
+        alifRustC_affixTypeError(sub, 0, if suffix { 0 } else { 1 });
+        return null_mut();
+    }
+    let r = tail_match(s, sub, start, end, suffix);
+    if r < 0 {
+        return null_mut();
+    }
+    alifRustC_boolFromLong(r)
+}
+
+/// `startswith`: يبدا_ب.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_startsWith(s: P, sub: P, start: i64, end: i64) -> P {
+    affix_impl(s, sub, start, end, false)
+}
+
+/// `endswith`: ينتهي_ب.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_endsWith(s: P, sub: P, start: i64, end: i64) -> P {
+    affix_impl(s, sub, start, end, true)
 }
