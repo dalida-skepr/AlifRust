@@ -366,6 +366,20 @@ Supported specs: alignment `>` `<` `^` with a width (`{س:>4}`), zero fill and s
 Type letters are **not** supported: `{س:.2f}`, `{س:e}` and `{س:g}` raise
 `خطأ_قيمة: رمز تنسيق غير معروف`.
 
+The full measured set (both builds, `tests/conf430_format_specifiers.alif`):
+
+| specifier | result |
+|---|---|
+| `{255:x}`, `{255:o}`, `{255:b}` | `خطأ_قيمة: رمز تنسيق غير معروف 'x' لكائن من النوع 'صحيح'` - no hex, octal or binary |
+| `{3.14159:.2f}`, `{1234567:.2e}` | `خطأ_قيمة: رمز تنسيق غير معروف 'f'` / `'e'` - no fixed or scientific notation |
+| `{3.14159:.2}` | `3.14` - precision without a type letter works |
+| `{5:+}`, `{-5:+}` | `+5`, `-5` |
+| `{0.25:%}`, `{0.1234:.2%}` | `25.000000%`, `12.34%` |
+
+The set is not a subset anyone would guess: `%` and `+` work while `f` does not, and `.2`
+truncates a float while `.2f` is an error. The error names the character and the value's type,
+which is how a reader can tell an unsupported specifier from a broken format string.
+
 ```alif
 س = 5
 اطبع(م"القيمة {س}")
