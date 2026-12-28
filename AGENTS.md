@@ -361,3 +361,27 @@ The build now records `$(CPPFLAGS)` in `build/.config-stamp` and every object
 depends on it. When the flags differ from the last build the stamp is touched and
 all objects rebuild; when they match, nothing happens. Two things this does not
 cover: a tree poisoned before the stamp existed, and a stamp written by hand.
+
+## The all-rust configuration was never a supported build
+
+This is a statement about the project's history, not a list of fixes. Counting
+what a clean checkout could not build, found in one afternoon:
+
+- every crate archive in rust-port (eight of them): the one pattern rule that was
+  meant to build them did not match, and it went unnoticed because the archives
+  were already present on every machine that had ever run `build.sh`;
+- `abiport/shim.o` and `parser/shim.o`: no rule at all, only a rule for
+  `bridges.o`;
+- `compiler/bridges_extra.o` and `compiler/bridges_extra_gen.o`: gitignored
+  objects, hand-built on each machine;
+- the strings archive under a cross target: the dependency list named the host
+  path while the rule keyed on `USTR_LIBDIR`, so the android build asked for an
+  archive its own rule would never produce;
+- the freeze and configcheck targets did not depend on the crates at all, so
+  under all-rust they linked lexer objects nothing had built.
+
+Eleven artifacts across five classes. The conclusion to draw is not that six
+rules were wrong. It is that the all-rust configuration had never been a
+supported build: it worked only on trees where a human had already built the
+pieces, and every number ever quoted for it came from such a tree. Treat any
+all-rust result older than this note as unverified.
