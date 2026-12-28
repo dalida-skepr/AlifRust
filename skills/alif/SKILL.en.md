@@ -414,7 +414,7 @@ Two traps around module attributes:
 
 | Name | Effect | Note |
 |---|---|---|
-| `اطبع` | print arguments | |
+| `اطبع` | print arguments, joined by one space and ended with a newline | no separator or terminator argument: `فصل=` raises a vague system error, `نهاية=` is a syntax error because `نهاية` is reserved |
 | `ادخل` | read a line of input | |
 | `طول` | length of a string, list or dict | fails on a set today |
 | `مدى` | range of numbers | returns a range object; wrap in `[...]` or use in `لكل` |
