@@ -266,6 +266,7 @@ tests/conf202_truthiness.alif	cmp03_truthiness
 tests/conf203_ternary.alif	cmp04_ternary
 tests/conf204_precedence.alif	cmp05_precedence
 tests/conf205_identity.alif	cmp06_identity
+tests/conf405_stubs.alif	codecs01_stubs
 tests/conf206_slice_step.alif	cont01_slice_step
 tests/conf207_slice_assign.alif	cont02_slice_assign
 tests/conf208_set_ops.alif	cont03_set_ops
@@ -343,6 +344,7 @@ tests/conf278_return_fn.alif	fn07_return_fn
 tests/conf279_nested_in_params.alif	fn08_nested_in_params
 tests/conf280_basic.alif	gen01_basic
 tests/conf281_twice.alif	gen02_twice
+tests/conf447_edges.alif	gen03_edges
 tests/conf282_range_step.alif	gen03_range_step
 tests/conf283_iter_dict.alif	gen04_iter_dict
 tests/conf284_enumerate.alif	gen05_enumerate
