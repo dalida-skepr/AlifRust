@@ -236,7 +236,10 @@ for name in names:
         continue
     dst = own.get(name)
     if dst is None:
-        dst = "tests/%s_%s.alif" % (allocate(), name.split("_", 1)[1])
+        # برنامج بلا شرطة سفلية في اسمه (alias) كان يُسقط المروّج بـIndexError:
+        # split("_", 1)[1] على قائمة من عنصر واحد. الاسم كله يُستعمل حين لا شرطة.
+        suffix = name.split("_", 1)[1] if "_" in name else name
+        dst = "tests/%s_%s.alif" % (allocate(), suffix)
     plan.append((name, dst))
 
 if "--plan" in sys.argv:

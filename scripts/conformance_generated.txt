@@ -237,6 +237,7 @@ tests/conf173_int_float_div.alif	96_int_float_div
 tests/conf174_mod_signs_float.alif	97_mod_signs_float
 tests/conf175_pow_float.alif	98_pow_float
 tests/conf176_compare_chain.alif	99_compare_chain
+tests/conf444_alias.alif	alias
 tests/conf177_len_slice.alif	ar01_len_slice
 tests/conf178_compare.alif	ar02_compare
 tests/conf179_concat.alif	ar03_concat
