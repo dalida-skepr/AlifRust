@@ -1,0 +1,154 @@
+//! `PreConfig`: طبقة التهيئة المسبقة — الحالة الافتراضية، والنسخ، وقيم البيئة.
+//!
+//! البنية تبقى ++C (`AlifPreConfig` صنف بحقول `AlifIntT` فقط)، ورست تكتب حقولها
+//! عبر بنية معكوسة `#[repr(C)]`، وفي ++C `static_assert` على الحجم يمنع انحراف
+//! التخطيط بصمت إذا أُضيف حقل هناك.
+
+use std::ffi::{c_char, c_int, c_void};
+
+pub type P = *mut c_void;
+
+pub const INIT_COMPAT: i32 = 1;
+pub const INIT_ALIF: i32 = 2;
+pub const INIT_ISOLATED: i32 = 3;
+
+/// معكوس `AlifPreConfig` على لينكس: تسعة حقول `AlifIntT`.
+#[repr(C)]
+pub struct PreConfig {
+    pub config_init: i32,
+    pub parse_argv: i32,
+    pub isolated: i32,
+    pub use_environment: i32,
+    pub configure_locale: i32,
+    pub coerce_c_locale: i32,
+    pub coerce_c_locale_warn: i32,
+    pub utf8_mode: i32,
+    pub dev_mode: i32,
+}
+
+extern "C" {
+    fn alifRustC_pcGetenv(name: *const c_char) -> *const c_char;
+    fn alifRustC_pcGetIsolatedFlag() -> c_int;
+    fn alifRustC_pcSetIsolatedFlag(v: c_int);
+    fn alifRustC_pcGetIgnoreEnvironmentFlag() -> c_int;
+    fn alifRustC_pcSetIgnoreEnvironmentFlag(v: c_int);
+    fn alifRustC_pcGetUTF8Mode() -> c_int;
+    fn alifRustC_pcSetUTF8Mode(v: c_int);
+}
+
+/// `_alifPreConfig_initCompatConfig`: كل الحقول صفر، ثم قيم وضع التوافق.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_initCompatConfig(cfg: P) {
+    let c = &mut *(cfg as *mut PreConfig);
+    *c = PreConfig {
+        config_init: INIT_COMPAT,
+        parse_argv: 0,
+        isolated: -1,
+        use_environment: -1,
+        configure_locale: 1,
+        coerce_c_locale: 0,
+        coerce_c_locale_warn: 0,
+        utf8_mode: 0,
+        dev_mode: -1,
+    };
+}
+
+/// `alifPreConfig_initAlifConfig`: وضع ألف فوق قيم التوافق.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_initAlifConfig(cfg: P) {
+    alifRustPreConfig_initCompatConfig(cfg);
+    let c = &mut *(cfg as *mut PreConfig);
+    c.config_init = INIT_ALIF;
+    c.isolated = 0;
+    c.parse_argv = 1;
+    c.use_environment = 1;
+    c.coerce_c_locale = -1;
+    c.coerce_c_locale_warn = -1;
+    c.utf8_mode = -1;
+}
+
+/// `alifPreConfig_initIsolatedConfig`: وضع العزل فوق قيم التوافق.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_initIsolatedConfig(cfg: P) {
+    alifRustPreConfig_initCompatConfig(cfg);
+    let c = &mut *(cfg as *mut PreConfig);
+    c.config_init = INIT_ISOLATED;
+    c.configure_locale = 0;
+    c.isolated = 1;
+    c.use_environment = 0;
+    c.utf8_mode = 0;
+    c.dev_mode = 0;
+}
+
+/// `preconfig_copy`: نسخ كل الحقول من `src` إلى `dst`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_copy(dst: P, src: *const c_void) {
+    let d = &mut *(dst as *mut PreConfig);
+    let s = &*(src as *const PreConfig);
+    d.config_init = s.config_init;
+    d.parse_argv = s.parse_argv;
+    d.isolated = s.isolated;
+    d.use_environment = s.use_environment;
+    d.configure_locale = s.configure_locale;
+    d.coerce_c_locale = s.coerce_c_locale;
+    d.coerce_c_locale_warn = s.coerce_c_locale_warn;
+    d.utf8_mode = s.utf8_mode;
+    d.dev_mode = s.dev_mode;
+}
+
+/// `_alifPreConfig_initFromPreConfig`: تهيئة ألف ثم نسخ ما جاء من الخارج.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_initFromPreConfig(dst: P, src: *const c_void) {
+    alifRustPreConfig_initAlifConfig(dst);
+    alifRustPreConfig_copy(dst, src);
+}
+
+/// `_alif_getEnv`: القيمة غير الفارغة من البيئة، أو لا شيء عند تعطيل البيئة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_getEnv(
+    use_environment: c_int,
+    name: *const c_char,
+) -> *const c_char {
+    if use_environment == 0 {
+        return std::ptr::null();
+    }
+    let v = alifRustC_pcGetenv(name);
+    if v.is_null() || *v == 0 {
+        return std::ptr::null();
+    }
+    v
+}
+
+/// `preconfig_getGlobalVars`: قيم الأعلام العامة تملأ ما تبقّى سالبًا، لوضع التوافق فقط.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_getGlobalVars(cfg: P) {
+    let c = &mut *(cfg as *mut PreConfig);
+    if c.config_init != INIT_COMPAT {
+        return;
+    }
+    if c.isolated < 0 {
+        c.isolated = alifRustC_pcGetIsolatedFlag();
+    }
+    if c.use_environment < 0 {
+        c.use_environment = (alifRustC_pcGetIgnoreEnvironmentFlag() == 0) as i32;
+    }
+    let utf8 = alifRustC_pcGetUTF8Mode();
+    if utf8 > 0 {
+        c.utf8_mode = utf8;
+    }
+}
+
+/// `preConfig_setGlobalVars`: ما هو غير سالب في التهيئة يصبح علمًا عامًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_setGlobalVars(cfg: *const c_void) {
+    let c = &*(cfg as *const PreConfig);
+    if c.isolated >= 0 {
+        alifRustC_pcSetIsolatedFlag(c.isolated);
+    }
+    if c.use_environment >= 0 {
+        alifRustC_pcSetIgnoreEnvironmentFlag((c.use_environment == 0) as i32);
+    }
+    if c.utf8_mode >= 0 {
+        alifRustC_pcSetUTF8Mode(c.utf8_mode);
+    }
+}

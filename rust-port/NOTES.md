@@ -4051,3 +4051,20 @@ tests fail by being right. Their expectations are regenerated from the fixed bui
 That is worth a rule: when a fix turns a test red, read what the test expected before
 changing either side. An expectation written from a broken build is a copy of the bug, and
 a suite can hold a defect in place for as long as nobody reads it.
+
+### شريحة `PreConfig` — طبقة التهيئة المسبقة (الجزء الأول)
+
+- نُقلت إلى `rust-port/runtime/src/preconfig.rs`: `_alifPreConfig_initCompatConfig`,
+  `alifPreConfig_initAlifConfig`, `alifPreConfig_initIsolatedConfig`,
+  `preconfig_copy`, `_alifPreConfig_initFromPreConfig`, `preconfig_getGlobalVars`,
+  `preConfig_setGlobalVars`, و`_alif_getEnv`.
+- `AlifPreConfig` صنف ++C بحقول `AlifIntT` فقط، فتُعكس بنيته في رست كـ`#[repr(C)]
+  PreConfig` بتسعة حقول، وفي ++C `static_assert(sizeof(AlifPreConfig) == 9 *
+  sizeof(int32_t))`: أي حقل جديد هناك يفشل البناء هنا بدل أن ينحرف التخطيط بصمت.
+- الأعلام العامة (`_alifIsolatedFlag_`, `_alifIgnoreEnvironmentFlag_`,
+  `_alifUTF8Mode_`) والبيئة (`getenv`) تعبر عبر حواشٍ صغيرة، فتبقى في ++C.
+- `PreConfig.cpp` صار تلقائيًا في قائمة إعادة البناء القسرية المشتقّة (6 كائنات الآن).
+- إثبات التنفيذ: بذر تخريب يجعل `initAlifConfig` يضع وضع العزل بدل وضع ألف،
+  فتصير النتيجة 0 ناجح / 239 فاشلًا مع `ALIF_SABOTAGE=1`، وبلا التخريب 239/0.
+- المتبقي في الملف: `_alifPreConfig_initFromConfig`, `_alifPreConfig_getConfig`,
+  `_alifArgv_asWStrList`, و`_alifPreCMDLine_*` و`precmdline_parseCmdline`.
