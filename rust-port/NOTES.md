@@ -3476,3 +3476,23 @@ is deleting C++, not only deleting slow C++.
 A gate note: when a mode check reports "mode is , expected 100755", the empty field means the file
 is not in the index at all - usually because it moved. Print the file and say "missing", not an
 empty mode, or the reader goes looking for a permissions problem that is not there.
+
+## Windows is the C++ reference build until the strings crate builds for MSVC
+
+The formatter deletion left `UStrObject.cpp` compiling only with `ALIF_RUST_USTR`, and the Windows
+project has neither the define nor the crate: 81 errors, the first being `'spec': undeclared
+identifier` and `alifRustUStr_formatTo` not found. The C++ bodies are back behind
+`#ifndef ALIF_RUST_USTR`, marked temporary in the source, and the two helpers the C++ path needs
+were restored with them. Linux and android run Rust strings; Windows runs C++.
+
+What removing that guard needs, as a list someone can start from:
+1. cargo on the Windows runner, with the MSVC target installed (`x86_64-pc-windows-msvc`), built in
+   the workflow before msbuild runs - the same shape as the android job's `rustup target add`.
+2. The crate built for that triple: `cargo build --release --target x86_64-pc-windows-msvc`, giving
+   `libalif_ustr.a` for MSVC. The strings crate is pure Rust with no C dependencies, so nothing
+   else is needed for the archive itself.
+3. The vcxproj linking it: add `rust-port/ustr/target/x86_64-pc-windows-msvc/release/libalif_ustr.a`
+   to the FreezeModule and AlifCore link inputs, and define `ALIF_RUST_USTR` in those projects'
+   preprocessor definitions - the define has to reach UStrObject.o only, which in msbuild means the
+   per-file setting rather than the project's.
+Then delete the guard, and the C++ formatter is gone from every platform at once.
