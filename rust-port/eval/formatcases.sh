@@ -24,8 +24,12 @@ trap 'rm -rf "$TMP"' EXIT
 ( cd "$HERE/../ustr" && cargo build --release > "$TMP/cargo.log" 2>&1 ) || { tail -5 "$TMP/cargo.log"; echo "formatcases: FAILED - crate build"; exit 1; }
 c++ -std=c++20 -O2 -w $INC -c "$HERE/../ustr/bridges.cpp" -o "$TMP/ustr_bridges.o" || { echo "formatcases: FAILED - bridges"; exit 1; }
 
-# المرجع يجب أن يكون ++C خالصًا: نستبعد كائن النص من القائمة ونبني نسخة بلا علم.
-c++ -std=c++20 -O2 -w $INC -c "$SRC/AlifCore/Objects/UStrObject.cpp" -o "$TMP/UStrObject_cpp.o" || { echo "formatcases: FAILED - compile the C++ reference object"; exit 1; }
+# المرجع هو منسّق ++C كما كان قبل حذفه من الشجرة، مأخوذًا من الالتزام المثبّت
+# أدناه. المنسّق لم يبق في الشجرة ولا في أي بناء، لكن نصّه يبقى المرجع الذي
+# يُقاس عليه إلى الأبد: إعادة توليد .expected من مخرَج رست تُلغي قيمة الجدول.
+CPP_REF_COMMIT=eb163a5b
+git -C "$ROOT" show "$CPP_REF_COMMIT:source/AlifCore/Objects/UStrObject.cpp" > "$TMP/UStrObject_cpp.cpp" || { echo "formatcases: FAILED - cannot read the C++ reference source"; exit 1; }
+c++ -std=c++20 -O2 -w $INC -I "$SRC/AlifCore/Objects" -c "$TMP/UStrObject_cpp.cpp" -o "$TMP/UStrObject_cpp.o" || { echo "formatcases: FAILED - compile the C++ reference object"; exit 1; }
 
 # النسخة الثانية: نفس الملف بالعلم ALIF_RUST_USTR، ومدخلا التنسيق معاد تسميتهما
 # ليرتبط الاثنان معًا. كل حالة في الجدول الكامل تُنسَّق بهما من نفس الوسائط.
