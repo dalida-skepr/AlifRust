@@ -130,6 +130,8 @@ tests/conf404_multi_assign.alif	209_multi_assign
 tests/conf108_range.alif	20_range
 tests/conf406_nested_exceptions.alif	211_nested_exceptions
 tests/conf407_dict_order.alif	212_dict_order
+tests/conf408_str_methods.alif	213_str_methods
+tests/conf409_big_numbers.alif	214_big_numbers
 tests/conf109_for.alif	21_for
 tests/conf110_while.alif	22_while
 tests/conf111_function.alif	23_function
