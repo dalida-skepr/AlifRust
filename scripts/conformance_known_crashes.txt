@@ -11,3 +11,4 @@ crash01_plus_types     # "ا" + 5
 137_sys_missing_name     # من النظام استورد لا_يوجد
 145_str_immutable_slice  # إسناد إلى فهرس نص
 mod07_error_module    # 1 \ 0 inside an imported module: the division crash, not an import bug
+210_dict_comprehension   # dict comprehension: reference SIGSEGV (139), port aborts (134) on unported opcode 93

@@ -124,6 +124,9 @@ tests/conf396_format_edges.alif	203_format_edges
 tests/conf397_arabic_digits.alif	204_arabic_digits
 tests/conf398_arith_edges.alif	205_arith_edges
 tests/conf400_slicing.alif	206_slicing
+tests/conf401_comprehension.alif	207_comprehension
+tests/conf403_inheritance.alif	208_inheritance
+tests/conf404_multi_assign.alif	209_multi_assign
 tests/conf108_range.alif	20_range
 tests/conf109_for.alif	21_for
 tests/conf110_while.alif	22_while

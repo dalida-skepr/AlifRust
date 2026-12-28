@@ -425,7 +425,7 @@ remove an item or report an index, and there is no `get`, so every read of a pos
 key needs a membership test first (`اذا "ك" في ق:`).
 
 `حذف` is reserved but has no usable form (`حذف ق["ا"]` is a syntax error), and there are no
-dict comprehensions (`{ك: ق[ك] لكل ك في ق}` is a syntax error too). To drop a key, build a
+dict comprehensions (`{ك: ق[ك] لكل ك في ق}` parses today and then crashes on both builds: SIGSEGV on the C++ reference, abort with `alif-eval: opcode 93 is not ported yet` on the Rust loop - measured in `tests/conformance/210_dict_comprehension.alif`). To drop a key, build a
 new dict, which is measured in `tests/conformance/dict03_remove_workaround.alif`:
 
 ```alif
