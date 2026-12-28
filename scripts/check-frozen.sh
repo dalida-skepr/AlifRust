@@ -4,8 +4,12 @@
 # committed. That is a trap: the gate commits paths, and a dirty tree makes every
 # later diff a lie about what changed.
 #
-# This regenerates the three headers from the sources and compares them with the
-# committed copies. Deterministic as of 2026-12-28: the same source and the same
+# This regenerates the three headers and compares them with the copies COMMITTED
+# in HEAD - not with the files on disk. After a build the working tree already
+# holds the generated form, so comparing against the disk reports ok in exactly
+# the case this exists to catch: a committed copy that has drifted from its
+# source. The question is "is what we committed what the build generates", never
+# "does the build agree with itself". Deterministic as of 2026-12-28: the same source and the same
 # freezemodule give the same bytes, across a full rebuild of freezemodule too.
 #
 #   bash scripts/check-frozen.sh            # check, exit 1 on drift
@@ -28,12 +32,16 @@ for spec in "$@"; do
     if ! "$FM" "$name" "$src" "$TMP/$out" >/dev/null 2>&1; then
         echo "check-frozen: freezemodule failed for $name" >&2; exit 2
     fi
-    if cmp -s "$TMP/$out" "$DIR/$out"; then
+    if ! git show "HEAD:$DIR/$out" > "$TMP/committed_$out" 2>/dev/null; then
+        echo "frozen DRIFT: $out (not committed at all)"
+        bad=$((bad + 1)); continue
+    fi
+    if cmp -s "$TMP/$out" "$TMP/committed_$out"; then
         echo "frozen ok: $out"
     else
         bad=$((bad + 1))
-        echo "frozen DRIFT: $out (regenerate and commit it)"
-        if [ "${WRITE:-0}" = "1" ]; then cp "$TMP/$out" "$DIR/$out"; echo "  written"; fi
+        echo "frozen DRIFT: $out (committed copy differs from what the build generates)"
+        if [ "${WRITE:-0}" = "1" ]; then cp "$TMP/$out" "$DIR/$out"; echo "  written to the working tree; commit it"; fi
     fi
 done
 [ "$bad" -eq 0 ] || { echo "check-frozen: $bad of 3 headers differ from their sources"; exit 1; }
