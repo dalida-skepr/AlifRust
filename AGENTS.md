@@ -323,3 +323,20 @@ the same headers the generator reads at startup. So the first run after a relink
 can segfault and the very next run of the same binary on the same input can
 succeed. The tell is exactly that: it crashes once and passes on retry. Do not
 hunt a code bug on the strength of a single crash there; re-run the recipe first.
+
+## When git says an object or pack is broken
+
+"error: file .git/objects/pack/pack-XXXX.pack is not a GIT packfile" is usually a
+fetch that was still writing the pack while another git command read it, not
+damage. Diagnose in this order:
+
+1. Re-fetch the branch (`git fetch origin main`). If the error clears, it was a
+   race; carry on and say so in the report.
+2. If it does not clear, check `git cat-file -e <commit>` for the object you need.
+3. Only if the object is genuinely unreadable, clone fresh.
+
+Do not run `git fsck --full`, `git repack` or `git gc` on a suspected race. Those
+rewrite the pack the other command is reading, which is how a race becomes the
+abandoned-clone situation that cost this project a working tree. A fresh clone
+has its own cost too - a cold build does not fit in a run window - so it is the
+last step, not the first.
