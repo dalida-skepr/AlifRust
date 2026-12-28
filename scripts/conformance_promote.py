@@ -74,7 +74,15 @@ STAGE = os.path.join(TESTS, ".promote_stage")
 # Measuring 395 programs against two binaries takes about 150 seconds, longer
 # than one command window, so the measurement is cached: a program already
 # measured against these exact binaries is not measured again on the next pass.
-# The key carries the binary bytes, so a rebuild invalidates it by itself.
+# The key carries the binary bytes, so a rebuild invalidates it by itself, and
+# the program's own bytes, so an edit does too.
+#
+# The dangerous case is not the stale answer that is wrong. A stale answer that
+# is wrong gets caught: the gate fails and someone looks. The dangerous one is
+# the stale answer that is still correct for the new program - it goes through
+# silently and records a measurement of a file that no longer exists. That is
+# why the program's bytes are in the key rather than only its name, and why an
+# entry that cannot be matched is dropped instead of reused.
 CACHE = "/tmp/alif_promote_cache.json"
 # Every path this run has written a program to, recorded as it is written: a
 # pass that is killed before it saves the cache still leaves those files on
