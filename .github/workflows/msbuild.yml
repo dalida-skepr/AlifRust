@@ -42,9 +42,54 @@ jobs:
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
 
+      # The strings crate is part of the build now, and this runner ships no Rust.
+      # Built before msbuild so alif_ustr.lib exists when Alif.vcxproj links it.
+      - name: install Rust (pinned)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.101.0"
+          targets: x86_64-pc-windows-msvc
+
+      - name: build the strings crate for MSVC
+        working-directory: rust-port/ustr
+        run: cargo build --release --target x86_64-pc-windows-msvc
+
       - name: Build
         working-directory: ${{env.GITHUB_WORKSPACE}}
         run: msbuild /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} ${{env.SOLUTION_FILE_PATH}}
+
+      # A green build proves the link succeeded, not that the Rust formatter is
+      # what ended up inside the executable: the C++ body lived behind a guard,
+      # and a wrong define would link either one. This asks the binaries.
+      - name: prove the Rust formatter is the one in the executable
+        working-directory: .
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere not found; cannot locate dumpbin" }
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dumpbin) { throw "dumpbin not found under $vs" }
+          $bin = "winBuild\x64\Release\Alif.exe"
+          $lib = "winBuild\x64\Release\AlifCore.lib"
+          if (-not (Test-Path $bin)) { throw "$bin is missing" }
+          if (-not (Test-Path $lib)) { throw "$lib is missing" }
+
+          # /GL objects carry no COFF symbol table, so dumpbin reports nothing for
+          # them; the link map is the listing that survives whole-program
+          # optimisation, and it names the symbols that actually landed in the image.
+          $map = "winBuild\\x64\\Release\\Alif.map"
+          if (-not (Test-Path $map)) { throw "$map is missing (GenerateMapFile)" }
+          $hits = @(Select-String -Path $map -Pattern "alifRustUStr")
+          Write-Host "alifRustUStr entries in Alif.map: $($hits.Count)"
+          $hits | Select-Object -First 12 | ForEach-Object { Write-Host "  $($_.Line.Trim())" }
+          if ($hits.Count -eq 0) {
+            throw "Alif.map names no alifRustUStr symbol: the strings code in Alif.exe is not the crate"
+          }
+          if (-not ($hits | Select-String "alifRustUStr_formatTo")) {
+            throw "Alif.exe carries alifRustUStr symbols but not alifRustUStr_formatTo: the formatter in it is not the Rust engine"
+          }
+          Write-Host "OK: the formatter in Alif.exe is the Rust engine, read from the link map"
 
       # The asset is built and verified here and uploaded by the release
       # workflow's publish job, which is the single step that decides to publish.

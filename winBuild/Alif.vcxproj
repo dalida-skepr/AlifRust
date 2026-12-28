@@ -155,7 +155,19 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;bcrypt.lib;// TODO: move them to AlifCore Project after convert it to dynamic library .dll project;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- /MAP is the only listing that survives /GL: an LTCG object carries no
+           COFF symbol table, so dumpbin reports nothing for it. The map names the
+           symbols that actually landed in the image, which is what the windows
+           gate reads to prove the Rust formatter is in the executable. -->
+      <GenerateMapFile>true</GenerateMapFile>
+      <MapFileName>$(OutDir)Alif.map</MapFileName>
+      <!-- alif_ustr.lib is the strings crate, built for x86_64-pc-windows-msvc by
+           cargo before msbuild (see .github/workflows/msbuild.yml). The system libs
+           after it are what rustc reports for this staticlib; kernel32 and the CRT
+           come with the project defaults. AlifCore is a static library, so the crate
+           has to be on the exe's link line, not on AlifCore's. -->
+      <AdditionalDependencies>pathcch.lib;bcrypt.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
       <Command>
@@ -182,7 +194,19 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;bcrypt.lib;// TODO: move them to AlifCore Project after convert it to dynamic library .dll project;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- /MAP is the only listing that survives /GL: an LTCG object carries no
+           COFF symbol table, so dumpbin reports nothing for it. The map names the
+           symbols that actually landed in the image, which is what the windows
+           gate reads to prove the Rust formatter is in the executable. -->
+      <GenerateMapFile>true</GenerateMapFile>
+      <MapFileName>$(OutDir)Alif.map</MapFileName>
+      <!-- alif_ustr.lib is the strings crate, built for x86_64-pc-windows-msvc by
+           cargo before msbuild (see .github/workflows/msbuild.yml). The system libs
+           after it are what rustc reports for this staticlib; kernel32 and the CRT
+           come with the project defaults. AlifCore is a static library, so the crate
+           has to be on the exe's link line, not on AlifCore's. -->
+      <AdditionalDependencies>pathcch.lib;bcrypt.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /Y /S "$(SolutionDir)$(Platform)\$(Configuration)\alif.exe" "$(SolutionDir)..\examples\"</Command>
