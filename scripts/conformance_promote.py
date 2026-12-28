@@ -76,6 +76,10 @@ STAGE = os.path.join(TESTS, ".promote_stage")
 # measured against these exact binaries is not measured again on the next pass.
 # The key carries the binary bytes, so a rebuild invalidates it by itself.
 CACHE = "/tmp/alif_promote_cache.json"
+# Every path this run has written a program to, recorded as it is written: a
+# pass that is killed before it saves the cache still leaves those files on
+# disk, and the next pass must know they are its own and not main's tests.
+INFLIGHT = "/tmp/alif_promote_inflight.txt"
 
 def cache_key():
     h = hashlib.sha1()
@@ -133,6 +137,9 @@ names = sorted(f[:-5] for f in os.listdir(CORPUS) if f.endswith(".alif"))
 # of an interrupted pass shift every later allocation on the next one, and the
 # expected text of a program ends up naming a different file.
 left_by_us = set(cache.keys())
+if os.path.exists(INFLIGHT):
+    with io.open(INFLIGHT, encoding="utf-8") as f:
+        left_by_us.update(line.strip() for line in f if line.strip())
 reserved = set()
 for f in os.listdir(TESTS):
     if f.startswith("conf") and f.endswith(".alif"):
@@ -225,6 +232,7 @@ shutil.rmtree(STAGE, ignore_errors=True)
 os.makedirs(STAGE)
 
 promoted = 0
+measured = 0
 port_holes = []
 new_crashes = []
 generated = []          # (path, corpus name) of everything that is promoted
@@ -251,9 +259,15 @@ for name, dst in plan:
         if kind == "skip":
             print("skip (cached): %s" % name)
             continue
-    save_cache()
+    measured += 1
+    if measured % 25 == 0:
+        # Dumping the whole cache after every program costs more than measuring
+        # one, once the expected texts get big.
+        save_cache()
     shutil.copyfile(src, dst_abs)
     written.add(dst)
+    with io.open(INFLIGHT, "a", encoding="utf-8") as f:
+        f.write(dst + "\n")
     # stdin comes from /dev/null, the way scripts/run-tests.sh does it: a
     # program that reads input must see end-of-file, not block the whole run.
     run = subprocess.run([REF, dst_abs], cwd=ROOT, stdin=subprocess.DEVNULL,
@@ -321,6 +335,8 @@ save_cache()
 for final, stage_path in staged:
     shutil.move(stage_path, os.path.join(ROOT, final))
 shutil.rmtree(STAGE, ignore_errors=True)
+if os.path.exists(INFLIGHT):
+    os.remove(INFLIGHT)
 
 keep = set(p for p, _ in generated)
 for path in sorted(previous_paths - keep):

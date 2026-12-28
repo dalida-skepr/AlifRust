@@ -465,7 +465,7 @@ Two traps around module attributes:
 | `نص` | convert to string | |
 | `صحيح` | convert to integer; also parses a string, trimming spaces, and rejects `"12.5"` and `"abc"` with a catchable error (measured: `tests/conformance/conv01_str_int.alif`) | |
 | `عشري` | convert to decimal; parses `عشري("1.5")` (measured: `tests/conformance/conv02_float_parse.alif`) | |
-| `قاموس` | build a dict | `قاموس([("ا", 1)])` fails today (measured: `tests/conformance/72_dict_from_pairs.alif`); use `{}` |
+| `قاموس` | build a dict | unusable in every form: `قاموس([("ا", 1)])`, `قاموس([])` and bare `قاموس()` all raise «خطأ_نظام: <صنف 'فهرس'> قام بالإرجاع بدون ضبط خطأ», and the traceback names line 1 instead of the call site (measured: `tests/conformance/dict02_ctor_forms.alif`); use `{}` |
 | `مميزة` | build a set | |
 | `اقصى` / `ادنى` | largest / smallest | |
 | `مرتب` | sorted copy | |

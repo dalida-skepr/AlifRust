@@ -105,6 +105,11 @@ tests/conf104_opcode_extended_arg.alif	191_opcode_extended_arg
 tests/conf105_opcode_pop_jump_if_none.alif	192_opcode_pop_jump_if_none
 tests/conf106_opcode_set_add.alif	193_opcode_set_add
 tests/conf107_opcode_store_global.alif	194_opcode_store_global
+tests/conf392_method_on_call.alif	196_method_on_call
+tests/conf394_chained_cmp.alif	197_chained_cmp
+tests/conf395_dict_rebuild.alif	198_dict_rebuild
+tests/conf397_call_chain.alif	199_call_chain
+tests/conf399_dict_no_azl.alif	200_dict_no_azl
 tests/conf108_range.alif	20_range
 tests/conf109_for.alif	21_for
 tests/conf110_while.alif	22_while
@@ -230,6 +235,7 @@ tests/conf226_limit_exact.alif	deep05_limit_exact
 tests/conf227_delete.alif	dict01_delete
 tests/conf228_literal.alif	dict01_literal
 tests/conf229_comprehension.alif	dict02_comprehension
+tests/conf402_ctor_forms.alif	dict02_ctor_forms
 tests/conf230_views.alif	dict02_views
 tests/conf231_iter.alif	dict03_iter
 tests/conf232_remove_workaround.alif	dict03_remove_workaround
@@ -374,3 +380,7 @@ tests/conf370_edges.alif	ustr06_edges
 tests/conf371_replace_empty.alif	ustr07_replace_empty
 tests/conf372_ا.alif	دائري_ا
 tests/conf373_ب.alif	دائري_ب
+tests/conf385_method_on_call.alif	196_method_on_call
+tests/conf388_chained_cmp.alif	197_chained_cmp
+tests/conf390_dict_rebuild.alif	198_dict_rebuild
+tests/conf391_call_chain.alif	199_call_chain
