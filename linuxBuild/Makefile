@@ -427,7 +427,7 @@ help:
 # USE_RUST_LEXER=1 to get the two sides of the comparison.
 lexbench-cpp: $(BUILD_DIR)/alif $(USTR_DEPS)
 	$(CPP) -std=c++20 -O1 $(INCLUDES) ../benchmarks/lexbench/cpplex.cpp \
-		$$(find $(OBJ_DIR) -name '*.o' ! -name 'alif.o' ! -path '*FreezeModule*' ! -name 'GetPathFreeze.o') \
-		$(USTR_LIBS) \
+		$$(find $(OBJ_DIR) -name '*.o' ! -name 'alif.o' ! -path '*FreezeModule*' ! -name 'GetPathFreeze.o' ! -path '$(RUSTLEX_FILTER)') \
+		$(USTR_LIBS) $(RUSTLEX_LIBS) \
 		-o $(BUILD_DIR)/lexbench-cpp
 	@echo "built $(BUILD_DIR)/lexbench-cpp"

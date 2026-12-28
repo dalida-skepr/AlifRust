@@ -45,24 +45,50 @@ artifacts from another tree.
 So the 502.7 ms / 17.7 ms figures in `AGENTS.md` cannot be reproduced from what
 is committed.
 
-## What can be measured today
+## The measurement, both sides
 
-The Rust lexer alone, built from this tree:
+Input: `python3 benchmarks/lexbench/gen.py` - SEED 20251225, 2,200 blocks, 48,400
+statements, 1,831,673 bytes, **463,557 tokens**.
 
-    cd rust-port/lexer && cargo build --release      # produces target/release/alif-lex
+Both sides run through `benchmarks/lexbench/cpplex.cpp`, the same driver, which
+calls `_alifTokenizerFromUTF8` and then `alifTokenizer_get` in a loop - the entry
+point the interpreter itself calls. The only difference between the two binaries
+is the `USE_RUST_LEXER` flag, which replaces `alifTokenizer_get` with the switch
+in `rust-port/abiport/lexer_switch.cpp` that forwards to the Rust lexer.
 
-On the generated file (1,831,673 bytes, 2,200 blocks, 48,400 statements,
-SEED 20251225), five runs, stdout discarded:
+    cd linuxBuild && find build/obj -name '*.o' -delete && make release -j4
+    make -C linuxBuild lexbench-cpp
+    ./linuxBuild/build/lexbench-cpp /tmp/lexbench.alif 5          # C++ lexer
 
-    mean 0.105 s, best 0.080 s (warm runs 0.080-0.087 s; the first run 0.198 s
-    while the file is cold in page cache)
+    cd linuxBuild && find build/obj -name '*.o' -delete
+    make release USE_RUST_LEXER=1 -j4
+    make -C linuxBuild lexbench-cpp USE_RUST_LEXER=1
+    ./linuxBuild/build/lexbench-cpp /tmp/lexbench.alif 5          # Rust lexer
 
-There is no C++ counterpart to compare it against. Nothing in the tree builds a
-C++ tokenizer-only binary: no source references `alifTokenizer` except
-`benchmarks/parsebench/parsebench.cpp`, the ABI shim and the lexer switch, and
-the Makefile has only the `USE_RUST_LEXER` flag on the whole interpreter.
-`parsebench` cannot stand in either - its `main` calls
-`alifRustParser_parseFile`, so it does not link against C++ objects at all.
+Measured 2026-12-28, same machine, same session:
 
-So this file carries one honest number with its provenance, and no ratio. A
-ratio needs a C++ driver that does not exist yet.
+| lexer | runs (ms) | best | tokens |
+| --- | --- | --- | --- |
+| C++ (`AlifLexer.cpp`) | 376.4, 368.9, 379.4, 368.2, 372.7 | 368.2 | 463,557 |
+| Rust (`rust-port/abiport`) | 137.7, 137.0 (last two of five) | 136.6 | 463,557 |
+
+About 2.7x on best, and that is the honest size of it: the Rust lexer is faster,
+not thirty times faster. The identical token count on both sides is what makes
+the milliseconds comparable - two harnesses counting the same stream.
+
+## The historical figures, retired
+
+`AGENTS.md` carried "lexbench 596,201 tokens - C++ 502.7 ms against Rust 17.7 ms",
+a 28x gap. Two things are wrong with it, and the second is the serious one:
+
+1. The input is gone: `/workspace/lexbench/lexbench.alif` and its generator lived
+   in one workspace and no longer exist. The file here is 1.8 MB against its
+   3.0 MB, so the two sets of milliseconds describe different work.
+2. The 17.7 ms was measured with `rust-port/lexer`'s `alif-lex` binary, which is a
+   **standalone lexer crate, not the lexer the interpreter ships**. The shipped
+   one is `rust-port/abiport`. So the 28x was never a port comparison: it was the
+   C++ interpreter's lexer against a different program. On the same file and the
+   same driver, `alif-lex` still reports 11.5 ms - a number that says nothing
+   about the binary we ship.
+
+The pair above replaces it.
