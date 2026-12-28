@@ -385,7 +385,11 @@ impl Drop for CountGuard {
                 IMMEDIATE_INTS, SMALL_INTS, ALLOCATED_INTS
             );
             eprintln!("[opcount] opcode count");
-            for k in 0..20 {
+            // 20 is enough for a profile; a slice gate needs every opcode a test
+            // actually reaches, or it cannot tell "not executed" from "not in the
+            // top 20". ALIF_RUST_COUNT_ALL=1 prints the whole histogram.
+            let top = if std::env::var("ALIF_RUST_COUNT_ALL").is_ok() { 256 } else { 20 };
+            for k in 0..top {
                 let i = order[k];
                 if OPCOUNTS[i] == 0 {
                     break;
