@@ -3603,3 +3603,14 @@ conf163_len_typeerror pins the real one, and طول still works on a string, a l
 
 Lesson for the rest of the list: an inventory of line numbers is a lead, not a location.
 Follow the call, not the grep.
+
+### Four expectations had recorded the defect
+
+conf68, conf69, conf72 and conf84 exercised the digit limit and their `.expected` files
+captured what the broken build did: conf84 literally expected "التقطنا: <صنف 'نص'> قام
+بالإرجاع بدون ضبط خطأ", a SystemError naming the defect. Restoring the ValueError made four
+tests fail by being right. Their expectations are regenerated from the fixed build.
+
+That is worth a rule: when a fix turns a test red, read what the test expected before
+changing either side. An expectation written from a broken build is a copy of the bug, and
+a suite can hold a defect in place for as long as nobody reads it.

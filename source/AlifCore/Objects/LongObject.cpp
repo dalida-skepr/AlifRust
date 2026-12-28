@@ -1549,8 +1549,8 @@ static AlifIntT long_toDecimalStringInternal(AlifObject* _aa,
 		AlifIntT maxStrDigits = interp->longState.maxStrDigits;
 		if ((maxStrDigits > 0) and
 			(maxStrDigits / (3 * ALIFLONG_SHIFT) <= (sizeA - 11) / 10)) {
-			//alifErr_format(_alifExcValueError_, _MAX_STR_DIGITS_ERROR_FMT_TO_STR,
-				//max_str_digits);
+			alifErr_format(_alifExcValueError_,
+				"تحويل عدد صحيح إلى نص يتجاوز الحد المسموح (%d رقمًا)", maxStrDigits);
 			return -1;
 		}
 	}
@@ -1608,8 +1608,8 @@ static AlifIntT long_toDecimalStringInternal(AlifObject* _aa,
 		AlifSizeT strLenNoSign = strLen - negative;
 		if ((maxStrDigits > 0) and (strLenNoSign > maxStrDigits)) {
 			ALIF_DECREF(scratch);
-			//alifErr_format(_alifExcValueError_, _MAX_STR_DIGITS_ERROR_FMT_TO_STR,
-				//max_str_digits);
+			alifErr_format(_alifExcValueError_,
+				"تحويل عدد صحيح إلى نص يتجاوز الحد المسموح (%d رقمًا)", maxStrDigits);
 			return -1;
 		}
 	}
@@ -2307,8 +2307,9 @@ static AlifIntT long_fromStringBase(const char** _str,
 			AlifInterpreter* interp = _alifInterpreter_get();
 			AlifIntT maxStrDigits = interp->longState.maxStrDigits;
 			if ((maxStrDigits > 0) and (digits > maxStrDigits)) {
-				//alifErr_format(_alifExcValueError_, _MAX_STR_DIGITS_ERROR_FMT_TO_INT,
-				//	max_str_digits, digits);
+				alifErr_format(_alifExcValueError_,
+					"تحويل نص إلى عدد صحيح يتجاوز الحد المسموح (%d رقمًا، والحد %d)",
+					digits, maxStrDigits);
 				*_res = nullptr;
 				return 0;
 			}
