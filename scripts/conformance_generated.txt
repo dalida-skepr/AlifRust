@@ -11,6 +11,7 @@ tests/conf10_import_as.alif	102_import_as
 tests/conf11_import_star.alif	103_import_star
 tests/conf12_import_twice.alif	104_import_twice
 tests/conf13_import_missing.alif	105_import_missing
+tests/conf374_import_missing_name.alif	106_import_missing_name
 tests/conf14_circular_a.alif	107_circular_a
 tests/conf15_circular_b.alif	108_circular_b
 tests/conf16_sort_key.alif	109_sort_key
@@ -39,7 +40,9 @@ tests/conf38_math_sqrt.alif	131_math_sqrt
 tests/conf39_math_floor.alif	132_math_floor
 tests/conf40_math_pi.alif	133_math_pi
 tests/conf41_math_trig.alif	134_math_trig
+tests/conf378_math_missing_name.alif	135_math_missing_name
 tests/conf42_sys_module.alif	136_sys_module
+tests/conf379_sys_missing_name.alif	137_sys_missing_name
 tests/conf43_format_negative.alif	138_format_negative
 tests/conf44_format_big_float.alif	139_format_big_float
 tests/conf45_list_mutate.alif	13_list_mutate
@@ -48,6 +51,7 @@ tests/conf47_dict_unhashable.alif	141_dict_unhashable
 tests/conf48_set_ops.alif	142_set_ops
 tests/conf49_dict_values_iter.alif	143_dict_values_iter
 tests/conf50_list_multiply_alias.alif	144_list_multiply_alias
+tests/conf380_str_immutable_slice.alif	145_str_immutable_slice
 tests/conf51_exception_group.alif	146_exception_group
 tests/conf52_deep_recursion.alif	147_deep_recursion
 tests/conf53_bool_int_compare.alif	148_bool_int_compare
@@ -66,6 +70,7 @@ tests/conf65_huge_int_parse.alif	159_huge_int_parse
 tests/conf66_nested.alif	15_nested
 tests/conf67_huge_int_multiply.alif	160_huge_int_multiply
 tests/conf68_huge_power.alif	161_huge_power
+tests/conf381_huge_range.alif	162_huge_range
 tests/conf69_huge_slice.alif	163_huge_slice
 tests/conf70_recursive_repr.alif	164_recursive_repr
 tests/conf71_deep_call_traceback.alif	165_deep_call_traceback
@@ -78,6 +83,7 @@ tests/conf77_int_str_base.alif	170_int_str_base
 tests/conf78_catch_recursion.alif	171_catch_recursion
 tests/conf79_catch_recursion_any.alif	172_catch_recursion_any
 tests/conf80_catch_digit_limit.alif	173_catch_digit_limit
+tests/conf382_catch_range_limit.alif	174_catch_range_limit
 tests/conf81_catch_string_repeat.alif	175_catch_string_repeat
 tests/conf82_recursion_via_method.alif	176_recursion_via_method
 tests/conf83_recursion_via_comp.alif	177_recursion_via_comp
@@ -86,6 +92,7 @@ tests/conf85_int_to_float_small.alif	179_int_to_float_small
 tests/conf86_dict.alif	17_dict
 tests/conf87_huge_dict.alif	180_huge_dict
 tests/conf88_huge_slice_step.alif	181_huge_slice_step
+tests/conf383_error_family_caught.alif	182_error_family_caught
 tests/conf89_catch_then_continue.alif	183_catch_then_continue
 tests/conf90_nested_catch.alif	184_nested_catch
 tests/conf91_repeat_safe_limit.alif	185_repeat_safe_limit
@@ -105,10 +112,11 @@ tests/conf104_opcode_extended_arg.alif	191_opcode_extended_arg
 tests/conf105_opcode_pop_jump_if_none.alif	192_opcode_pop_jump_if_none
 tests/conf106_opcode_set_add.alif	193_opcode_set_add
 tests/conf107_opcode_store_global.alif	194_opcode_store_global
-tests/conf392_method_on_call.alif	196_method_on_call
-tests/conf394_chained_cmp.alif	197_chained_cmp
-tests/conf395_dict_rebuild.alif	198_dict_rebuild
-tests/conf397_call_chain.alif	199_call_chain
+tests/conf385_method_on_call.alif	196_method_on_call
+tests/conf388_chained_cmp.alif	197_chained_cmp
+tests/conf390_dict_rebuild.alif	198_dict_rebuild
+tests/conf391_call_chain.alif	199_call_chain
+tests/conf392_set.alif	19_set
 tests/conf399_dict_no_azl.alif	200_dict_no_azl
 tests/conf108_range.alif	20_range
 tests/conf109_for.alif	21_for
@@ -134,6 +142,7 @@ tests/conf126_convert.alif	41_convert
 tests/conf127_nested_loops.alif	42_nested_loops
 tests/conf128_del.alif	43_del
 tests/conf129_str_methods.alif	44_str_methods
+tests/conf393_mixed.alif	45_mixed
 tests/conf130_deep_nest.alif	46_deep_nest
 tests/conf131_bool_ops.alif	47_bool_ops
 tests/conf132_negative_index.alif	48_negative_index
@@ -380,7 +389,3 @@ tests/conf370_edges.alif	ustr06_edges
 tests/conf371_replace_empty.alif	ustr07_replace_empty
 tests/conf372_ا.alif	دائري_ا
 tests/conf373_ب.alif	دائري_ب
-tests/conf385_method_on_call.alif	196_method_on_call
-tests/conf388_chained_cmp.alif	197_chained_cmp
-tests/conf390_dict_rebuild.alif	198_dict_rebuild
-tests/conf391_call_chain.alif	199_call_chain
