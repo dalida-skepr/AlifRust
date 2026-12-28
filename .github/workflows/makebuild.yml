@@ -453,6 +453,14 @@ jobs:
         with:
           submodules: true
 
+      # The default build links the strings crate unconditionally, so this job
+      # needs a Rust toolchain too, with the android target's std installed.
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }} + android target
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-linux-android
+
       # Same mechanism as the upstream iskepr/Alif release workflow: the NDK that
       # ships on ubuntu-latest, the aarch64-linux-android24 clang++, and the C++ tree.
       - name: Build Android arm64 via NDK
@@ -471,6 +479,9 @@ jobs:
           make -j"$(nproc)" build/freezemodule
           find build/obj -name '*.o' ! -path '*FreezeModule*' -delete
           rm -f build/alif
+          # حِزمة النص تُبنى لهدف أندرويد بمترجم الندك نفسه: الجسران كائنان C++
+          # يُترجمان بمترجم الهدف، والأرشيف aarch64. أثر المضيف لا يُربط هنا.
+          CXX="$CXX_BIN" bash ../rust-port/ustr/build-target.sh aarch64-linux-android
           make -j"$(nproc)" alif_release CPP="${CXX_BIN}"
 
       - name: Verify the result really is aarch64
