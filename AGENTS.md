@@ -476,3 +476,12 @@ stops being harmless is the day a rebase runs in it. `scripts/push-main.sh`
 refuses to push unless HEAD is `main`, the working tree is clean, `origin/main`
 is an ancestor of HEAD (never force, never push over another lane's branch), and
 the Windows lint passes. Push through it.
+
+## A binary that only works from its build directory is a trap when you hand it to someone
+
+The reference binary looks for its platform library relative to the build tree. Copied
+to /workspace it prints "لم يتم العثور على مكتبة المنصة المنفصلة" and every run fails,
+which the suite reads as 0/266 rather than as an error - a wrong number, not a crash.
+`scripts/build-reference.sh` now runs the binary it just built on a one-line program
+and refuses if that warning appears, and it says where the binary has to live. Any
+binary handed to another lane travels with the directory it must run from.
