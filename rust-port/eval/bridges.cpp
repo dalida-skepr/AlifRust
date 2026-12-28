@@ -803,7 +803,14 @@ extern "C" void* alifRustC_eval_buildClass(AlifInterpreterFrame* _frame) {
 	AlifObject* bc = nullptr;
 	AlifIntT err = alifMapping_getOptionalItem(_frame->builtins, &ALIF_ID(__buildClass__), &bc);
 	if (err < 0) return nullptr;
-	if (bc == nullptr) return nullptr;
+	if (bc == nullptr) {
+		// القيمة الغائبة كانت ترد nullptr بلا استثناء، فيصل الأمر إلى تسجيل
+		// التتبّع وهو يقرأ استثناءً غير موجود، فيسقط المفسّر بلا رسالة.
+		// الحدث: حذف __buildClass__ من المدمجة ثم تعريف صنف.
+		_alifErr_setString(_alifThread_get(), _alifExcNameError_,
+			"__buildClass__ غير موجود في المدمجة");
+		return nullptr;
+	}
 	return (void*)bc;
 }
 
