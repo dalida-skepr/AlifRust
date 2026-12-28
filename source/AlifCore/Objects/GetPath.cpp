@@ -620,6 +620,7 @@ extern "C" {
 int alifRustGetPath_wcharToDict(void*, const char*, const int32_t*);
 int alifRustGetPath_decodeToDict(void*, const char*, const char*);
 int alifRustGetPath_intToDict(void*, const char*, int32_t);
+int alifRustGetPath_envToDict(void*, const char*, int32_t);
 }
 #endif
 
@@ -678,6 +679,7 @@ static AlifIntT decode_toDict(AlifObject* _dict, const char* _key, const char* _
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT env_toDict(AlifObject* dict,
 	const char* key, AlifIntT andClear) { // 678
 	AlifObject* u = nullptr;
@@ -728,6 +730,12 @@ static AlifIntT env_toDict(AlifObject* dict,
 	return r;
 }
 
+
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT env_toDict(AlifObject* dict, const char* key, AlifIntT andClear) { // 678
+	return (AlifIntT)alifRustGetPath_envToDict((void*)dict, key, (int32_t)andClear);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 #ifndef ALIF_RUST_RUNTIME
 static AlifIntT int_toDict(AlifObject* _dict, const char* _key, AlifIntT _v) { // 733

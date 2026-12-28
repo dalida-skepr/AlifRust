@@ -81,3 +81,53 @@ pub unsafe extern "C" fn alifRustGetPath_intToDict(
     alifRustC_gpDecRef(o);
     r
 }
+
+extern "C" {
+    fn alifRustC_gpGetenv(name: *const c_char) -> *const c_char;
+    fn alifRustC_gpUnsetenv(name: *const c_char) -> c_int;
+    fn alifRustC_gpErrClear();
+}
+
+/// `env_toDict`: يقرأ متغير بيئة ويضع قيمته في القاموس، أو `عدم`.
+///
+/// **السلوك المعيب منقول حرفيًا:** الاسم يُقرأ من `&key[4]` أي بتخطّي أول أربعة
+/// بايتات (بادئة `ALIF`)، وهو صحيح للمفاتيح اللاتينية وخاطئ لأي مفتاح عربي، لأن
+/// التخطّي بالبايتات لا بالحروف. المرجع يفعل ذلك، والنقل يكرّره ولا يصلحه.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustGetPath_envToDict(
+    dict: P,
+    key: *const c_char,
+    andClear: c_int,
+) -> c_int {
+    let name = key.add(4);
+    let v = alifRustC_gpGetenv(name);
+    let mut u: P = std::ptr::null_mut();
+
+    if !v.is_null() {
+        let mut len: u64 = 0;
+        let w = alifRustC_gpDecodeLocale(v, &mut len);
+        if !w.is_null() {
+            u = alifRustC_gpUStrFromWideChar(w, len as i64);
+            if u.is_null() {
+                alifRustC_gpErrClear();
+            }
+            alifRustC_gpDataFree(w as *mut c_void);
+        }
+    }
+
+    let r = if !u.is_null() {
+        let r = (alifRustC_gpDictSetItemString(dict, key, u) == 0) as c_int;
+        alifRustC_gpDecRef(u);
+        r
+    } else {
+        let none = alifRustC_gpNoneRef();
+        let r = (alifRustC_gpDictSetItemString(dict, key, none) == 0) as c_int;
+        alifRustC_gpDecRef(none);
+        r
+    };
+
+    if r != 0 && andClear != 0 {
+        alifRustC_gpUnsetenv(name);
+    }
+    r
+}

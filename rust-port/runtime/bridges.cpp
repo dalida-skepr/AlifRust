@@ -476,3 +476,19 @@ void* alifRustC_gpLongFromLong(int64_t _v) {
 }
 
 }
+
+extern "C" {
+
+const char* alifRustC_gpGetenv(const char* _name) {
+	return getenv(_name);
+}
+
+int alifRustC_gpUnsetenv(const char* _name) {
+	return unsetenv(_name);
+}
+
+void alifRustC_gpErrClear(void) {
+	alifErr_clear();
+}
+
+}
