@@ -4030,7 +4030,7 @@ static AlifObject* long_rShift(AlifObject* _a, AlifObject* _b) { // 5294
 	CHECK_BINOP(_a, _b);
 
 	if (_alifLong_isNegative((AlifLongObject*)_b)) {
-		//alifErr_setString(_alifExcValueError, "negative shift count");
+		alifErr_setString(_alifExcValueError_, "عدد الإزاحة سالب");
 		return nullptr;
 	}
 	if (_alifLong_isZero((AlifLongObject*)_a)) {
@@ -4116,7 +4116,7 @@ static AlifObject* long_lShiftMethod(AlifObject* _aa, AlifObject* _bb) { // 5419
 	AlifLongObject* b = (AlifLongObject*)_bb;
 
 	if (_alifLong_isNegative(b)) {
-		//alifErr_setString(_alifExcValueError_, "negative shift count");
+		alifErr_setString(_alifExcValueError_, "عدد الإزاحة سالب");
 		return nullptr;
 	}
 	if (_alifLong_isZero(a)) {
