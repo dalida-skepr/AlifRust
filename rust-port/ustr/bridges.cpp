@@ -297,7 +297,10 @@ int alifRustC_ustrIsSpace(uint32_t _ch) {
 }
 
 int alifRustC_asciiIsSpace(uint32_t _ch) {
-	extern const unsigned char _alifASCIIWhitespace_[];
+	// The declaration comes from UStrObject.h, which marks it ALIFAPI_DATA. A
+	// local `extern const unsigned char` here re-declares it without the export
+	// attribute: gcc accepts that, clang rejects it with "previous declaration is
+	// here", so the object compiled on linux and failed on the android cross build.
 	return (_ch < 128 and _alifASCIIWhitespace_[_ch]) ? 1 : 0;
 }
 
