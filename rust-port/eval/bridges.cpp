@@ -1093,6 +1093,7 @@ static void alifRustFaultHandler(int _sig, siginfo_t* _info, void* _ctx) {
 		write(2, "[fault] bt:\n", 13);
 		backtrace_symbols_fd(frames, nf, 2);
 	}
+#if defined(__x86_64__)
 	{
 		char b3[260];
 		int k = snprintf(b3, sizeof b3,
@@ -1111,6 +1112,7 @@ static void alifRustFaultHandler(int _sig, siginfo_t* _info, void* _ctx) {
 			(unsigned long)uc->uc_mcontext.gregs[REG_R13]);
 		if (k > 0) { ssize_t ig2 = write(2, b3, (size_t)k); (void)ig2; }
 	}
+#endif
 	_exit(139);
 }
 
