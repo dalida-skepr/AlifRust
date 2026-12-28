@@ -233,6 +233,19 @@ int64_t alifRustC_sizeTMax(void) {
 	return (int64_t)ALIF_SIZET_MAX;
 }
 
+/* ---- التجريد (strip) ---- */
+
+/* isSpace ومسافة آسكي كما في ++C بالضبط: الأول يعرف الفراغ اليونيكودي،
+   والثاني جدول _alifASCIIWhitespace_ في UStrObject.cpp. */
+int alifRustC_ustrIsSpace(uint32_t _ch) {
+	return alifUStr_isSpace((AlifUCS4)_ch) ? 1 : 0;
+}
+
+int alifRustC_asciiIsSpace(uint32_t _ch) {
+	extern const unsigned char _alifASCIIWhitespace_[];
+	return (_ch < 128 and _alifASCIIWhitespace_[_ch]) ? 1 : 0;
+}
+
 /* ---- التقسيم (partition) ---- */
 
 /* ثلاثية تأخذ المراجع كما هي (SET_ITEM يسرق)، مثل ++C تمامًا. */
