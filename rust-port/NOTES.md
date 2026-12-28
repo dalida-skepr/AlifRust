@@ -3981,3 +3981,19 @@ travels, and whatever uses it next decides whether the process survives. The rea
 worth a test each, cheapest first: `int("x", 1)` (2337), `1 << -1` (4033/4119), and
 `int(b"\xff", ...)` negative-native-bytes (897). Fix the typo'd ones by writing the call
 correctly rather than uncommenting it.
+
+### شريحة `_alifConfig_initPathConfig` (863)
+
+- نُقلت كاملة إلى `alifRustGetPath_initPathConfig` في `rust-port/runtime/src/getpath.rs`:
+  قراءة التكوين العام، ثم بناء قاموس المسارات بنفس ترتيب الأصل، ثم تشغيل شيفرة
+  `GetPath` المجمّدة، ثم قراءة النتائج إلى `_config`.
+- الحالة عبر الحدود: `AlifStatus` صنف ++C يُرجع بالقيمة، فالحواشي تستخدم بنية
+  مسطّحة `AlifRustGpStatus {type, errMsg, exitcode}`، والدالّة ++C في فرع
+  `#ifdef` تحوّلها إلى `ALIFSTATUS_ERR/EXIT/OK`، فتبقى بصمة الدالّة كما هي
+  لمن يناديها من ++C.
+- ثوابت البناء (اسم النظام، `PREFIX`, `EXEC_PREFIX`, `ALIFPATH`, `VPATH`,
+  `PLATLIBDIR`, أرقام الإصدار، `WITH_NEXT_FRAMEWORK`) تُحقن من ++C ببنية
+  `AlifRustGpConsts`، فلا تُنسخ قيم المنصّة إلى رست.
+- خطأ أول تشغيل: نسيت `funcs_toDict` من سلسلة التعبئة، فمات كل بدء بـ
+  `error evaluating path` (230 فاشلًا). إضافتها أعادت 230 ناجحًا. وهذا نفسه
+  إثبات أن الجسم الرستي هو المنفَّذ: الخطأ من نصّ رست، لا من ++C.

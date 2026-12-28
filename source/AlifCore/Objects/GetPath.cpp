@@ -903,6 +903,111 @@ AlifObject* _alifGet_getPathCodeObject(void) { // 841
 		(const char*)_ALIF_M__GetPath, sizeof(_ALIF_M__GetPath));
 }
 
+#ifdef ALIF_RUST_RUNTIME
+typedef struct {
+	int32_t type;
+	const char* errMsg;
+	int32_t exitcode;
+} AlifRustGpStatus;
+
+typedef struct {
+	const char* system;
+	const char* prefix;
+	const char* execPrefix;
+	const char* alifPath;
+	const char* vpath;
+	const char* platlibdir;
+	const char* debugExt;
+	const char* winver;
+	int32_t nextFramework;
+	int32_t major;
+	int32_t minor;
+} AlifRustGpConsts;
+
+extern "C" {
+int alifRustGetPath_initPathConfig(void*, int32_t, AlifRustGpStatus*);
+int alifRustC_gpPathConfigReadGlobal(void*, AlifRustGpStatus*);
+void* alifRustC_gpThreadGet(void);
+void* alifRustC_gpConfigAsDict(void*);
+void* alifRustC_gpDictNew(void);
+void* alifRustC_gpCodeObject(void);
+int alifRustC_gpCodeCheck(void*);
+void* alifRustC_gpEvalCode(void*, void*, void*);
+int alifRustC_gpConfigFromDict(void*, void*);
+void* alifRustC_gpEvalGetBuiltins(void);
+const int32_t* alifRustC_gpGlobalModuleSearchPath(void);
+int alifRustC_gpPathConfigWarnings(void*);
+void alifRustC_gpXDecRef(void*);
+
+void alifRustC_gpConsts(AlifRustGpConsts* o) {
+	o->system =
+#ifdef _WINDOWS
+		"ويندوز";
+#elif defined(__APPLE__)
+		"ماك";
+#else
+		"يونكس";
+#endif
+	o->prefix = PREFIX;
+	o->execPrefix = EXEC_PREFIX;
+	o->alifPath = ALIFPATH;
+	o->vpath = VPATH;
+	o->platlibdir = PLATLIBDIR;
+	o->debugExt = ALIFDEBUGEXT;
+	o->winver = ALIFWINVER;
+#ifdef WITH_NEXT_FRAMEWORK
+	o->nextFramework = 1;
+#else
+	o->nextFramework = 0;
+#endif
+	o->major = ALIF_MAJOR_VERSION;
+	o->minor = ALIF_MINOR_VERSION;
+}
+
+int alifRustC_gpPathConfigReadGlobal(void* _cfg, AlifRustGpStatus* _out) {
+	AlifStatus s = _alifPathConfig_readGlobal((AlifConfig*)_cfg);
+	_out->type = s.type;
+	_out->errMsg = s.errMsg;
+	_out->exitcode = s.exitcode;
+	return s.type;
+}
+
+void* alifRustC_gpThreadGet(void) { return (void*)_alifThread_get(); }
+void* alifRustC_gpConfigAsDict(void* _cfg) { return (void*)_alifConfig_asDict((AlifConfig*)_cfg); }
+void* alifRustC_gpDictNew(void) { return (void*)alifDict_new(); }
+void* alifRustC_gpCodeObject(void) { return (void*)_alifGet_getPathCodeObject(); }
+int alifRustC_gpCodeCheck(void* _co) { return (_co and ALIFCODE_CHECK((AlifObject*)_co)) ? 1 : 0; }
+void* alifRustC_gpEvalCode(void* _co, void* _g, void* _l) {
+	return (void*)alifEval_evalCode((AlifObject*)_co, (AlifObject*)_g, (AlifObject*)_l);
+}
+int alifRustC_gpConfigFromDict(void* _cfg, void* _d) {
+	return _alifConfig_fromDict((AlifConfig*)_cfg, (AlifObject*)_d);
+}
+void* alifRustC_gpEvalGetBuiltins(void) { return (void*)alifEval_getBuiltins(); }
+int alifRustC_gpPathConfigWarnings(void* _cfg) {
+	return ((AlifConfig*)_cfg)->pathConfigWarnings;
+}
+
+const int32_t* alifRustC_gpGlobalModuleSearchPath(void) {
+	return (const int32_t*)_alifPathConfig_getGlobalModuleSearchPath();
+}
+void alifRustC_gpXDecRef(void* _o) { ALIF_XDECREF((AlifObject*)_o); }
+}
+#endif
+
+#ifdef ALIF_RUST_RUNTIME
+AlifStatus _alifConfig_initPathConfig(AlifConfig* _config, AlifIntT _computePathConfig) { // 863
+	AlifRustGpStatus st{};
+	alifRustGetPath_initPathConfig((void*)_config, (int32_t)_computePathConfig, &st);
+	if (st.type == AlifStatus::AlifStatus_Type_ERROR) {
+		return ALIFSTATUS_ERR(st.errMsg ? st.errMsg : "خطأ في تهيئة المسارات");
+	}
+	if (st.type == AlifStatus::AlifStatus_Type_EXIT) {
+		return ALIFSTATUS_EXIT(st.exitcode);
+	}
+	return ALIFSTATUS_OK();
+}
+#else /* ALIF_RUST_RUNTIME */
 AlifStatus _alifConfig_initPathConfig(AlifConfig* _config, AlifIntT _computePathConfig) { // 863
 	AlifStatus status = _alifPathConfig_readGlobal(_config);
 
@@ -1028,4 +1133,5 @@ AlifStatus _alifConfig_initPathConfig(AlifConfig* _config, AlifIntT _computePath
 
 	return ALIFSTATUS_OK();
 }
+#endif /* ALIF_RUST_RUNTIME */
 
