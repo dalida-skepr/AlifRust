@@ -3149,3 +3149,31 @@ protocol is a load, a spin while the sequence is odd, and a fence plus compare a
 Against that, `tryIncRef` and `hashFast` are inlined today and become calls. If b11 comes out worse
 after the first stage, the answer is to inline those two the same way - the refcount is an atomic on
 a layout-checked field - rather than to bridge them.
+
+## The lookup chain, built and measured: parity, so it stayed off main
+
+Branch `dalida/types-lookup` (05aaf42b) has the whole chain: the cache probe in Rust with the
+seqlock inline, the miss path (type lock, MRO walk, version tag, cache update) left in C++ behind
+one bridge, and `_alifType_lookupRef` reached by both mechanisms at once - the link-time rename for
+callers in other objects and the `override:` forwarder for the five call sites inside
+TypeObject.cpp. Gated while it was there: symbols 7/0, run-tests 230/230, layoutcheck 26/26.
+
+Twenty million iterations, seven alternating rounds, medians:
+
+| | Rust | C++ | ratio |
+|---|---|---|---|
+| attribute read | 1881 ms | 1774 ms | 1.060 |
+| read a local | 1056 ms | 945 ms | 1.116 |
+
+The attribute cost above a local read, which is the only number that isolates the lookup: 825 ms
+Rust, 828 ms C++. At parity before the port and at parity after it. The gate is b11 at or below the
+C++, so the slice stayed off main. What it does buy is a checked `TypeCacheEntry`/`versionTag`
+layout, which is on main, and a measured answer that the attribute path cannot pay for itself.
+
+The lesson for the next hot-path candidate: measure the delta against a loop with the same opcode
+count before writing the port, not after. This one was measurable in an hour and was known to be at
+parity before the first line was written.
+
+Housekeeping trap that cost two build cycles here: `bash rust-port/build.sh | grep '^error'`
+reports zero errors when the script exits 1 early, because the failure prints as a compiler message
+rather than a line starting with "error". Read the exit status, not the grep.
