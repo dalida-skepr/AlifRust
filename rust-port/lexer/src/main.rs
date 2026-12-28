@@ -498,7 +498,22 @@ impl Lexer {
                     if b.is_ascii_digit() || b == b'_' { self.next_char(); end = self.pos; continue; }
                     break;
                 }
-            } else { self.pos = save; }
+            } else {
+                let p = self.peek();
+                let idStart = p == -1
+                    || (p as u8).is_ascii_alphabetic()
+                    || p == b'_' as i32
+                    || (p as u8) >= 0x80;
+                if idStart {
+                    // `5.` is a float (the C++ scanner takes it and prints 5.0). `5.لا`
+                    // is an error there too, reported at parse time: take the dot into
+                    // the number and leave the identifier bare, so the parser sees two
+                    // expressions with no operator instead of an attribute access.
+                    end = self.pos;
+                } else {
+                    self.pos = save;
+                }
+            }
         }
         // exponent
         if self.peek() == b'e' as i32 || self.peek() == b'E' as i32 {

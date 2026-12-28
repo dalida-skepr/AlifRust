@@ -404,6 +404,7 @@ tests/conf335_aug.alif	op07_aug
 tests/conf336_precedence.alif	op08_precedence
 tests/conf337_mixed.alif	op09_mixed
 tests/conf338_str_ops.alif	op10_str_ops
+tests/conf455_decimal_dot_attr.alif	parse01_decimal_dot_attr
 tests/conf339_nested.alif	print01_nested
 tests/conf340_escapes.alif	print02_escapes
 tests/conf341_keys.alif	print03_keys
