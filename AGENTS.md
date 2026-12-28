@@ -582,3 +582,11 @@ the reference's, and the program is listed in `scripts/conformance_known_diffs.t
 with the reason and the lane that owns it. That file is not a list of excuses; it
 is the set of places where the port does not yet behave like the language, and it
 empties as the port improves.
+
+One limit the reference build cannot cross: within the string crate the %-style
+formatter is Rust in every configuration. `uStr_fromFormatArg` lost its C++ body at
+f74cf5fe and calls `alifRustUStr_formatTo` with no guard, so `USE_RUST_USTR=0` is a
+compile error by design (`#error` in UStrObject.cpp says so in one sentence). The
+`م"..."` path in FormatterUStr.cpp is the C++ one, and that is the formatter the
+reference compares. A difference that only exists on the `%` path is invisible to
+every reference measurement in this repo.

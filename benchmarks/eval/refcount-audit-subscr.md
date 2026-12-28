@@ -132,7 +132,7 @@ two things the family did teach are both structural: the build family puts the c
 the move in the arm, and `FOR_ITER` is the only handler in the slice that mutates an object it does not
 own.
 
-## What this audit did not cover>>>>>>> S3 نصف ثانٍ يعود إلى الملف بعد أن أسقطه دمج، وذيل تعارض من آخر سطر يُزال، وFOR_ITER في قسم ظاهر
+## What this audit did not cover
 
 | opcode | refcount question | verdict |
 |---|---|---|
