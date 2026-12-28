@@ -133,6 +133,98 @@ extern "C" int32_t alifRustC_gilCheck(void* _interp, int32_t _phase) {
 	return gil == nullptr ? 1 : 0;
 }
 
+// جسور الجزء الثاني: مسار القفل يحتاج قراءة حقول GILRuntimeState وكتابتها وتشغيل
+// mutex/cond. عمليات القفل تبقى هنا كما بقي create_gil/destroy_gil، لأن حِزمة رست
+// لا تعتمد على libc؛ رست تملك التسلسل والقرار فقط.
+extern "C" int32_t alifRustC_gilEnabled(void* _gil) {
+	return ((GILRuntimeState*)_gil)->enabled;
+}
+
+extern "C" int32_t alifRustC_gilLockedGet(void* _gil) {
+	return alifAtomic_loadIntRelaxed(&((GILRuntimeState*)_gil)->locked);
+}
+
+extern "C" void alifRustC_gilLockedSet(void* _gil, int32_t _value) {
+	alifAtomic_storeIntRelaxed(&((GILRuntimeState*)_gil)->locked, _value);
+}
+
+extern "C" void* alifRustC_gilLastHolderGet(void* _gil) {
+	return alifAtomic_loadPtrRelaxed(&((GILRuntimeState*)_gil)->lastHolder);
+}
+
+extern "C" void alifRustC_gilLastHolderSet(void* _gil, void* _thread) {
+	alifAtomic_storePtrRelaxed(&((GILRuntimeState*)_gil)->lastHolder, (AlifThread*)_thread);
+}
+
+extern "C" uint64_t alifRustC_gilSwitchNumber(void* _gil) {
+	return (uint64_t)((GILRuntimeState*)_gil)->switchNumber;
+}
+
+extern "C" void alifRustC_gilSwitchNumberInc(void* _gil) {
+	++((GILRuntimeState*)_gil)->switchNumber;
+}
+
+extern "C" uint64_t alifRustC_gilInterval(void* _gil) {
+	return (uint64_t)((GILRuntimeState*)_gil)->interval;
+}
+
+extern "C" void alifRustC_gilMutexLock(void* _gil) { MUTEX_LOCK(((GILRuntimeState*)_gil)->mutex); }
+extern "C" void alifRustC_gilMutexUnlock(void* _gil) { MUTEX_UNLOCK(((GILRuntimeState*)_gil)->mutex); }
+extern "C" void alifRustC_gilCondSignal(void* _gil) { COND_SIGNAL(((GILRuntimeState*)_gil)->cond); }
+
+extern "C" void alifRustC_gilCondWait(void* _gil) {
+	COND_WAIT(((GILRuntimeState*)_gil)->cond, ((GILRuntimeState*)_gil)->mutex);
+}
+
+// الماكرو COND_TIMED_WAIT يعود بلا قيمة عند الفشل، وهو ما لا يصح في دالة تُعيد
+// نتيجة، فالمكتوب هنا صريح: الفشل يُعامل «لم ينته الوقت» فيُعيد المنادي الكرّة.
+extern "C" int32_t alifRustC_gilCondTimedWait(void* _gil, uint64_t _interval) {
+	GILRuntimeState* gil = (GILRuntimeState*)_gil;
+	AlifIntT r = alifCond_TIMEDWAIT(&gil->cond, &gil->mutex, _interval);
+	if (r < 0) {
+		return 0;
+	}
+	return r ? 1 : 0;
+}
+
+extern "C" void alifRustC_gilSwitchMutexLock(void* _gil) { MUTEX_LOCK(((GILRuntimeState*)_gil)->switchMutex); }
+extern "C" void alifRustC_gilSwitchMutexUnlock(void* _gil) { MUTEX_UNLOCK(((GILRuntimeState*)_gil)->switchMutex); }
+extern "C" void alifRustC_gilSwitchCondSignal(void* _gil) { COND_SIGNAL(((GILRuntimeState*)_gil)->switchCond); }
+
+extern "C" void alifRustC_gilSwitchCondWait(void* _gil) {
+	COND_WAIT(((GILRuntimeState*)_gil)->switchCond, ((GILRuntimeState*)_gil)->switchMutex);
+}
+
+extern "C" int32_t alifRustC_threadHoldsGIL(void* _thread) {
+	return ((AlifThread*)_thread)->status.holdsGIL;
+}
+
+extern "C" void alifRustC_threadSetHoldsGIL(void* _thread, int32_t _value) {
+	((AlifThread*)_thread)->status.holdsGIL = _value;
+}
+
+extern "C" int32_t alifRustC_threadMustExit(void* _thread) {
+	return alifThreadState_mustExit((AlifThread*)_thread);
+}
+
+extern "C" void alifRustC_threadHang(void) { alifThread_hangThread(); }
+
+extern "C" int32_t alifRustC_breakerIsSet(void* _thread, int32_t _bit) {
+	return alifEval_breakerBitIsSet((AlifThread*)_thread, _bit);
+}
+
+extern "C" void alifRustC_breakerSet(void* _thread, int32_t _bit) {
+	alifSet_evalBreakerBit((AlifThread*)_thread, _bit);
+}
+
+extern "C" void alifRustC_breakerUnset(void* _thread, int32_t _bit) {
+	alifUnset_evalBreakerBit((AlifThread*)_thread, _bit);
+}
+
+extern "C" void alifRustC_breakerUpdate(void* _interp, void* _thread) {
+	updateEval_breakerForThread((AlifInterpreter*)_interp, (AlifThread*)_thread);
+}
+
 static void create_gil(GILRuntimeState*);
 static void destroy_gil(GILRuntimeState*);
 
