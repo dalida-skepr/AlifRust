@@ -18,6 +18,11 @@ Two rules this file exists to enforce, both learned the hard way:
    fifteen more programs promotable rewrote the whole series (1033 paths).
    A new program takes the next free number at the end.
 
+   Never hand-name a confNN file. A name written by hand is a number the
+   manifest does not know, so the next pass writes its own number for the same
+   program and the gate runs it twice under two names (conf424/conf425, 2026-12-28).
+   Take the number the promoter prints and nothing else.
+
 2. The run writes before it deletes, and it never touches an existing .expected
    until the whole corpus has been measured. The program files are written at
    their final path first (the bytes are the corpus copy, so an unchanged
