@@ -2500,7 +2500,7 @@ static AlifIntT long_divrem(AlifLongObject* _a, AlifLongObject* _b,
 	AlifLongObject* z_{};
 
 	if (sizeB == 0) {
-		//alifErr_setString(_alifExcZeroDivisionError_, "division by zero");
+		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
 		return -1;
 	}
 	if (sizeA < sizeB or
@@ -2553,8 +2553,7 @@ static AlifIntT long_rem(AlifLongObject* _a, AlifLongObject* _b, AlifLongObject*
 	AlifSizeT sizeA = _alifLong_digitCount(_a), sizeB = _alifLong_digitCount(_b);
 
 	if (sizeB == 0) {
-		//alifErr_setString(_alifExcZeroDivisionError_,
-		//	"division by zero");
+		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
 		return -1;
 	}
 	if (sizeA < sizeB or
@@ -3363,6 +3362,10 @@ static AlifIntT l_divmod(AlifLongObject* _v, AlifLongObject* _w,
 	AlifLongObject** _pDiv, AlifLongObject** _pMod) { // 4387
 	AlifLongObject* div_{}, * mod_{};
 
+	if (_alifLong_digitCount(_w) == 0) {
+		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
+		return -1;
+	}
 	if (_alifLong_digitCount(_v) == 1 and _alifLong_digitCount(_w) == 1) {
 		div_ = nullptr;
 		if (_pDiv != nullptr) {
@@ -3426,6 +3429,13 @@ static AlifIntT l_divmod(AlifLongObject* _v, AlifLongObject* _w,
 static AlifIntT l_mod(AlifLongObject* _v, AlifLongObject* _w, AlifLongObject** _pmod) { // 4464
 	AlifLongObject* mod_{};
 
+	// The single-digit fast paths divide without looking at the divisor, so a
+	// zero has to be refused before them: fast_mod and fast_floorDiv have no
+	// error to raise and a null from here is what used to take the process down.
+	if (_alifLong_digitCount(_w) == 0) {
+		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
+		return -1;
+	}
 	if (_alifLong_digitCount(_v) == 1 and _alifLong_digitCount(_w) == 1) {
 		/* Fast path for single-digit longs */
 		*_pmod = (AlifLongObject*)fast_mod(_v, _w);
@@ -3450,6 +3460,10 @@ static AlifObject* long_div(AlifObject* _a, AlifObject* _b) { // 4490
 
 	CHECK_BINOP(_a, _b);
 
+	if (_alifLong_digitCount((AlifLongObject*)_b) == 0) {
+		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
+		return nullptr;
+	}
 	if (_alifLong_digitCount((AlifLongObject*)_a) == 1
 		and _alifLong_digitCount((AlifLongObject*)_b) == 1) {
 		return fast_floorDiv((AlifLongObject*)_a, (AlifLongObject*)_b);
@@ -3477,8 +3491,7 @@ static AlifObject* long_trueDivide(AlifObject* _v, AlifObject* _w) { // 4512
 	bSize = _alifLong_digitCount(b_);
 	negate = (_alifLong_isNegative(a_)) != (_alifLong_isNegative(b_));
 	if (bSize == 0) {
-		//alifErr_setString(_alifExcZeroDivisionError_,
-			//"division by zero");
+		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
 		goto error;
 	}
 	if (aSize == 0)

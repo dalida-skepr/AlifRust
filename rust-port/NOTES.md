@@ -3502,3 +3502,34 @@ What removing that guard needs, as a list someone can start from:
    preprocessor definitions - the define has to reach UStrObject.o only, which in msbuild means the
    per-file setting rather than the project's.
 Then delete the guard, and the C++ formatter is gone from every platform at once.
+
+## Division by zero: the raise was commented out, and the error type was not exported
+
+Division by zero took the interpreter down instead of raising. `1 \ 0`, `1 \* 0` and
+`1 \\ 0` all segfaulted (rc 139) on the port and on the C++ reference alike, which is why
+it looked like a shared defect rather than a port bug. Three things were true at once:
+
+1. `LongObject.cpp` carried the ZeroDivisionError raise commented out at the three places
+   that need it (`long_divrem`, `long_rem`, `long_trueDivide`), and the single-digit fast
+   paths (`fast_floorDiv`, `fast_mod`) never looked at the divisor at all. A null came
+   back with no error set, and the caller used it.
+2. `_alifExcZeroDivisionError_` does not exist in this core, and `ZeroDivisionError` is
+   commented out of the language's exception table in `Exceptions.cpp`, so restoring those
+   lines as written could not compile. That is why they were commented in the first place.
+3. `_alifExcArithmeticError_` was defined in `Exceptions.cpp` but not declared in
+   `AlifErrors.h`, so no other file could raise it either.
+
+What the fix does: guards the divisor before every fast path, restores the raise at the
+three slow-path sites, and raises `_alifExcArithmeticError_` ("القسمة على صفر"), declaring
+it in `AlifErrors.h`. ArithmeticError rather than a new type because it is the language's
+existing arithmetic base and the corpus already catches `خطأ_حسابي`; inventing
+ZeroDivisionError means inventing its Arabic name, which is the owner's call, not ours.
+If he wants the narrower type, the change is the exception table plus these six sites.
+
+Evidence, both engines on one tree: `tests/conf160_div_zero_vars.alif` uses variables, not
+constants, because constant operands are folded and never reach the runtime path that was
+broken. All three operators raise, are caught, and normal division still returns 3.5, 3, 1.
+`conf120_try` and `conf155_div_by_zero` had empty `.expected` files and were on the
+known-crash list; both now pass with real tracebacks, `conf122_traceback` with them, and
+the known-crash list is down from seven to four. Port and reference each report
+227 passed, 0 failed.

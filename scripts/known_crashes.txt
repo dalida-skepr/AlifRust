@@ -8,10 +8,11 @@
 # run and the number can only go down. The cause is the same for all of them - an
 # uncaught error takes the interpreter down instead of printing a traceback - and
 # it is in the C++ reference too, not in the port.
-tests/conf120_try.alif
-tests/conf122_traceback.alif
+#
+# conf120_try and conf155_div_by_zero left this list when the zero-divisor raise was
+# restored in LongObject.cpp: division, floor division and modulo by zero now raise
+# خطأ_حسابي and can be caught. tests/conf160_div_zero_vars.alif holds that line.
 tests/conf14_import_missing_name.alif
-tests/conf155_div_by_zero.alif
 tests/conf43_math_missing_name.alif
 tests/conf45_sys_missing_name.alif
 tests/conf54_str_immutable_slice.alif
