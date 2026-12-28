@@ -124,8 +124,13 @@ correctness report that admits no speed was gained is worth more than an improve
   The older pair (596,201 tokens, 502.7 ms against 17.7 ms) is retired: its input is
   gone, and its Rust half came from a standalone lexer crate that is not the one in
   the binary.
-- parsebench, same file (48,400 statements): **retired, and these numbers cannot be
-  rebuilt.** They were taken on the old 3 MB lexbench file, and the committed
+- parsebench, same generated file (1,831,673 bytes, 2,200 top-level statements,
+  asthash 7933487963970602157 on both sides): C++ best 613.3 ms, Rust best 459.8 ms,
+  about 1.3x in the port's favour. One driver, two configurations, identical AST
+  checksum - the same method as the lexing pair. Build with
+  `make -C linuxBuild parsebench` (and the same command with the Rust flags).
+- **Retired, and these numbers cannot be rebuilt: parsebench 699.0 ms C++ against
+  728.1 ms Rust.** They were taken on the old 3 MB lexbench file, and the committed
   `benchmarks/parsebench/parsebench.cpp` no longer builds the C++ side at all: its
   `main` calls `alifRustParser_parseFile` directly, so it will not link against C++
   objects. The "about 500 ms of the C++ total and about 18 ms of the Rust one" split

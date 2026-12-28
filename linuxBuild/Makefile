@@ -431,3 +431,13 @@ lexbench-cpp: $(BUILD_DIR)/alif $(USTR_DEPS)
 		$(USTR_LIBS) $(RUSTLEX_LIBS) \
 		-o $(BUILD_DIR)/lexbench-cpp
 	@echo "built $(BUILD_DIR)/lexbench-cpp"
+
+# Parse-only benchmark harness: the same driver in both configurations. In a
+# USE_RUST_PARSER build the file-input entry point is already the Rust parser, so
+# the two binaries differ only in which parser answers that one call.
+parsebench: $(BUILD_DIR)/alif $(USTR_DEPS)
+	$(CPP) -std=c++20 -O1 $(RUSTPARSE_DEF) $(INCLUDES) ../benchmarks/parsebench/parsebench.cpp \
+		$$(find $(OBJ_DIR) -name '*.o' ! -name 'alif.o' ! -path '*FreezeModule*' ! -name 'GetPathFreeze.o' ! -path '$(RUSTLEX_FILTER)' ! -path '$(RUSTC_FILTER)') \
+		$(USTR_LIBS) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) \
+		-o $(BUILD_DIR)/parsebench
+	@echo "built $(BUILD_DIR)/parsebench"
