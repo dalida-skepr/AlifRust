@@ -4693,4 +4693,4 @@ that are in tests/ today, it segfaults on 8 of the 203 conformance programs, and
 11 more it answers "قام بالإرجاع بدون ضبط خطأ" where the current build gives the real
 error. Recording a baseline from it pins old behaviour and makes the port look worse
 than it is. The regression gate records from the shipped default build instead;
-equivalence against C++ is the 462-program corpus, which uses a real reference build.>>>>>>> b8e8dda4 (البوابات: توقّعات مجموعة المطابقة مسجَّلة من البناء الافتراضي، وبوابة انحدار لا تكافؤ)
+equivalence against C++ is the 462-program corpus, which uses a real reference build.
