@@ -52,5 +52,5 @@ for i in range(rounds):
     if tr > 0:
         per.append(tn / tr)
 if per:
-    print(f"spread {min(per):.3f} {max(per):.3f} {len(per)}")
+    print(f"spread {min(per):.3f} {max(per):.3f}")
 PY

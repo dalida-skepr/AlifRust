@@ -412,7 +412,7 @@ jobs:
           # quoting an old number.
           chmod +x dist/ref/alif_cpp
           RAWBENCH=$(bash scripts/bench-release.sh 20 "$PWD/dist/alif-$VERSION-linux-x86_64" "$PWD/dist/ref/alif_cpp" 2>/dev/null) || RAWBENCH=""
-          BENCH=$(printf '%s\n' "$RAWBENCH" | awk 'NR>1 && NF==4 {printf "%s %s; ", $1, $4}')
+          BENCH=$(printf '%s\n' "$RAWBENCH" | awk 'NR>1 && NF==4 && $1!="spread" {printf "%s %s; ", $1, $4}')
           # The prose below quotes the same numbers as the table above, so it is
           # built from them instead of being typed. A hand-written "total 0.84"
           # sat here for two publishes while the measured total moved to 0.805:
@@ -420,7 +420,7 @@ jobs:
           TOT=$(printf '%s\n' "$RAWBENCH" | awk 'NF==4 && $1=="TOTAL" {print $4; exit}')
           B4=$(printf '%s\n' "$RAWBENCH" | awk 'NF==4 && $1=="b4_graph" {print $4; exit}')
           B5=$(printf '%s\n' "$RAWBENCH" | awk 'NF==4 && $1=="b5_hash" {print $4; exit}')
-          SPREAD=$(printf '%s\n' "$RAWBENCH" | awk 'NF==4 && $1=="spread" {print $2" and "$3; exit}')
+          SPREAD=$(printf '%s\n' "$RAWBENCH" | awk 'NF==3 && $1=="spread" {print $2" and "$3; exit}')
           SUMMARY=""
           if [ -n "$TOT" ]; then
             SUMMARY=$(awk -v t="$TOT" -v b4="$B4" -v b5="$B5" -v spread="$SPREAD" 'BEGIN {
