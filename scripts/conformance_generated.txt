@@ -147,7 +147,9 @@ tests/conf420_slice_copy.alif	225_slice_copy
 tests/conf421_dict_alias.alif	226_dict_alias
 tests/conf422_dict_ctor_dict.alif	227_dict_ctor_dict
 tests/conf423_exception_handlers.alif	228_exception_handlers
+tests/conf425_replace_delete_empty.alif	229_replace_delete_empty
 tests/conf110_while.alif	22_while
+tests/conf426_generator_consumption.alif	230_generator_consumption
 tests/conf111_function.alif	23_function
 tests/conf112_recursion.alif	24_recursion
 tests/conf113_closure.alif	25_closure
