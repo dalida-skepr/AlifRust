@@ -96,6 +96,22 @@ So half B adds no port bugs either. The one real difference is the same one half
 `BINARY_SUBSCR`: the port has no specialisation at all, so every specialised opcode runs the generic
 body. That is slower and it is not different, and the reachability table is what keeps it honest: nine
 of the specialised forms are in the 55 that no program here reaches.
+## S3 half A: the build family
+
+`BUILD_LIST`, `BUILD_TUPLE`, `BUILD_MAP`, `BUILD_SET`, `BUILD_STRING`. These are different from S2: the
+Rust arm does not carry the work, it hands the stack refs to a bridge in `eval/bridges.cpp`, so the
+refcount effects live in the bridge and that is where the checklist has to be applied.
+
+| # | effect | C++ | Rust arm + bridge | verdict |
+|---|---|---|---|---|
+| 1 | operand window | `&stackPointer[-oparg]` (or `-oparg*2` for a map) | `stackPointer.sub(oparg)` handed to the bridge | found |
+| 2 | who releases the operands | the block closes every slot itself, on the success path and on each failure path | the bridge closes every slot: `buildMap` closes all `n*2` on conversion failure and again after building; `buildSet` and `buildString` the same shape | found |
+| 3 | result | steal into `[-oparg]`, then `stackPointer += 1 - oparg` | `refFromSteal` into `[-oparg]`, then `add(1 - oparg)` | found |
+| 4 | error | the C++ returns null and pops `oparg` with no second close | the bridge returns null having closed the slots; the arm shrinks by `oparg`, publishes, and breaks to the error path | found: the close happens once, in the bridge, and the arm only moves the pointer |
+| 5 | `BUILD_TUPLE` | same as `BUILD_LIST` with `_alifTuple_fromStackRefSteal` | shares the `BUILD_LIST` arm and picks the builder by opcode | found, sharing recorded |
+
+The family's risk is exactly the one S2 found: a slot released by both the bridge and the arm. Here the
+division is explicit - the bridge owns the close, the arm owns the stack move - and no site does both.>>>>>>> S3 نصف أول: عائلة البناء — الإغلاق في الجسر والذراع تحرّك المؤشر فقط، ولا موضع يفعل الاثنين
 
 ## What this audit did not cover
 
