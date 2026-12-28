@@ -233,6 +233,20 @@ int64_t alifRustC_sizeTMax(void) {
 	return (int64_t)ALIF_SIZET_MAX;
 }
 
+/* ---- التقسيم إلى قائمة (split) ---- */
+
+/* قائمة من مراجع مسروقة: العناصر تُوضع كما هي، بلا نسخ ولا INCREF إضافي. */
+AlifObject* alifRustC_listFromSteal(AlifObject* const* _items, int64_t _n) {
+	AlifObject* list = alifList_new((AlifSizeT)_n);
+	if (list == nullptr) {
+		return nullptr;
+	}
+	for (int64_t i = 0; i < _n; i++) {
+		ALIFLIST_SET_ITEM(list, i, _items[i]);
+	}
+	return list;
+}
+
 /* ---- التجريد (strip) ---- */
 
 /* isSpace ومسافة آسكي كما في ++C بالضبط: الأول يعرف الفراغ اليونيكودي،

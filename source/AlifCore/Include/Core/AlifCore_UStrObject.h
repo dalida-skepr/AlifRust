@@ -24,6 +24,8 @@ AlifObject* _alifUStr_copy(AlifObject*); // 40
 
 extern void _alifUStr_fastFill(AlifObject*, AlifSizeT, AlifSizeT, AlifUCS4); // 45
 extern AlifObject* _alifUStr_doStrip(AlifObject*, AlifIntT);
+extern AlifObject* _alifUStr_split(AlifObject*, AlifObject*, AlifSizeT);
+extern AlifObject* _alifUStr_rsplit(AlifObject*, AlifObject*, AlifSizeT);
 
 extern void _alifUStr_fastCopyCharacters(AlifObject*, AlifSizeT,
 	AlifObject*, AlifSizeT, AlifSizeT); // 55
