@@ -37,9 +37,6 @@ if os.path.exists(KNOWN_CRASHES_FILE):
             KNOWN_CRASHES.add(line)
 
 SKIP = {"02_float", "04_bitwise", "37_file_io",
-        # Prints النظام.مسار, which contains the program's own directory: the
-        # output changes with where the program sits, so it cannot be pinned.
-        "lib03_sys_names",
         "90_file_no_close", "91_file_two_handles", "92_file_read_after_close",
         "93_file_missing", "94_file_append", "95_file_binary"}
 
