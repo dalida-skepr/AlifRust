@@ -56,6 +56,8 @@ extern AlifObject* _alifUStr_asASCIIString(AlifObject*, const char*); // 170
 ALIFAPI_FUNC(AlifObject*) _alifUStr_transformDecimalAndSpaceToASCII(AlifObject*); // 201
 
 ALIFAPI_FUNC(AlifObject*) alifUStr_joinArray(AlifObject*, AlifObject* const*, AlifSizeT); // 206
+ALIFAPI_FUNC(AlifObject*) alifUStr_partition(AlifObject*, AlifObject*);
+ALIFAPI_FUNC(AlifObject*) alifUStr_rpartition(AlifObject*, AlifObject*);
 
 
 extern AlifSizeT _alifUStr_insertThousandsGrouping(AlifUStrWriter*, AlifSizeT, AlifObject*,

@@ -16,6 +16,8 @@ extern "C" {
 	AlifIntT alifRustUStr_equalToASCIIString(AlifObject*, const char*);
 	void alifRustUStr_fastFill(AlifObject*, int64_t, int64_t, uint32_t);
 	int64_t alifRustUStr_fill(AlifObject*, int64_t, int64_t, uint32_t);
+	AlifObject* alifRustUStr_partition(AlifObject*, AlifObject*);
+	AlifObject* alifRustUStr_rpartition(AlifObject*, AlifObject*);
 	AlifObject* alifRustUStr_joinArray(AlifObject*, void* const*, int64_t);
 }
 
@@ -61,4 +63,14 @@ AlifSizeT alifUStr_fill(AlifObject* _unicode, AlifSizeT _start, AlifSizeT _lengt
 		AlifUCS4 _fillChar) {
 	return (AlifSizeT)alifRustUStr_fill(_unicode, (int64_t)_start, (int64_t)_length,
 		(uint32_t)_fillChar);
+}
+
+
+AlifObject* alifUStr_partition(AlifObject* _strObj, AlifObject* _sepObj) {
+	return alifRustUStr_partition(_strObj, _sepObj);
+}
+
+
+AlifObject* alifUStr_rpartition(AlifObject* _strObj, AlifObject* _sepObj) {
+	return alifRustUStr_rpartition(_strObj, _sepObj);
 }

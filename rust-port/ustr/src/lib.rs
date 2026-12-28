@@ -67,6 +67,9 @@ extern "C" {
     fn alifRustC_joinSepTypeError(sep: P);
     fn alifRustC_joinItemTypeError(i: i64, item: P);
 
+    // ---- التقسيم (partition) ----
+    fn alifRustC_tuple3Steal(a: P, b: P, c: P) -> P;
+
     // ---- الحشو (fill) ----
     fn alifRustC_ustrModifiable(o: P) -> i32;
     fn alifRustC_excValueError() -> P;
@@ -1380,4 +1383,99 @@ pub unsafe extern "C" fn alifRustUStr_fill(o: P, start: i64, mut len: i64, ch: u
     }
     alifRustUStr_fastFill(o, start, len, ch);
     len
+}
+
+/// التقسيم: `str.partition` و`str.rpartition` معًا.
+///
+/// ++C يمرّر إلى نسخة مبنية من قالب لكل نوع (ascii/ucs1/ucs2/ucs4) ثم ينسخ
+/// الفاصل إلى نوع النص عند اختلافهما. هنا تُقرأ الوحدات من الطرفين وتُقارن
+/// قيمًا، فلا نسخ ولا وسيط: دالة واحدة تعمل على الأنواع الثلاثة.
+///
+/// السلوك منقول: فاصل فارغ خطأ_قيمة؛ ولا مطابقة تعني (النص، فارغ، فارغ)
+/// للأمام و(فارغ، فارغ، النص) للعكس، مع نفس الكائن لا نسخة منه.
+unsafe fn partition_impl(s: P, sep: P, reverse: bool) -> P {
+    ensure_layout();
+
+    if alifRustC_ustrEnsure(s) < 0 || alifRustC_ustrEnsure(sep) < 0 {
+        return null_mut();
+    }
+    let len1 = directLen(s);
+    let len2 = directLen(sep);
+    if len2 == 0 {
+        set_err(alifRustC_excValueError(), c"لا يوجد فاصل");
+        return null_mut();
+    }
+
+    let (data1, kind1) = shape(s);
+    let (data2, kind2) = shape(sep);
+
+    let mut found: i64 = -1;
+    if len2 <= len1 {
+        let mut i: i64 = if reverse { len1 - len2 } else { 0 };
+        loop {
+            let mut j: i64 = 0;
+            while j < len2 && readUnit(data1, kind1, i + j) == readUnit(data2, kind2, j) {
+                j += 1;
+            }
+            if j == len2 {
+                found = i;
+                break;
+            }
+            if reverse {
+                if i == 0 {
+                    break;
+                }
+                i -= 1;
+            } else {
+                i += 1;
+                if i + len2 > len1 {
+                    break;
+                }
+            }
+        }
+    }
+
+    let empty = {
+        let e = alifRustC_ustrEmpty();
+        alifRustC_incref(e);
+        e
+    };
+
+    if found < 0 {
+        if reverse {
+            alifRustC_incref(s);
+            return alifRustC_tuple3Steal(empty, empty, s);
+        }
+        alifRustC_incref(s);
+        return alifRustC_tuple3Steal(s, empty, empty);
+    }
+
+    let head = alifRustUStr_subString(s, 0, found);
+    if head.is_null() {
+        alifRustC_decref(empty);
+        return null_mut();
+    }
+    alifRustC_incref(sep);
+    let tail = alifRustUStr_subString(s, found + len2, len1);
+    if tail.is_null() {
+        alifRustC_decref(head);
+        alifRustC_decref(sep);
+        alifRustC_decref(empty);
+        return null_mut();
+    }
+    // الفارغ المحجوز لا يُستعمل في هذا المسار.
+    alifRustC_decref(empty);
+    alifRustC_tuple3Steal(head, sep, tail)
+}
+
+/// `alifUStr_partition`: أول مطابقة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_partition(s: P, sep: P) -> P {
+    partition_impl(s, sep, false)
+}
+
+/// `alifUStr_rpartition`: آخر مطابقة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_rpartition(s: P, sep: P) -> P {
+    partition_impl(s, sep, true)
 }
