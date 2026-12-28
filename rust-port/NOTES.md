@@ -4237,3 +4237,21 @@ and the generated Makefile. Read the workflow before believing a Makefile commen
   بتعريف ويقابله جسم رست.
 - البوابة: 246 اختبارًا + 12 اختبار CLI في البناءين، ومخرجات b1..b6 وb11
   مطابقة للمرجع، وفحص رموز المكتبات الثابتة يمرّ (135 رمزًا).
+
+### The failure changed shape, which is why an exit status is not evidence
+
+When `inherit_special` was replaced by an empty Rust body this morning, class creation segfaulted.
+The same configuration on the afternoon tree produced no output at all and exited 0: the program
+ran, did nothing, and reported success. Same defect, different face, and only the tests with a
+`.expected` caught it - a runner that scores by exit status would have called that run green.
+
+The two controls that separate the questions:
+- the port running ALONGSIDE the C++ (both calls at the site, a print in the Rust body) proves the
+  switch, the weak forwarder and the objcopy rename are sound, and it passes;
+- an empty body replacing the C++ proves only that the program cannot live without the function.
+
+Neither says anything about the other. `inherit_special`'s C++ effects are eleven lines (GC gate and
+traverse copy, preheader, basicSize, itemSize, weakListOffset, dictOffset, mro, the eight-step
+subclass ladder, MATCH_SELF, ITEMS_AT_END). `lookup_tpMro` turned out to be a plain field read, so
+the one line that looked different is identical; the open difference is now `typeIsSubType_baseChain`
+against the Rust `baseChain`.
