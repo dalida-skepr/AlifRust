@@ -449,8 +449,10 @@ that is not listed here was tried and is missing.
 Two traps around module attributes:
 - The name after the dot has to be an Arabic identifier. `النظام.stdin` is a syntax error, and
   so is `النظام.خطأ` because `خطأ` is a keyword.
-- `من الرياضيات استورد لا_يوجد` and the same with `الوقت` or `النظام` crash the process with
-  SIGSEGV instead of raising, so a wrong name in an import line kills the program silently.
+- `من الرياضيات استورد لا_يوجد` and the same with `الوقت` or `النظام` used to crash the
+  process with SIGSEGV; since main 7ae2e254 they raise `خطأ_استيراد` with the name and the
+  module in the message, so a wrong name in an import line is a catchable error now
+  (measured: `tests/conformance/106_import_missing_name.alif`).
 
 ---
 
