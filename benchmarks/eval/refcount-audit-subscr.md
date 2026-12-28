@@ -55,6 +55,29 @@ BINARY_SLICE is the handler that takes the most refcount steps of the family and
 matches, including the temporary two-slot drop around the `getItem` call, which is easy to drop when
 porting because it looks like bookkeeping.
 
+## The rest of the family (half A closed)
+
+Same method, refcount and stack effects compared line by line between the C++ `TARGET` block and the
+Rust arm. Where the Rust implements several opcodes in one arm, the sharing is recorded, because a
+shared arm is where one opcode's effects quietly become another's.
+
+| opcode | C++ effects | Rust | verdict |
+|---|---|---|---|
+| `COMPARE_OP` | read `[-1]`, `[-2]`; publish; call; close both; error pops 2 | same, plus a compact-int fast path that closes both and stores the result | found |
+| `TO_BOOL` | read `[-1]`; publish; call; close; store at `[-1]`; depth unchanged | same | found |
+| `IS_OP` | no call; close both; store at `[-2]`; depth `-1` | same | found |
+| `CONTAINS_OP`, `CONTAINS_OP_SET`, `CONTAINS_OP_DICT` | three blocks, one shape: close both; error pops 2; store at `[-2]`; depth `-1` | one shared arm for all three, same effects | found; sharing recorded |
+| `DELETE_SUBSCR` | close container and sub; error pops 2 with no second close; success depth `-2` | same, and the error path moves the local (the b7afd6e6 shape) | found |
+| `UNARY_NEGATIVE` | close value; store at `[-1]` | same, with the compact-int fast path taking the result from the small-int table | found |
+| `UNARY_NOT` | no refcount operation at all: the result is an immortal boolean | same | found |
+| `UNARY_INVERT` | no handler in the reference at all | the Rust arm exists and closes its operand | different: the port implements an opcode the reference lacks. Unreachable while the compiler never emits it (it is in the 55 in `opcode-reachability.md`), so it is neither a port bug nor a divergence in behaviour today |
+| `BINARY_OP` and the seven `BINARY_OP_*` specialisations | one shape: close lhs and rhs; error pops 2; store at `[-2]`; depth `-1`. The specialisations compute in the block, the general form calls `alifObject_binaryOp` | one shared arm: int fast paths for add/subtract/multiply, then the general bridge, then the same close/store/pop | found |
+
+Half A is closed with that. Two things worth carrying into half B: `UNARY_INVERT` is a handler the
+reference does not have, so a gate that compares against the reference can never say anything about it;
+and `CONTAINS_OP`'s three opcodes share one Rust arm, which is fine today and is the first place to
+look if one of the three ever diverges.
+
 ## What this audit did not cover
 
 The other eleven handlers in the family (BINARY_OP, BINARY_SLICE, DELETE_SUBSCR, COMPARE_OP,
