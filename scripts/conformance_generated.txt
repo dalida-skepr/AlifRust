@@ -353,6 +353,7 @@ tests/conf286_gen_return.alif	gen07_gen_return
 tests/conf287_module.alif	imp01_module
 tests/conf288_from_as.alif	imp02_from_as
 tests/conf289_missing.alif	imp03_missing
+tests/conf448_surface.alif	interchange01_surface
 tests/conf290_write_read.alif	io01_write_read
 tests/conf291_lines.alif	io02_lines
 tests/conf293_missing.alif	io04_missing
