@@ -4,6 +4,11 @@
 # counted twice and then fixed once. The conformance lane's
 # conformance_known_crashes.txt entries belong here.
 #
+# THE LIST IS EMPTY as of 2026-12-28: the last three entries were the missing-name
+# import family, fixed by raising the ImportError that AlifEval.cpp was building and
+# then throwing away. It stays in the tree so the next defect has a home, and an entry
+# still means a defect, never a permission.
+#
 # Every entry is a defect, not a permission: the harness prints the count on every
 # run and the number can only go down. The cause is the same for all of them - an
 # uncaught error takes the interpreter down instead of printing a traceback - and
@@ -12,7 +17,3 @@
 # conf120_try and conf155_div_by_zero left this list when the zero-divisor raise was
 # restored in LongObject.cpp: division, floor division and modulo by zero now raise
 # خطأ_حسابي and can be caught. tests/conf160_div_zero_vars.alif holds that line.
-tests/conf14_import_missing_name.alif
-tests/conf43_math_missing_name.alif
-tests/conf45_sys_missing_name.alif
-tests/conf54_str_immutable_slice.alif
