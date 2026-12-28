@@ -155,8 +155,9 @@ $(USTR_DIR)/switch.o: $(USTR_DIR)/switch.cpp
 USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/switch.o
 
 # Cross builds are the one exception: the strings crate is built for the host, so
-# an aarch64 link cannot take it. The android job passes USE_RUST_USTR=0 and says
-# so; until the crate is built for that target, that build keeps the C++ strings.
+# the android job cross-builds the crate for aarch64 (USTR_TARGET) and passes the
+# NDK's llvm-objcopy, so no shipping build keeps the C++ strings. The flag stays
+# because a C++-only reference build is still useful.
 ifeq ($(USE_RUST_USTR), 0)
 	USTR_FILTER =
 	USTR_DEF =
