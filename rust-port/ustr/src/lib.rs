@@ -1228,3 +1228,81 @@ pub unsafe extern "C" fn alifRustUStr_join(separator: P, seq: P) -> P {
     alifRustC_joinEnd(token);
     res
 }
+
+/// `alifUStr_compareWithASCIIString`: مقارنة نصّ بمقطع آسكي (بايتات + نهاية صفرية).
+///
+/// المسار السريع للنص ذي البايت الواحد هو memcmp ثم مقارنة الطولين؛ وغيره يقرأ
+/// وحدة وحدة ويقارنها بالبايت. المقارنة هنا تُستدعى في البحث عن الكلمات
+/// المفتاحية والصفات، فالمسار الأول هو الذي يقع فعلًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_compareWithASCIIString(uni: P, s: *const c_char) -> i32 {
+    ensure_layout();
+
+    let bytes = core::ffi::CStr::from_ptr(s).to_bytes();
+    let len2 = bytes.len() as i64;
+    let len1 = directLen(uni);
+    let (data, kind) = shape(uni);
+
+    if kind == 1 {
+        let len = core::cmp::min(len1, len2) as usize;
+        let a = core::slice::from_raw_parts(data, len);
+        let b = &bytes[..len];
+        return match a.cmp(b) {
+            core::cmp::Ordering::Less => -1,
+            core::cmp::Ordering::Greater => 1,
+            core::cmp::Ordering::Equal => {
+                if len1 > len2 {
+                    1
+                } else if len1 < len2 {
+                    -1
+                } else {
+                    0
+                }
+            }
+        };
+    }
+
+    // أنواع أعرض: تُقرأ وحدة وحدة حتى نهاية النص أو نهاية المقطع.
+    let mut i: i64 = 0;
+    while i < len1 && i < len2 {
+        let chr = readUnit(data, kind, i);
+        let byte = bytes[i as usize] as u32;
+        if chr == 0 || byte == 0 {
+            break;
+        }
+        if chr != byte {
+            return if chr < byte { -1 } else { 1 };
+        }
+        i += 1;
+    }
+    let chr = if i < len1 { readUnit(data, kind, i) } else { 0 };
+    if len1 != i || chr != 0 {
+        return 1;
+    }
+    if i < len2 {
+        return -1;
+    }
+    0
+}
+
+/// `_alifUStr_equalToASCIIString`: تساوٍ تامّ مع مقطع آسكي، للنص الآسكي وحده.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_equalToASCIIString(uni: P, s: *const c_char) -> i32 {
+    ensure_layout();
+
+    if alifRustC_ustrIsAscii(uni) == 0 {
+        return 0;
+    }
+    let bytes = core::ffi::CStr::from_ptr(s).to_bytes();
+    let len = directLen(uni);
+    if bytes.len() as i64 != len {
+        return 0;
+    }
+    let data = alifRustC_ustrData(uni) as *const u8;
+    let mine = core::slice::from_raw_parts(data, len as usize);
+    if mine == bytes {
+        1
+    } else {
+        0
+    }
+}

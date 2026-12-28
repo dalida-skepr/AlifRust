@@ -12,6 +12,8 @@ extern "C" {
 	AlifObject* alifRustUStr_subString(AlifObject*, int64_t, int64_t);
 	AlifObject* alifRustUStr_concat(AlifObject*, AlifObject*);
 	AlifObject* alifRustUStr_join(AlifObject*, AlifObject*);
+	AlifIntT alifRustUStr_compareWithASCIIString(AlifObject*, const char*);
+	AlifIntT alifRustUStr_equalToASCIIString(AlifObject*, const char*);
 	AlifObject* alifRustUStr_joinArray(AlifObject*, void* const*, int64_t);
 }
 
@@ -34,4 +36,14 @@ AlifObject* alifUStr_join(AlifObject* _separator, AlifObject* _seq) {
 AlifObject* alifUStr_joinArray(AlifObject* _separator, AlifObject* const* _items,
 		AlifSizeT _seqLen) {
 	return alifRustUStr_joinArray(_separator, (void* const*)_items, (int64_t)_seqLen);
+}
+
+
+AlifIntT alifUStr_compareWithASCIIString(AlifObject* _uni, const char* _str) {
+	return alifRustUStr_compareWithASCIIString(_uni, _str);
+}
+
+
+AlifIntT _alifUStr_equalToASCIIString(AlifObject* _uStr, const char* _str) {
+	return alifRustUStr_equalToASCIIString(_uStr, _str);
 }
