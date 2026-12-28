@@ -155,9 +155,13 @@ tests/conf427_instance_identity.alif	232_instance_identity
 tests/conf428_random_seed.alif	233_random_seed
 tests/conf429_random_shuffle.alif	234_random_shuffle
 tests/conf430_format_specifiers.alif	235_format_specifiers
+tests/conf431_exception_clobber.alif	236_exception_clobber
+tests/conf432_exception_self_list.alif	237_exception_self_list
+tests/conf433_exception_index_self_list.alif	238_exception_index_self_list
 tests/conf111_function.alif	23_function
 tests/conf434_os_module_surface.alif	240_os_module_surface
 tests/conf435_exception_flow.alif	243_exception_flow
+tests/conf436_float_repr.alif	244_float_repr
 tests/conf112_recursion.alif	24_recursion
 tests/conf113_closure.alif	25_closure
 tests/conf114_class.alif	26_class
