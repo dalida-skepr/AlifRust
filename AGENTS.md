@@ -45,17 +45,22 @@ covers the language, with its own baseline, and the owner decides on it when we 
 What this means in practice: when a slice moves code without moving a number, say so plainly. A
 correctness report that admits no speed was gained is worth more than an improvement story.
 
-## Before blaming a port's logic, prove the switch is harmless
-Enable the switch with an **empty Rust body** and run the suite. If that crashes, the defect is in
-the mechanism - the call site, the weak forwarder, the objcopy rename - and no amount of work on the
-port body will find it. Measured on `inherit_special`: an empty body, a sizes-only body, a body with
-the GC block and the full body all crashed identically, so the body was never the variable. Four
-builds were spent proving that; the empty body would have proved it in one.
+## Before blaming a port's logic, prove the switch is sound
+Two questions that look like one, and are not:
+- *Is the mechanism sound?* Prove it by running the port ALONGSIDE the C++ - the C++ call stays at
+  the call site and the Rust body runs too, with a print to prove it is really entered. If that
+  passes, the call site, the weak forwarder and the objcopy rename are all fine.
+- *Can the program live without this function?* An empty body answers only this. For a function the
+  program cannot live without, an empty body proves nothing about the mechanism - it proves the
+  function is load-bearing, which is a different fact and a useless control.
+Measured on `inherit_special`: four staged bodies (empty, sizes only, plus GC, full) all failed the
+same way, and the alongside-the-C++ run passed with the full body. The body was never the variable.
+Four builds went into proving that; the alongside run proves it in one.
 
-The follow-up experiment is worth knowing too: with the C++ call left in place and the Rust body
-running alongside it, everything passes and a print in the Rust body shows it really is called. That
-separates "the port writes something wrong" from "the port does not do everything the C++ does" -
-and it is the second one that a replacement call exposes.
+When a port replaces the C++, write the C++ effects out as a checklist first - one line per field
+set, per allocation, per reference count, per branch that can decline - and mark each line found,
+missing or different against the Rust. Comparing two implementations by reading them side by side
+finds wrong lines; only a checklist finds an absent one.
 
 ## Build
 - Rust toolchain: **1.83.0 is the pin** and the crates build clean on it. A fresh box has no
