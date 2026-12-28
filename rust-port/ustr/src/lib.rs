@@ -67,6 +67,10 @@ extern "C" {
     fn alifRustC_joinSepTypeError(sep: P);
     fn alifRustC_joinItemTypeError(i: i64, item: P);
 
+    // ---- التجريد (strip) ----
+    fn alifRustC_ustrIsSpace(ch: u32) -> i32;
+    fn alifRustC_asciiIsSpace(ch: u32) -> i32;
+
     // ---- التقسيم (partition) ----
     fn alifRustC_tuple3Steal(a: P, b: P, c: P) -> P;
 
@@ -1660,4 +1664,98 @@ pub unsafe extern "C" fn alifRustUStr_replace(s: P, old: P, new: P, maxCount: i6
         copy_units(dres as *mut u8, kres, out, ds, ks, src, slen - src);
     }
     res
+}
+
+/// `do_strip`: تجريد الفراغ من الطرفين (أو طرف واحد).
+///
+/// ++C يقرأ جدول مسافات آسكي للنص الآسكي و`alifUStr_isSpace` لغيره؛ كلاهما
+/// يبقى في ++C ويُسأل عبر الجسر، فلا تُنسخ قائمة الفراغات إلى رست وتنحرف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_doStrip(s: P, stripType: i32) -> P {
+    ensure_layout();
+
+    let len = directLen(s);
+    let (data, kind) = shape(s);
+    let isAscii = alifRustC_ustrIsAscii(s) != 0;
+    let is_space = |ch: u32| -> bool {
+        if isAscii {
+            alifRustC_asciiIsSpace(ch) != 0
+        } else {
+            alifRustC_ustrIsSpace(ch) != 0
+        }
+    };
+
+    let mut i: i64 = 0;
+    if stripType != 1 {
+        while i < len {
+            if !is_space(readUnit(data, kind, i)) {
+                break;
+            }
+            i += 1;
+        }
+    }
+
+    let mut j: i64 = len;
+    if stripType != 0 {
+        j -= 1;
+        while j >= i {
+            if !is_space(readUnit(data, kind, j)) {
+                break;
+            }
+            j -= 1;
+        }
+        j += 1;
+    }
+
+    alifRustUStr_subString(s, i, j)
+}
+
+/// `_alifUStr_xStrip`: تجريد مجموعة محارف معطاة.
+///
+/// ++C يبني قناع bloom لتخطي سريع ثم يؤكد بالبحث في الفاصل. القناع تحسين لا
+/// سلوك: هنا يُسأل الفاصل مباشرة لكل محرف طرفي، والنتيجة واحدة. إن صار هذا
+/// مسارًا ساخنًا يُعاد القناع، لكن لا يُنقل قبل أن يُقاس.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_xStrip(s: P, stripType: i32, sep: P) -> P {
+    ensure_layout();
+
+    let len = directLen(s);
+    let seplen = directLen(sep);
+    let (data, kind) = shape(s);
+    let (sepData, sepKind) = shape(sep);
+
+    let in_sep = |ch: u32| -> bool {
+        let mut k: i64 = 0;
+        while k < seplen {
+            if readUnit(sepData, sepKind, k) == ch {
+                return true;
+            }
+            k += 1;
+        }
+        false
+    };
+
+    let mut i: i64 = 0;
+    if stripType != 1 {
+        while i < len {
+            if !in_sep(readUnit(data, kind, i)) {
+                break;
+            }
+            i += 1;
+        }
+    }
+
+    let mut j: i64 = len;
+    if stripType != 0 {
+        j -= 1;
+        while j >= i {
+            if !in_sep(readUnit(data, kind, j)) {
+                break;
+            }
+            j -= 1;
+        }
+        j += 1;
+    }
+
+    alifRustUStr_subString(s, i, j)
 }

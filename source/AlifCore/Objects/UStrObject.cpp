@@ -6172,112 +6172,8 @@ static const char* _stripFuncNames_[] = {"جرد_يسار", "جرد_يمين", "
 
 #define STRIPNAME(i) (_stripFuncNames_[i])
 
-AlifObject* _alifUStr_xStrip(AlifObject* _self,
-	AlifIntT _stripType, AlifObject* _sepObj) { // 12285
-	const void* data{};
-	AlifIntT kind{};
-	AlifSizeT i{}, j{}, len{};
-	BLOOM_MASK sepmask{};
-	AlifSizeT seplen{};
-
-	kind = ALIFUSTR_KIND(_self);
-	data = ALIFUSTR_DATA(_self);
-	len = ALIFUSTR_GET_LENGTH(_self);
-	seplen = ALIFUSTR_GET_LENGTH(_sepObj);
-	sepmask = make_bloomMask(ALIFUSTR_KIND(_sepObj),
-		ALIFUSTR_DATA(_sepObj),
-		seplen);
-
-	i = 0;
-	if (_stripType != RIGHTSTRIP) {
-		while (i < len) {
-			AlifUCS4 ch = ALIFUSTR_READ(kind, data, i);
-			if (!BLOOM(sepmask, ch))
-				break;
-			if (alifUStr_findChar(_sepObj, ch, 0, seplen, 1) < 0)
-				break;
-			i++;
-		}
-	}
-
-	j = len;
-	if (_stripType != LEFTSTRIP) {
-		j--;
-		while (j >= i) {
-			AlifUCS4 ch = ALIFUSTR_READ(kind, data, j);
-			if (!BLOOM(sepmask, ch))
-				break;
-			if (alifUStr_findChar(_sepObj, ch, 0, seplen, 1) < 0)
-				break;
-			j--;
-		}
-
-		j++;
-	}
-
-	return alifUStr_subString(_self, i, j);
-}
 
 
-static AlifObject* do_strip(AlifObject* self, AlifIntT striptype) { // 12366
-	AlifSizeT len{}, i{}, j{};
-
-	len = ALIFUSTR_GET_LENGTH(self);
-
-	if (ALIFUSTR_IS_ASCII(self)) {
-		const AlifUCS1* data = ALIFUSTR_1BYTE_DATA(self);
-
-		i = 0;
-		if (striptype != RIGHTSTRIP) {
-			while (i < len) {
-				AlifUCS1 ch = data[i];
-				if (!_alifASCIIWhitespace_[ch])
-					break;
-				i++;
-			}
-		}
-
-		j = len;
-		if (striptype != LEFTSTRIP) {
-			j--;
-			while (j >= i) {
-				AlifUCS1 ch = data[j];
-				if (!_alifASCIIWhitespace_[ch])
-					break;
-				j--;
-			}
-			j++;
-		}
-	}
-	else {
-		AlifIntT kind = ALIFUSTR_KIND(self);
-		const void* data = ALIFUSTR_DATA(self);
-
-		i = 0;
-		if (striptype != RIGHTSTRIP) {
-			while (i < len) {
-				AlifUCS4 ch = ALIFUSTR_READ(kind, data, i);
-				if (!alifUStr_isSpace(ch))
-					break;
-				i++;
-			}
-		}
-
-		j = len;
-		if (striptype != LEFTSTRIP) {
-			j--;
-			while (j >= i) {
-				AlifUCS4 ch = ALIFUSTR_READ(kind, data, j);
-				if (!alifUStr_isSpace(ch))
-					break;
-				j--;
-			}
-			j++;
-		}
-	}
-
-	return alifUStr_subString(self, i, j);
-}
 
 
 static AlifObject* do_argStrip(AlifObject* _self,
@@ -6293,7 +6189,7 @@ static AlifObject* do_argStrip(AlifObject* _self,
 		}
 	}
 
-	return do_strip(_self, _stripType);
+	return _alifUStr_doStrip(_self, _stripType);
 }
 
 
