@@ -3578,3 +3578,16 @@ commented raises at Abstract.cpp 1039/1042 are not what it hits. It reports
 the same disease one layer up, in whatever `طول` is implemented as. Restoring the two len
 raises is harmless and done, but it does not fix `طول`; that needs its own trace from the
 builtin's call site.
+
+### The known-crash list is empty
+
+Seven on the morning of 2026-12-28, zero by 09:13. The last three were the missing-name
+import family, and they were one commented line in `_alifEval_importFrom`: the function
+built a precise message ("cannot import name X from Y"), then called a helper that does not
+exist in this core, so the line was commented, the message was freed, and null came back
+with no error set. It now raises `_alifExcImportError_` with that same message, translated,
+and the three tests pin it.
+
+That is the shape of all eighteen: not missing logic, but finished logic with the last line
+switched off, because the helper it called was absent or misspelled. When the helper is
+missing, raise the type directly rather than deleting the raise.
