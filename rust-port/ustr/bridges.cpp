@@ -21,6 +21,12 @@
 extern AlifObject* alifUStr_fromObject(AlifObject*);
 extern AlifObject* alifUStr_new(AlifSizeT, AlifUCS4);
 
+/* بذرة البصمة من مصدرها الوحيد في ++C. تصريحها هنا لا داخل extern "C":
+   المتغيّر معرَّف في AlifHash.cpp برباطة ++C، وMSVC يبكّر أسماء المتغيّرات
+   (GCC لا يفعل)، فتصريحها داخل extern "C" يطلب رمزًا آخر ويبقى معلَّقًا عند
+   الربط على ويندوز وحده. */
+extern AlifHashSecretT _alifHashSecret_;
+
 extern "C" {
 
 /* ---- التخطيط ---- */
@@ -189,9 +195,6 @@ void alifRustC_ustrFastCopy(AlifObject* _dst, int64_t _dstStart, AlifObject* _sr
 }
 
 /* ---- البصمة ---- */
-
-/* بذرة البصمة من مصدرها الوحيد في ++C، وحدّ التقطيع كما هو في الترويسات */
-extern AlifHashSecretT _alifHashSecret_;
 
 void alifRustC_hashSecret(uint64_t* _k0, uint64_t* _k1, uint64_t* _suffix) {
 	*_k0 = (uint64_t)_alifHashSecret_.sipHash.k0;

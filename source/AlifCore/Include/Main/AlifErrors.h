@@ -60,6 +60,7 @@ ALIFAPI_DATA(AlifObject*) _alifExcKeyError_; // 98
 
 
 ALIFAPI_DATA(AlifObject*) _alifExcNameError_; // 101
+ALIFAPI_DATA(AlifObject*) _alifExcArithmeticError_; // the parent of the arithmetic errors
 ALIFAPI_DATA(AlifObject*) _alifExcOverflowError_; // 102
 ALIFAPI_DATA(AlifObject*) _alifExcRuntimeError_; // 103
 ALIFAPI_DATA(AlifObject*) _alifExcNotImplementedError; // 107

@@ -31,6 +31,7 @@ norm() { sed "s|$ROOT|<repo>|g"; }
 pass=0
 fail=0
 skip=0
+known=0
 # tests/ and examples/ both: a program a user runs is a program the gate runs.
 for t in tests/*.alif examples/*.alif; do
     exp="${t%.alif}.expected"
@@ -38,7 +39,25 @@ for t in tests/*.alif examples/*.alif; do
         skip=$((skip + 1))
         continue
     fi
-    got="$("$BIN" "$t" 2>&1 | norm)"
+    # The exit code matters: a crash produces no output, so comparing stdout
+    # alone counted a segfault as a pass (seven tests were doing exactly that).
+    # Ordinary non-zero exits are still judged by their output, because a test
+    # that raises on purpose exits 1 with a traceback in its .expected.
+    outFile=$(mktemp)
+    "$BIN" "$t" > "$outFile" 2>&1
+    rc=$?
+    got="$(norm < "$outFile")"
+    rm -f "$outFile"
+    if [ "$rc" -ge 128 ]; then
+        if grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
+            known=$((known + 1))
+            echo "KNOWN-CRASH [$LABEL] $t (rc=$rc)"
+            continue
+        fi
+        fail=$((fail + 1))
+        echo "FAIL [$LABEL] $t crashed with rc=$rc"
+        continue
+    fi
     want="$(norm < "$exp")"
     if [ "$got" = "$want" ]; then
         pass=$((pass + 1))
@@ -53,4 +72,8 @@ for t in tests/*.alif examples/*.alif; do
     fi
 done
 echo "[$LABEL] passed: $pass  failed: $fail  skipped (no .expected): $skip"
+if [ "$known" -gt 0 ]; then
+    echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; this number can only go down"
+fi
+[ "$fail" -eq 0 ]
 [ "$fail" -eq 0 ]

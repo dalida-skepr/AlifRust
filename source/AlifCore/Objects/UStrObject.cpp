@@ -1655,6 +1655,7 @@ static AlifIntT uStr_fromFormatWriteStr(AlifUStrWriter* writer, AlifObject* str,
 #define F_INTMAX 5
 
 
+
 static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 	const char* _f, va_list* _vargs) { // 2703
 	const char* p{};
