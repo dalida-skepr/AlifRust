@@ -58,7 +58,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: alif-cpp-reference
-          path: build/alif_cpp
+          path: linuxBuild/build/alif_cpp
           if-no-files-found: error
 
       - name: test C++ path
@@ -503,7 +503,10 @@ jobs:
           # target spec. Without this the android build would be the one platform
           # still running the C++ formatter.
           rustup target add aarch64-linux-android
-          make -j"$(nproc)" alif_release CPP="${CXX_BIN}" USTR_TARGET=aarch64-linux-android
+          # The switch renames symbols with objcopy, and the host objcopy cannot
+          # read an aarch64 object; the NDK ships one that can.
+          make -j"$(nproc)" alif_release CPP="${CXX_BIN}" USTR_TARGET=aarch64-linux-android \
+               OBJCOPY="$TOOLCHAIN/bin/llvm-objcopy"
 
       - name: Verify the result really is aarch64
         working-directory: .

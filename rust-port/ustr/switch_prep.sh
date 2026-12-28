@@ -1,4 +1,7 @@
 #!/bin/bash
+# OBJCOPY: cross builds cannot use the host objcopy on a foreign-architecture
+# object (the android build hit "Unable to recognise the architecture"), so the
+# NDK's llvm-objcopy is passed in there.
 # انسخ UStrObject.o وسمِّ الدوال التي أخذها رست <الاسم>_cpp، ثم ابنِ المفتاح.
 # مثل switch_prep.sh: الاسم المفكوك هو ما يقرأه إنسان، والمشوَّه هو ما يعيد
 # objcopy تسميته.
@@ -20,6 +23,6 @@ while read -r sym; do
   esac
 done < <(nm --defined-only "$OBJ" | awk '$2=="T"{print $3}')
 if [ ${#ARGS[@]} -eq 0 ]; then echo "switch_prep(ustr): no symbols to rename" >&2; exit 1; fi
-objcopy "${ARGS[@]}" "$OUT"
+${OBJCOPY:-objcopy} "${ARGS[@]}" "$OUT"
 echo "switch_prep(ustr): renamed $((${#ARGS[@]}/2)) symbols"
 $CXX $INC "$@" -c "$HERE/switch.cpp" -o "$HERE/switch.o"
