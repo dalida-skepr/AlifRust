@@ -4219,3 +4219,15 @@ and the generated Makefile. Read the workflow before believing a Makefile commen
 - العلاج الذي يسمّيه الفحص: `touch rust-port/<الحزمة>/src/lib.rs` ثم
   `cargo build --release`، وهو ما احتاجه ustr اليوم (fill/fastFill ثم
   partition/rpartition/replace ثم xStrip/doStrip).
+
+### شريحة `PreConfig` — الجزء الخامس والأخير من الملف
+
+- نُقلت `_alifPreCMDLine_setConfig` و`_alif_strToInt`.
+- `setConfig`: تمديد `xoptions` في التكوين عبر حاشية، ثم نقل أربعة حقول
+  (isolated, useEnvironment, devMode, warnDefaultEncoding) بحاشية فهرس واحدة.
+- `strToInt`: القرار في رست (`strtol` عبر حاشية، ثم `errno == ERANGE`، ثم حدود
+  `int32`)، والنتيجة -1 عند أي فشل كما في الأصل.
+- `PreConfig.cpp` صار بلا دوالّ ++C في مسار التهيئة المسبقة: كل ما فيه محاط
+  بتعريف ويقابله جسم رست.
+- البوابة: 246 اختبارًا + 12 اختبار CLI في البناءين، ومخرجات b1..b6 وb11
+  مطابقة للمرجع، وفحص رموز المكتبات الثابتة يمرّ (135 رمزًا).
