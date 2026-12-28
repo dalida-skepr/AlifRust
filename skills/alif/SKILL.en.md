@@ -396,6 +396,23 @@ The file extension must be the Latin `.alif` or `.aliflib`: `وحدة_مهارة
 `وحدة_مهارة.الف` is not found (`خطأ_مكتبة_غير_موجودة`). There is no environment-variable
 search path. A module's top-level names are reached with a dot: `وحدة_مهارة.س`.
 
+### 10a. Container methods that exist
+
+Measured by reading each attribute and catching `خطأ_صفة`, on both builds
+(`tests/conformance/lib05_list_methods.alif`, `lib06_dict_methods.alif`,
+`lib07_set_methods.alif`).
+
+| Type | Methods that exist | Missing |
+|---|---|---|
+| list | `اضف` (append), `ادرج` (insert), `رتب` (sort in place) | `ازل`, `فهرس`, `عد`, `افرغ`, `اقلب`, `انسخ`, `مد`, `وسع` |
+| dict | `مفاتيح`, `قيم`, `عناصر` | `احصل` (no get), `حدث`, `ازل`, `افرغ`, `انسخ`, `اضف`, `مد` |
+| set | `اضف` | `ازل`, `اتحاد`, `تقاطع`, `فرق`, `انسخ`, `افرغ`, `مد` |
+
+The practical consequences, because these are the holes that change how a program is
+written: a dict key cannot be removed at all, a set element cannot be removed, a list cannot
+remove an item or report an index, and there is no `get`, so every read of a possibly missing
+key needs a membership test first (`اذا "ك" في ق:`).
+
 ### 11a. What the standard modules actually contain
 
 Measured by asking each module for the name and catching the error, on both builds. A name
