@@ -18,6 +18,15 @@ public:
 };
 
 
+#ifdef ALIF_RUST_MODULES
+extern "C" {
+AlifObject* alifRustIO_checkSeekable(void*, void*, void*);
+AlifObject* alifRustIO_checkReadable(void*, void*, void*);
+AlifObject* alifRustIO_checkWritable(void*, void*, void*);
+}
+#endif
+
+
 static AlifIntT ioBase_isClosed(AlifObject* self) { // 76
 	return alifObject_hasAttrWithError(self, &ALIF_ID(__IOBaseClosed));
 }
@@ -92,6 +101,7 @@ static AlifObject* _io_IOBase_seekableImpl(AlifObject* _self) { // 397
 	ALIF_RETURN_FALSE;
 }
 
+#ifndef ALIF_RUST_MODULES
 AlifObject* _alifIOBase_checkSeekable(AlifIOState* _state,
 	AlifObject* _self, AlifObject* _args) { // 404
 	AlifObject *res  = alifObject_callMethodNoArgs(_self, &ALIF_ID(Seekable));
@@ -107,12 +117,19 @@ AlifObject* _alifIOBase_checkSeekable(AlifIOState* _state,
 	}
 	return res;
 }
+#else /* ALIF_RUST_MODULES */
+AlifObject* _alifIOBase_checkSeekable(AlifIOState* _state,
+	AlifObject* _self, AlifObject* _args) {
+	return alifRustIO_checkSeekable((void*)_state, (void*)_self, (void*)_args);
+}
+#endif /* ALIF_RUST_MODULES */
 
 static AlifObject* _io_IOBase_readableImpl(AlifObject* _self) { // 429
 	ALIF_RETURN_FALSE;
 }
 
 
+#ifndef ALIF_RUST_MODULES
 AlifObject* _alifIOBase_checkReadable(AlifIOState* state,
 	AlifObject* self, AlifObject* args) { // 437
 	AlifObject* res = alifObject_callMethodNoArgs(self, &ALIF_ID(Readable));
@@ -128,6 +145,12 @@ AlifObject* _alifIOBase_checkReadable(AlifIOState* state,
 	}
 	return res;
 }
+#else /* ALIF_RUST_MODULES */
+AlifObject* _alifIOBase_checkReadable(AlifIOState* state,
+	AlifObject* self, AlifObject* args) {
+	return alifRustIO_checkReadable((void*)state, (void*)self, (void*)args);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 static AlifObject* _io_IOBase_writableImpl(AlifObject* self) { // 462
@@ -135,6 +158,7 @@ static AlifObject* _io_IOBase_writableImpl(AlifObject* self) { // 462
 }
 
 
+#ifndef ALIF_RUST_MODULES
 AlifObject* _alifIOBase_checkWritable(AlifIOState* _state,
 	AlifObject* _self, AlifObject* _args) { // 470
 	AlifObject* res = alifObject_callMethodNoArgs(_self, &ALIF_ID(Writable));
@@ -150,6 +174,12 @@ AlifObject* _alifIOBase_checkWritable(AlifIOState* _state,
 	}
 	return res;
 }
+#else /* ALIF_RUST_MODULES */
+AlifObject* _alifIOBase_checkWritable(AlifIOState* _state,
+	AlifObject* _self, AlifObject* _args) {
+	return alifRustIO_checkWritable((void*)_state, (void*)_self, (void*)_args);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 
