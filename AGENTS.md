@@ -73,6 +73,31 @@ covers the language, with its own baseline, and the owner decides on it when we 
 What this means in practice: when a slice moves code without moving a number, say so plainly. A
 correctness report that admits no speed was gained is worth more than an improvement story.
 
+## Before blaming a port's logic, prove the switch is sound
+Two questions that look like one, and are not:
+- *Is the mechanism sound?* Prove it by running the port ALONGSIDE the C++ - the C++ call stays at
+  the call site and the Rust body runs too, with a print to prove it is really entered. If that
+  passes, the call site, the weak forwarder and the objcopy rename are all fine.
+- *Can the program live without this function?* An empty body answers only this. For a function the
+  program cannot live without, an empty body proves nothing about the mechanism - it proves the
+  function is load-bearing, which is a different fact and a useless control.
+Measured on `inherit_special`: four staged bodies (empty, sizes only, plus GC, full) all failed the
+same way, and the alongside-the-C++ run passed with the full body. The body was never the variable.
+Four builds went into proving that; the alongside run proves it in one.
+
+When a port replaces the C++, write the C++ effects out as a checklist first - one line per field
+set, per allocation, per reference count, per branch that can decline - and mark each line found,
+missing or different against the Rust. Comparing two implementations by reading them side by side
+finds wrong lines; only a checklist finds an absent one.
+
+## Before pushing a change to a conditional block
+Compile the file both ways, on this box, before the push:
+`g++ -std=c++20 -fsyntax-only <the include flags the build uses> <file>` with and without the
+macro that guards the block. A conditional that only one configuration ever compiles is how
+seven functions in PreConfig.cpp stayed broken for a day: linux defined the macro, windows did
+not, and nobody had asked a compiler to read the other branch. The check takes a second; a CI
+round trip takes twenty minutes and, twice, did not fix it.
+
 ## Build
 - Rust toolchain: **1.83.0 is the pin** and the crates build clean on it. A fresh box has no
   toolchain provisioned, so install 1.83.0 rather than stable - stable builds too, but a difference
@@ -96,6 +121,10 @@ correctness report that admits no speed was gained is worth more than an improve
   Removing that object is required when switching the flag: make does not track it, and a stale object leaves the
   link either undefined or pointed at the wrong parser.
 - If the numbers look 5-6x slower than they should: check `nm build/obj/Alif/Alif.o | grep mcount` (stale profiling objects left in the tree).
+- Stale Rust staticlib: cargo can consider a crate fresh while `target/release/lib*.a` predates the merged
+  source, and the link then fails with undefined references to symbols that are plainly in the `.rs` file.
+  `scripts/check-rust-staticlibs.sh` nm's the string crate for every symbol its C++ callers declare and names
+  what is missing; run it after any merge that touches a crate, before believing a link error.
 - CLI path: `USE_RUST_CLI=1` makes the entry point in `source/Alif/alif.cpp` dispatch to the `alif-cli` crate
   (`rust-port/cli`), and `ALIF_CPP_CLI=1` selects the C++ entry, which stays compiled in the same object. Run
   `rust-port/build.sh` for the crate and its bridges, and `rust-port/cli/check.sh` for the gate. Remove
@@ -319,3 +348,28 @@ So, for any script the pipeline invokes:
 - The repo contains earlier modified files that are not our work: add only your own paths to git, never `git add -A`.
 - Traps, measurements and working steps are kept in `rust-port/NOTES.md` (the Rust crates live in
   `rust-port/`; `rust-port/build.sh` builds the libraries the Rust make paths need).
+
+## A prerequisite is not a link input
+
+`$(RUST_ALL_DEPS)` exists so a clean checkout builds every crate, but it was also
+added to `$(TARGET_ALIF)`'s prerequisites, and that rule links `$^`. Every
+prerequisite therefore entered the link list: the crates' `bridges.o`, `shim.o`
+and `*_def.o` landed ahead of the `*_LIBS` variables that already carry them and
+ahead of the switch objects that rename the C++ symbols. The binary still linked
+and then spun forever on programs that had worked, so the damage showed up as a
+runtime hang, not a build error.
+
+Build ordering and link ordering are separate questions. A prerequisite that
+must be built but must not be linked belongs in a filter-out of `$^` (the way
+`$(RUSTE_FILTER)` removes the C++ objects) or in an order-only prerequisite;
+what gets linked stays owned by the `*_LIBS` variables, which group each archive
+after its users.
+
+## The freeze recipe can crash on its own first pass
+
+`make release` rebuilds `build/freezemodule`, runs it to freeze three Alif modules,
+and moves the generated headers into `source/AlifCore/Include/Main/FrozenModules` -
+the same headers the generator reads at startup. So the first run after a relink
+can segfault and the very next run of the same binary on the same input can
+succeed. The tell is exactly that: it crashes once and passes on retry. Do not
+hunt a code bug on the strength of a single crash there; re-run the recipe first.

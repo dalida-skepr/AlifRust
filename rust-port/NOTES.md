@@ -4083,3 +4083,315 @@ a suite can hold a defect in place for as long as nobody reads it.
   0.953، والمدى 0.904–1.033.
 - المتبقي في الملف: `_alifArgv_asWStrList`, `_alifPreCMDLine_clear`,
   `_alifPreCMDLine_setArgv`, `_alifPreCMDLine_setConfig`, `preCmdline_parseCmdline`.
+
+### ك as a class name does not parse; س and كريم do
+
+Observed while writing `tests/conf166_ascii_compare.alif`: `صنف ك:` fails with خطأ_نسق at the
+class line, column 5, while `صنف س:` and `صنف كريم:` parse and run. The contrast is the
+evidence - it is the single letter, not the class syntax, not the indentation (a tab and four
+spaces fail the same way), and not the position in the file (it fails on line 1).
+
+What it suggests: the lexer treats ك as a prefix particle - the Arabic "like/as" - so a bare ك
+is not an identifier where a name is expected. If that is what is happening, refusing it as a
+class name is the language working as designed, which is why this is a note and not a defect:
+
+Second sighting, different area and a different person: while writing `tests/conf174_find_count.alif` a
+loop variable named ك failed to parse at `ك = ""` with the same خطأ_نسق. Two independent sightings, one
+in a class name and one in a variable, is enough to call it a property of the language rather than a
+curiosity: ك alone is not an identifier wherever a name is expected. It stays a note, not a defect -
+nothing has shown that a *needed* name cannot be written, only that this one cannot.
+a defect entry would assert a bug that nothing here has established. When a slice shows a class
+name that genuinely cannot be written, that is when it becomes one.
+### شريحة `PreConfig` — الجزء الثالث: قراءة سطر الأوامر
+
+- نُقلت `preCmdline_parseCmdline` و`_alifPreCMDLine_read` إلى preconfig.rs:
+  حلقة `getopt` على `-E` و`-I` و`-X`، ثم قواعد العزل والبيئة، ثم devMode
+  (`-X dev` أو `ALIFDEVMODE`)، ثم تحذير الترميز (`-X warnDefaultEncoding` أو
+  `ALIFWARNDEFAULTENCODING`).
+- الحواشي: `pcResetGetOpt`, `pcSetOptErr`, `pcGetOpt`, `pcOptArg`,
+  `pcWStrListAppend`, `pcGetXOption`؛ والحالة تعبر ببنية `AlifRustPcStatus`.
+- البوابة: 239 اختبار لغوي + 12 اختبار CLI ناجحة في البناءين، ومخرجات b1..b6
+  وb11 مطابقة حرفيًا للمرجع ++C (صفر فروق)، والقياس 3 جولات: النسبة الكلية
+  0.938 والمدى 0.923–0.966.
+- المتبقي في الملف: `_alifArgv_asWStrList`, `_alifPreCMDLine_clear`,
+  `_alifPreCMDLine_setArgv`, `_alifPreCMDLine_setConfig`, `_alif_strToInt`.
+
+### جدول صفات النص: أي مدخل غلاف رقيق وأي مدخل ما زال يعمل
+
+الجدول `_uStrMethods_[]` يعرض 19 عملية، ولا يعني ظهور العملية فيه أنها منقولة:
+الغلاف في `clinic/UStrObject.cpp.h` يبقى ++C في كل الحالات، والسؤال هو ما يناديه.
+
+- **غلاف رقيق إلى رست**: اربط (join)، اقسم (partition)، اقسم_ع (rpartition)،
+  استبدل (replace)، جرد وجرد_يسار وجرد_يمين (strip)، افصل وافصل_ع (split)،
+  هل_ترميز_بدائي (isascii)، هل_حرف_عدد (isalnum)، ازل_سابقة وازل_لاحقة
+  (removeprefix/removesuffix)، و__تنسيق__ الذي يمرّ إلى منسّق رست.
+- **ما زال يعمل في ++C**: اوجد (find)، كم (count)، يبدا_ب (startswith)،
+  ينتهي_ب (endswith)، حرف_صغير (lower).
+
+السبب في بقاء الأغلفة: الملف المولَّد يصرّح بها ويستدعيها، وحذفها يعني تعديل
+مولَّد clinic لا الشيفرة اليدوية. فعند قراءة الجدول كتقدّم، اقرأ العمود الثاني
+لا الأول: 14 مدخلًا غلاف رقيق، و5 ما زالت تعمل.
+
+### الانحراف عن ++C لا يُثبَّت بتوقّع مولَّد من رست
+
+شريحة قد تنحرف عن ++C حين يكون ++C مخطئًا بيّنًا - كخطأ_قيمة يُضبط ثم يُفقد
+فيظهر خطأ_نظام «قام بالإرجاع بدون ضبط خطأ». لكن الانحراف يُسجَّل، لا يُعاد
+توليد التوقّع عليه:
+
+1. ملف `.expected` يُولَّد من بناء ++C كما في كل اختبار مطابقة، لا من بناء رست.
+2. الحالة المنحرفة تُخرَج من الاختبار وتوضع في `defects/` بسطر يشرح أي جهة
+   تخطئ ولماذا، وبتعليق في ملف الاختبار يشير إلى مدخل العيب.
+3. إن لم يكن الانحراف قابلًا للتثبيت (رسالة تحمل عنوانًا متغيّرًا مثلًا)، فهذا
+   سبب إضافي لإخراجه من الاختبار لا لتوليد التوقّع من الجانب الجديد.
+
+السبب: توقّع مولَّد من رست يجعل الاختبار يوافق نفسه، فلا يبقى في الشجرة سجل
+للفرق، ولا يستطيع أحد بعد أشهر أن يقول هل السطر يطابق ++C أم يخالفه. عندها لم
+يعد «السلوك المتطابق» يعني شيئًا، ولا يمكن تفريق إصلاح عن انحراف.
+
+## كيف نقيس ما بقي من ++C في نقل النص
+
+ثلاثة أعمدة، وكل واحد منها يكذب وحده:
+
+- **الرموز (`_cpp`)**: 30 رمزًا في الملف التنفيذي، ولا واحد منها من ملف النص.
+  الأجساد الثمانية حُذفت، وألف سطر من ++C خرجت من الملف، والعمود لم يتحرك.
+- **ما يستطيع البرنامج تسميته**: 19 عملية على نوع النص، 15 منها ما زالت تنفّذ
+  ++C: كم، اوجد، هل_ترميز_بدائي، هل_حرف_عدد، حرف_صغير، جرد، جرد_يسار،
+  جرد_يمين، ازل_سابقة، ازل_لاحقة، افصل، افصل_ع، يبدا_ب، ينتهي_ب، __تنسيق__.
+  والأربع المنقولة: اربط، اقسم، اقسم_ع، استبدل.
+- **ما يناديه المحرّك بلا اسم**: 89 دالة ++C ظاهرة في UStrObject.cpp و85 ساكنة،
+  ولا واحدة منها قابلة للتسمية من برنامج: الترميز وفكّه، asUTF8 وأخواتها،
+  الكاتب، النسخ، وآلة repr. كل اطبع وكل str() يمرّ ببعضها.
+
+الجملة التي توفّق بينها: **عدّ الرموز يقول صفرًا للنص بينما 15 من 19 عملية
+قابلة للتسمية ما زالت ++C، و89 دالة أخرى تعمل على مسارات لا يسمّيها برنامج؛
+فلا هذا العدد ولا ذاك هو «كم بقي من ++C»، والصادق أن ملف النص ما زال أغلبه
+++C بالسلوك الذي يصل إليه المستخدم، وكله ++C بالحجم، ولا يساهم برمز `_cpp`
+واحد.**
+
+من يقرأ «30 رمزًا، ولا واحد منها نصّي» سيستنتج أن النص انتهى، وهو بعيد عن ذلك
+بخمس عشرة عملية. ومن يقرأ «15 من 19» سيظن أن ما بقي صغير، ووراءه 89 دالة
+تعمل في كل طباعة.
+
+ودرس القياس: ألف سطر خرجت ولم يتحرك عدّاد. العدّاد يقيس ما بقي مربوطًا لا ما
+بقي مكتوبًا، والاثنان افترقا في هذا الملف.
+
+### The MSVC project renamed ported symbols with preprocessor defines, and nothing tested that list
+
+`UStrObject.cpp` was compiled on Windows with a hand-maintained list in `AlifCore.vcxproj` and
+`FreezeModule.vcxproj`:
+
+    ALIF_RUST_USTR=1;alifUStr_subString=alifUStr_subString_cpp;alifUStr_concat=alifUStr_concat_cpp;
+
+That is the MSVC equivalent of what `ustr/switch_prep.sh` does with objcopy on Linux, and its own
+comment said "if the crate ever exports another original name, add it to this list". Three slices
+added six names - join, joinArray, compareWithASCIIString, equalToASCIIString, fill, fastFill - and
+none of them touched it, so the Windows link would have had `switch.cpp` and `UStrObject.cpp` both
+defining all six: a duplicate-symbol failure on a shipping platform that the Linux gate cannot see.
+
+The fix is not a better-kept list. All eight C++ bodies are deleted now, so there is nothing to
+rename and both projects compile that file with `ALIF_RUST_USTR=1` alone. A future slice that keeps a
+C++ body must add its name in the same change; the only reliable reminder is that the list and the
+crate's exports have to match, and the list is checked by nothing.
+
+### android was never the reason to keep the C++ strings
+
+A comment in `linuxBuild/Makefile` said "the android job passes USE_RUST_USTR=0 ... until the crate is
+built for that target, that build keeps the C++ strings". True once, stale since: the android job
+installs the aarch64 target, cross-builds the crate with `USTR_TARGET=aarch64-linux-android`, passes
+the NDK's `llvm-objcopy` to the rename step, and verifies with readelf that the objects are AArch64.
+Nothing in `.github/workflows` passes `USE_RUST_USTR=0`. The comment was corrected in `Makefile.in`
+and the generated Makefile. Read the workflow before believing a Makefile comment about a platform.
+
+### شريحة `PreConfig` — الجزء الرابع: سطر الأوامر إلى قائمة نصوص
+
+- نُقلت `_alifArgv_asWStrList` و`_alifPreCMDLine_clear` و`_alifPreCMDLine_setArgv`.
+- `_alifArgv_asWStrList`: مسار البايتات يفكّ كل وسيط بـ`alif_decodeLocale` ويبني
+  القائمة في Rust؛ ومسار الحروف ينسخ القائمة القائمة. خطأ الفكّ يتبع
+  `DECODE_LOCALE_ERR` كما هو: `len == -2` يعني «cannot decode …»، وغيره لا ذاكرة.
+- `AlifArgv` و`AlifWStringList` تُعكسان بـ`#[repr(C)]` في رست.
+- الحواشي: `pcDataAlloc`, `pcDecodeLocale`, `pcWStrListClear`, `pcWStrListCopy`.
+- البوابة: 240 اختبارًا + 12 اختبار CLI في البناءين، ومخرجات b1..b6 وb11 مطابقة
+  للمرجع ++C (صفر فروق).
+- المتبقي في الملف: `_alifPreCMDLine_setConfig`, `_alif_strToInt`.
+
+### بوابة رموز المكتبات الثابتة
+
+- `scripts/check-staticlib-symbols.sh`: يجمع كل رمز `alifRust*` تحتاجه كائنات
+  البناء (في `linuxBuild/build/obj` وفي `rust-port`) ثم يتحقق أن كائنًا أو
+  مكتبة ثابتة تعرّفه، ويفشل مسمّيًا الناقص.
+- السبب: cargo يعتبر الحزمة حديثة أحيانًا بينما `libalif_*.a` أقدم من المصدر بعد
+  دمج، فيظهر العطل كـ«undefined reference to alifRust...» من داخل الرابط بعد
+  دقائق من البناء. الفحص يقرأ الرموز فعليًا بدل الاعتماد على بصمة cargo.
+- العلاج الذي يسمّيه الفحص: `touch rust-port/<الحزمة>/src/lib.rs` ثم
+  `cargo build --release`، وهو ما احتاجه ustr اليوم (fill/fastFill ثم
+  partition/rpartition/replace ثم xStrip/doStrip).
+
+### شريحة `PreConfig` — الجزء الخامس والأخير من الملف
+
+- نُقلت `_alifPreCMDLine_setConfig` و`_alif_strToInt`.
+- `setConfig`: تمديد `xoptions` في التكوين عبر حاشية، ثم نقل أربعة حقول
+  (isolated, useEnvironment, devMode, warnDefaultEncoding) بحاشية فهرس واحدة.
+- `strToInt`: القرار في رست (`strtol` عبر حاشية، ثم `errno == ERANGE`، ثم حدود
+  `int32`)، والنتيجة -1 عند أي فشل كما في الأصل.
+- `PreConfig.cpp` صار بلا دوالّ ++C في مسار التهيئة المسبقة: كل ما فيه محاط
+  بتعريف ويقابله جسم رست.
+- البوابة: 246 اختبارًا + 12 اختبار CLI في البناءين، ومخرجات b1..b6 وb11
+  مطابقة للمرجع، وفحص رموز المكتبات الثابتة يمرّ (135 رمزًا).
+
+### The failure changed shape, which is why an exit status is not evidence
+
+When `inherit_special` was replaced by an empty Rust body this morning, class creation segfaulted.
+The same configuration on the afternoon tree produced no output at all and exited 0: the program
+ran, did nothing, and reported success. Same defect, different face, and only the tests with a
+`.expected` caught it - a runner that scores by exit status would have called that run green.
+
+The two controls that separate the questions:
+- the port running ALONGSIDE the C++ (both calls at the site, a print in the Rust body) proves the
+  switch, the weak forwarder and the objcopy rename are sound, and it passes;
+- an empty body replacing the C++ proves only that the program cannot live without the function.
+
+Neither says anything about the other. `inherit_special`'s C++ effects are eleven lines (GC gate and
+traverse copy, preheader, basicSize, itemSize, weakListOffset, dictOffset, mro, the eight-step
+subclass ladder, MATCH_SELF, ITEMS_AT_END). `lookup_tpMro` turned out to be a plain field read, so
+the one line that looked different is identical; the open difference is now `typeIsSubType_baseChain`
+against the Rust `baseChain`.
+
+### تحويل الافتراضي: وقت التشغيل من رست صار هو الإصدار
+
+- `USE_RUST_RUNTIME` افتراضيه 1 في `linuxBuild/Makefile.in`؛ والبناء بلا رست صار
+  استثناءً صريحًا `USE_RUST_RUNTIME=0` يُستعمل للمقارنة.
+- البوابة على لينكس: البناء الافتراضي (رست) 247 ناجح / 0 فاشل و12 اختبار CLI،
+  و`nm` يجد `alifRustRuntime_initialize` في الثنائي؛ والبناء بـ`=0` أيضًا
+  247/0، فالمساران قائمان.
+- المنصّات: `winBuild` لا يشير إلى `libalif_runtime` أصلًا (لا تعريف ولا ربط)،
+  ولا يوجد بناء أندرويد في الشجرة. لذلك التحويل لينكس فقط، والباقي يُقلب حين
+  يُوصل بناؤه بالحزمة — مسجّل كتعليق في `Makefile.in` لا كصمت.
+- القاعدة المتفق عليها: C++ يُحذف من كل ملف بعد أن يكتمل نقله وبوّابته، لا قبل.
+
+## inherit_special is ported: the bug was an address where a value belonged
+
+Four ports failed. The probe found it in one diff.
+
+`_alifExcBaseException_` is an `AlifObject*` - a pointer VARIABLE - while every other entry in the
+ladder (`_alifLongType_`, `_alifTupleType_`, ...) is a static `AlifTypeObject` struct. The C++ writes
+`(AlifTypeObject*)_alifExcBaseException_`, the VALUE. The bridge table I wrote used
+`(size_t)&_alifExcBaseException_`, the ADDRESS OF THE VARIABLE. So the first rung of the ladder
+compared the base's mro against a stack of bytes that is not a type object, never matched, and no
+type ever received ALIF_TPFLAGS_BASE_EXC_SUBCLASS - 0x40000000, visible as the only difference
+between the two transcripts once the probe printed flags before and after.
+
+Two smaller defects came out of the same probe and were fixed first:
+- the two feature flags (MATCH_SELF, ITEMS_AT_END) were rows inside the ladder loop, so a type that
+  matched a subclass flag `break`ed past them. In the C++ they are checked after the if/else chain,
+  unconditionally. One type in sixty was missing 0x400000 because of it.
+- `lookup_tpMro` is `return _self->mro;`, and `isSubType_withMro` matches the Rust predicate exactly,
+  so two suspicions were closed by reading rather than by building.
+
+Evidence: 248 passed, 0 failed with the port in place, port symbols 8 checked 0 bad, layout 29/29.
+
+The method is the finding: eleven lines of C++ written as a checklist, a probe that prints the same
+fields in both configurations, and a mechanical diff. Three theories (flag width, GC block, ladder
+order) and three full ports found nothing; the diff named the field on the first run.
+
+### اوجد وكم: أي خوارزمية تبنيها الشجرة، وأين يقف التسليم فعلًا
+
+- الحالات السبع عشرة في `conf174` كلها تقع في `defaultFind`. هذا قياس لا استنتاج:
+  بُني برنامج يشمل `FastSearch.h` نفسه (نسخة فيها أثر) ويستدعي
+  `ucs2Lib_findSlice`/`ucs2Lib_count` بنفس وسائط الحالات، فظهر `DISPATCH default`
+  في كل حالة متعددة المحارف، و`findChar` في الأحادية، ولا مرة `twoWay` ولا
+  `adaptiveFind`. ومخرجاته تطابق `conf174.expected` سطرًا سطرًا.
+- السبب: `m < 6` في `FASTSEARCH` يسبق كل اختيار، فإبرة من أربعة محارف في نص 3004
+  تبقى في `defaultFind`. الحالة التي سُمّيت في `conf174` «عبور حدّ التسليم إلى
+  two-way» لا تعبره.
+- شروط الاختيار كما هي في ++C: `n < 2500` أو `(m < 100 and n < 30000)` أو `m < 6`
+  فـ`defaultFind`؛ وإلا فـ`two-way` حين `(m >> 2) * 3 < (n >> 2)`، وإلا
+  `adaptiveFind`. وداخل `adaptiveFind` يقع التسليم حين `hits > m / 4` و`w - i > 2000`.
+- `conf175` يقيس هذه الحدود: 2500 بالضبط و2499 قبله، وtwo-way مباشرة، وتسليم في
+  `find` عند الإزاحة ثلاثة (الجواب 2600 لا 2597)، وتسليم في `count` بعد مطابقة
+  (الجواب 2 لا 1).
+- `res + count` لا يُلاحَظ إلا بمطابقة قبل التسليم، وهي ممكنة فقط إن بقي
+  `i < w - 2000` بعد قفزة `mlast`: إبرة 3000 في نص 9000، مطابقة عند الصفر، والتسليم
+  عند 3007. الإبرة الأقصر (1400) تجعل أول مطابقة تقفز إلى ما بعد الحدّ فيبقى
+  `count` صفرًا، ولا يفرّق الاختبار بين `res` و`res + count`.
+
+### fastsearch في رست: خطآن يُمسكان بالاختبار لا بالقراءة
+
+- **المؤشر يتقدّم بالوحدات لا بالبايت.** كل تقدّم داخلي في ++C هو `s + i` و
+  `s + start` و`haystack + index`، أي `i` وحدة. أول ترجمة كتبت
+  `offset(i)` فقرأت u16 على عنوان فردي، وأجهض رست العملية برسالة محاذاة.
+  الآن كل تقدّم يمر بـ`elem::<K>(p, i)` الذي يضرب في عرض الوحدة. الخطأ صاخب
+  هنا، لكنه في نوع 8 بت صامت تمامًا، فالقاعدة تُكتب مرة في مكان واحد.
+- **مسار المحرف الواحد يبحث داخل `[start, end)` ثم يضيف `start`.** ++C يمرّر
+  `buf1 + kind1*start` و`end - start` إلى `find_char`، ثم `start + result`.
+  البحث في النص كله ثم إضافة `start` يعطي 5 حيث يعطي ++C 6 في
+  `س.اوجد("ج", 3)`. هذا فرق محرف واحد لا يظهر في أي اختبار تكون فيه `start`
+  صفرًا، وهو بالضبط ما نجا من كل حالات conf174: كلها تبدأ من الصفر أو تستعمل
+  إبرة أطول من المحرف.
+- الاختباران معًا في `rustc --edition 2021 --test src/fastsearch.rs`: 3 اختبارات،
+  conf174 (17 جوابًا) وconf175 (8) وحالة 8 بت، وكلها تمر. والوحدة غير معلنة في
+  `lib.rs` بعد، فالبناء كما كان حرفيًا.
+
+### حذف أجساد ++C من PreConfig.cpp
+
+- 399 سطرًا (كل فرع `#ifndef ALIF_RUST_RUNTIME`) حُذفت من `PreConfig.cpp`، وبقيت
+  الحواشي فقط: الملف 620 سطرًا بلا جسم ++C واحد لمسار التهيئة المسبقة.
+- النتيجة المقصودة: `USE_RUST_RUNTIME=0` لم يبق مسارًا صالحًا لهذا الملف — الربط
+  يفشل بلا `libalif_runtime`. هذا مقبول لأن الافتراضي صار رست، والمرجع ++C
+  للقياس هو `alif-cpp-current` لا بناء `=0`.
+- البوابة بعد الحذف: 249 ناجح / 0 فاشل، 12 اختبار CLI، ومخرجات b1..b6 وb11
+  مطابقة حرفيًا للمرجع (صفر فروق).
+- القاعدة: كل ملف يُحذف جسمه ++C في نفس التغيير الذي يُكمل نقله، لا قبله.
+
+### `AlifEvalGIL` — الجزء الأول: تهيئة الـGIL وإنهاؤه
+
+- نُقلت إلى `rust-port/runtime/src/gil.rs`: `gil_created`, `init_sharedGIL`,
+  `init_ownGIL`, `alifEval_initGIL`, `alifEval_finiGIL`. التسلسل والقرار في رست،
+  و`create_gil`/`destroy_gil` تبقى ++C لأنها تسلسلات ماكرو على mutex/cond.
+- عشر حواشٍ: gilCreate/gilDestroy/gilLoadLocked، interpSetGil/interpOwnGil/
+  interpGil/interpGilAddr/interpMain، threadInterp/threadAttach — فلا يُنسخ
+  تخطيط `AlifInterpreter` أو `AlifThread` إلى رست.
+- `scripts/gil-stress.sh`: ضغط بعمليات متوازية، كل واحدة بمهملة زمنية، والتعلّق
+  يُحسب منفصلًا عن الفشل. شغّلته 4 عمال × 2 جولات: ok=8 fails=0 hangs=0.
+- البوابة: 250 اختبارًا + 12 اختبار CLI، وخمسة رموز alifRustGIL_ في الثنائي.
+- المتبقي: drop_gil/take_gil ومسار القفل (الجزء الثاني، ومعه فحص الثوابت أولًا)،
+  ثم المكالمات المعلّقة والإشارات (الثالث).
+
+### اوجد و كم صارا في رست: التصحيح، والبوابة، وعيب في formatcases ليس من هنا
+
+- **تصحيح لما كتب أعلاه.** قلت إن خطأ «البحث في النص كله ثم إضافة البداية» لا
+  تكشفه conf174. هذا غير صحيح: الحالة الرابعة فيها `س.اوجد("ج", 3)` ببداية
+  غير صفرية وإبرة من محرف واحد، وهي التي أسقطت الوحدة أول مرة (5 بدل 6). لكنها
+  تكشفه لأن `ج` لا تظهر قبل الموضع 3. أُضيفت حالة أصعب إلى conf175:
+  `س.اوجد("ب", 3)` حيث `ب` تظهر قبل البداية أيضًا، فالبحث في النص كله يعطي 4
+  والصواب 5، ومثلها في العدّ `س.كم("أ", 4)`.
+- المنقول: `uStr_findImpl` و`uStr_countImpl` صارا سطرًا واحدًا يمرّر إلى رست،
+  و`any_findSlice` حُذف (لم يكن له نداء آخر)، و`find_char` بقي (له ثلاثة نداءات
+  أخرى). الوحدة `fastsearch.rs` معلنة الآن، ومدخلها في `lib.rs` يتبع
+  `any_findSlice`/`uStr_countImpl` خطوة بخطوة.
+- البوابة: 250 ناجح / 0 فاشل (conf173 وconf174 وconf175 بينها)، وفحص المكتبات
+  الساكنة نظيف، ومخرجات b1..b6 مطابقة للمرجع ++C حرفًا بحرف.
+- **عمود الفرع، لا الجواب فقط.** الوحدة تطبع أثرها على stderr حين يُضبط
+  `ALIF_FASTSEARCH_TRACE`، فيُقارن بأثر `tools/fastsearch-trace` سطرًا بسطر.
+  على حالات conf175 العشر: 63 سطرًا في كل جانب، متطابقة، بما فيها
+  `HANDOFF i=3 hits=404 w-i=2597` مرتين و`HANDOFF i=3007 hits=808 w-i=2993 count=1`.
+  فالشجرة لا تصل إلى الجواب نفسه بطريق آخر.
+- **formatcases لا يُربط، والعيب ليس من هذه الشريحة.** بعد تحويل وقت التشغيل صار
+  البناء الافتراضي `USE_RUST_RUNTIME=1`، وكائنات الشجرة تطلب
+  `alifRustRuntime_initialize`، و`rust-port/eval/formatcases.sh` لا يربط حِزمة
+  وقت التشغيل. وإضافة الحزمة وحدها لا تكفي: الحزمة تطلب جسورها
+  (`alifRustC_wslItems`)، ثم تطلب `alifRustC_gpConfigFromDict` من `GetPath.o`
+  وهو مستثنى في السكربت أصلًا. أُعيد السكربت كما كان ولم يُترك نصف إصلاح؛
+  الإصلاح يخصّ شريحة وقت التشغيل: إضافة الجسور والحزمة، وإدخال `GetPath.o`
+  في المجموعة.
+
+### `AlifEvalGIL` — فحص الثوابت قبل مسار القفل
+
+- `alifRustC_gilCheck(interp, phase)` في `AlifEvalGIL.cpp`، يُنادى من رست بعد
+  كل تهيئة (phase 0) وبعد كل إنهاء (phase 1)، والخرق يُسقط التشغيل برسالة
+  `GIL INVARIANT: ...` عبر `abort()`.
+- إثبات أنه يصرخ: تخريب بمتغيّر بيئة يجعل `alifRustGIL_init` يتخطى التهيئة ثم
+  يفحص، فتصير النتيجة Aborted ورمز 134 ورسالة «GIL INVARIANT: after init».
+  وبلا التخريب 250 ناجح / 0 فاشل.
+- نتيجة مهمة: تخريب مسار الإنهاء لم يُطلق الفحص، أي أن `alifEval_finiGIL` لا
+  يُنفَّذ في التشغيل العادي بgil غير فارغ؛ فمسار الإنهاء يحتاج تغطية صريحة في
+  الجزء الثاني، لا افتراضًا.

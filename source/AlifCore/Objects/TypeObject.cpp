@@ -3565,6 +3565,16 @@ static void inherit_special(AlifTypeObject* type, AlifTypeObject* base) { // 771
 }
 
 
+ALIF_PORT_WEAK void inherit_special_port(AlifTypeObject*, AlifTypeObject*);
+
+// The fallback: when the types crate is not linked (the C++ reference build and
+// every build without USE_RUST_TYPES) the weak definition below is what runs, and
+// it must be the real thing - a weak UNDEFINED symbol resolves to null and the
+// first class creation dies, which is how this broke the reference build once.
+ALIF_PORT_WEAK void inherit_special_port(AlifTypeObject* _type, AlifTypeObject* _base) {
+	inherit_special(_type, _base);
+}
+
 static AlifIntT overrides_hash(AlifTypeObject* _type) { // 7688
 	AlifObject* dict = lookup_tpDict(_type);
 
@@ -3944,7 +3954,7 @@ static void inherit_patmaFlags(AlifTypeObject* _type, AlifTypeObject* _base) { /
 static AlifIntT typeReady_inherit(AlifTypeObject* _type) { // 8186
 	AlifTypeObject* base = _type->base;
 	if (base != nullptr) {
-		inherit_special(_type, base);
+		inherit_special_port(_type, base);
 	}
 
 	// Inherit slots

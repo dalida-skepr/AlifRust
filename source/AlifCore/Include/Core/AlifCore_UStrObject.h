@@ -23,6 +23,15 @@ void _alifUStr_exactDealloc(AlifObject*); // 34
 AlifObject* _alifUStr_copy(AlifObject*); // 40
 
 extern void _alifUStr_fastFill(AlifObject*, AlifSizeT, AlifSizeT, AlifUCS4); // 45
+extern AlifObject* _alifUStr_doStrip(AlifObject*, AlifIntT);
+extern AlifObject* _alifUStr_split(AlifObject*, AlifObject*, AlifSizeT);
+extern AlifObject* _alifUStr_rsplit(AlifObject*, AlifObject*, AlifSizeT);
+extern AlifObject* _alifUStr_isAscii(AlifObject*);
+extern AlifObject* _alifUStr_isAlnum(AlifObject*);
+extern AlifObject* _alifUStr_removePrefix(AlifObject*, AlifObject*);
+extern AlifObject* _alifUStr_removeSuffix(AlifObject*, AlifObject*);
+extern AlifObject* _alifUStr_startsWith(AlifObject*, AlifObject*, AlifSizeT, AlifSizeT);
+extern AlifObject* _alifUStr_endsWith(AlifObject*, AlifObject*, AlifSizeT, AlifSizeT);
 
 extern void _alifUStr_fastCopyCharacters(AlifObject*, AlifSizeT,
 	AlifObject*, AlifSizeT, AlifSizeT); // 55
@@ -56,6 +65,8 @@ extern AlifObject* _alifUStr_asASCIIString(AlifObject*, const char*); // 170
 ALIFAPI_FUNC(AlifObject*) _alifUStr_transformDecimalAndSpaceToASCII(AlifObject*); // 201
 
 ALIFAPI_FUNC(AlifObject*) alifUStr_joinArray(AlifObject*, AlifObject* const*, AlifSizeT); // 206
+ALIFAPI_FUNC(AlifObject*) alifUStr_partition(AlifObject*, AlifObject*);
+ALIFAPI_FUNC(AlifObject*) alifUStr_rpartition(AlifObject*, AlifObject*);
 
 
 extern AlifSizeT _alifUStr_insertThousandsGrouping(AlifUStrWriter*, AlifSizeT, AlifObject*,

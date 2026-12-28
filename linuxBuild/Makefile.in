@@ -107,9 +107,11 @@ ifeq ($(USE_RUST_TYPES), 1)
 	TYPES_FILTER = $(OBJ_DIR)/AlifCore/Objects/TypeObject.o
 	TYPES_OBJ = $(BUILD_DIR)/TypeObject_rustc.o
 	TYPES_LIBS = -Wl,--allow-multiple-definition $(TYPES_OBJ) $(TYPES_DIR)/bridges.o $(TYPES_DIR)/types_switch.o -Wl,--start-group $(TYPES_DIR)/target/release/libalif_types.a -Wl,--end-group
+	TYPES_DEPS = $(TYPES_DIR)/bridges.o $(TYPES_DIR)/target/release/libalif_types.a
 	TYPES_PREP = $(TYPES_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/TypeObject.o $(TYPES_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	TYPES_FILTER =
+	TYPES_DEPS =
 	TYPES_LIBS =
 	TYPES_PREP = true
 endif
@@ -154,9 +156,74 @@ $(USTR_DIR)/switch.o: $(USTR_DIR)/switch.cpp
 
 USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/switch.o
 
+# Every crate in rust-port, built by make. A crate that only rust-port/build.sh
+# can build is a crate no clean checkout can build: the all-rust configuration had
+# never been buildable from a clone, and every all-rust number quoted today came
+# from a tree that had been prepared by hand first. That is the retired-benchmark
+# problem wearing a build-system hat.
+#
+# One pattern rule covers the crates whose directory and library names agree; the
+# exceptions are named rather than special-cased in silence:
+#   - abiport's library is libalif_lexer_abi.a, not libalif_abiport.a
+#   - abiport and parser carry a shim.cpp, the modules crate carries *_def.cpp
+#   - the switch objects are produced by each crate's switch_prep.sh, which renames
+#     the C++ symbols in the object before compiling the switch, so they cannot be
+#     a plain compile rule.
+RUST_CRATES = parser compiler eval cli modules types ustr runtime
+
+# What a clean checkout must be able to build for any configuration. Kept as one
+# variable so a new crate is one line here rather than a prerequisite edited in
+# four places.
+RUST_ALL_DEPS = \
+	$(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a $(RUSTPORT_DIR)/abiport/shim.o \
+	$(RUSTPORT_DIR)/parser/target/release/libalif_parser.a $(RUSTPORT_DIR)/parser/bridges.o $(RUSTPORT_DIR)/parser/shim.o \
+	$(RUSTPORT_DIR)/compiler/target/release/libalif_compiler.a $(RUSTPORT_DIR)/compiler/bridges.o \
+	$(RUSTPORT_DIR)/eval/target/release/libalif_eval.a $(RUSTPORT_DIR)/eval/bridges.o \
+	$(RUSTPORT_DIR)/cli/target/release/libalif_cli.a $(RUSTPORT_DIR)/cli/bridges.o \
+	$(RUSTPORT_DIR)/modules/target/release/libalif_modules.a $(RUSTPORT_DIR)/modules/bridges.o \
+	$(RUSTPORT_DIR)/modules/math_def.o $(RUSTPORT_DIR)/modules/codecs_def.o \
+	$(RUSTPORT_DIR)/modules/random_def.o $(RUSTPORT_DIR)/modules/time_def.o \
+	$(RUSTPORT_DIR)/modules/signal_def.o $(RUSTPORT_DIR)/modules/posix_def.o \
+	$(RUSTPORT_DIR)/types/target/release/libalif_types.a $(RUSTPORT_DIR)/types/bridges.o \
+	$(RUSTPORT_DIR)/ustr/target/release/libalif_ustr.a $(RUSTPORT_DIR)/ustr/bridges.o \
+	$(RUSTPORT_DIR)/runtime/target/release/libalif_runtime.a $(RUSTPORT_DIR)/runtime/bridges.o
+
+$(RUSTPORT_DIR)/%/target/release/libalif_%.a: $(wildcard $(RUSTPORT_DIR)/%/src/*.rs) $(RUSTPORT_DIR)/%/Cargo.toml
+	@echo "== cargo: $*"
+	@cd $(RUSTPORT_DIR)/$* && cargo build --release
+
+$(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a: $(wildcard $(RUSTPORT_DIR)/abiport/src/*.rs) $(RUSTPORT_DIR)/abiport/Cargo.toml
+	@echo "== cargo: abiport"
+	@cd $(RUSTPORT_DIR)/abiport && cargo build --release
+
+$(RUSTPORT_DIR)/%/bridges.o: $(RUSTPORT_DIR)/%/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(RUSTPORT_DIR)/%/shim.o: $(RUSTPORT_DIR)/%/shim.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(RUSTPORT_DIR)/modules/%_def.o: $(RUSTPORT_DIR)/modules/%_def.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+# The runtime crate's bridge is compiled with the macro its own headers expect.
+$(RUNTIME_DIR)/bridges.o: CPPFLAGS += -DALIF_RUST_RUNTIME
+
+
+# The same rules for the other crates that a default build now needs. Without
+# them make links whatever object happens to be in the tree, and CI - which has
+# no such object - fails with "cannot find ../rust-port/<crate>/bridges.o" after
+# compiling the whole interpreter. The ustr crate got these rules; the rest did
+# not, and the default build moved to them.
+$(TYPES_DIR)/bridges.o: $(TYPES_DIR)/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(TYPES_DIR)/target/release/libalif_types.a: $(wildcard $(TYPES_DIR)/src/*.rs) $(TYPES_DIR)/Cargo.toml
+	@cd $(TYPES_DIR) && cargo build --release
+
 # Cross builds are the one exception: the strings crate is built for the host, so
-# an aarch64 link cannot take it. The android job passes USE_RUST_USTR=0 and says
-# so; until the crate is built for that target, that build keeps the C++ strings.
+# the android job cross-builds the crate for aarch64 (USTR_TARGET) and passes the
+# NDK's llvm-objcopy, so no shipping build keeps the C++ strings. The flag stays
+# because a C++-only reference build is still useful.
 ifeq ($(USE_RUST_USTR), 0)
 	USTR_FILTER =
 	USTR_DEF =
@@ -182,6 +249,26 @@ endif
 # وينادي رست. التعريف يمرّر إلى كل الكائنات، والكائنان اللذان يحملان تعريفات ++C
 # يُعاد بناؤهما قسرًا عند التفعيل حتى لا يبقى كائن قديم يمرّر المسار ++C بصمت.
 RUNTIME_DIR = $(RUSTPORT_DIR)/runtime
+
+# RUNTIME_TARGET names the Rust target for a cross build, the way USTR_TARGET does
+# for the strings crate: the android job builds the crate for aarch64 and points
+# make at that directory, so a host archive is never linked into a target binary
+# (the linker says only "incompatible", which is easy to misread as a source bug).
+ifneq ($(RUNTIME_TARGET),)
+	RUNTIME_LIBDIR = $(RUNTIME_DIR)/target/$(RUNTIME_TARGET)/release
+else
+	RUNTIME_LIBDIR = $(RUNTIME_DIR)/target/release
+endif
+
+# These rules must sit AFTER RUNTIME_DIR is defined: make expands target names
+# when it parses them, so a rule written above this line becomes a rule for
+# "target/release/libalif_runtime.a" with an empty prefix - it exists, it is just
+# for the wrong path, and the real target reports "No rule to make target".
+$(RUNTIME_DIR)/bridges.o: $(RUNTIME_DIR)/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -DALIF_RUST_RUNTIME -c $< -o $@
+
+$(RUNTIME_LIBDIR)/libalif_runtime.a: $(wildcard $(RUNTIME_DIR)/src/*.rs) $(RUNTIME_DIR)/Cargo.toml
+	@cd $(RUNTIME_DIR) && cargo build --release $(if $(RUNTIME_TARGET),--target $(RUNTIME_TARGET),)
 # هذان الكائنان يحملان تعريفات ++C المحاطة بـ#ifndef ALIF_RUST_RUNTIME، فلا بد من
 # إعادة بنائهما في كل بناء بغضّ النظر عن العلم، وإلا بقي كائن قديم من البناء السابق
 # يمرّر المسار الآخر بصمت (خطأ ربط أو سلوك مختلط).
@@ -193,12 +280,21 @@ RUNTIME_GUARDED_SRCS := $(shell grep -rl 'ifndef ALIF_RUST_RUNTIME' $(SOURCE_DIR
 RUNTIME_GUARDED_OBJS := $(patsubst $(SOURCE_DIR)/%.cpp,$(OBJ_DIR)/%.o,$(RUNTIME_GUARDED_SRCS))
 RUNTIME_PREP = rm -f $(RUNTIME_GUARDED_OBJS)
 RUNTIME_REBUILD = set -e; $(foreach _o,$(RUNTIME_GUARDED_OBJS),$(CPP) $(CPPFLAGS) -c $(patsubst $(OBJ_DIR)/%.o,$(SOURCE_DIR)/%.cpp,$(_o)) -o $(_o);)
-ifeq ($(USE_RUST_RUNTIME), 1)
+# الافتراضي: وقت التشغيل من رست. البناء بلا رست صار استثناءً صريحًا
+# (USE_RUST_RUNTIME=0) يُستعمل للمقارنة لا للإصدار.
+# حالة المنصّات عند هذا التحويل: لينكس وحده يبني حزمة runtime ويربطها، فوحده
+# يحمل هذا الافتراضي. winBuild لا يشير إلى libalif_runtime إطلاقًا (لا تعريف
+# ولا ربط)، فلا شيء يُقلب هناك بعد. ولا يوجد في الشجرة بناء أندرويد أصلًا.
+# كل منصّة تُقلب حين يُوصل بناؤها بالحزمة، لا قبل ذلك.
+USE_RUST_RUNTIME ?= 1
+ifneq ($(USE_RUST_RUNTIME), 0)
 	CPPFLAGS += -DALIF_RUST_RUNTIME
-	RUNTIME_LIBS = $(RUNTIME_DIR)/bridges.o -Wl,--start-group $(RUNTIME_DIR)/target/release/libalif_runtime.a -Wl,--end-group
+	RUNTIME_LIBS = $(RUNTIME_DIR)/bridges.o -Wl,--start-group $(RUNTIME_LIBDIR)/libalif_runtime.a -Wl,--end-group
+	RUNTIME_DEPS = $(RUNTIME_DIR)/bridges.o $(RUNTIME_LIBDIR)/libalif_runtime.a
 	RUNTIME_CHECK = nm $(TARGET_ALIF) | grep -q alifRustRuntime_initialize || { echo "USE_RUST_RUNTIME: رمز رست غير موجود في الملف — الجسر أو الحزمة لم يُبنَ"; exit 1; }
 else
 	RUNTIME_LIBS =
+	RUNTIME_DEPS =
 	RUNTIME_CHECK = true
 endif
 
@@ -337,7 +433,7 @@ $(BUILD_DIR)/crashtrace.o: ../tools/crashtrace/crashtrace.cpp | $(BUILD_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) -std=c++20 -O0 -g -c $< -o $@
 
-$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
+$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
@@ -368,7 +464,7 @@ configcheck: $(OBJECTS) | $(BUILD_DIR)
 
 .PHONY: configcheck
 
-$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
+$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
@@ -381,7 +477,7 @@ $(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER), $^)	\
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^)	\
 	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 

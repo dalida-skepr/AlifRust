@@ -389,11 +389,11 @@
     <ClCompile Include="..\source\AlifCore\Objects\UStrCppType.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\UStrObject.cpp">
       <!-- The strings code is Rust. This file compiles with ALIF_RUST_USTR so its
-           wrappers call the crate, and the two functions the crate also exports
-           (switch.cpp owns the original names) are renamed here - the MSVC
-           equivalent of what ustr/switch_prep.sh does with objcopy on Linux. If
-           the crate ever exports another original name, add it to this list. -->
-      <PreprocessorDefinitions>ALIF_RUST_USTR=1;alifUStr_subString=alifUStr_subString_cpp;alifUStr_concat=alifUStr_concat_cpp;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+           internal wrappers call the crate; the exported functions themselves have
+           no C++ body left (they were deleted once the crate passed its gate), so
+           there is nothing to rename here any more. The define stays because the
+           inline helpers in this file still choose their path on it. -->
+      <PreprocessorDefinitions>ALIF_RUST_USTR=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\source\AlifCore\Objects\UTF8Tokenizer.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\WeakRefObject.cpp" />

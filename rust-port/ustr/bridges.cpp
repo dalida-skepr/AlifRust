@@ -8,6 +8,8 @@
 
 #include "alif.h"
 
+#include "AlifCore_Abstract.h"
+#include "AlifCore_CriticalSection.h"
 #include "AlifCore_Errors.h"
 #include "AlifCore_Format.h"
 #include "AlifCore_Object.h"
@@ -16,6 +18,7 @@
 #include "UStrObject.h"
 
 #include <cstddef>
+#include <new>
 
 /* دالتان معرَّفتان في UStrObject.cpp بلا تصريح في ترويسة */
 extern AlifObject* alifUStr_fromObject(AlifObject*);
@@ -228,6 +231,184 @@ void alifRustC_errSetString(AlifObject* _exc, const char* _message) {
 
 int64_t alifRustC_sizeTMax(void) {
 	return (int64_t)ALIF_SIZET_MAX;
+}
+
+/* ---- الطرف (startswith/endswith) ---- */
+
+int alifRustC_ustrCheck(AlifObject* _o);
+
+/* ALIF_TUPLE_CHECK وقراءة عناصر المترابطة: المترابطة لا تُقرأ من رست. */
+int alifRustC_isTuple(AlifObject* _o) {
+	return ALIFTUPLE_CHECK(_o) ? 1 : 0;
+}
+
+int64_t alifRustC_tupleSize(AlifObject* _o) {
+	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
+}
+
+AlifObject* alifRustC_tupleItem(AlifObject* _o, int64_t _i) {
+	return ALIFTUPLE_GET_ITEM(_o, (AlifSizeT)_i);
+}
+
+/* رسائل ++C نفسها: النوع غير النصي في المعامل أو في المترابطة. */
+void alifRustC_affixTypeError(AlifObject* _o, int _isTuple, int _isStart) {
+	const char* msg;
+	if (_isTuple) {
+		msg = _isStart ? "المترابطة الخاصة بـ يبدا_ب() يجب أن تحتوي فقط نص, وليس %.100s"
+		               : "لاستخدام ينتهي_ب مع مترابطة يجب أن تكون كل محتوياتها نصوص, وليس %.100s";
+	}
+	else {
+		msg = _isStart ? "اول معامل في يبدا_ب() يجب ان يكون نص او مترابطة من النصوص, وليس %.100s"
+		               : "اول معامل ل ينتهي_ب يجب أن يكون نص او مترابطة من النصوص, وليس %.100s";
+	}
+	alifErr_format(_alifExcTypeError_, msg, ALIF_TYPE(_o)->name);
+}
+
+/* ---- الاستعلام (isascii/isalnum) ---- */
+
+AlifObject* alifRustC_boolFromLong(int _v) {
+	return alifBool_fromLong((AlifIntT)_v);
+}
+
+int alifRustC_ustrIsAlnum(uint32_t _ch) {
+	return alifUStr_isalnum((AlifUCS4)_ch) ? 1 : 0;
+}
+
+/* ---- التقسيم إلى قائمة (split) ---- */
+
+/* قائمة من مراجع مسروقة: العناصر تُوضع كما هي، بلا نسخ ولا INCREF إضافي. */
+AlifObject* alifRustC_listFromSteal(AlifObject* const* _items, int64_t _n) {
+	AlifObject* list = alifList_new((AlifSizeT)_n);
+	if (list == nullptr) {
+		return nullptr;
+	}
+	for (int64_t i = 0; i < _n; i++) {
+		ALIFLIST_SET_ITEM(list, i, _items[i]);
+	}
+	return list;
+}
+
+/* ---- التجريد (strip) ---- */
+
+/* isSpace ومسافة آسكي كما في ++C بالضبط: الأول يعرف الفراغ اليونيكودي،
+   والثاني جدول _alifASCIIWhitespace_ في UStrObject.cpp. */
+int alifRustC_ustrIsSpace(uint32_t _ch) {
+	return alifUStr_isSpace((AlifUCS4)_ch) ? 1 : 0;
+}
+
+int alifRustC_asciiIsSpace(uint32_t _ch) {
+	// The declaration comes from UStrObject.h, which marks it ALIFAPI_DATA. A
+	// local `extern const unsigned char` here re-declares it without the export
+	// attribute: gcc accepts that, clang rejects it with "previous declaration is
+	// here", so the object compiled on linux and failed on the android cross build.
+	return (_ch < 128 and _alifASCIIWhitespace_[_ch]) ? 1 : 0;
+}
+
+/* ---- التقسيم (partition) ---- */
+
+/* ثلاثية تأخذ المراجع كما هي (SET_ITEM يسرق)، مثل ++C تمامًا. */
+AlifObject* alifRustC_tuple3Steal(AlifObject* _a, AlifObject* _b, AlifObject* _c) {
+	AlifObject* t = alifTuple_new(3);
+	if (t == nullptr) {
+		return nullptr;
+	}
+	ALIFTUPLE_SET_ITEM(t, 0, _a);
+	ALIFTUPLE_SET_ITEM(t, 1, _b);
+	ALIFTUPLE_SET_ITEM(t, 2, _c);
+	return t;
+}
+
+/* ---- الحشو (fill) ---- */
+
+/* نفس شروط uStr_modifiable في UStrObject.cpp، وهي دالة static هناك لا تُرى من
+   هنا: مرجع واحد، وبلا بصمة محفوظة، وغير مُقيمة، ونصّ بالضبط. */
+int alifRustC_ustrModifiable(AlifObject* _o) {
+	if (ALIF_REFCNT(_o) != 1) return 0;
+	/* ALIFUSTR_HASH ماكرو خاص بـUStrObject.cpp، فالحقل يُقرأ من الجسر نفسه. */
+	if (alifAtomic_loadSizeRelaxed((AlifSizeT*)&ALIFASCIIOBJECT_CAST(_o)->hash) != -1) return 0;
+	if (ALIFUSTR_CHECK_INTERNED(_o)) return 0;
+	if (!ALIFUSTR_CHECKEXACT(_o)) return 0;
+	return 1;
+}
+
+AlifObject* alifRustC_excValueError(void) {
+	return _alifExcValueError_;
+}
+
+/* ---- الضم (join) ---- */
+
+int alifRustC_ustrCheckExact(AlifObject* _o) {
+	return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0;
+}
+
+AlifObject* alifRustC_ustrFromOrdinal(int32_t _ordinal) {
+	return alifUStr_fromOrdinal((AlifIntT)_ordinal);
+}
+
+void alifRustC_incref(AlifObject* _o) {
+	ALIF_INCREF(_o);
+}
+
+/* XDECREF لا DECREF: رست يحرّر الفاصل في نهاية الضم وقد يكون nullptr حين
+   يكون الفاصل ضمنيًا (عنصر واحد، أو خطأ قبل اختياره). */
+void alifRustC_decref(AlifObject* _o) {
+	ALIF_XDECREF(_o);
+}
+
+/* الحاوية تُفتح هنا: alifSequence_fast والقسم الحرج (يُقفل للقائمة بالضبط
+   وحدها)، ويبقى المقبض مفتوحًا ما دامت العناصر تُقرأ، لأن القفل هو ما يحميها.
+   المنطق كله - الطول والنسخ - في رست. */
+struct AlifJoinCtx {
+	AlifObject* fSeq;
+	AlifCriticalSection cs;
+	bool locked;
+};
+
+void* alifRustC_joinBegin(AlifObject* _seq, int64_t* _len, const void*** _items) {
+	AlifObject* fSeq = alifSequence_fast(_seq,
+		"يمكن ربط أنواع يمكن التكرار عليها فقط مثل الحاويات 'مصفوفة، مترابطة ...'");
+	if (fSeq == nullptr) {
+		return nullptr;
+	}
+	AlifJoinCtx* ctx = new (std::nothrow) AlifJoinCtx{};
+	if (ctx == nullptr) {
+		ALIF_DECREF(fSeq);
+		/* لا كائن استثناء للذاكرة في الشجرة (انظر تعليقي الموضعين في
+		   AlifEval.cpp)؛ الخطأ هنا نادر ولا يخصّ اللغة. */
+		alifErr_setString(_alifExcRuntimeError_, "نقص في الذاكرة عند تجهيز ضم");
+		return nullptr;
+	}
+	ctx->fSeq = fSeq;
+	ctx->locked = ALIFLIST_CHECKEXACT(ALIFOBJECT_CAST(_seq));
+	if (ctx->locked) {
+		_alifCriticalSection_begin(&ctx->cs, ALIFOBJECT_CAST(_seq));
+	}
+	*_items = (const void**)ALIFSEQUENCE_FAST_ITEMS(fSeq);
+	*_len = (int64_t)ALIFSEQUENCE_FAST_GET_SIZE(fSeq);
+	return (void*)ctx;
+}
+
+void alifRustC_joinEnd(void* _token) {
+	AlifJoinCtx* ctx = (AlifJoinCtx*)_token;
+	if (ctx == nullptr) {
+		return;
+	}
+	if (ctx->locked) {
+		alifCriticalSection_end(&ctx->cs);
+	}
+	ALIF_DECREF(ctx->fSeq);
+	delete ctx;
+}
+
+/* الرسائل التي كانت معلَّقة في ++C: العنصر والفاصل غير النصيّين. */
+void alifRustC_joinSepTypeError(AlifObject* _sep) {
+	alifErr_format(_alifExcTypeError_, "الفاصل: متوقع نص، وُجد %.80s",
+		ALIF_TYPE(_sep)->name);
+}
+
+void alifRustC_joinItemTypeError(int64_t _i, AlifObject* _item) {
+	alifErr_format(_alifExcTypeError_, "عنصر المتسلسلة %zd: متوقع نص، وُجد %.80s",
+		(AlifSizeT)_i, ALIF_TYPE(_item)->name);
 }
 
 }

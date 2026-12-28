@@ -13,6 +13,8 @@
 //! الإزاحات التي يعرفها رست قبل أول استعمال، فإن اختلفت توقّفت loudly بدل أن
 //! تقرأ ذاكرة خاطئة.
 
+mod fastsearch;
+
 use core::ffi::{c_char, c_void};
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicI64, AtomicU32, Ordering};
@@ -56,6 +58,40 @@ extern "C" {
     fn alifRustC_excOverflowError() -> P;
     fn alifRustC_errSetString(exc: P, message: *const c_char);
     fn alifRustC_sizeTMax() -> i64;
+
+    // ---- الضم (join) ----
+    fn alifRustC_ustrCheckExact(o: P) -> i32;
+    fn alifRustC_ustrFromOrdinal(ordinal: i32) -> P;
+    fn alifRustC_incref(o: P);
+    fn alifRustC_decref(o: P);
+    fn alifRustC_joinBegin(seq: P, len: *mut i64, items: *mut *const P) -> *mut c_void;
+    fn alifRustC_joinEnd(token: *mut c_void);
+    fn alifRustC_joinSepTypeError(sep: P);
+    fn alifRustC_joinItemTypeError(i: i64, item: P);
+
+    // ---- الطرف (startswith/endswith) ----
+    fn alifRustC_isTuple(o: P) -> i32;
+    fn alifRustC_tupleSize(o: P) -> i64;
+    fn alifRustC_tupleItem(o: P, i: i64) -> P;
+    fn alifRustC_affixTypeError(o: P, isTuple: i32, isStart: i32);
+
+    // ---- الاستعلام ----
+    fn alifRustC_boolFromLong(v: i32) -> P;
+    fn alifRustC_ustrIsAlnum(ch: u32) -> i32;
+
+    // ---- التقسيم إلى قائمة (split) ----
+    fn alifRustC_listFromSteal(items: *const P, n: i64) -> P;
+
+    // ---- التجريد (strip) ----
+    fn alifRustC_ustrIsSpace(ch: u32) -> i32;
+    fn alifRustC_asciiIsSpace(ch: u32) -> i32;
+
+    // ---- التقسيم (partition) ----
+    fn alifRustC_tuple3Steal(a: P, b: P, c: P) -> P;
+
+    // ---- الحشو (fill) ----
+    fn alifRustC_ustrModifiable(o: P) -> i32;
+    fn alifRustC_excValueError() -> P;
 }
 
 /// الإزاحتان التي يعرفهما رست للطول والبصمة. تُقارنان بإزاحتي ++C قبل أول استعمال.
@@ -1070,4 +1106,1198 @@ unsafe fn formatStr(
     }
     core::ptr::copy_nonoverlapping(outBuf.as_ptr(), out, outLen);
     outLen as i64
+}
+
+/// `alifUStr_joinArray`: ضمّ مصفوفة نصوص بفاصل واحد.
+///
+/// المسار الساخن هنا هو نسخ وحدات متجاورة: إن كانت كل العناصر والفاصل من النوع
+/// نفسه (كلها بايت واحد مثلًا) تُنسخ الذاكرة دفعةً لكل عنصر بلا عبور الجسر لكل
+/// محرف، وإلا يُنسخ محرفًا محرفًا عبر `_alifUStr_fastCopyCharacters`.
+///
+/// السلوك المنقول حرفيًا من ++C: الطول صفر يرد النص الفارغ، وعنصر واحد نصّي
+/// بالضبط يرد نفسه بمرجع جديد بلا نسخ، والفاصل الغائب (nullptr) يعني مسافة.
+/// الرسالتان اللتان كانتا معلَّقتين في ++C (فاصل غير نصي، عنصر غير نصي) أُعيدتا
+/// هنا: كانتا ترد nullptr بلا استثناء، وهو نفس صنف بقية عيوب الشجرة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_joinArray(sep_: P, items: *const P, seqLen: i64) -> P {
+    ensure_layout();
+
+    if seqLen == 0 {
+        return alifRustC_ustrResultUnchanged(alifRustC_ustrEmpty());
+    }
+
+    // الفاصل الذي نملكه (ونحرّره في النهاية)، والفاصل المقترض من المستدعي.
+    let mut sep: P = null_mut();
+    let mut sep_len: i64 = 0;
+    let mut max_char: u32 = 0;
+
+    if seqLen == 1 {
+        let item = *items;
+        if alifRustC_ustrCheckExact(item) != 0 {
+            return alifRustC_ustrResultUnchanged(item);
+        }
+        sep_len = 0;
+        max_char = 0;
+    } else if sep_.is_null() {
+        sep = alifRustC_ustrFromOrdinal(0x20);
+        if sep.is_null() {
+            return null_mut();
+        }
+        sep_len = 1;
+        max_char = 0x20;
+    } else {
+        if alifRustC_ustrCheck(sep_) == 0 {
+            alifRustC_joinSepTypeError(sep_);
+            return null_mut();
+        }
+        sep = sep_;
+        sep_len = alifRustC_ustrLen(sep_);
+        max_char = alifRustC_ustrMaxChar(sep_);
+        alifRustC_incref(sep_);
+    }
+
+    // آخر ما كُتب: الفاصل أولًا، ثم العنصر السابق، لمعرفة إن كان النوع واحدًا.
+    let mut last: P = if seqLen > 1 { sep } else { null_mut() };
+    let mut total: i64 = 0;
+    let mut use_memcpy = true;
+
+    for i in 0..seqLen {
+        let item = *items.offset(i as isize);
+        if alifRustC_ustrCheck(item) == 0 {
+            alifRustC_joinItemTypeError(i, item);
+            alifRustC_decref(sep);
+            return null_mut();
+        }
+        let mut add = alifRustC_ustrLen(item) as u64;
+        max_char = core::cmp::max(max_char, alifRustC_ustrMaxChar(item));
+        if i != 0 {
+            add += sep_len as u64;
+        }
+        if add > (alifRustC_sizeTMax() as u64 - total as u64) {
+            set_err(
+                alifRustC_excOverflowError(),
+                c"نتائج ضم() طويلة جداً ولا يمكن تخزينها في نوع نصوص ألف",
+            );
+            alifRustC_decref(sep);
+            return null_mut();
+        }
+        total += add as i64;
+        if use_memcpy && !last.is_null() {
+            if alifRustC_ustrKind(last) != alifRustC_ustrKind(item) {
+                use_memcpy = false;
+            }
+        }
+        last = item;
+    }
+
+    let res = alifRustC_ustrNew(total, max_char);
+    if res.is_null() {
+        alifRustC_decref(sep);
+        return null_mut();
+    }
+
+    if use_memcpy {
+        let kind = alifRustC_ustrKind(res) as isize;
+        let mut dst = alifRustC_ustrDataMut(res) as *mut u8;
+        let sep_data = if sep_len != 0 {
+            alifRustC_ustrData(sep) as *const u8
+        } else {
+            core::ptr::null()
+        };
+        for i in 0..seqLen {
+            let item = *items.offset(i as isize);
+            if i != 0 && sep_len != 0 {
+                let n = (kind * sep_len as isize) as usize;
+                core::ptr::copy_nonoverlapping(sep_data, dst, n);
+                dst = dst.add(n);
+            }
+            let item_len = alifRustC_ustrLen(item);
+            if item_len != 0 {
+                let n = (kind * item_len as isize) as usize;
+                core::ptr::copy_nonoverlapping(alifRustC_ustrData(item) as *const u8, dst, n);
+                dst = dst.add(n);
+            }
+        }
+    } else {
+        let mut off: i64 = 0;
+        for i in 0..seqLen {
+            let item = *items.offset(i as isize);
+            if i != 0 && sep_len != 0 {
+                alifRustC_ustrFastCopy(res, off, sep, 0, sep_len);
+                off += sep_len;
+            }
+            let item_len = alifRustC_ustrLen(item);
+            if item_len != 0 {
+                alifRustC_ustrFastCopy(res, off, item, 0, item_len);
+                off += item_len;
+            }
+        }
+    }
+
+    alifRustC_decref(sep);
+    res
+}
+
+/// `alifUStr_join`: نفس الضمّ، لكن المتسلسلة تُقرأ بـalifSequence_fast في الجسر
+/// (ومعه القسم الحرج للقائمة)، والمنطق هنا كما هو.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_join(separator: P, seq: P) -> P {
+    ensure_layout();
+
+    let mut len: i64 = 0;
+    let mut items: *const P = core::ptr::null();
+    let token = alifRustC_joinBegin(seq, &mut len, &mut items);
+    if token.is_null() {
+        return null_mut();
+    }
+    let res = alifRustUStr_joinArray(separator, items, len);
+    alifRustC_joinEnd(token);
+    res
+}
+
+/// `alifUStr_compareWithASCIIString`: مقارنة نصّ بمقطع آسكي (بايتات + نهاية صفرية).
+///
+/// المسار السريع للنص ذي البايت الواحد هو memcmp ثم مقارنة الطولين؛ وغيره يقرأ
+/// وحدة وحدة ويقارنها بالبايت. المقارنة هنا تُستدعى في البحث عن الكلمات
+/// المفتاحية والصفات، فالمسار الأول هو الذي يقع فعلًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_compareWithASCIIString(uni: P, s: *const c_char) -> i32 {
+    ensure_layout();
+
+    let bytes = core::ffi::CStr::from_ptr(s).to_bytes();
+    let len2 = bytes.len() as i64;
+    let len1 = directLen(uni);
+    let (data, kind) = shape(uni);
+
+    if kind == 1 {
+        let len = core::cmp::min(len1, len2) as usize;
+        let a = core::slice::from_raw_parts(data, len);
+        let b = &bytes[..len];
+        return match a.cmp(b) {
+            core::cmp::Ordering::Less => -1,
+            core::cmp::Ordering::Greater => 1,
+            core::cmp::Ordering::Equal => {
+                if len1 > len2 {
+                    1
+                } else if len1 < len2 {
+                    -1
+                } else {
+                    0
+                }
+            }
+        };
+    }
+
+    // أنواع أعرض: تُقرأ وحدة وحدة حتى نهاية النص أو نهاية المقطع.
+    let mut i: i64 = 0;
+    while i < len1 && i < len2 {
+        let chr = readUnit(data, kind, i);
+        let byte = bytes[i as usize] as u32;
+        if chr == 0 || byte == 0 {
+            break;
+        }
+        if chr != byte {
+            return if chr < byte { -1 } else { 1 };
+        }
+        i += 1;
+    }
+    let chr = if i < len1 { readUnit(data, kind, i) } else { 0 };
+    if len1 != i || chr != 0 {
+        return 1;
+    }
+    if i < len2 {
+        return -1;
+    }
+    0
+}
+
+/// `_alifUStr_equalToASCIIString`: تساوٍ تامّ مع مقطع آسكي، للنص الآسكي وحده.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_equalToASCIIString(uni: P, s: *const c_char) -> i32 {
+    ensure_layout();
+
+    if alifRustC_ustrIsAscii(uni) == 0 {
+        return 0;
+    }
+    let bytes = core::ffi::CStr::from_ptr(s).to_bytes();
+    let len = directLen(uni);
+    if bytes.len() as i64 != len {
+        return 0;
+    }
+    let data = alifRustC_ustrData(uni) as *const u8;
+    let mine = core::slice::from_raw_parts(data, len as usize);
+    if mine == bytes {
+        1
+    } else {
+        0
+    }
+}
+
+/// `_alifUStr_fastFill`: حشو مدى داخل نص قائم، بلا تحقق.
+///
+/// الكتابة هنا لا تعبر الجسر: النوع والبيانات يُقرآن بنداء واحد، ثم تُكتب
+/// الوحدات مباشرة - memset للبايت الواحد، وحلقة للأنواع الأعرض.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fastFill(o: P, start: i64, len: i64, ch: u32) {
+    ensure_layout();
+
+    if len <= 0 {
+        return;
+    }
+    let mut kind: i32 = 0;
+    let data = alifRustC_ustrDataKind(o, &mut kind) as *mut u8;
+    match kind {
+        1 => core::ptr::write_bytes(data.offset(start as isize), ch as u8, len as usize),
+        2 => {
+            let to = (data as *mut u16).offset(start as isize);
+            let value = ch as u16;
+            for i in 0..len {
+                *to.offset(i as isize) = value;
+            }
+        }
+        _ => {
+            let to = (data as *mut u32).offset(start as isize);
+            for i in 0..len {
+                *to.offset(i as isize) = ch;
+            }
+        }
+    }
+}
+
+/// `alifUStr_fill`: التحقق ثم الحشو. السلوك منقول كما هو: البداية السالبة
+/// خطأ_فهرس، والحرف الأكبر من أقصى حرف في النص خطأ_قيمة، والطول يُقصّ عند
+/// نهاية النص، والصفر أو السالب يعني لا شيء (ويرد صفرًا).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fill(o: P, start: i64, mut len: i64, ch: u32) -> i64 {
+    ensure_layout();
+
+    if alifRustC_ustrCheck(o) == 0 {
+        return -1;
+    }
+    if alifRustC_ustrModifiable(o) == 0 {
+        set_err(
+            alifRustC_systemError(),
+            c"لا يمكن التعديل على النص المستخدم في الوقت الحالي",
+        );
+        return -1;
+    }
+    if start < 0 {
+        set_err(alifRustC_excIndexError(), c"مؤشر النص خارج النطاق");
+        return -1;
+    }
+    if ch > alifRustC_ustrMaxChar(o) {
+        set_err(
+            alifRustC_excValueError(),
+            c"الحروف المحشورة اكبر من الحد الأقصى لعدد حروف النص",
+        );
+        return -1;
+    }
+
+    let max_len = alifRustC_ustrLen(o) - start;
+    if len > max_len {
+        len = max_len;
+    }
+    if len <= 0 {
+        return 0;
+    }
+    alifRustUStr_fastFill(o, start, len, ch);
+    len
+}
+
+/// التقسيم: `str.partition` و`str.rpartition` معًا.
+///
+/// ++C يمرّر إلى نسخة مبنية من قالب لكل نوع (ascii/ucs1/ucs2/ucs4) ثم ينسخ
+/// الفاصل إلى نوع النص عند اختلافهما. هنا تُقرأ الوحدات من الطرفين وتُقارن
+/// قيمًا، فلا نسخ ولا وسيط: دالة واحدة تعمل على الأنواع الثلاثة.
+///
+/// السلوك منقول: فاصل فارغ خطأ_قيمة؛ ولا مطابقة تعني (النص، فارغ، فارغ)
+/// للأمام و(فارغ، فارغ، النص) للعكس، مع نفس الكائن لا نسخة منه.
+unsafe fn partition_impl(s: P, sep: P, reverse: bool) -> P {
+    ensure_layout();
+
+    if alifRustC_ustrEnsure(s) < 0 || alifRustC_ustrEnsure(sep) < 0 {
+        return null_mut();
+    }
+    let len1 = directLen(s);
+    let len2 = directLen(sep);
+    if len2 == 0 {
+        set_err(alifRustC_excValueError(), c"لا يوجد فاصل");
+        return null_mut();
+    }
+
+    let (data1, kind1) = shape(s);
+    let (data2, kind2) = shape(sep);
+
+    let mut found: i64 = -1;
+    if len2 <= len1 {
+        let mut i: i64 = if reverse { len1 - len2 } else { 0 };
+        loop {
+            let mut j: i64 = 0;
+            while j < len2 && readUnit(data1, kind1, i + j) == readUnit(data2, kind2, j) {
+                j += 1;
+            }
+            if j == len2 {
+                found = i;
+                break;
+            }
+            if reverse {
+                if i == 0 {
+                    break;
+                }
+                i -= 1;
+            } else {
+                i += 1;
+                if i + len2 > len1 {
+                    break;
+                }
+            }
+        }
+    }
+
+    let empty = {
+        let e = alifRustC_ustrEmpty();
+        alifRustC_incref(e);
+        e
+    };
+
+    if found < 0 {
+        if reverse {
+            alifRustC_incref(s);
+            return alifRustC_tuple3Steal(empty, empty, s);
+        }
+        alifRustC_incref(s);
+        return alifRustC_tuple3Steal(s, empty, empty);
+    }
+
+    let head = alifRustUStr_subString(s, 0, found);
+    if head.is_null() {
+        alifRustC_decref(empty);
+        return null_mut();
+    }
+    alifRustC_incref(sep);
+    let tail = alifRustUStr_subString(s, found + len2, len1);
+    if tail.is_null() {
+        alifRustC_decref(head);
+        alifRustC_decref(sep);
+        alifRustC_decref(empty);
+        return null_mut();
+    }
+    // الفارغ المحجوز لا يُستعمل في هذا المسار.
+    alifRustC_decref(empty);
+    alifRustC_tuple3Steal(head, sep, tail)
+}
+
+/// `alifUStr_partition`: أول مطابقة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_partition(s: P, sep: P) -> P {
+    partition_impl(s, sep, false)
+}
+
+/// `alifUStr_rpartition`: آخر مطابقة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_rpartition(s: P, sep: P) -> P {
+    partition_impl(s, sep, true)
+}
+
+/// كتابة `len` وحدة من مصدر بنوع `sk` إلى مخزن بنوع `dk` بدءًا من `dOff`.
+#[inline]
+unsafe fn copy_units(dst: *mut u8, dk: i32, mut dOff: i64, src: *const u8, sk: i32,
+    mut sOff: i64, len: i64) {
+    if dk == sk {
+        let w = dk as usize;
+        core::ptr::copy_nonoverlapping(src.offset((sOff * w as i64) as isize), dst.offset((dOff * w as i64) as isize), (len as usize) * w);
+        return;
+    }
+    for _ in 0..len {
+        let v = readUnit(src, sk, sOff);
+        match dk {
+            1 => *dst.offset(dOff as isize) = v as u8,
+            2 => *(dst as *mut u16).offset(dOff as isize) = v as u16,
+            _ => *(dst as *mut u32).offset(dOff as isize) = v,
+        }
+        sOff += 1;
+        dOff += 1;
+    }
+}
+
+/// `alifUStr_replace`: استبدال كل مطابقة (أو أول `maxCount` مطابقة).
+///
+/// ++C يكتب لكل تركيبة أنواع مسارًا خاصًا: نوع واحد فيُنسخ بالذاكرة، ونوع
+/// الفاصل أوسع فيُوسَّع النص أولًا، وأطوال متساوية فمسار سريع آخر. هنا مسار
+/// واحد يقرأ الوحدات ويكتبها بالتحويل عند الحاجة؛ النتيجة نفسها والفرق في
+/// الشكل لا في السلوك.
+///
+/// الحالات الخاصة كما في ++C: لا مطابقة أو العدد صفر أو الفاصل هو البديل نفسه
+/// أو الفاصل أوسع من أي حرف في النص - كلها ترد النص نفسه بمرجع جديد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_replace(s: P, old: P, new: P, maxCount: i64) -> P {
+    ensure_layout();
+
+    if alifRustC_ustrEnsure(s) < 0 || alifRustC_ustrEnsure(old) < 0 || alifRustC_ustrEnsure(new) < 0 {
+        return null_mut();
+    }
+
+    let slen = directLen(s);
+    let len1 = directLen(old);
+    let len2 = directLen(new);
+    let mut limit = maxCount;
+
+    if slen < len1 || limit == 0 || old == new {
+        return alifRustC_ustrResultUnchanged(s);
+    }
+    if limit < 0 {
+        limit = i64::MAX;
+    }
+    let maxchar = alifRustC_ustrMaxChar(s);
+    if maxchar < alifRustC_ustrMaxChar(old) {
+        return alifRustC_ustrResultUnchanged(s);
+    }
+    let maxchar_new = alifRustC_ustrMaxChar(new);
+    let result_maxchar = core::cmp::max(maxchar, maxchar_new);
+
+    let (ds, ks) = shape(s);
+    let (d1, k1) = shape(old);
+    let (d2, k2) = shape(new);
+
+    // عدّ المطابقات (غير متداخلة) حتى الحد.
+    let mut count: i64 = 0;
+    {
+        let mut i: i64 = 0;
+        loop {
+            if count >= limit {
+                break;
+            }
+            let mut pos: i64 = -1;
+            if len1 == 0 {
+                if i <= slen {
+                    pos = i;
+                }
+            } else {
+                let mut k = i;
+                while k + len1 <= slen {
+                    let mut j: i64 = 0;
+                    while j < len1 && readUnit(ds, ks, k + j) == readUnit(d1, k1, j) {
+                        j += 1;
+                    }
+                    if j == len1 {
+                        pos = k;
+                        break;
+                    }
+                    k += 1;
+                }
+            }
+            if pos < 0 {
+                break;
+            }
+            count += 1;
+            i = pos + len1;
+            if len1 == 0 {
+                i = pos + 1;
+            }
+            if len1 == 0 && i > slen {
+                break;
+            }
+        }
+    }
+    if count == 0 {
+        return alifRustC_ustrResultUnchanged(s);
+    }
+
+    if len2 > len1 {
+        let grow = len2 - len1;
+        let room = alifRustC_sizeTMax() - slen;
+        if grow > room / count {
+            set_err(alifRustC_excOverflowError(), c"إستبدال نص طويل جداً");
+            return null_mut();
+        }
+    }
+    let new_size = slen + count * (len2 - len1);
+    if new_size == 0 {
+        return alifRustC_ustrResultUnchanged(alifRustC_ustrEmpty());
+    }
+
+    let res = alifRustC_ustrNew(new_size, result_maxchar);
+    if res.is_null() {
+        return null_mut();
+    }
+    let (dres, kres) = shape(res);
+
+    let mut out: i64 = 0;
+    // `src` حيث يبدأ النسخ، و`searchFrom` حيث يبدأ البحث عن المطابقة التالية.
+    // يفترقان حين يكون الفاصل فارغًا: الإدراج لا يستهلك محرفًا، فيبقى `src`
+    // عند موضع الإدراج حتى يُنسخ المحرف في الدورة التالية.
+    let mut src: i64 = 0;
+    let mut searchFrom: i64 = 0;
+    let mut done: i64 = 0;
+    loop {
+        if done >= count {
+            break;
+        }
+        let mut pos: i64 = -1;
+        if len1 == 0 {
+            if searchFrom <= slen {
+                pos = searchFrom;
+            }
+        } else {
+            let mut k = searchFrom;
+            while k + len1 <= slen {
+                let mut j: i64 = 0;
+                while j < len1 && readUnit(ds, ks, k + j) == readUnit(d1, k1, j) {
+                    j += 1;
+                }
+                if j == len1 {
+                    pos = k;
+                    break;
+                }
+                k += 1;
+            }
+        }
+        if pos < 0 {
+            break;
+        }
+        if pos > src {
+            copy_units(dres as *mut u8, kres, out, ds, ks, src, pos - src);
+            out += pos - src;
+        }
+        if len2 > 0 {
+            copy_units(dres as *mut u8, kres, out, d2, k2, 0, len2);
+            out += len2;
+        }
+        if len1 == 0 {
+            searchFrom = pos + 1;
+            src = pos;
+        } else {
+            src = pos + len1;
+            searchFrom = src;
+        }
+        done += 1;
+        if len1 == 0 && searchFrom > slen {
+            break;
+        }
+    }
+    if src < slen {
+        copy_units(dres as *mut u8, kres, out, ds, ks, src, slen - src);
+    }
+    res
+}
+
+/// `do_strip`: تجريد الفراغ من الطرفين (أو طرف واحد).
+///
+/// ++C يقرأ جدول مسافات آسكي للنص الآسكي و`alifUStr_isSpace` لغيره؛ كلاهما
+/// يبقى في ++C ويُسأل عبر الجسر، فلا تُنسخ قائمة الفراغات إلى رست وتنحرف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_doStrip(s: P, stripType: i32) -> P {
+    ensure_layout();
+
+    let len = directLen(s);
+    let (data, kind) = shape(s);
+    let isAscii = alifRustC_ustrIsAscii(s) != 0;
+    let is_space = |ch: u32| -> bool {
+        if isAscii {
+            alifRustC_asciiIsSpace(ch) != 0
+        } else {
+            alifRustC_ustrIsSpace(ch) != 0
+        }
+    };
+
+    let mut i: i64 = 0;
+    if stripType != 1 {
+        while i < len {
+            if !is_space(readUnit(data, kind, i)) {
+                break;
+            }
+            i += 1;
+        }
+    }
+
+    let mut j: i64 = len;
+    if stripType != 0 {
+        j -= 1;
+        while j >= i {
+            if !is_space(readUnit(data, kind, j)) {
+                break;
+            }
+            j -= 1;
+        }
+        j += 1;
+    }
+
+    alifRustUStr_subString(s, i, j)
+}
+
+/// `_alifUStr_xStrip`: تجريد مجموعة محارف معطاة.
+///
+/// ++C يبني قناع bloom لتخطي سريع ثم يؤكد بالبحث في الفاصل. القناع تحسين لا
+/// سلوك: هنا يُسأل الفاصل مباشرة لكل محرف طرفي، والنتيجة واحدة. إن صار هذا
+/// مسارًا ساخنًا يُعاد القناع، لكن لا يُنقل قبل أن يُقاس.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_xStrip(s: P, stripType: i32, sep: P) -> P {
+    ensure_layout();
+
+    let len = directLen(s);
+    let seplen = directLen(sep);
+    let (data, kind) = shape(s);
+    let (sepData, sepKind) = shape(sep);
+
+    let in_sep = |ch: u32| -> bool {
+        let mut k: i64 = 0;
+        while k < seplen {
+            if readUnit(sepData, sepKind, k) == ch {
+                return true;
+            }
+            k += 1;
+        }
+        false
+    };
+
+    let mut i: i64 = 0;
+    if stripType != 1 {
+        while i < len {
+            if !in_sep(readUnit(data, kind, i)) {
+                break;
+            }
+            i += 1;
+        }
+    }
+
+    let mut j: i64 = len;
+    if stripType != 0 {
+        j -= 1;
+        while j >= i {
+            if !in_sep(readUnit(data, kind, j)) {
+                break;
+            }
+            j -= 1;
+        }
+        j += 1;
+    }
+
+    alifRustUStr_subString(s, i, j)
+}
+
+/// تقسيم النص إلى قائمة: بالفاصل أو بالفراغ، من اليسار أو من اليمين.
+///
+/// القالب ++C (Split.h) له أربع نسخ: split/rsplit بالفاصل وsplit/rsplit
+/// بالفراغ، ومسار سريع حين يكون الفاصل محرفًا واحدًا. هنا مسار واحد: البحث عن
+/// الفاصل مقارنة وحدات، والفراغ عبر `alifUStr_isSpace` نفسه الذي تسأله ++C،
+/// والاتجاه علم. المسار السريع للمحرف الواحد لم يُنقل لأنه تحسين لا سلوك.
+unsafe fn split_impl(s: P, sep: P, maxCount: i64, reverse: bool) -> P {
+    ensure_layout();
+
+    if alifRustC_ustrEnsure(s) < 0 {
+        return null_mut();
+    }
+    let len1 = directLen(s);
+    let (d1, k1) = shape(s);
+    let exact = alifRustC_ustrCheckExact(s) != 0;
+    let mut parts: Vec<P> = Vec::new();
+
+    // ---- بالفراغ ----
+    if sep.is_null() {
+        let mut limit = maxCount;
+        if limit < 0 {
+            limit = (len1 - 1) / 2 + 1;
+        }
+        if limit < 0 {
+            limit = 0;
+        }
+        let is_space = |i: i64| alifRustC_ustrIsSpace(readUnit(d1, k1, i)) != 0;
+        let mut count: i64 = 0;
+
+        if !reverse {
+            let mut i: i64 = 0;
+            while count < limit {
+                while i < len1 && is_space(i) {
+                    i += 1;
+                }
+                if i == len1 {
+                    break;
+                }
+                let j0 = i;
+                i += 1;
+                while i < len1 && !is_space(i) {
+                    i += 1;
+                }
+                if j0 == 0 && i == len1 && exact {
+                    alifRustC_incref(s);
+                    parts.push(s);
+                    count += 1;
+                    break;
+                }
+                let piece = alifRustUStr_subString(s, j0, i);
+                if piece.is_null() {
+                    return free_parts(parts);
+                }
+                parts.push(piece);
+                count += 1;
+            }
+            if i < len1 {
+                while i < len1 && is_space(i) {
+                    i += 1;
+                }
+                if i != len1 {
+                    let piece = alifRustUStr_subString(s, i, len1);
+                    if piece.is_null() {
+                        return free_parts(parts);
+                    }
+                    parts.push(piece);
+                }
+            }
+        } else {
+            let mut i: i64 = len1 - 1;
+            while count < limit {
+                while i >= 0 && is_space(i) {
+                    i -= 1;
+                }
+                if i < 0 {
+                    break;
+                }
+                let j = i;
+                i -= 1;
+                while i >= 0 && !is_space(i) {
+                    i -= 1;
+                }
+                if j == len1 - 1 && i < 0 && exact {
+                    alifRustC_incref(s);
+                    parts.push(s);
+                    count += 1;
+                    break;
+                }
+                let piece = alifRustUStr_subString(s, i + 1, j + 1);
+                if piece.is_null() {
+                    return free_parts(parts);
+                }
+                parts.push(piece);
+                count += 1;
+            }
+            if i >= 0 {
+                while i >= 0 && is_space(i) {
+                    i -= 1;
+                }
+                if i >= 0 {
+                    let piece = alifRustUStr_subString(s, 0, i + 1);
+                    if piece.is_null() {
+                        return free_parts(parts);
+                    }
+                    parts.push(piece);
+                }
+            }
+            parts.reverse();
+        }
+        return list_from(parts);
+    }
+
+    // ---- بالفاصل ----
+    if alifRustC_ustrEnsure(sep) < 0 {
+        return null_mut();
+    }
+    let len2 = directLen(sep);
+    let (d2, k2) = shape(sep);
+
+    let mut limit = maxCount;
+    if limit < 0 {
+        limit = if len2 == 0 { 0 } else { (len1 / len2) + 1 };
+        if limit < 0 {
+            limit = len1;
+        }
+    }
+    if k1 < k2 || len1 < len2 {
+        alifRustC_incref(s);
+        parts.push(s);
+        return list_from(parts);
+    }
+    if len2 == 0 {
+        set_err(alifRustC_excValueError(), c"لا يوجد فاصل");
+        return null_mut();
+    }
+
+    let matches_at = |start: i64| -> bool {
+        let mut j: i64 = 0;
+        while j < len2 {
+            if readUnit(d1, k1, start + j) != readUnit(d2, k2, j) {
+                return false;
+            }
+            j += 1;
+        }
+        true
+    };
+
+    let mut count: i64 = 0;
+    if !reverse {
+        let mut i: i64 = 0;
+        let mut j: i64 = 0;
+        while count < limit {
+            let mut pos: i64 = -1;
+            let mut k = i;
+            while k + len2 <= len1 {
+                if matches_at(k) {
+                    pos = k;
+                    break;
+                }
+                k += 1;
+            }
+            if pos < 0 {
+                break;
+            }
+            j = pos;
+            let piece = alifRustUStr_subString(s, i, j);
+            if piece.is_null() {
+                return free_parts(parts);
+            }
+            parts.push(piece);
+            count += 1;
+            i = j + len2;
+        }
+        if count == 0 && exact {
+            alifRustC_incref(s);
+            parts.push(s);
+        } else {
+            let piece = alifRustUStr_subString(s, i, len1);
+            if piece.is_null() {
+                return free_parts(parts);
+            }
+            parts.push(piece);
+        }
+    } else {
+        let mut j: i64 = len1;
+        while count < limit {
+            let mut pos: i64 = -1;
+            let mut k = j - len2;
+            while k >= 0 {
+                if matches_at(k) {
+                    pos = k;
+                    break;
+                }
+                k -= 1;
+            }
+            if pos < 0 {
+                break;
+            }
+            let piece = alifRustUStr_subString(s, pos + len2, j);
+            if piece.is_null() {
+                return free_parts(parts);
+            }
+            parts.push(piece);
+            count += 1;
+            j = pos;
+        }
+        if count == 0 && exact {
+            alifRustC_incref(s);
+            parts.push(s);
+        } else {
+            let piece = alifRustUStr_subString(s, 0, j);
+            if piece.is_null() {
+                return free_parts(parts);
+            }
+            parts.push(piece);
+        }
+        parts.reverse();
+    }
+    list_from(parts)
+}
+
+/// تحرير ما جُمع عند الفشل: لا قائمة بعد، فالمراجع تُحرَّر واحدة واحدة.
+unsafe fn free_parts(parts: Vec<P>) -> P {
+    for p in parts {
+        alifRustC_decref(p);
+    }
+    null_mut()
+}
+
+unsafe fn list_from(parts: Vec<P>) -> P {
+    let list = alifRustC_listFromSteal(parts.as_ptr(), parts.len() as i64);
+    if list.is_null() {
+        return free_parts(parts);
+    }
+    core::mem::forget(parts);
+    list
+}
+
+/// `split`: تقسيم من اليسار.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_split(s: P, sep: P, maxCount: i64) -> P {
+    split_impl(s, sep, maxCount, false)
+}
+
+/// `rsplit`: تقسيم من اليمين.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_rsplit(s: P, sep: P, maxCount: i64) -> P {
+    split_impl(s, sep, maxCount, true)
+}
+
+/// `isascii`: هل كل وحدات النص آسكي.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_isAscii(s: P) -> P {
+    ensure_layout();
+    alifRustC_boolFromLong(alifRustC_ustrIsAscii(s))
+}
+
+/// `isalnum`: كل المحارف حروف أو أرقام، والنص الفارغ ليس كذلك.
+///
+/// ++C يختصر النص ذا المحرف الواحد؛ الاختصار تحسين لا سلوك، والحلقة هنا
+/// تغطي الحالتين بنفس النتيجة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_isAlnum(s: P) -> P {
+    ensure_layout();
+
+    let len = directLen(s);
+    if len == 0 {
+        return alifRustC_boolFromLong(0);
+    }
+    let (data, kind) = shape(s);
+    let mut i: i64 = 0;
+    while i < len {
+        if alifRustC_ustrIsAlnum(readUnit(data, kind, i)) == 0 {
+            return alifRustC_boolFromLong(0);
+        }
+        i += 1;
+    }
+    alifRustC_boolFromLong(1)
+}
+
+/// `removeprefix` و`removesuffix` معًا: مقارنة الطرف ثم قصّه.
+unsafe fn remove_affix(s: P, affix: P, suffix: bool) -> P {
+    ensure_layout();
+
+    if alifRustC_ustrEnsure(s) < 0 || alifRustC_ustrEnsure(affix) < 0 {
+        return null_mut();
+    }
+    let len1 = directLen(s);
+    let len2 = directLen(affix);
+    if len2 > len1 {
+        return alifRustC_ustrResultUnchanged(s);
+    }
+    let (d1, k1) = shape(s);
+    let (d2, k2) = shape(affix);
+    let offset = if suffix { len1 - len2 } else { 0 };
+    let mut j: i64 = 0;
+    while j < len2 {
+        if readUnit(d1, k1, offset + j) != readUnit(d2, k2, j) {
+            return alifRustC_ustrResultUnchanged(s);
+        }
+        j += 1;
+    }
+    if suffix {
+        alifRustUStr_subString(s, 0, len1 - len2)
+    } else {
+        alifRustUStr_subString(s, len2, len1)
+    }
+}
+
+/// `removeprefix`: يحذف البادئة إن طابقت.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_removePrefix(s: P, prefix: P) -> P {
+    remove_affix(s, prefix, false)
+}
+
+/// `removesuffix`: يحذف اللاحقة إن طابقت.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_removeSuffix(s: P, suffix: P) -> P {
+    remove_affix(s, suffix, true)
+}
+
+/// `tail_match`: هل يطابق الطرفُ المدى [start, end) بعد ضبط الفهارس السالبة.
+///
+/// ++C يضبط الفهرسين ثم يقارن وحدة وحدة من الطرف المطلوب. البادئة/اللاحقة
+/// الفارغة تطابق دائمًا، والمدى الأقصر من الطرف لا يطابق.
+unsafe fn tail_match(s: P, sub: P, start: i64, end: i64, suffix: bool) -> i32 {
+    let len1 = directLen(s);
+    let len2 = directLen(sub);
+    // ADJUST_INDICES
+    let mut st = start;
+    let mut en = end;
+    if st < 0 {
+        st += len1;
+        if st < 0 {
+            st = 0;
+        }
+    }
+    if en < 0 {
+        en += len1;
+        if en < 0 {
+            en = 0;
+        }
+    }
+    if en > len1 {
+        en = len1;
+    }
+    en -= len2;
+    if en < st {
+        return 0;
+    }
+    if len2 == 0 {
+        return 1;
+    }
+    let (d1, k1) = shape(s);
+    let (d2, k2) = shape(sub);
+    let offset = if suffix { en } else { st };
+    let mut i: i64 = 0;
+    while i < len2 {
+        if readUnit(d1, k1, offset + i) != readUnit(d2, k2, i) {
+            return 0;
+        }
+        i += 1;
+    }
+    1
+}
+
+/// `startswith`/`endswith`: طرف واحد أو مترابطة أطراف، مع بداية ونهاية.
+unsafe fn affix_impl(s: P, sub: P, start: i64, end: i64, suffix: bool) -> P {
+    ensure_layout();
+
+    if alifRustC_isTuple(sub) != 0 {
+        let n = alifRustC_tupleSize(sub);
+        let mut i: i64 = 0;
+        while i < n {
+            let item = alifRustC_tupleItem(sub, i);
+            if alifRustC_ustrCheck(item) == 0 {
+                alifRustC_affixTypeError(item, 1, if suffix { 0 } else { 1 });
+                return null_mut();
+            }
+            let r = tail_match(s, item, start, end, suffix);
+            if r < 0 {
+                return null_mut();
+            }
+            if r != 0 {
+                return alifRustC_boolFromLong(1);
+            }
+            i += 1;
+        }
+        return alifRustC_boolFromLong(0);
+    }
+    if alifRustC_ustrCheck(sub) == 0 {
+        alifRustC_affixTypeError(sub, 0, if suffix { 0 } else { 1 });
+        return null_mut();
+    }
+    let r = tail_match(s, sub, start, end, suffix);
+    if r < 0 {
+        return null_mut();
+    }
+    alifRustC_boolFromLong(r)
+}
+
+/// `startswith`: يبدا_ب.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_startsWith(s: P, sub: P, start: i64, end: i64) -> P {
+    affix_impl(s, sub, start, end, false)
+}
+
+/// `endswith`: ينتهي_ب.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_endsWith(s: P, sub: P, start: i64, end: i64) -> P {
+    affix_impl(s, sub, start, end, true)
+}
+
+// ---- اوجد و كم ----
+//
+// المدخلان يتبعان `any_findSlice` و`uStr_countImpl` خطوة بخطوة: النوع، ثم
+// الحدود، ثم مسار المحرف الواحد في الأول، ثم الاختيار بحسب نوع النص. الفرق
+// الوحيد أن ++C يوسّع الإبرة إلى نوع النص بتخصيص وفك، وهنا تُقرأ قيمًا في
+// `Vec<u32>`، والقيمة بعد التوسيع هي القيمة نفسها، فلا فرق في أي مقارنة.
+
+/// `ADJUST_INDICES`.
+#[inline]
+fn adjust_indices(start: &mut i64, end: &mut i64, len: i64) {
+    if *end > len {
+        *end = len;
+    } else if *end < 0 {
+        *end += len;
+        if *end < 0 {
+            *end = 0;
+        }
+    }
+    if *start < 0 {
+        *start += len;
+        if *start < 0 {
+            *start = 0;
+        }
+    }
+}
+
+/// إبرة النص قيمًا.
+#[inline]
+unsafe fn needle_values(data: *const u8, kind: i32, len: i64) -> Vec<u32> {
+    let mut out = Vec::with_capacity(len as usize);
+    let mut i = 0;
+    while i < len {
+        out.push(readUnit(data, kind, i));
+        i += 1;
+    }
+    out
+}
+
+/// `uStr_findImpl`: `اوجد`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_findImpl(s: P, sub: P, mut start: i64, mut end: i64) -> i64 {
+    ensure_layout();
+
+    let kind1 = alifRustC_ustrKind(s);
+    let kind2 = alifRustC_ustrKind(sub);
+    if kind1 < kind2 {
+        return -1;
+    }
+
+    let len1 = directLen(s);
+    let len2 = directLen(sub);
+    adjust_indices(&mut start, &mut end, len1);
+    if end - start < len2 {
+        return -1;
+    }
+
+    let data1 = alifRustC_ustrData(s) as *const u8;
+    let data2 = alifRustC_ustrData(sub) as *const u8;
+
+    if len2 == 1 {
+        // ++C يرفض المحرف الذي لا يسعه نوع النص قبل البحث.
+        let ch = readUnit(data2, kind2, 0);
+        let fits = match kind1 {
+            1 => ch <= 0xFF,
+            2 => ch <= 0xFFFF,
+            _ => true,
+        };
+        if !fits {
+            return -1;
+        }
+        return match kind1 {
+            1 => fastsearch::find_char_slice::<fastsearch::K1>(data1, start, end, ch),
+            2 => fastsearch::find_char_slice::<fastsearch::K2>(data1, start, end, ch),
+            _ => fastsearch::find_char_slice::<fastsearch::K4>(data1, start, end, ch),
+        };
+    }
+
+    let needle = needle_values(data2, kind2, len2);
+    match kind1 {
+        1 => fastsearch::find_slice::<fastsearch::K1>(data1, &needle, start, end),
+        2 => fastsearch::find_slice::<fastsearch::K2>(data1, &needle, start, end),
+        _ => fastsearch::find_slice::<fastsearch::K4>(data1, &needle, start, end),
+    }
+}
+
+/// `uStr_countImpl`: `كم`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_countImpl(s: P, sub: P, mut start: i64, mut end: i64) -> i64 {
+    ensure_layout();
+
+    let kind1 = alifRustC_ustrKind(s);
+    let kind2 = alifRustC_ustrKind(sub);
+    if kind1 < kind2 {
+        return 0;
+    }
+
+    let len1 = directLen(s);
+    let len2 = directLen(sub);
+    adjust_indices(&mut start, &mut end, len1);
+    if end - start < len2 {
+        return 0;
+    }
+
+    let data1 = alifRustC_ustrData(s) as *const u8;
+    let needle = needle_values(alifRustC_ustrData(sub) as *const u8, kind2, len2);
+    let n = end - start;
+    let maxcount = i64::MAX;
+    match kind1 {
+        1 => fastsearch::count::<fastsearch::K1>(fastsearch::elem::<fastsearch::K1>(data1, start), n, &needle, maxcount),
+        2 => fastsearch::count::<fastsearch::K2>(fastsearch::elem::<fastsearch::K2>(data1, start), n, &needle, maxcount),
+        _ => fastsearch::count::<fastsearch::K4>(fastsearch::elem::<fastsearch::K4>(data1, start), n, &needle, maxcount),
+    }
 }
