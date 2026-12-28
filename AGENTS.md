@@ -417,3 +417,17 @@ not be in a state that is green and known to be wrong, because green publishes.
 When a fix exists on a branch, either merge it before main next goes green or keep
 main red until it is merged - and when a green run publishes, say in the report
 which commit the assets now come from.
+
+## Check what MSVC does not have before pushing
+
+Two Windows-only breaks cost a CI cycle each, and the second one came after we
+already knew the class existed. `scripts/check-windows-lint.sh [ref]` reads the
+lines added since `ref` (default `origin/main`) and flags the identifiers MSVC
+does not have: `ssize_t`, `unistd.h`, `fork`, `dlopen`, `pthread.h`, `sched.h`,
+`dirent.h`, `sys/mman.h` and the like. It skips lines inside an obvious
+`#ifdef _WINDOWS` / `#else` guard, so code deliberately restricted to Linux is
+not reported.
+
+A full `-D_WINDOWS -fsyntax-only` pass is not possible here - it dies on
+`winapifamily.h` from the Windows SDK - so this is a lint, not a compile. It is
+cheap (a second), deterministic, and it catches the class that actually bit us.
