@@ -58,6 +58,30 @@ jobs:
         working-directory: ${{env.GITHUB_WORKSPACE}}
         run: msbuild /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} ${{env.SOLUTION_FILE_PATH}}
 
+      # A green build proves the link succeeded, not that the Rust formatter is
+      # what ended up inside the executable: the C++ body is still in the tree
+      # behind a guard, and a wrong define would link either one. This asks the
+      # binary itself.
+      - name: prove the Rust formatter is the one in the executable
+        working-directory: .
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "vswhere not found; cannot locate dumpbin" }
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dumpbin) { throw "dumpbin not found under $vs" }
+          $bin = "winBuild\x64\Release\Alif.exe"
+          if (-not (Test-Path $bin)) { throw "$bin is missing" }
+          $out = & $dumpbin.FullName /symbols $bin
+          $rust = @($out | Select-String "alifRustUStr")
+          Write-Host "alifRustUStr symbols found in Alif.exe: $($rust.Count)"
+          $rust | Select-Object -First 12 | ForEach-Object { Write-Host "  $_" }
+          if ($rust.Count -eq 0) { throw "Alif.exe carries no alifRustUStr symbols: the strings code in it is not the crate" }
+          if (-not ($rust | Select-String "alifRustUStr_formatTo")) {
+            throw "Alif.exe has alifRustUStr symbols but not alifRustUStr_formatTo: the formatter in it is not the Rust engine"
+          }
+
       # The asset is built and verified here and uploaded by the release
       # workflow's publish job, which is the single step that decides to publish.
       # A platform that publishes on its own can leave a release holding one
