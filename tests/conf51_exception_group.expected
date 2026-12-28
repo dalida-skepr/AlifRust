@@ -1,2 +1,0 @@
-  الملف "<repo>/tests/conf51_exception_group.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conf51_exception_group.alif', 2, 7, '\tاطلق ExceptionGroup("مجموعة", [خطأ_قيمة("ا"), خطأ_نوع("ب")])\n', 2, 8))
