@@ -3192,3 +3192,9 @@ for the attribute cost above a local read).
 This is a refinement, not a waiver: the isolated number still has to hold, and the whole number
 still has to stay within noise. A slice that makes its own path slower is rejected whatever else it
 does - that was the allocNoTrack rule and it has not changed.
+
+One more build trap, met twice tonight: after a `git checkout` or a merge, cargo can decide the
+types crate is already up to date and leave `libalif_types.a` from the previous tree - the link
+then fails with the new symbols undefined, or worse, succeeds against the old ones. `touch
+rust-port/types/src/*.rs` before building after any branch switch, and check the archive with
+`nm ... | grep <symbol>` when a symbol the source exports is reported missing.
