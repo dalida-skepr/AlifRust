@@ -296,6 +296,60 @@ jobs:
   # that catches a new opcode the day it appears: a TARGET comparison cannot see
   # an opcode handled inside another handler's block, and it reported "no gaps"
   # while CALL_INTRINSIC_2 killed every خلل* program on the port.
+  # The class this job exists for: code that compiles in one configuration and has
+  # never been compiled in another. Every failure of the flag flip on 2026-12-28 was
+  # that - a script-built object, a build system that never rebuilt it, a cross build
+  # that was never asked to cross-compile, and a C++ body deleted inside a narrower
+  # #ifdef than its call site. None of them needed a test to catch; all of them needed
+  # a compile in the configuration nobody was building.
+  #
+  # Three configurations, no tests, one runner. It is the cheapest thing in this
+  # workflow and it is the one that would have caught the whole afternoon.
+  compile-matrix:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: ./linuxBuild
+    strategy:
+      fail-fast: false
+      matrix:
+        flags:
+          - "default"
+          - "all-rust"
+          - "none"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            rust-port/types/target
+            rust-port/runtime/target
+            rust-port/ustr/target
+          key: ${{ runner.os }}-cargo-${{ env.RUST_TOOLCHAIN }}-${{ hashFiles('rust-port/**/Cargo.toml', 'rust-port/**/Cargo.lock') }}
+
+      - name: configure
+        run: ./configure
+
+      - name: compile ${{ matrix.flags }}
+        run: |
+          set -eu
+          case "${{ matrix.flags }}" in
+            default)  FLAGS="" ;;
+            all-rust) FLAGS="USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1 USE_RUST_RUNTIME=1" ;;
+            none)     FLAGS="USE_RUST_RUNTIME=0" ;;
+          esac
+          make release -j"$(nproc)" $FLAGS
+          test -x build/alif
+
   opcode-emission:
     runs-on: ubuntu-22.04
     defaults:
