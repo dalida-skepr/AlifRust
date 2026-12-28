@@ -44,7 +44,14 @@ for t in tests/*.alif examples/*.alif; do
     # Ordinary non-zero exits are still judged by their output, because a test
     # that raises on purpose exits 1 with a traceback in its .expected.
     outFile=$(mktemp)
-    "$BIN" "$t" > "$outFile" 2>&1
+    # ملف .env بجانب الاختبار يضبط بيئته صراحةً: سطر NAME=value لكل متغيّر،
+    # بلا مسافات. اختبار يقرأ اللغة أو البيئة لا يرث بيئة الصندوق.
+    envFile="${t%.alif}.env"
+    if [ -f "$envFile" ]; then
+        env $(cat "$envFile") "$BIN" "$t" > "$outFile" 2>&1
+    else
+        "$BIN" "$t" > "$outFile" 2>&1
+    fi
     rc=$?
     got="$(norm < "$outFile")"
     rm -f "$outFile"
