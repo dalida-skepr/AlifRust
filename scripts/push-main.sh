@@ -33,7 +33,7 @@ bash scripts/check-windows-lint.sh origin/main || { echo "push-main: الفحص 
 
 # علامة تعارض في أي موضع من السطر، لا في أوله وحده: ذيلٌ التصق بآخر سطر مرّ
 # مرتين لأن الفحص كان مثبتًا على بداية السطر، والملف بقي Markdown صالحًا.
-tails=$(grep -rn '>>>>>>> \|<<<<<<< \|^=======$' --include='*.md' --include='*.sh' --include='*.py' --include='*.txt' . 2>/dev/null | grep -v '^./.git/' | head -5)
+tails=$(grep -rn '>>>>>>> \|<<<<<<< \|^=======$' --include='*.md' --include='*.sh' --include='*.py' --include='*.txt' . 2>/dev/null | grep -v '^./.git/' | grep -v '^./scripts/push-main.sh:' | head -5)
 if [ -n "$tails" ]; then
 	echo "push-main: علامة تعارض في الشجرة — لا دفع" >&2
 	echo "$tails" >&2
