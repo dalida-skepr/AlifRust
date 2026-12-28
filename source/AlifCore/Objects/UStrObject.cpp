@@ -1634,6 +1634,30 @@ static AlifIntT uStr_fromFormatWriteStr(AlifUStrWriter* writer, AlifObject* str,
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+// 2692
+#define F_LONG 1
+#define F_LONGLONG 2
+#define F_SIZE 3
+#define F_PTRDIFF 4
+#define F_INTMAX 5
+
+
+// TEMPORARY, same owner and same way out as the #else below: these two helpers
+// are only reachable from the C++ formatter body, which exists only for a build
+// without the strings crate (Windows today).
 static AlifIntT uStr_fromFormatWriteUTF8(AlifUStrWriter* writer, const char* str,
 	AlifSizeT width, AlifSizeT precision, AlifIntT flags) { // 2622
 	/* UTF-8 */
@@ -1667,9 +1691,6 @@ static AlifIntT uStr_fromFormatWriteUTF8(AlifUStrWriter* writer, const char* str
 	ALIF_DECREF(unicode);
 	return res;
 }
-
-
-
 static AlifIntT uStr_fromFormatWriteWCStr(AlifUStrWriter* _writer, const wchar_t* _str,
 	AlifIntT _width, AlifSizeT _precision, AlifIntT _flags) { // 2663
 	AlifSizeT length{};
@@ -1696,23 +1717,6 @@ static AlifIntT uStr_fromFormatWriteWCStr(AlifUStrWriter* _writer, const wchar_t
 	ALIF_DECREF(unicode);
 	return res;
 }
-
-
-
-
-
-
-
-
-
-
-// 2692
-#define F_LONG 1
-#define F_LONGLONG 2
-#define F_SIZE 3
-#define F_PTRDIFF 4
-#define F_INTMAX 5
-
 
 static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 	const char* _f, va_list* _vargs) { // 2703
@@ -1846,7 +1850,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 	case 'd': case 'i':
 	case 'o': case 'u': case 'x': case 'X':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		AlifIntT isUnsigned = (*_f != 'd' and *_f != 'i');
 		switch (sizemod) {
@@ -1876,7 +1880,9 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 			break;
 		}
 		value.type = sizemod;
-		AlifFormatSpec spec{ 'd', flags, width, precision };
+		/* الحرف الحقيقي، لا 'd' ثابتًا: المحرّك يختار الأساس والإشارة منه،
+		   فتمرير 'd' لمجموعة x/o/u/X كان يطبع قيمة `value.i` وحدها (صفرًا). */
+		AlifFormatSpec spec{ (AlifIntT)*_f, flags, width, precision };
 		uint32_t formatted[4096];
 		AlifSizeT n = alifRustUStr_formatTo(formatted, 4096, &spec, &value);
 		if (n < 0)
@@ -1890,6 +1896,12 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 		_f++;
 		return _f;
 #else
+		// TEMPORARY, and it has an owner and a way out: this C++ body exists only
+		// for a build that has no strings crate - today that is the Windows
+		// project, which is the C++ reference build and says so in the release
+		// body. It goes when (a) lands: cargo on the Windows runner, the MSVC
+		// target triple, and the vcxproj linking libalif_ustr.a. Until then it is
+		// the difference between Windows building and Windows not existing.
 		char buffer[MAX_INTMAX_CHARS];
 
 		// Fill buffer using sprinf, with one of many possible format
@@ -1972,7 +1984,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 
 	case 'p':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		value.type = 11;
 		value.p = va_arg(*_vargs, void*);
@@ -2013,7 +2025,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 
 	case 's':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		if (sizemod) { value.type = 9; value.p = (const void*)va_arg(*_vargs, const wchar_t*); }
 		else { value.type = 8; value.p = (const void*)va_arg(*_vargs, const char*); }
@@ -2048,7 +2060,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 
 	case 'U':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		value.type = 10;
 		value.o = (void*)va_arg(*_vargs, AlifObject*);
@@ -2076,7 +2088,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 
 	case 'V':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		value.type = 10;
 		value.o = (void*)va_arg(*_vargs, AlifObject*);
@@ -2123,7 +2135,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 
 	case 'S':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		value.type = 10;
 		value.o = (void*)va_arg(*_vargs, AlifObject*);

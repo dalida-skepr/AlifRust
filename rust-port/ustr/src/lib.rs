@@ -558,10 +558,21 @@ pub unsafe extern "C" fn alifRustUStr_fromString(u: *const c_char) -> P {
 
 // ---- محرّك التنسيق: التحويل بعد أن يقرأ ++C المواصفة والوسيط ----
 
-/// أعلام ++C في `uStr_fromFormatArg`.
-pub const F_LJUST: i32 = 1;
-pub const F_ZERO: i32 = 2;
-pub const F_ALT: i32 = 4;
+/// أعلام ++C في `uStr_fromFormatArg`. القيم من `AlifCore_Format.h` حرفيًّا:
+/// العقد يمرّر حقل `flags` كما هو، فأي اختلاف هنا يعني حشوًا خاطئًا في المسار
+/// الحيّ (وقع فعلًا: F_ZERO هنا كان 2، وهو عند ++C F_SIGN، فضاع `%05d`).
+/// `alifRustC_formatFlags` يصدّرها ليُقارنها الجسر بالترويسة قبل الاستعمال.
+pub const F_LJUST: i32 = 1 << 0;
+pub const F_SIGN: i32 = 1 << 1;
+pub const F_BLANK: i32 = 1 << 2;
+pub const F_ALT: i32 = 1 << 3;
+pub const F_ZERO: i32 = 1 << 4;
+
+/// بصمة الأعلام: تُقارن بـ`AlifCore_Format.h` في الجسر.
+#[no_mangle]
+pub extern "C" fn alifRustC_formatFlags() -> i32 {
+    F_LJUST | (F_SIGN << 4) | (F_BLANK << 8) | (F_ALT << 12) | (F_ZERO << 16)
+}
 
 /// أنواع الوسائط في العقد (انظر NOTES.md).
 pub const ALIF_FMT_INT: i32 = 1;
@@ -940,9 +951,15 @@ unsafe fn formatStr(
         while *cStr.add(n) != 0 {
             n += 1;
         }
-        /* ++C يحدّ الدقة على النص ب UTF-8 بعدد البايتات لا المحارف */
-        if spec.precision >= 0 && (spec.precision as usize) < n {
-            n = spec.precision as usize;
+        /* ++C يحدّ الدقة على النص ب UTF-8 بعدد البايتات لا المحارف.
+           ودقة سالبة عبر `*` تصل -2 لا -1، و++C لا يعدّها «بلا دقة»:
+           شرطه `precision == -1` وحده، وما عداه يبدأ العدّ من صفر فيخرج نصًا
+           فارغًا. نُكرّره حرفيًّا وإلا اختلف `%.*s` بين المحرّكين. */
+        if spec.precision != -1 {
+            let p = if spec.precision < 0 { 0usize } else { spec.precision as usize };
+            if p < n {
+                n = p;
+            }
         }
         let bytes = core::slice::from_raw_parts(cStr, n);
         let mut i: usize = 0;

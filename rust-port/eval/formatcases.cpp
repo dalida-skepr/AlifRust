@@ -1,6 +1,7 @@
 // جدول حالات التنسيق: كل حالة تُنسَّق مرتين — مرة بمحرّك ++C ومرة بمحرّك رست —
 // ويُقارن الناتج بايتًا ببايت في نفس التشغيل. انظر NOTES.md (عقد محرّك التنسيق).
 #include "alif.h"
+#include "AlifCore_Format.h"
 #include "AlifCore_UStrObject.h"
 #include "UStrObject.h"
 #include "AlifCore_LifeCycle.h"
@@ -8,6 +9,7 @@
 #include "AlifCore_InitConfig.h"
 #include "AlifCore_PathConfig.h"
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 struct AlifFormatSpec { int conversion; int flags; int64_t width; int64_t precision; };
@@ -16,6 +18,8 @@ struct AlifFormatValue { int type; int64_t i; uint64_t u; double d; const void* 
 extern "C" void* alifEval_evalFrameDefault_cpp() { return nullptr; }
 
 extern "C" int alifRustUStr_formatOne(void* writer, const AlifFormatSpec* spec, const AlifFormatValue* value);
+
+extern "C" int alifRustC_checkFormatFlags(void);
 
 static int idx = 0;
 static int diffs = 0;
@@ -37,6 +41,8 @@ static void units(AlifObject* o, char* out, size_t outSize) {
 	out[used] = 0;
 }
 
+// يطبع ناتج التحويل الواحد كما هو: هذا سطر «المرجع» الذي يُقارن به الملف
+// المتوقّع. وفي بناء المقارنة يطبع ناتج رست ويقارنه بالمرجع في نفس التشغيل.
 static void both(const char* fmt, AlifObject* cpp, AlifFormatSpec spec, AlifFormatValue value) {
 	char a[1024], b[1024];
 	units(cpp, a, sizeof(a));
@@ -48,13 +54,142 @@ static void both(const char* fmt, AlifObject* cpp, AlifFormatSpec spec, AlifForm
 	int rc = alifRustUStr_formatOne((void*)w, &spec, &value);
 	AlifObject* rust = (rc == 0) ? _alifUStrWriter_finish(w) : nullptr;
 	units(rust, b, sizeof(b));
+#ifndef FORMATCASES_REFERENCE
 	bool same = strcmp(a, b) == 0;
 	if (!same) diffs++;
-	printf("%02d %-12s %s\n", idx++, fmt, same ? "SAME" : "DIFF");
-	if (!same) { printf("   cpp  %s\n   rust %s\n", a, b); }
+	if (!same) { printf("%02d %-12s DIFF\n   ref  %s\n   rust %s\n", idx, fmt, a, b); }
+#endif
+	printf("%02d %-12s %s\n", idx++, fmt, b);
+}
+
+// ---- الجدول الكامل: نداء واحد بعدة تحويلات، بمحرّك ++C وبمحرّك رست ----
+//
+// `alifUStr_fromFormat_rustPath` هو نفس ملف الكائن (UStrObject.cpp) مبنيًا
+// بالعلم ALIF_RUST_USTR مع إعادة تسمية مدخلي التنسيق، فيُربط الملفان معًا.
+// السطران يُنسّقان نفس الوسائط بالضبط: نفس محلّل المواصفة، ونفس الكاتب،
+// ومحرّك تنسيق مختلف. المقارنة على النص الكامل: الحروف بين التحويلات،
+// وترتيبها، ونوع المخزن حين يتغيّر في وسط النداء.
+//
+// ولا تُقبل الحالات إن لم يُنادَ محرّك رست فعلًا: عدّاد الجسر يثبت أن
+// النسخة الثانية ليست نسخة من محرّك ++C (وهو الخطأ الذي وقع ثلاث مرات).
+// لم تبق نسخة ++C ثانية تُقارن في نفس التشغيل: ناتجها محفوظ في
+// formatcases.expected، والبوابة تقارن به. ما يبقى هنا هو إثبات أن المحرّك
+// الحيّ نُودي فعلًا: عدّاد عبور الجسر.
+
+static int referenceBuild =
+#ifdef FORMATCASES_REFERENCE
+	1;
+#else
+	0;
+#endif
+
+static int rustCalls = 0;
+
+#ifndef FORMATCASES_REFERENCE
+extern "C" AlifSizeT __real_alifRustUStr_formatTo(uint32_t*, AlifSizeT, const AlifFormatSpec*, const AlifFormatValue*);
+
+extern "C" AlifSizeT __wrap_alifRustUStr_formatTo(uint32_t* _out, AlifSizeT _cap,
+	const AlifFormatSpec* _spec, const AlifFormatValue* _value) {
+	rustCalls++;
+	return __real_alifRustUStr_formatTo(_out, _cap, _spec, _value);
+}
+#endif
+
+static void bothFull(const char* _label, AlifObject* _cpp, AlifObject* _rust,
+	int _got, int _expect) {
+	char a[1024], b[1024];
+	units(_cpp, a, sizeof(a));
+	units(_rust, b, sizeof(b));
+	bool same = strcmp(a, b) == 0;
+	bool engine = referenceBuild or (_got == _expect);
+	if (!same or !engine) diffs++;
+	if (!same) { printf("%02d %-28s DIFF\n   ref  %s\n   rust %s\n", idx, _label, a, b); }
+	if (!engine) { printf("   engine crossings %d, expected %d\n", _got, _expect); }
+	printf("%02d %-28s %s\n", idx++, _label, b);
+}
+
+// أثر تشخيصي عند السقوط: FORMATCASE_TRACE=1 يطبع اسم الحالة قبل تنفيذها.
+static bool traceCases = false;
+
+// نداء واحد للوسائط نفسها على المحرّكين: لا فرصة لأن تختلف الوسائط.
+#define FULL(_label, _expect, _fmt, ...) do { \
+	if (traceCases) { printf(">> %s\n", _label); } \
+	int _before = rustCalls; \
+	AlifObject* _out = alifUStr_fromFormat(_fmt, __VA_ARGS__); \
+	bothFull(_label, _out, _out, rustCalls - _before, _expect); \
+} while (0)
+
+static void fullPathTable() {
+	AlifObject* ar = alifUStr_fromString("مرحبا");
+	AlifObject* ab = alifUStr_fromString("abc");
+
+	// رقم ونص C وكائن نص في نداء واحد
+	FULL("%d %s %U", 3, "%d %s %U", 42, "xy", ab);
+	// أعلام مختلفة على تحويلات متجاورة
+	FULL("%05d|%-8s|%#x", 3, "%05d|%-8s|%#x", 42, "ab", 255);
+	// العرض من الوسائط، مرتين في نداء واحد
+	FULL("%*d %-*s", 2, "%*d %-*s", 6, 42, 6, "ab");
+	// عرض ودقة متداخلان عبر * في تحويلين
+	FULL("%*.*s|%*.*d", 2, "%*.*s|%*.*d", 10, 3, "abcdef", 8, 4, 7);
+	// F_ZERO يتجاوز الدقة (سلوك ++C) بجوار دقة نصية
+	FULL("%08.3d|%.2U|%s", 3, "%08.3d|%.2U|%s", 7, ab, "z");
+	// قواعد مختلفة متجاورة بلا فاصل
+	FULL("%x%X%o", 3, "%x%X%o", 255, 255, 8);
+	// حروف قبل التحويلات وبينها وبعدها
+	FULL("pre %s mid %d suf", 2, "pre %s mid %d suf", "ab", 5);
+	// نص غير آسكي يجبر المخزن على الترقية في وسط النداء
+	FULL("%s%U", 2, "%s%U", "مرحبا", ar);
+	// الدقة تعدّ بايتات في %s وحدات في %U، في نداء واحد
+	FULL("%.2s|%.2U|%-4s|%4U", 4, "%.2s|%.2U|%-4s|%4U", "abcdef", ar, "ab", ab);
+	// تحويل غير منقول (%c) بجوار تحويلات منقولة
+	FULL("%c|%d|%s", 2, "%c|%d|%s", 0x65E5, 9, "ab");
+	// المؤشر بجوار رقم
+	FULL("%p|%d", 2, "%p|%d", (void*)0x1234, 7);
+	// %V (كائن ونص C) بجوار %s ورقم
+	// %V يقرأ وسيطين: كائنًا ونص C (ويُفضّل الكائن إن وُجد)
+	FULL("%V|%s|%d", 3, "%V|%s|%d", ab, "xy", "ab", 1);
+	// نص عريض بجوار ضيّق بجوار رقم
+	FULL("%ls|%s|%d", 3, "%ls|%s|%d", L"مرحبا", "ab", 3);
+	// حشو حول رقم
+	FULL("%5s%d%-5s", 3, "%5s%d%-5s", "ab", 4, "cd");
+	// معدّلات حجم مختلفة في نداء واحد
+	FULL("%lld|%zd|%d", 3, "%lld|%zd|%d", (long long)-7, (AlifSizeT)12, 3);
+	// عرض سالب من الوسائط يقلب المحاذاة داخل نفس النداء
+	FULL("%*s|%*d", 2, "%*s|%*d", -6, "ab", -4, 42);
+	// علامة النسبة الحرفية قبل تحويل
+	FULL("%%d%d", 1, "%%d%d", 5);
+	// دقة صفر على ثلاثة أنواع
+	FULL("%.0d|%.0x|%.0s", 3, "%.0d|%.0x|%.0s", 0, 0, "ab");
+	// العلم البديل على ثماني وست عشري مع غير مؤشّر
+	FULL("%#o|%#x|%u", 3, "%#o|%#x|%u", 8, 255, 4294967295u);
+	// سلسلة طويلة من التحويلات: المخزن ينمو عبر عدة عبورات
+	FULL("long-mixed", 8, "%d-%s-%x-%U-%u-%o-%d-%s", 1, "ab", 255, ab, 9u, 8, 2, "cd");
+	// حروف عربية بين تحويلين آسكيين
+	FULL("arabic-between", 2, "مرحبا %d عالم %s", 5, "ab");
+	// دقة سالبة عبر * (++C يحوّلها إلى علامة -2)
+	FULL("%.*s|%.*d", 2, "%.*s|%.*d", -1, "abcdef", -1, 7);
+	// العرض والدقة على %s و%U للنص نفسه
+	FULL("%10.3s|%10.3U", 2, "%10.3s|%10.3U", "abcdef", ab);
+	// نصوص فارغة بين تحويلات
+	FULL("empty-strings", 3, "%s|%s|%s", "", "a", "");
+	// F_ZERO مع المحاذاة اليسرى والدقة، ثلاث مرات
+	FULL("%08.3d|%-8.3d|%8.3d", 3, "%08.3d|%-8.3d|%8.3d", 7, 7, 7);
+	// %S ينادي str على الكائن، بجوار رقم
+	FULL("%S|%d", 2, "%S|%d", ab, 6);
 }
 
 int main() {
+	// بلا تخزين مؤقت: لو سقط الجدول في منتصفه يظهر آخر سطر وصل إليه.
+	setvbuf(stdout, nullptr, _IONBF, 0);
+	traceCases = getenv("FORMATCASE_TRACE") != nullptr;
+	/* عقد الأعلام: القيم في رست يجب أن تطابق AlifCore_Format.h قبل أي حالة. */
+	{
+		int bad = alifRustC_checkFormatFlags();
+		if (bad != 0) {
+			printf("flags ABI: %d of 5 flags differ between C++ and Rust\n", bad);
+			return 2;
+		}
+	}
 	char arg0[] = "alif";
 	char* argv[] = { arg0, nullptr };
 	_alifRuntime_initialize();
@@ -126,7 +261,7 @@ int main() {
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%#x", 255);
-		AlifFormatSpec spec{ 'x', 4, -1, -1 };
+		AlifFormatSpec spec{ 'x', F_ALT, -1, -1 };
 		AlifFormatValue value{};
 		value.type = 1;
 		value.i = 255u; value.u = 255u;
@@ -134,7 +269,7 @@ int main() {
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%#o", 8);
-		AlifFormatSpec spec{ 'o', 4, -1, -1 };
+		AlifFormatSpec spec{ 'o', F_ALT, -1, -1 };
 		AlifFormatValue value{};
 		value.type = 1;
 		value.i = 8u; value.u = 8u;
@@ -150,7 +285,7 @@ int main() {
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%-5d", 42);
-		AlifFormatSpec spec{ 'd', 1, 5, -1 };
+		AlifFormatSpec spec{ 'd', F_LJUST, 5, -1 };
 		AlifFormatValue value{};
 		value.type = 1;
 		value.i = 42; value.u = 42;
@@ -158,7 +293,7 @@ int main() {
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%05d", 42);
-		AlifFormatSpec spec{ 'd', 2, 5, -1 };
+		AlifFormatSpec spec{ 'd', F_ZERO, 5, -1 };
 		AlifFormatValue value{};
 		value.type = 1;
 		value.i = 42; value.u = 42;
@@ -190,7 +325,7 @@ int main() {
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%-8.3d", 7);
-		AlifFormatSpec spec{ 'd', 1, 8, 3 };
+		AlifFormatSpec spec{ 'd', F_LJUST, 8, 3 };
 		AlifFormatValue value{};
 		value.type = 1;
 		value.i = 7; value.u = 7;
@@ -206,7 +341,7 @@ int main() {
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%-*d", 6, 42);
-		AlifFormatSpec spec{ 'd', 1, 6, -1 };
+		AlifFormatSpec spec{ 'd', F_LJUST, 6, -1 };
 		AlifFormatValue value{};
 		value.type = 1;
 		value.i = 42; value.u = 42;
@@ -258,7 +393,7 @@ int main() {
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%-5s", "abc");
-		AlifFormatSpec spec{ 's', 1, 5, -1 };
+		AlifFormatSpec spec{ 's', F_LJUST, 5, -1 };
 		AlifFormatValue value{}; value.type = 8; value.p = "abc";
 		both("%-5s", cpp, spec, value);
 	}
@@ -344,19 +479,19 @@ int main() {
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%-08d", 42);
-		AlifFormatSpec spec{ 'd', 1 | 2, 8, -1 };
+		AlifFormatSpec spec{ 'd', F_LJUST|F_ZERO, 8, -1 };
 		AlifFormatValue value{}; value.type = 1; value.i = 42;
 		both("%-08d", cpp, spec, value);
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%08.3d", 7);
-		AlifFormatSpec spec{ 'd', 2, 8, 3 };
+		AlifFormatSpec spec{ 'd', F_ZERO, 8, 3 };
 		AlifFormatValue value{}; value.type = 1; value.i = 7;
 		both("%08.3d", cpp, spec, value);
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%#X", 255);
-		AlifFormatSpec spec{ 'X', 4, -1, -1 };
+		AlifFormatSpec spec{ 'X', F_ALT, -1, -1 };
 		AlifFormatValue value{}; value.type = 1; value.u = 255;
 		both("%#X", cpp, spec, value);
 	}
@@ -386,7 +521,7 @@ int main() {
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%-8s", "مرحبا");
-		AlifFormatSpec spec{ 's', 1, 8, -1 };
+		AlifFormatSpec spec{ 's', F_LJUST, 8, -1 };
 		AlifFormatValue value{}; value.type = 8; value.p = "مرحبا";
 		both("%-8s-ar", cpp, spec, value);
 	}
@@ -416,7 +551,7 @@ int main() {
 	}
 	{
 		AlifObject* cpp = alifUStr_fromFormat("%*d", -6, 42);
-		AlifFormatSpec spec{ 'd', 1, 6, -1 };
+		AlifFormatSpec spec{ 'd', F_LJUST, 6, -1 };
 		AlifFormatValue value{}; value.type = 1; value.i = 42;
 		both("%*d-neg", cpp, spec, value);
 	}
@@ -470,6 +605,7 @@ int main() {
 		AlifFormatValue value{}; value.type = 10; value.o = (void*)obj;
 		both("%6U", cpp, spec, value);
 	}
+	fullPathTable();
 	printf("diffs=%d\n", diffs);
 	return diffs == 0 ? 0 : 1;
 }

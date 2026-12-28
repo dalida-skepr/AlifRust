@@ -168,7 +168,7 @@ jobs:
           for f in scripts/run-tests.sh scripts/run-cli-tests.sh \
                    scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
                    rust-port/build.sh rust-port/eval/ustrcheck.sh \
-                   rust-port/eval/ustr_switch_prep.sh rust-port/eval/switch_prep.sh; do
+                   rust-port/ustr/switch_prep.sh rust-port/eval/switch_prep.sh; do
             mode=$(git ls-files -s "$f" | awk '{print $1}')
             if [ "$mode" != "100755" ]; then
               echo "::error file=$f::mode is $mode, expected 100755"
@@ -190,8 +190,9 @@ jobs:
                    scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
                    scripts/commit-if-green.sh rust-port/build.sh rust-port/check.sh \
                    rust-port/eval/ustrcheck.sh rust-port/eval/layoutcheck.sh \
-                   rust-port/eval/ustr_switch_prep.sh rust-port/eval/switch_prep.sh \
-                   rust-port/types/layoutcheck.sh rust-port/types/switch_prep.sh; do
+                   rust-port/ustr/switch_prep.sh rust-port/eval/switch_prep.sh \
+                   rust-port/types/layoutcheck.sh rust-port/types/switch_prep.sh \
+                   scripts/build-release.sh; do
             [ -f "$f" ] || continue
             if ! bash -n "$f"; then
               echo "::error file=$f::syntax error"
@@ -441,7 +442,14 @@ jobs:
           the bare download is not executable until you chmod +x it, because the binary finds the standard library by searching upward from its
           own directory and the bare download has none. Set ALIF_CPP_EVAL=1 to run the C++
           interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one.
-          $BENCH_LINE;
+          $BENCH_LINE
+          assets: these are not the same engine, and the difference matters if you are choosing one.
+          linux-x86_64 is the Rust interpreter end to end - lexer, parser, compiler, eval loop, CLI,
+          string layer, type object and modules are all Rust, with the C++ kept as the reference they
+          are measured against. android-arm64 is the C++ engine with the Rust string layer: the rest
+          of the port is not cross-built for that target yet. windows-x86_64 is the C++ reference
+          build, with no Rust in it at all - it is the tree built by the Windows project, not the
+          ported interpreter. Treat linux as the port and the other two as reference builds.
           total 0.84 (the Rust build is about 16% faster overall). b4 (graph traversal) is now level
           with the C++ - it was 47% behind this morning - and b5 (dict workload) is the one remaining
           gap, about 7% slower. b5 is a known gap, not an open bug: it runs module-level code, so
@@ -478,6 +486,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+
+      # The default build links the strings crate unconditionally, so this job
+      # needs the pinned Rust toolchain - the runner's default one is not the pin -
+      # with the android target's std installed. Without this step the crate would
+      # be built by whatever rustup the runner happens to ship.
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }} + android target
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-linux-android
 
       # Same mechanism as the upstream iskepr/Alif release workflow: the NDK that
       # ships on ubuntu-latest, the aarch64-linux-android24 clang++, and the C++ tree.

@@ -2974,7 +2974,14 @@ int alifRustUStr_formatOne(void* writer, const AlifFormatSpec* spec, const AlifF
   البنائين مختلفان فعلًا**، ببصمة على رمز في الملف التنفيذي أو بسلوك متعمَّد يظهر في أحدهما ولا يظهر
   في الآخر. القياس الذي يكون فيه الجانبان يعملان الكود نفسه ليس قياسًا، بل ضجيج يُقرأ تقدّمًا. الحالات
   الثلاث: «٢٢/٢٢ متطابقة» وعمود ++C يمرّ برست، و«الموصول مقابل غير الموصول» والبناءان غير موصولين،
-  وقياس سابق مقابل بناء الحلقة حسب تقدّمًا وهو تراجع. القاعدة تكتب هنا لتمنع الرابعة.
+  وقياس سابق مقابل بناء الحلقة حسب تقدّمًا وهو تراجع.
+- **الحالة الرابعة، وهي الأسوأ لأنها كانت بوابة لا قياسًا:** جدول التنسيق نفسه. كان يبني المواصفة
+  بيده بقيم رست (F_ZERO=2، F_ALT=4) وينادي المحرّكين بها، فكان يقارن المحرّك بالمحرّك لا الوصل
+  بالوصل. مرّ من تحته عيبان حيّان — `%x/%X/%o/%u` تطبع صفرًا لأن الحرف كان ثابتًا `'d'`، و`%05d`
+  يحشو مسافات لأن ++C يرقّم الأعلام 1/2/4/8/16 — ومرّ العيبان من ٢٣٠/٢٣٠ اختبارًا أيضًا. **القاعدة
+  تُوسَّع إذن: قبل أن تُصدَّق أي مقارنة، أثبت أنها تستطيع أن تفشل.** لكل بوابة: أعد العيب الذي
+  تحرسه عن قصد مرة واحدة، وأثبت أن البوابة تسقط. أُثبت ذلك هنا بإرجاع `'d'` الثابت فسقطت الحالات
+  ٥٩ و٦٣ و٧٦ و٧٧. البوابة التي لا تُسقط نفسها ليست بوابة.
 - **حدّ `fromFormat` عمليًا:** المحرّك في رست مكتمل ومبوَّب (٢٩/٢٩) لكنه **غير موصول**، ووصله لا يحذف
   كود ++C بعد: قراءة المواصفة و`va_arg` تبقى في ++C. يُوصل في الالتزام الذي يحذف المنسّق ++C نفسه،
   ومعه قياس b1-b9 كامل.
@@ -3386,6 +3393,27 @@ only removing slow C++.
   أن مخزن التحويل كان `MAX_INTMAX_CHARS + 8` وحدة (نحو ٣٠)، فسطور التتبع العكسي الطويلة تُرجع `-1`
   وتضيع الرسالة كلها. المخزن صار ٤٠٩٦ وحدة، والمجموعة ٢٣٠/٢٣٠. الدرس: الرسالة التي تفشل في التنسيق
   لا تفشل كرسالة ناقصة بل كخطأ مفقود بالكامل، وهو أسوأ من خطأ خاطئ.
+- **الرسالة التي تفشل في التنسيق لا تخرج ناقصة، بل تختفي.** خمسة وخمسون اختبارًا فشلت برسالة
+  «النظام.إخراج_الخطأ مفقود» لأن مخزن التحويل كان نحو ثلاثين وحدة وسطر التتبع العكسي أطول منه، فكان
+  `formatTo` يُرجع `-1` ويُسقط الرسالة كلها. الخطأ الظاهر إذن ليس «رسالة مشوّهة» بل «لا رسالة»، وهذا
+  أسوأ لأنه يشبه خطأً آخر تمامًا. أي مخزن ثابت في مسار التنسيق يجب أن يُقاس بأطول رسالة في الشجرة لا
+  بأقصرها.
+- **`grep -q` في أنبوب تحت `set -o pipefail` فحصٌ لا يُعتمد عليه.** خروج `grep -q` عند أول
+  مطابقة يقتل المنتج بـSIGPIPE، فيصير حال الأنبوب فاشلًا ولو وُجد النمط: بوابة التنسيق نجحت
+  مرتين ثم أسقطت نفسها مرة، والسبب أن `nm | grep -q` سبق `nm`. الحل: `nm > file` ثم
+  `grep -q pattern file`. أي فحص وجود رمز في هذه الشجرة يُكتب هكذا.
+- **الجدول التفاضلي الذي يبني المواصفة بيده لا يفحص الوصل.** أول ٥٨ حالة كانت تمرّر مواصفة
+  مبنية في الملف نفسه، فكانت تقارن المحرّك بالمحرّك، لا الوصل بالوصل: عيبان حيّان (حرف التحويل
+  الثابت 'd'، وقيم الأعلام) مرّا من تحتها ومن ٢٣٠/٢٣٠ معًا. الفحص الصحيح يبني نفس ملف الكائن
+  مرتين — مرة ++C ومرة رست — وينادي المدخلين بنفس الوسائط ويقارن النص الكامل.
+- **أرقام b1-b9 لا تُقارن بين المسارات حتى يُعرف إعداد البناء.** القياس في هذه الملاحظات جرى بإعداد
+  مختلف عن إعداد غيره (PGO، وعلم الحلقة، وملف الإعداد)، والفرق بين إعدادين قد يتجاوز أثر الشريحة
+  نفسها. القاعدة: لا يُقبل رقم من مسار آخر إلا ومعه إعداد بنائه؛ وحتى يثبّت العامل الرئيسي إعدادًا
+  واحدًا، تُقرأ كل الأرقام كتقديرات لا كحقائق.
+- **`ALIF_NO_RUST_FORMAT` أُزيل:** كان مفتاح قياس A/B، وبقاؤه يعني احتمال بناء منسّق ++C بالخطأ
+  وتسليمه على أنه رست. القياس المسجّل أعلاه أُخذ به ثم أُزيل المفتاح. وبقاء `ALIF_RUST_USTR` علمًا
+  اختياريًا في `UStrObject.cpp` مؤقت: جعله دائمًا يحتاج تعريفه للكائن وحده في `Makefile` وربط
+  `ustr_bridges.o` في البناء الافتراضي، وهو ملف العامل الرئيسي.
 
 ## The one canonical benchmark build
 
@@ -3426,13 +3454,48 @@ eval crate, so linking `libalif_eval.a` in the default build needs `alifRustC_ev
 eval/bridges.o, and with those comes the Rust eval loop - which turns the plain `make release`
 reference build into a Rust build.
 
-Two ways out, and this is a decision for the strings lane and main, not something to guess at:
-1. Move the strings code into its own crate so the default build links only that.
-2. Link eval/bridges.o in the default build and accept that the C++ reference is then
-   C++-everything-except-strings.
+Decision (feb8788a): option 1. The strings code is its own crate (`rust-port/ustr`), the default
+build links only that crate, and the plain `make release` reference is C++ except for strings. The
+`#else` body was dead weight and is deleted in this merge.
 
-Until one is chosen, the flag stays where it is (behind USE_RUST_USTR) and the #else body stays in
-the tree.
+Build trap, one line: this workspace sets `core.fileMode false` (a checkout here carries spurious
+exec bits), so a new script must be given its bit in the index - `git update-index --chmod=+x path` -
+or the workflow's mode gate fails with "mode is , expected 100755".
+
+## What the shipped binary actually runs
+
+The canonical build now carries LEXER, PARSER, COMPILER, EVAL, CLI, USTR (permanent), TYPES and
+MODULES. So the released binary runs Rust for the lexer, parser, compiler, eval loop, CLI, the
+string engine, the type-object ports and the modules; the C++ left in those files is the reference.
+
+Turning TYPES and MODULES on was decided on measurement, not readiness. Against the same tree with
+both off: total 1.014, b1 1.049, b3 1.060, b2 0.980, the rest within 1% - inside this box's noise,
+no consistent regression in either direction. Code that measures the same is code we ship; the goal
+is deleting C++, not only deleting slow C++.
+
+A gate note: when a mode check reports "mode is , expected 100755", the empty field means the file
+is not in the index at all - usually because it moved. Print the file and say "missing", not an
+empty mode, or the reader goes looking for a permissions problem that is not there.
+
+## Windows is the C++ reference build until the strings crate builds for MSVC
+
+The formatter deletion left `UStrObject.cpp` compiling only with `ALIF_RUST_USTR`, and the Windows
+project has neither the define nor the crate: 81 errors, the first being `'spec': undeclared
+identifier` and `alifRustUStr_formatTo` not found. The C++ bodies are back behind
+`#ifndef ALIF_RUST_USTR`, marked temporary in the source, and the two helpers the C++ path needs
+were restored with them. Linux and android run Rust strings; Windows runs C++.
+
+What removing that guard needs, as a list someone can start from:
+1. cargo on the Windows runner, with the MSVC target installed (`x86_64-pc-windows-msvc`), built in
+   the workflow before msbuild runs - the same shape as the android job's `rustup target add`.
+2. The crate built for that triple: `cargo build --release --target x86_64-pc-windows-msvc`, giving
+   `libalif_ustr.a` for MSVC. The strings crate is pure Rust with no C dependencies, so nothing
+   else is needed for the archive itself.
+3. The vcxproj linking it: add `rust-port/ustr/target/x86_64-pc-windows-msvc/release/libalif_ustr.a`
+   to the FreezeModule and AlifCore link inputs, and define `ALIF_RUST_USTR` in those projects'
+   preprocessor definitions - the define has to reach UStrObject.o only, which in msbuild means the
+   per-file setting rather than the project's.
+Then delete the guard, and the C++ formatter is gone from every platform at once.
 
 ## شريحة `_alifWStringList_*` (قائمة النصوص)
 

@@ -1,0 +1,17 @@
+# Tests that crash the interpreter today, one path per line.
+#
+# THIS IS THE ONLY LIST. A second copy in another lane is how the same defect gets
+# counted twice and then fixed once. The conformance lane's
+# conformance_known_crashes.txt entries belong here.
+#
+# Every entry is a defect, not a permission: the harness prints the count on every
+# run and the number can only go down. The cause is the same for all of them - an
+# uncaught error takes the interpreter down instead of printing a traceback - and
+# it is in the C++ reference too, not in the port.
+tests/conf120_try.alif
+tests/conf122_traceback.alif
+tests/conf14_import_missing_name.alif
+tests/conf155_div_by_zero.alif
+tests/conf43_math_missing_name.alif
+tests/conf45_sys_missing_name.alif
+tests/conf54_str_immutable_slice.alif
