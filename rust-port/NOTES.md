@@ -71,6 +71,22 @@
   while those programs execute hundreds of millions of opcodes. Next thing to instrument: what
   `run()` returns and which opcode makes it leave the dispatch loop early - start by printing the
   opcode at every `break 'dispatch` and the frame's completion state on return.
+- **Eval baseline frozen at 6068083f** (`benchmarks/eval/reference-6068083f.md`): all six
+  `benchmarks/eval/check.sh` phases green, 266 programs each, 0 differ in every phase; suite 250/250;
+  formatcases 85/85; b1..b11 output checksums identical. After the C++ loop is deleted, the gate compares
+  against that record, not against a binary that already contains the Rust loop.
+- **Shipped bug, exception path (28 Dec, from the conformance lane), OPEN.** A caught slice-assign
+  TypeError, a print inside the handler, then a print of a list in the same frame: C++ prints the list,
+  the Rust tree build prints the previous print's arguments as bytes, exit 0 on both. Hypothesis, written
+  before testing: the handler's completion path restores `stackPointer` from the frame field and leaves it
+  at the depth the inner print used, so the next `LOAD_FAST` reads the print's argument slot. Prediction
+  that makes it testable: with `ALIF_RUST_TRACE=1` against `ALIF_CPP_EVAL=1` the opcode sequences diverge
+  at the first `LOAD_FAST` after the handler, not inside it. If it diverges inside, the hypothesis is wrong.
+- **Deletion rule for this function, as agreed with main:** a 2,998-line function the whole binary needs
+  cannot be half-deleted, so each slice deletes that slice's loop-side fallback bridges in
+  `eval/bridges.cpp`, and the `alifEval_evalFrameDefault` body goes in one final change, after the gate
+  compares against the frozen record. `ALIF_CPP_EVAL` goes with it: it is a developer fallback, not a
+  language feature, and README, AGENTS.md and skills/alif say so in the same change.
 - Object model stage: STARTED. First slice done - `alifObject_isTrue` now runs in Rust behind
   `ALIF_RUST_OBJ=1` (object.rs mirrors the type pointer and the number/mapping/sequence slots as
   byte offsets, proven 7/7 by layoutcheck.sh before use). Gate has a third phase: `rust object
