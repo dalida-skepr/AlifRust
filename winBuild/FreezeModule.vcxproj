@@ -136,7 +136,7 @@
            strings too, so it takes the Rust engine as well. The two renamed
            symbols are the crate's other exports (switch.cpp owns the originals),
            the MSVC counterpart of ustr/switch_prep.sh on Linux. -->
-      <PreprocessorDefinitions>ALIF_RUST_USTR=1;alifUStr_subString=alifUStr_subString_cpp;alifUStr_concat=alifUStr_concat_cpp;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIF_RUST_USTR=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\rust-port\ustr\bridges.cpp" />
     <ClCompile Include="..\rust-port\ustr\switch.cpp" />

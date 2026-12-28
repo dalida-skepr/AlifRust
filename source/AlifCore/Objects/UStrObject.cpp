@@ -233,6 +233,10 @@ static AlifStatus initGlobal_internedStrings(AlifInterpreter* _interp) { // 308
 
 
 
+
+
+
+
 static inline void uStr_fill(AlifIntT kind, void* data, AlifUCS4 value,
 	AlifSizeT start, AlifSizeT length) { // 365
 	switch (kind) {
@@ -259,7 +263,6 @@ static inline void uStr_fill(AlifIntT kind, void* data, AlifUCS4 value,
 	default: ALIF_UNREACHABLE();
 	}
 }
-
 
 
 
@@ -5392,212 +5395,11 @@ leave:
 	return res;
 }
 
-AlifObject* alifUStr_join(AlifObject* _separator, AlifObject* _seq) { // 9910
-	AlifObject* res{};
-	AlifObject* fSeq{};
-	AlifSizeT seqLen{};
-	AlifObject** items{};
-
-	fSeq = alifSequence_fast(_seq, "يمكن ربط أنواع يمكن التكرار عليها فقط مثل الحاويات 'مصفوفة، مترابطة ...'");
-	if (fSeq == nullptr) {
-		return nullptr;
-	}
-
-	ALIF_BEGIN_CRITICAL_SECTION_SEQUENCE_FAST(_seq);
-
-	items = ALIFSEQUENCE_FAST_ITEMS(fSeq);
-	seqLen = ALIFSEQUENCE_FAST_GET_SIZE(fSeq);
-	res = alifUStr_joinArray(_separator, items, seqLen);
-
-	ALIF_END_CRITICAL_SECTION_SEQUENCE_FAST();
-
-	ALIF_DECREF(fSeq);
-	return res;
-}
-
-AlifObject* alifUStr_joinArray(AlifObject* _separator,
-	AlifObject* const* _items, AlifSizeT _seqLen) { // 9935
-	AlifObject* res_ = nullptr; /* the result */
-	AlifObject* sep_ = nullptr;
-	AlifSizeT sepLen{};
-	AlifObject* item{};
-	AlifSizeT sz_{}, i_{}, resOffset{};
-	AlifUCS4 maxChar{};
-	AlifUCS4 itemMaxChar{};
-	AlifIntT useMemCpy{};
-	unsigned char* resData = nullptr, * sepData = nullptr;
-	AlifObject* lastObj{};
-	AlifIntT kind = 0;
-
-	if (_seqLen == 0) {
-		ALIF_RETURN_UNICODE_EMPTY;
-	}
-
-	lastObj = nullptr;
-	if (_seqLen == 1) {
-		if (ALIFUSTR_CHECKEXACT(_items[0])) {
-			res_ = _items[0];
-			return ALIF_NEWREF(res_);
-		}
-		sepLen = 0;
-		maxChar = 0;
-	}
-	else {
-		if (_separator == nullptr) {
-			sep_ = alifUStr_fromOrdinal(' ');
-			if (!sep_)
-				goto onError;
-			sepLen = 1;
-			maxChar = 32;
-		}
-		else {
-			if (!ALIFUSTR_CHECK(_separator)) {
-				//alifErr_format(_alifExcTypeError_,
-					//"separator: expected str instance,"
-					//" %.80s found",
-					//ALIF_TYPE(_separator)->name);
-				goto onError;
-			}
-			sep_ = _separator;
-			sepLen = ALIFUSTR_GET_LENGTH(_separator);
-			maxChar = ALIFUSTR_MAX_CHAR_VALUE(_separator);
-
-			ALIF_INCREF(sep_);
-		}
-		lastObj = sep_;
-	}
-
-	sz_ = 0;
-	useMemCpy = 1;
-	for (i_ = 0; i_ < _seqLen; i_++) {
-		AlifUSizeT addSZ{};
-		item = _items[i_];
-		if (!ALIFUSTR_CHECK(item)) {
-			//alifErr_format(_alifExcTypeError_,
-				//"sequence item %zd: expected str instance,"
-				//" %.80s found",
-				//i, ALIF_TYPE(item)->name);
-			goto onError;
-		}
-		addSZ = ALIFUSTR_GET_LENGTH(item);
-		itemMaxChar = ALIFUSTR_MAX_CHAR_VALUE(item);
-		maxChar = ALIF_MAX(maxChar, itemMaxChar);
-		if (i_ != 0) {
-			addSZ += sepLen;
-		}
-		if (addSZ > (AlifUSizeT)(ALIF_SIZET_MAX - sz_)) {
-			alifErr_setString(_alifExcOverflowError_,
-				"نتائج ضم() طويلة جداً ولا يمكن تخزينها في نوع نصوص ألف");
-			goto onError;
-		}
-		sz_ += addSZ;
-		if (useMemCpy and lastObj != nullptr) {
-			if (ALIFUSTR_KIND(lastObj) != ALIFUSTR_KIND(item))
-				useMemCpy = 0;
-		}
-		lastObj = item;
-	}
-
-	res_ = alifUStr_new(sz_, maxChar);
-	if (res_ == nullptr)
-		goto onError;
-
-	/* Catenate everything. */
-	if (useMemCpy) {
-		resData = ALIFUSTR_1BYTE_DATA(res_);
-		kind = ALIFUSTR_KIND(res_);
-		if (sepLen != 0)
-			sepData = ALIFUSTR_1BYTE_DATA(sep_);
-	}
-
-	if (useMemCpy) {
-		for (i_ = 0; i_ < _seqLen; ++i_) {
-			AlifSizeT itemlen{};
-			item = _items[i_];
-
-			/* Copy item, and maybe the separator. */
-			if (i_ and sepLen != 0) {
-				memcpy(resData,
-					sepData,
-					kind * sepLen);
-				resData += kind * sepLen;
-			}
-
-			itemlen = ALIFUSTR_GET_LENGTH(item);
-			if (itemlen != 0) {
-				memcpy(resData,
-					ALIFUSTR_DATA(item),
-					kind * itemlen);
-				resData += kind * itemlen;
-			}
-		}
-	}
-	else {
-		for (i_ = 0, resOffset = 0; i_ < _seqLen; ++i_) {
-			AlifSizeT itemlen{};
-			item = _items[i_];
-
-			if (i_ and sepLen != 0) {
-				_alifUStr_fastCopyCharacters(res_, resOffset, sep_, 0, sepLen);
-				resOffset += sepLen;
-			}
-
-			itemlen = ALIFUSTR_GET_LENGTH(item);
-			if (itemlen != 0) {
-				_alifUStr_fastCopyCharacters(res_, resOffset, item, 0, itemlen);
-				resOffset += itemlen;
-			}
-		}
-	}
-
-	ALIF_XDECREF(sep_);
-	return res_;
-
-onError:
-	ALIF_XDECREF(sep_);
-	ALIF_XDECREF(res_);
-	return nullptr;
-}
 
 
 
-void _alifUStr_fastFill(AlifObject* _unicode, AlifSizeT _start,
-	AlifSizeT _length, AlifUCS4 _fillChar) { // 10101
-	const AlifIntT kind = ALIFUSTR_KIND(_unicode);
-	void* data = ALIFUSTR_DATA(_unicode);
-	uStr_fill(kind, data, _fillChar, _start, _length);
-}
 
-AlifSizeT alifUStr_fill(AlifObject* _unicode, AlifSizeT _start,
-	AlifSizeT _length, AlifUCS4 _fillChar) { // 10114
-	AlifSizeT maxlen{};
 
-	if (!ALIFUSTR_CHECK(_unicode)) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-	if (uStr_checkModifiable(_unicode))
-		return -1;
-
-	if (_start < 0) {
-		alifErr_setString(_alifExcIndexError_, "مؤشر النص خارج النطاق");
-		return -1;
-	}
-	if (_fillChar > ALIFUSTR_MAX_CHAR_VALUE(_unicode)) {
-		alifErr_setString(_alifExcValueError_,
-			"الحروف المحشورة اكبر من "
-			"الحد الأقصى لعدد حروف النص");
-		return -1;
-	}
-
-	maxlen = ALIFUSTR_GET_LENGTH(_unicode) - _start;
-	_length = ALIF_MIN(maxlen, _length);
-	if (_length <= 0)
-		return 0;
-
-	_alifUStr_fastFill(_unicode, _start, _length, _fillChar);
-	return _length;
-}
 
 
 static AlifObject* split(AlifObject* _self,
@@ -6250,45 +6052,6 @@ AlifIntT alifUStr_compare(AlifObject* _left, AlifObject* _right) { // 10996
 	return -1;
 }
 
-AlifIntT alifUStr_compareWithASCIIString(AlifObject* _uni, const char* _str) { // 11013
-	AlifSizeT i_{};
-	AlifIntT kind{};
-	AlifUCS4 chr{};
-
-	kind = ALIFUSTR_KIND(_uni);
-	if (kind == AlifUStrKind_::AlifUStr_1Byte_Kind) {
-		const void* data = ALIFUSTR_1BYTE_DATA(_uni);
-		AlifUSizeT len1 = (AlifUSizeT)ALIFUSTR_GET_LENGTH(_uni);
-		AlifUSizeT len, len2 = strlen(_str);
-		AlifIntT cmp_{};
-
-		len = ALIF_MIN(len1, len2);
-		cmp_ = memcmp(data, _str, len);
-		if (cmp_ != 0) {
-			if (cmp_ < 0)
-				return -1;
-			else
-				return 1;
-		}
-		if (len1 > len2)
-			return 1; /* _uni is longer */
-		if (len1 < len2)
-			return -1; /* _str is longer */
-		return 0;
-	}
-	else {
-		const void* data = ALIFUSTR_DATA(_uni);
-		/* Compare Unicode string and source character set string */
-		for (i_ = 0; (chr = ALIFUSTR_READ(kind, data, i_)) and _str[i_]; i_++)
-			if (chr != (unsigned char)_str[i_])
-				return (chr < (unsigned char)(_str[i_])) ? -1 : 1;
-		if (ALIFUSTR_GET_LENGTH(_uni) != i_ or chr)
-			return 1; /* _uni is longer */
-		if (_str[i_])
-			return -1; /* _str is longer */
-		return 0;
-	}
-}
 
 AlifIntT alifUStr_equalToUTF8(AlifObject* _uStr, const char* _str) { // 11058
 	return alifUStr_equalToUTF8AndSize(_uStr, _str, strlen(_str));
@@ -6357,14 +6120,6 @@ AlifIntT alifUStr_equalToUTF8AndSize(AlifObject* _uStr,
 	return s_ == ends;
 }
 
-AlifIntT _alifUStr_equalToASCIIString(AlifObject* _uStr, const char* _str) { // 11135
-	AlifUSizeT len_{};
-	if (!ALIFUSTR_IS_ASCII(_uStr))
-		return 0;
-	len_ = (AlifUSizeT)ALIFUSTR_GET_LENGTH(_uStr);
-	return strlen(_str) == len_ and
-		memcmp(ALIFUSTR_1BYTE_DATA(_uStr), _str, len_) == 0;
-}
 
 
 AlifObject* alifUStr_richCompare(AlifObject* _left, AlifObject* _right, AlifIntT _op) { // 11193
@@ -6408,50 +6163,6 @@ AlifIntT alifUStr_eq(AlifObject* _aa, AlifObject* _bb) { // 11229
 
 
 
-AlifObject* alifUStr_concat(AlifObject* _left, AlifObject* _right) { // 11295
-	AlifObject* result{};
-	AlifUCS4 maxChar{}, maxChar2{};
-	AlifSizeT leftLen{}, rightLen{}, newLen{};
-
-	if (ensure_uStr(_left) < 0)
-		return nullptr;
-
-	if (!ALIFUSTR_CHECK(_right)) {
-		//alifErr_format(_alifExcTypeError_,
-		//	"can only concatenate str (not \"%.200s\") to str",
-		//	ALIF_TYPE(_right)->name);
-		return nullptr;
-	}
-
-	/* Shortcuts */
-	AlifObject* empty = uStr_getEmpty();  // Borrowed reference
-	if (_left == empty) {
-		return alifUStr_fromObject(_right);
-	}
-	if (_right == empty) {
-		return alifUStr_fromObject(_left);
-	}
-
-	leftLen = ALIFUSTR_GET_LENGTH(_left);
-	rightLen = ALIFUSTR_GET_LENGTH(_right);
-	if (leftLen > ALIF_SIZET_MAX - rightLen) {
-		alifErr_setString(_alifExcOverflowError_,
-			"النص طويل جداً ولا يمكن ضمه مع بعضه");
-		return nullptr;
-	}
-	newLen = leftLen + rightLen;
-
-	maxChar = ALIFUSTR_MAX_CHAR_VALUE(_left);
-	maxChar2 = ALIFUSTR_MAX_CHAR_VALUE(_right);
-	maxChar = ALIF_MAX(maxChar, maxChar2);
-
-	/* Concat the two Unicode strings */
-	result = alifUStr_new(newLen, maxChar);
-	if (result == nullptr) return nullptr;
-	_alifUStr_fastCopyCharacters(result, 0, _left, 0, leftLen);
-	_alifUStr_fastCopyCharacters(result, leftLen, _right, 0, rightLen);
-	return result;
-}
 
 void alifUStr_append(AlifObject** _pLeft, AlifObject* _right) { // 11344
 	AlifObject* left{}, * res{};
@@ -6791,37 +6502,6 @@ AlifObject* _alifUStr_xStrip(AlifObject* _self,
 	return alifUStr_subString(_self, i, j);
 }
 
-AlifObject* alifUStr_subString(AlifObject* _self,
-	AlifSizeT _start, AlifSizeT _end) { // 12304
-	const unsigned char* data{};
-	AlifIntT kind{};
-	AlifSizeT length{};
-
-	length = ALIFUSTR_GET_LENGTH(_self);
-	_end = ALIF_MIN(_end, length);
-
-	if (_start == 0 and _end == length)
-		return uStr_resultUnchanged(_self);
-
-	if (_start < 0 or _end < 0) {
-		alifErr_setString(_alifExcIndexError_, "مؤشر النص تجاوز الحد");
-		return nullptr;
-	}
-	if (_start >= length or _end < _start)
-		ALIF_RETURN_UNICODE_EMPTY;
-
-	length = _end - _start;
-	if (ALIFUSTR_IS_ASCII(_self)) {
-		data = ALIFUSTR_1BYTE_DATA(_self);
-		return _alifUStr_fromASCII((const char*)(data + _start), length);
-	}
-	else {
-		kind = ALIFUSTR_KIND(_self);
-		data = ALIFUSTR_1BYTE_DATA(_self);
-		return alifUStr_fromKindAndData(kind,
-			data + kind * _start, length);
-	}
-}
 
 static AlifObject* do_strip(AlifObject* self, AlifIntT striptype) { // 12366
 	AlifSizeT len{}, i{}, j{};
