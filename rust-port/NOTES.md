@@ -4584,3 +4584,18 @@ order) and three full ports found nothing; the diff named the field on the first
 - ملاحظة: `ك` وحدها ليست اسمًا صالحًا، فسقط أول سطر في `conf182` عند
   `ك = 1234567`. هذه المشاهدة الثالثة لقاعدة الجزيئات المُلحقة، وهذه المرة في
   موضع اختبار لا في التسمية.
+
+## Judge a build by the archives on its link line, never by the prefix of its symbols
+
+Counting `alifRust*` symbols said a hybrid build was pure and a pure build was
+hybrid, in the same evening, and it cost the night. `alifRustC_`, `alifRustP_`,
+`alifRustAST_` and `alifRustParser_` are C++ bridge functions the Rust crates
+call; `alifRustUStr_` is the only Rust code the reference build carries, and it
+carries it because no C++ formatter exists to carry instead. The evidence that
+settles it is which `rust-port/*/target/release/lib*.a` archives appear on the
+link command, and `scripts/build-reference.sh` prints exactly that.
+
+The opposite mistake is the same mistake. "Both builds agree" meant 266 green
+tests that cannot see formatting at all, because both binaries format strings
+through the same Rust engine. A corpus that passes under both builds is evidence
+about what it exercises, and it exercises nothing on that path.
