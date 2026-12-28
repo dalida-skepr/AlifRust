@@ -69,6 +69,54 @@ const void* alifRustC_decodeUTF8Ref(const char* _s, int64_t _size, int64_t* _con
 	return (const void*)alifUStr_decodeUTF8StatefulCpp(_s, (AlifSizeT)_size, nullptr, (AlifSizeT*)_consumed);
 }
 
+/* ---- عقد محرّك التنسيق (انظر NOTES.md) ---- */
+/* ++C يقرأ المواصفة والوسيط، ورست يحوّل ويكتب. هذه دوال الكتابة التي يعبر منها
+   رست إلى المخزن، ضيقةً حتى لا يُعرَف تخطيط المخزن في رست ولا يُعبر الجسر لكل بايت. */
+
+struct AlifFormatSpec {
+	int conversion;
+	int flags;
+	int64_t width;
+	int64_t precision;
+};
+
+struct AlifFormatValue {
+	int type;
+	int64_t i;
+	uint64_t u;
+	double d;
+	const void* p;
+	void* o;
+};
+
+/* نداء واحد لكل تحويل: رست يبني وحدات التحويل كاملة في مخزنه، ثم تُكتب هنا
+   دفعة واحدة. لا نداء جسر لكل محرف ولا لكل بايت. */
+void* alifRustC_objectRepr(void* _obj) {
+	return (void*)alifObject_repr((AlifObject*)_obj);
+}
+
+void* alifRustC_objectStr(void* _obj) {
+	return (void*)alifObject_str((AlifObject*)_obj);
+}
+
+int alifRustC_writerWriteStr(void* _writer, void* _str) {
+	return alifUStrWriter_writeStr((AlifUStrWriter*)_writer, (AlifObject*)_str);
+}
+
+int alifRustC_writerWriteUnits(void* _writer, const uint32_t* _units, int64_t _len,
+		uint32_t _maxChar) {
+	AlifUStrWriter* writer = (AlifUStrWriter*)_writer;
+	if (ALIFUSTRWRITER_PREPARE(writer, (AlifSizeT)_len, _maxChar) < 0) {
+		return -1;
+	}
+	for (int64_t i = 0; i < _len; i++) {
+		if (alifUStrWriter_writeChar(writer, _units[i]) < 0) {
+			return -1;
+		}
+	}
+	return 0;
+}
+
 /* نداء واحد يعطي المؤشر والنوع معًا: الحلقة الساخنة لا تعبر الجسر لكل محرف */
 const void* alifRustC_ustrDataKind(AlifObject* _o, int* _kind) {
 	*_kind = (int)ALIFUSTR_KIND(_o);

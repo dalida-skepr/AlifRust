@@ -555,3 +555,472 @@ pub unsafe extern "C" fn alifRustUStr_fromString(u: *const c_char) -> P {
     }
     alifRustUStr_decodeUTF8(u as *const u8, size, null_mut())
 }
+
+// ---- محرّك التنسيق: التحويل بعد أن يقرأ ++C المواصفة والوسيط ----
+
+/// أعلام ++C في `uStr_fromFormatArg`.
+pub const F_LJUST: i32 = 1;
+pub const F_ZERO: i32 = 2;
+pub const F_ALT: i32 = 4;
+
+/// أنواع الوسائط في العقد (انظر NOTES.md).
+pub const ALIF_FMT_INT: i32 = 1;
+pub const ALIF_FMT_LONG: i32 = 2;
+pub const ALIF_FMT_LONGLONG: i32 = 3;
+pub const ALIF_FMT_SIZE: i32 = 4;
+pub const ALIF_FMT_PTRDIFF: i32 = 5;
+pub const ALIF_FMT_INTMAX: i32 = 6;
+pub const ALIF_FMT_WSTR: i32 = 9;
+
+#[repr(C)]
+pub struct AlifFormatSpec {
+    pub conversion: i32,
+    pub flags: i32,
+    pub width: i64,
+    pub precision: i64,
+}
+
+#[repr(C)]
+pub struct AlifFormatValue {
+    pub type_: i32,
+    pub i: i64,
+    pub u: u64,
+    pub d: f64,
+    pub p: *const c_void,
+    pub o: *mut c_void,
+}
+
+extern "C" {
+    fn alifRustC_writerWriteStr(writer: *mut c_void, obj: *mut c_void) -> i32;
+    fn alifRustC_objectStr(obj: *mut c_void) -> *mut c_void;
+    fn alifRustC_objectRepr(obj: *mut c_void) -> *mut c_void;
+    fn alifRustC_writerWriteUnits(
+        writer: *mut c_void,
+        units: *const u32,
+        len: i64,
+        maxChar: u32,
+    ) -> i32;
+}
+
+/// أرقام صحيحة فقط في هذه الشريحة: d i u o x X.
+#[inline]
+fn isSigned(conv: i32) -> bool {
+    conv == b'd' as i32 || conv == b'i' as i32
+}
+
+#[inline]
+fn baseOf(conv: i32) -> u32 {
+    match conv as u8 {
+        b'o' => 8,
+        b'x' | b'X' => 16,
+        _ => 10,
+    }
+}
+
+#[inline]
+fn digitOf(v: u32, upper: bool) -> u32 {
+    if v < 10 {
+        b'0' as u32 + v
+    } else if upper {
+        b'A' as u32 + (v - 10)
+    } else {
+        b'a' as u32 + (v - 10)
+    }
+}
+
+/// `alifRustUStr_formatOne`: يستقبل ما قرأه ++C، ويعيد 0 أو -1.
+/// الكتابة كلها في مخزن رست ثم نداء جسر واحد، لا نداء لكل محرف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_formatOne(
+    writer: *mut c_void,
+    spec: *const AlifFormatSpec,
+    value: *const AlifFormatValue,
+) -> i32 {
+    let mut buf: [u32; 256] = [0; 256];
+    let n = alifRustUStr_formatTo(buf.as_mut_ptr(), 256, spec, value);
+    if n < 0 {
+        return -1;
+    }
+    let maxChar = if (*spec).conversion == b'X' as i32 { 0x5A } else { 0x7A };
+    alifRustC_writerWriteUnits(writer, buf.as_ptr(), n, maxChar)
+}
+
+/// نفس المحرّك، لكنه يكتب في مخزن يستدعيه ++C ويعيد الطول: عبور جسر واحد
+/// لكل تحويل في المسار الحيّ بدل عبورين.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_formatTo(
+    out: *mut u32,
+    cap: i64,
+    spec: *const AlifFormatSpec,
+    value: *const AlifFormatValue,
+) -> i64 {
+    let spec = &*spec;
+    let value = &*value;
+
+    if spec.conversion == b'V' as i32 {
+        /* وسيطان: كائن (قد يكون فارغًا) ونص C؛ ++C يفضّل الكائن إن وُجد */
+        if !value.o.is_null() {
+            return formatStr(out, cap, spec, core::ptr::null(), value.o as P);
+        }
+        return formatStr(out, cap, spec, value.p as *const u8, null_mut());
+    }
+    if spec.conversion == b'p' as i32 {
+        /* ++C: sprintf("%p") ثم يضمن البادئة 0x، ويكتب بلا عرض ولا حشو */
+        let v = value.p as usize;
+        if v == 0 {
+            /* glibc يطبع (nil) للعنوان الصفري، و++C يمرّر ما يطبعه */
+            /* glibc يطبع (nil) ثم ++C يضيف 0x أمامها لأن الحرف الثاني ليس x */
+            let nil: [u32; 7] = [
+                b'0' as u32, b'x' as u32, b'(' as u32, b'n' as u32, b'i' as u32, b'l' as u32,
+                b')' as u32,
+            ];
+            if cap < 7 {
+                return -1;
+            }
+            core::ptr::copy_nonoverlapping(nil.as_ptr(), out, 7);
+            return 7;
+        }
+        let mut hexBuf: [u32; 18] = [0; 18];
+        let mut hn: usize = 0;
+        if v == 0 {
+            hexBuf[hn] = b'0' as u32;
+            hn += 1;
+        } else {
+            let mut shift = (core::mem::size_of::<usize>() * 8) as i32 - 4;
+            let mut started = false;
+            while shift >= 0 {
+                let nib = ((v >> shift) & 0xF) as u32;
+                if nib != 0 || started {
+                    started = true;
+                    hexBuf[hn] = digitOf(nib, false);
+                    hn += 1;
+                }
+                shift -= 4;
+            }
+        }
+        let total = 2 + hn;
+        if (total as i64) > cap {
+            return -1;
+        }
+        *out = b'0' as u32;
+        *out.add(1) = b'x' as u32;
+        let mut k: usize = 0;
+        while k < hn {
+            *out.add(2 + k) = hexBuf[k];
+            k += 1;
+        }
+        return total as i64;
+    }
+    if spec.conversion == b'S' as i32 {
+        let strObj = alifRustC_objectStr(value.o);
+        if strObj.is_null() {
+            return -1;
+        }
+        return formatStr(out, cap, spec, core::ptr::null(), strObj as P);
+    }
+    if spec.conversion == b's' as i32 {
+        if value.type_ == ALIF_FMT_WSTR {
+            return formatWideStr(out, cap, spec, value.p as *const i32);
+        }
+        return formatStr(out, cap, spec, value.p as *const u8, null_mut());
+    }
+    if spec.conversion == b'U' as i32 {
+        return formatStr(out, cap, spec, core::ptr::null(), value.o as P);
+    }
+    if spec.conversion == b'c' as i32 {
+        /* ++C يرفض العرض والدقة مع الحرف (ويُنهار مع العرض: عيب ١٥) */
+        if spec.width >= 0 || spec.precision >= 0 {
+            return -1;
+        }
+        let ch = value.i as u32;
+        if ch > 0x10FFFF {
+            return -1;
+        }
+        if cap < 1 {
+            return -1;
+        }
+        *out = ch;
+        return 1;
+    }
+
+    if !isSigned(spec.conversion)
+        && spec.conversion != b'u' as i32
+        && spec.conversion != b'o' as i32
+        && spec.conversion != b'x' as i32
+        && spec.conversion != b'X' as i32
+    {
+        return -1;
+    }
+
+    let signed = isSigned(spec.conversion);
+    let negative = signed && value.i < 0;
+    let mut magnitude: u64 = if signed {
+        if negative {
+            (value.i as i128).unsigned_abs() as u64
+        } else {
+            value.i as u64
+        }
+    } else {
+        value.u
+    };
+
+    let base = baseOf(spec.conversion);
+    let upper = spec.conversion == b'X' as i32;
+
+    /* الأرقام بلا عرض ولا دقة، كما يفعل libc داخل ++C */
+    let mut digits: [u32; 72] = [0; 72];
+    let mut n: usize = 0;
+    if magnitude == 0 {
+        /* ++C يطبع الصفر دائمًا ولو كانت الدقة صفرًا (خلافًا للمعيار) */
+        digits[n] = b'0' as u32;
+        n += 1;
+    } else {
+        while magnitude > 0 {
+            digits[n] = digitOf((magnitude % base as u64) as u32, upper);
+            n += 1;
+            magnitude /= base as u64;
+        }
+    }
+
+    /* الدقة: أقل عدد أرقام، بأصفار بادئة */
+    let mut zeros: usize = 0;
+    if spec.precision > 0 && (spec.precision as usize) > n {
+        zeros = spec.precision as usize - n;
+    }
+
+    /* ++C لا يطبّق العلم # في هذا المسار: %#x يعطي ff لا 0xff. نُكرّره حرفيًا. */
+    let prefix: [u32; 2] = [0; 2];
+    let prefixLen: usize = 0;
+    let _ = F_ALT;
+
+    let signLen: usize = if negative { 1 } else { 0 };
+    let padWithZero = spec.flags & F_ZERO != 0 && spec.flags & F_LJUST == 0;
+    /* ++C: مع F_ZERO تُلغى الدقة ويصير الحشو أصفارًا حتى العرض */
+    let zeros = if padWithZero { 0 } else { zeros };
+    let bodyLen = signLen + prefixLen + zeros + n;
+    let mut pad: usize = 0;
+    if spec.width > 0 && (spec.width as usize) > bodyLen {
+        pad = spec.width as usize - bodyLen;
+    }
+
+    let mut outBuf: [u32; 256] = [0; 256];
+    let mut outLen: usize = 0;
+
+    if !padWithZero && spec.flags & F_LJUST == 0 {
+        for _ in 0..pad {
+            put(&mut outBuf, &mut outLen, b' ' as u32);
+        }
+    }
+    if negative {
+        put(&mut outBuf, &mut outLen, b'-' as u32);
+    }
+    for i in 0..prefixLen {
+        put(&mut outBuf, &mut outLen, prefix[i]);
+    }
+    if padWithZero {
+        for _ in 0..pad {
+            put(&mut outBuf, &mut outLen, b'0' as u32);
+        }
+    }
+    for _ in 0..zeros {
+        put(&mut outBuf, &mut outLen, b'0' as u32);
+    }
+    let mut k = n;
+    while k > 0 {
+        k -= 1;
+        put(&mut outBuf, &mut outLen, digits[k]);
+    }
+    if spec.flags & F_LJUST != 0 {
+        for _ in 0..pad {
+            put(&mut outBuf, &mut outLen, b' ' as u32);
+        }
+    }
+
+    let _ = upper;
+    if (outLen as i64) > cap {
+        return -1;
+    }
+    core::ptr::copy_nonoverlapping(outBuf.as_ptr(), out, outLen);
+    outLen as i64
+}
+
+#[inline]
+fn put(buf: &mut [u32; 256], len: &mut usize, v: u32) {
+    if *len < 256 {
+        buf[*len] = v;
+        *len += 1;
+    }
+}
+
+/// `%ls`: نص عريض (wchar_t عرضه ٤ بايت على لينكس) بنفس قواعد العرض والدقة.
+unsafe fn formatWideStr(
+    out: *mut u32,
+    cap: i64,
+    spec: &AlifFormatSpec,
+    w: *const i32,
+) -> i64 {
+    if w.is_null() {
+        return -1;
+    }
+    let mut len: usize = 0;
+    while *w.add(len) != 0 {
+        if spec.precision >= 0 && len >= spec.precision as usize {
+            break;
+        }
+        len += 1;
+    }
+    let mut pad: usize = 0;
+    if spec.width > 0 && (spec.width as usize) > len {
+        pad = spec.width as usize - len;
+    }
+    if ((len + pad) as i64) > cap {
+        return -1;
+    }
+    let mut k: usize = 0;
+    if spec.flags & F_LJUST == 0 {
+        while k < pad {
+            *out.add(k) = b' ' as u32;
+            k += 1;
+        }
+    }
+    let mut i: usize = 0;
+    while i < len {
+        *out.add(k) = *w.add(i) as u32;
+        k += 1;
+        i += 1;
+    }
+    if spec.flags & F_LJUST != 0 {
+        while k < pad + len {
+            *out.add(k) = b' ' as u32;
+            k += 1;
+        }
+    }
+    (len + pad) as i64
+}
+
+/// `%s` (نص C ب UTF-8) و`%U` (كائن نص): الدقة تحدّ عدد المحارف، والعرض حشو
+/// مسافات، والضبط يسارًا مع `-`. نفس ترتيب `uStr_fromFormatWriteStr` في ++C.
+unsafe fn formatStr(
+    out: *mut u32,
+    cap: i64,
+    spec: &AlifFormatSpec,
+    cStr: *const u8,
+    obj: P,
+) -> i64 {
+    /* الحالة الشائعة (%U بلا عرض ولا دقة): ننسخ وحدات الكائن كما هي */
+    if !obj.is_null() && spec.width < 0 && spec.precision < 0 && spec.flags & F_LJUST == 0 {
+        let len = alifRustC_ustrLen(obj);
+        if len > cap {
+            return -1;
+        }
+        let (data, kind) = shape(obj);
+        let mut i: i64 = 0;
+        while i < len {
+            *out.offset(i as isize) = readUnit(data, kind, i);
+            i += 1;
+        }
+        return len;
+    }
+
+    let mut units: std::vec::Vec<u32> = std::vec::Vec::new();
+
+    if !obj.is_null() {
+        let len = alifRustC_ustrLen(obj);
+        let (data, kind) = shape(obj);
+        let mut i: i64 = 0;
+        while i < len {
+            units.push(readUnit(data, kind, i));
+            i += 1;
+        }
+    } else {
+        if cStr.is_null() {
+            return -1;
+        }
+        let mut n: usize = 0;
+        while *cStr.add(n) != 0 {
+            n += 1;
+        }
+        /* ++C يحدّ الدقة على النص ب UTF-8 بعدد البايتات لا المحارف */
+        if spec.precision >= 0 && (spec.precision as usize) < n {
+            n = spec.precision as usize;
+        }
+        let bytes = core::slice::from_raw_parts(cStr, n);
+        let mut i: usize = 0;
+        while i < bytes.len() {
+            let b0 = bytes[i] as u32;
+            if b0 < 0x80 {
+                units.push(b0);
+                i += 1;
+            } else if b0 >= 0xC2 && b0 <= 0xDF {
+                if i + 1 >= bytes.len() {
+                    break; /* ذيل مقطوع بسبب الدقة: ++C يُسقطه ويكمل */
+                }
+                units.push(((b0 & 0x1F) << 6) | (bytes[i + 1] as u32 & 0x3F));
+                i += 2;
+            } else if b0 >= 0xE0 && b0 <= 0xEF {
+                if i + 2 >= bytes.len() {
+                    break;
+                }
+                units.push(
+                    ((b0 & 0x0F) << 12)
+                        | ((bytes[i + 1] as u32 & 0x3F) << 6)
+                        | (bytes[i + 2] as u32 & 0x3F),
+                );
+                i += 3;
+            } else if b0 >= 0xF0 && b0 <= 0xF4 {
+                if i + 3 >= bytes.len() {
+                    break;
+                }
+                units.push(
+                    ((b0 & 0x07) << 18)
+                        | ((bytes[i + 1] as u32 & 0x3F) << 12)
+                        | ((bytes[i + 2] as u32 & 0x3F) << 6)
+                        | (bytes[i + 3] as u32 & 0x3F),
+                );
+                i += 4;
+            } else {
+                return -1;
+            }
+        }
+    }
+
+    if !obj.is_null() && spec.precision >= 0 && (spec.precision as usize) < units.len() {
+        /* الكائن النصي: الدقة بعدد المحارف */
+        units.truncate(spec.precision as usize);
+    }
+
+    let mut maxChar: u32 = 0;
+    for u in units.iter() {
+        if *u > maxChar {
+            maxChar = *u;
+        }
+    }
+
+    let mut pad: usize = 0;
+    if spec.width > 0 && (spec.width as usize) > units.len() {
+        pad = spec.width as usize - units.len();
+    }
+
+    let mut outBuf: [u32; 256] = [0; 256];
+    let mut outLen: usize = 0;
+    if spec.flags & F_LJUST == 0 {
+        for _ in 0..pad {
+            put(&mut outBuf, &mut outLen, b' ' as u32);
+        }
+    }
+    for u in units.iter() {
+        put(&mut outBuf, &mut outLen, *u);
+    }
+    if spec.flags & F_LJUST != 0 {
+        for _ in 0..pad {
+            put(&mut outBuf, &mut outLen, b' ' as u32);
+        }
+    }
+
+    let _ = maxChar;
+    if (outLen as i64) > cap {
+        return -1;
+    }
+    core::ptr::copy_nonoverlapping(outBuf.as_ptr(), out, outLen);
+    outLen as i64
+}
