@@ -158,6 +158,7 @@ AlifIntT _alif_setFileSystemEncoding(const char* _encoding,
 
 
 
+#ifdef ALIF_RUST_RUNTIME
 AlifStatus _alifArgv_asWStrList(const AlifArgv* _args, AlifWStringList* _list) {
 	AlifRustPcStatus st{};
 	alifRustPreCmdline_argvAsWStrList((const void*)_args, (void*)_list, &st);
@@ -166,6 +167,46 @@ AlifStatus _alifArgv_asWStrList(const AlifArgv* _args, AlifWStringList* _list) {
 	}
 	return ALIFSTATUS_OK();
 }
+#else
+// The C++ body, kept for the builds that do not link the runtime crate
+// (Windows today): 3056e59d deleted it while the call site stayed outside
+// the #ifdef, so the windows project compiled a function whose type and
+// callee only exist under ALIF_RUST_RUNTIME.
+AlifStatus _alifArgv_asWStrList(const AlifArgv* _args, AlifWStringList* _list) { // 78
+
+
+	AlifWStringList wArgv = ALIFWIDESTRINGLIST_INIT;
+	if (_args->useBytesArgv) {
+		wArgv.items = (wchar_t**)alifMem_dataAlloc(_args->argc * sizeof(wchar_t*));
+		if (wArgv.items == nullptr) {
+			return ALIFSTATUS_NO_MEMORY();
+		}
+
+		for (AlifIntT i = 0; i < _args->argc; i++) {
+			AlifUSizeT len{};
+			wchar_t* arg = alif_decodeLocale(_args->bytesArgv[i], &len);
+			if (arg == nullptr) {
+				_alifWStringList_clear(&wArgv);
+				DECODE_LOCALE_ERR("command line arguments", len);
+			}
+			wArgv.items[i] = arg;
+			wArgv.length++;
+		}
+
+		_alifWStringList_clear(_list);
+		*_list = wArgv;
+	}
+	else {
+		wArgv.length = _args->argc;
+		wArgv.items = (wchar_t**)_args->wcharArgv;
+		if (_alifWStringList_copy(_list, &wArgv)) {
+			return ALIFSTATUS_NO_MEMORY();
+		}
+	}
+
+	return ALIFSTATUS_OK();
+}
+#endif
 
 
 /* ---------------------------------- AlifPreCmdline ---------------------------------- */
