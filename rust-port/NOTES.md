@@ -3113,3 +3113,39 @@ Two hypotheses now dead by measurement, both of which looked obvious from the so
 ~1.3 ns per opcode is inside the arms themselves - the stack-ref handling and the refcount work
 each arm does - not in the dispatch. That is where the port's case already rests, and chasing the
 dispatch further is chasing nothing.
+
+## The lookup chain: bridge inventory, written before the code
+
+`_alifType_lookupRef` (TypeObject.cpp:2997) is exported and called from other objects, so the plain
+rename works for those callers. It is also called from `_alifType_getAttroImpl` in the same object,
+so that one call site has to go through the `override:` forwarder or it will keep reaching the C++
+copy - the clear_slots trap again, in a function that has both kinds of caller.
+
+Layout is already checked (26/26): `TypeCacheEntry` 24 bytes, version 0, sequence 4, name 8,
+value 16, and `AlifTypeObject::versionTag` at 384. `lookup_tpMro` is literally `type->mro`, so the
+MRO offset 352 covers it; `lookup_tpDict` needs its offset added to the same check.
+
+Bridges, all thin, none of them a hot inner loop:
+
+| bridge | C++ | notes |
+|---|---|---|
+| `typeCache()` | `get_typeCache()` | the table base |
+| `interp()` | `_alifInterpreter_get()` | for the version tag |
+| `tryIncRef(o)` | `alif_tryIncRef` | static inline today; becomes a call |
+| `beginTypeLock()` / `endTypeLock()` | `BEGIN_TYPE_LOCK` / `END_TYPE_LOCK` | critical section macros |
+| `assignVersionTag(interp, type)` | `assign_versionTag` | static |
+| `updateCache(entry, name, version, res)` | `updateCache_gilDisabled` | static |
+| `hashFast(name)` | `alifObject_hashFast` | static inline today; becomes a call |
+| `typeReady(type)` | `alifType_ready` | |
+| `dictGetItemRefKnownHash(dict, name, hash, out)` | `alifDict_getItemRefKnownHash` | |
+| `isReadying(type)` | `is_readying` | static inline |
+| `cacheableName(name)` | `MCACHE_CACHEABLE_NAME` | macro |
+| `yieldNow()` | `alif_yield` | the seqlock spin |
+
+The seqlock itself goes inline in Rust, which is where the win is: `_alifSeqLock_beginRead` and
+`_alifSeqLock_endRead` are out-of-line functions in Lock.cpp today, two calls per lookup, and the
+protocol is a load, a spin while the sequence is odd, and a fence plus compare at the end.
+
+Against that, `tryIncRef` and `hashFast` are inlined today and become calls. If b11 comes out worse
+after the first stage, the answer is to inline those two the same way - the refcount is an atomic on
+a layout-checked field - rather than to bridge them.
