@@ -118,20 +118,28 @@ USTR_FILTER = $(OBJ_DIR)/AlifCore/Objects/UStrObject.o
 USTR_OBJ = $(BUILD_DIR)/UStrObject_rustc.o
 USTR_DEF = -DALIF_RUST_USTR=1
 USTR_PREP = $(USTR_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/UStrObject.o $(USTR_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
-USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(USTR_DIR)/switch.o $(USTR_DIR)/bridges.o -Wl,--start-group $(USTR_DIR)/target/release/libalif_ustr.a -Wl,--end-group
+USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(USTR_DIR)/switch.o $(USTR_DIR)/bridges.o -Wl,--start-group $(USTR_LIBDIR)/libalif_ustr.a -Wl,--end-group
+
+# USTR_TARGET names the Rust target for a cross build (android passes
+# aarch64-linux-android); empty means the host.
+ifneq ($(USTR_TARGET),)
+	USTR_LIBDIR = $(USTR_DIR)/target/$(USTR_TARGET)/release
+else
+	USTR_LIBDIR = $(USTR_DIR)/target/release
+endif
 
 # The strings crate is part of the default build now, so building it is the
 # Makefile's job, not something every caller has to remember to do first. A job
 # that ran make release without rust-port/build.sh used to fail with "cannot find
 # ../rust-port/ustr/target/release/libalif_ustr.a".
-$(USTR_DIR)/target/release/libalif_ustr.a: $(wildcard $(USTR_DIR)/src/*.rs) $(USTR_DIR)/Cargo.toml
-	@echo "== cargo: ustr"
-	@cd $(USTR_DIR) && cargo build --release
+$(USTR_LIBDIR)/libalif_ustr.a: $(wildcard $(USTR_DIR)/src/*.rs) $(USTR_DIR)/Cargo.toml
+	@echo "== cargo: ustr $(USTR_TARGET)"
+	@cd $(USTR_DIR) && cargo build --release $(if $(USTR_TARGET),--target $(USTR_TARGET),)
 
 $(USTR_DIR)/bridges.o: $(USTR_DIR)/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
-USTR_DEPS = $(USTR_DIR)/target/release/libalif_ustr.a $(USTR_DIR)/bridges.o
+USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o
 
 # Cross builds are the one exception: the strings crate is built for the host, so
 # an aarch64 link cannot take it. The android job passes USE_RUST_USTR=0 and says
