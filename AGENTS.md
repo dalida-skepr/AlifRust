@@ -13,6 +13,13 @@ Every instruction the owner gives is appended here as a rule, in English, in his
 - Never break the C++ build. Keep the Rust path behind a flag (USE_RUST_LEXER and its successors) until its gate passes.
 - The C++ side is the reference to compare against, never a place to write new code.
 - `problems-لغة-ألف.md` lists every defect in the language itself, one or two lines each (symptom, file/function, status, repro). It stays in Arabic.
+- **Rule: an exit code is not evidence.** Compare stdout and stderr with it, always.
+  Three separate cases in one week where exit zero hid a wrong answer: four programs
+  in `problems-لغة-ألف.md` print their defect and exit 0 (empty-pattern replace, عدم
+  with a width, no base exception class, no separator in اطبع), the class-creation
+  port returned success while doing nothing, and main recorded a defect that changed
+  shape from a crash to silence with exit 0. A check that only reads the status is a
+  check that passes when the program does nothing at all.
 - **Rule: a number is not published until its artifact is committed.** A performance
   figure needs, in the tree, the input generator with its seed, one driver that runs in
   both configurations, the build command, and a checksum or token count proving both
