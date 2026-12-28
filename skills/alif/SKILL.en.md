@@ -30,10 +30,10 @@ time, or appears to work and produces a wrong answer. Do not try any of them:
 | `2 ** 3` | `**` does not exist | `2 ^ 3` — `^` is the power operator |
 | `1 \ 0` | division by zero **crashes the interpreter** (SIGSEGV); it does not raise | check the divisor before dividing |
 | `عدد(...)`, `قائمة(...)`, `مجموعة(...)`, `ترتيب(...)`, `مطلق(...)`, `جولة(...)`, `جرد(...)`, `مفتاح(...)`, `قيم(...)`, `خطأ_فهرس` | these names do not exist | see the builtin table below |
-| `غير_متزامن`, `انتظر` | no async support | there is no substitute; restructure synchronously |
+| `غير_متزامن`, `انتظر` | no async support (measured: `tests/conformance/probe03_async.alif`, both are syntax errors because both are reserved words) | restructure synchronously; there is no substitute |
 | `التالي`, `عائد`, `ارسل` | no way to advance a generator by hand, and no `عائد` / `ارسل` names | `انتج` does work: a function that contains it returns a `مولد`, consumed by `لكل … في` or a comprehension, and only once |
 | `ك` as a variable name | `ك` is the keyword that binds the exception in `خلل … ك س`, so `لكل ك في س:` is a syntax error | name the loop variable something else, such as `مفتاح` |
-| `اخيرا:` | no finally block | put cleanup after the `حاول`/`خلل` block |
+| `اخيرا:` | no finally block (measured: `tests/conformance/probe02_absent_forms.alif`, a syntax error) | put cleanup after the `حاول`/`خلل` block |
 | `خاصية` | it builds a property object and does not make attribute access call it | use a plain method: `س.قيمة()` |
 | `خلل*` (exception groups) | it compiles, but running it crashes | use ordinary `خلل` |
 | generics with bounds | not available in the language | write the classes out explicitly |
@@ -267,7 +267,7 @@ Output:
 - `خلل` alone catches any exception.
 - `اطلق` with no exception inside a handler re-raises the current one.
 - `اطلق … من …` raises with a cause.
-- There is no `اخيرا:` and no `خلل*`.
+- There is no `اخيرا:` (measured, `probe02_absent_forms.alif`) and no `خلل*` (`195_exception_group_star.alif`).
 
 ---
 
@@ -477,7 +477,7 @@ Every item in this section was measured on both builds unless it says otherwise.
 
 - No generics with bounds, no async. Generators do exist (`انتج`), see the generator row in
   the table of section 2.
-- No `اخيرا:` block and no `خلل*`.
+- No `اخيرا:` block (measured, `probe02_absent_forms.alif`) and no `خلل*` (`195_exception_group_star.alif`).
 - `خاصية` does not work: reading the attribute returns a property object.
 - Division by zero crashes the whole process: check before dividing.
 - A call with more positional arguments than the function takes raises `خطأ_نوع` in the C++
