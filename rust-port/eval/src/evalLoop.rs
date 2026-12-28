@@ -871,7 +871,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(classRef);
                 stackRefClose(selfRef);
                 if sup.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(3);
+                    stackPointer = stackPointer.sub(3);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 let name = alifRustC_eval_codeName(frame, (oparg >> 2) as i32);
@@ -911,7 +912,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackPointer = (*frame).stackPointer;
                 stackRefClose(iterable);
                 if err < 0 {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(1);
@@ -931,7 +933,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(value);
                 stackRefClose(fmtSpec);
                 if resObj.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(2);
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 *stackPointer.sub(2) = AlifStackRef {
@@ -1027,7 +1030,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(lhs);
                 stackRefClose(rhs);
                 if res.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(2);
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 setLocal(frame, target, AlifStackRef { bits: res as usize });
@@ -1057,7 +1061,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 if err < 0 {
                     stackRefClose(excValueSt);
                     stackRefClose(matchTypeSt);
-                    (*frame).stackPointer = stackPointer.sub(2);
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 let mut matchObj: *mut c_void = core::ptr::null_mut();
@@ -1074,7 +1079,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(excValueSt);
                 stackRefClose(matchTypeSt);
                 if res < 0 || matchObj.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(2);
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 if alifRustC_eval_isNone(matchObj) == 0 {
@@ -1195,7 +1201,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(container);
                 stackRefClose(sub);
                 if res.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(2);
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 *stackPointer.sub(2) = AlifStackRef {
@@ -1299,7 +1306,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(lhs);
                 stackRefClose(rhs);
                 if res.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(2);
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 *stackPointer.sub(2) = AlifStackRef {
@@ -1361,7 +1369,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 };
                 stackRefClose(container);
                 if resObj.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(3);
+                    stackPointer = stackPointer.sub(3);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 *stackPointer.sub(3) = AlifStackRef {
@@ -1382,7 +1391,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(container);
                 stackRefClose(sub);
                 if err != 0 {
-                    (*frame).stackPointer = stackPointer.sub(2);
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(2);
@@ -1432,7 +1442,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(value);
                 if res == 0 {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 *stackPointer.sub(1) = AlifStackRef { bits: res };
@@ -1509,7 +1520,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(left);
                 stackRefClose(right);
                 if resObj.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(2);
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 let res: AlifStackRef;
@@ -1781,7 +1793,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(container);
                 stackRefClose(sub);
                 if err != 0 {
-                    (*frame).stackPointer = stackPointer.sub(3);
+                    stackPointer = stackPointer.sub(3);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(3);
@@ -1797,7 +1810,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(value);
                 if err < 0 {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 *stackPointer.sub(1) = AlifStackRef {
@@ -1847,7 +1861,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(iterable);
                 if iterObj.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 *stackPointer.sub(1) = AlifStackRef {
@@ -1934,7 +1949,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
                 if err != 0 {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(1);
@@ -1983,7 +1999,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(left);
                 stackRefClose(right);
                 if res < 0 {
-                    (*frame).stackPointer = stackPointer.sub(2);
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 let truth = (res as usize ^ oparg) != 0;
@@ -2011,7 +2028,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(iterableSt);
                 if noneVal.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(1);
@@ -2031,7 +2049,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackRefClose(v);
                 stackRefClose(owner);
                 if err != 0 {
-                    (*frame).stackPointer = stackPointer.sub(2);
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(2);
@@ -2049,7 +2068,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(seq);
                 if res == 0 {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.add(oparg - 1);
@@ -2068,7 +2088,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
                 if err != 0 {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(1);
@@ -2084,7 +2105,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(codeObjSt);
                 if funcObj.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 alifRustC_eval_setFunctionVersion(funcObj, codeobj);
@@ -2114,7 +2136,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                     (*frame).stackPointer = stackPointer;
                     stackRefClose(value);
                     if resObj.is_null() {
-                        (*frame).stackPointer = stackPointer.sub(1);
+                        stackPointer = stackPointer.sub(1);
+                        (*frame).stackPointer = stackPointer;
                         break 'dispatch;
                     }
                     res = AlifStackRef {
@@ -2187,7 +2210,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(v);
                 if err != 0 {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(1);
@@ -2442,7 +2466,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).stackPointer = stackPointer;
                 stackRefClose(value);
                 if resObj.is_null() {
-                    (*frame).stackPointer = stackPointer.sub(1);
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
                     break 'dispatch;
                 }
                 *stackPointer.sub(1) = AlifStackRef {
