@@ -59,5 +59,14 @@ else
     tail -3 "$work/teardown.log"
 fi
 
-echo "gil-stress: ok=$ok fails=$fails hangs=$hangs teardown=$teardown (workers=$WORKERS rounds=$ROUNDS timeout=${TLIM}s)"
-[ "$fails" -eq 0 ] && [ "$hangs" -eq 0 ] && [ "$teardown" = "ok" ]
+# مسار القفل (take_gil/drop_gil) لا يُنفَّذ في تشغيل عادي أيضًا: لا خيوط في الشجرة
+# وenabled يبقى صفرًا. بوابة gil-lockpath تُشعله وتنادي المسارين وتؤكّد الأثر.
+if bash rust-port/runtime/gil-lockpath.sh >"$work/lockpath.log" 2>&1; then
+    lockpath=ok
+else
+    lockpath=FAILED
+    tail -3 "$work/lockpath.log"
+fi
+
+echo "gil-stress: ok=$ok fails=$fails hangs=$hangs teardown=$teardown lockpath=$lockpath (workers=$WORKERS rounds=$ROUNDS timeout=${TLIM}s)"
+[ "$fails" -eq 0 ] && [ "$hangs" -eq 0 ] && [ "$teardown" = "ok" ] && [ "$lockpath" = "ok" ]
