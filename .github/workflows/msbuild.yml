@@ -6,8 +6,8 @@
 name: Alif Windows Build
 
 on:
-  push:
-    branches: ["main"]
+  # No push trigger on purpose: the release workflow calls this one, and a second
+  # run per main push would be a second signal for the same thing.
   pull_request:
     branches: ["main"]
   workflow_dispatch:

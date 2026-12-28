@@ -309,7 +309,10 @@ jobs:
     # does not have either.
     # windows-build is here because a release whose Windows build does not
     # compile is a broken tree announced as a good one.
-    needs: [linux-build, opcode-emission, windows-build]
+    # android-build is here on the same argument: it was green on the five runs
+    # before this line went in, so it can hold a release without holding it
+    # hostage.
+    needs: [linux-build, opcode-emission, windows-build, android-build]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
