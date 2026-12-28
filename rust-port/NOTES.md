@@ -103,6 +103,14 @@
   - `POP_JUMP_IF_NONE` (96): emitted at `Codegen.cpp:2529` beside `CHECK_EG_MATCH` in the
     exception-group handler path; no surface syntax for an exception group appears in `examples/`.
   Reachability is settled from the generator, never from a run - the same rule as the exception family.
+- **Opcode reachability table, measured:** `benchmarks/eval/opcode-reachability.md`. 45 handlers are
+  emitted and executed by the corpus, 55 are emittable but reached by nothing here (the gate proves
+  existence for those, not equivalence), and 1 (`INTERPRETER_EXIT`) executes from frozen-module
+  bytecode with no emitter in this tree. A green gate now says which of the three it is proving.
+  Correction worth keeping: my first pass called five opcodes unemittable after searching only
+  `Codegen.cpp`. `AlifAssemble.cpp` and the quickening table in `AlifCore_OpcodeMetaData.h` emit too,
+  and `JUMP_FORWARD` alone runs 8,000 times in the corpus. Reachability comes from every emitter, not
+  from the first file that seems to own it.
 - **Sweep for the same shape, done:** no site outside those 25 remains in `evalLoop.rs`. The
   `call_handlers.rs` sites that set the field to null bracket a C++ call that may move the stack and
   restore `caller_sp` afterwards; they are deliberate, but "null means stack base" on the C++ side
