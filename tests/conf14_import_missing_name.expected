@@ -1,0 +1,4 @@
+التتبع العكسي للخطأ (المعروض اولا مستدعى اخرا):
+  الملف "<repo>/tests/conf14_import_missing_name.alif", السطر 1, في <وحدة>
+    من الوقت استورد لا_يوجد
+خطأ_استيراد: cannot import name 'لا_يوجد' from 'الوقت' (unknown location)

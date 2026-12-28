@@ -1091,11 +1091,13 @@ AlifIntT alifSequence_setItem(AlifObject* _s, AlifSizeT _i, AlifObject* _o) { //
 		return res;
 	}
 
+	/* النداءان كانا معلَّقين، فتعود الدالة -1 بلا خطأ مضبوط: الإسناد إلى نص
+	   (كائن غير قابل للتغيير) كان يقتل المفسّر بدل أن يرفع خطأ_نوع. */
 	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->assSubscript) {
-		//type_error("%.200s is not a sequence", _s);
+		type_error("'%.200s' ليس تسلسلًا", _s);
 		return -1;
 	}
-	//type_error("'%.200s' object does not support item assignment", _s);
+	type_error("الكائن '%.200s' لا يدعم إسناد العنصر", _s);
 	return -1;
 }
 
@@ -1121,11 +1123,12 @@ AlifIntT alifSequence_delItem(AlifObject* _s, AlifSizeT _i) { // 1913
 		return res;
 	}
 
+	/* نفس العيب في الحذف: -1 بلا خطأ يعني سقوطًا عند المستدعي. */
 	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->assSubscript) {
-		//type_error("%.200s is not a sequence", _s);
+		type_error("'%.200s' ليس تسلسلًا", _s);
 		return -1;
 	}
-	//type_error("'%.200s' object doesn't support item deletion", _s);
+	type_error("الكائن '%.200s' لا يدعم حذف العنصر", _s);
 	return -1;
 }
 

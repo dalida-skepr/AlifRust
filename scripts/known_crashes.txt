@@ -10,8 +10,4 @@
 # it is in the C++ reference too, not in the port.
 tests/conf120_try.alif
 tests/conf122_traceback.alif
-tests/conf14_import_missing_name.alif
 tests/conf155_div_by_zero.alif
-tests/conf43_math_missing_name.alif
-tests/conf45_sys_missing_name.alif
-tests/conf54_str_immutable_slice.alif

@@ -4539,8 +4539,16 @@ error:
 	}
 
 done_with_errmsg:
-	//_alifErr_setImportErrorWithNameFrom(errmsg, modName, origin, _name);
-	ALIF_DECREF(errmsg);
+	/* النداء الذي يرفع الاستثناء كان معلَّقًا، فتعود الدالة nullptr بلا خطأ
+	   مضبوط؛ والمستدعي يرى nullptr بلا استثناء فيُسقط المفسّر بدل أن يطبع
+	   تتبعًا. أي: استيراد اسم غير موجود كان يقتل العملية لا يرفع خطأ. */
+	if (errmsg == nullptr) {
+		errmsg = alifUStr_fromString("cannot import name");
+	}
+	if (errmsg != nullptr) {
+		alifErr_setImportError(errmsg, modNameOrUnknown, origin);
+		ALIF_DECREF(errmsg);
+	}
 
 done:
 	ALIF_XDECREF(origin);
