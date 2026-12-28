@@ -37,6 +37,24 @@ Sources: `AlifEval.cpp:401-442` (BINARY_SUBSCR), `AlifEval.cpp:888-929` (STORE_S
 | 7 | fast path (exact list, in-range index) | not present; the C++ always calls setItem | increfs the new element, stores, decrefs the one it replaces, then releases the three stack refs | different by design; the refcounts balance - the list keeps one, the stack's is released, and an immediate is boxed once and that box is the list's |
 | 8 | fast path declines | n/a | negative or out-of-range index, dict, string, subclass fall through to the bridge | found: every decline keeps the C++ behaviour, including the error it raises |
 
+## BINARY_SLICE
+
+| # | effect | C++ | Rust | verdict |
+|---|---|---|---|---|
+| 1 | record instruction, advance one | `instrPtr`, `nextInstr += 1` | same | found |
+| 2 | read stop, start, container | `[-1]`, `[-2]`, `[-3]` | same | found |
+| 3 | build the slice, stealing start and stop | `_alifBuildSlice_consumeRefs(asSteal(start), asSteal(stop))` | `buildSliceConsume(stolenBits(start), stolenBits(stop))` | found |
+| 4 | null slice: no getItem, container still owned | `resObj = nullptr`, falls to the close | same | found |
+| 5 | drop two slots around the call, restore after | `stackPointer += -2 ... += 2` around `alifObject_getItem` | same, with the frame field published both times | found |
+| 6 | release the slice object after the call | `ALIF_DECREF(slice)` | `decref(slice)` | found |
+| 7 | release the container | `ALIFSTACKREF_CLOSE(container)` | `stackRefClose(container)` | found |
+| 8 | error: pop three, no second close | `goto pop_3_error` | shrink 3, publish, `break 'dispatch` | found |
+| 9 | success: store result at -3, drop two | `stackPointer[-3] = res; stackPointer += -2` | same | found |
+
+BINARY_SLICE is the handler that takes the most refcount steps of the family and every one of them
+matches, including the temporary two-slot drop around the `getItem` call, which is easy to drop when
+porting because it looks like bookkeeping.
+
 ## What this audit did not cover
 
 The other eleven handlers in the family (BINARY_OP, BINARY_SLICE, DELETE_SUBSCR, COMPARE_OP,
