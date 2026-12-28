@@ -51,6 +51,16 @@ jobs:
       - name: keep the C++ reference
         run: cp build/alif build/alif_cpp
 
+      # publish measures the artifact against this, on the publishing runner, so
+      # the body's numbers describe the binary people download and not a tree
+      # build from some other machine.
+      - name: hand the C++ reference to the release workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: alif-cpp-reference
+          path: build/alif_cpp
+          if-no-files-found: error
+
       - name: test C++ path
         run: bash ../scripts/run-tests.sh build/alif cpp
 
@@ -341,6 +351,12 @@ jobs:
           name: alif-android-arm64
           path: dist/android
 
+      - name: download the C++ reference
+        uses: actions/download-artifact@v4
+        with:
+          name: alif-cpp-reference
+          path: dist/ref
+
       - name: download the Windows binary
         uses: actions/download-artifact@v4
         with:
@@ -390,6 +406,19 @@ jobs:
           AND=dist/android/alif-$VERSION-android-arm64
           test -f "$AND"
           cp "$AND" "dist/alif-$VERSION-android-arm64"
+          # The body's numbers are measured here, on this runner, against the
+          # artifact itself - not carried over from a tree build on another
+          # machine. If the measurement cannot run, the body says so instead of
+          # quoting an old number.
+          chmod +x dist/ref/alif_cpp
+          BENCH=$(bash scripts/bench-release.sh 10 "$PWD/dist/alif-$VERSION-linux-x86_64" "$PWD/dist/ref/alif_cpp" 2>/dev/null \
+                  | awk 'NR>1 && NF==4 {printf "%s %s; ", $1, $4}') || BENCH=""
+          if [ -n "$BENCH" ]; then
+            BENCH_LINE="benchmark: this artifact against the C++ reference built on the same runner,
+          ten interleaved rounds, medians, ratio Rust/C++ per program: $BENCH"
+          else
+            BENCH_LINE="benchmark: not measured on this artifact"
+          fi
           WIN=dist/win/Alif.exe
           test -f "$WIN"
           cp "$WIN" "dist/alif-$VERSION-windows-x86_64.exe"
@@ -413,9 +442,7 @@ jobs:
           the bare download is not executable until you chmod +x it, because the binary finds the standard library by searching upward from its
           own directory and the bare download has none. Set ALIF_CPP_EVAL=1 to run the C++
           interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one.
-          benchmark: this binary, downloaded from this release, measured against the C++ reference
-          built from the same commit - ten interleaved rounds, medians, per program:
-          b1_nested 0.81, b2_sort 0.70, b3_queens 0.92, b4_graph 0.95, b5_hash 1.07, b6_matmul 0.68;
+          $BENCH_LINE;
           total 0.84 (the Rust build is about 16% faster overall). b4 (graph traversal) is now level
           with the C++ - it was 47% behind this morning - and b5 (dict workload) is the one remaining
           gap, about 7% slower. b5 is a known gap, not an open bug: it runs module-level code, so
