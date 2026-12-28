@@ -373,3 +373,64 @@ pub unsafe extern "C" fn alifRustFormat_stringWriter(
         }
     }
 }
+
+// ---- مدخل الأعداد الصحيحة ----
+//
+// `_alifLong_formatAdvancedWriter`: المواصفة الفارغة، ثم المحلّل بقيمتَي 'ع'
+// و'>'، ثم خريطة الحروف العربية إلى اللاتينية، ثم التوزيع. الجوهر الرقمي -
+// `format_longInternal` و`fill_number` ومعلومات اللغة - ما زال في ++C، ويُنادَى
+// بجسر: هذا مدخل الشريحة، لا الشريحة كلها.
+
+extern "C" {
+    fn alifRustC_fmtLongExact(o: P) -> i32;
+    fn alifRustC_fmtLongWriter(writer: P, o: P, base: i32, alternate: i32) -> i32;
+    fn alifRustC_fmtLongInternal(o: P, f: *const Spec, writer: P) -> i32;
+    fn alifRustC_fmtFloatInternalFromObj(o: P, f: *const Spec, writer: P) -> i32;
+}
+
+/// `_alifLong_formatAdvancedWriter`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longWriter(
+    writer: P,
+    obj: P,
+    spec: P,
+    start: i64,
+    end: i64,
+) -> i32 {
+    ensure_layout();
+
+    if start == end {
+        if alifRustC_fmtLongExact(obj) != 0 {
+            return alifRustC_fmtLongWriter(writer, obj, 10, 0);
+        }
+        return alifRustC_fmtFormatObj(obj, writer);
+    }
+
+    let mut f: Spec = core::mem::zeroed();
+    if alifRustFormat_parseSpec(obj, spec, start, end, 'ع' as u32, '>' as u32, &mut f) == 0 {
+        return -1;
+    }
+
+    // الحروف العربية إلى اللاتينية، كما في ++C.
+    f.type_ = match char::from_u32(f.type_).unwrap_or('\0') {
+        'ث' => 'b' as u32,
+        'ز' => 'c' as u32,
+        'ع' => 'd' as u32,
+        'م' => 'o' as u32,
+        'س' => 'x' as u32,
+        'ر' => 'n' as u32,
+        'ه' => 'e' as u32,
+        'ف' => 'f' as u32,
+        'ط' => 'g' as u32,
+        other => other as u32,
+    };
+
+    match char::from_u32(f.type_).unwrap_or('\0') {
+        'b' | 'c' | 'd' | 'o' | 'x' | 'n' => alifRustC_fmtLongInternal(obj, &f, writer),
+        'e' | 'f' | 'g' | '%' => alifRustC_fmtFloatInternalFromObj(obj, &f, writer),
+        _ => {
+            alifRustC_fmtUnknownType(f.type_, obj);
+            -1
+        }
+    }
+}

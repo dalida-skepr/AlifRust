@@ -1125,6 +1125,7 @@ AlifIntT _alifUStr_formatAdvancedWriter(AlifUStrWriter* _writer,
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT _alifLong_formatAdvancedWriter(AlifUStrWriter* _writer,
 	AlifObject* _obj, AlifObject* _formatSpec,
 	AlifSizeT _start, AlifSizeT _end) { // 1486
@@ -1222,6 +1223,45 @@ done:
 	ALIF_XDECREF(tmp);
 	return result;
 }
+#else /* ALIF_RUST_RUNTIME */
+//
+// مدخل الأعداد الصحيحة في رست: المواصفة الفارغة، والمحلّل، وخريطة الحروف
+// العربية، والتوزيع. الجوهر الرقمي (format_longInternal وfill_number ومعلومات
+// اللغة) ما زال هنا، والجسور أدناه هي الحدّ.
+
+extern "C" {
+int32_t alifRustFormat_longWriter(void*, AlifObject*, AlifObject*, int64_t, int64_t);
+
+int32_t alifRustC_fmtLongExact(AlifObject* _o) {
+	return ALIFLONG_CHECKEXACT(_o) ? 1 : 0;
+}
+
+int32_t alifRustC_fmtLongWriter(void* _w, AlifObject* _o, int32_t _base, int32_t _alternate) {
+	return (int32_t)_alifLong_formatWriter((AlifUStrWriter*)_w, _o, (AlifIntT)_base, (AlifIntT)_alternate);
+}
+
+int32_t alifRustC_fmtLongInternal(AlifObject* _o, const InternalFormatSpec* _f, void* _w) {
+	return (int32_t)format_longInternal(_o, _f, (AlifUStrWriter*)_w);
+}
+
+int32_t alifRustC_fmtFloatInternalFromObj(AlifObject* _o, const InternalFormatSpec* _f, void* _w) {
+	AlifObject* tmp = alifNumber_float(_o);
+	if (tmp == nullptr) {
+		return -1;
+	}
+	int32_t r = (int32_t)format_floatInternal(tmp, _f, (AlifUStrWriter*)_w);
+	ALIF_DECREF(tmp);
+	return r;
+}
+}
+
+AlifIntT _alifLong_formatAdvancedWriter(AlifUStrWriter* _writer,
+	AlifObject* _obj, AlifObject* _formatSpec,
+	AlifSizeT _start, AlifSizeT _end) { // 1486
+	return (AlifIntT)alifRustFormat_longWriter(_writer, _obj, _formatSpec,
+		(int64_t)_start, (int64_t)_end);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 AlifIntT _alifFloat_formatAdvancedWriter(AlifUStrWriter* _writer,
