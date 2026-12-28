@@ -1252,6 +1252,27 @@ uint32_t alifRustC_fmtStrMaxCharValue(AlifObject* _o) {
 	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
 }
 
+/* `_alifLong_format` with Arabic numerals returns a BYTE string holding the UTF-8
+encoding, so its length is a byte count while the format code indexes characters.
+Decoding stays on the C++ side of the bridge; the object comes back with a new
+reference, decoded or unchanged. */
+AlifObject* alifRustC_fmtDecodeDigits(AlifObject* _o) {
+	if (_o == nullptr)
+		return nullptr;
+	if (ALIFUSTR_KIND(_o) != 1) {
+		ALIF_INCREF(_o);
+		return _o;
+	}
+	const char* bytes = (const char*)ALIFUSTR_DATA(_o);
+	AlifSizeT n = ALIFUSTR_GET_LENGTH(_o);
+	for (AlifSizeT i = 0; i < n; i++) {
+		if ((unsigned char)bytes[i] >= 0x80)
+			return alifUStr_decodeUTF8(bytes, n, "strict");
+	}
+	ALIF_INCREF(_o);
+	return _o;
+}
+
 uint32_t alifRustC_fmtFindMaxChar(AlifObject* _o, int64_t _start, int64_t _end) {
 	return (uint32_t)_alifUStr_findMaxChar(_o, (AlifSizeT)_start, (AlifSizeT)_end);
 }

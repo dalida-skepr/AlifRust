@@ -265,6 +265,7 @@ extern "C" {
     fn alifRustC_fmtFastCopyChars(writer: P, value: P, len: i64);
     fn alifRustC_fmtWriterAdvance(writer: P, delta: i64);
     fn alifRustC_fmtStrMaxCharValue(o: P) -> u32;
+    fn alifRustC_fmtDecodeDigits(o: P) -> P;
     fn alifRustC_fmtFindMaxChar(o: P, start: i64, end: i64) -> u32;
 }
 
@@ -635,6 +636,20 @@ pub unsafe extern "C" fn alifRustFormat_longInternal(
         if tmp.is_null() {
             return -1;
         }
+        // النص العائد بايتي (kind = 1) يحمل UTF-8، فطوله عدد بايتات لا محارف:
+        // بلا فكّه إلى محارف يُقطع محرف عربي عند تخطّي البادئة فيبقى ذيله وحده.
+        // ورفع maxchar بأرقامه نصف الإصلاح الثاني: بلا رفعه يُحضّر المخزن بمحرف
+        // واحد للبايت فتُقصّ ح (0x62d) إلى '-' (0x2d).
+        let wide = alifRustC_fmtDecodeDigits(tmp);
+        if wide.is_null() {
+            alifRustC_fmtDecref(tmp);
+            return -1;
+        }
+        if wide != tmp {
+            alifRustC_fmtDecref(tmp);
+            tmp = wide;
+        }
+        maxchar = maxchar.max(alifRustC_fmtStrMaxCharValue(tmp));
         inumeric_chars = 0;
         n_digits = alifRustC_fmtLen(tmp);
 
