@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conf217_delete.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conf217_delete.alif', 3, 6, '\tحذف ق["ا"]\n', 3, 7))

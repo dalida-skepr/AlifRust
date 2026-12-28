@@ -203,6 +203,11 @@ module-level `ع`, which stays 1 after the call. A loop variable declared inside
 is not scoped to the loop - it keeps the last value after the loop ends, and it shadows a
 parameter of the same name.
 
+Recursion has a depth guard at roughly a thousand frames: a function that calls itself 998
+times deep returns, and 999 raises a catchable `خطأ_اثناء_التشغيل` ("تجاوز الحد الأقصى لعمق
+التكرار"), so a `حاول/خلل` around it recovers instead of the process dying. Measured:
+`tests/conformance/deep05_limit_exact.alif`. Anything deeper needs an explicit stack.
+
 **The separator between parameters is the Latin comma `,`, not the Arabic `،`.** An Arabic
 comma gives a syntax error. Variadic parameters use `*name`, keyword parameters `**name`.
 

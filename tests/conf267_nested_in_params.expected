@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conf267_nested_in_params.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conf267_nested_in_params.alif', 2, 2, '\tdالة داخل():\n', 2, 3))
