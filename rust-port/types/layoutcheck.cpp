@@ -11,7 +11,7 @@
 extern "C" void alifRustTypes_layout(size_t*);
 
 int main() {
-    size_t c[26];
+    size_t c[29];
     size_t i = 0;
     c[i++] = sizeof(AlifObject);
     c[i++] = offsetof(AlifObject, type);
@@ -37,13 +37,16 @@ int main() {
     c[i++] = offsetof(TypeCacheEntry, name);
     c[i++] = offsetof(TypeCacheEntry, value);
     c[i++] = offsetof(AlifTypeObject, versionTag);
+    c[i++] = offsetof(AlifTypeObject, traverse);
+    c[i++] = offsetof(AlifTypeObject, weakListOffset);
+    c[i++] = offsetof(AlifTypeObject, dictOffset);
 
-    size_t r[26] = {0};
+    size_t r[29] = {0};
     alifRustTypes_layout(r);
     int bad = 0;
-    for (size_t k = 0; k < 26; k++) {
+    for (size_t k = 0; k < 29; k++) {
         if (c[k] != r[k]) { printf("MISMATCH %zu: cpp=%zu rust=%zu\n", k, c[k], r[k]); bad++; }
     }
-    printf("%d/%d match\n", 26 - bad, 26);
+    printf("%d/%d match\n", 29 - bad, 29);
     return bad ? 1 : 0;
 }

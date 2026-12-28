@@ -40,3 +40,9 @@ AlifObject* _alifType_lookupRef(AlifTypeObject* _type, AlifObject* _name) {
 AlifObject* _alifType_lookupRef_port(AlifTypeObject* _type, AlifObject* _name) {
 	return alifRustTypes__alifType_lookupRef_port(_type, _name);
 }
+
+extern "C" void alifRustTypes_inherit_special_port(AlifTypeObject*, AlifTypeObject*);
+
+void inherit_special_port(AlifTypeObject* _type, AlifTypeObject* _base) {
+	alifRustTypes_inherit_special_port(_type, _base);
+}

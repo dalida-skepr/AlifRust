@@ -194,7 +194,14 @@ RUNTIME_GUARDED_SRCS := $(shell grep -rl 'ifndef ALIF_RUST_RUNTIME' $(SOURCE_DIR
 RUNTIME_GUARDED_OBJS := $(patsubst $(SOURCE_DIR)/%.cpp,$(OBJ_DIR)/%.o,$(RUNTIME_GUARDED_SRCS))
 RUNTIME_PREP = rm -f $(RUNTIME_GUARDED_OBJS)
 RUNTIME_REBUILD = set -e; $(foreach _o,$(RUNTIME_GUARDED_OBJS),$(CPP) $(CPPFLAGS) -c $(patsubst $(OBJ_DIR)/%.o,$(SOURCE_DIR)/%.cpp,$(_o)) -o $(_o);)
-ifeq ($(USE_RUST_RUNTIME), 1)
+# الافتراضي: وقت التشغيل من رست. البناء بلا رست صار استثناءً صريحًا
+# (USE_RUST_RUNTIME=0) يُستعمل للمقارنة لا للإصدار.
+# حالة المنصّات عند هذا التحويل: لينكس وحده يبني حزمة runtime ويربطها، فوحده
+# يحمل هذا الافتراضي. winBuild لا يشير إلى libalif_runtime إطلاقًا (لا تعريف
+# ولا ربط)، فلا شيء يُقلب هناك بعد. ولا يوجد في الشجرة بناء أندرويد أصلًا.
+# كل منصّة تُقلب حين يُوصل بناؤها بالحزمة، لا قبل ذلك.
+USE_RUST_RUNTIME ?= 1
+ifneq ($(USE_RUST_RUNTIME), 0)
 	CPPFLAGS += -DALIF_RUST_RUNTIME
 	RUNTIME_LIBS = $(RUNTIME_DIR)/bridges.o -Wl,--start-group $(RUNTIME_DIR)/target/release/libalif_runtime.a -Wl,--end-group
 	RUNTIME_CHECK = nm $(TARGET_ALIF) | grep -q alifRustRuntime_initialize || { echo "USE_RUST_RUNTIME: رمز رست غير موجود في الملف — الجسر أو الحزمة لم يُبنَ"; exit 1; }

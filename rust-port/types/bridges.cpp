@@ -111,3 +111,20 @@ extern "C" void* alifRustTypes_lookupRefSlow(void* _t, void* _name, void* _entry
 	return alifTypes_lookupRefSlowOf(_t, _name, _entry);
 }
 extern "C" int alifRustTypes_tryIncRef(void* _o) { return (int)alif_tryIncRef((AlifObject*)_o); }
+
+extern "C" const size_t* alifRustTypes_inheritTable(void) {
+	static const size_t table[] = {
+		(size_t)_alifExcBaseException_, (size_t)ALIF_TPFLAGS_BASE_EXC_SUBCLASS, 0,
+		(size_t)&_alifTypeType_,        (size_t)ALIF_TPFLAGS_TYPE_SUBCLASS, 0,
+		(size_t)&_alifLongType_,        (size_t)ALIF_TPFLAGS_LONG_SUBCLASS, 0,
+		(size_t)&_alifBytesType_,       (size_t)ALIF_TPFLAGS_BYTES_SUBCLASS, 0,
+		(size_t)&_alifUStrType_,        (size_t)ALIF_TPFLAGS_UNICODE_SUBCLASS, 0,
+		(size_t)&_alifTupleType_,       (size_t)ALIF_TPFLAGS_TUPLE_SUBCLASS, 0,
+		(size_t)&_alifListType_,        (size_t)ALIF_TPFLAGS_LIST_SUBCLASS, 0,
+		(size_t)&_alifDictType_,        (size_t)ALIF_TPFLAGS_DICT_SUBCLASS, 0,
+		0, (size_t)_ALIF_TPFLAGS_MATCH_SELF, 1,
+		0, (size_t)ALIF_TPFLAGS_ITEMS_AT_END, 1,
+		0, 0, 0,
+	};
+	return table;
+}

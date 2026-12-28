@@ -27,6 +27,7 @@ extern "C" {
     fn alifRustTypes_bindTypeCall(fn_: *mut c_void) -> i32;
     fn alifRustTypes_isTypeType(t: *mut c_void) -> i32;
     fn alifRustTypes_thread() -> *mut c_void;
+    fn alifRustTypes_inheritTable() -> *const usize;
     fn alifRustTypes_dictSize(d: *mut c_void) -> isize;
     fn alifRustTypes_newRef(o: *mut c_void) -> *mut c_void;
     fn alifRustTypes_hasNew(t: *mut c_void) -> i32;
@@ -286,4 +287,79 @@ pub unsafe extern "C" fn alifRustTypes__alifType_lookupRef_port(
     name: *mut c_void,
 ) -> *mut c_void {
     alifRustTypes__alifType_lookupRef(type_, name)
+}
+
+/// `inherit_special`, instrumented: prints the fields before and after, so two
+/// configurations can be diffed mechanically instead of compared by reading.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustTypes_inherit_special_port(
+    type_: *mut c_void,
+    base: *mut c_void,
+) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    unsafe fn flags(t: *mut c_void) -> u64 { *(t as *mut u8).add(L::FLAGS).cast::<u64>() }
+    unsafe fn setFlags(t: *mut c_void, v: u64) { *(t as *mut u8).add(L::FLAGS).cast::<u64>() = v; }
+    unsafe fn trav(t: *mut c_void) -> *mut c_void {
+        *(t as *mut u8).add(L::TYPE_TRAVERSE).cast::<*mut c_void>()
+    }
+    unsafe fn slot(t: *mut c_void, off: usize) -> isize { *(t as *mut u8).add(off).cast::<isize>() }
+    unsafe fn setSlot(t: *mut c_void, off: usize, v: isize) { *(t as *mut u8).add(off).cast::<isize>() = v; }
+
+    let n = CALLS.fetch_add(1, Ordering::Relaxed);
+    let show = false;
+    let (bf, bs, bi, bw, bd, bt) = (
+        flags(type_), slot(type_, L::BASIC_SIZE), slot(type_, L::ITEM_SIZE),
+        slot(type_, L::TYPE_WEAK_LIST_OFFSET), slot(type_, L::TYPE_DICT_OFFSET), trav(type_),
+    );
+    if show {
+        eprintln!("[P {}] in  flags={:x} basic={} item={} weak={} dict={} trav={:p}",
+            n, bf, bs, bi, bw, bd, bt);
+    }
+
+    if flags(type_) & L::TPFLAGS_HAVE_GC == 0
+        && flags(base) & L::TPFLAGS_HAVE_GC != 0
+        && trav(type_).is_null()
+    {
+        setFlags(type_, flags(type_) | L::TPFLAGS_HAVE_GC);
+        if trav(type_).is_null() {
+            *(type_ as *mut u8).add(L::TYPE_TRAVERSE).cast::<*mut c_void>() = trav(base);
+        }
+    }
+    setFlags(type_, flags(type_) | (flags(base) & L::TPFLAGS_PREHEADER));
+    if slot(type_, L::BASIC_SIZE) == 0 { setSlot(type_, L::BASIC_SIZE, slot(base, L::BASIC_SIZE)); }
+    for off in [L::ITEM_SIZE, L::TYPE_WEAK_LIST_OFFSET, L::TYPE_DICT_OFFSET] {
+        if slot(type_, off) == 0 { setSlot(type_, off, slot(base, off)); }
+    }
+    // The ladder: first match wins, and it stops the ladder only. The two feature
+    // flags below are NOT part of it - in the C++ they are checked after the
+    // if/else chain, unconditionally. Running them inside the same loop meant a
+    // type that matched a subclass flag never got MATCH_SELF: the probe caught it
+    // as one missing 0x400000 bit on one type out of sixty.
+    let mro = *(base as *mut u8).add(L::MRO).cast::<*mut c_void>();
+    let table = alifRustTypes_inheritTable();
+    let mut i = 0usize;
+    while *table.add(i + 1) != 0 {
+        let target = *table.add(i) as *mut c_void;
+        let flag = *table.add(i + 1) as u64;
+        if *table.add(i + 2) != 0 {
+            if flags(base) & flag != 0 { setFlags(type_, flags(type_) | flag); }
+        } else if isSubTypeWithMro(mro, base, target) != 0 {
+            setFlags(type_, flags(type_) | flag);
+            break;
+        }
+        i += 3;
+    }
+    if flags(base) & L::TPFLAGS_MATCH_SELF != 0 {
+        setFlags(type_, flags(type_) | L::TPFLAGS_MATCH_SELF);
+    }
+    if flags(base) & L::TPFLAGS_ITEMS_AT_END != 0 {
+        setFlags(type_, flags(type_) | L::TPFLAGS_ITEMS_AT_END);
+    }
+
+    if show {
+        eprintln!("[P {}] out flags={:x} basic={} item={} weak={} dict={} trav={:p}",
+            n, flags(type_), slot(type_, L::BASIC_SIZE), slot(type_, L::ITEM_SIZE),
+            slot(type_, L::TYPE_WEAK_LIST_OFFSET), slot(type_, L::TYPE_DICT_OFFSET), trav(type_));
+    }
 }
