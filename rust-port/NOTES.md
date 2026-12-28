@@ -4331,6 +4331,31 @@ order) and three full ports found nothing; the diff named the field on the first
   conf174 (17 جوابًا) وconf175 (8) وحالة 8 بت، وكلها تمر. والوحدة غير معلنة في
   `lib.rs` بعد، فالبناء كما كان حرفيًا.
 
+### حذف أجساد ++C من PreConfig.cpp
+
+- 399 سطرًا (كل فرع `#ifndef ALIF_RUST_RUNTIME`) حُذفت من `PreConfig.cpp`، وبقيت
+  الحواشي فقط: الملف 620 سطرًا بلا جسم ++C واحد لمسار التهيئة المسبقة.
+- النتيجة المقصودة: `USE_RUST_RUNTIME=0` لم يبق مسارًا صالحًا لهذا الملف — الربط
+  يفشل بلا `libalif_runtime`. هذا مقبول لأن الافتراضي صار رست، والمرجع ++C
+  للقياس هو `alif-cpp-current` لا بناء `=0`.
+- البوابة بعد الحذف: 249 ناجح / 0 فاشل، 12 اختبار CLI، ومخرجات b1..b6 وb11
+  مطابقة حرفيًا للمرجع (صفر فروق).
+- القاعدة: كل ملف يُحذف جسمه ++C في نفس التغيير الذي يُكمل نقله، لا قبله.
+
+### `AlifEvalGIL` — الجزء الأول: تهيئة الـGIL وإنهاؤه
+
+- نُقلت إلى `rust-port/runtime/src/gil.rs`: `gil_created`, `init_sharedGIL`,
+  `init_ownGIL`, `alifEval_initGIL`, `alifEval_finiGIL`. التسلسل والقرار في رست،
+  و`create_gil`/`destroy_gil` تبقى ++C لأنها تسلسلات ماكرو على mutex/cond.
+- عشر حواشٍ: gilCreate/gilDestroy/gilLoadLocked، interpSetGil/interpOwnGil/
+  interpGil/interpGilAddr/interpMain، threadInterp/threadAttach — فلا يُنسخ
+  تخطيط `AlifInterpreter` أو `AlifThread` إلى رست.
+- `scripts/gil-stress.sh`: ضغط بعمليات متوازية، كل واحدة بمهملة زمنية، والتعلّق
+  يُحسب منفصلًا عن الفشل. شغّلته 4 عمال × 2 جولات: ok=8 fails=0 hangs=0.
+- البوابة: 250 اختبارًا + 12 اختبار CLI، وخمسة رموز alifRustGIL_ في الثنائي.
+- المتبقي: drop_gil/take_gil ومسار القفل (الجزء الثاني، ومعه فحص الثوابت أولًا)،
+  ثم المكالمات المعلّقة والإشارات (الثالث).
+
 ### اوجد و كم صارا في رست: التصحيح، والبوابة، وعيب في formatcases ليس من هنا
 
 - **تصحيح لما كتب أعلاه.** قلت إن خطأ «البحث في النص كله ثم إضافة البداية» لا

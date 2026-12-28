@@ -161,12 +161,6 @@ USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/swit
 # no such object - fails with "cannot find ../rust-port/<crate>/bridges.o" after
 # compiling the whole interpreter. The ustr crate got these rules; the rest did
 # not, and the default build moved to them.
-$(RUNTIME_DIR)/bridges.o: $(RUNTIME_DIR)/bridges.cpp
-	@$(CPP) $(CPPFLAGS) $(INCLUDES) -DALIF_RUST_RUNTIME -c $< -o $@
-
-$(RUNTIME_DIR)/target/release/libalif_runtime.a: $(wildcard $(RUNTIME_DIR)/src/*.rs) $(RUNTIME_DIR)/Cargo.toml
-	@cd $(RUNTIME_DIR) && cargo build --release
-
 $(TYPES_DIR)/bridges.o: $(TYPES_DIR)/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
@@ -202,6 +196,16 @@ endif
 # وينادي رست. التعريف يمرّر إلى كل الكائنات، والكائنان اللذان يحملان تعريفات ++C
 # يُعاد بناؤهما قسرًا عند التفعيل حتى لا يبقى كائن قديم يمرّر المسار ++C بصمت.
 RUNTIME_DIR = $(RUSTPORT_DIR)/runtime
+
+# These rules must sit AFTER RUNTIME_DIR is defined: make expands target names
+# when it parses them, so a rule written above this line becomes a rule for
+# "target/release/libalif_runtime.a" with an empty prefix - it exists, it is just
+# for the wrong path, and the real target reports "No rule to make target".
+$(RUNTIME_DIR)/bridges.o: $(RUNTIME_DIR)/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -DALIF_RUST_RUNTIME -c $< -o $@
+
+$(RUNTIME_DIR)/target/release/libalif_runtime.a: $(wildcard $(RUNTIME_DIR)/src/*.rs) $(RUNTIME_DIR)/Cargo.toml
+	@cd $(RUNTIME_DIR) && cargo build --release
 # هذان الكائنان يحملان تعريفات ++C المحاطة بـ#ifndef ALIF_RUST_RUNTIME، فلا بد من
 # إعادة بنائهما في كل بناء بغضّ النظر عن العلم، وإلا بقي كائن قديم من البناء السابق
 # يمرّر المسار الآخر بصمت (خطأ ربط أو سلوك مختلط).

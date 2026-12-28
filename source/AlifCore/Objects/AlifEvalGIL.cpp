@@ -100,12 +100,47 @@ static inline void updateEval_breakerForThread(AlifInterpreter* _interp,
     } \
 
 
+
+static void create_gil(GILRuntimeState*);
+static void destroy_gil(GILRuntimeState*);
+
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int alifRustGIL_created(void*);
+void alifRustGIL_initShared(void*, void*);
+void alifRustGIL_initOwn(void*, void*);
+void alifRustGIL_init(void*, int32_t);
+void alifRustGIL_fini(void*);
+
+void alifRustC_gilCreate(void* _gil) { create_gil((GILRuntimeState*)_gil); }
+void alifRustC_gilDestroy(void* _gil) { destroy_gil((GILRuntimeState*)_gil); }
+int32_t alifRustC_gilLoadLocked(void* _gil) {
+	return alifAtomic_loadIntAcquire(&((GILRuntimeState*)_gil)->locked);
+}
+void alifRustC_interpSetGil(void* _interp, void* _gil, int32_t _own) {
+	AlifInterpreter* i = (AlifInterpreter*)_interp;
+	i->eval.gil_ = (GILRuntimeState*)_gil;
+	i->eval.ownGIL = _own;
+}
+int32_t alifRustC_interpOwnGil(void* _interp) { return ((AlifInterpreter*)_interp)->eval.ownGIL; }
+void* alifRustC_interpGil(void* _interp) { return (void*)((AlifInterpreter*)_interp)->eval.gil_; }
+void* alifRustC_interpGilAddr(void* _interp) { return (void*)&((AlifInterpreter*)_interp)->gil_; }
+void* alifRustC_interpMain(void) { return (void*)_alifInterpreterState_main(); }
+void* alifRustC_threadInterp(void* _thread) { return (void*)((AlifThread*)_thread)->interpreter; }
+void alifRustC_threadAttach(void* _thread) { _alifThread_attach((AlifThread*)_thread); }
+}
+#endif
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT gil_created(GILRuntimeState* gil) { // 154
 	if (gil == nullptr) {
 		return 0;
 	}
 	return (alifAtomic_loadIntAcquire(&gil->locked) >= 0);
 }
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT gil_created(GILRuntimeState* gil) { return (AlifIntT)alifRustGIL_created((void*)gil); }
+#endif /* ALIF_RUST_RUNTIME */
 
 static void create_gil(struct GILRuntimeState* gil) { // 162
 	MUTEX_INIT(gil->mutex);
@@ -254,11 +289,16 @@ static void take_gil(AlifThread* _thread) { // 284
 	return;
 }
 
+#ifndef ALIF_RUST_RUNTIME
 static void init_sharedGIL(AlifInterpreter* _interp, GILRuntimeState* _gil) { // 466
 	_interp->eval.gil_ = _gil;
 	_interp->eval.ownGIL = 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+static void init_sharedGIL(AlifInterpreter* _interp, GILRuntimeState* _gil) { alifRustGIL_initShared((void*)_interp, (void*)_gil); }
+#endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 static void init_ownGIL(AlifInterpreter* _interp, GILRuntimeState* _gil) { // 474
 	const AlifConfig* config = _alifInterpreterState_getConfig(_interp);
 	//_gil->enabled = (config->enableGIL == AlifConfigGIL_::AlifConfig_GIL_Enable)
@@ -267,7 +307,11 @@ static void init_ownGIL(AlifInterpreter* _interp, GILRuntimeState* _gil) { // 47
 	_interp->eval.gil_ = _gil;
 	_interp->eval.ownGIL = 1;
 }
+#else /* ALIF_RUST_RUNTIME */
+static void init_ownGIL(AlifInterpreter* _interp, GILRuntimeState* _gil) { alifRustGIL_initOwn((void*)_interp, (void*)_gil); }
+#endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 void alifEval_initGIL(AlifThread* _thread, AlifIntT _ownGIL) { // 488
 	if (!_ownGIL) {
 		AlifInterpreter* main_interp = _alifInterpreterState_main();
@@ -280,9 +324,13 @@ void alifEval_initGIL(AlifThread* _thread, AlifIntT _ownGIL) { // 488
 
 	_alifThread_attach(_thread);
 }
+#else /* ALIF_RUST_RUNTIME */
+void alifEval_initGIL(AlifThread* _thread, AlifIntT _ownGIL) { alifRustGIL_init((void*)_thread, (int32_t)_ownGIL); }
+#endif /* ALIF_RUST_RUNTIME */
 
 
 
+#ifndef ALIF_RUST_RUNTIME
 void alifEval_finiGIL(AlifInterpreter* interp) { // 509
 	GILRuntimeState* gil = interp->eval.gil_;
 	if (gil == nullptr) {
@@ -300,6 +348,9 @@ void alifEval_finiGIL(AlifInterpreter* interp) { // 509
 	destroy_gil(gil);
 	interp->eval.gil_ = nullptr;
 }
+#else /* ALIF_RUST_RUNTIME */
+void alifEval_finiGIL(AlifInterpreter* interp) { alifRustGIL_fini((void*)interp); }
+#endif /* ALIF_RUST_RUNTIME */
 
 
 
