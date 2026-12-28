@@ -1061,6 +1061,11 @@ extern "C" int alifRustTraceOn(void) {
 // an instruction. gdb is not executable on this box, so the handler prints the
 // faulting address and the instruction pointer, relative to a known symbol, and
 // nm on the binary turns that back into a function name.
+//
+// The whole section is x86-64 Linux only: it reads uc_mcontext.gregs, REG_RIP and
+// uses execinfo.h's backtrace. Neither exists on arm64 or on Android, where the
+// build must still produce the install function the crate calls.
+#if defined(__x86_64__) && defined(__linux__)
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
@@ -1124,6 +1129,14 @@ extern "C" void alifRustC_eval_installFaultHandler(void) {
 	sigaction(SIGSEGV, &sa, nullptr);
 	sigaction(SIGBUS, &sa, nullptr);
 }
+
+#else
+
+// Not x86-64 Linux: no register or backtrace support here, so the handler is not
+// installed. The symbol stays because the crate calls it unconditionally.
+extern "C" void alifRustC_eval_installFaultHandler(void) {}
+
+#endif
 
 // The Rust mirror reads these fields directly; these accessors exist so a fault
 // can be told apart from a miscompiled mirror read.
