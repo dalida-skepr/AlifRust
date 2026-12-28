@@ -4255,3 +4255,15 @@ traverse copy, preheader, basicSize, itemSize, weakListOffset, dictOffset, mro, 
 subclass ladder, MATCH_SELF, ITEMS_AT_END). `lookup_tpMro` turned out to be a plain field read, so
 the one line that looked different is identical; the open difference is now `typeIsSubType_baseChain`
 against the Rust `baseChain`.
+
+### تحويل الافتراضي: وقت التشغيل من رست صار هو الإصدار
+
+- `USE_RUST_RUNTIME` افتراضيه 1 في `linuxBuild/Makefile.in`؛ والبناء بلا رست صار
+  استثناءً صريحًا `USE_RUST_RUNTIME=0` يُستعمل للمقارنة.
+- البوابة على لينكس: البناء الافتراضي (رست) 247 ناجح / 0 فاشل و12 اختبار CLI،
+  و`nm` يجد `alifRustRuntime_initialize` في الثنائي؛ والبناء بـ`=0` أيضًا
+  247/0، فالمساران قائمان.
+- المنصّات: `winBuild` لا يشير إلى `libalif_runtime` أصلًا (لا تعريف ولا ربط)،
+  ولا يوجد بناء أندرويد في الشجرة. لذلك التحويل لينكس فقط، والباقي يُقلب حين
+  يُوصل بناؤه بالحزمة — مسجّل كتعليق في `Makefile.in` لا كصمت.
+- القاعدة المتفق عليها: C++ يُحذف من كل ملف بعد أن يكتمل نقله وبوّابته، لا قبل.
