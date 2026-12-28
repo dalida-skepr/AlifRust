@@ -143,6 +143,7 @@ tests/conf416_module_state.alif	221_module_state
 tests/conf417_math_surface.alif	222_math_surface
 tests/conf418_math_sequence.alif	223_math_sequence
 tests/conf419_list_alias.alif	224_list_alias
+tests/conf420_slice_copy.alif	225_slice_copy
 tests/conf110_while.alif	22_while
 tests/conf111_function.alif	23_function
 tests/conf112_recursion.alif	24_recursion
