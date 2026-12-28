@@ -343,3 +343,96 @@ pub unsafe extern "C" fn alifRustPreCmdline_read(
     (*out).type_ = 0;
     0
 }
+
+/// معكوس `AlifArgv` على لينكس.
+#[repr(C)]
+pub struct Argv {
+    pub argc: isize,
+    pub use_bytes: i32,
+    pub bytes_argv: *const *const c_char,
+    pub wchar_argv: *const *const i32,
+}
+
+/// معكوس `AlifWStringList` على لينكس.
+#[repr(C)]
+pub struct WStrList {
+    pub length: isize,
+    pub items: *mut *mut i32,
+}
+
+const MSG_CANNOT_DECODE: &[u8] = "cannot decode command line arguments\0".as_bytes();
+
+extern "C" {
+    fn alifRustC_pcDataAlloc(bytes: isize) -> *mut c_void;
+    fn alifRustC_pcDecodeLocale(s: *const c_char, len_out: *mut u64) -> *const i32;
+    fn alifRustC_pcWStrListClear(list: P);
+    fn alifRustC_pcWStrListCopy(dst: P, src: *const c_void) -> c_int;
+}
+
+/// `_alifArgv_asWStrList`: سطر الأوامر إلى قائمة نصوص عريضة، بالبايت أو بالحروف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreCmdline_argvAsWStrList(
+    args: *const c_void,
+    list: P,
+    out: *mut PcStatus,
+) -> c_int {
+    let a = &*(args as *const Argv);
+    if a.use_bytes != 0 {
+        let items = alifRustC_pcDataAlloc(a.argc * std::mem::size_of::<*mut i32>() as isize)
+            as *mut *mut i32;
+        if items.is_null() {
+            set_fail(out, MSG_NO_MEMORY.as_ptr() as *const c_char);
+            return 1;
+        }
+        let mut n: isize = 0;
+        let mut i: isize = 0;
+        while i < a.argc {
+            let mut len: u64 = 0;
+            let s = alifRustC_pcDecodeLocale(*a.bytes_argv.offset(i), &mut len);
+            if s.is_null() {
+                let tmp = WStrList { length: n, items };
+                alifRustC_pcWStrListClear(&tmp as *const WStrList as P);
+                if len == u64::MAX - 1 {
+                    set_fail(out, MSG_CANNOT_DECODE.as_ptr() as *const c_char);
+                } else {
+                    set_fail(out, MSG_NO_MEMORY.as_ptr() as *const c_char);
+                }
+                return 1;
+            }
+            *items.offset(n) = s as *mut i32;
+            n += 1;
+            i += 1;
+        }
+        let tmp = WStrList { length: n, items };
+        alifRustC_pcWStrListClear(list);
+        *(list as *mut WStrList) = tmp;
+    } else {
+        let tmp = WStrList {
+            length: a.argc,
+            items: a.wchar_argv as *mut *mut i32,
+        };
+        if alifRustC_pcWStrListCopy(list, &tmp as *const WStrList as *const c_void) != 0 {
+            set_fail(out, MSG_NO_MEMORY.as_ptr() as *const c_char);
+            return 1;
+        }
+    }
+    (*out).type_ = 0;
+    0
+}
+
+/// `_alifPreCMDLine_clear`: تفريغ قائمتي argv وxoptions.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreCmdline_clear(cl: P) {
+    alifRustC_pcWStrListClear(cl);
+    alifRustC_pcWStrListClear((cl as *mut u8).add(std::mem::size_of::<WStrList>()) as P);
+}
+
+/// `_alifPreCMDLine_setArgv`: قائمة argv في سطر الأوامر من `AlifArgv`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreCmdline_setArgv(
+    cl: P,
+    args: *const c_void,
+    out: *mut PcStatus,
+) -> c_int {
+    alifRustPreCmdline_argvAsWStrList(args, cl, out)
+}
