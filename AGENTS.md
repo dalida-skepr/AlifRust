@@ -385,3 +385,18 @@ rules were wrong. It is that the all-rust configuration had never been a
 supported build: it worked only on trees where a human had already built the
 pieces, and every number ever quoted for it came from such a tree. Treat any
 all-rust result older than this note as unverified.
+
+## Green CI is a publish trigger, so main must never be green-but-known-buggy
+
+The publish job runs whenever every build row passes. On 28 December the matrix
+went green for the first time, and within the same run it replaced all four
+assets of the `latest` prerelease with binaries built from that commit - which did
+not contain a known double-close fix that was sitting unmerged on a branch. The
+release is a prerelease and the rule about not releasing until the port beats C++
+still holds, but the artifacts are downloadable, and they moved.
+
+So "do not commit on red" is not the rule this repo needs. The rule is: main must
+not be in a state that is green and known to be wrong, because green publishes.
+When a fix exists on a branch, either merge it before main next goes green or keep
+main red until it is merged - and when a green run publishes, say in the report
+which commit the assets now come from.
