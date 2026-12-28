@@ -55,6 +55,64 @@ BINARY_SLICE is the handler that takes the most refcount steps of the family and
 matches, including the temporary two-slot drop around the `getItem` call, which is easy to drop when
 porting because it looks like bookkeeping.
 
+## The rest of the family (half A closed)
+
+Same method, refcount and stack effects compared line by line between the C++ `TARGET` block and the
+Rust arm. Where the Rust implements several opcodes in one arm, the sharing is recorded, because a
+shared arm is where one opcode's effects quietly become another's.
+
+| opcode | C++ effects | Rust | verdict |
+|---|---|---|---|
+| `COMPARE_OP` | read `[-1]`, `[-2]`; publish; call; close both; error pops 2 | same, plus a compact-int fast path that closes both and stores the result | found |
+| `TO_BOOL` | read `[-1]`; publish; call; close; store at `[-1]`; depth unchanged | same | found |
+| `IS_OP` | no call; close both; store at `[-2]`; depth `-1` | same | found |
+| `CONTAINS_OP`, `CONTAINS_OP_SET`, `CONTAINS_OP_DICT` | three blocks, one shape: close both; error pops 2; store at `[-2]`; depth `-1` | one shared arm for all three, same effects | found; sharing recorded |
+| `DELETE_SUBSCR` | close container and sub; error pops 2 with no second close; success depth `-2` | same, and the error path moves the local (the b7afd6e6 shape) | found |
+| `UNARY_NEGATIVE` | close value; store at `[-1]` | same, with the compact-int fast path taking the result from the small-int table | found |
+| `UNARY_NOT` | no refcount operation at all: the result is an immortal boolean | same | found |
+| `UNARY_INVERT` | no handler in the reference at all | the Rust arm exists and closes its operand | different: the port implements an opcode the reference lacks. Unreachable while the compiler never emits it (it is in the 55 in `opcode-reachability.md`), so it is neither a port bug nor a divergence in behaviour today |
+| `BINARY_OP` and the seven `BINARY_OP_*` specialisations | one shape: close lhs and rhs; error pops 2; store at `[-2]`; depth `-1`. The specialisations compute in the block, the general form calls `alifObject_binaryOp` | one shared arm: int fast paths for add/subtract/multiply, then the general bridge, then the same close/store/pop | found |
+
+Half A is closed with that. Two things worth carrying into half B: `UNARY_INVERT` is a handler the
+reference does not have, so a gate that compares against the reference can never say anything about it;
+and `CONTAINS_OP`'s three opcodes share one Rust arm, which is fine today and is the first place to
+look if one of the three ever diverges.
+
+## Half B: the specialised BINARY_OP forms
+
+Eight opcodes: `BINARY_OP_ADD_INT`, `_SUBTRACT_INT`, `_MULTIPLY_INT`, `_ADD_FLOAT`, `_SUBTRACT_FLOAT`,
+`_MULTIPLY_FLOAT`, `_ADD_UNICODE`, and `BINARY_OP_INPLACE_ADD_UNICODE`.
+
+| # | effect | C++ | Rust | verdict |
+|---|---|---|---|---|
+| 1 | operand guards | `DEOPT_IF(!ALIFLONG_CHECKEXACT(...))` on both operands, deopting to `BINARY_OP` with the original oparg | no guards: the arm maps the opcode to an `NB_*` and runs the generic body | different by design, and the same answer: a failed C++ guard lands on `BINARY_OP`, which is what the Rust runs directly |
+| 2 | the operation | `_alifLong_add` / `_alifLong_subtract` / `_alifLong_multiply` on the exact longs | compact-int fast path with `checked_add/sub/mul`, falling through to the C++ bridge otherwise | found: the fast path only takes the case the C++ guard admits, and everything else reaches the same C++ operation |
+| 3 | releasing the operands | `ALIFSTACKREF_CLOSE_SPECIALIZED(right, alifMem_objFree)` then the left: a direct free, valid only because the guard proved they are exact longs with one owner | `stackRefClose` on both, an ordinary decref | different mechanism, same outcome; the Rust path cannot free directly because it never proved the type |
+| 4 | error | `goto pop_2_error` after both closes | shrink 2, publish, `break 'dispatch` | found |
+| 5 | result | store at `[-2]`, depth `-1` | same | found |
+| 6 | `BINARY_OP_INPLACE_ADD_UNICODE` | fused with the following `STORE_FAST`: the sum goes into the local and both stack slots are consumed | same shape in the Rust arm, which reads the target's oparg and skips the store | found |
+
+So half B adds no port bugs either. The one real difference is the same one half A recorded for
+`BINARY_SUBSCR`: the port has no specialisation at all, so every specialised opcode runs the generic
+body. That is slower and it is not different, and the reachability table is what keeps it honest: nine
+of the specialised forms are in the 55 that no program here reaches.
+## S3 half A: the build family
+
+`BUILD_LIST`, `BUILD_TUPLE`, `BUILD_MAP`, `BUILD_SET`, `BUILD_STRING`. These are different from S2: the
+Rust arm does not carry the work, it hands the stack refs to a bridge in `eval/bridges.cpp`, so the
+refcount effects live in the bridge and that is where the checklist has to be applied.
+
+| # | effect | C++ | Rust arm + bridge | verdict |
+|---|---|---|---|---|
+| 1 | operand window | `&stackPointer[-oparg]` (or `-oparg*2` for a map) | `stackPointer.sub(oparg)` handed to the bridge | found |
+| 2 | who releases the operands | the block closes every slot itself, on the success path and on each failure path | the bridge closes every slot: `buildMap` closes all `n*2` on conversion failure and again after building; `buildSet` and `buildString` the same shape | found |
+| 3 | result | steal into `[-oparg]`, then `stackPointer += 1 - oparg` | `refFromSteal` into `[-oparg]`, then `add(1 - oparg)` | found |
+| 4 | error | the C++ returns null and pops `oparg` with no second close | the bridge returns null having closed the slots; the arm shrinks by `oparg`, publishes, and breaks to the error path | found: the close happens once, in the bridge, and the arm only moves the pointer |
+| 5 | `BUILD_TUPLE` | same as `BUILD_LIST` with `_alifTuple_fromStackRefSteal` | shares the `BUILD_LIST` arm and picks the builder by opcode | found, sharing recorded |
+
+The family's risk is exactly the one S2 found: a slot released by both the bridge and the arm. Here the
+division is explicit - the bridge owns the close, the arm owns the stack move - and no site does both.>>>>>>> S3 نصف أول: عائلة البناء — الإغلاق في الجسر والذراع تحرّك المؤشر فقط، ولا موضع يفعل الاثنين
+
 ## What this audit did not cover
 
 The other eleven handlers in the family (BINARY_OP, BINARY_SLICE, DELETE_SUBSCR, COMPARE_OP,

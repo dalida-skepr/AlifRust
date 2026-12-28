@@ -68,6 +68,21 @@ make release $FLAGS
 cp -f build/alif "../$OUT"
 echo "build-reference: $OUT"
 
+# المسار جزء من الثنائي: يبحث عن مكتبة المنصة نسبةً إلى شجرة البناء. نسخة في
+# /workspace تطبع "لم يتم العثور على مكتبة المنصة المنفصلة" وتُسقط كل اختبار
+# صامتًا (0/266)، وهذا كلّف خطًا آخر قراءة خاطئة. فيُتحقق هنا لا في مكان آخر.
+printf 'اطبع(1)\n' > build/.refcheck.alif
+if "$OUT" build/.refcheck.alif 2>&1 | grep -q 'مكتبة المنصة'; then
+	echo "build-reference: FAIL - $OUT cannot find its platform library from here; it must live inside linuxBuild/build" >&2
+	rm -f build/.refcheck.alif
+	exit 1
+fi
+rm -f build/.refcheck.alif
+echo "build-reference: OK, runs from its own directory; it must stay in linuxBuild/build (a copy elsewhere cannot find its platform library)"
+# كل ثنائي مرجعي يسمّي الالتزام الذي بُني منه وحجمه: قارن اثنان من شجرتين مختلفتين
+# وكل منهما واثق، وهذا حدث أربع مرات في ليلة.
+echo "build-reference: commit $(git -C .. rev-parse --short HEAD) size $(stat -c%s "$OUT") path $(cd .. && pwd)/$OUT"
+
 if nm "$OUT" 2>/dev/null | grep -q alifRustRuntime_; then
 	echo "build-reference: FAIL - alifRustRuntime_ present: the runtime crate is in the binary"
 	exit 1

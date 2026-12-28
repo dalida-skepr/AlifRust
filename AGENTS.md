@@ -552,3 +552,33 @@ stops being harmless is the day a rebase runs in it. `scripts/push-main.sh`
 refuses to push unless HEAD is `main`, the working tree is clean, `origin/main`
 is an ancestor of HEAD (never force, never push over another lane's branch), and
 the Windows lint passes. Push through it.
+
+## A binary that only works from its build directory is a trap when you hand it to someone
+
+The reference binary looks for its platform library relative to the build tree. Copied
+to /workspace it prints "لم يتم العثور على مكتبة المنصة المنفصلة" and every run fails,
+which the suite reads as 0/266 rather than as an error - a wrong number, not a crash.
+`scripts/build-reference.sh` now runs the binary it just built on a one-line program
+and refuses if that warning appears, and it says where the binary has to live. Any
+binary handed to another lane travels with the directory it must run from.
+
+## Three configurations, and which one is authoritative for what
+
+`scripts/build-release.sh` is the shipped profile: nine `USE_RUST_*` switches on
+plus PGO, and it is what a user gets. The regression gate records its
+expectations against that build, because a regression gate measures what ships.
+
+The reference profile is every `USE_RUST_*` at 0 except the string crate
+(`scripts/build-reference.sh`). It is what the language does, and every divergence
+the port is allowed to have is measured against it, not against the shipped build.
+
+The default profile - plain `make release`, runtime and strings only - is neither
+of those. It exists because make has a default, not because anyone chose it. A
+green number from it says nothing about the other two, and that was true for a
+whole evening: 266 tests were green on a configuration nobody ships.
+
+Where the shipped build diverges from the reference, the expectation recorded is
+the reference's, and the program is listed in `scripts/conformance_known_diffs.txt`
+with the reason and the lane that owns it. That file is not a list of excuses; it
+is the set of places where the port does not yet behave like the language, and it
+empties as the port improves.

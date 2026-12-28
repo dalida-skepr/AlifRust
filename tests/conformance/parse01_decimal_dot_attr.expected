@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conformance/parse01_decimal_dot_attr.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/parse01_decimal_dot_attr.alif', 3, 8, 'اطبع(5.لا_توجد)\n', 3, 15))

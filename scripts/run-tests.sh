@@ -9,6 +9,11 @@ set -u
 ORIG="$(pwd)"
 cd "$(dirname "$0")/.." || exit 2
 ROOT="$(pwd)"
+record=0
+if [ "${1:-}" = "--record" ]; then
+    record=1
+    shift
+fi
 BIN="${1:-}"
 LABEL="${2:-alif}"
 if [ -z "$BIN" ]; then
@@ -26,16 +31,63 @@ if [ ! -x "$BIN" ]; then
 fi
 BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 
-norm() { sed "s|$ROOT|<repo>|g"; }
+norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
 
+recorded=0
 pass=0
 fail=0
 skip=0
 known=0
-# tests/ and examples/ both: a program a user runs is a program the gate runs.
-for t in tests/*.alif examples/*.alif; do
+knowndiff=0
+# tests/ و examples/ و tests/conformance/: برنامج يشغّله المستخدم برنامج تشغّله
+# البوابة. مجموعة المطابقة كانت خارج هذا النمط، فلم يقسها شيء.
+for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
     exp="${t%.alif}.expected"
+    if [ "$record" = 1 ] && grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
+        # الانهيار ليس خرجًا يُثبَّت: تسجيله يجعل البوابة تمرّ على segfault.
+        continue
+    fi
+    if [ "$record" = 1 ] && [ -f "$exp" ]; then
+        # لا يُكتب فوق توقّع قائم: التسجيل يملأ الناقص فقط، وإعادة توليد
+        # الأساس من أي بناء كانت إلغاءً للبوابة.
+        continue
+    fi
+    if [ "$record" = 1 ]; then
+        outFile=$(mktemp)
+        envFile="${t%.alif}.env"
+        if [ -f "$envFile" ]; then
+            env $(cat "$envFile") "$BIN" "$t" > "$outFile" 2>&1
+        else
+            "$BIN" "$t" > "$outFile" 2>&1
+        fi
+        rc=$?
+        norm < "$outFile" > "$exp"
+        rm -f "$outFile"
+        expExit="${t%.alif}.exit"
+        if [ "$rc" -ne 0 ] && [ "$rc" -lt 128 ]; then
+            printf '%s\n' "$rc" > "$expExit"
+        else
+            rm -f "$expExit"
+        fi
+        if [ "$rc" -ge 128 ]; then
+            echo "RECORD-CRASH $t (rc=$rc)"
+        fi
+        recorded=$((recorded + 1))
+        continue
+    fi
     if [ ! -f "$exp" ]; then
+        if grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
+            "$BIN" "$t" > /dev/null 2>&1
+            rc=$?
+            if [ "$rc" -ge 128 ]; then
+                known=$((known + 1))
+                echo "KNOWN-CRASH [$LABEL] $t (rc=$rc)"
+            else
+                fail=$((fail + 1))
+                echo "FAIL [$LABEL] $t no longer crashes (rc=$rc) - remove it from scripts/known_crashes.txt"
+            fi
+            continue
+        fi
         skip=$((skip + 1))
         continue
     fi
@@ -78,7 +130,19 @@ for t in tests/*.alif examples/*.alif; do
     want="$(norm < "$exp")"
     ok=1
     [ "$got" = "$want" ] || ok=0
+    if [ "$ok" = "0" ] && awk '{print $1}' scripts/conformance_known_diffs.txt 2>/dev/null \
+        | grep -qx "$(basename "${t%.alif}")"; then
+        # برنامج يُنحرف فيه المشحون عن المرجع، والانحراف مكتوب باسم من يملكه.
+        # وجوده في الملف ليس عذرًا: إن عاد يطابق، السطر يُحذف.
+        knowndiff=$((knowndiff + 1))
+        echo "KNOWN-DIFF [$LABEL] $t (see scripts/conformance_known_diffs.txt)"
+        continue
+    fi
     if [ "$ok" = "1" ]; then
+        if awk '{print $1}' scripts/conformance_known_diffs.txt 2>/dev/null \
+            | grep -qx "$(basename "${t%.alif}")"; then
+            echo "MATCHES-REFERENCE [$LABEL] $t (listed in scripts/conformance_known_diffs.txt; the line goes when the shipped build matches too)"
+        fi
         pass=$((pass + 1))
         echo "PASS [$LABEL] $t"
     else
@@ -90,7 +154,14 @@ for t in tests/*.alif examples/*.alif; do
         rm -f /tmp/alif-test-got.$$ /tmp/alif-test-want.$$
     fi
 done
+if [ "$record" = 1 ]; then
+    echo "[$LABEL] recorded: $recorded"
+    exit 0
+fi
 echo "[$LABEL] passed: $pass  failed: $fail  skipped (no .expected): $skip"
+if [ "$knowndiff" -gt 0 ]; then
+    echo "[$LABEL] KNOWN DIFFS: $knowndiff - see scripts/conformance_known_diffs.txt; each line is a port bug with an owner"
+fi
 if [ "$known" -gt 0 ]; then
     echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; this number can only go down"
 fi
