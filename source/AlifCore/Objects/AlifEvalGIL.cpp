@@ -221,6 +221,19 @@ extern "C" void alifRustC_breakerUnset(void* _thread, int32_t _bit) {
 	alifUnset_evalBreakerBit((AlifThread*)_thread, _bit);
 }
 
+// قيمة بت طلب الإسقاط تُقرأ من الماكرو لا تُنسخ رقمًا، وerrno يُحفظ ويُستعاد حول
+// مسار القفل كما يفعل ++C في أوله وآخره.
+extern "C" int32_t alifRustC_gilDropRequestBit(void) { return (int32_t)ALIF_GIL_DROP_REQUEST_BIT; }
+
+extern "C" void alifRustC_writeErr(const char* _ptr, size_t _len) {
+	ssize_t ignored = write(2, _ptr, _len);
+	(void)ignored;
+}
+
+extern "C" int32_t alifRustC_errnoGet(void) { return errno; }
+
+extern "C" void alifRustC_errnoSet(int32_t _value) { errno = _value; }
+
 extern "C" void alifRustC_breakerUpdate(void* _interp, void* _thread) {
 	updateEval_breakerForThread((AlifInterpreter*)_interp, (AlifThread*)_thread);
 }
@@ -412,6 +425,21 @@ static void take_gil(AlifThread* _thread) { // 284
 	errno = err;
 	return;
 }
+
+#ifdef ALIF_RUST_RUNTIME
+// الجزء الثاني: التسلسل والقرار في رست، والعمليات هنا. التعريفان ++C أعلاه يبقيان
+// مرجعًا للمقارنة ويُستعملان حين لا تكون الحِزمة مفعّلة.
+extern "C" void alifRustGIL_drop(void*, void*, int32_t);
+extern "C" void alifRustGIL_take(void*);
+
+static void drop_gilRust(AlifInterpreter* _interp, AlifThread* _thread, AlifIntT _finalRelease) {
+	alifRustGIL_drop((void*)_interp, (void*)_thread, (int32_t)_finalRelease);
+}
+
+static void take_gilRust(AlifThread* _thread) { alifRustGIL_take((void*)_thread); }
+#define drop_gil(_i, _t, _f) drop_gilRust((_i), (_t), (_f))
+#define take_gil(_t) take_gilRust((_t))
+#endif
 
 #ifndef ALIF_RUST_RUNTIME
 static void init_sharedGIL(AlifInterpreter* _interp, GILRuntimeState* _gil) { // 466
