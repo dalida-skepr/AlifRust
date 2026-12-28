@@ -1846,7 +1846,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 	case 'd': case 'i':
 	case 'o': case 'u': case 'x': case 'X':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		AlifIntT isUnsigned = (*_f != 'd' and *_f != 'i');
 		switch (sizemod) {
@@ -1972,7 +1972,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 
 	case 'p':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		value.type = 11;
 		value.p = va_arg(*_vargs, void*);
@@ -2013,7 +2013,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 
 	case 's':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		if (sizemod) { value.type = 9; value.p = (const void*)va_arg(*_vargs, const wchar_t*); }
 		else { value.type = 8; value.p = (const void*)va_arg(*_vargs, const char*); }
@@ -2048,7 +2048,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 
 	case 'U':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		value.type = 10;
 		value.o = (void*)va_arg(*_vargs, AlifObject*);
@@ -2076,7 +2076,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 
 	case 'V':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		value.type = 10;
 		value.o = (void*)va_arg(*_vargs, AlifObject*);
@@ -2123,7 +2123,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 
 	case 'S':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+#if defined(ALIF_RUST_USTR)
 		AlifFormatValue value{};
 		value.type = 10;
 		value.o = (void*)va_arg(*_vargs, AlifObject*);
