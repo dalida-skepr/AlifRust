@@ -167,6 +167,7 @@ tests/conf438_default_and_closure.alif	246_default_and_closure
 tests/conf439_class_attr_shadow.alif	247_class_attr_shadow
 tests/conf440_sort_reverse_state.alif	249_sort_reverse_state
 tests/conf112_recursion.alif	24_recursion
+tests/conf441_slice_step_store.alif	251_slice_step_store
 tests/conf113_closure.alif	25_closure
 tests/conf114_class.alif	26_class
 tests/conf115_inherit.alif	27_inherit
