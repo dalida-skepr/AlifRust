@@ -3048,3 +3048,35 @@ The plan, in the order the evidence puts it:
 Gate for the slice: b11 at or below the C++ median, plus run-tests, layoutcheck, symbols, coverage.
 b11 is now part of the release benchmark set - six benchmarks never noticed a 15% regression on
 attribute reads, so the set was the problem as much as the path.
+
+## The loop overhead is not the instrPtr store
+
+Question asked: is the `(*frame).instrPtr = nextInstr` store per opcode the ~1.3 ns the Rust loop
+costs over the C++ one? Measured, not fixed.
+
+Stable numbers first, twenty million iterations, five alternating rounds, medians (short runs on
+this box are too noisy to say anything: the same 2M loop moved between 1.02 and 1.24 across two
+measurements):
+
+| loop | Rust | C++ | ratio |
+|---|---|---|---|
+| `لكل … : مرر` | 525 ms | 441 ms | 1.189 |
+| `ج = ج + 1` | 1068 ms | 952 ms | 1.122 |
+| read a local | 1057 ms | 956 ms | 1.105 |
+
+Three opcodes cost 84 ms over C++, five cost about 110 ms: roughly 1.2 to 1.4 ns per executed
+opcode, about four cycles.
+
+The store, measured by doubling it: every arm that writes `instrPtr` now also did a
+`write_volatile` of the same value, which the compiler cannot fold away. Result: empty loop 531 ms
+against 525 ms, local loop 1057 ms against 1057 ms. One extra store per opcode costs about
+0.1 ns. So the existing store is not the cost, and the traceback-touching change that would have
+removed it is not worth making.
+
+Also measured, and worth recording: removing all 76 write-backs makes the binary abort
+immediately, because a frame that returns or unwinds reads its own `instrPtr` to resume. That is
+why the experiment has to be a doubled store rather than a removed one.
+
+Where the 1.3 ns actually is: not answered yet. The next thing to measure is the dispatch itself -
+the C++ uses a computed goto per opcode, the Rust a `match` on the opcode byte - and that needs
+either assembly reading or a variant that fuses the two hottest arms, not another guess.
