@@ -27,6 +27,16 @@ ifeq ($(asan), 1)
 	LDFLAGS += -fsanitize=address
 endif
 
+# debugbuild=1: بناء تتبّع - بلا تحسين، برموز كاملة، ومعه معالج الانهيار
+# tools/crashtrace (يُربط فقط هنا) و-rdynamic حتى تظهر أسماء الدوال في التتبّع.
+# الكائنات في مجلد الإصدار نفسه، فالانتقال بين البناءين يستلزم حذفها أولًا:
+# scripts/build-debug.sh يفعل ذلك كاملًا.
+ifeq ($(debugbuild), 1)
+	RELEASE_FLAGS = -O0 -g -fno-omit-frame-pointer
+	LDFLAGS += -rdynamic
+	CRASHTRACE_OBJ = $(BUILD_DIR)/crashtrace.o
+endif
+
 # USE_RUST_LEXER=1: use the Rust port of the lexer (alif-lexer-abi) instead of
 # the C++ alifTokenizer_get. The C++ one stays in the binary as
 # alifTokenizer_get_cpp, so both lexers remain reachable.
@@ -322,7 +332,12 @@ frozen_modules_folder:
 # رابط مجرد الشيفرة يحتاج GetPath.o صراحةً: OBJECTS تستبعده، وحزمة رست كائن
 # واحد كبير، فأي رمز يُسحب منها يجرّ كل مراجعها غير المعرّفة ومنها حواشي GetPath.
 # بدونه يفشل الربط بـalifRustC_gpMethodCount غير المعرّف متى نُقلت funcs_toDict.
-$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) | $(BUILD_DIR) frozen_modules_folder
+# معالج الانهيار: لا يُبنى إلا في بناء التتبّع، وليس من ملفات source/.
+$(BUILD_DIR)/crashtrace.o: ../tools/crashtrace/crashtrace.cpp | $(BUILD_DIR)
+	@echo "ترجمة.." $<
+	@$(CPP) -std=c++20 -O0 -g -c $< -o $@
+
+$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
@@ -353,7 +368,7 @@ configcheck: $(OBJECTS) | $(BUILD_DIR)
 
 .PHONY: configcheck
 
-$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) | $(BUILD_DIR)
+$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o

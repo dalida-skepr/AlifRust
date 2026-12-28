@@ -46,6 +46,13 @@ jobs:
       - name: build C++ path
         run: make release
 
+      # A build regenerates the frozen module headers into tracked files. If the
+      # committed copy has drifted from the sources, every build leaves the tree
+      # dirty and every later diff lies about what changed. Cheap to check, and
+      # the check is what keeps "the tree is clean after a build" true.
+      - name: frozen headers match their sources
+        run: bash ../scripts/check-frozen.sh
+
       # Kept as the reference for the comparison before publishing: the shipped
       # binary has to answer the way this one answers.
       - name: keep the C++ reference

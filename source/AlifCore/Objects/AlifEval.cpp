@@ -733,8 +733,8 @@ resume_frame:
 				if (err < 0) goto error;
 				if (bc_o == nullptr) {
 					_alifFrame_setStackPointer(_frame, stackPointer);
-					//_alifErr_setString(_thread, _alifExcNameError_,
-					//	"__buildClass__ not found");
+					_alifErr_setString(_thread, _alifExcNameError_,
+						"__buildClass__ غير موجود في المدمجة");
 					stackPointer = _alifFrame_getStackPointer(_frame);
 					if (true) goto error;
 				}
@@ -3200,7 +3200,6 @@ pop_2_error:
 pop_1_error:
 		STACK_SHRINK(1);
 error:
-
 		if (!_alifFrame_isIncomplete(_frame)) {
 			AlifFrameObject* f = _alifFrame_getFrameObject(_frame);
 			if (f != nullptr) {
@@ -3839,6 +3838,10 @@ fail:
 			ALIFSTACKREF_CLOSE(_args[i + _argCount]);
 		}
 	}
+		/* معلَّق عن قصد، لا نسيانًا: الشجرة لا تملك كائن استثناء للذاكرة
+		   (الأرقام تقفز من RuntimeError 103 إلى NotImplementedError 107)،
+		   ولا دالة alifErr_noMemory أصلًا. رفع هذا النداء يحتاج نوع استثناء
+		   جديدًا واسمًا عربيًا له، وذلك قرار صاحب اللغة. */
 	//alifErr_noMemory();
 	return nullptr;
 }
@@ -3855,6 +3858,10 @@ static AlifInterpreterFrame* _alifEvalFramePushAndInit_unTagged(AlifThread* _thr
 	totalArgCount ? totalArgCount : totalArgCount = 1; //* alif
 	AlifStackRef* taggedArgsBuffer = (AlifStackRef*)alifMem_dataAlloc(sizeof(AlifStackRef) * totalArgCount);
 	if (taggedArgsBuffer == nullptr) {
+		/* معلَّق عن قصد، لا نسيانًا: الشجرة لا تملك كائن استثناء للذاكرة
+		   (الأرقام تقفز من RuntimeError 103 إلى NotImplementedError 107)،
+		   ولا دالة alifErr_noMemory أصلًا. رفع هذا النداء يحتاج نوع استثناء
+		   جديدًا واسمًا عربيًا له، وذلك قرار صاحب اللغة. */
 		//alifErr_noMemory();
 		return nullptr;
 	}
@@ -4458,7 +4465,7 @@ error:
 	}
 	if (spec == nullptr) {
 		errmsg = alifUStr_fromFormat(
-			"cannot import name %R from %R (unknown location)",
+			"لا يمكن استيراد الاسم %R من %R (موقع غير معروف)",
 			_name, modNameOrUnknown
 		);
 		goto done_with_errmsg;
@@ -4484,10 +4491,10 @@ error:
 
 	if (isPossiblyShadowingStdlib) {
 		errmsg = alifUStr_fromFormat(
-			"cannot import name %R from %R "
-			"(consider renaming %R since it has the same "
-			"name as the standard library module named %R "
-			"and prevents importing that standard library module)",
+			"لا يمكن استيراد الاسم %R من %R "
+			"(فكر في إعادة تسمية %R لأن لها الاسم نفسه "
+			"لمكتبة قياسية اسمها %R "
+			"وتمنع استيرادها)",
 			_name, modNameOrUnknown, origin, modNameOrUnknown
 		);
 	}
@@ -4501,23 +4508,23 @@ error:
 				// For non-stdlib modules, only mention the possibility of
 				// shadowing if the module is being initialized.
 				errmsg = alifUStr_fromFormat(
-					"cannot import name %R from %R "
-					"(consider renaming %R if it has the same name "
-					"as a library you intended to import)",
+					"لا يمكن استيراد الاسم %R من %R "
+					"(فكر في إعادة تسمية %R إن كان لها الاسم نفسه "
+					"لمكتبة أردت استيرادها)",
 					_name, modNameOrUnknown, origin
 				);
 			}
 			else if (origin) {
 				errmsg = alifUStr_fromFormat(
-					"cannot import name %R from partially initialized module %R "
-					"(most likely due to a circular import) (%S)",
+					"لا يمكن استيراد الاسم %R من مكتبة مهيأة جزئيا %R "
+					"(السبب الأرجح استيراد دائري) (%S)",
 					_name, modNameOrUnknown, origin
 				);
 			}
 			else {
 				errmsg = alifUStr_fromFormat(
-					"cannot import name %R from partially initialized module %R "
-					"(most likely due to a circular import)",
+					"لا يمكن استيراد الاسم %R من مكتبة مهيأة جزئيا %R "
+					"(السبب الأرجح استيراد دائري)",
 					_name, modNameOrUnknown
 				);
 			}
@@ -4525,13 +4532,13 @@ error:
 		else {
 			if (origin) {
 				errmsg = alifUStr_fromFormat(
-					"cannot import name %R from %R (%S)",
+					"لا يمكن استيراد الاسم %R من %R (%S)",
 					_name, modNameOrUnknown, origin
 				);
 			}
 			else {
 				errmsg = alifUStr_fromFormat(
-					"cannot import name %R from %R (unknown location)",
+					"لا يمكن استيراد الاسم %R من %R (موقع غير معروف)",
 					_name, modNameOrUnknown
 				);
 			}
@@ -4539,7 +4546,11 @@ error:
 	}
 
 done_with_errmsg:
-	//_alifErr_setImportErrorWithNameFrom(errmsg, modName, origin, _name);
+	// The helper this line used to call does not exist in this core, which is why it
+	// was commented: the message was built, freed, and null returned with nothing set.
+	// Raising the type directly keeps the message the code went to the trouble of
+	// building - it names the missing symbol and the module it was asked from.
+	_alifErr_setObject(_thread, _alifExcImportError_, errmsg);
 	ALIF_DECREF(errmsg);
 
 done:
