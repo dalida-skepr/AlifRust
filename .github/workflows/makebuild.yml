@@ -475,10 +475,13 @@ jobs:
           assets: these are not the same engine, and the difference matters if you are choosing one.
           linux-x86_64 is the Rust interpreter end to end - lexer, parser, compiler, eval loop, CLI,
           string layer, type object and modules are all Rust, with the C++ kept as the reference they
-          are measured against. android-arm64 is the C++ engine with the Rust string layer: the rest
-          of the port is not cross-built for that target yet. windows-x86_64 is the C++ reference
-          build, with no Rust in it at all - it is the tree built by the Windows project, not the
-          ported interpreter. Treat linux as the port and the other two as reference builds.
+          are measured against. android-arm64 and windows-x86_64 are the C++ engine with the Rust
+          string layer: the rest of the port is not cross-built for those targets yet. All three
+          assets run the Rust string engine, and that is checked rather than assumed - every job
+          fails if the Rust formatter symbol is missing from the image it built. Linux and android
+          read the symbol table; the Windows job reads the linker map instead, because /GL objects
+          carry no symbol table and dumpbin reports nothing for them, library and executable alike.
+          Treat linux as the port and the other two as reference builds.
           $SUMMARY
           b5 is a known gap, not an open bug: it runs module-level code, so about half of its
           instructions are name loads and stores, and what it pays is the interpreter's
@@ -488,8 +491,8 @@ jobs:
           Built with the committed PGO profile; the binary carries no profile
           counters. Numbers measured on a different toolchain than the one that built this binary do
           not belong here.
-          android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
-          windows-x86_64: C++ path only (no Rust path on Windows yet).
+          android-arm64: C++ engine with the Rust string layer, NDK aarch64-linux-android24, raw binary.
+          windows-x86_64: C++ engine with the Rust string layer, built by the Windows project (MSVC).
           macOS: no asset, macOS runners are not being allocated to this repo (see the macOS probe workflow)."
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --prerelease --title "$TAG" \
