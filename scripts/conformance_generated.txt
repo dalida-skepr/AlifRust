@@ -132,6 +132,8 @@ tests/conf406_nested_exceptions.alif	211_nested_exceptions
 tests/conf407_dict_order.alif	212_dict_order
 tests/conf408_str_methods.alif	213_str_methods
 tests/conf409_big_numbers.alif	214_big_numbers
+tests/conf410_nested_print.alif	215_nested_print
+tests/conf411_math_funcs.alif	216_math_funcs
 tests/conf109_for.alif	21_for
 tests/conf110_while.alif	22_while
 tests/conf111_function.alif	23_function
