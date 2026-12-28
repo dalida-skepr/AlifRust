@@ -1,0 +1,5 @@
+# Programs where the two builds differ for a reason already written down, so the
+# difference is a documented language defect rather than a port hole. Every line
+# names its record; anything not listed here that differs is a port hole and
+# fails the gate.
+195_exception_group_star  # opcode 52 has no TARGET block: reference segfaults, port aborts. documents/opcode-gaps.md

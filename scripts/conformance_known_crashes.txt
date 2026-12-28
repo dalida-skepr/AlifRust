@@ -1,0 +1,14 @@
+# Programs that die on a signal on BOTH builds: documented language defects, not
+# port holes and not regressions. Each line names the record in
+# problems-لغة-ألف.md. A crash that is not listed here fails the gate, because a
+# new crash is either a regression or an undocumented defect.
+28_try                 # 1 \ 0
+30_traceback           # 1 \ 0 inside a call chain
+65_div_by_zero         # 1 \* 0
+crash01_plus_types     # "ا" + 5
+106_import_missing_name  # استورد اسمًا غير موجود من وحدة
+135_math_missing_name    # من الرياضيات استورد لا_يوجد
+137_sys_missing_name     # من النظام استورد لا_يوجد
+145_str_immutable_slice  # إسناد إلى فهرس نص
+mod07_error_module    # 1 \ 0 inside an imported module: the division crash, not an import bug
+210_dict_comprehension   # dict comprehension: reference SIGSEGV (139), port aborts (134) on unported opcode 93

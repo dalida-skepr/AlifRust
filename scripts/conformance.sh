@@ -123,7 +123,20 @@ run_one() {
 	prog=$2
 	dir=$3
 	mkdir -p "$dir"
-	cp "$ROOT"/tests/conformance/*.alif "$dir/" 2>/dev/null
+	# Only what this program can reach is copied: the program itself, the module
+	# files, and any corpus program it names in an import line (the circular pair
+	# imports each other). Copying the whole corpus beside every program was
+	# quadratic in program count and made the sweep outgrow a single run.
+	cp "$prog" "$dir/" 2>/dev/null
+	# A module file is not a test program: the corpus keeps modules in a
+	# subfolder and they are copied beside each program, so an import resolves
+	# the same way in every build without the runner treating a module as a test.
+	cp "$ROOT"/tests/conformance/modules/*.alif "$dir/" 2>/dev/null
+	grep -oE '(استورد|من)[[:space:]]+[^[:space:]]+' "$prog" 2>/dev/null |
+		awk '{print $2}' | sort -u |
+		while IFS= read -r mod; do
+			cp "$ROOT/tests/conformance/$mod.alif" "$dir/" 2>/dev/null
+		done
 	( cd "$dir" && timeout 60 "$bin" "$(basename "$prog")" >out.txt 2>err.txt </dev/null; echo "rc=$?" >rc.txt )
 	sed "s|$dir|<run>|g" "$dir/out.txt" | norm >"$dir/out.norm"
 	sed "s|$dir|<run>|g" "$dir/err.txt" | norm >"$dir/err.norm"

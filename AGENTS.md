@@ -13,6 +13,53 @@ Every instruction the owner gives is appended here as a rule, in English, in his
 - Never break the C++ build. Keep the Rust path behind a flag (USE_RUST_LEXER and its successors) until its gate passes.
 - The C++ side is the reference to compare against, never a place to write new code.
 - `problems-لغة-ألف.md` lists every defect in the language itself, one or two lines each (symptom, file/function, status, repro). It stays in Arabic.
+- **Rule: an exit code is not evidence.** Compare stdout and stderr with it, always.
+  Three separate cases in one week where exit zero hid a wrong answer: four programs
+  in `problems-لغة-ألف.md` print their defect and exit 0 (empty-pattern replace, عدم
+  with a width, no base exception class, no separator in اطبع), the class-creation
+  port returned success while doing nothing, and main recorded a defect that changed
+  shape from a crash to silence with exit 0. A check that only reads the status is a
+  check that passes when the program does nothing at all.
+- **Rule: a number is not published until its artifact is committed.** A performance
+  figure needs, in the tree, the input generator with its seed, one driver that runs in
+  both configurations, the build command, and a checksum or token count proving both
+  sides did the same work. Every number this repo lost - 28x on the lexer, 3.5x on the
+  parser - was lost the same way: published without the thing that produces it being
+  buildable from a clean clone. `benchmarks/lexbench/` is the shape to copy.
+- **Rule: a defect both builds share is fixed in the reference first, and committed as a
+  language fix - never inside a port slice.** Adding a missing arm in Rust first makes the
+  port work on programs the reference dies on: a divergence in the direction that leaves
+  nothing to compare against, and it hides a defect in the language behind a port that
+  looks finished. The C++ fix is his language improving, and it is its own commit whether
+  or not anyone is porting it. `documents/dict-comprehension-crash.md` is the worked
+  example.
+- **Rule: a killed git leaves a zero-byte `.git/index.lock`, and the next git command
+  fails in a way that reads like something else entirely** - `git add` exits quietly with
+  a sentence about another git process, `git status` still shows the files unstaged, and
+  it is easy to conclude the paths were wrong or the tree was busy. When any git command
+  fails or hangs for no visible reason, `ls -l .git/index.lock` first: a zero-byte lock
+  with no live git process (check for `[git] <defunct>` entries in `ps`) is the leftover
+  of an interrupted command, and removing it loses nothing. The same family as the
+  corruption other lanes hit today, with a symptom that points at the wrong cause.
+- **Rule: the conformance columns are three, and the release column has its own reasons.**
+  The C++ reference, the Rust tree build and the published tarball are measured separately.
+  A difference between the tarball and the tree is a pipeline fact - the published binary
+  predates a fix on main - and it is never added to the port's count. Today the release
+  column shows one diff the tree does not have (`ustr07_replace_empty`: the tarball still
+  raises the empty-replacement MemoryError that 544eb52b fixed), so the published binary
+  is behind the source. Anyone reading "3 differ" without that line will assume port work.
+- **Rule: a benchmark comparison names the commit of both binaries.** One commit is half a
+  provenance. Two binaries can be stale together, so identical checksums prove only that
+  they agree with each other, not that either is the tree under test. `benchmarks/README.md`
+  now says so where the table is, and the 2026-12-28 re-measurement at main `544eb52b`
+  is there beside the old baseline so the gap is visible instead of guessed.
+- **Rule: the release column can be red for reasons that are not the port, and that is now
+  a pattern, not a one-off.** Two cases on 2026-12-28: `ustr07_replace_empty`, where the
+  published tarball predates a fix on main, and the exception-unwind clobber
+  (`236`/`237`), where the release carries the same bug the tree does. After the eval lane
+  fixes the clobber the tree column goes green and the release column stays red until a
+  new tarball is published - which looks exactly like a regression to anyone who does not
+  know the pipeline. Say which column you mean, and say why it moved.
 - Commit messages stay in Arabic.
 
 ## Never commit on a red build
@@ -76,7 +123,14 @@ round trip takes twenty minutes and, twice, did not fix it.
   between the two is then indistinguishable from a porting bug. `scripts/commit-if-green.sh` uses
   `/workspace/toolchain/cargo` when it exists and otherwise whatever `cargo` is on PATH, so put the
   pin on PATH before running it.
-- C++ path: `cd linuxBuild && make release -j4` -> `build/alif`
+- C++ path: `cd linuxBuild && make release -j4` -> `build/alif`. **This is not a C++-only build.**
+  `linuxBuild/Makefile` sets `USE_RUST_RUNTIME ?= 1`, so a plain `make release` compiles with
+  `-DALIF_RUST_RUNTIME` and every C++ body behind `#ifndef ALIF_RUST_RUNTIME` is dropped: ten sources
+  (FormatterUStr, HashTable, AlifState, AlifLifeCycle, AlifRun, InitConfig, PreConfig, PathConfig, GetPath,
+  AlifEvalGIL) then run Rust in *both* builds. `nm build/alif | grep alifRustRuntime_initialize` proves it.
+  A build that is a reference - i.e. every ported body compiled out - must pass `USE_RUST_RUNTIME=0
+  USE_RUST_USTR=0`. Comparing a default build against the Rust build is one implementation agreeing with
+  itself on those slices, and the agreement means nothing there.
 - Switching a build's flags: `rm -f build/obj/*.o` does NOT touch the nested object directories, so a
   "clean" build reuses objects compiled with the other flag set and fails at link time - it looks like
   a broken tree and it is only a stale object. Delete them with `find build/obj -name '*.o' -delete`.
@@ -123,7 +177,15 @@ round trip takes twenty minutes and, twice, did not fix it.
 
 ## What is ported and what is not
 - **Lexer: fully ported to Rust**, equivalent on 14 programs plus 4 error tests (identical token dumps, identical program output).
-  Measured: lexbench 596,201 tokens - C++ 502.7 ms (mean) against Rust 17.7 ms.
+  Measured: lexbench 463,557 tokens - C++ 368.2 ms (best) against Rust 136.6 ms
+  (best), about 2.7x. Same input, same driver, both built from this tree; the
+  generator is `benchmarks/lexbench/gen.py` (SEED 20251225, 2,200 blocks, 48,400
+  statements, 1,831,673 bytes) and the harness is `benchmarks/lexbench/cpplex.cpp`
+  via `make -C linuxBuild lexbench-cpp`. See `benchmarks/lexbench/README.md`.
+  **Retired: "596,201 tokens, C++ 502.7 ms against Rust 17.7 ms, 28x".** That input
+  lived in one workspace and is gone, and the Rust figure came from
+  `rust-port/lexer`'s standalone `alif-lex`, not from `rust-port/abiport`, the lexer
+  the interpreter ships - so it was never the comparison it looked like.
 - **Parser: ported to Rust and equivalent.** All 250 rule functions are translated by `parser/tools/cxx2rust.py`; the Rust parser
   produces a tree identical to the C++ one on every file in the repo, and the whole interpreter built with
   `USE_RUST_PARSER=1` prints identical output on all 14 programs. Measured on parsebench: see the numbers below.
@@ -140,10 +202,24 @@ round trip takes twenty minutes and, twice, did not fix it.
   path segfaults on a terminal - defect 12 in `عيوب-الـ-C++-الأصلية.md`, inherited on purpose, not fixed in a port.
 
 ## Measured numbers
-- lexbench (596,201 tokens): C++ 502.7 ms, Rust 17.7 ms (mean of 5 runs).
-- parsebench, same file (48,400 statements): C++ best 699.0 ms, Rust best 728.1 ms (5 runs each, after tuning).
-  Lexing is about 500 ms of the C++ total and about 18 ms of the Rust one, so the Rust parser itself is roughly
-  710 ms against the C++ ~200 ms: about 3.5x slower, which is the number the parser stage starts from.
+- lexbench (463,557 tokens, generated by `benchmarks/lexbench/gen.py`): C++ 368.2 ms
+  best, Rust 136.6 ms best - about 2.7x, on the same driver and the same input.
+  The older pair (596,201 tokens, 502.7 ms against 17.7 ms) is retired: its input is
+  gone, and its Rust half came from a standalone lexer crate that is not the one in
+  the binary.
+- parsebench, same generated file (1,831,673 bytes, 2,200 top-level statements,
+  asthash 7933487963970602157 on both sides): C++ best 613.3 ms, Rust best 459.8 ms,
+  about 1.3x in the port's favour. One driver, two configurations, identical AST
+  checksum - the same method as the lexing pair. Build with
+  `make -C linuxBuild parsebench` (and the same command with the Rust flags).
+- **Retired, and these numbers cannot be rebuilt: parsebench 699.0 ms C++ against
+  728.1 ms Rust.** They were taken on the old 3 MB lexbench file, and the committed
+  `benchmarks/parsebench/parsebench.cpp` no longer builds the C++ side at all: its
+  `main` calls `alifRustParser_parseFile` directly, so it will not link against C++
+  objects. The "about 500 ms of the C++ total and about 18 ms of the Rust one" split
+  inherits the retired lexer figure too. What is true today is the lexing pair above;
+  a parse number needs the same treatment - one driver, both configurations, one
+  statement count - before it can be quoted.
 - The six benchmarks (ms, mean of 3 runs, Rust/C++): b1 742/773, b2 1481/1502, b3 782/805, b4 797/770, b5 902/883, b6 942/941.
 - Cost of writing it in Alif: a sum loop 2.25x, a sort with slicing and calls 30x.
 

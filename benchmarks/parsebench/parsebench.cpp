@@ -52,8 +52,13 @@ static void walkStmtSeq(ASDLStmtSeq* seq, int depth) {
     }
 }
 
+#ifdef ALIF_RUST_PARSER
+// Only the USE_RUST_PARSER build links these; in a plain C++ build the symbols do
+// not exist, and declaring them unconditionally is what stopped this harness from
+// building the C++ side at all.
 extern "C" void* alifRustParser_parseFile(AlifParser*);
 extern "C" void alifRustP_initKeywords(AlifParser*);
+#endif
 
 int main(int argc, char** argv) {
     int rustMode = 0;
@@ -89,6 +94,7 @@ int main(int argc, char** argv) {
         g_hash = 1469598103934665603ULL;
         auto t0 = std::chrono::steady_clock::now();
         ModuleTy mod{};
+#ifdef ALIF_RUST_PARSER
         if (rustMode) {
             TokenState* tok = _alifTokenizer_fromUTF8(buf, size, 0);
             if (!tok) { fprintf(stderr, "tokenizer init failed\n"); return 2; }
@@ -98,7 +104,11 @@ int main(int argc, char** argv) {
             alifParserEngine_parserFree(p);
             alifTokenizer_free(tok);
         }
-        else {
+        else
+#endif
+        {
+            // The configuration's own file-input entry point: in a USE_RUST_PARSER
+            // build this is already the Rust parser, so one driver measures both.
             mod = _alifParser_astFromString(buf, name, 257 /*file input*/, nullptr, astMem);
         }
         auto t1 = std::chrono::steady_clock::now();
