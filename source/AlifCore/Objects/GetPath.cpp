@@ -592,6 +592,8 @@ static AlifMethodDef _getPathNowarnMethod_ = { "تحذير", getPath_nowarn, MET
 #ifdef ALIF_RUST_RUNTIME
 extern "C" {
 int alifRustGetPath_funcsToDict(void*, int32_t);
+int alifRustGetPath_prognameToDict(void*, const char*);
+int alifRustGetPath_libraryToDict(void*, const char*);
 
 int alifRustC_gpMethodCount(void) {
 	int n = 0;
@@ -814,6 +816,17 @@ static AlifIntT winModule_toDict(AlifObject* _dict, const char* _key, HMODULE _m
 }
 #endif
 
+#if !defined(_WINDOWS) && !defined(__APPLE__)
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT progname_toDict(AlifObject* _dict, const char* _key) { // 770
+	return alifDict_setItemString(_dict, _key, ALIF_NONE) == 0;
+}
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT progname_toDict(AlifObject* _dict, const char* _key) { // 770
+	return (AlifIntT)alifRustGetPath_prognameToDict((void*)_dict, _key);
+}
+#endif /* ALIF_RUST_RUNTIME */
+#else
 static AlifIntT progname_toDict(AlifObject* _dict, const char* _key) { // 770
 #ifdef _WINDOWS
 	return winModule_toDict(_dict, _key, nullptr);
@@ -842,7 +855,19 @@ static AlifIntT progname_toDict(AlifObject* _dict, const char* _key) { // 770
 #endif
 	return alifDict_setItemString(_dict, _key, ALIF_NONE) == 0;
 }
+#endif
 
+#if !defined(_WINDOWS) && !defined(WITH_NEXT_FRAMEWORK)
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT library_toDict(AlifObject* _dict, const char* _key) { // 803
+	return alifDict_setItemString(_dict, _key, ALIF_NONE) == 0;
+}
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT library_toDict(AlifObject* _dict, const char* _key) { // 803
+	return (AlifIntT)alifRustGetPath_libraryToDict((void*)_dict, _key);
+}
+#endif /* ALIF_RUST_RUNTIME */
+#else
 static AlifIntT library_toDict(AlifObject* _dict, const char* _key) { // 803
 #ifdef _WINDOWS
 #ifdef ALIF_ENABLE_SHARED
@@ -871,6 +896,7 @@ static AlifIntT library_toDict(AlifObject* _dict, const char* _key) { // 803
 #endif
 	return alifDict_setItemString(_dict, _key, ALIF_NONE) == 0;
 }
+#endif
 
 AlifObject* _alifGet_getPathCodeObject(void) { // 841
 	return alifMarshal_readObjectFromString(

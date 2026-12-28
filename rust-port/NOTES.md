@@ -3882,3 +3882,38 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
   `guard check: OK (5 كائنًا)`.
 - السبب أن القائمة اليدوية أخطأت أربع مرات: `AlifState`, `AlifLifeCycle`,
   `InitConfig`, `AlifRun`, `GetPath` — كل واحدة أُضيفت بعد عطل.
+
+### سبب فشل الربط الحقيقي: رابط مجرد الشيفرة بلا GetPath.o
+
+- `build/freezemodule` يُبنى من `OBJECTS` التي تستبعد `GetPath.cpp` صراحةً،
+  لكنه يحمل `$(RUNTIME_LIBS)`. وحزمة رست كائن CGU واحد كبير: سحب أي رمز منها
+  يجرّ كل مراجعها غير المعرّفة، ومنها حواشي `GetPath`. فلا يجد الرابط تعريفًا
+  لأن `GetPath.o` ليس في الرابط أصلًا. خمس محاولات سابقة ظنّت أنه كائن قديم.
+- الدليل الحاسم: `nm build/obj/AlifCore/Objects/GetPath.o` يعرض الحواشي `T`
+  (معرَّفة) والرابط يقول `undefined reference` في الوقت نفسه.
+- الإصلاح: `$(OBJ_DIR)/AlifCore/Objects/GetPath.o` يُضاف صراحةً إلى رابط
+  `freezemodule`. تجربة العكس (إسقاط `$(RUNTIME_LIBS)`) تفشل بـ
+  `undefined reference to _alifRuntime_initialize()` من `AlifLifeCycle.o`،
+  لأن كائنات مجرد الشيفرة تُترجم بالتعريف وتنادي رست.
+
+### قاعدة البوابات: كل بوابة جديدة تُشحن بفحص ذاتي يُثبت أنها تفشل
+
+- `scripts/check-runtime-guards.sh` هو النمط: لا يفحص القائمة، بل يقرأ **أمر
+  الترجمة الفعلي** من `make -n -B freeze_release` و`make -n -B alif_release`
+  ويفشل إن غاب `-DALIF_RUST_RUNTIME` عن أمر ترجمة أي مصدر محاط (5 × 2 = 10).
+- ومعها `scripts/check-runtime-guards-selftest.sh`: يزيل التعريف من
+  `Makefile.in`، يتوقع الفشل ويتحقق أنه فشل للسبب الصحيح، يعيد الملف، يتوقع
+  النجاح. بوابة لم تُثبت أنها تفشل ليست بوابة. هذا النمط يتبع لكل بوابة جديدة.
+- و`RUNTIME_REBUILD` صار `set -e` بلا `|| true`: خطأ ترجمة مبلوع يظهر سابقًا
+  كخطأ ربط، وهذا سبب ضياع خمس محاولات.
+
+### الشرائح: funcs_toDict ثم progname_toDict وlibrary_toDict
+
+- `funcs_toDict`: رست تكرّر الدوالّ وتكتبها في القاموس بحواشٍ صريحة
+  (`gpMethodCount`/`gpMethodAt`/`gpMethodName`/`gpFuncNew`/`gpWarnMethod`)،
+  ونفس عقد الأصل: 1 نجاح، 0 عند أول فشل، وتحرير المرجع في كل مسار.
+- `progname_toDict` و`library_toDict`: على لينكس تُكتب `عدم` كما في الأصل؛
+  فروع ويندوز/أبل/إطار Next تبقى ++C خارج التعريف، والمسار الرستي للبقية.
+- إثبات أن المسار الرستي هو المنفَّذ: بذر تخريب يرجع 0 يجعل كل بدء يفشل بـ
+  `Fatal Alif error: error evaluating initial values` ورمز 1، وبلا التخريب
+  نفس الثنائي يمرّ. الرموز الثلاثة موجودة في `nm` على الثنائي.

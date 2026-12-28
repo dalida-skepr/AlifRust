@@ -177,3 +177,26 @@ pub unsafe extern "C" fn alifRustGetPath_funcsToDict(dict: P, warnings: c_int) -
     alifRustC_gpDecRef(f);
     1
 }
+
+/// `progname_toDict`: على لينكس لا اسم تنفيذي موثوق، فتُكتب `عدم` كما في الأصل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustGetPath_prognameToDict(dict: P, key: *const c_char) -> c_int {
+    none_to_dict(dict, key)
+}
+
+/// `library_toDict`: على لينكس بلا إطار Next تُكتب `عدم` كما في الأصل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustGetPath_libraryToDict(dict: P, key: *const c_char) -> c_int {
+    none_to_dict(dict, key)
+}
+
+/// يكتب `عدم` في القاموس تحت المفتاح، ويرجع 1 عند النجاح.
+unsafe fn none_to_dict(dict: P, key: *const c_char) -> c_int {
+    let none = alifRustC_gpNoneRef();
+    if none.is_null() {
+        return 0;
+    }
+    let r = (alifRustC_gpDictSetItemString(dict, key, none) == 0) as c_int;
+    alifRustC_gpDecRef(none);
+    r
+}
