@@ -94,10 +94,9 @@ jobs:
           # does not rebuild an object because CPPFLAGS changed, so anything left
           # behind was linked into the shipped binary and made it slower than the
           # tree build it came from.
-          find build/obj -name "*.o" -delete 2>/dev/null || true
-          rm -f build/alif
           touch /tmp/alif-final-build-start
-          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1
+          # One script, so a local run and this job execute the same commands.
+          bash ../scripts/build-release.sh
 
       # A stale object is what a green CI looks like: no error, a working binary,
       # and a shipped artifact that is not the code we measured. So this asks for
@@ -498,10 +497,13 @@ jobs:
           make -j"$(nproc)" build/freezemodule
           find build/obj -name '*.o' ! -path '*FreezeModule*' -delete
           rm -f build/alif
-          # The freezemodule step above built the strings objects with the host
-          # compiler; the aarch64 link cannot take them, so they go too and the
-          # NDK compiler rebuilds them.
+          # Cross builds must not inherit anything built earlier in this job or
+          # on another machine: the freezemodule step above compiles the strings
+          # objects with the host compiler, and the aarch64 link cannot take them.
+          # Everything this build could reuse goes, and what is left is checked
+          # after the build instead of assumed.
           rm -f ../rust-port/ustr/bridges.o ../rust-port/ustr/switch.o
+          rm -rf ../rust-port/ustr/target/aarch64-linux-android ../rust-port/ustr/target/release
           # The strings crate is Rust, so it cross-builds for the same target the
           # NDK compiler links: a staticlib needs no linker from the NDK, only the
           # target spec. Without this the android build would be the one platform
@@ -511,6 +513,18 @@ jobs:
           # read an aarch64 object; the NDK ships one that can.
           make -j"$(nproc)" alif_release CPP="${CXX_BIN}" USTR_TARGET=aarch64-linux-android \
                OBJCOPY="$TOOLCHAIN/bin/llvm-objcopy"
+
+      - name: prove the cross build used only cross-built objects
+        working-directory: .
+        run: |
+          set -eu
+          NDK_DIR="${ANDROID_NDK_HOME:-$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n1)}"
+          READELF="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for o in rust-port/ustr/bridges.o rust-port/ustr/switch.o; do
+            test -f "$o" || { echo "::error ::$o was not rebuilt by the cross build"; exit 1; }
+            "$READELF" -h "$o" | grep -q 'AArch64' || {
+              echo "::error ::$o is not an aarch64 object - the clean step misses something"; exit 1; }
+          done
 
       - name: Verify the result really is aarch64
         working-directory: .
