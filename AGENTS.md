@@ -13,6 +13,12 @@ Every instruction the owner gives is appended here as a rule, in English, in his
 - Never break the C++ build. Keep the Rust path behind a flag (USE_RUST_LEXER and its successors) until its gate passes.
 - The C++ side is the reference to compare against, never a place to write new code.
 - `problems-لغة-ألف.md` lists every defect in the language itself, one or two lines each (symptom, file/function, status, repro). It stays in Arabic.
+- **Rule: a number is not published until its artifact is committed.** A performance
+  figure needs, in the tree, the input generator with its seed, one driver that runs in
+  both configurations, the build command, and a checksum or token count proving both
+  sides did the same work. Every number this repo lost - 28x on the lexer, 3.5x on the
+  parser - was lost the same way: published without the thing that produces it being
+  buildable from a clean clone. `benchmarks/lexbench/` is the shape to copy.
 - **Rule: a defect both builds share is fixed in the reference first, and committed as a
   language fix - never inside a port slice.** Adding a missing arm in Rust first makes the
   port work on programs the reference dies on: a divergence in the direction that leaves
