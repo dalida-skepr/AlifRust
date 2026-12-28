@@ -273,7 +273,9 @@ Output:
 التقطنا الثاني
 ```
 
-- `خلل` alone catches any exception.
+- `خلل` alone catches any exception. There is no base exception class: `استثناء`,
+  `خطأ_استثناء` and `خطأ_عام` are undefined names (measured,
+  `tests/conformance/exc09_no_base.alif`), so a catch-all has to be the bare form.
 - `اطلق` with no exception inside a handler re-raises the current one.
 - `اطلق … من …` raises with a cause.
 - There is no `اخيرا:` (measured, `probe02_absent_forms.alif`) and no `خلل*` (`195_exception_group_star.alif`).
