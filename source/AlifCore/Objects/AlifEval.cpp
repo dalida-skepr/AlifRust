@@ -4458,7 +4458,7 @@ error:
 	}
 	if (spec == nullptr) {
 		errmsg = alifUStr_fromFormat(
-			"cannot import name %R from %R (unknown location)",
+			"لا يمكن استيراد الاسم %R من %R (موقع غير معروف)",
 			_name, modNameOrUnknown
 		);
 		goto done_with_errmsg;
@@ -4484,10 +4484,10 @@ error:
 
 	if (isPossiblyShadowingStdlib) {
 		errmsg = alifUStr_fromFormat(
-			"cannot import name %R from %R "
-			"(consider renaming %R since it has the same "
-			"name as the standard library module named %R "
-			"and prevents importing that standard library module)",
+			"لا يمكن استيراد الاسم %R من %R "
+			"(فكر في إعادة تسمية %R لأن لها الاسم نفسه "
+			"لمكتبة قياسية اسمها %R "
+			"وتمنع استيرادها)",
 			_name, modNameOrUnknown, origin, modNameOrUnknown
 		);
 	}
@@ -4501,23 +4501,23 @@ error:
 				// For non-stdlib modules, only mention the possibility of
 				// shadowing if the module is being initialized.
 				errmsg = alifUStr_fromFormat(
-					"cannot import name %R from %R "
-					"(consider renaming %R if it has the same name "
-					"as a library you intended to import)",
+					"لا يمكن استيراد الاسم %R من %R "
+					"(فكر في إعادة تسمية %R إن كان لها الاسم نفسه "
+					"لمكتبة أردت استيرادها)",
 					_name, modNameOrUnknown, origin
 				);
 			}
 			else if (origin) {
 				errmsg = alifUStr_fromFormat(
-					"cannot import name %R from partially initialized module %R "
-					"(most likely due to a circular import) (%S)",
+					"لا يمكن استيراد الاسم %R من مكتبة مهيأة جزئيا %R "
+					"(السبب الأرجح استيراد دائري) (%S)",
 					_name, modNameOrUnknown, origin
 				);
 			}
 			else {
 				errmsg = alifUStr_fromFormat(
-					"cannot import name %R from partially initialized module %R "
-					"(most likely due to a circular import)",
+					"لا يمكن استيراد الاسم %R من مكتبة مهيأة جزئيا %R "
+					"(السبب الأرجح استيراد دائري)",
 					_name, modNameOrUnknown
 				);
 			}
@@ -4525,13 +4525,13 @@ error:
 		else {
 			if (origin) {
 				errmsg = alifUStr_fromFormat(
-					"cannot import name %R from %R (%S)",
+					"لا يمكن استيراد الاسم %R من %R (%S)",
 					_name, modNameOrUnknown, origin
 				);
 			}
 			else {
 				errmsg = alifUStr_fromFormat(
-					"cannot import name %R from %R (unknown location)",
+					"لا يمكن استيراد الاسم %R من %R (موقع غير معروف)",
 					_name, modNameOrUnknown
 				);
 			}
@@ -4539,16 +4539,12 @@ error:
 	}
 
 done_with_errmsg:
-	/* النداء الذي يرفع الاستثناء كان معلَّقًا، فتعود الدالة nullptr بلا خطأ
-	   مضبوط؛ والمستدعي يرى nullptr بلا استثناء فيُسقط المفسّر بدل أن يطبع
-	   تتبعًا. أي: استيراد اسم غير موجود كان يقتل العملية لا يرفع خطأ. */
-	if (errmsg == nullptr) {
-		errmsg = alifUStr_fromString("cannot import name");
-	}
-	if (errmsg != nullptr) {
-		alifErr_setImportError(errmsg, modNameOrUnknown, origin);
-		ALIF_DECREF(errmsg);
-	}
+	// The helper this line used to call does not exist in this core, which is why it
+	// was commented: the message was built, freed, and null returned with nothing set.
+	// Raising the type directly keeps the message the code went to the trouble of
+	// building - it names the missing symbol and the module it was asked from.
+	_alifErr_setObject(_thread, _alifExcImportError_, errmsg);
+	ALIF_DECREF(errmsg);
 
 done:
 	ALIF_XDECREF(origin);

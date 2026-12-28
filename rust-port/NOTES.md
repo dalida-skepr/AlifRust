@@ -3502,3 +3502,115 @@ What removing that guard needs, as a list someone can start from:
    preprocessor definitions - the define has to reach UStrObject.o only, which in msbuild means the
    per-file setting rather than the project's.
 Then delete the guard, and the C++ formatter is gone from every platform at once.
+
+## Division by zero: the raise was commented out, and the error type was not exported
+
+Division by zero took the interpreter down instead of raising. `1 \ 0`, `1 \* 0` and
+`1 \\ 0` all segfaulted (rc 139) on the port and on the C++ reference alike, which is why
+it looked like a shared defect rather than a port bug. Three things were true at once:
+
+1. `LongObject.cpp` carried the ZeroDivisionError raise commented out at the three places
+   that need it (`long_divrem`, `long_rem`, `long_trueDivide`), and the single-digit fast
+   paths (`fast_floorDiv`, `fast_mod`) never looked at the divisor at all. A null came
+   back with no error set, and the caller used it.
+2. `_alifExcZeroDivisionError_` does not exist in this core, and `ZeroDivisionError` is
+   commented out of the language's exception table in `Exceptions.cpp`, so restoring those
+   lines as written could not compile. That is why they were commented in the first place.
+3. `_alifExcArithmeticError_` was defined in `Exceptions.cpp` but not declared in
+   `AlifErrors.h`, so no other file could raise it either.
+
+What the fix does: guards the divisor before every fast path, restores the raise at the
+three slow-path sites, and raises `_alifExcArithmeticError_` ("القسمة على صفر"), declaring
+it in `AlifErrors.h`. ArithmeticError rather than a new type because it is the language's
+existing arithmetic base and the corpus already catches `خطأ_حسابي`; inventing
+ZeroDivisionError means inventing its Arabic name, which is the owner's call, not ours.
+If he wants the narrower type, the change is the exception table plus these six sites.
+
+Evidence, both engines on one tree: `tests/conf160_div_zero_vars.alif` uses variables, not
+constants, because constant operands are folded and never reach the runtime path that was
+broken. All three operators raise, are caught, and normal division still returns 3.5, 3, 1.
+`conf120_try` and `conf155_div_by_zero` had empty `.expected` files and were on the
+known-crash list; both now pass with real tracebacks, `conf122_traceback` with them, and
+the known-crash list is down from seven to four. Port and reference each report
+227 passed, 0 failed.
+
+### The zero-division fix is one instance of a file-wide pattern
+
+`LongObject.cpp` still has eighteen commented-out error raises, every one of them a path
+that returns null or -1 with nothing set for the caller to see. Two are typos that could
+never have compiled (`alifExcOverflowError_` with no leading underscore at 835, and
+`alifExc_typeError` at 1205), which is the tell: these were commented to get a build, not
+because the errors were wrong.
+
+	114, 132, 157   alifErr_noMemory        (allocation failures)
+	835             OverflowError, typo    "int too big to convert"
+	891             TypeError              "expect int, got"
+	897             ValueError             "Cannot convert negative int"
+	1205            TypeError, typo
+	1480            TypeError              intToDecimalString returned a str
+	1552, 1611      ValueError             _MAX_STR_DIGITS (to string)
+	2033            ValueError             string too large to convert
+	2310, 2457, 2486 ValueError            _MAX_STR_DIGITS (from string)
+	2337            ValueError             int() base out of range
+	3684            ValueError             (int_from_string tail)
+	4033, 4119      ValueError, typo       "negative shift count"
+
+Each is the same shape as the division bug: the guard fires, no exception is set, a null
+travels, and whatever uses it next decides whether the process survives. The reachable ones
+worth a test each, cheapest first: `int("x", 1)` (2337), `1 << -1` (4033/4119), and
+`int(b"\xff", ...)` negative-native-bytes (897). Fix the typo'd ones by writing the call
+correctly rather than uncommenting it.
+
+### Progress on the eighteen: three fixed, one that is not where it looked
+
+Restored and pinned: negative shift count (LongObject.cpp `long_rShift`, `long_lShiftMethod`),
+item assignment on a non-sequence (Abstract.cpp `alifSequence_setItem`), item deletion on one
+(`alifSequence_delItem`). Each has a test that raises, catches, and proves the normal case
+still works: conf161_negative_shift, conf54_str_immutable_slice (now passing), conf162_del_item_typeerror.
+Known-crash list: seven -> three, and the three left are the missing-name import family.
+
+`int("x", 1)` already raised correctly; it was never one of the eighteen, so it is a test to
+keep rather than a fix to make.
+
+One site is not where the inventory put it: `طول(1)` does not reach `alifObject_size`, so the
+commented raises at Abstract.cpp 1039/1042 are not what it hits. It reports
+"خطأ_نظام: ... قام بالإرجاع بدون ضبط خطأ" - a builtin returning -1 with no error set, which is
+the same disease one layer up, in whatever `طول` is implemented as. Restoring the two len
+raises is harmless and done, but it does not fix `طول`; that needs its own trace from the
+builtin's call site.
+
+### The known-crash list is empty
+
+Seven on the morning of 2026-12-28, zero by 09:13. The last three were the missing-name
+import family, and they were one commented line in `_alifEval_importFrom`: the function
+built a precise message ("cannot import name X from Y"), then called a helper that does not
+exist in this core, so the line was commented, the message was freed, and null came back
+with no error set. It now raises `_alifExcImportError_` with that same message, translated,
+and the three tests pin it.
+
+That is the shape of all eighteen: not missing logic, but finished logic with the last line
+switched off, because the helper it called was absent or misspelled. When the helper is
+missing, raise the type directly rather than deleting the raise.
+
+### طول(1) was alifMapping_size, not alifObject_size
+
+Traced after the list went empty. `alifObject_size` hands anything that is not a sequence
+straight to `alifMapping_size`, and that is where the raise was commented - so the builtin
+returned null with nothing set and the caller invented a SystemError about a builtin
+"returning without setting an error". The inventory pointed at 1039/1042 in the same file,
+which is a different function; the two raises restored there were harmless and fixed nothing.
+conf163_len_typeerror pins the real one, and طول still works on a string, a list and a dict.
+
+Lesson for the rest of the list: an inventory of line numbers is a lead, not a location.
+Follow the call, not the grep.
+
+### Four expectations had recorded the defect
+
+conf68, conf69, conf72 and conf84 exercised the digit limit and their `.expected` files
+captured what the broken build did: conf84 literally expected "التقطنا: <صنف 'نص'> قام
+بالإرجاع بدون ضبط خطأ", a SystemError naming the defect. Restoring the ValueError made four
+tests fail by being right. Their expectations are regenerated from the fixed build.
+
+That is worth a rule: when a fix turns a test red, read what the test expected before
+changing either side. An expectation written from a broken build is a copy of the bug, and
+a suite can hold a defect in place for as long as nobody reads it.

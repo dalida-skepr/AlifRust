@@ -411,11 +411,42 @@ jobs:
           # machine. If the measurement cannot run, the body says so instead of
           # quoting an old number.
           chmod +x dist/ref/alif_cpp
-          BENCH=$(bash scripts/bench-release.sh 10 "$PWD/dist/alif-$VERSION-linux-x86_64" "$PWD/dist/ref/alif_cpp" 2>/dev/null \
-                  | awk 'NR>1 && NF==4 {printf "%s %s; ", $1, $4}') || BENCH=""
+          RAWBENCH=$(bash scripts/bench-release.sh 20 "$PWD/dist/alif-$VERSION-linux-x86_64" "$PWD/dist/ref/alif_cpp" 2>/dev/null) || RAWBENCH=""
+          BENCH=$(printf '%s\n' "$RAWBENCH" | awk 'NR>1 && NF==4 && $1!="spread" {printf "%s %s; ", $1, $4}')
+          # The prose below quotes the same numbers as the table above, so it is
+          # built from them instead of being typed. A hand-written "total 0.84"
+          # sat here for two publishes while the measured total moved to 0.805:
+          # a release body that contradicts its own table is worse than no prose.
+          TOT=$(printf '%s\n' "$RAWBENCH" | awk 'NF==4 && $1=="TOTAL" {print $4; exit}')
+          B4=$(printf '%s\n' "$RAWBENCH" | awk 'NF==4 && $1=="b4_graph" {print $4; exit}')
+          B5=$(printf '%s\n' "$RAWBENCH" | awk 'NF==4 && $1=="b5_hash" {print $4; exit}')
+          SPREAD=$(printf '%s\n' "$RAWBENCH" | awk 'NF==3 && $1=="spread" {print $2" and "$3; exit}')
+          SUMMARY=""
+          if [ -n "$TOT" ]; then
+            SUMMARY=$(awk -v t="$TOT" -v b4="$B4" -v b5="$B5" -v spread="$SPREAD" 'BEGIN {
+              printf "total %s against the C++ reference on the same runner", t;
+              if (t < 1) printf " (about %.0f%% faster overall)", (1 - t) * 100;
+              else printf " (about %.0f%% slower overall)", (t - 1) * 100;
+              printf ". b4 (graph traversal) is at %s", b4;
+              if (b5 != "") {
+                if (b5 > 1) printf ", and b5 (dict workload) is the one remaining gap, about %.0f%% slower", (b5 - 1) * 100;
+                else printf ", and b5 (dict workload) is at %s", b5;
+              }
+              print ".";
+              if (spread != "") printf "Round to round, the same ratio taken per round ranged from %s; the figure above is the ratio of per-program medians, which discard the slow rounds, so the two need not coincide. ", spread;
+              # Provenance of this range, so it is not a number from nowhere: five
+              # publishes of near-identical trees on 2026-12-28 measured 0.792
+              # (438e4210), 0.805 (742e1504), 0.780 (c7fcd062), 0.790 (bb3dc38e) and
+              # 0.814 (27736722). Widen it when a run lands outside it, and keep the
+              # SHAs in this comment: the range is the only number here that the run
+              # does not compute.
+              printf "Across runners the same tree has published totals from about 0.78 to 0.82, so read this as a point estimate with roughly 3%% spread, not a precise figure.";
+              print "";
+            }')
+          fi
           if [ -n "$BENCH" ]; then
             BENCH_LINE="benchmark: this artifact against the C++ reference built on the same runner,
-          ten interleaved rounds, medians, ratio Rust/C++ per program: $BENCH"
+          twenty interleaved rounds, medians, ratio Rust/C++ per program: $BENCH"
           else
             BENCH_LINE="benchmark: not measured on this artifact"
           fi
@@ -446,22 +477,24 @@ jobs:
           assets: these are not the same engine, and the difference matters if you are choosing one.
           linux-x86_64 is the Rust interpreter end to end - lexer, parser, compiler, eval loop, CLI,
           string layer, type object and modules are all Rust, with the C++ kept as the reference they
-          are measured against. android-arm64 is the C++ engine with the Rust string layer: the rest
-          of the port is not cross-built for that target yet. windows-x86_64 is the C++ reference
-          build, with no Rust in it at all - it is the tree built by the Windows project, not the
-          ported interpreter. Treat linux as the port and the other two as reference builds.
-          total 0.84 (the Rust build is about 16% faster overall). b4 (graph traversal) is now level
-          with the C++ - it was 47% behind this morning - and b5 (dict workload) is the one remaining
-          gap, about 7% slower. b5 is a known gap, not an open bug: it runs module-level code, so
-          about half of its instructions are name loads and stores, and what it pays is the
-          interpreter's per-instruction bookkeeping spread across every opcode. There is no single
-          opcode behind the 7% and no fix queued for it; the work that would close it is a change to
-          the whole dispatch loop, which is its own piece of work, not a benchmark fix.
+          are measured against. android-arm64 and windows-x86_64 are the C++ engine with the Rust
+          string layer: the rest of the port is not cross-built for those targets yet. All three
+          assets run the Rust string engine, and that is checked rather than assumed - every job
+          fails if the Rust formatter symbol is missing from the image it built. Linux and android
+          read the symbol table; the Windows job reads the linker map instead, because /GL objects
+          carry no symbol table and dumpbin reports nothing for them, library and executable alike.
+          Treat linux as the port and the other two as reference builds.
+          $SUMMARY
+          b5 is a known gap, not an open bug: it runs module-level code, so about half of its
+          instructions are name loads and stores, and what it pays is the interpreter's
+          per-instruction bookkeeping spread across every opcode. There is no single opcode behind
+          that gap and no fix queued for it; the work that would close it is a change to the whole
+          dispatch loop, which is its own piece of work, not a benchmark fix.
           Built with the committed PGO profile; the binary carries no profile
           counters. Numbers measured on a different toolchain than the one that built this binary do
           not belong here.
-          android-arm64: C++ path, NDK aarch64-linux-android24, raw binary.
-          windows-x86_64: C++ path only (no Rust path on Windows yet).
+          android-arm64: C++ engine with the Rust string layer, NDK aarch64-linux-android24, raw binary.
+          windows-x86_64: C++ engine with the Rust string layer, built by the Windows project (MSVC).
           macOS: no asset, macOS runners are not being allocated to this repo (see the macOS probe workflow)."
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --prerelease --title "$TAG" \

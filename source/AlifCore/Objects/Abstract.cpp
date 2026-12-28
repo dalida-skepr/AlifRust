@@ -1036,10 +1036,10 @@ AlifSizeT alifSequence_size(AlifObject* _s) { // 1677
 	}
 
 	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->length) {
-		//type_error("%.200s is not a sequence", s);
+		type_error("'%.200s' ليس متتالية", _s);
 		return -1;
 	}
-	//type_error("object of type '%.200s' has no len()", s);
+	type_error("ليس للكائن من النوع '%.200s' طول", _s);
 	return -1;
 }
 
@@ -1091,10 +1091,8 @@ AlifIntT alifSequence_setItem(AlifObject* _s, AlifSizeT _i, AlifObject* _o) { //
 		return res;
 	}
 
-	/* النداءان كانا معلَّقين، فتعود الدالة -1 بلا خطأ مضبوط: الإسناد إلى نص
-	   (كائن غير قابل للتغيير) كان يقتل المفسّر بدل أن يرفع خطأ_نوع. */
 	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->assSubscript) {
-		type_error("'%.200s' ليس تسلسلًا", _s);
+		type_error("'%.200s' ليس متتالية", _s);
 		return -1;
 	}
 	type_error("الكائن '%.200s' لا يدعم إسناد العنصر", _s);
@@ -1123,9 +1121,8 @@ AlifIntT alifSequence_delItem(AlifObject* _s, AlifSizeT _i) { // 1913
 		return res;
 	}
 
-	/* نفس العيب في الحذف: -1 بلا خطأ يعني سقوطًا عند المستدعي. */
 	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->assSubscript) {
-		type_error("'%.200s' ليس تسلسلًا", _s);
+		type_error("'%.200s' ليس متتالية", _s);
 		return -1;
 	}
 	type_error("الكائن '%.200s' لا يدعم حذف العنصر", _s);
@@ -1378,10 +1375,14 @@ AlifSizeT alifMapping_size(AlifObject* _o) { // 2270
 	}
 
 	if (ALIF_TYPE(_o)->asSequence and ALIF_TYPE(_o)->asSequence->length) {
-		//type_error("%.200s is not a mapping", _o);
+		type_error("'%.200s' ليس قاموسًا", _o);
 		return -1;
 	}
-	//type_error("object of type '%.200s' has no len()", _o);
+	// alifObject_size falls through to here for anything that is neither a sequence
+	// nor a mapping, so this is the line طول() actually reaches: with it commented,
+	// a builtin returned null with nothing set and the caller reported a SystemError
+	// about a builtin "returning without setting an error".
+	type_error("ليس للكائن من النوع '%.200s' طول", _o);
 	return -1;
 }
 
