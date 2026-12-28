@@ -4,6 +4,7 @@
 //! يبقيان في math_def.cpp لأن مواضعهما الثابتة تُخزَّن في كائنات ألف.
 
 pub mod codecs;
+pub mod io;
 pub mod math;
 pub mod random;
 pub mod time;

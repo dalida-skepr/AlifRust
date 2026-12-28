@@ -86,6 +86,38 @@
   holds - the release configuration survived one spurious decref and the all-rust one did not. The
   bug was invisible until the count happened to sit at one, not untested. Regression test:
   `tests/t15_subscr_error_slot.alif`, expectations from the C++ binary.
+- **S1 half A coverage, measured (28 Dec).** `rust-port/eval/tools/opcodes-reached.sh` runs the C++
+  and Rust binaries on one program, fails unless their output matches byte for byte, then prints what
+  the Rust loop itself counted. `tests/t16_dispatch_jumps.alif` reaches 11 of the 17 opcodes in the
+  dispatch/cache/jump half. The six it does not reach, and what is established about each:
+  - `CACHE` (0): padding written by `write_instr` for every opcode whose `_alifOpcodeCaches_` entry is
+    nonzero (`BINARY_SUBSCR`, `STORE_SUBSCR`), and never dispatched - both interpreters advance
+    `nextInstr` past it. Unreachable by design, not a coverage gap.
+  - `JUMP_FORWARD` (74), `JUMP_BACKWARD_NO_INTERRUPT` (73): corrected 28 Dec. This bullet first said
+    they had no emitter and that the compiler could not produce them; that was a search of one file.
+    `AlifAssemble.cpp:645` and `:649` rewrite the generic jump opcodes into these two, and
+    `JUMP_FORWARD` alone runs 8,000 times in the corpus. See `benchmarks/eval/opcode-reachability.md`.
+  - `END_FOR` (9): emitted at `Codegen.cpp:1986` in the for-loop; a plain loop, a generator loop, and a
+    generator loop with `توقف` all jump past it.
+  - `EXTENDED_ARG` (66): emitted by `write_instr` when `instr_size` sees an operand above 255. Three
+    attempts did not cross it: 300 integer constants, 300 distinct string constants, a 300-statement
+    if-body. That rules out constant count and if-body length as the way in.
+  - `POP_JUMP_IF_NONE` (96): emitted at `Codegen.cpp:2529` beside `CHECK_EG_MATCH` in the
+    exception-group handler path; no surface syntax for an exception group appears in `examples/`.
+  Reachability is settled from the generator, never from a run - the same rule as the exception family.
+- **The general rule from four misses in one night (reference build, format switch, dead formatter path,
+  Codegen.cpp): the file that looks like it owns a thing is often not the file that does the thing.**
+  Reachability, emission, and any claim of the form "X cannot happen" must be established from every
+  place that could produce X, not from the first file that seems responsible. Each of the four was a
+  true observation from an incomplete search.
+- **Opcode reachability table, measured:** `benchmarks/eval/opcode-reachability.md`. 45 handlers are
+  emitted and executed by the corpus, 55 are emittable but reached by nothing here (the gate proves
+  existence for those, not equivalence), and 1 (`INTERPRETER_EXIT`) executes from frozen-module
+  bytecode with no emitter in this tree. A green gate now says which of the three it is proving.
+  Correction worth keeping: my first pass called five opcodes unemittable after searching only
+  `Codegen.cpp`. `AlifAssemble.cpp` and the quickening table in `AlifCore_OpcodeMetaData.h` emit too,
+  and `JUMP_FORWARD` alone runs 8,000 times in the corpus. Reachability comes from every emitter, not
+  from the first file that seems to own it.
 - **Sweep for the same shape, done:** no site outside those 25 remains in `evalLoop.rs`. The
   `call_handlers.rs` sites that set the field to null bracket a C++ call that may move the stack and
   restore `caller_sp` afterwards; they are deliberate, but "null means stack base" on the C++ side
@@ -4628,3 +4660,17 @@ order) and three full ports found nothing; the diff named the field on the first
   (أُثبت بأثر تشخيص عند الغلاف)، لا بمسار `formatTo` في حزمة ustr: الأول لسلاسل
   التنسيق `م"..."`، والثاني لـ`%` على نمط libc. خلطهما يضيّع الإصلاح في مكان لا
   يُنفَّذ.
+## Judge a build by the archives on its link line, never by the prefix of its symbols
+
+Counting `alifRust*` symbols said a hybrid build was pure and a pure build was
+hybrid, in the same evening, and it cost the night. `alifRustC_`, `alifRustP_`,
+`alifRustAST_` and `alifRustParser_` are C++ bridge functions the Rust crates
+call; `alifRustUStr_` is the only Rust code the reference build carries, and it
+carries it because no C++ formatter exists to carry instead. The evidence that
+settles it is which `rust-port/*/target/release/lib*.a` archives appear on the
+link command, and `scripts/build-reference.sh` prints exactly that.
+
+The opposite mistake is the same mistake. "Both builds agree" meant 266 green
+tests that cannot see formatting at all, because both binaries format strings
+through the same Rust engine. A corpus that passes under both builds is evidence
+about what it exercises, and it exercises nothing on that path.

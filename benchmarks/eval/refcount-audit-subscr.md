@@ -1,0 +1,44 @@
+# Refcount audit: BINARY_SUBSCR and STORE_SUBSCR (S2, first half, first two handlers)
+
+Method from AGENTS.md: write the C++ effects out first, one line per field set, per allocation, per
+reference count and per branch that can decline, then mark each line found, missing or different
+against the Rust. Reading two implementations side by side finds wrong lines; only a checklist finds an
+absent one. Every verdict below names which side is wrong, because the port and the reference are both
+suspect.
+
+Sources: `AlifEval.cpp:401-442` (BINARY_SUBSCR), `AlifEval.cpp:888-929` (STORE_SUBSCR),
+`rust-port/eval/src/evalLoop.rs` (the two arms). Error paths as they stand after b7afd6e6.
+
+## BINARY_SUBSCR
+
+| # | effect | C++ | Rust | verdict |
+|---|---|---|---|---|
+| 1 | record instruction | `instrPtr = nextInstr` | same | found |
+| 2 | advance over the cache word | `nextInstr += 2` | `nextInstr.add(2)` | found |
+| 3 | read sub and container | `stackPointer[-1]`, `[-2]` | same | found |
+| 4 | publish stack pointer before the call | `_alifFrame_setStackPointer` | `(*frame).stackPointer = stackPointer` | found |
+| 5 | general path | `alifObject_getItem` | `alifRustC_eval_getItem` bridge to the same function | found |
+| 6 | re-read the stack pointer after the call | `_alifFrame_getStackPointer` | `stackPointer = (*frame).stackPointer` | found |
+| 7 | release container and sub | `ALIFSTACKREF_CLOSE` twice | `stackRefClose` twice | found |
+| 8 | error: pop two and go to `error:` | `goto pop_2_error` (two `STACK_SHRINK`, no close) | shrink 2, publish, `break 'dispatch` | found after b7afd6e6; before it the local stayed high and the unwind closed both again |
+| 9 | success: store result, drop one slot | `stackPointer[-2] = res; stackPointer += -1` | same | found |
+| 10 | specialization | `_alifSpecialize_binarySubscr` under `ENABLE_SPECIALIZATION` | not ported; the comment says the counters are not ported | different, performance only, no output difference - recorded, not a bug |
+
+## STORE_SUBSCR
+
+| # | effect | C++ | Rust | verdict |
+|---|---|---|---|---|
+| 1 | record instruction, advance over cache | `instrPtr`, `nextInstr += 2` | same | found |
+| 2 | read sub, container, value | `[-1]`, `[-2]`, `[-3]` | same | found |
+| 3 | general path | `alifObject_setItem` (borrows all three) | `alifRustC_eval_setItem` bridge | found |
+| 4 | release all three | `ALIFSTACKREF_CLOSE` three times | `stackRefClose` three times | found |
+| 5 | error: pop three and go to `error:` | `goto pop_3_error` (three shrinks, no close) | shrink 3, publish, `break 'dispatch` | found after b7afd6e6 |
+| 6 | success: drop three slots | `stackPointer += -3` | `stackPointer.sub(3)` | found |
+| 7 | fast path (exact list, in-range index) | not present; the C++ always calls setItem | increfs the new element, stores, decrefs the one it replaces, then releases the three stack refs | different by design; the refcounts balance - the list keeps one, the stack's is released, and an immediate is boxed once and that box is the list's |
+| 8 | fast path declines | n/a | negative or out-of-range index, dict, string, subclass fall through to the bridge | found: every decline keeps the C++ behaviour, including the error it raises |
+
+## What this audit did not cover
+
+The other eleven handlers in the family (BINARY_OP, BINARY_SLICE, DELETE_SUBSCR, COMPARE_OP,
+CONTAINS_OP and its two specialised forms, IS_OP, TO_BOOL, the three UNARY forms, and the seven
+BINARY_OP_* specialisations). Each needs the same table before the family can be called audited.

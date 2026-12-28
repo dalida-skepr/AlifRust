@@ -271,12 +271,15 @@ $(TYPES_DIR)/target/release/libalif_types.a: $(wildcard $(TYPES_DIR)/src/*.rs) $
 # the android job cross-builds the crate for aarch64 (USTR_TARGET) and passes the
 # NDK's llvm-objcopy, so no shipping build keeps the C++ strings. The flag stays
 # because a C++-only reference build is still useful.
+# بلا بادئة جدولة: هذه الأسطر تقع بعد قاعدة لها وصفة، فيقرأها make أوامرَ في تلك
+# الوصفة لا إسنادات، ويبقى USTR_DEF=-DALIF_RUST_USTR=1 مهما مرّرتَ 0. أي أن
+# المخرج USE_RUST_USTR=0 كان ميتًا: المرجع ++C لم يكن ممكنًا من هنا أصلًا.
 ifeq ($(USE_RUST_USTR), 0)
-	USTR_FILTER =
-	USTR_DEF =
-	USTR_PREP = true
-	USTR_LIBS =
-	USTR_DEPS =
+USTR_FILTER =
+USTR_DEF =
+USTR_PREP = true
+USTR_LIBS =
+USTR_DEPS =
 endif
 
 # USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات، الترميزات، العشوائي، الوقت، الإشارة).
