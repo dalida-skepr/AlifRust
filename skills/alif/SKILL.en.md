@@ -413,6 +413,17 @@ written: a dict key cannot be removed at all, a set element cannot be removed, a
 remove an item or report an index, and there is no `get`, so every read of a possibly missing
 key needs a membership test first (`اذا "ك" في ق:`).
 
+`حذف` is reserved but has no usable form (`حذف ق["ا"]` is a syntax error), and there are no
+dict comprehensions (`{ك: ق[ك] لكل ك في ق}` is a syntax error too). To drop a key, build a
+new dict, which is measured in `tests/conformance/dict03_remove_workaround.alif`:
+
+```alif
+ج = {}
+لكل مفتاح, قيمة في ق.عناصر():
+	اذا مفتاح != "ا":
+		ج[مفتاح] = قيمة
+```
+
 ### 11a. What the standard modules actually contain
 
 Measured by asking each module for the name and catching the error, on both builds. A name
