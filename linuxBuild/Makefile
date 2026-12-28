@@ -178,6 +178,7 @@ RUST_ALL_DEPS = \
 	$(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a $(RUSTPORT_DIR)/abiport/shim.o \
 	$(RUSTPORT_DIR)/parser/target/release/libalif_parser.a $(RUSTPORT_DIR)/parser/bridges.o $(RUSTPORT_DIR)/parser/shim.o \
 	$(RUSTPORT_DIR)/compiler/target/release/libalif_compiler.a $(RUSTPORT_DIR)/compiler/bridges.o \
+	$(RUSTPORT_DIR)/compiler/bridges_extra.o $(RUSTPORT_DIR)/compiler/bridges_extra_gen.o \
 	$(RUSTPORT_DIR)/eval/target/release/libalif_eval.a $(RUSTPORT_DIR)/eval/bridges.o \
 	$(RUSTPORT_DIR)/cli/target/release/libalif_cli.a $(RUSTPORT_DIR)/cli/bridges.o \
 	$(RUSTPORT_DIR)/modules/target/release/libalif_modules.a $(RUSTPORT_DIR)/modules/bridges.o \
