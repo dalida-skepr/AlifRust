@@ -822,6 +822,13 @@ ALIF_PORT_WEAK AlifObject* type_repr_port(AlifObject* _self) {
 	return type_repr(_self);
 }
 
+// _alifType_lookupRef is called both from other objects (where the link-time
+// rename is enough) and from five places in this one (where it is not, because
+// objcopy rewrites those references too). The five use this forwarder.
+ALIF_PORT_WEAK AlifObject* _alifType_lookupRef_port(AlifTypeObject* _type, AlifObject* _name) {
+	return _alifType_lookupRef(_type, _name);
+}
+
 // The Rust port needs the two helpers below, and both are static to this object.
 extern "C" void* alifTypes_typeModuleOf(void* _t) { return (void*)type_module((AlifTypeObject*)_t); }
 extern "C" void* alifTypes_typeQualnameOf(void* _t) { return (void*)type_qualname((AlifTypeObject*)_t, nullptr); }
@@ -990,7 +997,7 @@ AlifIntT alifType_isSubType(AlifTypeObject* a, AlifTypeObject* b) { // 2673
 AlifObject* _alifObject_lookupSpecial(AlifObject* _self, AlifObject* _attr) { // 2694
 	AlifObject* res{};
 
-	res = _alifType_lookupRef(ALIF_TYPE(_self), _attr);
+	res = _alifType_lookupRef_port(ALIF_TYPE(_self), _attr);
 	if (res != nullptr) {
 		DescrGetFunc f{};
 		if ((f = ALIF_TYPE(res)->descrGet) != nullptr) {
@@ -1005,7 +1012,7 @@ AlifObject* _alifObject_lookupSpecialMethod(AlifObject* _self,
 	AlifObject* _attr, AlifObject** _selfOrNull) { // 2704
 	AlifObject* res{};
 
-	res = _alifType_lookupRef(ALIF_TYPE(_self), _attr);
+	res = _alifType_lookupRef_port(ALIF_TYPE(_self), _attr);
 	if (res == nullptr) {
 		ALIF_DECREF(_self);
 		*_selfOrNull = nullptr;
@@ -1029,7 +1036,7 @@ AlifObject* _alifObject_lookupSpecialMethod(AlifObject* _self,
 
 
 static AlifObject* lookup_maybeMethod(AlifObject* _self, AlifObject* _attr, AlifIntT* _unbound) { // 2738
-	AlifObject* res = _alifType_lookupRef(ALIF_TYPE(_self), _attr);
+	AlifObject* res = _alifType_lookupRef_port(ALIF_TYPE(_self), _attr);
 	if (res == nullptr) {
 		return nullptr;
 	}
@@ -2994,6 +3001,40 @@ static void updateCache_gilDisabled(TypeCacheEntry* _entry, AlifObject* _name,
 }
 
 
+// The half of the lookup that runs on a cache miss: the type lock is a
+// stack-scoped critical section, so it stays here and the Rust fast path calls
+// this when the probe does not answer.
+static AlifObject* lookupRef_slow(AlifTypeObject* _type, AlifObject* _name, TypeCacheEntry* entry) {
+	AlifObject* res{};
+	AlifIntT error{};
+	AlifInterpreter* interp = _alifInterpreter_get();
+	AlifIntT hasVersion = 0;
+	AlifIntT version = 0;
+	BEGIN_TYPE_LOCK();
+	res = findName_inMro(_type, _name, &error);
+	if (MCACHE_CACHEABLE_NAME(_name)) {
+		hasVersion = assign_versionTag(interp, _type);
+		version = _type->versionTag;
+	}
+	END_TYPE_LOCK();
+
+	if (error) {
+		if (error == -1) {
+			alifErr_clear();
+		}
+		return nullptr;
+	}
+	if (hasVersion) {
+		updateCache_gilDisabled(entry, _name, version, res);
+	}
+	return res;
+}
+
+extern "C" void* alifTypes_typeCacheOf(void) { return (void*)get_typeCache(); }
+extern "C" void* alifTypes_lookupRefSlowOf(void* _t, void* _name, void* _entry) {
+	return (void*)lookupRef_slow((AlifTypeObject*)_t, (AlifObject*)_name, (TypeCacheEntry*)_entry);
+}
+
 AlifObject* _alifType_lookupRef(AlifTypeObject* _type, AlifObject* _name) { // 5420
 	AlifObject* res{};
 	AlifIntT error{};
@@ -3024,28 +3065,9 @@ AlifObject* _alifType_lookupRef(AlifTypeObject* _type, AlifObject* _name) { // 5
 		}
 	}
 
-	AlifIntT hasVersion = 0;
-	AlifIntT version = 0;
-	BEGIN_TYPE_LOCK();
-	res = findName_inMro(_type, _name, &error);
-	if (MCACHE_CACHEABLE_NAME(_name)) {
-		hasVersion = assign_versionTag(interp, _type);
-		version = _type->versionTag;
-	}
-	END_TYPE_LOCK();
-
-	if (error) {
-
-		if (error == -1) {
-			alifErr_clear();
-		}
-		return nullptr;
-	}
-
-	if (hasVersion) {
-		updateCache_gilDisabled(entry, _name, version, res);
-	}
-	return res;
+	(void)error;
+	(void)interp;
+	return lookupRef_slow(_type, _name, entry);
 }
 
 AlifObject* _alifType_getAttroImpl(AlifTypeObject* _type,
@@ -3071,7 +3093,7 @@ AlifObject* _alifType_getAttroImpl(AlifTypeObject* _type,
 	metaGet = nullptr;
 
 	/* Look for the attribute in the metatype */
-	metaAttribute = _alifType_lookupRef(metatype, _name);
+	metaAttribute = _alifType_lookupRef_port(metatype, _name);
 
 	if (metaAttribute != nullptr) {
 		metaGet = ALIF_TYPE(metaAttribute)->descrGet;
@@ -3084,7 +3106,7 @@ AlifObject* _alifType_getAttroImpl(AlifTypeObject* _type,
 		}
 	}
 
-	attribute = _alifType_lookupRef(_type, _name);
+	attribute = _alifType_lookupRef_port(_type, _name);
 	if (attribute != nullptr) {
 		DescrGetFunc localGet = ALIF_TYPE(attribute)->descrGet;
 
