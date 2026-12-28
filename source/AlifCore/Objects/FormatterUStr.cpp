@@ -68,28 +68,10 @@ ALIF_LOCAL_INLINE(AlifIntT) is_signElement(AlifUCS4 _c) { // 109
 	}
 }
 
-enum LocaleType { // 121
-	LT_NO_LOCALE = 0,
-	LT_DEFAULT_LOCALE = ',',
-	LT_UNDERSCORE_LOCALE = '_',
-	LT_UNDER_FOUR_LOCALE,
-	LT_CURRENT_LOCALE
-};
-
-class InternalFormatSpec { // 129
-public:
-	AlifUCS4 fillChar{};
-	AlifUCS4 align{};
-	AlifIntT alternate{};
-	AlifIntT noNeg0{};
-	AlifUCS4 sign{};
-	AlifSizeT width{};
-	LocaleType thousandsSeparators{};
-	AlifSizeT precision{};
-	AlifUCS4 type{};
-};
+#include "AlifCore_FormatSpec.h"
 
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT parseInternal_renderFormatSpec(AlifObject* _obj,
 	AlifObject* _formatSpec, AlifSizeT _start, AlifSizeT _end,
 	InternalFormatSpec* _format,
@@ -252,6 +234,23 @@ static AlifIntT parseInternal_renderFormatSpec(AlifObject* _obj,
 
 	return 1;
 }
+#else /* ALIF_RUST_RUNTIME */
+//
+// المحلّل في رست (rust-port/runtime/src/formatspec.rs). الباقي في هذا الملف
+// لم يُنقل بعد: التوزيع بحسب النوع والكتابة.
+
+extern "C" int32_t alifRustFormat_parseSpec(AlifObject*, AlifObject*, int64_t, int64_t,
+	uint32_t, uint32_t, InternalFormatSpec*);
+
+static AlifIntT parseInternal_renderFormatSpec(AlifObject* _obj,
+	AlifObject* _formatSpec, AlifSizeT _start, AlifSizeT _end,
+	InternalFormatSpec* _format,
+	wchar_t _defaultType /* //* alif */,
+	char _defaultAlign) { // 148
+	return (AlifIntT)alifRustFormat_parseSpec(_obj, _formatSpec, (int64_t)_start,
+		(int64_t)_end, (uint32_t)_defaultType, (uint32_t)(unsigned char)_defaultAlign, _format);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 
@@ -715,6 +714,7 @@ done:
 /*********** long formatting ********************************************/
 /************************************************************************/
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT format_longInternal(AlifObject* _value, const InternalFormatSpec* _format,
 	AlifUStrWriter* _writer) { // 863
 	int result = -1;
@@ -878,6 +878,85 @@ done:
 	free_localeInfo(&locale);
 	return result;
 }
+#else /* ALIF_RUST_RUNTIME */
+//
+// المسار الصحيح في رست. معلومات اللغة وحساب العرض والكتابة والتحويل إلى نص
+// تبقى هنا: هذه الجسور حدّ الشريحة.
+
+extern "C" {
+int32_t alifRustFormat_longInternal(AlifObject*, const InternalFormatSpec*, void*);
+
+int64_t alifRustC_fmtNfwSize(void) { return (int64_t)sizeof(NumberFieldWidths); }
+int64_t alifRustC_fmtLocaleSize(void) { return (int64_t)sizeof(LocaleInfo); }
+
+void alifRustC_fmtLocaleInit(void* _locale) {
+	LocaleInfo* l = (LocaleInfo*)_locale;
+	l->decimalPoint = nullptr;
+	l->thousandsSep = nullptr;
+	l->grouping = nullptr;
+	l->groupingBuffer = nullptr;
+}
+
+int32_t alifRustC_fmtGetLocaleInfo(int32_t _kind, void* _locale) {
+	return (int32_t)get_localeInfo((LocaleType)_kind, (LocaleInfo*)_locale);
+}
+
+void alifRustC_fmtFreeLocale(void* _locale) {
+	free_localeInfo((LocaleInfo*)_locale);
+}
+
+int64_t alifRustC_fmtCalcNumberWidths(void* _spec, int64_t _nPrefix, uint32_t _signChar,
+		int64_t _nLeading, int64_t _nDigits, int64_t _nRemainder, void* _locale,
+		const InternalFormatSpec* _format, uint32_t* _maxchar) {
+	AlifUCS4 maxchar = (AlifUCS4)*_maxchar;
+	AlifSizeT r = calc_numberWidths((NumberFieldWidths*)_spec, (AlifSizeT)_nPrefix,
+		(AlifUCS4)_signChar, (AlifSizeT)_nLeading, (AlifSizeT)_nDigits, (AlifSizeT)_nRemainder,
+		0, (LocaleInfo*)_locale, _format, &maxchar);
+	*_maxchar = (uint32_t)maxchar;
+	return (int64_t)r;
+}
+
+int32_t alifRustC_fmtFillNumber(void* _w, void* _spec, AlifObject* _value, int64_t _start,
+		AlifObject* _digits, int64_t _prefix, uint32_t _fill, void* _locale, int32_t _upper) {
+	return (int32_t)fill_number((AlifUStrWriter*)_w, (const NumberFieldWidths*)_spec,
+		_value, (AlifSizeT)_start, _digits, (AlifSizeT)_prefix, (AlifUCS4)_fill,
+		(LocaleInfo*)_locale, _upper != 0);
+}
+
+AlifObject* alifRustC_fmtLongToBase(AlifObject* _o, int32_t _base) {
+	return _alifLong_format(_o, (AlifIntT)_base, 0);
+}
+
+int64_t alifRustC_fmtLongAsLong(AlifObject* _o) {
+	return (int64_t)alifLong_asLong(_o);
+}
+
+int32_t alifRustC_fmtErrOccurred(void) {
+	return alifErr_occurred() != nullptr ? 1 : 0;
+}
+
+AlifObject* alifRustC_fmtFromOrdinal(int64_t _x) {
+	return alifUStr_fromOrdinal((AlifUCS4)_x);
+}
+
+void alifRustC_fmtDecref(AlifObject* _o) {
+	ALIF_DECREF(_o);
+}
+
+uint32_t alifRustC_fmtUnit(AlifObject* _o, int64_t _i) {
+	return (uint32_t)ALIFUSTR_READ(ALIFUSTR_KIND(_o), ALIFUSTR_DATA(_o), (AlifSizeT)_i);
+}
+
+int64_t alifRustC_fmtLen(AlifObject* _o) {
+	return (int64_t)ALIFUSTR_GET_LENGTH(_o);
+}
+}
+
+static AlifIntT format_longInternal(AlifObject* _value, const InternalFormatSpec* _format,
+	AlifUStrWriter* _writer) { // 863
+	return (AlifIntT)alifRustFormat_longInternal(_value, _format, _writer);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 /************************************************************************/
@@ -1030,6 +1109,7 @@ static AlifIntT format_obj(AlifObject* _obj, AlifUStrWriter* _writer) { // 1436
 	return err;
 }
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT _alifUStr_formatAdvancedWriter(AlifUStrWriter* _writer,
 	AlifObject* _obj, AlifObject* _formatSpec,
 	AlifSizeT _start, AlifSizeT _end) {
@@ -1060,7 +1140,72 @@ AlifIntT _alifUStr_formatAdvancedWriter(AlifUStrWriter* _writer,
 		return -1;
 	}
 }
+#else /* ALIF_RUST_RUNTIME */
+//
+// التوزيع وعرض النص في رست (rust-port/runtime/src/formatspec.rs). المخزن
+// والكتابة فيه يبقيان هنا، والجسور أدناه هي الحدّ: رست لا يعرف تخطيط المخزن.
 
+extern "C" {
+int32_t alifRustFormat_stringWriter(void* _writer, AlifObject* _obj, AlifObject* _spec,
+	int64_t _start, int64_t _end);
+
+int32_t alifRustC_fmtIsExactStr(AlifObject* _o) {
+	return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0;
+}
+
+int32_t alifRustC_fmtWriteStr(void* _w, AlifObject* _o) {
+	return (int32_t)_alifUStrWriter_writeStr((AlifUStrWriter*)_w, _o);
+}
+
+int32_t alifRustC_fmtFormatObj(AlifObject* _o, void* _w) {
+	return (int32_t)format_obj(_o, (AlifUStrWriter*)_w);
+}
+
+void alifRustC_fmtUnknownType(uint32_t _t, AlifObject* _o) {
+	unknown_presentationType((AlifUCS4)_t, ALIF_TYPE(_o)->name);
+}
+
+uint32_t alifRustC_fmtWriterMaxChar(void* _w) {
+	return (uint32_t)((AlifUStrWriter*)_w)->maxChar;
+}
+
+int32_t alifRustC_fmtWriterPrepare(void* _w, int64_t _total, uint32_t _maxchar) {
+	return (int32_t)ALIFUSTRWRITER_PREPARE((AlifUStrWriter*)_w, (AlifSizeT)_total, (AlifUCS4)_maxchar);
+}
+
+int32_t alifRustC_fmtFillPadding(void* _w, int64_t _nchars, uint32_t _fill,
+		int64_t _lpad, int64_t _rpad) {
+	return (int32_t)fill_padding((AlifUStrWriter*)_w, (AlifSizeT)_nchars, (AlifUCS4)_fill,
+		(AlifSizeT)_lpad, (AlifSizeT)_rpad);
+}
+
+void alifRustC_fmtFastCopyChars(void* _w, AlifObject* _value, int64_t _len) {
+	AlifUStrWriter* w = (AlifUStrWriter*)_w;
+	_alifUStr_fastCopyCharacters(w->buffer, w->pos, _value, 0, (AlifSizeT)_len);
+}
+
+void alifRustC_fmtWriterAdvance(void* _w, int64_t _delta) {
+	((AlifUStrWriter*)_w)->pos += (AlifSizeT)_delta;
+}
+
+uint32_t alifRustC_fmtStrMaxCharValue(AlifObject* _o) {
+	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
+}
+
+uint32_t alifRustC_fmtFindMaxChar(AlifObject* _o, int64_t _start, int64_t _end) {
+	return (uint32_t)_alifUStr_findMaxChar(_o, (AlifSizeT)_start, (AlifSizeT)_end);
+}
+}
+
+AlifIntT _alifUStr_formatAdvancedWriter(AlifUStrWriter* _writer,
+	AlifObject* _obj, AlifObject* _formatSpec,
+	AlifSizeT _start, AlifSizeT _end) {
+	return (AlifIntT)alifRustFormat_stringWriter(_writer, _obj, _formatSpec,
+		(int64_t)_start, (int64_t)_end);
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT _alifLong_formatAdvancedWriter(AlifUStrWriter* _writer,
 	AlifObject* _obj, AlifObject* _formatSpec,
 	AlifSizeT _start, AlifSizeT _end) { // 1486
@@ -1158,6 +1303,45 @@ done:
 	ALIF_XDECREF(tmp);
 	return result;
 }
+#else /* ALIF_RUST_RUNTIME */
+//
+// مدخل الأعداد الصحيحة في رست: المواصفة الفارغة، والمحلّل، وخريطة الحروف
+// العربية، والتوزيع. الجوهر الرقمي (format_longInternal وfill_number ومعلومات
+// اللغة) ما زال هنا، والجسور أدناه هي الحدّ.
+
+extern "C" {
+int32_t alifRustFormat_longWriter(void*, AlifObject*, AlifObject*, int64_t, int64_t);
+
+int32_t alifRustC_fmtLongExact(AlifObject* _o) {
+	return ALIFLONG_CHECKEXACT(_o) ? 1 : 0;
+}
+
+int32_t alifRustC_fmtLongWriter(void* _w, AlifObject* _o, int32_t _base, int32_t _alternate) {
+	return (int32_t)_alifLong_formatWriter((AlifUStrWriter*)_w, _o, (AlifIntT)_base, (AlifIntT)_alternate);
+}
+
+int32_t alifRustC_fmtLongInternal(AlifObject* _o, const InternalFormatSpec* _f, void* _w) {
+	return (int32_t)format_longInternal(_o, _f, (AlifUStrWriter*)_w);
+}
+
+int32_t alifRustC_fmtFloatInternalFromObj(AlifObject* _o, const InternalFormatSpec* _f, void* _w) {
+	AlifObject* tmp = alifNumber_float(_o);
+	if (tmp == nullptr) {
+		return -1;
+	}
+	int32_t r = (int32_t)format_floatInternal(tmp, _f, (AlifUStrWriter*)_w);
+	ALIF_DECREF(tmp);
+	return r;
+}
+}
+
+AlifIntT _alifLong_formatAdvancedWriter(AlifUStrWriter* _writer,
+	AlifObject* _obj, AlifObject* _formatSpec,
+	AlifSizeT _start, AlifSizeT _end) { // 1486
+	return (AlifIntT)alifRustFormat_longWriter(_writer, _obj, _formatSpec,
+		(int64_t)_start, (int64_t)_end);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 AlifIntT _alifFloat_formatAdvancedWriter(AlifUStrWriter* _writer,

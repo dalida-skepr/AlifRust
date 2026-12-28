@@ -572,3 +572,53 @@ const void* alifRustC_htGenericAddr(void) { return (const void*)&alifHashTable_g
 const void* alifRustC_htPtrAddr(void) { return (const void*)&alifHashTable_getEntryPtr; }
 
 }
+
+/* ---- مواصفة التنسيق ---- */
+//
+// المحلّل في رست، والبنية في ترويسة ++C. الجسر يقرأ الوحدات ويعطي الإزاحات
+// ويضبط الأخطاء برسائل ++C نفسها.
+
+#include "AlifCore_FormatSpec.h"
+#include "UStrObject.h"
+#include "AlifCore_Errors.h"
+
+extern AlifIntT _alifUStr_toDecimalDigit(AlifUCS4);
+
+extern "C" {
+
+int64_t alifRustC_fmtSpecLen(AlifObject* _spec) {
+	return (int64_t)ALIFUSTR_GET_LENGTH(_spec);
+}
+
+uint32_t alifRustC_fmtSpecUnit(AlifObject* _spec, int64_t _i) {
+	return (uint32_t)ALIFUSTR_READ(ALIFUSTR_KIND(_spec), ALIFUSTR_DATA(_spec), (AlifSizeT)_i);
+}
+
+int32_t alifRustC_fmtDecimal(uint32_t _c) {
+	return (int32_t)_alifUStr_toDecimalDigit((AlifUCS4)_c);
+}
+
+int32_t alifRustC_fmtLayoutOffsets(uint64_t* _out, int32_t _n) {
+	if (_n < 10) return -1;
+	_out[0] = (uint64_t)sizeof(InternalFormatSpec);
+	_out[1] = (uint64_t)offsetof(InternalFormatSpec, fillChar);
+	_out[2] = (uint64_t)offsetof(InternalFormatSpec, align);
+	_out[3] = (uint64_t)offsetof(InternalFormatSpec, alternate);
+	_out[4] = (uint64_t)offsetof(InternalFormatSpec, noNeg0);
+	_out[5] = (uint64_t)offsetof(InternalFormatSpec, sign);
+	_out[6] = (uint64_t)offsetof(InternalFormatSpec, width);
+	_out[7] = (uint64_t)offsetof(InternalFormatSpec, thousandsSeparators);
+	_out[8] = (uint64_t)offsetof(InternalFormatSpec, precision);
+	_out[9] = (uint64_t)offsetof(InternalFormatSpec, type);
+	return 0;
+}
+
+void* alifRustC_excValueError(void) {
+	return (void*)_alifExcValueError_;
+}
+
+void alifRustC_errSetString(void* _exc, const char* _msg) {
+	alifErr_setString((AlifObject*)_exc, _msg);
+}
+
+}

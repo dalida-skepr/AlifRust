@@ -171,6 +171,11 @@
 - Tests: `scripts/run-tests.sh <binary> [label]` runs every `tests/*.alif` that has a `.expected`,
   normalising the checkout root to `<repo>` on both sides (the error messages embed absolute paths).
   `scripts/commit-if-green.sh` calls it, so local and CI compare the same way.
+
+- Rule when recording an `.expected`: write `<repo>` wherever the checkout path appeared, never a real
+  path, then re-run the suite from a copy of the tree at a different location before calling the
+  branch green. A green run in the tree that wrote the file says nothing about the path. conf180 and
+  conf183 carried `/workspace/AlifRust` until 28 Dec 2026; fixed and re-checked from `/tmp/altcheck`.
 - CI: `.github/workflows/makebuild.yml` builds C++, tests, builds the Rust libs, then tests the
   USE_RUST_LEXER and USE_RUST_PARSER builds in turn. Rust is pinned to 1.83.0.
 - Trap confirmed again: switching USE_RUST_PARSER needs
@@ -4486,3 +4491,96 @@ order) and three full ports found nothing; the diff named the field on the first
 - لو قورنت نظائرهما في رست، لما تحققت المساواة أبدًا، فتصير كل الجداول من النوع
   غير المباشر الأبطأ، ولا يسقط اختبار واحد: النتيجة صحيحة دائمًا، والسرعة وحدها هي
   التي تنزل. عيب سلوك صامت، لا يكشفه إلا القراءة أو قياس.
+
+### محلّل مواصفة التنسيق إلى رست: الشريحة الأولى من FormatterUStr
+
+- المنقول: `parseInternal_renderFormatSpec` ومساعداتها `get_integer`
+  و`is_alignmentToken` و`is_signElement`، في
+  `rust-port/runtime/src/formatspec.rs`. الباقي في الملف - التوزيع بحسب النوع
+  والكتابة - ما زال ++C، والحدّ بينهما هو هذه الدالة: نص ومواصفة يدخلان،
+  و`InternalFormatSpec` يخرج.
+- `InternalFormatSpec` و`LocaleType` نقلا من داخل `FormatterUStr.cpp` إلى
+  `AlifCore_FormatSpec.h`، لأن الجسر يحتاج أن يراهما. ولهما في رست مرآة
+  `#[repr(C)]` تُقارن عشر إزاحات وأحجامًا قبل أول استعمال.
+- **قيم `LocaleType` هي رموز المحارف لا ترتيبها**: `LT_DEFAULT_LOCALE = ','`
+  و`LT_UNDERSCORE_LOCALE = '_'` ثم التالي. أول ترجمة كتبت 1 و2، فكل مواصفة
+  فيها فاصل آلاف انتهت بخطأ تجزئة داخل المنسّق ++C، لأن القيمة لم تعد تعني
+  ما يتوقعه. أمسكها الاختبار لا القراءة.
+- الرفض الصامت منقول عمدًا (انظر `defects/d16_format_spec_silent_failure.txt`).
+- الأرقام الهندية في العرض والدقة مقبولة كما في ++C، ومثبّتة في `conf178`
+  (`م"{س:٥ع}|"` و`م"{ع:.٢ه}"`).
+- البوابة: 255 ناجح / 0 فاشل، وفحص المكتبات الساكنة نظيف، وb1..b6 مطابقة
+  للمرجع، و`conf178_formatspec` مخرَجه من ثنائي ++C المرجعي: عشرون مواصفة
+  مقبولة، ومحاذاة بأربعة وجوه، وحشو، وإشارة، وصفر، وبديل، وفواصل، ودقة،
+  ونص، وأرقام هندية.
+
+### التوزيع وعرض النص إلى رست: الشريحة الثانية من FormatterUStr
+
+- المنقول: `_alifUStr_formatAdvancedWriter` (المواصفة الفارغة تعني `str(obj)`،
+  ثم المحلّل بقيمتَي 's' و'<'، ثم `'s'` وحده مقبول لأن مدخل النص لا يقبل غيره)،
+  و`format_stringInternal` (الإشارة والصفر السالب القسري والبديل و`=` ممنوعة،
+  والمسار السريع حين لا عرض ولا دقة، ثم قصّ الدقة، ثم الحشو، ثم النسخ)،
+  و`calc_padding`.
+- المخزن `AlifUStrWriter` بقي في ++C، ورست لا يعرف تخطيطه: أحد عشر جسرًا
+  (كتابة نص، تحضير، حشو، نسخ، تقديم الموضع، أقصى محرف، إلخ) موضوعة في
+  `FormatterUStr.cpp` نفسها لأن `format_obj` و`fill_padding` و
+  `ALIFUSTRWRITER_PREPARE` محلية هناك.
+- `fill_padding` و`calc_padding` مشتركتان مع المسارات العددية، فـ`fill_padding`
+  بقيت في ++C ويُنادَى بجسر، و`calc_padding` نُقلت لأنها دالة صافية.
+- البوابة: 257 ناجح / 0 فاشل، وفحص المكتبات الساكنة نظيف، وb1..b6 مطابقة.
+  واختباران جديدان مخرجهما من ثنائي ++C المرجعي: `conf179_stringformat`
+  (مواصفة فارغة، عرض، أربع محاذاة، حشو، قصّ دقة، نص فارغ)،
+  و`conf180_stringformat_error` (رفض `=` على النص برسالة ثابتة، بخلاف رفض
+  المحلّل الصامت في d16).
+
+### المنسّق ثلاثة مداخل لا مدخل واحد بثلاث حالات
+
+`FormatterUStr.cpp` ليس مسارًا واحدًا يتفرّع على النوع. فيه ثلاثة مداخل مستقلة،
+لكل واحد قيمه الافتراضية في المحلّل وخريطته الخاصة من الحروف العربية:
+
+- `_alifUStr_formatAdvancedWriter`: نص. الافتراضيان 's' و'<'، ويقبل 's' وحدها.
+- `_alifLong_formatAdvancedWriter`: أعداد صحيحة. الافتراضيان 'ع' و'>'، ويقبل
+  ث/ز/ع/م/س/ر ثم يحوّلها إلى b/c/d/o/x/n، ويمرّر ه/ف/ط/% إلى مسار العائم.
+- `_alifFloat_formatAdvancedWriter`: عوائم. الافتراضيان '\0' و'>'، ويقبل
+  '\0' و ف/ه/ط/% و'%'.
+
+فمن يقرأ الملف على أنه «توزيع واحد» سيظن أن تعديل حالة واحدة يكفي، وثلاثتها
+لها قيم افتراضية مختلفة، وثلاثتها تُنادَى من مواضع مختلفة في الكائنات.
+
+### مدخل الأعداد الصحيحة إلى رست
+
+- المنقول: `_alifLong_formatAdvancedWriter` وحده - المواصفة الفارغة
+  (`_alifLong_formatWriter` أو `str(obj)`)، ثم المحلّل بقيمتَي 'ع' و'>'، ثم
+  خريطة الحروف العربية إلى اللاتينية، ثم التوزيع بين المسار الصحيح والعائم.
+- ما زال في ++C ومسنَّم باسمه: `format_longInternal` (171 سطرًا)،
+  و`fill_number`، و`calc_numberWidths`، و`get_localeInfo`/`LocaleInfo`،
+  و`_alifLong_format`، و`_alifUStr_insertThousandsGrouping`. هذه هي الشريحة
+  التالية، وحجمها أكبر من المدخل: ست دوالّ ومعلومات اللغة تُشارك مسار العائم.
+- البوابة: 258 ناجح / 0 فاشل، والمكتبات الساكنة نظيفة، وb1..b6 مطابقة،
+  و`conf181_longformat` مخرجه من ثنائي ++C المرجعي: الحروف الستة، والبديل مع
+  ثلاثة أنواع، والسالب، والإشارة، والصفر، والمحاذاة، والفاصلان، و'ز' (محرف)،
+  و'ه' (عائم).
+- ملاحظة سلوك لاحظتها ولم أحكم عليها: `م"{45:س}"` يطبع `2ث` لا `2d`،
+  و`م"{45:#ث}"` يطبع `0ث101101`. البناءان متطابقان، فالنقل أمين؛ هل هذا مقصود
+  في نظام الأرقام العربية أم عيب، هذا سؤال لصاحب المشروع لا للنقل.
+
+### المسار الصحيح إلى رست: format_longInternal
+
+- المنقول: `format_longInternal` كاملة (171 سطرًا) - منع الدقة ومنع الصفر
+  السالب القسري، وحالة 'ز' التي تطبع محرفًا، وحساب القاعدة وما يُتخطّى من
+  بادئة، والمسار السريع، وتتبّع الإشارة والبادئة، ثم التجميع والكتابة.
+- ما زال في ++C ومسنَّم: `get_localeInfo`/`LocaleInfo`، و`calc_numberWidths`،
+  و`fill_number`، و`_alifLong_format`، و`_alifUStr_insertThousandsGrouping`.
+  `NumberFieldWidths` و`LocaleInfo` مبهمتان في رست: حجز بمحاذاة ثمانية وحجم
+  من ++C، فلا يعرف رست تخطيطهما.
+- **فخ القيم مرة أخرى**: `LT_CURRENT_LOCALE` قيمته 97 لا 4، لأن قيم `LocaleType`
+  رموز محارف. كتبتها 4 أول مرة، فكل تنسيق بالنوع 'ر' (الذي يقرأ إعدادات اللغة)
+  انتهى بخطأ تجزئة. هذا ثالث موضع في ليلتين تُقرأ فيه قيمة enum كأنها ترتيب؛
+  القاعدة: اقرأ التعريف لا الموضع.
+- البوابة: 260 ناجح / 0 فاشل، والمكتبات الساكنة نظيفة، وb1..b6 مطابقة.
+  `conf181` (خريطة الحروف التسعة، سطر لكل حرف، والبديل والإشارة والصفر
+  والمحاذاة)، `conf182` (تجميع بثلاثة، والنوع 'ر'، و'ز' مع 65 و0x1F600)،
+  `conf183` (رفض الدقة على الصحيح برسالة ثابتة).
+- ملاحظة: `ك` وحدها ليست اسمًا صالحًا، فسقط أول سطر في `conf182` عند
+  `ك = 1234567`. هذه المشاهدة الثالثة لقاعدة الجزيئات المُلحقة، وهذه المرة في
+  موضع اختبار لا في التسمية.
