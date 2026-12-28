@@ -27,6 +27,8 @@ extern "C" {
 	AlifObject* alifRustUStr_isAlnum(AlifObject*);
 	AlifObject* alifRustUStr_removePrefix(AlifObject*, AlifObject*);
 	AlifObject* alifRustUStr_removeSuffix(AlifObject*, AlifObject*);
+	AlifObject* alifRustUStr_startsWith(AlifObject*, AlifObject*, int64_t, int64_t);
+	AlifObject* alifRustUStr_endsWith(AlifObject*, AlifObject*, int64_t, int64_t);
 	AlifObject* alifRustUStr_joinArray(AlifObject*, void* const*, int64_t);
 }
 
@@ -128,4 +130,16 @@ AlifObject* _alifUStr_removePrefix(AlifObject* _self, AlifObject* _prefix) {
 
 AlifObject* _alifUStr_removeSuffix(AlifObject* _self, AlifObject* _suffix) {
 	return alifRustUStr_removeSuffix(_self, _suffix);
+}
+
+
+AlifObject* _alifUStr_startsWith(AlifObject* _self, AlifObject* _subObj, AlifSizeT _start,
+		AlifSizeT _end) {
+	return alifRustUStr_startsWith(_self, _subObj, (int64_t)_start, (int64_t)_end);
+}
+
+
+AlifObject* _alifUStr_endsWith(AlifObject* _self, AlifObject* _subObj, AlifSizeT _start,
+		AlifSizeT _end) {
+	return alifRustUStr_endsWith(_self, _subObj, (int64_t)_start, (int64_t)_end);
 }

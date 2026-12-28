@@ -233,6 +233,37 @@ int64_t alifRustC_sizeTMax(void) {
 	return (int64_t)ALIF_SIZET_MAX;
 }
 
+/* ---- الطرف (startswith/endswith) ---- */
+
+int alifRustC_ustrCheck(AlifObject* _o);
+
+/* ALIF_TUPLE_CHECK وقراءة عناصر المترابطة: المترابطة لا تُقرأ من رست. */
+int alifRustC_isTuple(AlifObject* _o) {
+	return ALIFTUPLE_CHECK(_o) ? 1 : 0;
+}
+
+int64_t alifRustC_tupleSize(AlifObject* _o) {
+	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
+}
+
+AlifObject* alifRustC_tupleItem(AlifObject* _o, int64_t _i) {
+	return ALIFTUPLE_GET_ITEM(_o, (AlifSizeT)_i);
+}
+
+/* رسائل ++C نفسها: النوع غير النصي في المعامل أو في المترابطة. */
+void alifRustC_affixTypeError(AlifObject* _o, int _isTuple, int _isStart) {
+	const char* msg;
+	if (_isTuple) {
+		msg = _isStart ? "المترابطة الخاصة بـ يبدا_ب() يجب أن تحتوي فقط نص, وليس %.100s"
+		               : "لاستخدام ينتهي_ب مع مترابطة يجب أن تكون كل محتوياتها نصوص, وليس %.100s";
+	}
+	else {
+		msg = _isStart ? "اول معامل في يبدا_ب() يجب ان يكون نص او مترابطة من النصوص, وليس %.100s"
+		               : "اول معامل ل ينتهي_ب يجب أن يكون نص او مترابطة من النصوص, وليس %.100s";
+	}
+	alifErr_format(_alifExcTypeError_, msg, ALIF_TYPE(_o)->name);
+}
+
 /* ---- الاستعلام (isascii/isalnum) ---- */
 
 AlifObject* alifRustC_boolFromLong(int _v) {

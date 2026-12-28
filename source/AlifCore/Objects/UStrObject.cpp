@@ -6217,78 +6217,7 @@ static AlifObject* uStr_rsplitImpl(AlifObject* self, AlifObject* sep,
 
 
 
-static AlifObject* uStr_startsWithImpl(AlifObject* _self,
-	AlifObject* _subObj, AlifSizeT _start, AlifSizeT _end) { // 13295
-	if (ALIFTUPLE_CHECK(_subObj)) {
-		AlifSizeT i{};
-		for (i = 0; i < ALIFTUPLE_GET_SIZE(_subObj); i++) {
-			AlifObject* substring = ALIFTUPLE_GET_ITEM(_subObj, i);
-			if (!ALIFUSTR_CHECK(substring)) {
-				alifErr_format(_alifExcTypeError_,
-					"المترابطة الخاصة بـ يبدا_ب() يجب أن تحتوي فقط نص, "
-					"وليس %.100s",
-					ALIF_TYPE(substring)->name);
-				return nullptr;
-			}
-			AlifIntT result = tail_match(_self, substring, _start, _end, -1);
-			if (result < 0) {
-				return nullptr;
-			}
-			if (result) {
-				ALIF_RETURN_TRUE;
-			}
-		}
-		/* nothing matched */
-		ALIF_RETURN_FALSE;
-	}
-	if (!ALIFUSTR_CHECK(_subObj)) {
-		alifErr_format(_alifExcTypeError_,
-			"اول معامل في يبدا_ب() يجب ان يكون نص او "
-			"مترابطة من النصوص, وليس %.100s", ALIF_TYPE(_subObj)->name);
-		return nullptr;
-	}
-	AlifIntT result = tail_match(_self, _subObj, _start, _end, -1);
-	if (result < 0) {
-		return nullptr;
-	}
-	return alifBool_fromLong(result);
-}
 
-static AlifObject* uStr_endsWithImpl(AlifObject* _self,
-	AlifObject* _subobj, AlifSizeT _start, AlifSizeT _end) { // 13352
-	if (ALIFTUPLE_CHECK(_subobj)) {
-		AlifSizeT i{};
-		for (i = 0; i < ALIFTUPLE_GET_SIZE(_subobj); i++) {
-			AlifObject* substring = ALIFTUPLE_GET_ITEM(_subobj, i);
-			if (!ALIFUSTR_CHECK(substring)) {
-				alifErr_format(_alifExcTypeError_,
-					"لاستخدام ينتهي_ب مع مترابطة يجب أن تكون كل محتوياتها نصوص, "
-					"وليس %.100s",
-					ALIF_TYPE(substring)->name);
-				return nullptr;
-			}
-			int result = tail_match(_self, substring, _start, _end, +1);
-			if (result < 0) {
-				return nullptr;
-			}
-			if (result) {
-				ALIF_RETURN_TRUE;
-			}
-		}
-		ALIF_RETURN_FALSE;
-	}
-	if (!ALIFUSTR_CHECK(_subobj)) {
-		alifErr_format(_alifExcTypeError_,
-			"اول معامل ل ينتهي_ب يجب أن يكون نص او "
-			"مترابطة من النصوص, وليس %.100s", ALIF_TYPE(_subobj)->name);
-		return nullptr;
-	}
-	int result = tail_match(_self, _subobj, _start, _end, +1);
-	if (result < 0) {
-		return nullptr;
-	}
-	return alifBool_fromLong(result);
-}
 
 static inline void alifUStrWriter_update(AlifUStrWriter* _writer) { // 13364
 	_writer->maxChar = ALIFUSTR_MAX_CHAR_VALUE(_writer->buffer);
@@ -7438,4 +7367,16 @@ static AlifObject* uStr_removePrefixImpl(AlifObject* _self, AlifObject* _prefix)
 
 static AlifObject* uStr_removeSuffixImpl(AlifObject* _self, AlifObject* _suffix) {
 	return _alifUStr_removeSuffix(_self, _suffix);
+}
+
+
+/* الغلافان المولَّدان في clinic يناديان هاتين، والمنطق في رست. */
+static AlifObject* uStr_startsWithImpl(AlifObject* _self, AlifObject* _subObj,
+		AlifSizeT _start, AlifSizeT _end) {
+	return _alifUStr_startsWith(_self, _subObj, _start, _end);
+}
+
+static AlifObject* uStr_endsWithImpl(AlifObject* _self, AlifObject* _subObj,
+		AlifSizeT _start, AlifSizeT _end) {
+	return _alifUStr_endsWith(_self, _subObj, _start, _end);
 }

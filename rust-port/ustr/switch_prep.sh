@@ -19,7 +19,7 @@ while read -r sym; do
   plain=$(echo "$sym" | c++filt)
   plain=${plain%%(*}
   case "$plain" in
-    alifUStr_subString|alifUStr_concat|alifUStr_join|alifUStr_joinArray|alifUStr_compareWithASCIIString|_alifUStr_equalToASCIIString|_alifUStr_fastFill|alifUStr_fill|alifUStr_partition|alifUStr_rpartition|alifUStr_replace|_alifUStr_xStrip|_alifUStr_doStrip|_alifUStr_split|_alifUStr_rsplit|_alifUStr_isAscii|_alifUStr_isAlnum|_alifUStr_removePrefix|_alifUStr_removeSuffix) ARGS+=("--redefine-sym" "$sym=${plain}_cpp") ;;
+    alifUStr_subString|alifUStr_concat|alifUStr_join|alifUStr_joinArray|alifUStr_compareWithASCIIString|_alifUStr_equalToASCIIString|_alifUStr_fastFill|alifUStr_fill|alifUStr_partition|alifUStr_rpartition|alifUStr_replace|_alifUStr_xStrip|_alifUStr_doStrip|_alifUStr_split|_alifUStr_rsplit|_alifUStr_isAscii|_alifUStr_isAlnum|_alifUStr_removePrefix|_alifUStr_removeSuffix|_alifUStr_startsWith|_alifUStr_endsWith) ARGS+=("--redefine-sym" "$sym=${plain}_cpp") ;;
   esac
 done < <(nm --defined-only "$OBJ" | awk '$2=="T"{print $3}')
 # لا رموز تُعاد تسميتها حين تُحذف كل الأجساد ++C: المفتاح يملك الأسماء وحده.
