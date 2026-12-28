@@ -1,3 +1,6 @@
+# هذا خط أساس لا قاعدة: يسجّل ما يصدره المترجم اليوم، ويصير قديمًا كلما كبرت
+# المجموعة. عند ظهور [drift] أضف السطر الناتج في موضعه الرقمي بعد التحقق أن
+# المترجم يصدره فعلًا، ولا تُلغِ البوابة.
 0 CACHE
 2 BINARY_SUBSCR
 4 CHECK_EG_MATCH
@@ -38,6 +41,7 @@
 55 CONTAINS_OP
 57 COPY
 58 COPY_FREE_VARS
+61 DELETE_FAST
 63 DELETE_NAME
 64 DICT_MERGE
 66 EXTENDED_ARG
@@ -63,6 +67,7 @@
 90 LOAD_SPECIAL
 91 LOAD_SUPER_ATTR
 92 MAKE_CELL
+93 MAP_ADD
 95 POP_JUMP_IF_FALSE
 96 POP_JUMP_IF_NONE
 97 POP_JUMP_IF_NOT_NONE
