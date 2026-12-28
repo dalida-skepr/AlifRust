@@ -3591,3 +3591,15 @@ and the three tests pin it.
 That is the shape of all eighteen: not missing logic, but finished logic with the last line
 switched off, because the helper it called was absent or misspelled. When the helper is
 missing, raise the type directly rather than deleting the raise.
+
+### طول(1) was alifMapping_size, not alifObject_size
+
+Traced after the list went empty. `alifObject_size` hands anything that is not a sequence
+straight to `alifMapping_size`, and that is where the raise was commented - so the builtin
+returned null with nothing set and the caller invented a SystemError about a builtin
+"returning without setting an error". The inventory pointed at 1039/1042 in the same file,
+which is a different function; the two raises restored there were harmless and fixed nothing.
+conf163_len_typeerror pins the real one, and طول still works on a string, a list and a dict.
+
+Lesson for the rest of the list: an inventory of line numbers is a lead, not a location.
+Follow the call, not the grep.

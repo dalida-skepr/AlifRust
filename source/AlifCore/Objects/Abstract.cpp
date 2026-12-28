@@ -1375,10 +1375,14 @@ AlifSizeT alifMapping_size(AlifObject* _o) { // 2270
 	}
 
 	if (ALIF_TYPE(_o)->asSequence and ALIF_TYPE(_o)->asSequence->length) {
-		//type_error("%.200s is not a mapping", _o);
+		type_error("'%.200s' ليس قاموسًا", _o);
 		return -1;
 	}
-	//type_error("object of type '%.200s' has no len()", _o);
+	// alifObject_size falls through to here for anything that is neither a sequence
+	// nor a mapping, so this is the line طول() actually reaches: with it commented,
+	// a builtin returned null with nothing set and the caller reported a SystemError
+	// about a builtin "returning without setting an error".
+	type_error("ليس للكائن من النوع '%.200s' طول", _o);
 	return -1;
 }
 
