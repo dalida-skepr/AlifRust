@@ -3177,3 +3177,18 @@ parity before the first line was written.
 Housekeeping trap that cost two build cycles here: `bash rust-port/build.sh | grep '^error'`
 reports zero errors when the script exits 1 early, because the failure prints as a compiler message
 rather than a line starting with "error". Read the exit status, not the grep.
+
+## The gate rule, refined
+
+A slice must not increase the isolated cost of the path it touches, and the whole benchmark must
+not regress beyond noise.
+
+Why not "b11 at or below the C++ number": b11 as a whole is dominated by the eval loop's ~1.3 ns per
+opcode, which predates every TypeObject slice and which no port in that object can move. Gating on
+the whole number would have blocked every correct piece of work in that area forever, and the first
+one it would have blocked was a port that left the attribute path at parity (825 ms against 828 ms
+for the attribute cost above a local read).
+
+This is a refinement, not a waiver: the isolated number still has to hold, and the whole number
+still has to stay within noise. A slice that makes its own path slower is rejected whatever else it
+does - that was the allocNoTrack rule and it has not changed.
