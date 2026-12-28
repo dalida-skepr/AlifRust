@@ -15,3 +15,4 @@ override:clear_slots_port
 override:type_repr_port
 _alifType_lookupRef
 override:_alifType_lookupRef_port
+override:inherit_special_port

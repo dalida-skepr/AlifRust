@@ -44,6 +44,11 @@ pub const MCACHE_SIZE_EXP: usize = 12;
 /// `AlifTypeObject::versionTag`.
 pub const TYPE_VERSION_TAG: usize = 384;
 
+/// Slots `inherit_special` copies from the base type.
+pub const TYPE_TRAVERSE: usize = 192;
+pub const TYPE_WEAK_LIST_OFFSET: usize = 216;
+pub const TYPE_DICT_OFFSET: usize = 296;
+
 /// `ALIF_T_OBJECT_EX` and `ALIF_READONLY`.
 pub const T_OBJECT_EX: i32 = 16;
 pub const READONLY: i32 = 1;
@@ -52,6 +57,8 @@ pub const READONLY: i32 = 1;
 pub const TPFLAGS_PREHEADER: u64 = 24;
 pub const TPFLAGS_INLINE_VALUES: u64 = 4;
 pub const TPFLAGS_HAVE_GC: u64 = 16384;
+pub const TPFLAGS_MATCH_SELF: u64 = 1 << 22;
+pub const TPFLAGS_ITEMS_AT_END: u64 = 1 << 23;
 
 pub const SIZEOF_VOID_P: usize = 8;
 
@@ -155,6 +162,9 @@ pub unsafe extern "C" fn alifRustTypes_layout(out: *mut usize) {
         CACHE_ENTRY_NAME,
         CACHE_ENTRY_VALUE,
         TYPE_VERSION_TAG,
+        TYPE_TRAVERSE,
+        TYPE_WEAK_LIST_OFFSET,
+        TYPE_DICT_OFFSET,
     ];
     for (k, n) in v.iter().enumerate() {
         *out.add(k) = *n;

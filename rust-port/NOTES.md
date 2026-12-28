@@ -4267,3 +4267,28 @@ against the Rust `baseChain`.
   ولا يوجد بناء أندرويد في الشجرة. لذلك التحويل لينكس فقط، والباقي يُقلب حين
   يُوصل بناؤه بالحزمة — مسجّل كتعليق في `Makefile.in` لا كصمت.
 - القاعدة المتفق عليها: C++ يُحذف من كل ملف بعد أن يكتمل نقله وبوّابته، لا قبل.
+
+## inherit_special is ported: the bug was an address where a value belonged
+
+Four ports failed. The probe found it in one diff.
+
+`_alifExcBaseException_` is an `AlifObject*` - a pointer VARIABLE - while every other entry in the
+ladder (`_alifLongType_`, `_alifTupleType_`, ...) is a static `AlifTypeObject` struct. The C++ writes
+`(AlifTypeObject*)_alifExcBaseException_`, the VALUE. The bridge table I wrote used
+`(size_t)&_alifExcBaseException_`, the ADDRESS OF THE VARIABLE. So the first rung of the ladder
+compared the base's mro against a stack of bytes that is not a type object, never matched, and no
+type ever received ALIF_TPFLAGS_BASE_EXC_SUBCLASS - 0x40000000, visible as the only difference
+between the two transcripts once the probe printed flags before and after.
+
+Two smaller defects came out of the same probe and were fixed first:
+- the two feature flags (MATCH_SELF, ITEMS_AT_END) were rows inside the ladder loop, so a type that
+  matched a subclass flag `break`ed past them. In the C++ they are checked after the if/else chain,
+  unconditionally. One type in sixty was missing 0x400000 because of it.
+- `lookup_tpMro` is `return _self->mro;`, and `isSubType_withMro` matches the Rust predicate exactly,
+  so two suspicions were closed by reading rather than by building.
+
+Evidence: 248 passed, 0 failed with the port in place, port symbols 8 checked 0 bad, layout 29/29.
+
+The method is the finding: eleven lines of C++ written as a checklist, a probe that prints the same
+fields in both configurations, and a mechanical diff. Three theories (flag width, GC block, ladder
+order) and three full ports found nothing; the diff named the field on the first run.

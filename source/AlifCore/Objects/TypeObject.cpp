@@ -3565,6 +3565,8 @@ static void inherit_special(AlifTypeObject* type, AlifTypeObject* base) { // 771
 }
 
 
+ALIF_PORT_WEAK void inherit_special_port(AlifTypeObject*, AlifTypeObject*);
+
 static AlifIntT overrides_hash(AlifTypeObject* _type) { // 7688
 	AlifObject* dict = lookup_tpDict(_type);
 
@@ -3944,7 +3946,7 @@ static void inherit_patmaFlags(AlifTypeObject* _type, AlifTypeObject* _base) { /
 static AlifIntT typeReady_inherit(AlifTypeObject* _type) { // 8186
 	AlifTypeObject* base = _type->base;
 	if (base != nullptr) {
-		inherit_special(_type, base);
+		inherit_special_port(_type, base);
 	}
 
 	// Inherit slots
