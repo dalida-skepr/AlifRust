@@ -32,4 +32,31 @@ if [ "$missing" -ne 0 ]; then
     echo "GUARD CHECK FAILED ($missing ملفًا)"
     exit 1
 fi
-echo "guard check: OK ($(echo "$derived" | wc -w) كائنًا)"
+
+# القائمة تقول ما يُعاد بناؤه؛ هذا الفحص يقرأ **أمر الترجمة الفعلي** لكل مصدر
+# محاط في كل هدف (freeze و alif) ويفشل إن غاب التعريف عن الأمر. الاعتماد على
+# القائمة وحدها لم يمنع الخطأ لأن القائمة تصف النية لا ما ينفّذه البناء.
+for tgt in freeze_release alif_release; do
+    plan=$(cd linuxBuild && make -n -B "$tgt" USE_RUST_RUNTIME=1 2>&1)
+    if [ -z "$plan" ]; then
+        echo "GUARD CHECK: لا مخرجات من make -n -B $tgt"; exit 1
+    fi
+    for src in $(grep -rl 'ifndef ALIF_RUST_RUNTIME' source --include=*.cpp 2>/dev/null); do
+        obj="build/obj/${src#source/}"
+        obj="${obj%.cpp}.o"
+        line=$(printf '%s\n' "$plan" | grep -F -- "-c ../$src" | grep -F -- "-o $obj" | head -1)
+        if [ -z "$line" ]; then
+            echo "GUARD CHECK FAILED ($tgt): لا أمر ترجمة لـ$src"; missing=$((missing+1)); continue
+        fi
+        case "$line" in
+            *-DALIF_RUST_RUNTIME*) ;;
+            *) echo "GUARD CHECK FAILED ($tgt): أمر ترجمة $src بلا -DALIF_RUST_RUNTIME"; missing=$((missing+1)) ;;
+        esac
+    done
+done
+
+if [ "$missing" -ne 0 ]; then
+    echo "GUARD CHECK FAILED ($missing موضعًا)"
+    exit 1
+fi
+echo "guard check: OK ($(echo "$derived" | wc -w) كائنًا، أمر الترجمة مُتحقَّق في freeze و alif)"

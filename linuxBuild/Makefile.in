@@ -182,7 +182,7 @@ RUNTIME_DIR = $(RUSTPORT_DIR)/runtime
 RUNTIME_GUARDED_SRCS := $(shell grep -rl 'ifndef ALIF_RUST_RUNTIME' $(SOURCE_DIR) --include=*.cpp 2>/dev/null)
 RUNTIME_GUARDED_OBJS := $(patsubst $(SOURCE_DIR)/%.cpp,$(OBJ_DIR)/%.o,$(RUNTIME_GUARDED_SRCS))
 RUNTIME_PREP = rm -f $(RUNTIME_GUARDED_OBJS)
-RUNTIME_REBUILD = $(foreach _o,$(RUNTIME_GUARDED_OBJS),$(CPP) $(CPPFLAGS) -c $(patsubst $(OBJ_DIR)/%.o,$(SOURCE_DIR)/%.cpp,$(_o)) -o $(_o) &&) true
+RUNTIME_REBUILD = set -e; $(foreach _o,$(RUNTIME_GUARDED_OBJS),$(CPP) $(CPPFLAGS) -c $(patsubst $(OBJ_DIR)/%.o,$(SOURCE_DIR)/%.cpp,$(_o)) -o $(_o);)
 ifeq ($(USE_RUST_RUNTIME), 1)
 	CPPFLAGS += -DALIF_RUST_RUNTIME
 	RUNTIME_LIBS = $(RUNTIME_DIR)/bridges.o -Wl,--start-group $(RUNTIME_DIR)/target/release/libalif_runtime.a -Wl,--end-group
