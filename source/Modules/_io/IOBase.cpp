@@ -23,14 +23,22 @@ extern "C" {
 AlifObject* alifRustIO_checkSeekable(void*, void*, void*);
 AlifObject* alifRustIO_checkReadable(void*, void*, void*);
 AlifObject* alifRustIO_checkWritable(void*, void*, void*);
+AlifObject* alifRustIO_checkClosed(void*, void*);
+AlifObject* alifRustIO_flushImpl(void*);
+AlifObject* alifRustIO_closeImpl(void*);
+AlifObject* alifRustIO_enter(void*, void*);
+AlifObject* alifRustIO_exit(void*, void*);
 }
 #endif
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifIntT ioBase_isClosed(AlifObject* self) { // 76
 	return alifObject_hasAttrWithError(self, &ALIF_ID(__IOBaseClosed));
 }
+#endif /* ALIF_RUST_MODULES */
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_IOBase_flushImpl(AlifObject* self) { // 165
 	AlifIntT closed = ioBase_isClosed(self);
 
@@ -42,7 +50,13 @@ static AlifObject* _io_IOBase_flushImpl(AlifObject* self) { // 165
 	}
 	return nullptr;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_IOBase_flushImpl(AlifObject* self) {
+	return alifRustIO_flushImpl((void*)self);
+}
+#endif /* ALIF_RUST_MODULES */
 
+#ifndef ALIF_RUST_MODULES
 static AlifIntT iobase_checkClosed(AlifObject* self) { // 191
 	AlifObject* res{};
 	AlifIntT closed{};
@@ -57,7 +71,9 @@ static AlifIntT iobase_checkClosed(AlifObject* self) { // 191
 	}
 	return closed;
 }
+#endif /* ALIF_RUST_MODULES */
 
+#ifndef ALIF_RUST_MODULES
 AlifObject* _alifIOBase_checkClosed(AlifObject* self, AlifObject* args) { // 210
 	if (iobase_checkClosed(self)) {
 		return nullptr;
@@ -67,7 +83,13 @@ AlifObject* _alifIOBase_checkClosed(AlifObject* self, AlifObject* args) { // 210
 	}
 	return ALIF_NONE;
 }
+#else /* ALIF_RUST_MODULES */
+AlifObject* _alifIOBase_checkClosed(AlifObject* self, AlifObject* args) {
+	return alifRustIO_checkClosed((void*)self, (void*)args);
+}
+#endif /* ALIF_RUST_MODULES */
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_IOBase_closeImpl(AlifObject* self) { // 263
 	AlifIntT rc1{}, rc2{}, closed = ioBase_isClosed(self);
 
@@ -88,6 +110,11 @@ static AlifObject* _io_IOBase_closeImpl(AlifObject* self) { // 263
 
 	return ALIF_NONE;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_IOBase_closeImpl(AlifObject* self) {
+	return alifRustIO_closeImpl((void*)self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 static AlifIntT ioBase_traverse(IOBase* self, VisitProc visit, void* arg) { // 344
@@ -183,16 +210,28 @@ AlifObject* _alifIOBase_checkWritable(AlifIOState* _state,
 
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* iobase_enter(AlifObject* _self, AlifObject* _args) { // 489
 	if (iobase_checkClosed(_self))
 		return nullptr;
 
 	return ALIF_NEWREF(_self);
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* iobase_enter(AlifObject* _self, AlifObject* _args) {
+	return alifRustIO_enter((void*)_self, (void*)_args);
+}
+#endif /* ALIF_RUST_MODULES */
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* iobase_exit(AlifObject* _self, AlifObject* _args) { // 498
 	return alifObject_callMethodNoArgs(_self, &ALIF_STR(Close));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* iobase_exit(AlifObject* _self, AlifObject* _args) {
+	return alifRustIO_exit((void*)_self, (void*)_args);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 static AlifObject* _io_IOBase_readlineImpl(AlifObject* self, AlifSizeT limit) { // 559
