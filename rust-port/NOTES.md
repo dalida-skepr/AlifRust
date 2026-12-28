@@ -86,6 +86,23 @@
   holds - the release configuration survived one spurious decref and the all-rust one did not. The
   bug was invisible until the count happened to sit at one, not untested. Regression test:
   `tests/t15_subscr_error_slot.alif`, expectations from the C++ binary.
+- **S1 half A coverage, measured (28 Dec).** `rust-port/eval/tools/opcodes-reached.sh` runs the C++
+  and Rust binaries on one program, fails unless their output matches byte for byte, then prints what
+  the Rust loop itself counted. `tests/t16_dispatch_jumps.alif` reaches 11 of the 17 opcodes in the
+  dispatch/cache/jump half. The six it does not reach, and what is established about each:
+  - `CACHE` (0): padding written by `write_instr` for every opcode whose `_alifOpcodeCaches_` entry is
+    nonzero (`BINARY_SUBSCR`, `STORE_SUBSCR`), and never dispatched - both interpreters advance
+    `nextInstr` past it. Unreachable by design, not a coverage gap.
+  - `JUMP_FORWARD` (74), `JUMP_BACKWARD_NO_INTERRUPT` (73): no emitter anywhere in `source/` outside
+    the interpreter handlers and the opcode metadata. This compiler cannot emit them.
+  - `END_FOR` (9): emitted at `Codegen.cpp:1986` in the for-loop; a plain loop, a generator loop, and a
+    generator loop with `توقف` all jump past it.
+  - `EXTENDED_ARG` (66): emitted by `write_instr` when `instr_size` sees an operand above 255. Three
+    attempts did not cross it: 300 integer constants, 300 distinct string constants, a 300-statement
+    if-body. That rules out constant count and if-body length as the way in.
+  - `POP_JUMP_IF_NONE` (96): emitted at `Codegen.cpp:2529` beside `CHECK_EG_MATCH` in the
+    exception-group handler path; no surface syntax for an exception group appears in `examples/`.
+  Reachability is settled from the generator, never from a run - the same rule as the exception family.
 - **Sweep for the same shape, done:** no site outside those 25 remains in `evalLoop.rs`. The
   `call_handlers.rs` sites that set the field to null bracket a C++ call that may move the stack and
   restore `caller_sp` afterwards; they are deliberate, but "null means stack base" on the C++ side
