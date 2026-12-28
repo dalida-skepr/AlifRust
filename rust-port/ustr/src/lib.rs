@@ -67,6 +67,9 @@ extern "C" {
     fn alifRustC_joinSepTypeError(sep: P);
     fn alifRustC_joinItemTypeError(i: i64, item: P);
 
+    // ---- التقسيم إلى قائمة (split) ----
+    fn alifRustC_listFromSteal(items: *const P, n: i64) -> P;
+
     // ---- التجريد (strip) ----
     fn alifRustC_ustrIsSpace(ch: u32) -> i32;
     fn alifRustC_asciiIsSpace(ch: u32) -> i32;
@@ -1758,4 +1761,254 @@ pub unsafe extern "C" fn alifRustUStr_xStrip(s: P, stripType: i32, sep: P) -> P 
     }
 
     alifRustUStr_subString(s, i, j)
+}
+
+/// تقسيم النص إلى قائمة: بالفاصل أو بالفراغ، من اليسار أو من اليمين.
+///
+/// القالب ++C (Split.h) له أربع نسخ: split/rsplit بالفاصل وsplit/rsplit
+/// بالفراغ، ومسار سريع حين يكون الفاصل محرفًا واحدًا. هنا مسار واحد: البحث عن
+/// الفاصل مقارنة وحدات، والفراغ عبر `alifUStr_isSpace` نفسه الذي تسأله ++C،
+/// والاتجاه علم. المسار السريع للمحرف الواحد لم يُنقل لأنه تحسين لا سلوك.
+unsafe fn split_impl(s: P, sep: P, maxCount: i64, reverse: bool) -> P {
+    ensure_layout();
+
+    if alifRustC_ustrEnsure(s) < 0 {
+        return null_mut();
+    }
+    let len1 = directLen(s);
+    let (d1, k1) = shape(s);
+    let exact = alifRustC_ustrCheckExact(s) != 0;
+    let mut parts: Vec<P> = Vec::new();
+
+    // ---- بالفراغ ----
+    if sep.is_null() {
+        let mut limit = maxCount;
+        if limit < 0 {
+            limit = (len1 - 1) / 2 + 1;
+        }
+        if limit < 0 {
+            limit = 0;
+        }
+        let is_space = |i: i64| alifRustC_ustrIsSpace(readUnit(d1, k1, i)) != 0;
+        let mut count: i64 = 0;
+
+        if !reverse {
+            let mut i: i64 = 0;
+            while count < limit {
+                while i < len1 && is_space(i) {
+                    i += 1;
+                }
+                if i == len1 {
+                    break;
+                }
+                let j0 = i;
+                i += 1;
+                while i < len1 && !is_space(i) {
+                    i += 1;
+                }
+                if j0 == 0 && i == len1 && exact {
+                    alifRustC_incref(s);
+                    parts.push(s);
+                    count += 1;
+                    break;
+                }
+                let piece = alifRustUStr_subString(s, j0, i);
+                if piece.is_null() {
+                    return free_parts(parts);
+                }
+                parts.push(piece);
+                count += 1;
+            }
+            if i < len1 {
+                while i < len1 && is_space(i) {
+                    i += 1;
+                }
+                if i != len1 {
+                    let piece = alifRustUStr_subString(s, i, len1);
+                    if piece.is_null() {
+                        return free_parts(parts);
+                    }
+                    parts.push(piece);
+                }
+            }
+        } else {
+            let mut i: i64 = len1 - 1;
+            while count < limit {
+                while i >= 0 && is_space(i) {
+                    i -= 1;
+                }
+                if i < 0 {
+                    break;
+                }
+                let j = i;
+                i -= 1;
+                while i >= 0 && !is_space(i) {
+                    i -= 1;
+                }
+                if j == len1 - 1 && i < 0 && exact {
+                    alifRustC_incref(s);
+                    parts.push(s);
+                    count += 1;
+                    break;
+                }
+                let piece = alifRustUStr_subString(s, i + 1, j + 1);
+                if piece.is_null() {
+                    return free_parts(parts);
+                }
+                parts.push(piece);
+                count += 1;
+            }
+            if i >= 0 {
+                while i >= 0 && is_space(i) {
+                    i -= 1;
+                }
+                if i >= 0 {
+                    let piece = alifRustUStr_subString(s, 0, i + 1);
+                    if piece.is_null() {
+                        return free_parts(parts);
+                    }
+                    parts.push(piece);
+                }
+            }
+            parts.reverse();
+        }
+        return list_from(parts);
+    }
+
+    // ---- بالفاصل ----
+    if alifRustC_ustrEnsure(sep) < 0 {
+        return null_mut();
+    }
+    let len2 = directLen(sep);
+    let (d2, k2) = shape(sep);
+
+    let mut limit = maxCount;
+    if limit < 0 {
+        limit = if len2 == 0 { 0 } else { (len1 / len2) + 1 };
+        if limit < 0 {
+            limit = len1;
+        }
+    }
+    if k1 < k2 || len1 < len2 {
+        alifRustC_incref(s);
+        parts.push(s);
+        return list_from(parts);
+    }
+    if len2 == 0 {
+        set_err(alifRustC_excValueError(), c"لا يوجد فاصل");
+        return null_mut();
+    }
+
+    let matches_at = |start: i64| -> bool {
+        let mut j: i64 = 0;
+        while j < len2 {
+            if readUnit(d1, k1, start + j) != readUnit(d2, k2, j) {
+                return false;
+            }
+            j += 1;
+        }
+        true
+    };
+
+    let mut count: i64 = 0;
+    if !reverse {
+        let mut i: i64 = 0;
+        let mut j: i64 = 0;
+        while count < limit {
+            let mut pos: i64 = -1;
+            let mut k = i;
+            while k + len2 <= len1 {
+                if matches_at(k) {
+                    pos = k;
+                    break;
+                }
+                k += 1;
+            }
+            if pos < 0 {
+                break;
+            }
+            j = pos;
+            let piece = alifRustUStr_subString(s, i, j);
+            if piece.is_null() {
+                return free_parts(parts);
+            }
+            parts.push(piece);
+            count += 1;
+            i = j + len2;
+        }
+        if count == 0 && exact {
+            alifRustC_incref(s);
+            parts.push(s);
+        } else {
+            let piece = alifRustUStr_subString(s, i, len1);
+            if piece.is_null() {
+                return free_parts(parts);
+            }
+            parts.push(piece);
+        }
+    } else {
+        let mut j: i64 = len1;
+        while count < limit {
+            let mut pos: i64 = -1;
+            let mut k = j - len2;
+            while k >= 0 {
+                if matches_at(k) {
+                    pos = k;
+                    break;
+                }
+                k -= 1;
+            }
+            if pos < 0 {
+                break;
+            }
+            let piece = alifRustUStr_subString(s, pos + len2, j);
+            if piece.is_null() {
+                return free_parts(parts);
+            }
+            parts.push(piece);
+            count += 1;
+            j = pos;
+        }
+        if count == 0 && exact {
+            alifRustC_incref(s);
+            parts.push(s);
+        } else {
+            let piece = alifRustUStr_subString(s, 0, j);
+            if piece.is_null() {
+                return free_parts(parts);
+            }
+            parts.push(piece);
+        }
+        parts.reverse();
+    }
+    list_from(parts)
+}
+
+/// تحرير ما جُمع عند الفشل: لا قائمة بعد، فالمراجع تُحرَّر واحدة واحدة.
+unsafe fn free_parts(parts: Vec<P>) -> P {
+    for p in parts {
+        alifRustC_decref(p);
+    }
+    null_mut()
+}
+
+unsafe fn list_from(parts: Vec<P>) -> P {
+    let list = alifRustC_listFromSteal(parts.as_ptr(), parts.len() as i64);
+    if list.is_null() {
+        return free_parts(parts);
+    }
+    core::mem::forget(parts);
+    list
+}
+
+/// `split`: تقسيم من اليسار.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_split(s: P, sep: P, maxCount: i64) -> P {
+    split_impl(s, sep, maxCount, false)
+}
+
+/// `rsplit`: تقسيم من اليمين.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_rsplit(s: P, sep: P, maxCount: i64) -> P {
+    split_impl(s, sep, maxCount, true)
 }

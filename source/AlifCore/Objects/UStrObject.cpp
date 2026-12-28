@@ -5402,181 +5402,7 @@ leave:
 
 
 
-static AlifObject* split(AlifObject* _self,
-	AlifObject* _subString, AlifSizeT _maxCount) { // 10258
-	AlifIntT kind1{}, kind2{};
-	const void* buf1{}, * buf2{};
-	AlifSizeT len1{}, len2{};
-	AlifObject* out{};
-	len1 = ALIFUSTR_GET_LENGTH(_self);
-	kind1 = ALIFUSTR_KIND(_self);
 
-	if (_subString == nullptr) {
-		if (_maxCount < 0) {
-			_maxCount = (len1 - 1) / 2 + 1;
-		}
-		switch (kind1) {
-		case AlifUStrKind_::AlifUStr_1Byte_Kind:
-			if (ALIFUSTR_IS_ASCII(_self))
-				return asciiLib_splitWhitespace(
-					_self, ALIFUSTR_1BYTE_DATA(_self),
-					len1, _maxCount
-				);
-			else
-				return ucs1Lib_splitWhitespace(
-					_self, ALIFUSTR_1BYTE_DATA(_self),
-					len1, _maxCount
-				);
-		case AlifUStrKind_::AlifUStr_2Byte_Kind:
-			return ucs2Lib_splitWhitespace(
-				_self, ALIFUSTR_2BYTE_DATA(_self),
-				len1, _maxCount
-			);
-		case AlifUStrKind_::AlifUStr_4Byte_Kind:
-			return ucs4Lib_splitWhitespace(
-				_self, ALIFUSTR_4BYTE_DATA(_self),
-				len1, _maxCount
-			);
-		default:
-			ALIF_UNREACHABLE();
-		}
-	}
-
-	kind2 = ALIFUSTR_KIND(_subString);
-	len2 = ALIFUSTR_GET_LENGTH(_subString);
-	if (_maxCount < 0) {
-		// if len2 == 0, it will raise ValueError.
-		_maxCount = len2 == 0 ? 0 : (len1 / len2) + 1;
-		// handle expected overflow case: (ALIF_SIZET_MAX / 1) + 1
-		_maxCount = _maxCount < 0 ? len1 : _maxCount;
-	}
-	if (kind1 < kind2 or len1 < len2) {
-		out = alifList_new(1);
-		if (out == nullptr)
-			return nullptr;
-		ALIFLIST_SET_ITEM(out, 0, ALIF_NEWREF(_self));
-		return out;
-	}
-	buf1 = ALIFUSTR_DATA(_self);
-	buf2 = ALIFUSTR_DATA(_subString);
-	if (kind2 != kind1) {
-		buf2 = uStr_asKind(kind2, buf2, len2, kind1);
-		if (!buf2)
-			return nullptr;
-	}
-
-	switch (kind1) {
-	case AlifUStrKind_::AlifUStr_1Byte_Kind:
-		if (ALIFUSTR_IS_ASCII(_self) and ALIFUSTR_IS_ASCII(_subString))
-			out = asciiLib_split(
-				_self, (const AlifUCS1*)buf1, len1, (const AlifUCS1*)buf2, len2, _maxCount);
-		else
-			out = ucs1Lib_split(
-				_self, (const AlifUCS1*)buf1, len1, (const AlifUCS1*)buf2, len2, _maxCount);
-		break;
-	case AlifUStrKind_::AlifUStr_2Byte_Kind:
-		out = ucs2Lib_split(
-			_self, (const AlifUCS2*)buf1, len1, (const AlifUCS2*)buf2, len2, _maxCount);
-		break;
-	case AlifUStrKind_::AlifUStr_4Byte_Kind:
-		out = ucs4Lib_split(
-			_self, (const AlifUCS4*)buf1, len1, (const AlifUCS4*)buf2, len2, _maxCount);
-		break;
-	default:
-		out = nullptr;
-	}
-	if (kind2 != kind1)
-		alifMem_dataFree((void*)buf2);
-	return out;
-}
-
-static AlifObject* rsplit(AlifObject* self,
-	AlifObject *substring, AlifSizeT maxcount) { // 10350
-	AlifIntT kind1{}, kind2{};
-	const void *buf1{}, * buf2{};
-	AlifSizeT len1{}, len2{};
-	AlifObject* out{};
-
-	len1 = ALIFUSTR_GET_LENGTH(self);
-	kind1 = ALIFUSTR_KIND(self);
-
-	if (substring == nullptr) {
-		if (maxcount < 0) {
-			maxcount = (len1 - 1) / 2 + 1;
-		}
-		switch (kind1) {
-		case AlifUStrKind_::AlifUStr_1Byte_Kind:
-			if (ALIFUSTR_IS_ASCII(self))
-				return asciiLib_rsplitWhitespace(
-					self,  ALIFUSTR_1BYTE_DATA(self),
-					len1, maxcount
-				);
-			else
-				return ucs1Lib_rsplitWhitespace(
-					self,  ALIFUSTR_1BYTE_DATA(self),
-					len1, maxcount
-				);
-		case AlifUStrKind_::AlifUStr_2Byte_Kind:
-			return ucs2Lib_rsplitWhitespace(
-				self,  ALIFUSTR_2BYTE_DATA(self),
-				len1, maxcount
-			);
-		case AlifUStrKind_::AlifUStr_4Byte_Kind:
-			return ucs4Lib_rsplitWhitespace(
-				self,  ALIFUSTR_4BYTE_DATA(self),
-				len1, maxcount
-			);
-		default:
-			ALIF_UNREACHABLE();
-		}
-	}
-	kind2 = ALIFUSTR_KIND(substring);
-	len2 = ALIFUSTR_GET_LENGTH(substring);
-	if (maxcount < 0) {
-		// if len2 == 0, it will raise ValueError.
-		maxcount = len2 == 0 ? 0 : (len1 / len2) + 1;
-		// handle expected overflow case: (ALIF_SIZET_MAX / 1) + 1
-		maxcount = maxcount < 0 ? len1 : maxcount;
-	}
-	if (kind1 < kind2 or len1 < len2) {
-		out = alifList_new(1);
-		if (out == nullptr)
-			return nullptr;
-		ALIFLIST_SET_ITEM(out, 0, ALIF_NEWREF(self));
-		return out;
-	}
-	buf1 = ALIFUSTR_DATA(self);
-	buf2 = ALIFUSTR_DATA(substring);
-	if (kind2 != kind1) {
-		buf2 = uStr_asKind(kind2, buf2, len2, kind1);
-		if (!buf2)
-			return nullptr;
-	}
-
-	switch (kind1) {
-	case AlifUStrKind_::AlifUStr_1Byte_Kind:
-		if (ALIFUSTR_IS_ASCII(self) and ALIFUSTR_IS_ASCII(substring))
-			out = asciiLib_rsplit(
-				self, (const AlifUCS1*)buf1, len1, (const AlifUCS1*)buf2, len2, maxcount);
-		else
-			out = ucs1Lib_rsplit(
-				self,  (const AlifUCS1*)buf1, len1, (const AlifUCS1*)buf2, len2, maxcount);
-		break;
-	case AlifUStrKind_::AlifUStr_2Byte_Kind:
-		out = ucs2Lib_rsplit(
-			self,  (const AlifUCS2*)buf1, len1, (const AlifUCS2*)buf2, len2, maxcount);
-		break;
-	case AlifUStrKind_::AlifUStr_4Byte_Kind:
-		out = ucs4Lib_rsplit(
-			self,  (const AlifUCS4*)buf1, len1, (const AlifUCS4*)buf2, len2, maxcount);
-		break;
-	default:
-		out = nullptr;
-	}
-	if (kind2 != kind1)
-		alifMem_dataFree((void*)buf2);
-	return out;
-}
 
 static AlifSizeT anyLib_find(AlifIntT _kind, AlifObject* _str1,
 	const void* _buf1, AlifSizeT _len1, AlifObject* _str2,
@@ -6414,9 +6240,9 @@ static AlifObject* uStr_repr(AlifObject* _UStr) { // 12621
 static AlifObject* uStr_splitImpl(AlifObject* _self,
 	AlifObject* _sep, AlifSizeT _maxSplit) { // 12838
 	if (_sep == ALIF_NONE)
-		return split(_self, nullptr, _maxSplit);
+		return _alifUStr_split(_self, nullptr, _maxSplit);
 	if (ALIFUSTR_CHECK(_sep))
-		return split(_self, _sep, _maxSplit);
+		return _alifUStr_split(_self, _sep, _maxSplit);
 
 	alifErr_format(_alifExcTypeError_,
 		"يجب أن يكون نص او عدم, وليس %.100s",
@@ -6432,9 +6258,9 @@ static AlifObject* uStr_splitImpl(AlifObject* _self,
 static AlifObject* uStr_rsplitImpl(AlifObject* self, AlifObject* sep,
 	AlifSizeT maxsplit) { // 13016
 	if (sep == ALIF_NONE)
-		return rsplit(self, nullptr, maxsplit);
+		return _alifUStr_rsplit(self, nullptr, maxsplit);
 	if (ALIFUSTR_CHECK(sep))
-		return rsplit(self, sep, maxsplit);
+		return _alifUStr_rsplit(self, sep, maxsplit);
 
 	alifErr_format(_alifExcTypeError_,
 		"يجب أن يكون نص او عدم, وليس %.100s",
