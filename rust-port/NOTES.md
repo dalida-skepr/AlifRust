@@ -3433,3 +3433,7 @@ Two ways out, and this is a decision for the strings lane and main, not somethin
 
 Until one is chosen, the flag stays where it is (behind USE_RUST_USTR) and the #else body stays in
 the tree.
+
+Build trap, one line: this workspace sets `core.fileMode false` (a checkout here carries spurious
+exec bits), so a new script must be given its bit in the index - `git update-index --chmod=+x path` -
+or the workflow's mode gate fails with "mode is , expected 100755".
