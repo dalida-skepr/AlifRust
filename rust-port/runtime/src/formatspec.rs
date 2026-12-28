@@ -247,3 +247,129 @@ pub unsafe extern "C" fn alifRustFormat_parseSpec(
 
     1
 }
+
+// ---- التوزيع، وعرض النص ----
+//
+// `_alifUStr_formatAdvancedWriter` و`format_stringInternal` و`calc_padding`.
+// المخزن `AlifUStrWriter` يبقى في ++C ويُدار بجسور: رست لا يعرف تخطيطه، ولا
+// يحتاج أن يعرفه.
+
+extern "C" {
+    fn alifRustC_fmtIsExactStr(o: P) -> i32;
+    fn alifRustC_fmtWriteStr(writer: P, o: P) -> i32;
+    fn alifRustC_fmtFormatObj(o: P, writer: P) -> i32;
+    fn alifRustC_fmtUnknownType(t: u32, o: P);
+    fn alifRustC_fmtWriterMaxChar(writer: P) -> u32;
+    fn alifRustC_fmtWriterPrepare(writer: P, total: i64, maxchar: u32) -> i32;
+    fn alifRustC_fmtFillPadding(writer: P, nchars: i64, fill: u32, lpad: i64, rpad: i64) -> i32;
+    fn alifRustC_fmtFastCopyChars(writer: P, value: P, len: i64);
+    fn alifRustC_fmtWriterAdvance(writer: P, delta: i64);
+    fn alifRustC_fmtStrMaxCharValue(o: P) -> u32;
+    fn alifRustC_fmtFindMaxChar(o: P, start: i64, end: i64) -> u32;
+}
+
+/// `calc_padding`: كم حشو على اليسار وعلى اليمين، والطول الكلي.
+fn calc_padding(nchars: i64, width: i64, align: u32) -> (i64, i64, i64) {
+    let total = if width >= 0 { nchars.max(width) } else { nchars };
+    let lpad = match align {
+        0x3E => total - nchars,        // '>'
+        0x5E => (total - nchars) / 2,  // '^'
+        _ => 0,                        // '<' أو '='
+    };
+    (lpad, total - nchars - lpad, total)
+}
+
+unsafe fn set_value_error(msg: &core::ffi::CStr) -> i32 {
+    alifRustC_errSetString(alifRustC_excValueError(), msg.as_ptr());
+    0
+}
+
+/// `format_stringInternal`: الإشارة والبديل و`=` ممنوعة على النص.
+unsafe fn format_string_internal(value: P, f: &Spec, writer: P) -> i32 {
+    let len0 = alifRustC_fmtSpecLen(value);
+
+    if f.sign != 0 {
+        return if f.sign == 0x20 {
+            set_value_error(c"المسافة غير مسموح بها في محدد التنسيق النصي") - 1
+        } else {
+            set_value_error(c"الإشارة غير مسموح بها في محدد التنسيق النصي") - 1
+        };
+    }
+    if f.no_neg0 != 0 {
+        return set_value_error(c"الصفر السالب القسري (ز) غير مسموح به في محدد التنسيق النصي") - 1;
+    }
+    if f.alternate != 0 {
+        return set_value_error(c"الشكل البديل (#) غير مسموح به في محدد التنسيق النصي") - 1;
+    }
+    if f.align == 0x3D {
+        return set_value_error(c"'=' المحاذاة باستخدام غير مسموح بها في محدد التنسيق النصي") - 1;
+    }
+
+    if (f.width == -1 || f.width <= len0) && (f.precision == -1 || f.precision >= len0) {
+        return alifRustC_fmtWriteStr(writer, value);
+    }
+
+    let mut len = len0;
+    if f.precision >= 0 && len >= f.precision {
+        len = f.precision;
+    }
+
+    let (lpad, rpad, total) = calc_padding(len, f.width, f.align);
+
+    let mut maxchar = alifRustC_fmtWriterMaxChar(writer);
+    if lpad != 0 || rpad != 0 {
+        maxchar = maxchar.max(f.fill_char);
+    }
+    if alifRustC_fmtStrMaxCharValue(value) > maxchar {
+        maxchar = maxchar.max(alifRustC_fmtFindMaxChar(value, 0, len));
+    }
+
+    if alifRustC_fmtWriterPrepare(writer, total, maxchar) == -1 {
+        return -1;
+    }
+
+    let mut result = alifRustC_fmtFillPadding(writer, len, f.fill_char, lpad, rpad);
+    if result == -1 {
+        return result;
+    }
+
+    if len != 0 {
+        alifRustC_fmtFastCopyChars(writer, value, len);
+    }
+    alifRustC_fmtWriterAdvance(writer, len + rpad);
+    result = 0;
+    result
+}
+
+/// `_alifUStr_formatAdvancedWriter`: المدخل الذي يناديه `__تنسيق__`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_stringWriter(
+    writer: P,
+    obj: P,
+    spec: P,
+    start: i64,
+    end: i64,
+) -> i32 {
+    ensure_layout();
+
+    // مواصفة فارغة تعني str(obj).
+    if start == end {
+        if alifRustC_fmtIsExactStr(obj) != 0 {
+            return alifRustC_fmtWriteStr(writer, obj);
+        }
+        return alifRustC_fmtFormatObj(obj, writer);
+    }
+
+    let mut f: Spec = core::mem::zeroed();
+    if alifRustFormat_parseSpec(obj, spec, start, end, 's' as u32, '<' as u32, &mut f) == 0 {
+        return -1;
+    }
+
+    match char::from_u32(f.type_).unwrap_or('\0') {
+        's' => format_string_internal(obj, &f, writer),
+        _ => {
+            alifRustC_fmtUnknownType(f.type_, obj);
+            -1
+        }
+    }
+}
