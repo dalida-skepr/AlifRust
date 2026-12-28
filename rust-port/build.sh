@@ -53,6 +53,9 @@ echo "== cargo: modules"
 ( cd "$HERE/modules" && cargo build --release )
 echo "== bridges (ustr)"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/ustr/bridges.cpp" -o "$HERE/ustr/bridges.o"
+# switch.o used to appear only when switch_prep.sh ran at link time, so a clean
+# tree could fail to link it. It is built here like every other object.
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/ustr/switch.cpp" -o "$HERE/ustr/switch.o"
 echo "== cargo: ustr"
 ( cd "$HERE/ustr" && cargo build --release )
 echo "== cargo: eval"
