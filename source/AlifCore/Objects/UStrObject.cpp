@@ -5843,6 +5843,24 @@ static const char* _stripFuncNames_[] = {"جرد_يسار", "جرد_يمين", "
 
 
 
+#ifdef ALIF_RUST_USTR
+// القرار في رست؛ الرسالة تبقى في ++C كي لا تتباعد نسختان من نصها.
+extern "C" AlifObject* alifRustUStr_strip(AlifObject*, AlifObject*);
+extern "C" AlifObject* alifRustUStr_lStrip(AlifObject*, AlifObject*);
+extern "C" AlifObject* alifRustUStr_rStrip(AlifObject*, AlifObject*);
+
+static AlifObject* uStr_stripImpl(AlifObject* _self, AlifObject* _chars) {
+	return alifRustUStr_strip(_self, _chars);
+}
+
+static AlifObject* uStr_lStripImpl(AlifObject* _self, AlifObject* _chars) {
+	return alifRustUStr_lStrip(_self, _chars);
+}
+
+static AlifObject* uStr_rStripImpl(AlifObject* _self, AlifObject* _chars) {
+	return alifRustUStr_rStrip(_self, _chars);
+}
+#else
 static AlifObject* do_argStrip(AlifObject* _self,
 	AlifIntT _stripType, AlifObject* _sep) { // 12429
 	if (_sep != ALIF_NONE) {
@@ -5858,7 +5876,6 @@ static AlifObject* do_argStrip(AlifObject* _self,
 
 	return _alifUStr_doStrip(_self, _stripType);
 }
-
 
 static AlifObject* uStr_stripImpl(AlifObject* _self,
 	AlifObject* _chars) { // 12458
@@ -5876,6 +5893,7 @@ static AlifObject* uStr_rStripImpl(AlifObject* _self,
 	AlifObject* _chars) { // 12496
 	return do_argStrip(_self, RIGHTSTRIP, _chars);
 }
+#endif
 
 
 

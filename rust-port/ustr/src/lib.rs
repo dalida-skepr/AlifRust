@@ -36,6 +36,8 @@ extern "C" {
     fn alifRustC_ustrIsAscii(o: P) -> i32;
     fn alifRustC_ustrCheck(o: P) -> i32;
     fn alifRustC_ustrMaxChar(o: P) -> u32;
+    fn alifRustC_none() -> P;
+    fn alifRustC_stripArgTypeError(stripType: i32, sep: P);
 
     // ---- الإنشاء ----
     fn alifRustC_ustrNew(len: i64, maxChar: u32) -> P;
@@ -2300,4 +2302,41 @@ pub unsafe extern "C" fn alifRustUStr_countImpl(s: P, sub: P, mut start: i64, mu
         2 => fastsearch::count::<fastsearch::K2>(fastsearch::elem::<fastsearch::K2>(data1, start), n, &needle, maxcount),
         _ => fastsearch::count::<fastsearch::K4>(fastsearch::elem::<fastsearch::K4>(data1, start), n, &needle, maxcount),
     }
+}
+
+// --- عائلة الجرد: معالج المعامل الاختياري ------------------------------------
+//
+// `do_argStrip` في ++C كان يقرر فقط: بلا معامل ⇒ جرد الفراغات، ومع معامل نصي ⇒
+// جرد المحارف، ومع معامل غير نصي ⇒ خطأ. القرار هنا، ورفع الخطأ يبقى في ++C كي
+// تبقى الرسالة في مكان واحد.
+
+const STRIP_LEFT: i32 = 0;
+const STRIP_RIGHT: i32 = 1;
+const STRIP_BOTH: i32 = 2;
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_argStrip(self_: P, stripType: i32, sep: P) -> P {
+    if sep != alifRustC_none() {
+        if alifRustC_ustrCheck(sep) != 0 {
+            return alifRustUStr_xStrip(self_, stripType, sep);
+        }
+        alifRustC_stripArgTypeError(stripType, sep);
+        return std::ptr::null_mut();
+    }
+    alifRustUStr_doStrip(self_, stripType)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_strip(self_: P, sep: P) -> P {
+    alifRustUStr_argStrip(self_, STRIP_BOTH, sep)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_lStrip(self_: P, sep: P) -> P {
+    alifRustUStr_argStrip(self_, STRIP_LEFT, sep)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_rStrip(self_: P, sep: P) -> P {
+    alifRustUStr_argStrip(self_, STRIP_RIGHT, sep)
 }

@@ -406,6 +406,16 @@ void alifRustC_joinSepTypeError(AlifObject* _sep) {
 		ALIF_TYPE(_sep)->name);
 }
 
+/* معامل الجرد: نص أو عدم، وإلا الرسالة نفسها التي كان ++C يرفعها. */
+void alifRustC_stripArgTypeError(int32_t _stripType, AlifObject* _sep) {
+	static const char* names[] = {"جرد_يسار", "جرد_يمين", "جرد"};
+	const char* name = (_stripType >= 0 and _stripType <= 2) ? names[_stripType] : "جرد";
+	alifErr_format(_alifExcTypeError_, "%s المعامل يجب أن يكون نص او عدم", name);
+	(void)_sep;
+}
+
+void* alifRustC_none(void) { return (void*)ALIF_NONE; }
+
 void alifRustC_joinItemTypeError(int64_t _i, AlifObject* _item) {
 	alifErr_format(_alifExcTypeError_, "عنصر المتسلسلة %zd: متوقع نص، وُجد %.80s",
 		(AlifSizeT)_i, ALIF_TYPE(_item)->name);
