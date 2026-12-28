@@ -5,6 +5,7 @@
 
 
 
+#ifndef ALIF_RUST_RUNTIME
 // 51
 #define HASHTABLE_MIN_SIZE 16
 #define HASHTABLE_HIGH 0.50
@@ -232,3 +233,58 @@ void _alifHashTable_destroy(AlifHashTableT* _ht) { // 410
 	_ht->alloc.free(_ht->buckets);
 	_ht->alloc.free(_ht);
 }
+#else /* ALIF_RUST_RUNTIME */
+//
+// الجدول كله في رست: التحميل والبحث والوضع وإعادة التوزيع والتدمير. ما يبقى
+// هنا أغلفة تحمل الأسماء نفسها، لأن عناوينها تُخزَّن في حقول الجدول وتُقارن،
+// ولا يجوز أن تكون عنوانًا في رست.
+
+extern "C" {
+int32_t alifRustHashTable_set(AlifHashTableT*, const void*, void*);
+void* alifRustHashTable_get(AlifHashTableT*, const void*);
+AlifHashTableT* alifRustHashTable_newFull(const void*, const void*, const void*, const void*,
+	AlifHashTableAllocatorT*);
+void alifRustHashTable_destroy(AlifHashTableT*);
+uint64_t alifRustHashTable_hashPtr(const void*);
+int32_t alifRustHashTable_compareDirect(const void*, const void*);
+void* alifRustHashTable_getEntryGeneric(AlifHashTableT*, const void*);
+void* alifRustHashTable_getEntryPtr(AlifHashTableT*, const void*);
+}
+
+
+AlifUHashT _alifHashTable_hashPtr(const void* _key) {
+	return (AlifUHashT)alifRustHashTable_hashPtr(_key);
+}
+
+AlifIntT _alifHashTable_compareDirect(const void* _key1, const void* _key2) {
+	return (AlifIntT)alifRustHashTable_compareDirect(_key1, _key2);
+}
+
+AlifHashTableEntryT* alifHashTable_getEntryGeneric(AlifHashTableT* _ht, const void* _key) {
+	return (AlifHashTableEntryT*)alifRustHashTable_getEntryGeneric(_ht, _key);
+}
+
+AlifHashTableEntryT* alifHashTable_getEntryPtr(AlifHashTableT* _ht, const void* _key) {
+	return (AlifHashTableEntryT*)alifRustHashTable_getEntryPtr(_ht, _key);
+}
+
+AlifIntT _alifHashTable_set(AlifHashTableT* _ht, const void* _key, void* _value) {
+	return (AlifIntT)alifRustHashTable_set(_ht, _key, _value);
+}
+
+void* _alifHashTable_get(AlifHashTableT* _ht, const void* _key) {
+	return alifRustHashTable_get(_ht, _key);
+}
+
+AlifHashTableT* _alifHashTable_newFull(AlifHashTableHashFunc _hashFunc,
+	AlifHashTableCompareFunc _compareFunc, AlifHashTableDestroyFunc _keyDestroyFunc,
+	AlifHashTableDestroyFunc _valueDestroyFunc, AlifHashTableAllocatorT* _allocator) {
+	return alifRustHashTable_newFull((const void*)_hashFunc, (const void*)_compareFunc,
+		(const void*)_keyDestroyFunc, (const void*)_valueDestroyFunc, _allocator);
+}
+
+void _alifHashTable_destroy(AlifHashTableT* _ht) {
+	alifRustHashTable_destroy(_ht);
+}
+
+#endif /* ALIF_RUST_RUNTIME */
