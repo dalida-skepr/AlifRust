@@ -4068,3 +4068,18 @@ a suite can hold a defect in place for as long as nobody reads it.
   فتصير النتيجة 0 ناجح / 239 فاشلًا مع `ALIF_SABOTAGE=1`، وبلا التخريب 239/0.
 - المتبقي في الملف: `_alifPreConfig_initFromConfig`, `_alifPreConfig_getConfig`,
   `_alifArgv_asWStrList`, و`_alifPreCMDLine_*` و`precmdline_parseCmdline`.
+
+### شريحة `PreConfig` — الجزء الثاني
+
+- نُقلت أيضًا: `_alifPreConfig_initFromConfig`, `_alifPreConfig_getConfig`,
+  `preCMDLine_getPreConfig`, `preCMDLine_setPreConfig`.
+- `AlifPreCmdline` تُعكس في رست كـ`#[repr(C)] PreCmdline`، ومعها
+  `static_assert(sizeof(AlifPreCmdline) == 48)` في ++C.
+- حقول `AlifConfig` تُقرأ عبر حاشية واحدة بالفهرس (`alifRustC_pcCfgGetInt`:
+  parseArgv, isolated, useEnvironment, devMode, configInit)، فتبقى بنية
+  `AlifConfig` الكبيرة في ++C ولا تُنسخ إلى رست.
+- البوابة السلوكية: مخرجات البرامج السبعة (b1..b6, b11) مطابقة حرفيًا لمخرجات
+  المرجع ++C (`alif-cpp-current`)، صفر فروق. القياس (3 جولات): النسبة الكلية
+  0.953، والمدى 0.904–1.033.
+- المتبقي في الملف: `_alifArgv_asWStrList`, `_alifPreCMDLine_clear`,
+  `_alifPreCMDLine_setArgv`, `_alifPreCMDLine_setConfig`, `preCmdline_parseCmdline`.

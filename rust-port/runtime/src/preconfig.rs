@@ -152,3 +152,85 @@ pub unsafe extern "C" fn alifRustPreConfig_setGlobalVars(cfg: *const c_void) {
         alifRustC_pcSetUTF8Mode(c.utf8_mode);
     }
 }
+
+/// معكوس `AlifPreCmdline` على لينكس: قائمتا نصوص ثم أربعة حقول `AlifIntT`.
+#[repr(C)]
+pub struct PreCmdline {
+    pub argv_length: isize,
+    pub argv_items: *mut *mut i32,
+    pub xopts_length: isize,
+    pub xopts_items: *mut *mut i32,
+    pub isolated: i32,
+    pub use_environment: i32,
+    pub dev_mode: i32,
+    pub warn_default_encoding: i32,
+}
+
+extern "C" {
+    fn alifRustC_pcCfgGetInt(cfg: *const c_void, field: c_int) -> c_int;
+}
+
+const CFG_PARSE_ARGV: c_int = 0;
+const CFG_ISOLATED: c_int = 1;
+const CFG_USE_ENVIRONMENT: c_int = 2;
+const CFG_DEV_MODE: c_int = 3;
+const CFG_CONFIG_INIT: c_int = 4;
+
+/// `_alifPreConfig_getConfig`: كل حقل في `AlifConfig` ليس -1 يغلب التهيئة المسبقة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_getConfig(pre: P, cfg: *const c_void) {
+    let c = &mut *(pre as *mut PreConfig);
+    let mut v = alifRustC_pcCfgGetInt(cfg, CFG_PARSE_ARGV);
+    if v != -1 {
+        c.parse_argv = v;
+    }
+    v = alifRustC_pcCfgGetInt(cfg, CFG_ISOLATED);
+    if v != -1 {
+        c.isolated = v;
+    }
+    v = alifRustC_pcCfgGetInt(cfg, CFG_USE_ENVIRONMENT);
+    if v != -1 {
+        c.use_environment = v;
+    }
+    v = alifRustC_pcCfgGetInt(cfg, CFG_DEV_MODE);
+    if v != -1 {
+        c.dev_mode = v;
+    }
+}
+
+/// `_alifPreConfig_initFromConfig`: التهيئة المسبقة بحسب نوع التكوين، ثم ما جاء منه.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_initFromConfig(pre: P, cfg: *const c_void) {
+    match alifRustC_pcCfgGetInt(cfg, CFG_CONFIG_INIT) {
+        INIT_ISOLATED => alifRustPreConfig_initIsolatedConfig(pre),
+        INIT_ALIF => alifRustPreConfig_initAlifConfig(pre),
+        _ => alifRustPreConfig_initCompatConfig(pre),
+    }
+    alifRustPreConfig_getConfig(pre, cfg);
+}
+
+/// `preCMDLine_getPreConfig`: ما ليس -1 في التهيئة المسبقة ينتقل إلى سطر الأوامر.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreCmdline_getPreConfig(cl: P, pre: *const c_void) {
+    let c = &mut *(cl as *mut PreCmdline);
+    let p = &*(pre as *const PreConfig);
+    if p.isolated != -1 {
+        c.isolated = p.isolated;
+    }
+    if p.use_environment != -1 {
+        c.use_environment = p.use_environment;
+    }
+    if p.dev_mode != -1 {
+        c.dev_mode = p.dev_mode;
+    }
+}
+
+/// `preCMDLine_setPreConfig`: قيم سطر الأوامر تُكتب في التهيئة المسبقة كما هي.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreCmdline_setPreConfig(cl: *const c_void, pre: P) {
+    let c = &*(cl as *const PreCmdline);
+    let p = &mut *(pre as *mut PreConfig);
+    p.isolated = c.isolated;
+    p.use_environment = c.use_environment;
+    p.dev_mode = c.dev_mode;
+}
