@@ -14,6 +14,8 @@ extern "C" {
 	AlifObject* alifRustUStr_join(AlifObject*, AlifObject*);
 	AlifIntT alifRustUStr_compareWithASCIIString(AlifObject*, const char*);
 	AlifIntT alifRustUStr_equalToASCIIString(AlifObject*, const char*);
+	void alifRustUStr_fastFill(AlifObject*, int64_t, int64_t, uint32_t);
+	int64_t alifRustUStr_fill(AlifObject*, int64_t, int64_t, uint32_t);
 	AlifObject* alifRustUStr_joinArray(AlifObject*, void* const*, int64_t);
 }
 
@@ -46,4 +48,17 @@ AlifIntT alifUStr_compareWithASCIIString(AlifObject* _uni, const char* _str) {
 
 AlifIntT _alifUStr_equalToASCIIString(AlifObject* _uStr, const char* _str) {
 	return alifRustUStr_equalToASCIIString(_uStr, _str);
+}
+
+
+void _alifUStr_fastFill(AlifObject* _unicode, AlifSizeT _start, AlifSizeT _length,
+		AlifUCS4 _fillChar) {
+	alifRustUStr_fastFill(_unicode, (int64_t)_start, (int64_t)_length, (uint32_t)_fillChar);
+}
+
+
+AlifSizeT alifUStr_fill(AlifObject* _unicode, AlifSizeT _start, AlifSizeT _length,
+		AlifUCS4 _fillChar) {
+	return (AlifSizeT)alifRustUStr_fill(_unicode, (int64_t)_start, (int64_t)_length,
+		(uint32_t)_fillChar);
 }

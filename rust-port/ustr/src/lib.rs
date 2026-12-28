@@ -66,6 +66,10 @@ extern "C" {
     fn alifRustC_joinEnd(token: *mut c_void);
     fn alifRustC_joinSepTypeError(sep: P);
     fn alifRustC_joinItemTypeError(i: i64, item: P);
+
+    // ---- الحشو (fill) ----
+    fn alifRustC_ustrModifiable(o: P) -> i32;
+    fn alifRustC_excValueError() -> P;
 }
 
 /// الإزاحتان التي يعرفهما رست للطول والبصمة. تُقارنان بإزاحتي ++C قبل أول استعمال.
@@ -1305,4 +1309,75 @@ pub unsafe extern "C" fn alifRustUStr_equalToASCIIString(uni: P, s: *const c_cha
     } else {
         0
     }
+}
+
+/// `_alifUStr_fastFill`: حشو مدى داخل نص قائم، بلا تحقق.
+///
+/// الكتابة هنا لا تعبر الجسر: النوع والبيانات يُقرآن بنداء واحد، ثم تُكتب
+/// الوحدات مباشرة - memset للبايت الواحد، وحلقة للأنواع الأعرض.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fastFill(o: P, start: i64, len: i64, ch: u32) {
+    ensure_layout();
+
+    if len <= 0 {
+        return;
+    }
+    let mut kind: i32 = 0;
+    let data = alifRustC_ustrDataKind(o, &mut kind) as *mut u8;
+    match kind {
+        1 => core::ptr::write_bytes(data.offset(start as isize), ch as u8, len as usize),
+        2 => {
+            let to = (data as *mut u16).offset(start as isize);
+            let value = ch as u16;
+            for i in 0..len {
+                *to.offset(i as isize) = value;
+            }
+        }
+        _ => {
+            let to = (data as *mut u32).offset(start as isize);
+            for i in 0..len {
+                *to.offset(i as isize) = ch;
+            }
+        }
+    }
+}
+
+/// `alifUStr_fill`: التحقق ثم الحشو. السلوك منقول كما هو: البداية السالبة
+/// خطأ_فهرس، والحرف الأكبر من أقصى حرف في النص خطأ_قيمة، والطول يُقصّ عند
+/// نهاية النص، والصفر أو السالب يعني لا شيء (ويرد صفرًا).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fill(o: P, start: i64, mut len: i64, ch: u32) -> i64 {
+    ensure_layout();
+
+    if alifRustC_ustrCheck(o) == 0 {
+        return -1;
+    }
+    if alifRustC_ustrModifiable(o) == 0 {
+        set_err(
+            alifRustC_systemError(),
+            c"لا يمكن التعديل على النص المستخدم في الوقت الحالي",
+        );
+        return -1;
+    }
+    if start < 0 {
+        set_err(alifRustC_excIndexError(), c"مؤشر النص خارج النطاق");
+        return -1;
+    }
+    if ch > alifRustC_ustrMaxChar(o) {
+        set_err(
+            alifRustC_excValueError(),
+            c"الحروف المحشورة اكبر من الحد الأقصى لعدد حروف النص",
+        );
+        return -1;
+    }
+
+    let max_len = alifRustC_ustrLen(o) - start;
+    if len > max_len {
+        len = max_len;
+    }
+    if len <= 0 {
+        return 0;
+    }
+    alifRustUStr_fastFill(o, start, len, ch);
+    len
 }
