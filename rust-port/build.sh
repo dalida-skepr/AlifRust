@@ -49,6 +49,11 @@ echo "== bridges (types)"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/types/bridges.cpp" -o "$HERE/types/bridges.o"
 echo "== cargo: types"
 ( cd "$HERE/types" && cargo build --release )
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/posix_def.cpp"   -o "$HERE/modules/posix_def.o"
+echo "== bridges (runtime)"
+$CXX -std=c++20 -O2 -w $INC -DALIF_RUST_RUNTIME -c "$HERE/runtime/bridges.cpp" -o "$HERE/runtime/bridges.o"
+echo "== cargo: runtime"
+( cd "$HERE/runtime" && cargo build --release )
 echo "== cargo: modules"
 ( cd "$HERE/modules" && cargo build --release )
 echo "== bridges (ustr)"

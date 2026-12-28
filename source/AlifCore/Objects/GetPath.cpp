@@ -589,6 +589,42 @@ static AlifObject* getPath_nowarn(AlifObject* ALIF_UNUSED(self), AlifObject* _ar
 static AlifMethodDef _getPathWarnMethod_ = { "تحذير", getPath_warn, METHOD_VARARGS/*, nullptr*/ };
 static AlifMethodDef _getPathNowarnMethod_ = { "تحذير", getPath_nowarn, METHOD_VARARGS/*, nullptr*/ };
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int alifRustGetPath_funcsToDict(void*, int32_t);
+int alifRustGetPath_prognameToDict(void*, const char*);
+int alifRustGetPath_libraryToDict(void*, const char*);
+
+int alifRustC_gpMethodCount(void) {
+	int n = 0;
+	while (_getPathMethods_[n].name) {
+		n++;
+	}
+	return n;
+}
+
+void* alifRustC_gpMethodAt(int i) {
+	if (i < 0 or i >= alifRustC_gpMethodCount()) {
+		return nullptr;
+	}
+	return (void*)&_getPathMethods_[i];
+}
+
+const char* alifRustC_gpMethodName(void* _m) {
+	return _m ? ((AlifMethodDef*)_m)->name : nullptr;
+}
+
+void* alifRustC_gpFuncNew(void* _m) {
+	return (void*)ALIFCPPFUNCTION_NEWEX((AlifMethodDef*)_m, nullptr, nullptr);
+}
+
+void* alifRustC_gpWarnMethod(int warnings) {
+	return (void*)(warnings ? &_getPathWarnMethod_ : &_getPathNowarnMethod_);
+}
+}
+#endif
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT funcs_toDict(AlifObject* dict, AlifIntT warnings) { // 605
 	for (AlifMethodDef* m = _getPathMethods_; m->name; ++m) {
 		AlifObject* f = ALIFCPPFUNCTION_NEWEX(m, nullptr, nullptr);
@@ -614,7 +650,23 @@ static AlifIntT funcs_toDict(AlifObject* dict, AlifIntT warnings) { // 605
 	return 1;
 }
 
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT funcs_toDict(AlifObject* dict, AlifIntT warnings) { // 605
+	return (AlifIntT)alifRustGetPath_funcsToDict((void*)dict, (int32_t)warnings);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
+
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int alifRustGetPath_wcharToDict(void*, const char*, const int32_t*);
+int alifRustGetPath_decodeToDict(void*, const char*, const char*);
+int alifRustGetPath_intToDict(void*, const char*, int32_t);
+int alifRustGetPath_envToDict(void*, const char*, int32_t);
+}
+#endif
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT wchar_toDict(AlifObject* _dict, const char* _key, const wchar_t* _s) { // 634
 	AlifObject* u{};
 	AlifIntT r{};
@@ -632,6 +684,13 @@ static AlifIntT wchar_toDict(AlifObject* _dict, const char* _key, const wchar_t*
 	return r;
 }
 
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT wchar_toDict(AlifObject* _dict, const char* _key, const wchar_t* _s) { // 634
+	return (AlifIntT)alifRustGetPath_wcharToDict((void*)_dict, _key, (const int32_t*)_s);
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT decode_toDict(AlifObject* _dict, const char* _key, const char* _s) { // 654
 	AlifObject* u = nullptr;
 	AlifIntT r{};
@@ -656,6 +715,13 @@ static AlifIntT decode_toDict(AlifObject* _dict, const char* _key, const char* _
 
 
 
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT decode_toDict(AlifObject* _dict, const char* _key, const char* _s) { // 654
+	return (AlifIntT)alifRustGetPath_decodeToDict((void*)_dict, _key, _s);
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT env_toDict(AlifObject* dict,
 	const char* key, AlifIntT andClear) { // 678
 	AlifObject* u = nullptr;
@@ -707,6 +773,13 @@ static AlifIntT env_toDict(AlifObject* dict,
 }
 
 
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT env_toDict(AlifObject* dict, const char* key, AlifIntT andClear) { // 678
+	return (AlifIntT)alifRustGetPath_envToDict((void*)dict, key, (int32_t)andClear);
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT int_toDict(AlifObject* _dict, const char* _key, AlifIntT _v) { // 733
 	AlifObject* o{};
 	AlifIntT r{};
@@ -718,6 +791,12 @@ static AlifIntT int_toDict(AlifObject* _dict, const char* _key, AlifIntT _v) { /
 	ALIF_DECREF(o);
 	return r;
 }
+
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT int_toDict(AlifObject* _dict, const char* _key, AlifIntT _v) { // 733
+	return (AlifIntT)alifRustGetPath_intToDict((void*)_dict, _key, (int32_t)_v);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 #ifdef _WINDOWS
 static AlifIntT winModule_toDict(AlifObject* _dict, const char* _key, HMODULE _mod) { // 748
@@ -737,6 +816,17 @@ static AlifIntT winModule_toDict(AlifObject* _dict, const char* _key, HMODULE _m
 }
 #endif
 
+#if !defined(_WINDOWS) && !defined(__APPLE__)
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT progname_toDict(AlifObject* _dict, const char* _key) { // 770
+	return alifDict_setItemString(_dict, _key, ALIF_NONE) == 0;
+}
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT progname_toDict(AlifObject* _dict, const char* _key) { // 770
+	return (AlifIntT)alifRustGetPath_prognameToDict((void*)_dict, _key);
+}
+#endif /* ALIF_RUST_RUNTIME */
+#else
 static AlifIntT progname_toDict(AlifObject* _dict, const char* _key) { // 770
 #ifdef _WINDOWS
 	return winModule_toDict(_dict, _key, nullptr);
@@ -765,7 +855,19 @@ static AlifIntT progname_toDict(AlifObject* _dict, const char* _key) { // 770
 #endif
 	return alifDict_setItemString(_dict, _key, ALIF_NONE) == 0;
 }
+#endif
 
+#if !defined(_WINDOWS) && !defined(WITH_NEXT_FRAMEWORK)
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT library_toDict(AlifObject* _dict, const char* _key) { // 803
+	return alifDict_setItemString(_dict, _key, ALIF_NONE) == 0;
+}
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT library_toDict(AlifObject* _dict, const char* _key) { // 803
+	return (AlifIntT)alifRustGetPath_libraryToDict((void*)_dict, _key);
+}
+#endif /* ALIF_RUST_RUNTIME */
+#else
 static AlifIntT library_toDict(AlifObject* _dict, const char* _key) { // 803
 #ifdef _WINDOWS
 #ifdef ALIF_ENABLE_SHARED
@@ -794,12 +896,118 @@ static AlifIntT library_toDict(AlifObject* _dict, const char* _key) { // 803
 #endif
 	return alifDict_setItemString(_dict, _key, ALIF_NONE) == 0;
 }
+#endif
 
 AlifObject* _alifGet_getPathCodeObject(void) { // 841
 	return alifMarshal_readObjectFromString(
 		(const char*)_ALIF_M__GetPath, sizeof(_ALIF_M__GetPath));
 }
 
+#ifdef ALIF_RUST_RUNTIME
+typedef struct {
+	int32_t type;
+	const char* errMsg;
+	int32_t exitcode;
+} AlifRustGpStatus;
+
+typedef struct {
+	const char* system;
+	const char* prefix;
+	const char* execPrefix;
+	const char* alifPath;
+	const char* vpath;
+	const char* platlibdir;
+	const char* debugExt;
+	const char* winver;
+	int32_t nextFramework;
+	int32_t major;
+	int32_t minor;
+} AlifRustGpConsts;
+
+extern "C" {
+int alifRustGetPath_initPathConfig(void*, int32_t, AlifRustGpStatus*);
+int alifRustC_gpPathConfigReadGlobal(void*, AlifRustGpStatus*);
+void* alifRustC_gpThreadGet(void);
+void* alifRustC_gpConfigAsDict(void*);
+void* alifRustC_gpDictNew(void);
+void* alifRustC_gpCodeObject(void);
+int alifRustC_gpCodeCheck(void*);
+void* alifRustC_gpEvalCode(void*, void*, void*);
+int alifRustC_gpConfigFromDict(void*, void*);
+void* alifRustC_gpEvalGetBuiltins(void);
+const int32_t* alifRustC_gpGlobalModuleSearchPath(void);
+int alifRustC_gpPathConfigWarnings(void*);
+void alifRustC_gpXDecRef(void*);
+
+void alifRustC_gpConsts(AlifRustGpConsts* o) {
+	o->system =
+#ifdef _WINDOWS
+		"ويندوز";
+#elif defined(__APPLE__)
+		"ماك";
+#else
+		"يونكس";
+#endif
+	o->prefix = PREFIX;
+	o->execPrefix = EXEC_PREFIX;
+	o->alifPath = ALIFPATH;
+	o->vpath = VPATH;
+	o->platlibdir = PLATLIBDIR;
+	o->debugExt = ALIFDEBUGEXT;
+	o->winver = ALIFWINVER;
+#ifdef WITH_NEXT_FRAMEWORK
+	o->nextFramework = 1;
+#else
+	o->nextFramework = 0;
+#endif
+	o->major = ALIF_MAJOR_VERSION;
+	o->minor = ALIF_MINOR_VERSION;
+}
+
+int alifRustC_gpPathConfigReadGlobal(void* _cfg, AlifRustGpStatus* _out) {
+	AlifStatus s = _alifPathConfig_readGlobal((AlifConfig*)_cfg);
+	_out->type = s.type;
+	_out->errMsg = s.errMsg;
+	_out->exitcode = s.exitcode;
+	return s.type;
+}
+
+void* alifRustC_gpThreadGet(void) { return (void*)_alifThread_get(); }
+void* alifRustC_gpConfigAsDict(void* _cfg) { return (void*)_alifConfig_asDict((AlifConfig*)_cfg); }
+void* alifRustC_gpDictNew(void) { return (void*)alifDict_new(); }
+void* alifRustC_gpCodeObject(void) { return (void*)_alifGet_getPathCodeObject(); }
+int alifRustC_gpCodeCheck(void* _co) { return (_co and ALIFCODE_CHECK((AlifObject*)_co)) ? 1 : 0; }
+void* alifRustC_gpEvalCode(void* _co, void* _g, void* _l) {
+	return (void*)alifEval_evalCode((AlifObject*)_co, (AlifObject*)_g, (AlifObject*)_l);
+}
+int alifRustC_gpConfigFromDict(void* _cfg, void* _d) {
+	return _alifConfig_fromDict((AlifConfig*)_cfg, (AlifObject*)_d);
+}
+void* alifRustC_gpEvalGetBuiltins(void) { return (void*)alifEval_getBuiltins(); }
+int alifRustC_gpPathConfigWarnings(void* _cfg) {
+	return ((AlifConfig*)_cfg)->pathConfigWarnings;
+}
+
+const int32_t* alifRustC_gpGlobalModuleSearchPath(void) {
+	return (const int32_t*)_alifPathConfig_getGlobalModuleSearchPath();
+}
+void alifRustC_gpXDecRef(void* _o) { ALIF_XDECREF((AlifObject*)_o); }
+}
+#endif
+
+#ifdef ALIF_RUST_RUNTIME
+AlifStatus _alifConfig_initPathConfig(AlifConfig* _config, AlifIntT _computePathConfig) { // 863
+	AlifRustGpStatus st{};
+	alifRustGetPath_initPathConfig((void*)_config, (int32_t)_computePathConfig, &st);
+	if (st.type == AlifStatus::AlifStatus_Type_ERROR) {
+		return ALIFSTATUS_ERR(st.errMsg ? st.errMsg : "خطأ في تهيئة المسارات");
+	}
+	if (st.type == AlifStatus::AlifStatus_Type_EXIT) {
+		return ALIFSTATUS_EXIT(st.exitcode);
+	}
+	return ALIFSTATUS_OK();
+}
+#else /* ALIF_RUST_RUNTIME */
 AlifStatus _alifConfig_initPathConfig(AlifConfig* _config, AlifIntT _computePathConfig) { // 863
 	AlifStatus status = _alifPathConfig_readGlobal(_config);
 
@@ -925,4 +1133,5 @@ AlifStatus _alifConfig_initPathConfig(AlifConfig* _config, AlifIntT _computePath
 
 	return ALIFSTATUS_OK();
 }
+#endif /* ALIF_RUST_RUNTIME */
 

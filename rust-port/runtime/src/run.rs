@@ -1,0 +1,293 @@
+//! `AlifRun`: منطق التشغيل.
+//!
+//! البداية بـ`parse_exitCode` وحدها: قراءة رمز الخروج من كائن `SystemExit`.
+//! كل عمليات الكائنات تبقى في ++C وتُنادى عبر حواشٍ؛ رست تحمل القرار فقط.
+
+use std::ffi::{c_int, c_void};
+
+pub type P = *mut c_void;
+
+extern "C" {
+    fn alifRustC_objIsLong(obj: P) -> c_int;
+    fn alifRustC_longAsLongLong(obj: P) -> i64;
+    fn alifRustC_runErrOccurred() -> c_int;
+    fn alifRustC_runErrClear();
+    fn alifRustC_objIsNone(obj: P) -> c_int;
+}
+
+/// `parse_exitCode`: يعيد 1 إن كان الرمز مفهومًا (ويضبط `*out`)، و0 إن لم يكن.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_parseExitCode(code: P, out: *mut c_int) -> c_int {
+    if alifRustC_objIsLong(code) != 0 {
+        let exitcode = alifRustC_longAsLongLong(code) as c_int;
+        if exitcode == -1 && alifRustC_runErrOccurred() != 0 {
+            alifRustC_runErrClear();
+            *out = -1;
+            return 1;
+        }
+        *out = exitcode;
+        return 1;
+    }
+    if alifRustC_objIsNone(code) != 0 {
+        *out = 0;
+        return 1;
+    }
+    0
+}
+
+// ---------------------------------------------------------------------------
+// `_alif_handleSystemExit` و`handle_systemExit`
+// ---------------------------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_runCfgInspect() -> c_int;
+    fn alifRustC_runExceptionMatchesSystemExit() -> c_int;
+    fn alifRustC_runFflushStdout();
+    fn alifRustC_runGetRaisedException() -> P;
+    fn alifRustC_runExcCodeAttr(exc: P) -> P;
+    fn alifRustC_runDecRef(obj: P);
+    fn alifRustC_runPrintToStderr(exc: P) -> c_int;
+    fn alifRustC_runExit(code: c_int) -> !;
+}
+
+/// `_alif_handleSystemExit`: يعيد 1 إن كان الخطأ المعلّق `خروج_نظام` (ويضبط الرمز)،
+/// و0 إن لم يكن. نفس الترتيب والنصوص كما في ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_handleSystemExit(out: *mut c_int) -> c_int {
+    if alifRustC_runCfgInspect() != 0 {
+        return 0;
+    }
+    if alifRustC_runExceptionMatchesSystemExit() == 0 {
+        return 0;
+    }
+
+    alifRustC_runFflushStdout();
+
+    let mut exc = alifRustC_runGetRaisedException();
+    let code = alifRustC_runExcCodeAttr(exc);
+    if code.is_null() {
+        alifRustC_runErrClear();
+    } else if alifRustRun_parseExitCode(code, out) != 0 {
+        alifRustC_runDecRef(code);
+        alifRustC_runDecRef(exc);
+        return 1;
+    } else {
+        // ALIF_SETREF(exc, code): تحرير القديم وتبنّي الجديد.
+        alifRustC_runDecRef(exc);
+        exc = code;
+    }
+
+    let _ = alifRustC_runPrintToStderr(exc);
+    alifRustC_runDecRef(exc);
+    *out = 1;
+    1
+}
+
+/// `handle_systemExit`
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_handleSystemExitAndExit() {
+    let mut exitcode: c_int = 0;
+    if alifRustRun_handleSystemExit(&mut exitcode) != 0 {
+        alifRustC_runExit(exitcode);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// `alifRun_fileObject`
+// ---------------------------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_runUStrFromString(s: *const std::ffi::c_char) -> P;
+    fn alifRustC_runSimpleFileObject(fp: P, filename: P, closeIt: c_int, flags: P) -> c_int;
+}
+
+/// `alifRun_fileObject`: اسم ملف افتراضي `???` إن لم يُعطَ، ثم التشغيل، ثم تحرير الاسم.
+///
+/// فرع الوضع التفاعلي معلَّق في ++C، فلم يُنقل: نقلُه كان سيعني تشغيل شيء
+/// لا يعمل في المرجع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_fileObject(
+    fp: P,
+    filename: P,
+    closeIt: c_int,
+    flags: P,
+) -> c_int {
+    let mut name = filename;
+    let mut decRefName = 0;
+
+    if name.is_null() {
+        name = alifRustC_runUStrFromString(b"???\0".as_ptr() as *const std::ffi::c_char);
+        if name.is_null() {
+            return -1;
+        }
+        decRefName = 1;
+    }
+
+    let res = alifRustC_runSimpleFileObject(fp, name, closeIt, flags);
+
+    if decRefName != 0 {
+        alifRustC_runDecRef(name);
+    }
+    res
+}
+
+// ---------------------------------------------------------------------------
+// `alifRun_simpleFileObject`
+// ---------------------------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_runAddMainModuleRef() -> P;
+    fn alifRustC_runModuleDict(module: P) -> P;
+    fn alifRustC_runDictContainsString(dict: P, key: *const std::ffi::c_char) -> c_int;
+    fn alifRustC_runDictSetItemString(dict: P, key: *const std::ffi::c_char, value: P) -> c_int;
+    fn alifRustC_runDictPopString(dict: P, key: *const std::ffi::c_char) -> c_int;
+    fn alifRustC_runNone() -> P;
+    fn alifRustC_runFile(fp: P, filename: P, start: c_int, globals: P, locals: P,
+                         closeIt: c_int, flags: P) -> P;
+    fn alifRustC_runFlushIO();
+    fn alifRustC_runErrPrint();
+}
+
+const FILE_INPUT: c_int = 257; // ALIF_FILE_INPUT
+
+/// `alifRun_simpleFileObject`: تضبط `__file__`/`__cached__` في الوحدة الرئيسية إن
+/// لم يكونا مضبوطين، تشغّل الملف، ثم تعيدهما كما كانا.
+///
+/// الفروع المعلَّقة في ++C (ملفات `.alifc` و`set_mainLoader`) لم تُنقل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_simpleFileObject(
+    fp: P,
+    filename: P,
+    closeIt: c_int,
+    flags: P,
+) -> c_int {
+    let mut ret: c_int = -1;
+    let mainModule = alifRustC_runAddMainModuleRef();
+    if mainModule.is_null() {
+        return -1;
+    }
+    let dict = alifRustC_runModuleDict(mainModule);
+
+    let mut setFileName: c_int = 0;
+    let hasFile = alifRustC_runDictContainsString(dict, b"__file__\0".as_ptr() as *const std::ffi::c_char);
+    if hasFile < 0 {
+        alifRustC_runDecRef(mainModule);
+        return ret;
+    }
+    if hasFile == 0 {
+        if alifRustC_runDictSetItemString(dict, b"__file__\0".as_ptr() as *const std::ffi::c_char, filename) < 0 {
+            alifRustC_runDecRef(mainModule);
+            return ret;
+        }
+        if alifRustC_runDictSetItemString(dict, b"__cached__\0".as_ptr() as *const std::ffi::c_char, alifRustC_runNone()) < 0 {
+            alifRustC_runDecRef(mainModule);
+            return ret;
+        }
+        setFileName = 1;
+    }
+
+    let v = alifRustC_runFile(fp, filename, FILE_INPUT, dict, dict, closeIt, flags);
+    alifRustC_runFlushIO();
+    if v.is_null() {
+        alifRustC_runDecRef(mainModule);
+        alifRustC_runErrPrint();
+    } else {
+        alifRustC_runDecRef(v);
+        ret = 0;
+    }
+
+    if setFileName != 0 {
+        if alifRustC_runDictPopString(dict, b"__file__\0".as_ptr() as *const std::ffi::c_char) < 0 {
+            alifRustC_runErrPrint();
+        }
+        if alifRustC_runDictPopString(dict, b"__cached__\0".as_ptr() as *const std::ffi::c_char) < 0 {
+            alifRustC_runErrPrint();
+        }
+    }
+    alifRustC_runDecRef(mainModule);
+    ret
+}
+
+// ---------------------------------------------------------------------------
+// `run_mod` و`alifRun_file`
+// ---------------------------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_runThreadGet() -> P;
+    fn alifRustC_runIncref(obj: P);
+    fn alifRustC_runASTMemNew() -> P;
+    fn alifRustC_runASTMemFree(mem: P);
+    fn alifRustC_runParseAstFromFile(fp: P, start: c_int, filename: P, flags: P, mem: P) -> P;
+    fn alifRustC_runASTCompile(mod_: P, filename: P, flags: P, optimize: c_int, mem: P) -> P;
+    fn alifRustC_runEvalCodeObj(thread: P, co: P, globals: P, locals: P) -> P;
+    fn alifRustC_runFClose(fp: P);
+}
+
+/// `run_mod`: يترجم الوحدة ثم ينفّذها.
+///
+/// فرع `_generateNewSource` معلَّق في ++C (اسم تفاعلي مرقّم) فلم يُنقل،
+/// والفرع الحيّ هو `ALIF_INCREF(interactiveFilename)`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_runMod(
+    mod_: P,
+    filename: P,
+    globals: P,
+    locals: P,
+    flags: P,
+    astMem: P,
+    interactiveSrc: P,
+    _generateNewSource: c_int,
+) -> P {
+    let thread = alifRustC_runThreadGet();
+    let interactiveFilename = filename;
+    if !interactiveSrc.is_null() {
+        alifRustC_runIncref(interactiveFilename);
+        if interactiveFilename.is_null() {
+            return std::ptr::null_mut();
+        }
+    }
+
+    let co = alifRustC_runASTCompile(mod_, interactiveFilename, flags, -1, astMem);
+    if co.is_null() {
+        if !interactiveSrc.is_null() {
+            alifRustC_runDecRef(interactiveFilename);
+        }
+        return std::ptr::null_mut();
+    }
+
+    let v = alifRustC_runEvalCodeObj(thread, co, globals, locals);
+    alifRustC_runDecRef(co);
+    v
+}
+
+/// `alifRun_file`: ذاكرة AST، ثم تحليل الملف، ثم الإغلاق إن طُلب، ثم `run_mod`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_file(
+    fp: P,
+    filename: P,
+    start: c_int,
+    globals: P,
+    locals: P,
+    closeIt: c_int,
+    flags: P,
+) -> P {
+    let astMem = alifRustC_runASTMemNew();
+    if astMem.is_null() {
+        return std::ptr::null_mut();
+    }
+
+    let mod_ = alifRustC_runParseAstFromFile(fp, start, filename, flags, astMem);
+
+    if closeIt != 0 {
+        alifRustC_runFClose(fp);
+    }
+
+    let ret = if mod_.is_null() {
+        std::ptr::null_mut()
+    } else {
+        alifRustRun_runMod(mod_, filename, globals, locals, flags, astMem, std::ptr::null_mut(), 0)
+    };
+    alifRustC_runASTMemFree(astMem);
+
+    ret
+}

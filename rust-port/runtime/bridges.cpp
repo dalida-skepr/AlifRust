@@ -1,0 +1,494 @@
+// جسور وقت التشغيل: تصل رست ببنية `AlifRuntime` التي تبقى في ++C.
+// لا منطق هنا: قراءة الحقول القابلة للفقد، وتصفير البنية إلى قيمتها الابتدائية،
+// ومفاتيح TSS، وإعادة الحقول.
+
+#include "alif.h"
+
+#include "AlifCore_InitConfig.h"
+#include "AlifCore_Runtime.h"
+#include "AlifCore_RuntimeInit.h"
+#include "AlifCore_State.h"
+#include "AlifThread.h"
+#include "AlifCore_InitConfig.h"
+
+#include <cwchar>
+
+#include <cstring>
+#include "AlifCore_SysModule.h"
+#include "FileObject.h"
+#include "AlifCore_Run.h"
+#include "AlifCore_Compile.h"
+#include "AlifCore_Parser.h"
+
+/* نسخة ابتدائية بنفس ماكرو ++C، لأن `_initial_` في AlifState.cpp ساكنة لا تُرى */
+static AlifRuntime _rustInitial_ = ALIF_RUNTIMESTATE_INIT(_rustInitial_);
+
+extern "C" {
+
+void* alifRustC_runtimeGlobal(void) {
+	return (void*)&_alifRuntime_;
+}
+
+void alifRustC_runtimeSaveAndReset(void* _runtime, void** _saved, int64_t* _nextIndex) {
+	AlifRuntime* runtime = (AlifRuntime*)_runtime;
+	_saved[0] = (void*)runtime->openCodeHook;
+	_saved[1] = runtime->openCodeUserdata;
+	_saved[2] = (void*)runtime->auditHooks.head;
+	*_nextIndex = (int64_t)runtime->unicodeState.ids.nextIndex;
+
+	if (runtime->selfInitialized) {
+		memcpy(runtime, &_rustInitial_, sizeof(*runtime));
+	}
+}
+
+int alifRustC_gilTssInit(void* _runtime) {
+	AlifRuntime* runtime = (AlifRuntime*)_runtime;
+	return alifThreadTSS_create(&runtime->autoTSSKey) == 0 ? 0 : -1;
+}
+
+int alifRustC_trashTssCreate(void* _runtime) {
+	AlifRuntime* runtime = (AlifRuntime*)_runtime;
+	return alifThreadTSS_create(&runtime->trashTSSKey) == 0 ? 0 : -1;
+}
+
+void alifRustC_runtimeInitFields(void* _runtime, void* const* _saved, int64_t _nextIndex) {
+	AlifRuntime* runtime = (AlifRuntime*)_runtime;
+	runtime->openCodeHook = (AlifOpenCodeHookFunction)_saved[0];
+	runtime->openCodeUserdata = _saved[1];
+	runtime->auditHooks.head = (AlifAuditHookEntry*)_saved[2];
+
+	alifPreConfig_initAlifConfig(&runtime->preConfig);
+
+	runtime->mainThreadID = alifThread_getThreadID();
+	runtime->unicodeState.ids.nextIndex = (AlifSizeT)_nextIndex;
+	runtime->selfInitialized = 1;
+}
+
+void alifRustC_runtimeStateFini(void* _runtime) {
+	AlifRuntime* runtime = (AlifRuntime*)_runtime;
+	if (alifThreadTSS_isCreated(&runtime->autoTSSKey)) {
+		alifThreadTSS_delete(&runtime->autoTSSKey);
+	}
+	if (alifThreadTSS_isCreated(&runtime->trashTSSKey)) {
+		alifThreadTSS_delete(&runtime->trashTSSKey);
+	}
+}
+
+} /* extern "C" */
+
+#ifdef ALIF_RUST_RUNTIME
+/* الواجهة التي تناديها النواة: نفس أسماء ++C، والمنطق في رست */
+extern "C" {
+int alifRustRuntime_stateInit(void*);
+void alifRustRuntime_stateFini(void*);
+int alifRustRuntime_initialize(void);
+void alifRustRuntime_finalize(void);
+}
+
+AlifStatus _alifRuntimeState_init(AlifRuntime* _runtime) {
+	if (alifRustRuntime_stateInit((void*)_runtime)) {
+		return ALIFSTATUS_OK();
+	}
+	return ALIFSTATUS_NO_MEMORY();
+}
+
+void _alifRuntimeState_fini(AlifRuntime* _runtime) {
+	alifRustRuntime_stateFini((void*)_runtime);
+}
+
+AlifStatus _alifRuntime_initialize() {
+	if (alifRustRuntime_initialize()) {
+		return ALIFSTATUS_OK();
+	}
+	return ALIFSTATUS_NO_MEMORY();
+}
+
+void _alifRuntime_finalize(void) {
+	alifRustRuntime_finalize();
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+/* ---- AlifWStringList: حواشٍ لا تُكرّر التخطيط ---- */
+
+extern "C" {
+
+int64_t alifRustC_wslLength(void* _list) {
+	return (int64_t)((AlifWStringList*)_list)->length;
+}
+
+wchar_t** alifRustC_wslItems(void* _list) {
+	return ((AlifWStringList*)_list)->items;
+}
+
+void alifRustC_wslSetLength(void* _list, int64_t _len) {
+	((AlifWStringList*)_list)->length = (AlifSizeT)_len;
+}
+
+void alifRustC_wslSetItems(void* _list, wchar_t** _items) {
+	((AlifWStringList*)_list)->items = _items;
+}
+
+wchar_t* alifRustC_wcsDup(const wchar_t* _s) {
+	return alifMem_wcsDup(_s);
+}
+
+void* alifRustC_dataAlloc(uint64_t _size) {
+	return alifMem_dataAlloc((size_t)_size);
+}
+
+void* alifRustC_dataRealloc(void* _p, uint64_t _size) {
+	return alifMem_dataRealloc(_p, (size_t)_size);
+}
+
+void alifRustC_dataFree(void* _p) {
+	alifMem_dataFree(_p);
+}
+
+}
+
+#ifdef ALIF_RUST_RUNTIME
+/* الواجهة التي تناديها النواة: نفس أسماء ++C، والمنطق في رست */
+extern "C" {
+void alifRustWStringList_clear(void*);
+int alifRustWStringList_copy(void*, void*);
+int alifRustWStringList_insert(void*, int64_t, const wchar_t*);
+int alifRustWStringList_append(void*, const wchar_t*);
+int alifRustWStringList_extend(void*, void*);
+}
+
+void _alifWStringList_clear(AlifWStringList* _list) {
+	alifRustWStringList_clear(_list);
+}
+
+AlifIntT _alifWStringList_copy(AlifWStringList* _list, const AlifWStringList* _list2) {
+	return (AlifIntT)alifRustWStringList_copy(_list, (void*)_list2);
+}
+
+AlifStatus alifWStringList_insert(AlifWStringList* _list, AlifSizeT _index, const wchar_t* _item) {
+	switch (alifRustWStringList_insert(_list, (int64_t)_index, _item)) {
+	case 0:
+		return ALIFSTATUS_OK();
+	case 1:
+		return ALIFSTATUS_NO_MEMORY();
+	default:
+		return ALIFSTATUS_ERR("AlifWStringList_Insert index must be >= 0");
+	}
+}
+
+AlifStatus alifWStringList_append(AlifWStringList* _list, const wchar_t* _item) {
+	switch (alifRustWStringList_append(_list, _item)) {
+	case 0:
+		return ALIFSTATUS_OK();
+	case 1:
+		return ALIFSTATUS_NO_MEMORY();
+	default:
+		return ALIFSTATUS_ERR("AlifWStringList_Insert index must be >= 0");
+	}
+}
+
+AlifStatus _alifWStringList_extend(AlifWStringList* _list, const AlifWStringList* _list2) {
+	switch (alifRustWStringList_extend(_list, (void*)_list2)) {
+	case 0:
+		return ALIFSTATUS_OK();
+	case 1:
+		return ALIFSTATUS_NO_MEMORY();
+	default:
+		return ALIFSTATUS_ERR("AlifWStringList_Insert index must be >= 0");
+	}
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+/* ---- AlifStatus: حواشٍ لا تُكرّر التخطيط ---- */
+
+extern "C" {
+
+void alifRustC_statusClear(void* _s) {
+	*(AlifStatus*)_s = AlifStatus{};
+}
+
+void alifRustC_statusSetType(void* _s, int _type) {
+	using StatusType = decltype(((AlifStatus*)nullptr)->type);
+	((AlifStatus*)_s)->type = (StatusType)_type;
+}
+
+void alifRustC_statusSetFunc(void* _s, const char* _func) {
+	((AlifStatus*)_s)->func = _func;
+}
+
+void alifRustC_statusSetErrMsg(void* _s, const char* _msg) {
+	((AlifStatus*)_s)->errMsg = _msg;
+}
+
+void alifRustC_statusSetExitCode(void* _s, int32_t _code) {
+	((AlifStatus*)_s)->exitcode = (AlifIntT)_code;
+}
+
+int alifRustC_statusType(void* _s) {
+	return (int)((AlifStatus*)_s)->type;
+}
+
+}
+
+#ifdef ALIF_RUST_RUNTIME
+/* الواجهة التي تناديها النواة: نفس أسماء ++C، والمنطق في رست */
+extern "C" {
+void alifRustStatus_ok(void*);
+void alifRustStatus_error(void*, const char*);
+void alifRustStatus_noMemory(void*);
+void alifRustStatus_exit(void*, int32_t);
+int alifRustStatus_exception(void*);
+}
+
+AlifStatus alifStatus_ok(void) {
+	AlifStatus status;
+	alifRustStatus_ok(&status);
+	return status;
+}
+
+AlifStatus alifStatus_error(const char* _errMsg) {
+	AlifStatus status;
+	alifRustStatus_error(&status, _errMsg);
+	return status;
+}
+
+AlifStatus alifStatus_noMemory(void) {
+	AlifStatus status;
+	alifRustStatus_noMemory(&status);
+	return status;
+}
+
+AlifStatus alifStatus_exit(AlifIntT _exitcode) {
+	AlifStatus status;
+	alifRustStatus_exit(&status, (int32_t)_exitcode);
+	return status;
+}
+
+AlifIntT alifStatus_exception(AlifStatus _status) {
+	return (AlifIntT)alifRustStatus_exception(&_status);
+}
+
+extern "C" {
+void alifRustConfig_read(void*, int32_t, void*);
+}
+
+AlifStatus _alifConfig_read(AlifConfig* _config, AlifIntT _computePathConfig) {
+	AlifStatus status;
+	alifRustConfig_read((void*)_config, (int32_t)_computePathConfig, (void*)&status);
+	return status;
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+/* ---- AlifRun: حواشٍ لكائنات ++C ---- */
+
+extern "C" {
+
+int alifRustC_objIsLong(void* _obj) {
+	return ALIFLONG_CHECK((AlifObject*)_obj) ? 1 : 0;
+}
+
+long long alifRustC_longAsLongLong(void* _obj) {
+	return (long long)alifLong_asLongLong((AlifObject*)_obj);
+}
+
+int alifRustC_runErrOccurred(void) {
+	return (alifErr_occurred() != nullptr) ? 1 : 0;
+}
+
+void alifRustC_runErrClear(void) {
+	alifErr_clear();
+}
+
+int alifRustC_objIsNone(void* _obj) {
+	return (((AlifObject*)_obj) == ALIF_NONE) ? 1 : 0;
+}
+
+}
+/* ---- AlifRun: `_alif_handleSystemExit` ---- */
+
+extern "C" {
+
+int alifRustC_runCfgInspect(void) {
+	return (int)_alif_getConfig()->inspect;
+}
+
+int alifRustC_runExceptionMatchesSystemExit(void) {
+	return alifErr_exceptionMatches(_alifExcSystemExit_) ? 1 : 0;
+}
+
+void alifRustC_runFflushStdout(void) {
+	fflush(stdout);
+}
+
+void* alifRustC_runGetRaisedException(void) {
+	return (void*)alifErr_getRaisedException();
+}
+
+void* alifRustC_runExcCodeAttr(void* _exc) {
+	return (void*)alifObject_getAttr((AlifObject*)_exc, &ALIF_STR(Code));
+}
+
+void alifRustC_runDecRef(void* _obj) {
+	ALIF_DECREF((AlifObject*)_obj);
+}
+
+int alifRustC_runPrintToStderr(void* _exc) {
+	AlifThread* thread = _alifThread_get();
+	AlifObject* sysStderr = _alifSys_getAttr(thread, &ALIF_ID(Stderr));
+	if (sysStderr != nullptr and sysStderr != ALIF_NONE) {
+		if (alifFile_writeObject((AlifObject*)_exc, sysStderr, ALIF_PRINT_RAW) < 0) {
+			alifErr_clear();
+		}
+	}
+	else {
+		if (alifObject_print((AlifObject*)_exc, stderr, ALIF_PRINT_RAW) < 0) {
+			alifErr_clear();
+		}
+		fflush(stderr);
+	}
+	return 0;
+}
+
+void alifRustC_runExit(int _code) {
+	alif_exit((AlifIntT)_code);
+}
+
+}
+
+extern "C" {
+
+void* alifRustC_runUStrFromString(const char* _s) {
+	return (void*)alifUStr_fromString(_s);
+}
+
+int alifRustC_runSimpleFileObject(void* _fp, void* _filename, int _closeIt, void* _flags) {
+	return (int)alifRun_simpleFileObject((FILE*)_fp, (AlifObject*)_filename,
+		(AlifIntT)_closeIt, (AlifCompilerFlags*)_flags);
+}
+
+}
+
+extern "C" {
+
+void* alifRustC_runAddMainModuleRef(void) {
+	return (void*)alifImport_addModuleRef("__الرئيسية__");
+}
+
+void* alifRustC_runModuleDict(void* _module) {
+	return (void*)alifModule_getDict((AlifObject*)_module);
+}
+
+int alifRustC_runDictContainsString(void* _dict, const char* _key) {
+	return (int)alifDict_containsString((AlifObject*)_dict, _key);
+}
+
+int alifRustC_runDictSetItemString(void* _dict, const char* _key, void* _value) {
+	return (int)alifDict_setItemString((AlifObject*)_dict, _key, (AlifObject*)_value);
+}
+
+int alifRustC_runDictPopString(void* _dict, const char* _key) {
+	return (int)alifDict_popString((AlifObject*)_dict, _key, nullptr);
+}
+
+void* alifRustC_runNone(void) {
+	return (void*)ALIF_NONE;
+}
+
+void alifRustC_runErrPrint(void) {
+	alifErr_print();
+}
+
+}
+
+extern "C" {
+
+void* alifRustC_runThreadGet(void) {
+	return (void*)_alifThread_get();
+}
+
+void alifRustC_runIncref(void* _obj) {
+	ALIF_INCREF((AlifObject*)_obj);
+}
+
+void* alifRustC_runASTMemNew(void) {
+	return (void*)alifASTMem_new();
+}
+
+void alifRustC_runASTMemFree(void* _mem) {
+	alifASTMem_free((AlifASTMem*)_mem);
+}
+
+void* alifRustC_runParseAstFromFile(void* _fp, int _start, void* _filename,
+	void* _flags, void* _mem) {
+	return (void*)alifParser_astFromFile((FILE*)_fp, (AlifIntT)_start,
+		(AlifObject*)_filename, nullptr, nullptr, nullptr,
+		(AlifCompilerFlags*)_flags, nullptr, nullptr, (AlifASTMem*)_mem);
+}
+
+void* alifRustC_runASTCompile(void* _mod, void* _filename, void* _flags,
+	int _optimize, void* _mem) {
+	return (void*)_alifAST_compile((Module*)_mod, (AlifObject*)_filename,
+		(AlifCompilerFlags*)_flags, (AlifIntT)_optimize, (AlifASTMem*)_mem);
+}
+
+void alifRustC_runFClose(void* _fp) {
+	fclose((FILE*)_fp);
+}
+
+}
+
+/* ---- GetPath: تعبئة قاموس التكوين ---- */
+
+extern "C" {
+
+void* alifRustC_gpUStrFromWideChar(const int32_t* _s, int64_t _len) {
+	return (void*)alifUStr_fromWideChar((const wchar_t*)_s, (AlifSizeT)_len);
+}
+
+int32_t* alifRustC_gpDecodeLocale(const char* _s, uint64_t* _lenOut) {
+	AlifUSizeT len = 0;
+	const wchar_t* w = alif_decodeLocale(_s, &len);
+	if (_lenOut != nullptr) {
+		*_lenOut = (uint64_t)len;
+	}
+	return (int32_t*)w;
+}
+
+void alifRustC_gpDataFree(void* _p) {
+	alifMem_dataFree(_p);
+}
+
+void* alifRustC_gpNoneRef(void) {
+	AlifObject* none = ALIF_NONE;
+	ALIF_INCREF(none);
+	return (void*)none;
+}
+
+void alifRustC_gpDecRef(void* _obj) {
+	ALIF_DECREF((AlifObject*)_obj);
+}
+
+int alifRustC_gpDictSetItemString(void* _dict, const char* _key, void* _value) {
+	return (int)alifDict_setItemString((AlifObject*)_dict, _key, (AlifObject*)_value);
+}
+
+void* alifRustC_gpLongFromLong(int64_t _v) {
+	return (void*)alifLong_fromLong((long)_v);
+}
+
+}
+
+extern "C" {
+
+const char* alifRustC_gpGetenv(const char* _name) {
+	return getenv(_name);
+}
+
+int alifRustC_gpUnsetenv(const char* _name) {
+	return unsetenv(_name);
+}
+
+void alifRustC_gpErrClear(void) {
+	alifErr_clear();
+}
+
+}

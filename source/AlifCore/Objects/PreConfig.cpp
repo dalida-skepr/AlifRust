@@ -8,6 +8,51 @@
 
 
 
+
+#ifdef ALIF_RUST_RUNTIME
+// تخطيط AlifPreConfig يُعكس في rust-port/runtime/src/preconfig.rs؛ أي حقل جديد
+// هنا يجب أن يقابله حقل هناك، وإلا فشل البناء بهذا الشرط بدل أن ينحرف بصمت.
+static_assert(sizeof(AlifPreConfig) == 9 * sizeof(int32_t),
+	"تخطيط AlifPreConfig تغيّر: حدّث PreConfig في rust-port/runtime/src/preconfig.rs");
+static_assert(sizeof(AlifPreCmdline) == 48,
+	"تخطيط AlifPreCmdline تغيّر: حدّث PreCmdline في rust-port/runtime/src/preconfig.rs");
+
+extern "C" {
+void alifRustPreConfig_initCompatConfig(void*);
+void alifRustPreConfig_initAlifConfig(void*);
+void alifRustPreConfig_initIsolatedConfig(void*);
+void alifRustPreConfig_copy(void*, const void*);
+void alifRustPreConfig_initFromPreConfig(void*, const void*);
+const char* alifRustPreConfig_getEnv(int32_t, const char*);
+void alifRustPreConfig_getGlobalVars(void*);
+void alifRustPreConfig_setGlobalVars(const void*);
+void alifRustPreConfig_getConfig(void*, const void*);
+void alifRustPreConfig_initFromConfig(void*, const void*);
+void alifRustPreCmdline_getPreConfig(void*, const void*);
+void alifRustPreCmdline_setPreConfig(const void*, void*);
+
+int32_t alifRustC_pcCfgGetInt(const void* _cfg, int32_t _field) {
+	const AlifConfig* c = (const AlifConfig*)_cfg;
+	switch (_field) {
+	case 0: return c->parseArgv;
+	case 1: return c->isolated;
+	case 2: return c->useEnvironment;
+	case 3: return c->devMode;
+	case 4: return c->configInit;
+	}
+	return -1;
+}
+
+const char* alifRustC_pcGetenv(const char* _name) { return getenv(_name); }
+int32_t alifRustC_pcGetIsolatedFlag(void) { return _alifIsolatedFlag_; }
+void alifRustC_pcSetIsolatedFlag(int32_t _v) { _alifIsolatedFlag_ = _v; }
+int32_t alifRustC_pcGetIgnoreEnvironmentFlag(void) { return _alifIgnoreEnvironmentFlag_; }
+void alifRustC_pcSetIgnoreEnvironmentFlag(int32_t _v) { _alifIgnoreEnvironmentFlag_ = _v; }
+int32_t alifRustC_pcGetUTF8Mode(void) { return _alifUTF8Mode_; }
+void alifRustC_pcSetUTF8Mode(int32_t _v) { _alifUTF8Mode_ = _v; }
+}
+#endif
+
 // 20
 const char* _alifFileSystemDefaultEncoding_ = nullptr;
 AlifIntT _alifHasFileSystemDefaultEncoding_ = 0;
@@ -104,6 +149,7 @@ AlifStatus _alifPreCMDLine_setArgv(AlifPreCmdline* _cmdline, const AlifArgv* _ar
 	return _alifArgv_asWStrList(_args, &_cmdline->argv);
 }
 
+#ifndef ALIF_RUST_RUNTIME
 static void preCMDLine_getPreConfig(AlifPreCmdline* _cmdline, const AlifPreConfig* _config) { // 131
 #define COPY_ATTR(_attr) \
     if (_config->_attr != -1) { \
@@ -116,7 +162,13 @@ static void preCMDLine_getPreConfig(AlifPreCmdline* _cmdline, const AlifPreConfi
 
 #undef COPY_ATTR
 }
+#else /* ALIF_RUST_RUNTIME */
+static void preCMDLine_getPreConfig(AlifPreCmdline* _cmdline, const AlifPreConfig* _config) {
+	alifRustPreCmdline_getPreConfig((void*)_cmdline, (const void*)_config);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 static void preCMDLine_setPreConfig(const AlifPreCmdline* _cmdline,
 	AlifPreConfig* _config) { // 147
 #define COPY_ATTR(_attr) \
@@ -128,6 +180,11 @@ static void preCMDLine_setPreConfig(const AlifPreCmdline* _cmdline,
 
 #undef COPY_ATTR
 }
+#else /* ALIF_RUST_RUNTIME */
+static void preCMDLine_setPreConfig(const AlifPreCmdline* _cmdline, AlifPreConfig* _config) {
+	alifRustPreCmdline_setPreConfig((const void*)_cmdline, (void*)_config);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 AlifStatus _alifPreCMDLine_setConfig(const AlifPreCmdline* _cmdline, AlifConfig* _config) { // 154
 #define COPY_ATTR(_attr) \
@@ -238,6 +295,7 @@ AlifStatus _alifPreCMDLine_read(AlifPreCmdline* _cmdline,
 /* ---------------------------------- AlifPreConfig ---------------------------------- */
 
 
+#ifndef ALIF_RUST_RUNTIME
 void _alifPreConfig_initCompatConfig(AlifPreConfig* _config) { // 280
 	memset(_config, 0, sizeof(*_config));
 
@@ -256,8 +314,14 @@ void _alifPreConfig_initCompatConfig(AlifPreConfig* _config) { // 280
 	_config->legacyWindowsFSEncoding = -1;
 #endif
 }
+#else /* ALIF_RUST_RUNTIME */
+void _alifPreConfig_initCompatConfig(AlifPreConfig* _config) {
+	alifRustPreConfig_initCompatConfig((void*)_config);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
+#ifndef ALIF_RUST_RUNTIME
 void alifPreConfig_initAlifConfig(AlifPreConfig* _config) { // 311
 	_alifPreConfig_initCompatConfig(_config);
 
@@ -272,9 +336,15 @@ void alifPreConfig_initAlifConfig(AlifPreConfig* _config) { // 311
 	_config->legacyWindowsFSEncoding = 0;
 #endif
 }
+#else /* ALIF_RUST_RUNTIME */
+void alifPreConfig_initAlifConfig(AlifPreConfig* _config) {
+	alifRustPreConfig_initAlifConfig((void*)_config);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 
+#ifndef ALIF_RUST_RUNTIME
 static void preconfig_copy(AlifPreConfig* config, const AlifPreConfig* config2) { // 379
 #define COPY_ATTR(ATTR) config->ATTR = config2->ATTR
 
@@ -294,8 +364,14 @@ static void preconfig_copy(AlifPreConfig* config, const AlifPreConfig* config2) 
 
 #undef COPY_ATTR
 }
+#else /* ALIF_RUST_RUNTIME */
+static void preconfig_copy(AlifPreConfig* config, const AlifPreConfig* config2) {
+	alifRustPreConfig_copy((void*)config, (const void*)config2);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
+#ifndef ALIF_RUST_RUNTIME
 void alifPreConfig_initIsolatedConfig(AlifPreConfig* config) { // 332
 	_alifPreConfig_initCompatConfig(config);
 
@@ -309,15 +385,28 @@ void alifPreConfig_initIsolatedConfig(AlifPreConfig* config) { // 332
 	config->legacyWindowsFSEncoding = 0;
 #endif
 }
+#else /* ALIF_RUST_RUNTIME */
+void alifPreConfig_initIsolatedConfig(AlifPreConfig* config) {
+	alifRustPreConfig_initIsolatedConfig((void*)config);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifStatus _alifPreConfig_initFromPreConfig(AlifPreConfig* _config,
 	const AlifPreConfig* _config2) { // 349
 	alifPreConfig_initAlifConfig(_config);
 	preconfig_copy(_config, _config2);
 	return ALIFSTATUS_OK();
 }
+#else /* ALIF_RUST_RUNTIME */
+AlifStatus _alifPreConfig_initFromPreConfig(AlifPreConfig* _config, const AlifPreConfig* _config2) {
+	alifRustPreConfig_initFromPreConfig((void*)_config, (const void*)_config2);
+	return ALIFSTATUS_OK();
+}
+#endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 void _alifPreConfig_initFromConfig(AlifPreConfig* _preConfig,
 	const AlifConfig* _config) { // 359
 	ConfigInitEnum_ config_init = (ConfigInitEnum_)_config->configInit;
@@ -335,7 +424,13 @@ void _alifPreConfig_initFromConfig(AlifPreConfig* _preConfig,
 
 	_alifPreConfig_getConfig(_preConfig, _config);
 }
+#else /* ALIF_RUST_RUNTIME */
+void _alifPreConfig_initFromConfig(AlifPreConfig* _preConfig, const AlifConfig* _config) {
+	alifRustPreConfig_initFromConfig((void*)_preConfig, (const void*)_config);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 void _alifPreConfig_getConfig(AlifPreConfig* _preConfig,
 	const AlifConfig* _config) { // 448
 #define COPY_ATTR(_attr) \
@@ -350,8 +445,14 @@ void _alifPreConfig_getConfig(AlifPreConfig* _preConfig,
 
 #undef COPY_ATTR
 }
+#else /* ALIF_RUST_RUNTIME */
+void _alifPreConfig_getConfig(AlifPreConfig* _preConfig, const AlifConfig* _config) {
+	alifRustPreConfig_getConfig((void*)_preConfig, (const void*)_config);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
+#ifndef ALIF_RUST_RUNTIME
 static void preconfig_getGlobalVars(AlifPreConfig* _config) { // 465
 	if (_config->configInit != ConfigInitEnum_::AlifConfig_Init_COMPAT) {
 		/* Alif and Isolated configuration ignore global variables */
@@ -382,7 +483,13 @@ static void preconfig_getGlobalVars(AlifPreConfig* _config) { // 465
 	#undef COPY_FLAG
 	#undef COPY_NOT_FLAG
 }
+#else /* ALIF_RUST_RUNTIME */
+static void preconfig_getGlobalVars(AlifPreConfig* _config) {
+	alifRustPreConfig_getGlobalVars((void*)_config);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 static void preConfig_setGlobalVars(const AlifPreConfig* _config) { // 499
 #define COPY_FLAG(_attr, _var) \
     if (_config->_attr >= 0) { \
@@ -406,7 +513,13 @@ static void preConfig_setGlobalVars(const AlifPreConfig* _config) { // 499
 	#undef COPY_FLAG
 	#undef COPY_NOT_FLAG
 }
+#else /* ALIF_RUST_RUNTIME */
+static void preConfig_setGlobalVars(const AlifPreConfig* _config) {
+	alifRustPreConfig_setGlobalVars((const void*)_config);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 const char* _alif_getEnv(AlifIntT _useEnvironment, const char* _name) { // 526
 	if (!_useEnvironment) {
 		return nullptr;
@@ -420,6 +533,11 @@ const char* _alif_getEnv(AlifIntT _useEnvironment, const char* _name) { // 526
 		return nullptr;
 	}
 }
+#else /* ALIF_RUST_RUNTIME */
+const char* _alif_getEnv(AlifIntT _useEnvironment, const char* _name) {
+	return alifRustPreConfig_getEnv((int32_t)_useEnvironment, _name);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 AlifIntT _alif_strToInt(const char* _str, AlifIntT* _result) { // 545

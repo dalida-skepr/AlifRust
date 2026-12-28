@@ -3503,6 +3503,427 @@ What removing that guard needs, as a list someone can start from:
    per-file setting rather than the project's.
 Then delete the guard, and the C++ formatter is gone from every platform at once.
 
+## شريحة `_alifWStringList_*` (قائمة النصوص)
+
+- نُقلت `_alifWStringList_clear/_copy/insert/append/extend` إلى Rust في `rust-port/runtime/src/wstrlist.rs`،
+  مع دوالّ وصول للمؤشر المعتم (`AlifWStringList*` يبقى بناءً ++C كما هو، ولا تُحاكى بنيته في Rust).
+  التعريفات ++C في `InitConfig.cpp` محاطة بـ`#ifndef ALIF_RUST_RUNTIME`.
+- الجسر يوفّر `alifRustC_wcsDup/dataAlloc/dataRealloc/dataFree` لتبقى كل عمليات الحجز والتحرير
+  على `alifData_Alloc/Realloc/Free` نفسها التي يستعملها ++C، فيصحّ أن يحرّر أي طرف ما حجزه الآخر.
+- خطأ وقع وأُصلح: حجز مصفوفة `wchar_t*` بـ`WCHAR_SIZE = 4` بدل `ITEM_SIZE = 8` (`sizeof(wchar_t*)`)،
+  فظهر `free(): invalid size` عند البدء و0/33 اختبارًا. بعد التصحيح 33/33. الخطأ لا يظهر وقت الترجمة.
+- **فشل متعمّد على قائمة النصوص:** جعل `alifRustWStringList_insert` يعيد `NO_MEMORY` دائمًا
+  يفشل **البناء** في خطوة التجميد بـ`Fatal Alif error: alifWStringList_append: فشل الحجز في الذاكرة`
+  (`Error 1`). أي أن دوالّ القائمة في رست على مسار البدء الحيّ لا نسخة ميتة. أُعيد الملف بعده.
+- **فخّ الكائنات القديمة يتكرّر:** ملف ثالث فيه تعريف محاط (`InitConfig.cpp`) بقي مترجمًا مع التعريف
+  بعد بناء بالعلم، ففشل بناء بلا علم بالربط. لذلك أُضيف `InitConfig.o` إلى `RUNTIME_PREP`/`RUNTIME_REBUILD`
+  في `Makefile.in`: كل ملف فيه تعريف محاط يُعاد بناؤه قسرًا في كل بناء. أي ملف جديد يُضاف إلى القائمة.
+- **بوّابة نصّ الاستخدام:** دُمب النصّ من البنائيْن ببيئة وأسماء برامج مضبوطة (`env -i PATH=/usr/bin:/bin`،
+  من مجلد بناء ليس جذر المستودع) و`-م`، ثم `--خيار_غير_معروف`. الفرق الوحيد هو `argv[0]` في السطر الأول؛
+  بعد تطبيعه الملفان متطابقان بايتًا ببايت، ورمز الخروج متساوٍ (0 لـ`-م`، 1 للخيار المجهول).
+  والرجرجة (طباعة «خيار غير معروف» أربع مرات) مطابقة أيضًا: أي أن السلوك المعيب منقول كما هو.
+
+## شريحة `alifStatus_*` (حالة التهيئة)
+
+- نُقلت `alifStatus_ok/error/noMemory/exit/exception` إلى `rust-port/runtime/src/status.rs`.
+  `AlifStatus` صنف ++C يُعاد بالقيمة، فرست تملأ حقوله عبر حواشٍ (`alifRustC_statusSet*`)
+  ولا تحاكي تخطيطه؛ التعريفات ++C محاطة بـ`#ifndef ALIF_RUST_RUNTIME`، والمُمرِّرات في الجسر.
+- تفصيل مقصود: `alifStatus_error` يضع `func = "alifStatus_error"` (أي `__func__` داخله)،
+  و`alifStatus_noMemory` يحمل «لم يتمكن من الحجز في الذاكرة» لا `ALIFSTATUS_NO_MEMORY_ERRMSG`
+  («فشل الحجز في الذاكرة»). النصّان مختلفان في المرجع، ونُقل كلٌّ في موضعه.
+- **فشل متعمّد (على بناء فيه رست فعلًا):**
+  1. جعل `alifStatus_ok` يعيد `ERROR` بدل `OK`: البناء ينجح، والاختبارات **0/33**،
+     والرسالة عند كل تشغيل `Fatal Alif error: <message not set>`. أي أن الحالة تصل إلى
+     المُفسِّر ويوقف التنفيذ.
+  2. جعل `alifStatus_exception` يعيد 1 دائمًا: **البناء نفسه يفشل** في خطوة التجميد
+     برسالة `Fatal Alif error: alif_exitStatusException() يجب أن لا يتم إستدعاء هذه الدالة
+     في حال انتهى التنفيذ بنجاح` ثم `Aborted`. هذا أقوى دليل على أن الدالة على المسار الحيّ.
+  أُعيد الملف إلى حالته الصحيحة بعد كل تجربة، والبناء الأخير أخضر 33/33 بالعلم وبلا علم.
+- **فجوة وصول:** لا توجد واجهة من Alif (ولا من C) لطباعة قيم التكوين (`_مسار_ألف` والمسارات
+  الأربعة). القاموس `التكوين` يُبنى في `GetPath.cpp` ويُسلَّم لسكربت «تحديد_المسارات» المجمَّد
+  فقط؛ لا وحدة `تكوين` مستوردة ولا دالة تُظهره. لذلك اختبار `mod08_config` الذي يطبع تلك
+  القيم كـ`عدم` يحتاج إحدى اثنتين: حاشية قراءة للقراءة فقط، أو اختبار على مستوى ++C/رست.
+  السؤال مرفوع إلى المنسّق قبل أن أخترع واجهة.
+
+## تصحيح منهجي: كيف يُبنى بالعلم
+
+`./configure` **لا يعرف** `USE_RUST_MODULES` ولا `USE_RUST_RUNTIME`؛ هما متغيّرا `make`.
+فكتابة `./configure USE_RUST_RUNTIME=1 && make release` تُنتج بناءً بلا العلم بصمت.
+هكذا قِيست في جلسة سابقة مقارنةٌ بين بناءين كلاهما بلا علم، وظهرت «نتيجتان سلبيتان» كاذبتان
+(فشل متعمّد لا يفشل شيئًا لأن الكود لم يُربط أصلًا). الطريقة الصحيحة:
+
+    export PATH="$HOME/.cargo/bin:$PATH"
+    ./rust-port/build.sh                      # يبني الجسور والحزم (cargo مطلوب على PATH)
+    cd linuxBuild && make USE_RUST_MODULES=1 USE_RUST_RUNTIME=1 release -j4
+
+والتحقق من أن رست فعلًا في الملف: `nm build/alif | grep alifRustStatus_ok` (يجب أن يوجد).
+ولذلك مُدّت `scripts/commit-if-green.sh`: تبني بالعلم، تفحص الرموز الثلاثة بـ`nm`، تشغّل
+الاختبارات على البناءين، ثم تعيد البناء الافتراضي. صار الخطأ نفسه غير قابل للتكرار بصمت.
+
+## قياس على الشجرة كاملة (البرامج الستة في `benchmarks/`)
+
+البناء بالعلم مقابل بلا علم، تشغيلان لكل برنامج وأخذ الأفضل، من جذر المستودع:
+
+| البرنامج | بلا علم | بالعلم | البصمة |
+|---|---|---|---|
+| b1_nested | 772 ms | 770 ms | 1347257741 |
+| b2_sort | 1439 ms | 1421 ms | 31950-2147465837 |
+| b3_queens | 817 ms | 808 ms | 2680 |
+| b4_graph | 805 ms | 777 ms | 1520000 |
+| b5_hash | 902 ms | 900 ms | 40000 |
+| b6_matmul | 965 ms | 953 ms | 0 |
+
+البصمات متطابقة في الستة، والفرق في الزمن داخل الضجيج (البالغ ~±3% في هذا الجهاز)،
+ولا يظهر أي انحدار من نقل وقت التشغيل.
+
+## مُقارن حقول التكوين (بدل اختبار Alif)
+
+لا يوجد سطح لغوي يُظهر التكوين، ولا نضيف واحدًا لأجل اختبار. المُقارن على مستوى ++C:
+`tests/config_check.cpp` يُبنى بنفس ملفات الكائنات لكن بمدخل `main` بديل (هدف `configcheck`
+في `Makefile.in`)، ويقرأ التكوين بنفس ترتيب `alif.cpp`: `_alifRuntime_initialize`، ثم
+`alif_mainMemoryInit`، ثم الإعداد المسبق، ثم `_alifConfig_read(&config, 0)`.
+
+يقارن **نوع** القيمة لا قيمتها: `عدم` (مؤشر فارغ أو قائمة بلا عناصر ومؤشرها فارغ)
+مقابل `نص_فارغ` مقابل `نص`، ومقابل `قائمة_فارغة` مقابل `قائمة`. الفرق بين `عدم`
+وقائمة فارغة هو الذي يمرّ صامتًا ثم يظهر كخطأ استيراد لاحقًا، ولهذا يُفصل النوعان.
+الحقول: `programName`, `alifPathEnv`, `home`, `platLibDir`, `moduleSearchPaths`،
+و`_alifPathConfig_getGlobalModuleSearchPath()` (نتيجة GetPath التي يقرأ منها `_مسار_ألف`).
+
+`scripts/check-config.sh` يبني الوضعين، ويشغّل كلًّا منهما من جذر المستودع ومن مجلد آخر
+بمسار نسبي، ويفشل إن اختلف الناتج بين المجلدين أو بين المسارين، ثم يتحقق بـ`nm` أن بناء
+رست فيه `alifRustStatus_ok` فعلًا. سطر النجاح: `config: OK (both paths, repo root and
+another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
+
+تجربة فشل متعمّد على المُقارن نفسه (بتغيير المتوقّع لا القيمة):
+
+    FAIL: field=home expected=نص_فارغ actual=عدم
+    FAIL: field=moduleSearchPaths expected=قائمة_فارغة actual=عدم (length=0)
+    config: FAILED (2)
+
+أي أنه يفشل بصوت عالٍ ويسمّي الحقل والمتوقّع والفعلي، ولا يمرّر اختلاف نوع.
+
+## شريحة `_alifConfig_read`
+
+- المنقول هو **الترتيب** لا الدوالّ التي يناديها: `_alif_preInitializeFromConfig`،
+  `config_getGlobalVars`، `core_readPreCMDLine`، `config_readCMDLine`، `config_read`
+  كلها ساكنة في `InitConfig.cpp` وتبقى ++C في هذه الشريحة. رست تحمل التسلسل والتحقق
+  في `rust-port/runtime/src/config.rs`، وتصل إليها عبر حواشٍ `alifRustC_cfg*`
+  معرَّفة في `InitConfig.cpp` نفسه (حيث تُرى الدوالّ الساكنة) لا في الجسر، حتى لا
+  يتغيّر ارتباط أي دالة ساكنة.
+- `AlifPreCmdline` بنية ++C لا يعرف رست حجمها: تُنشأ وتُحرَّر بحاشيتين
+  (`alifRustC_preCMDLineNew/Delete`)، وتُصفَّر بـ`_alifPreCMDLine_clear` نفسها.
+- تفصيل محفوظ كما هو: الشرط `origArgv.length == 0 and not (argv.length == 1 and
+  wcscmp(argv.items[0], L"") == 0)` منقول حرفيًا، وكذلك وضع `isolated` الذي يضبط
+  `safePath=1` و`useEnvironment=0` و`userSiteDirectory=0` **بعد** قراءة سطر الأوامر
+  المسبق وقبل `config_readCMDLine`، والحالة `OK` تُكتب صراحةً عند النجاح كما في `goto done`.
+- **فشل متعمّد:** إرجاع `NO_MEMORY` من أول `alifRustConfig_read` يُفشل **البناء** في
+  خطوة التجميد بـ`Fatal Alif error: alifStatus_error: لم يتمكن من الحجز في الذاكرة`
+  (`Error 1`). أي أن الدالة على مسار البدء الحيّ.
+- **سلبيّة صادقة، ثم سُدَّت ثغرتها:** حذف نداء `config_getGlobalVars` من النسخة المنقولة
+  لم يُسقط أي اختبار (33/33) — كان ذلك ثغرة تغطية لا معلومة. السبب أن `alifConfig_initAlifConfig`
+  يضبط `configInit = ALIF`، والدالة تعود فورًا إن لم يكن `COMPAT`، فلم يكن مسارها يُنفَّذ
+  في المُقارن أصلًا. أُضيف في `config_check.cpp` سيناريو ثانٍ: تكوين `COMPAT` عبر
+  `_alifConfig_initCompatConfig`، مع ضبط المتغيرات العامة التي تقرأها الدالة
+  (`_alifVerboseFlag_=1`, `_alifOptimizeFlag_=2`, `_alifNoSiteFlag_=1`) ثم التحقق أن
+  التكوين أخذها (`verbose=1`, `optimizationLevel=2`, `siteImport=0` — الأخير مقلوب).
+  الآن حذف النداء يُسقط المُقارن:
+
+      globals: verbose=-1 optimizationLevel=-1 siteImport=-1
+      FAIL: field=verbose expected=1 actual=-1
+      FAIL: field=optimizationLevel expected=2 actual=-1
+      FAIL: field=siteImport expected=0 actual=-1
+      config: FAILED (3)
+- `config_check` صار يفحص أثر `_alifConfig_read` نفسه أيضًا: `origArgv` يجب أن يكون
+  قائمة بعنصر واحد نصّه `alif` بعد القراءة، في المسارين.
+
+## جدول التغطية بأثر رجعي (لكل دالة منقولة: ماذا يسقط إن حُذفت؟)
+
+طريقة القياس: تعطيل الدالة في المسار المنقول، إعادة البناء، ثم تشغيل الاختبارات
+والمُقارن. النتيجة كما قيست لا كما تُوقّع:
+
+| الدالة المنقولة | ما يسقط عند تعطيلها |
+|---|---|
+| `_alifWStringList_clear` | كان لا شيء (33/33). صار: `config_check` → `clear.length` و`clear.items` |
+| `_alifWStringList_copy` | 0/33 في الاختبارات، و`config_check` → `origArgv` |
+| `alifWStringList_insert` / `append` | البناء نفسه: `Fatal Alif error: alifWStringList_append: فشل الحجز في الذاكرة` |
+| `_alifWStringList_extend` | كان لا شيء. صار: `config_check` → `extend.length` و`copy.length` |
+| `alifStatus_ok` | 0/33 (`Fatal Alif error: <message not set>`) |
+| `alifStatus_error` | كان لا شيء. صار: `config_check` → `type` و`func` و`errMsg` |
+| `alifStatus_noMemory` | كان لا شيء. صار: `config_check` → `type` و`errMsg` |
+| `alifStatus_exit` | كان لا شيء. صار: `config_check` → `type` و`exitcode` |
+| `alifStatus_exception` | البناء نفسه يفشل في خطوة التجميد |
+| `_alifConfig_read` | البناء يفشل عند إرجاع `NO_MEMORY` |
+| نداء `config_getGlobalVars` | `config_check` → `verbose` و`optimizationLevel` و`siteImport` |
+
+**خطأ حقيقي كشفه الفحص الجديد:** كتبت `alifStatus_error` في رست لتضبط
+`func = "alifStatus_error"` (على قاعدة أن `ALIFSTATUS_ERR` يضبط `__func__`). المرجع لا يضبط
+`func` في هذه الدالة إطلاقًا: يبني `type` و`errMsg` فقط. المُقارن أسقط ذلك فورًا
+(`FAIL: field=alifStatus_error.func expected=<null> actual=alifStatus_error`)، وصُحّح النقل.
+درس: النصّ المشترك في الترويسة ليس هو ما تُنفّذه الدالة.
+
+`scripts/check-config.sh` صار يبني الحزم (`rust-port/build.sh`) قبل أي مقارنة، لأن تشغيل
+المُقارن على حزمة قديمة يقارن مسارًا لم يُبنَ بعد — نفس فخّ الكائنات القديمة.
+
+## `scripts/coverage-audit.sh` — التدقيق الأثري كسكربت
+
+بدل تكرار «عطّل، ابنِ، شغّل» يدويًا في كل شريحة، صار السكربت يأخذ الحالات من
+`rust-port/coverage/*.py` (كل ملف يعطّل دالة واحدة بمرساة نصّية دقيقة، ويفشل
+بصوت عالٍ إن تغيّر المرسى)، ويبدأ كل حالة من نسخة نظيفة وينتهي بها.
+
+الحكم: `BUILD FAILED` (محروسة بالبناء، أقوى ما يكون)، `TESTS FAILED`،
+`CHECK FAILED` (مُقارن التكوين)، أو `NOT COVERED` (تُسجَّل صريحة).
+
+**فخّان اكتشفهما السكربت في نفسه، وكلاهما من نوع «قياس نسخة قديمة»:**
+1. تعديل المصدر في نفس الثانية التي كُتب فيها يجعل cargo يعدّ الحزمة حديثة
+   فيتخطى الترجمة، فتُقاس نسخة سابقة. الحل: `touch` لكل `.rs` قبل البناء،
+   وفحص أن ملف `libalif_runtime.a` تغيّر، وإلا فالحالة تُعلَن «غير حاسمة».
+2. الحالة الأولى أعطت `NOT COVERED` كاذبة لـ`wsl_clear_noop` قبل الإصلاح،
+   وصارت `BUILD FAILED` بعده. أي أن التدقيق نفسه يحتاج تدقيقًا.
+
+**السبب الحقيقي لكل التناقضات، وحلّه:** cargo لم يكن يعيد ترجمة الحزمة في بعض
+الحالات، فكان السكربت يقيس نسخة قديمة. الطوابع الزمنية وحذف البصمة لم يكفيا.
+الحل النهائي شيئان: `cargo clean` للحزمة قبل كل حالة، و**علامة رمز** تزرعها كل حالة
+داخل الشيفرة (`SABOTAGE_<name>`)، ويُتحقق من وجودها في `libalif_runtime.a` بـ`nm`.
+فإن غابت العلامة تُعلَن الحالة «غير حاسمة» بدل أن تُصدَّق نتيجتها. هذا يحوّل
+«أظن أن التعطيل دخل» إلى دليل قابل للفحص.
+
+**الجدول الكامل المقيس بهذه الطريقة (١١ حالة، كلها محروسة):**
+
+| الحالة | النتيجة |
+|---|---|
+| `wsl_clear_noop` | CHECK FAILED |
+| `wsl_extend_noop` | CHECK FAILED |
+| `wsl_copy_noop` | TESTS FAILED (0/33) |
+| `wsl_insert_nomem` | BUILD FAILED |
+| `status_ok_error` | TESTS FAILED (0/33) |
+| `status_error_ok` | CHECK FAILED |
+| `status_nomem_ok` | CHECK FAILED |
+| `status_exit_ok` | CHECK FAILED |
+| `status_exception_true` | BUILD FAILED |
+| `config_read_nomem` | BUILD FAILED |
+| `config_globals_skip` | CHECK FAILED |
+
+لا حالة `NOT COVERED` بعد اليوم. والقياس اليدوي يطابق السكربت في الحالتين
+اللتين جُرّبتا يدويًا (`wsl_insert_nomem`, `wsl_clear_noop`).
+
+
+**تناقض لم يُحسم بعد:** حالة `wsl_insert_nomem` (إرجاع `NO_MEMORY` من
+`alifRustWStringList_insert`) أعطت سابقًا فشلًا في البناء عند تشغيلها يدويًا
+(`Fatal Alif error: alifWStringList_append: فشل الحجز في الذاكرة`)، وأعطت
+بالسكربت `NOT COVERED` ثلاث مرات متتالية، حتى بعد إزالة بصمة cargo والناتج
+معًا قبل كل بناء. أحد الاحتمالين: السكربت لا يطبّق الحالة كما أطبّقها يدويًا،
+أو أن السكربت يقيس بناءً لم تدخله الشيفرة. لا يُعتمد على السكربت في هذه الحالة
+حتى يُحسم ذلك بالقياس المباشر.
+
+## `AlifRun`: `parse_exitCode` (أول قطعة)
+
+- `parse_exitCode` نُقلت إلى `rust-port/runtime/src/run.rs`، والقرار فيها (هل الكائن
+  `AlifLong`؟ هل هو `-1` مع خطأ معلّق؟ هل هو `ALIF_NONE`؟) وكل عمليات الكائنات تبقى
+  في ++C عبر حواشٍ: `alifRustC_objIsLong`, `alifRustC_longAsLongLong`,
+  `alifRustC_runErrOccurred`, `alifRustC_runErrClear`, `alifRustC_objIsNone`.
+- أسماء الحواشٍ تبدأ بـ`run` لأن `alifRustC_errOccurred`/`errClear` موجودتان في
+  `rust-port/modules/bridges.cpp`، والربط فشل بـ`multiple definition` قبل التسمية.
+- التعريف ++C محاط بـ`#ifndef ALIF_RUST_RUNTIME`، والمُمرِّر في `AlifRun.cpp` نفسه
+  (الدالة ساكنة هناك). و`AlifRun.o` أُضيف إلى `RUNTIME_PREP`/`RUNTIME_REBUILD` في
+  نفس الالتزام الذي أحاط تعريفه، كما تقتضي القاعدة.
+- 33/33 بالعلم وبلا علم. **التغطية لم تُقس بعد** لهذه القطعة: حالة التعطيل لم تُكتب،
+  والاختبارات الحالية لا تمرّ على `SystemExit`، فمن المرجح أن تكون `NOT COVERED`
+  حتى يُكتب اختبارها.
+
+### تغطية `parse_exitCode` (أُضيفت قبل القطعة التالية)
+
+- اختباران جديدان: `tests/t20_system_exit.alif` (رسالة غير رقمية → رمز خروج 1)
+  و`tests/t21_system_exit_code.alif` (`خروج_نظام(7)` → رمز خروج 7).
+- **قاعدة جديدة في `run-tests.sh`:** يُقارن رمز الخروج فقط إذا وُجد ملف `.exit`
+  بجانب الاختبار؛ وإلا بقي السلوك كما كان (المخرَج وحده). أُضيفت لأن
+  `خروج_النظام` برمز رقمي لا يترك أثرًا في المخرَج، فالاختبار بلا رمز خروج لا يفحص شيئًا.
+- خطأ في الطريق: `got="$("$BIN" "$t" 2>&1 | norm)"` يجعل `$?` رمز `norm` لا رمز
+  الثنائي، فكان رمز الخروج يُقرأ صفرًا دائمًا. صار المخرَج يُلتقط أولًا ثم يُطبَّع.
+- حالة التدقيق `parse_exit_always_ok` (تعامل مع كل رمز كأنه رقم 0) →
+  **TESTS FAILED**، أي أن القطعة محروسة الآن. الاختبارات صارت 35/35 في الوضعين.
+
+### `_alif_handleSystemExit` و`handle_systemExit`
+
+- المنطق في `rust-port/runtime/src/run.rs`: فحص `inspect`، ثم مطابقة
+  `خروج_نظام`، ثم `fflush(stdout)`، ثم قراءة السمة `code`، ثم `parse_exitCode`
+  (المنقولة أصلًا)، ثم الكتابة على الخطأ القياسي، ثم `alif_exit` بالرمز.
+- كل عمليات الكائنات في ++C عبر حواشٍ: `alifRustC_runCfgInspect`,
+  `runExceptionMatchesSystemExit`, `runFflushStdout`, `runGetRaisedException`,
+  `runExcCodeAttr`, `runDecRef`, `runPrintToStderr`, `runExit`.
+- `ALIF_SETREF(exc, code)` صار تحرير القديم وتبنّي الجديد صراحةً في رست.
+- ترتيب الترويسات: `AlifCore_SysModule.h` و`FileObject.h` تُدرجان **بعد**
+  ترويسات النواة، وإلا فشلت الترجمة (`AlifIntT does not name a type`).
+- 35/35 بالعلم وبلا علم. حالة التدقيق `sysexit_not_matched` (إسقاط مطابقة
+  `خروج_نظام`) → **TESTS FAILED**، أي أن القطعة محروسة باختباري الخروج الجديدين.
+
+### `alifRun_fileObject` — أول قطعة تلمس مسار التشغيل
+
+- نُقلت إلى `run.rs`: الاسم الافتراضي `???` إن لم يُعطَ اسم، ثم نداء
+  `alifRun_simpleFileObject`، ثم تحرير الاسم. فرع الوضع التفاعلي معلَّق في ++C
+  فلم يُنقل (نقلُه كان سيعني تشغيل ما لا يعمل في المرجع).
+- حواشٍ جديدة: `alifRustC_runUStrFromString`, `alifRustC_runSimpleFileObject`.
+  ويجب أن تكون داخل `extern "C" { }` — أول محاولة أضافتها خارج الكتلة ففشل الربط
+  بـ`undefined reference` من داخل الحزمة، وهو خطأ يظهر في الرابط لا في الترجمة.
+- `AlifRun.o` كان مضافًا إلى `RUNTIME_PREP`/`RUNTIME_REBUILD` في الالتزام السابق،
+  فالتعريف المحاط الجديد يُعاد بناؤه قسرًا بلا تعديل إضافي.
+
+**القياس (تشغيلات متبادلة، ٥ لكل برنامج، من جذر المستودع):**
+
+| البرنامج | بلا علم (وسيط) | بالعلم (وسيط) | الفرق |
+|---|---|---|---|
+| b2_sort | 1402 ms | 1426 ms | +24 ms (+1.7%)، مع قيمة شاذة واحدة 1528 |
+| b5_hash | 831 ms | 822 ms | −9 ms (−1.1%) |
+
+لا انحدار يزيد على 2%، والمدى متداخل في الاثنين. هذه أول قطعة تلمس مسار التشغيل
+لا مجرد التهيئة، ولهذا قيست بأرقام مطلقة لا بوصف.
+
+- حالة التدقيق `run_fileobject_fail` (إرجاع -1 دائمًا) → **TESTS FAILED**.
+
+### تأكيد القياس بـ١٥ تشغيلًا متبادلًا (b2 وb5)
+
+القياس الأول (٥ تشغيلات) أعطى b2 +1.7%، ولم يُقبل كضجيج فورًا. أعيد بـ١٥ تشغيلًا
+متبادلًا لكل جهة، من جذر المستودع، والوسيط:
+
+| البرنامج | بلا علم | بالعلم | الفرق |
+|---|---|---|---|
+| b2_sort | 1358 ms | 1346 ms | −12 ms (−0.9%) |
+| b5_hash | 834 ms | 841 ms | +7 ms (+0.8%) |
+
+القيم الخام لـb2 — بلا علم: 1341 1326 1358 1369 1395 1368 1354 1336 1348 1385 1345 1353 1386 1364 1379.
+بالعلم: 1343 1343 1332 1346 1437 1469 1408 1338 1343 1348 1346 1399 1331 1356 1381.
+الفرق الذي ظهر في الخمس تشغيلات كان ضجيجًا: وسيط الـ١٥ يقلب الإشارة، والمدى متداخل.
+**لا انحدار على مسار التشغيل.** سُجّل الرقم هنا كي لا يُعاد فتح النقاش.
+
+### `alifRun_simpleFileObject`
+
+- نُقلت إلى `run.rs`: تضبط `__file__` و`__cached__` في الوحدة الرئيسية إن لم يكونا
+  مضبوطين، تشغّل الملف عبر `alifRun_file`، ثم تعيدهما بالـ`pop`. الفروع المعلَّقة
+  في ++C (ملفات `.alifc` و`set_mainLoader`) لم تُنقل.
+- **قاعدة جديدة:** `alifRun_file` و`flush_io` **ساكنتان** في `AlifRun.cpp`، فلا
+  يستطيع الجسر نداءهما؛ المُمرِّران `alifRustC_runFile` و`alifRustC_runFlushIO`
+  يُعرَّفان داخل `#ifdef ALIF_RUST_RUNTIME` في `AlifRun.cpp` نفسه. أي دالة ساكنة
+  تُنقل لاحقًا تحتاج مُمرِّرًا في ملفها، لا في `bridges.cpp`.
+- حواشٍ في الجسر: `runAddMainModuleRef`, `runModuleDict`, `runDictContainsString`,
+  `runDictSetItemString`, `runDictPopString`, `runNone`, `runErrPrint`.
+- 35/35 بالعلم وبلا علم. حالة التدقيق `simplefile_no_run` (عدم تشغيل الملف) →
+  **TESTS FAILED**.
+
+### `run_mod` و`alifRun_file`
+
+- نُقلتا إلى `run.rs`. `run_mod`: تحقّق المصدر التفاعلي (الفرع الحيّ
+  `ALIF_INCREF(interactiveFilename)`؛ فرع `_generateNewSource` معلَّق في ++C فلم يُنقل)،
+  ثم `_alifAST_compile`، ثم `runEval_codeObj`، ثم تحرير الشيفرة.
+  `alifRun_file`: ذاكرة AST، تحليل الملف، إغلاق إن طُلب، `run_mod`، تحرير الذاكرة.
+- `runEval_codeObj` ساكنة في `AlifRun.cpp`، فمُمرِّرها `alifRustC_runEvalCodeObj`
+  معرَّف هناك داخل الحظر (نفس قاعدة الدوال الساكنة).
+- حواشٍ في الجسر: `runThreadGet`, `runIncref`, `runASTMemNew`, `runASTMemFree`,
+  `runParseAstFromFile`, `runASTCompile`, `runFClose`. وتحتاج ترويسات
+  `AlifCore_Compile.h` و`AlifCore_Parser.h` **بعد** ترويسات النواة.
+- لم يُلمس ملف حلقة التقييم (`AlifEval.cpp`) — العمل عليه عند عامل آخر الآن.
+
+**القياس (١٥ تشغيلًا متبادلًا):** b2 1376 → 1390 (+14 ms، +1.0%)، b5 841 → 835
+(−6 ms، −0.7%). الفرقان متعاكسان وداخل 1%، أي لا أثر قابل للقياس على مسار التشغيل.
+
+- حالة التدقيق `runmod_no_eval` (تخطّي التنفيذ) → **TESTS FAILED**.
+
+## GetPath: تعبئة قاموس التكوين (الشريحة الأولى)
+
+- نُقلت `wchar_toDict` و`decode_toDict` و`int_toDict` إلى `rust-port/runtime/src/getpath.rs`:
+  القيم التي يقرأها سكربت «تحديد_المسارات» المجمَّد في كل بدء.
+- كل واحدة محاطة على حِدة في `GetPath.cpp` (لا كتلة واحدة) لأن `env_toDict`
+  و`progname_toDict` تقع بينها وتبقيان ++C في هذه الشريحة.
+- حواشٍ: `gpUStrFromWideChar`, `gpDecodeLocale`, `gpDataFree`, `gpNoneRef`,
+  `gpDecRef`, `gpDictSetItemString`, `gpLongFromLong`.
+- **المُقارن غير متاح الآن:** `scripts/check-config.sh` لا يربط على تركيبة main
+  (`undefined reference to alifRustC_structSeqSetItem` من حزمة الوحدات). لذلك
+  التغطية هنا من الاختبارات لا من المُقارن، والالتزام يمرّ بـ`SKIP_CONFIG_CHECK=1`
+  ويقول ذلك في رسالته — لا تخطٍّ صامت.
+- حالة التدقيق `getpath_decode_none` (جعل كل قيمة `عدم`) → **TESTS FAILED**.
+
+## `USE_RUST_MODULES` على main: الربط كان مكسورًا
+
+- بعد دمج main، البناء بـ`USE_RUST_MODULES=1` **لا يربط**: `undefined reference to
+  alifRustC_posixStateBillion / longFromTimeT / longFromUnsignedLongLong` من حزمة
+  الوحدات. السبب أن `MODULES_LIBS` في `Makefile.in` لم يبقَ فيه `posix_def.o`.
+  أُعيد، فرَبَط البناء و**233/233** اختبارًا تمرّ.
+- القياس (٣ تشغيلات متبادلة، وسيط، بلا وحدات → مع الوحدات):
+  b1 600→597، b3 718→715، b4 950→922، b6 643→640، b7 306→298، b8 384→379،
+  b9 547→558. الفروق متعاكسة وداخل 3%، ولا انحدار ثابت في أي برنامج.
+- أي أن حزمة الوحدات قابلة للشحن من ناحية الربط والاختبارات والقياس؛ إضافة العلم
+  إلى `build-release.sh` قرار افتراضي إصدار، وهو عند العامل الرئيسي لا عندي.
+
+## GetPath: `env_toDict`
+
+- نُقلت إلى `getpath.rs` بنفس السلوك المعيب: الاسم يُقرأ من `&key[4]` (تخطّي
+  بايتات بادئة `ALIF`)، وهو صحيح للمفاتيح اللاتينية وخاطئ لأي مفتاح عربي. النقل
+  يكرّر ولا يصلح — كما اتفقنا في مسألة متغيّرات البيئة.
+- حواشٍ: `gpGetenv`, `gpUnsetenv`, `gpErrClear`.
+- **سلبيّة صادقة:** حالة `getpath_env_none` (تجاهل `getenv` تمامًا) →
+  **NOT COVERED**: لا اختبار في المجموعة يضبط متغيّر بيئة `ALIF*`، فتجاهل القراءة
+  لا يغيّر شيئًا مرئيًا. تغطيتها تحتاج تشغيلًا بمتغيّرات بيئة مضبوطة، وهذا يحتاج
+  قدرة في مشغّل الاختبارات (ملف `.env` بجانب الاختبار) واختيار متغيّر آمن الأثر —
+  لم أفعلها هنا لأن كل متغيّرات المسار تؤثر في إيجاد المكتبة القياسية.
+- 233/233 بالعلم (وبلا علم في التحقق المنفصل).
+
+### فخّ الكائنات القديمة يطال `GetPath.o` أيضًا
+
+- `GetPath.cpp` صار فيه تعريفات محاطة بـ`#ifndef ALIF_RUST_RUNTIME`، فوجب أن
+  يُعاد بناؤه قسرًا مثل `InitConfig.o` و`AlifRun.o`. لم يكن في القائمة، فبقي
+  كائنًا قديمًا في بعض البناءات: الرابط يطلب `alifRustGetPath_*` أو يحوّلها إلى
+  المسار ++C بصمت حسب آخر بناء. الأعراض: `undefined reference to
+  alifRustC_gpMethodCount` من الحزمة بينما الكائن لا يحمل رموز رست أصلًا.
+- الحل: أُضيف `GetPath.o` إلى `RUNTIME_PREP`/`RUNTIME_REBUILD`. القائمة الآن:
+  `AlifState`, `AlifLifeCycle`, `InitConfig`, `AlifRun`, `GetPath`.
+- تحقّق: بعد الإضافة، `nm` على الكائن وعلى الثنائي يجد `alifRustGetPath_wcharToDict`.
+
+### القائمة اليدوية استُبدلت بقائمة مشتقّة (وبوّابة)
+
+- `RUNTIME_PREP`/`RUNTIME_REBUILD` في `Makefile.in` لم تعُد مكتوبة باليد:
+  `RUNTIME_GUARDED_SRCS` تُحسب بـ`grep -rl 'ifndef ALIF_RUST_RUNTIME'` على
+  `source/`، والكائنات تُشتق منها بـ`patsubst`، والبناء القسري بـ`foreach`.
+  أي ملف جديد فيه تعريف محاط يدخل القائمة تلقائيًا.
+- وبوّابة `scripts/check-runtime-guards.sh` تتحقق أن الاشتقاق يغطي كل مصدر فيه
+  تعريف محاط، وموصولة بـ`commit-if-green.sh`. جرّبتها بالفشل: بتضييق الـgrep إلى
+  ملف واحد قالت `GUARD CHECK FAILED (4 ملفًا)` وسمّت الأربعة، وبالإرجاع قالت
+  `guard check: OK (5 كائنًا)`.
+- السبب أن القائمة اليدوية أخطأت أربع مرات: `AlifState`, `AlifLifeCycle`,
+  `InitConfig`, `AlifRun`, `GetPath` — كل واحدة أُضيفت بعد عطل.
+
+### سبب فشل الربط الحقيقي: رابط مجرد الشيفرة بلا GetPath.o
+
+- `build/freezemodule` يُبنى من `OBJECTS` التي تستبعد `GetPath.cpp` صراحةً،
+  لكنه يحمل `$(RUNTIME_LIBS)`. وحزمة رست كائن CGU واحد كبير: سحب أي رمز منها
+  يجرّ كل مراجعها غير المعرّفة، ومنها حواشي `GetPath`. فلا يجد الرابط تعريفًا
+  لأن `GetPath.o` ليس في الرابط أصلًا. خمس محاولات سابقة ظنّت أنه كائن قديم.
+- الدليل الحاسم: `nm build/obj/AlifCore/Objects/GetPath.o` يعرض الحواشي `T`
+  (معرَّفة) والرابط يقول `undefined reference` في الوقت نفسه.
+- الإصلاح: `$(OBJ_DIR)/AlifCore/Objects/GetPath.o` يُضاف صراحةً إلى رابط
+  `freezemodule`. تجربة العكس (إسقاط `$(RUNTIME_LIBS)`) تفشل بـ
+  `undefined reference to _alifRuntime_initialize()` من `AlifLifeCycle.o`،
+  لأن كائنات مجرد الشيفرة تُترجم بالتعريف وتنادي رست.
+
+### قاعدة البوابات: كل بوابة جديدة تُشحن بفحص ذاتي يُثبت أنها تفشل
+
+- `scripts/check-runtime-guards.sh` هو النمط: لا يفحص القائمة، بل يقرأ **أمر
+  الترجمة الفعلي** من `make -n -B freeze_release` و`make -n -B alif_release`
+  ويفشل إن غاب `-DALIF_RUST_RUNTIME` عن أمر ترجمة أي مصدر محاط (5 × 2 = 10).
+- ومعها `scripts/check-runtime-guards-selftest.sh`: يزيل التعريف من
+  `Makefile.in`، يتوقع الفشل ويتحقق أنه فشل للسبب الصحيح، يعيد الملف، يتوقع
+  النجاح. بوابة لم تُثبت أنها تفشل ليست بوابة. هذا النمط يتبع لكل بوابة جديدة.
+- و`RUNTIME_REBUILD` صار `set -e` بلا `|| true`: خطأ ترجمة مبلوع يظهر سابقًا
+  كخطأ ربط، وهذا سبب ضياع خمس محاولات.
+
+### الشرائح: funcs_toDict ثم progname_toDict وlibrary_toDict
+
+- `funcs_toDict`: رست تكرّر الدوالّ وتكتبها في القاموس بحواشٍ صريحة
+  (`gpMethodCount`/`gpMethodAt`/`gpMethodName`/`gpFuncNew`/`gpWarnMethod`)،
+  ونفس عقد الأصل: 1 نجاح، 0 عند أول فشل، وتحرير المرجع في كل مسار.
+- `progname_toDict` و`library_toDict`: على لينكس تُكتب `عدم` كما في الأصل؛
+  فروع ويندوز/أبل/إطار Next تبقى ++C خارج التعريف، والمسار الرستي للبقية.
+- إثبات أن المسار الرستي هو المنفَّذ: بذر تخريب يرجع 0 يجعل كل بدء يفشل بـ
+  `Fatal Alif error: error evaluating initial values` ورمز 1، وبلا التخريب
+  نفس الثنائي يمرّ. الرموز الثلاثة موجودة في `nm` على الثنائي.
+
 ## Division by zero: the raise was commented out, and the error type was not exported
 
 Division by zero took the interpreter down instead of raising. `1 \ 0`, `1 \* 0` and
@@ -3561,6 +3982,22 @@ worth a test each, cheapest first: `int("x", 1)` (2337), `1 << -1` (4033/4119), 
 `int(b"\xff", ...)` negative-native-bytes (897). Fix the typo'd ones by writing the call
 correctly rather than uncommenting it.
 
+### شريحة `_alifConfig_initPathConfig` (863)
+
+- نُقلت كاملة إلى `alifRustGetPath_initPathConfig` في `rust-port/runtime/src/getpath.rs`:
+  قراءة التكوين العام، ثم بناء قاموس المسارات بنفس ترتيب الأصل، ثم تشغيل شيفرة
+  `GetPath` المجمّدة، ثم قراءة النتائج إلى `_config`.
+- الحالة عبر الحدود: `AlifStatus` صنف ++C يُرجع بالقيمة، فالحواشي تستخدم بنية
+  مسطّحة `AlifRustGpStatus {type, errMsg, exitcode}`، والدالّة ++C في فرع
+  `#ifdef` تحوّلها إلى `ALIFSTATUS_ERR/EXIT/OK`، فتبقى بصمة الدالّة كما هي
+  لمن يناديها من ++C.
+- ثوابت البناء (اسم النظام، `PREFIX`, `EXEC_PREFIX`, `ALIFPATH`, `VPATH`,
+  `PLATLIBDIR`, أرقام الإصدار، `WITH_NEXT_FRAMEWORK`) تُحقن من ++C ببنية
+  `AlifRustGpConsts`، فلا تُنسخ قيم المنصّة إلى رست.
+- خطأ أول تشغيل: نسيت `funcs_toDict` من سلسلة التعبئة، فمات كل بدء بـ
+  `error evaluating path` (230 فاشلًا). إضافتها أعادت 230 ناجحًا. وهذا نفسه
+  إثبات أن الجسم الرستي هو المنفَّذ: الخطأ من نصّ رست، لا من ++C.
+
 ### Progress on the eighteen: three fixed, one that is not where it looked
 
 Restored and pinned: negative shift count (LongObject.cpp `long_rShift`, `long_lShiftMethod`),
@@ -3614,3 +4051,35 @@ tests fail by being right. Their expectations are regenerated from the fixed bui
 That is worth a rule: when a fix turns a test red, read what the test expected before
 changing either side. An expectation written from a broken build is a copy of the bug, and
 a suite can hold a defect in place for as long as nobody reads it.
+
+### شريحة `PreConfig` — طبقة التهيئة المسبقة (الجزء الأول)
+
+- نُقلت إلى `rust-port/runtime/src/preconfig.rs`: `_alifPreConfig_initCompatConfig`,
+  `alifPreConfig_initAlifConfig`, `alifPreConfig_initIsolatedConfig`,
+  `preconfig_copy`, `_alifPreConfig_initFromPreConfig`, `preconfig_getGlobalVars`,
+  `preConfig_setGlobalVars`, و`_alif_getEnv`.
+- `AlifPreConfig` صنف ++C بحقول `AlifIntT` فقط، فتُعكس بنيته في رست كـ`#[repr(C)]
+  PreConfig` بتسعة حقول، وفي ++C `static_assert(sizeof(AlifPreConfig) == 9 *
+  sizeof(int32_t))`: أي حقل جديد هناك يفشل البناء هنا بدل أن ينحرف التخطيط بصمت.
+- الأعلام العامة (`_alifIsolatedFlag_`, `_alifIgnoreEnvironmentFlag_`,
+  `_alifUTF8Mode_`) والبيئة (`getenv`) تعبر عبر حواشٍ صغيرة، فتبقى في ++C.
+- `PreConfig.cpp` صار تلقائيًا في قائمة إعادة البناء القسرية المشتقّة (6 كائنات الآن).
+- إثبات التنفيذ: بذر تخريب يجعل `initAlifConfig` يضع وضع العزل بدل وضع ألف،
+  فتصير النتيجة 0 ناجح / 239 فاشلًا مع `ALIF_SABOTAGE=1`، وبلا التخريب 239/0.
+- المتبقي في الملف: `_alifPreConfig_initFromConfig`, `_alifPreConfig_getConfig`,
+  `_alifArgv_asWStrList`, و`_alifPreCMDLine_*` و`precmdline_parseCmdline`.
+
+### شريحة `PreConfig` — الجزء الثاني
+
+- نُقلت أيضًا: `_alifPreConfig_initFromConfig`, `_alifPreConfig_getConfig`,
+  `preCMDLine_getPreConfig`, `preCMDLine_setPreConfig`.
+- `AlifPreCmdline` تُعكس في رست كـ`#[repr(C)] PreCmdline`، ومعها
+  `static_assert(sizeof(AlifPreCmdline) == 48)` في ++C.
+- حقول `AlifConfig` تُقرأ عبر حاشية واحدة بالفهرس (`alifRustC_pcCfgGetInt`:
+  parseArgv, isolated, useEnvironment, devMode, configInit)، فتبقى بنية
+  `AlifConfig` الكبيرة في ++C ولا تُنسخ إلى رست.
+- البوابة السلوكية: مخرجات البرامج السبعة (b1..b6, b11) مطابقة حرفيًا لمخرجات
+  المرجع ++C (`alif-cpp-current`)، صفر فروق. القياس (3 جولات): النسبة الكلية
+  0.953، والمدى 0.904–1.033.
+- المتبقي في الملف: `_alifArgv_asWStrList`, `_alifPreCMDLine_clear`,
+  `_alifPreCMDLine_setArgv`, `_alifPreCMDLine_setConfig`, `preCmdline_parseCmdline`.

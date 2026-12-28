@@ -49,6 +49,14 @@ if ! bash scripts/check-port-symbols.sh linuxBuild/build/alif rust-port/types/po
     exit 1
 fi
 
+echo "== runtime guard coverage"
+if ! ./scripts/check-runtime-guards.sh > /tmp/alif-guards.log 2>&1; then
+    echo "GUARD CHECK FAILED - nothing committed"
+    cat /tmp/alif-guards.log
+    exit 1
+fi
+tail -1 /tmp/alif-guards.log
+
 echo "== tests"
 if ! ./scripts/run-tests.sh linuxBuild/build/alif; then
     echo "TESTS FAILED - nothing committed"

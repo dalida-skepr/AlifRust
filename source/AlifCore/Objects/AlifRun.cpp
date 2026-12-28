@@ -29,6 +29,7 @@ static AlifObject* _alifRun_stringFlagsWithName(const char*, AlifObject*, AlifIn
 	AlifObject*, AlifObject*, AlifCompilerFlags*, AlifIntT); // 50
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT alifRun_fileObject(FILE* _fp, AlifObject* _filename,
 	AlifIntT _closeIt, AlifCompilerFlags* _flags) { // 55
 
@@ -58,6 +59,17 @@ AlifIntT alifRun_fileObject(FILE* _fp, AlifObject* _filename,
 	}
 	return res;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int alifRustRun_fileObject(void*, void*, int32_t, void*);
+}
+
+AlifIntT alifRun_fileObject(FILE* _fp, AlifObject* _filename,
+	AlifIntT _closeIt, AlifCompilerFlags* _flags) { // 55
+	return (AlifIntT)alifRustRun_fileObject((void*)_fp, (void*)_filename,
+		(int32_t)_closeIt, (void*)_flags);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 
@@ -75,6 +87,7 @@ AlifIntT alifRun_fileObject(FILE* _fp, AlifObject* _filename,
 
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT alifRun_simpleFileObject(FILE* _fp, AlifObject* _filename,
 	AlifIntT _closeIt, AlifCompilerFlags* _flags) { // 399
 	AlifIntT ret = -1;
@@ -156,6 +169,32 @@ done:
 	ALIF_XDECREF(mainModule);
 	return ret;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int alifRustRun_simpleFileObject(void*, void*, int32_t, void*);
+void alifRustC_runFlushIO(void);
+void* alifRustC_runFile(void*, void*, int, void*, void*, int, void*);
+}
+
+// alifRun_file وflush_io ساكنتان في هذا الملف، فالمُمرِّران يُعرَّفان هنا لا في الجسر.
+extern "C" void* alifRustC_runFile(void* _fp, void* _filename, int _start, void* _globals,
+	void* _locals, int _closeIt, void* _flags) {
+	return (void*)alifRun_file((FILE*)_fp, (AlifObject*)_filename, (AlifIntT)_start,
+		(AlifObject*)_globals, (AlifObject*)_locals, (AlifIntT)_closeIt,
+		(AlifCompilerFlags*)_flags);
+}
+
+// flush_io ساكنة في هذا الملف، فالمُمرِّر يُعرَّف هنا لا في الجسر.
+extern "C" void alifRustC_runFlushIO(void) {
+	flush_io();
+}
+
+AlifIntT alifRun_simpleFileObject(FILE* _fp, AlifObject* _filename,
+	AlifIntT _closeIt, AlifCompilerFlags* _flags) { // 399
+	return (AlifIntT)alifRustRun_simpleFileObject((void*)_fp, (void*)_filename,
+		(int32_t)_closeIt, (void*)_flags);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 
@@ -193,6 +232,7 @@ AlifIntT _alifRun_simpleStringFlagsWithName(const char* _command,
 
 
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT parse_exitCode(AlifObject* _code, AlifIntT* _exitcodeP) { // 567
 	if (ALIFLONG_CHECK(_code)) {
 		AlifIntT exitcode = (AlifIntT)alifLong_asLongLong(_code);
@@ -210,7 +250,20 @@ static AlifIntT parse_exitCode(AlifObject* _code, AlifIntT* _exitcodeP) { // 567
 	}
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int alifRustRun_parseExitCode(void*, int32_t*);
+}
 
+static AlifIntT parse_exitCode(AlifObject* _code, AlifIntT* _exitcodeP) { // 567
+	int32_t exitcode = 0;
+	int res = alifRustRun_parseExitCode((void*)_code, &exitcode);
+	*_exitcodeP = (AlifIntT)exitcode;
+	return (AlifIntT)res;
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT _alif_handleSystemExit(AlifIntT* _exitcodeP) { // 591
 	AlifIntT inspect = _alif_getConfig()->inspect;
 	if (inspect) {
@@ -267,6 +320,23 @@ static void handle_systemExit(void) { // 630
 		alif_exit(exitcode);
 	}
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int alifRustRun_handleSystemExit(int32_t*);
+void alifRustRun_handleSystemExitAndExit(void);
+}
+
+AlifIntT _alif_handleSystemExit(AlifIntT* _exitcodeP) { // 591
+	int32_t exitcode = 0;
+	int res = alifRustRun_handleSystemExit(&exitcode);
+	*_exitcodeP = (AlifIntT)exitcode;
+	return (AlifIntT)res;
+}
+
+static void handle_systemExit(void) { // 630
+	alifRustRun_handleSystemExitAndExit();
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static void _alifErr_printEx(AlifThread* _thread, AlifIntT _setSysLastVars) { // 640
 	AlifObject* typ{}, * tb{};
@@ -768,6 +838,7 @@ static AlifObject* _alifRun_stringFlagsWithName(const char* _str, AlifObject* _n
 }
 
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifObject* alifRun_file(FILE* _fp, AlifObject* _filename,
 	AlifIntT _start, AlifObject* _globals, AlifObject* _locals,
 	AlifIntT _closeIt, AlifCompilerFlags* _flags) { // 1191
@@ -795,6 +866,18 @@ static AlifObject* alifRun_file(FILE* _fp, AlifObject* _filename,
 
 	return ret;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+void* alifRustRun_file(void*, void*, int32_t, void*, void*, int32_t, void*);
+}
+
+static AlifObject* alifRun_file(FILE* _fp, AlifObject* _filename,
+	AlifIntT _start, AlifObject* _globals, AlifObject* _locals,
+	AlifIntT _closeIt, AlifCompilerFlags* _flags) { // 1191
+	return (AlifObject*)alifRustRun_file((void*)_fp, (void*)_filename, (int32_t)_start,
+		(void*)_globals, (void*)_locals, (int32_t)_closeIt, (void*)_flags);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 AlifObject* alifRun_stringFlags(const char* _str, AlifIntT _start, AlifObject* _globals,
@@ -848,6 +931,7 @@ static void flush_io(void) { // 1279
 	_alifErr_setRaisedException(thread, exc);
 }
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifObject* run_mod(ModuleTy _mod, AlifObject* _filename,
 	AlifObject* _globals, AlifObject* _locals, AlifCompilerFlags* _flags,
 	AlifASTMem* _astMem, AlifObject* _interactiveSrc, AlifIntT _generateNewSource) { // 1299
@@ -929,6 +1013,26 @@ static AlifObject* run_mod(ModuleTy _mod, AlifObject* _filename,
 	ALIF_DECREF(co);
 	return v;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+void* alifRustRun_runMod(void*, void*, void*, void*, void*, void*, void*, int32_t);
+void* alifRustC_runEvalCodeObj(void*, void*, void*, void*);
+}
+
+// runEval_codeObj ساكنة هنا، فمُمرِّرها يُعرَّف في هذا الملف لا في الجسر.
+extern "C" void* alifRustC_runEvalCodeObj(void* _thread, void* _co, void* _globals, void* _locals) {
+	return (void*)runEval_codeObj((AlifThread*)_thread, (AlifCodeObject*)_co,
+		(AlifObject*)_globals, (AlifObject*)_locals);
+}
+
+static AlifObject* run_mod(ModuleTy _mod, AlifObject* _filename,
+	AlifObject* _globals, AlifObject* _locals, AlifCompilerFlags* _flags,
+	AlifASTMem* _astMem, AlifObject* _interactiveSrc, AlifIntT _generateNewSource) { // 1299
+	return (AlifObject*)alifRustRun_runMod((void*)_mod, (void*)_filename, (void*)_globals,
+		(void*)_locals, (void*)_flags, (void*)_astMem, (void*)_interactiveSrc,
+		(int32_t)_generateNewSource);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 

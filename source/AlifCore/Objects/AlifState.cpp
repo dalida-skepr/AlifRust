@@ -153,6 +153,7 @@ static void init_runtime(AlifRuntime* _runtime, AlifOpenCodeHookFunction _openCo
 	_runtime->selfInitialized = 1;
 }
 
+#ifndef ALIF_RUST_RUNTIME
 AlifStatus _alifRuntimeState_init(AlifRuntime* _runtime) { // 441
 
 	AlifOpenCodeHookFunction openCodeHook = _runtime->openCodeHook;
@@ -193,6 +194,8 @@ void _alifRuntimeState_fini(AlifRuntime* _Runtime) { // 477
 }
 
 
+
+#endif /* !ALIF_RUST_RUNTIME */
 
 // --------------------
 //		lifecycle
