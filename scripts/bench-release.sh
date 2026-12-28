@@ -28,6 +28,7 @@ def run(binary, prog):
     subprocess.run([binary, prog], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return time.perf_counter() - t
 total_new = total_ref = 0.0
+allA, allB = {}, {}
 print("program      new(ms)  ref(ms)  ratio")
 for name in progs:
     prog = f'benchmarks/{name}.alif'
@@ -37,8 +38,19 @@ for name in progs:
             a.append(run(new, prog)); b.append(run(ref, prog))
         else:
             b.append(run(ref, prog)); a.append(run(new, prog))
+    allA[name], allB[name] = a, b
     ma, mb = statistics.median(a), statistics.median(b)
     total_new += ma; total_ref += mb
     print(f"{name:<12} {ma*1000:8.0f} {mb*1000:8.0f}  {ma/mb:.3f}")
 print(f"{'TOTAL':<12} {total_new*1000:8.0f} {total_ref*1000:8.0f}  {total_new/total_ref:.3f}")
+# Round-to-round spread of the total, so the body can say how steady the figure
+# it quotes is. Three fields, so the caller's NF==4 row parser skips it.
+per = []
+for i in range(rounds):
+    tn = sum(allA[n][i] for n in progs)
+    tr = sum(allB[n][i] for n in progs)
+    if tr > 0:
+        per.append(tn / tr)
+if per:
+    print(f"spread {min(per):.3f} {max(per):.3f}")
 PY

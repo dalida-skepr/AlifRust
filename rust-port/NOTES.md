@@ -3398,6 +3398,12 @@ only removing slow C++.
   `formatTo` يُرجع `-1` ويُسقط الرسالة كلها. الخطأ الظاهر إذن ليس «رسالة مشوّهة» بل «لا رسالة»، وهذا
   أسوأ لأنه يشبه خطأً آخر تمامًا. أي مخزن ثابت في مسار التنسيق يجب أن يُقاس بأطول رسالة في الشجرة لا
   بأقصرها.
+- **رمز ++C يُصرَّح به يدويًا في ملف جسر: المتغيّرات خارج كتلة `extern "C"`.** كائن النص كان
+  يصرّح `extern AlifHashSecretT _alifHashSecret_;` داخل كتلة `extern "C"`، فطلب رباطة C اسمًا غير
+  مشوّه، والتعريف في `AlifHash.cpp` برباطة ++C. على لينكس لا يظهر الفرق أبدًا: GCC/Itanium لا
+  يشوّه أسماء المتغيّرات العامة، فالرمز نفسه. وMSVC يشوّها، فسقط الربط على ويندوز وحده بـLNK2001
+  بعد بناء كامل ناجح على المنصتين الأخريين. القاعدة: كل رمز يُصرَّح به بيد في ملف جسر يبقى برباطة
+  ++C إن كان متغيّرًا (خارج الكتلة)، ولا بوابة لينكس تستطيع كشف هذا الصنف.
 - **`grep -q` في أنبوب تحت `set -o pipefail` فحصٌ لا يُعتمد عليه.** خروج `grep -q` عند أول
   مطابقة يقتل المنتج بـSIGPIPE، فيصير حال الأنبوب فاشلًا ولو وُجد النمط: بوابة التنسيق نجحت
   مرتين ثم أسقطت نفسها مرة، والسبب أن `nm | grep -q` سبق `nm`. الحل: `nm > file` ثم
@@ -3917,3 +3923,61 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
 - إثبات أن المسار الرستي هو المنفَّذ: بذر تخريب يرجع 0 يجعل كل بدء يفشل بـ
   `Fatal Alif error: error evaluating initial values` ورمز 1، وبلا التخريب
   نفس الثنائي يمرّ. الرموز الثلاثة موجودة في `nm` على الثنائي.
+
+## Division by zero: the raise was commented out, and the error type was not exported
+
+Division by zero took the interpreter down instead of raising. `1 \ 0`, `1 \* 0` and
+`1 \\ 0` all segfaulted (rc 139) on the port and on the C++ reference alike, which is why
+it looked like a shared defect rather than a port bug. Three things were true at once:
+
+1. `LongObject.cpp` carried the ZeroDivisionError raise commented out at the three places
+   that need it (`long_divrem`, `long_rem`, `long_trueDivide`), and the single-digit fast
+   paths (`fast_floorDiv`, `fast_mod`) never looked at the divisor at all. A null came
+   back with no error set, and the caller used it.
+2. `_alifExcZeroDivisionError_` does not exist in this core, and `ZeroDivisionError` is
+   commented out of the language's exception table in `Exceptions.cpp`, so restoring those
+   lines as written could not compile. That is why they were commented in the first place.
+3. `_alifExcArithmeticError_` was defined in `Exceptions.cpp` but not declared in
+   `AlifErrors.h`, so no other file could raise it either.
+
+What the fix does: guards the divisor before every fast path, restores the raise at the
+three slow-path sites, and raises `_alifExcArithmeticError_` ("القسمة على صفر"), declaring
+it in `AlifErrors.h`. ArithmeticError rather than a new type because it is the language's
+existing arithmetic base and the corpus already catches `خطأ_حسابي`; inventing
+ZeroDivisionError means inventing its Arabic name, which is the owner's call, not ours.
+If he wants the narrower type, the change is the exception table plus these six sites.
+
+Evidence, both engines on one tree: `tests/conf160_div_zero_vars.alif` uses variables, not
+constants, because constant operands are folded and never reach the runtime path that was
+broken. All three operators raise, are caught, and normal division still returns 3.5, 3, 1.
+`conf120_try` and `conf155_div_by_zero` had empty `.expected` files and were on the
+known-crash list; both now pass with real tracebacks, `conf122_traceback` with them, and
+the known-crash list is down from seven to four. Port and reference each report
+227 passed, 0 failed.
+
+### The zero-division fix is one instance of a file-wide pattern
+
+`LongObject.cpp` still has eighteen commented-out error raises, every one of them a path
+that returns null or -1 with nothing set for the caller to see. Two are typos that could
+never have compiled (`alifExcOverflowError_` with no leading underscore at 835, and
+`alifExc_typeError` at 1205), which is the tell: these were commented to get a build, not
+because the errors were wrong.
+
+	114, 132, 157   alifErr_noMemory        (allocation failures)
+	835             OverflowError, typo    "int too big to convert"
+	891             TypeError              "expect int, got"
+	897             ValueError             "Cannot convert negative int"
+	1205            TypeError, typo
+	1480            TypeError              intToDecimalString returned a str
+	1552, 1611      ValueError             _MAX_STR_DIGITS (to string)
+	2033            ValueError             string too large to convert
+	2310, 2457, 2486 ValueError            _MAX_STR_DIGITS (from string)
+	2337            ValueError             int() base out of range
+	3684            ValueError             (int_from_string tail)
+	4033, 4119      ValueError, typo       "negative shift count"
+
+Each is the same shape as the division bug: the guard fires, no exception is set, a null
+travels, and whatever uses it next decides whether the process survives. The reachable ones
+worth a test each, cheapest first: `int("x", 1)` (2337), `1 << -1` (4033/4119), and
+`int(b"\xff", ...)` negative-native-bytes (897). Fix the typo'd ones by writing the call
+correctly rather than uncommenting it.
