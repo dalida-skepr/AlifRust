@@ -1876,7 +1876,9 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 			break;
 		}
 		value.type = sizemod;
-		AlifFormatSpec spec{ 'd', flags, width, precision };
+		/* الحرف الحقيقي، لا 'd' ثابتًا: المحرّك يختار الأساس والإشارة منه،
+		   فتمرير 'd' لمجموعة x/o/u/X كان يطبع قيمة `value.i` وحدها (صفرًا). */
+		AlifFormatSpec spec{ (AlifIntT)*_f, flags, width, precision };
 		uint32_t formatted[4096];
 		AlifSizeT n = alifRustUStr_formatTo(formatted, 4096, &spec, &value);
 		if (n < 0)
