@@ -31,7 +31,9 @@ Two rules this file exists to enforce, both learned the hard way:
 --plan prints the assignment (and any program that would change name) without
 writing a single file.
 """
+import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -69,6 +71,41 @@ if not os.path.exists(REF):
 MANIFEST = os.path.join(ROOT, "scripts", "conformance_generated.txt")
 TESTS = os.path.join(ROOT, "tests")
 STAGE = os.path.join(TESTS, ".promote_stage")
+# Measuring 395 programs against two binaries takes about 150 seconds, longer
+# than one command window, so the measurement is cached: a program already
+# measured against these exact binaries is not measured again on the next pass.
+# The key carries the binary bytes, so a rebuild invalidates it by itself.
+CACHE = "/tmp/alif_promote_cache.json"
+
+def cache_key():
+    h = hashlib.sha1()
+    for path in (REF, CAND):
+        with open(path, "rb") as f:
+            while True:
+                chunk = f.read(1 << 20)
+                if not chunk:
+                    break
+                h.update(chunk)
+    return h.hexdigest()
+
+
+KEY = cache_key()
+cache = {}
+if os.path.exists(CACHE):
+    try:
+        with open(CACHE, encoding="utf-8") as f:
+            stored = json.load(f)
+        if stored.get("key") == KEY:
+            cache = stored.get("programs", {})
+    except (ValueError, OSError):
+        cache = {}
+
+def save_cache():
+    try:
+        with open(CACHE, "w", encoding="utf-8") as f:
+            json.dump({"key": KEY, "programs": cache}, f)
+    except OSError:
+        pass
 
 # What this script generated last time comes from a committed manifest, never
 # from the file name: the repository also carries hand-written confNN tests from
@@ -90,17 +127,30 @@ previous_paths = set(path for path, _ in entries)
 names = sorted(f[:-5] for f in os.listdir(CORPUS) if f.endswith(".alif"))
 
 # A number already used by a file this script did not write belongs to main.
+# A file left behind by an interrupted run of this script is not main's: the
+# measurement cache knows every path the last pass wrote, and a number that is
+# only held by one of those is still ours to reuse. Without this the leftovers
+# of an interrupted pass shift every later allocation on the next one, and the
+# expected text of a program ends up naming a different file.
+left_by_us = set(cache.keys())
 reserved = set()
 for f in os.listdir(TESTS):
     if f.startswith("conf") and f.endswith(".alif"):
-        if os.path.join("tests", f) not in previous_paths:
-            reserved.add(f.split("_", 1)[0])
+        rel = os.path.join("tests", f)
+        if rel in previous_paths or rel in left_by_us:
+            continue
+        reserved.add(f.split("_", 1)[0])
 
 # The ownership map: corpus program -> the path it already owns.
 own = {}
 for path, name in entries:
     if name:
         own[name] = path
+# A program measured by an interrupted pass keeps the path that pass gave it:
+# the cache records the corpus name beside the path it was written at.
+for path, entry in cache.items():
+    if len(entry) > 2 and entry[2] and entry[2] not in own:
+        own[entry[2]] = path
 
 # Migration from a v1 manifest, which recorded only the path: reproduce the
 # positional mapping that produced those paths, and freeze it as the starting
@@ -184,6 +234,24 @@ written = set()         # every .alif this run put at a final path
 for name, dst in plan:
     src = os.path.join(CORPUS, name + ".alif")
     dst_abs = os.path.join(ROOT, dst)
+    cached = cache.get(name)
+    if cached is not None:
+        kind = cached[0]
+        if kind == "promote":
+            shutil.copyfile(src, dst_abs)
+            written.add(dst)
+            with open(os.path.join(STAGE, os.path.basename(dst)[:-5] + ".expected"),
+                      "w", encoding="utf-8") as f:
+                f.write(cached[1])
+            staged.append((dst[:-5] + ".expected",
+                           os.path.join(STAGE, os.path.basename(dst)[:-5] + ".expected")))
+            generated.append((dst, name))
+            promoted += 1
+            continue
+        if kind == "skip":
+            print("skip (cached): %s" % name)
+            continue
+    save_cache()
     shutil.copyfile(src, dst_abs)
     written.add(dst)
     # stdin comes from /dev/null, the way scripts/run-tests.sh does it: a
@@ -203,6 +271,7 @@ for name, dst in plan:
                 or other.returncode != run.returncode):
             os.remove(dst_abs)
             written.discard(dst)
+            cache[name] = ["skip"]
             if name in KNOWN_DIFFS:
                 print("skip (documented difference, see scripts/conformance_known_diffs.txt): %s"
                       % name)
@@ -221,6 +290,7 @@ for name, dst in plan:
     if run.returncode < 0 or other.returncode < 0:
         os.remove(dst_abs)
         written.discard(dst)
+        cache[name] = ["skip"]
         if name in KNOWN_CRASHES:
             print("skip (known language crash, signal %d): %s"
                   % (-min(run.returncode, other.returncode), name))
@@ -234,6 +304,7 @@ for name, dst in plan:
         # A memory address in the output cannot be pinned in an .expected file.
         os.remove(dst_abs)
         written.discard(dst)
+        cache[name] = ["skip"]
         print("skip (address in output): %s" % name)
         continue
     stage_path = os.path.join(STAGE, os.path.basename(dst)[:-5] + ".expected")
@@ -241,7 +312,10 @@ for name, dst in plan:
         f.write(text)
     staged.append((dst[:-5] + ".expected", stage_path))
     generated.append((dst, name))
+    cache[name] = ["promote", text]
     promoted += 1
+
+save_cache()
 
 # Commit phase: everything above measured clean, so now the series may change.
 for final, stage_path in staged:

@@ -1,373 +1,376 @@
-tests/conf01_arith.alif
-tests/conf02_int_edges.alif
-tests/conf03_compare.alif
-tests/conf04_logic.alif
-tests/conf05_ternary.alif
-tests/conf06_assign.alif
-tests/conf07_strings.alif
-tests/conf08_format_big.alif
-tests/conf09_import_ok.alif
-tests/conf10_import_as.alif
-tests/conf11_import_star.alif
-tests/conf12_import_twice.alif
-tests/conf13_import_missing.alif
-tests/conf14_circular_a.alif
-tests/conf15_circular_b.alif
-tests/conf16_sort_key.alif
-tests/conf17_string_slice.alif
-tests/conf18_sort_reverse.alif
-tests/conf19_sort_key_raises.alif
-tests/conf20_sort_incomparable.alif
-tests/conf21_sort_incomparable_then.alif
-tests/conf22_slice_step.alif
-tests/conf23_slice_string_step.alif
-tests/conf24_slice_empty.alif
-tests/conf25_nested_comp.alif
-tests/conf26_class_dunder_enter.alif
-tests/conf27_fstring.alif
-tests/conf28_class_super.alif
-tests/conf29_class_static.alif
-tests/conf30_format_empty.alif
-tests/conf31_format_unknown_spec.alif
-tests/conf32_format_nested_braces.alif
-tests/conf33_alias_list.alif
-tests/conf34_alias_nested.alif
-tests/conf35_str_index_error.alif
-tests/conf36_math_import.alif
-tests/conf37_math_abs.alif
-tests/conf38_math_sqrt.alif
-tests/conf39_math_floor.alif
-tests/conf40_math_pi.alif
-tests/conf41_math_trig.alif
-tests/conf42_sys_module.alif
-tests/conf43_format_negative.alif
-tests/conf44_format_big_float.alif
-tests/conf45_list_mutate.alif
-tests/conf46_int_str_roundtrip.alif
-tests/conf47_dict_unhashable.alif
-tests/conf48_set_ops.alif
-tests/conf49_dict_values_iter.alif
-tests/conf50_list_multiply_alias.alif
-tests/conf51_exception_group.alif
-tests/conf52_deep_recursion.alif
-tests/conf53_bool_int_compare.alif
-tests/conf54_lambda_default.alif
-tests/conf55_list_comp.alif
-tests/conf56_negative_step_string.alif
-tests/conf57_nested_call_chain.alif
-tests/conf58_print_unicode_sep.alif
-tests/conf59_mutual_recursion.alif
-tests/conf60_deep_list_nesting.alif
-tests/conf61_deep_dict_nesting.alif
-tests/conf62_big_list_alloc.alif
-tests/conf63_long_string_repeat.alif
-tests/conf64_huge_int_digits.alif
-tests/conf65_huge_int_parse.alif
-tests/conf66_nested.alif
-tests/conf67_huge_int_multiply.alif
-tests/conf68_huge_power.alif
-tests/conf69_huge_slice.alif
-tests/conf70_recursive_repr.alif
-tests/conf71_deep_call_traceback.alif
-tests/conf72_many_args.alif
-tests/conf73_nested_compare.alif
-tests/conf74_big_output.alif
-tests/conf75_string_big_format.alif
-tests/conf76_tuple.alif
-tests/conf77_int_str_base.alif
-tests/conf78_catch_recursion.alif
-tests/conf79_catch_recursion_any.alif
-tests/conf80_catch_digit_limit.alif
-tests/conf81_catch_string_repeat.alif
-tests/conf82_recursion_via_method.alif
-tests/conf83_recursion_via_comp.alif
-tests/conf84_int_to_float_extreme.alif
-tests/conf85_int_to_float_small.alif
-tests/conf86_dict.alif
-tests/conf87_huge_dict.alif
-tests/conf88_huge_slice_step.alif
-tests/conf89_catch_then_continue.alif
-tests/conf90_nested_catch.alif
-tests/conf91_repeat_safe_limit.alif
-tests/conf92_guard_runs_100.alif
-tests/conf93_guard_runs_200.alif
-tests/conf94_guard_runs_500.alif
-tests/conf95_guard_runs_998.alif
-tests/conf96_guard_raises_1000.alif
-tests/conf97_guard_raises_2000.alif
-tests/conf98_guard_raises_4000.alif
-tests/conf99_guard_raises_999.alif
-tests/conf100_guard_caught_at_999.alif
-tests/conf101_guard_boundary_pair.alif
-tests/conf102_dict_items.alif
-tests/conf103_opcode_load_fast_check.alif
-tests/conf104_opcode_extended_arg.alif
-tests/conf105_opcode_pop_jump_if_none.alif
-tests/conf106_opcode_set_add.alif
-tests/conf107_opcode_store_global.alif
-tests/conf108_range.alif
-tests/conf109_for.alif
-tests/conf110_while.alif
-tests/conf111_function.alif
-tests/conf112_recursion.alif
-tests/conf113_closure.alif
-tests/conf114_class.alif
-tests/conf115_inherit.alif
-tests/conf116_try_finally.alif
-tests/conf117_error_name.alif
-tests/conf118_error_type.alif
-tests/conf119_error_key.alif
-tests/conf120_error_value.alif
-tests/conf121_error_attr.alif
-tests/conf122_generator.alif
-tests/conf123_builtins.alif
-tests/conf124_unicode.alif
-tests/conf125_print_opts.alif
-tests/conf126_convert.alif
-tests/conf127_nested_loops.alif
-tests/conf128_del.alif
-tests/conf129_str_methods.alif
-tests/conf130_deep_nest.alif
-tests/conf131_bool_ops.alif
-tests/conf132_negative_index.alif
-tests/conf133_mod_floor.alif
-tests/conf134_scope.alif
-tests/conf135_float_repr.alif
-tests/conf136_float_cmp.alif
-tests/conf137_float_ops.alif
-tests/conf138_float_to_int.alif
-tests/conf139_int_to_float.alif
-tests/conf140_bigint_boundary.alif
-tests/conf141_bigint_div.alif
-tests/conf142_bigint_float_cmp.alif
-tests/conf143_bigint_float_mix.alif
-tests/conf144_int_print_boundary.alif
-tests/conf145_float_format_specs.alif
-tests/conf146_float_str.alif
-tests/conf147_float_parse.alif
-tests/conf148_round_trip.alif
-tests/conf149_float_mod.alif
-tests/conf150_dict_mutate_insert.alif
-tests/conf151_dict_mutate_delete.alif
-tests/conf152_dict_order.alif
-tests/conf153_dict_eq.alif
-tests/conf154_dict_nested.alif
-tests/conf155_dict_from_pairs.alif
-tests/conf156_unicode_len.alif
-tests/conf157_unicode_slice.alif
-tests/conf158_unicode_case.alif
-tests/conf159_unicode_split.alif
-tests/conf160_unicode_strip.alif
-tests/conf161_unicode_concat.alif
-tests/conf162_unicode_find.alif
-tests/conf163_unicode_count.alif
-tests/conf164_exc_cause.alif
-tests/conf165_exc_reraise.alif
-tests/conf166_exc_finally_return.alif
-tests/conf167_exc_nested.alif
-tests/conf168_exc_custom.alif
-tests/conf169_exc_str.alif
-tests/conf170_exc_in_init.alif
-tests/conf171_exc_finally_raise.alif
-tests/conf172_exc_else_raise.alif
-tests/conf173_int_float_div.alif
-tests/conf174_mod_signs_float.alif
-tests/conf175_pow_float.alif
-tests/conf176_compare_chain.alif
-tests/conf177_len_slice.alif
-tests/conf178_compare.alif
-tests/conf179_concat.alif
-tests/conf180_iter.alif
-tests/conf181_mixed.alif
-tests/conf182_marks.alif
-tests/conf183_minmax.alif
-tests/conf184_enumerate_pair.alif
-tests/conf185_type.alif
-tests/conf187_bool_convert.alif
-tests/conf187_basic.alif
-tests/conf188_inherit.alif
-tests/conf189_parent_ctor.alif
-tests/conf190_explicit_parent.alif
-tests/conf191_class_attr.alif
-tests/conf192_context.alif
-tests/conf193_super_args.alif
-tests/conf194_ctor_default.alif
-tests/conf195_context_error.alif
-tests/conf196_mutate.alif
-tests/conf197_chain.alif
-tests/conf198_context_value.alif
-tests/conf199_instances.alif
-tests/conf200_chain.alif
-tests/conf201_equality.alif
-tests/conf202_truthiness.alif
-tests/conf203_ternary.alif
-tests/conf204_precedence.alif
-tests/conf205_identity.alif
-tests/conf206_slice_step.alif
-tests/conf207_slice_assign.alif
-tests/conf208_set_ops.alif
-tests/conf209_dict_missing.alif
-tests/conf210_comp_if.alif
-tests/conf211_alias.alif
-tests/conf212_str_int.alif
-tests/conf213_float_parse.alif
-tests/conf214_while.alif
-tests/conf215_for.alif
-tests/conf216_truthiness.alif
-tests/conf217_nested.alif
-tests/conf218_for_else.alif
-tests/conf219_list_mutate.alif
-tests/conf220_dict_mutate.alif
-tests/conf221_reverse.alif
-tests/conf222_recursion.alif
-tests/conf223_nested_list.alif
-tests/conf224_big_string.alif
-tests/conf225_limit.alif
-tests/conf226_limit_exact.alif
-tests/conf227_delete.alif
-tests/conf228_literal.alif
-tests/conf229_comprehension.alif
-tests/conf230_views.alif
-tests/conf231_iter.alif
-tests/conf232_remove_workaround.alif
-tests/conf233_delete.alif
-tests/conf234_views.alif
-tests/conf235_attr.alif
-tests/conf236_call.alif
-tests/conf237_args.alif
-tests/conf238_kwargs.alif
-tests/conf239_none_attr.alif
-tests/conf240_index_type.alif
-tests/conf241_order.alif
-tests/conf242_types.alif
-tests/conf243_reraise.alif
-tests/conf244_nested.alif
-tests/conf245_cause.alif
-tests/conf246_handler_raise.alif
-tests/conf247_noerror.alif
-tests/conf248_return.alif
-tests/conf249_function.alif
-tests/conf250_tuple_handlers.alif
-tests/conf251_no_base.alif
-tests/conf252_write_read.alif
-tests/conf253_append.alif
-tests/conf254_missing.alif
-tests/conf255_align.alif
-tests/conf256_precision.alif
-tests/conf257_fill.alif
-tests/conf258_str.alif
-tests/conf259_multi.alif
-tests/conf260_comma.alif
-tests/conf261_width_arabic.alif
-tests/conf262_nested_width.alif
-tests/conf263_bool.alif
-tests/conf264_negative_pad.alif
-tests/conf265_none_width.alif
-tests/conf266_defaults.alif
-tests/conf267_kwargs.alif
-tests/conf268_default_mut.alif
-tests/conf269_varargs.alif
-tests/conf270_kwargs.alif
-tests/conf271_nested.alif
-tests/conf272_print_opts.alif
-tests/conf273_print_sep.alif
-tests/conf274_recursion.alif
-tests/conf275_print_end.alif
-tests/conf276_sorted.alif
-tests/conf277_docstring.alif
-tests/conf278_return_fn.alif
-tests/conf279_nested_in_params.alif
-tests/conf280_basic.alif
-tests/conf281_twice.alif
-tests/conf282_range_step.alif
-tests/conf283_iter_dict.alif
-tests/conf284_enumerate.alif
-tests/conf285_next_probe.alif
-tests/conf286_gen_return.alif
-tests/conf287_module.alif
-tests/conf288_from_as.alif
-tests/conf289_missing.alif
-tests/conf290_write_read.alif
-tests/conf291_lines.alif
-tests/conf292_append.alif
-tests/conf293_missing.alif
-tests/conf294_read_lines.alif
-tests/conf295_math_probe.alif
-tests/conf296_time_names.alif
-tests/conf297_list_methods.alif
-tests/conf298_dict_methods.alif
-tests/conf299_set_methods.alif
-tests/conf300_range_step.alif
-tests/conf301_enumerate.alif
-tests/conf302_dict_loop.alif
-tests/conf303_index_loop.alif
-tests/conf304_while_break.alif
-tests/conf305_nested.alif
-tests/conf306_import.alif
-tests/conf307_missing.alif
-tests/conf308_own_module.alif
-tests/conf309_star.alif
-tests/conf310_local_import.alif
-tests/conf311_twice.alif
-tests/conf312_error_module.alif
-tests/conf313_error_module2.alif
-tests/conf314_big_int.alif
-tests/conf315_convert.alif
-tests/conf316_float.alif
-tests/conf317_floor_neg.alif
-tests/conf318_convert.alif
-tests/conf319_float_ops.alif
-tests/conf320_chain.alif
-tests/conf321_int_edges.alif
-tests/conf322_literals.alif
-tests/conf323_mixed.alif
-tests/conf324_float.alif
-tests/conf325_align.alif
-tests/conf326_percent.alif
-tests/conf327_bigint.alif
-tests/conf328_int_percent.alif
-tests/conf329_div_int.alif
-tests/conf330_div_float.alif
-tests/conf331_mod_neg.alif
-tests/conf332_floor_neg.alif
-tests/conf333_pow.alif
-tests/conf334_bits.alif
-tests/conf335_aug.alif
-tests/conf336_precedence.alif
-tests/conf337_mixed.alif
-tests/conf338_str_ops.alif
-tests/conf339_nested.alif
-tests/conf340_escapes.alif
-tests/conf341_keys.alif
-tests/conf342_float.alif
-tests/conf343_unicode.alif
-tests/conf344_names.alif
-tests/conf345_absent_forms.alif
-tests/conf346_async.alif
-tests/conf347_fstring.alif
-tests/conf348_elseif.alif
-tests/conf349_exponent.alif
-tests/conf350_power_star.alif
-tests/conf351_slash.alif
-tests/conf352_set_len.alif
-tests/conf353_closure.alif
-tests/conf354_nested_params.alif
-tests/conf355_global.alif
-tests/conf356_shadow.alif
-tests/conf357_basic.alif
-tests/conf358_comp.alif
-tests/conf359_jard.alif
-tests/conf360_affix.alif
-tests/conf361_replace.alif
-tests/conf362_find.alif
-tests/conf363_digit.alif
-tests/conf364_slice.alif
-tests/conf365_ops.alif
-tests/conf366_compare.alif
-tests/conf367_methods.alif
-tests/conf368_combining.alif
-tests/conf369_keys.alif
-tests/conf370_edges.alif
-tests/conf371_replace_empty.alif
-tests/conf372_ا.alif
-tests/conf373_ب.alif
+tests/conf01_arith.alif	01_arith
+tests/conf02_int_edges.alif	03_int_edges
+tests/conf03_compare.alif	05_compare
+tests/conf04_logic.alif	06_logic
+tests/conf05_ternary.alif	07_ternary
+tests/conf06_assign.alif	08_assign
+tests/conf07_strings.alif	09_strings
+tests/conf08_format_big.alif	100_format_big
+tests/conf09_import_ok.alif	101_import_ok
+tests/conf10_import_as.alif	102_import_as
+tests/conf11_import_star.alif	103_import_star
+tests/conf12_import_twice.alif	104_import_twice
+tests/conf13_import_missing.alif	105_import_missing
+tests/conf14_circular_a.alif	107_circular_a
+tests/conf15_circular_b.alif	108_circular_b
+tests/conf16_sort_key.alif	109_sort_key
+tests/conf17_string_slice.alif	10_string_slice
+tests/conf18_sort_reverse.alif	110_sort_reverse
+tests/conf19_sort_key_raises.alif	111_sort_key_raises
+tests/conf20_sort_incomparable.alif	112_sort_incomparable
+tests/conf21_sort_incomparable_then.alif	113_sort_incomparable_then
+tests/conf22_slice_step.alif	114_slice_step
+tests/conf23_slice_string_step.alif	115_slice_string_step
+tests/conf24_slice_empty.alif	116_slice_empty
+tests/conf25_nested_comp.alif	117_nested_comp
+tests/conf26_class_dunder_enter.alif	118_class_dunder_enter
+tests/conf27_fstring.alif	11_fstring
+tests/conf28_class_super.alif	120_class_super
+tests/conf29_class_static.alif	121_class_static
+tests/conf30_format_empty.alif	123_format_empty
+tests/conf31_format_unknown_spec.alif	124_format_unknown_spec
+tests/conf32_format_nested_braces.alif	125_format_nested_braces
+tests/conf33_alias_list.alif	126_alias_list
+tests/conf34_alias_nested.alif	127_alias_nested
+tests/conf35_str_index_error.alif	128_str_index_error
+tests/conf36_math_import.alif	129_math_import
+tests/conf37_math_abs.alif	130_math_abs
+tests/conf38_math_sqrt.alif	131_math_sqrt
+tests/conf39_math_floor.alif	132_math_floor
+tests/conf40_math_pi.alif	133_math_pi
+tests/conf41_math_trig.alif	134_math_trig
+tests/conf42_sys_module.alif	136_sys_module
+tests/conf43_format_negative.alif	138_format_negative
+tests/conf44_format_big_float.alif	139_format_big_float
+tests/conf45_list_mutate.alif	13_list_mutate
+tests/conf46_int_str_roundtrip.alif	140_int_str_roundtrip
+tests/conf47_dict_unhashable.alif	141_dict_unhashable
+tests/conf48_set_ops.alif	142_set_ops
+tests/conf49_dict_values_iter.alif	143_dict_values_iter
+tests/conf50_list_multiply_alias.alif	144_list_multiply_alias
+tests/conf51_exception_group.alif	146_exception_group
+tests/conf52_deep_recursion.alif	147_deep_recursion
+tests/conf53_bool_int_compare.alif	148_bool_int_compare
+tests/conf54_lambda_default.alif	149_lambda_default
+tests/conf55_list_comp.alif	14_list_comp
+tests/conf56_negative_step_string.alif	150_negative_step_string
+tests/conf57_nested_call_chain.alif	151_nested_call_chain
+tests/conf58_print_unicode_sep.alif	152_print_unicode_sep
+tests/conf59_mutual_recursion.alif	153_mutual_recursion
+tests/conf60_deep_list_nesting.alif	154_deep_list_nesting
+tests/conf61_deep_dict_nesting.alif	155_deep_dict_nesting
+tests/conf62_big_list_alloc.alif	156_big_list_alloc
+tests/conf63_long_string_repeat.alif	157_long_string_repeat
+tests/conf64_huge_int_digits.alif	158_huge_int_digits
+tests/conf65_huge_int_parse.alif	159_huge_int_parse
+tests/conf66_nested.alif	15_nested
+tests/conf67_huge_int_multiply.alif	160_huge_int_multiply
+tests/conf68_huge_power.alif	161_huge_power
+tests/conf69_huge_slice.alif	163_huge_slice
+tests/conf70_recursive_repr.alif	164_recursive_repr
+tests/conf71_deep_call_traceback.alif	165_deep_call_traceback
+tests/conf72_many_args.alif	166_many_args
+tests/conf73_nested_compare.alif	167_nested_compare
+tests/conf74_big_output.alif	168_big_output
+tests/conf75_string_big_format.alif	169_string_big_format
+tests/conf76_tuple.alif	16_tuple
+tests/conf77_int_str_base.alif	170_int_str_base
+tests/conf78_catch_recursion.alif	171_catch_recursion
+tests/conf79_catch_recursion_any.alif	172_catch_recursion_any
+tests/conf80_catch_digit_limit.alif	173_catch_digit_limit
+tests/conf81_catch_string_repeat.alif	175_catch_string_repeat
+tests/conf82_recursion_via_method.alif	176_recursion_via_method
+tests/conf83_recursion_via_comp.alif	177_recursion_via_comp
+tests/conf84_int_to_float_extreme.alif	178_int_to_float_extreme
+tests/conf85_int_to_float_small.alif	179_int_to_float_small
+tests/conf86_dict.alif	17_dict
+tests/conf87_huge_dict.alif	180_huge_dict
+tests/conf88_huge_slice_step.alif	181_huge_slice_step
+tests/conf89_catch_then_continue.alif	183_catch_then_continue
+tests/conf90_nested_catch.alif	184_nested_catch
+tests/conf91_repeat_safe_limit.alif	185_repeat_safe_limit
+tests/conf92_guard_runs_100.alif	186_guard_runs_100
+tests/conf93_guard_runs_200.alif	186_guard_runs_200
+tests/conf94_guard_runs_500.alif	186_guard_runs_500
+tests/conf95_guard_runs_998.alif	186_guard_runs_998
+tests/conf96_guard_raises_1000.alif	187_guard_raises_1000
+tests/conf97_guard_raises_2000.alif	187_guard_raises_2000
+tests/conf98_guard_raises_4000.alif	187_guard_raises_4000
+tests/conf99_guard_raises_999.alif	187_guard_raises_999
+tests/conf100_guard_caught_at_999.alif	188_guard_caught_at_999
+tests/conf101_guard_boundary_pair.alif	189_guard_boundary_pair
+tests/conf102_dict_items.alif	18_dict_items
+tests/conf103_opcode_load_fast_check.alif	190_opcode_load_fast_check
+tests/conf104_opcode_extended_arg.alif	191_opcode_extended_arg
+tests/conf105_opcode_pop_jump_if_none.alif	192_opcode_pop_jump_if_none
+tests/conf106_opcode_set_add.alif	193_opcode_set_add
+tests/conf107_opcode_store_global.alif	194_opcode_store_global
+tests/conf108_range.alif	20_range
+tests/conf109_for.alif	21_for
+tests/conf110_while.alif	22_while
+tests/conf111_function.alif	23_function
+tests/conf112_recursion.alif	24_recursion
+tests/conf113_closure.alif	25_closure
+tests/conf114_class.alif	26_class
+tests/conf115_inherit.alif	27_inherit
+tests/conf386_try.alif	28_try
+tests/conf116_try_finally.alif	29_try_finally
+tests/conf387_traceback.alif	30_traceback
+tests/conf117_error_name.alif	31_error_name
+tests/conf118_error_type.alif	32_error_type
+tests/conf119_error_key.alif	33_error_key
+tests/conf120_error_value.alif	34_error_value
+tests/conf121_error_attr.alif	35_error_attr
+tests/conf122_generator.alif	36_generator
+tests/conf123_builtins.alif	38_builtins
+tests/conf124_unicode.alif	39_unicode
+tests/conf125_print_opts.alif	40_print_opts
+tests/conf126_convert.alif	41_convert
+tests/conf127_nested_loops.alif	42_nested_loops
+tests/conf128_del.alif	43_del
+tests/conf129_str_methods.alif	44_str_methods
+tests/conf130_deep_nest.alif	46_deep_nest
+tests/conf131_bool_ops.alif	47_bool_ops
+tests/conf132_negative_index.alif	48_negative_index
+tests/conf133_mod_floor.alif	49_mod_floor
+tests/conf134_scope.alif	50_scope
+tests/conf135_float_repr.alif	51_float_repr
+tests/conf136_float_cmp.alif	52_float_cmp
+tests/conf137_float_ops.alif	53_float_ops
+tests/conf138_float_to_int.alif	54_float_to_int
+tests/conf139_int_to_float.alif	55_int_to_float
+tests/conf140_bigint_boundary.alif	56_bigint_boundary
+tests/conf141_bigint_div.alif	57_bigint_div
+tests/conf142_bigint_float_cmp.alif	58_bigint_float_cmp
+tests/conf143_bigint_float_mix.alif	59_bigint_float_mix
+tests/conf144_int_print_boundary.alif	60_int_print_boundary
+tests/conf145_float_format_specs.alif	61_float_format_specs
+tests/conf146_float_str.alif	62_float_str
+tests/conf147_float_parse.alif	63_float_parse
+tests/conf148_round_trip.alif	64_round_trip
+tests/conf389_div_by_zero.alif	65_div_by_zero
+tests/conf149_float_mod.alif	66_float_mod
+tests/conf150_dict_mutate_insert.alif	67_dict_mutate_insert
+tests/conf151_dict_mutate_delete.alif	68_dict_mutate_delete
+tests/conf152_dict_order.alif	69_dict_order
+tests/conf153_dict_eq.alif	70_dict_eq
+tests/conf154_dict_nested.alif	71_dict_nested
+tests/conf155_dict_from_pairs.alif	72_dict_from_pairs
+tests/conf156_unicode_len.alif	73_unicode_len
+tests/conf157_unicode_slice.alif	74_unicode_slice
+tests/conf158_unicode_case.alif	75_unicode_case
+tests/conf159_unicode_split.alif	76_unicode_split
+tests/conf160_unicode_strip.alif	77_unicode_strip
+tests/conf161_unicode_concat.alif	78_unicode_concat
+tests/conf162_unicode_find.alif	79_unicode_find
+tests/conf163_unicode_count.alif	80_unicode_count
+tests/conf164_exc_cause.alif	81_exc_cause
+tests/conf165_exc_reraise.alif	82_exc_reraise
+tests/conf166_exc_finally_return.alif	83_exc_finally_return
+tests/conf167_exc_nested.alif	84_exc_nested
+tests/conf168_exc_custom.alif	85_exc_custom
+tests/conf169_exc_str.alif	86_exc_str
+tests/conf170_exc_in_init.alif	87_exc_in_init
+tests/conf171_exc_finally_raise.alif	88_exc_finally_raise
+tests/conf172_exc_else_raise.alif	89_exc_else_raise
+tests/conf173_int_float_div.alif	96_int_float_div
+tests/conf174_mod_signs_float.alif	97_mod_signs_float
+tests/conf175_pow_float.alif	98_pow_float
+tests/conf176_compare_chain.alif	99_compare_chain
+tests/conf177_len_slice.alif	ar01_len_slice
+tests/conf178_compare.alif	ar02_compare
+tests/conf179_concat.alif	ar03_concat
+tests/conf180_iter.alif	ar04_iter
+tests/conf181_mixed.alif	ar05_mixed
+tests/conf182_marks.alif	ar06_marks
+tests/conf183_minmax.alif	bi01_minmax
+tests/conf184_enumerate_pair.alif	bi03_enumerate_pair
+tests/conf185_type.alif	bi04_type
+tests/conf187_bool_convert.alif	bi05_bool_convert
+tests/conf187_basic.alif	cls01_basic
+tests/conf188_inherit.alif	cls02_inherit
+tests/conf189_parent_ctor.alif	cls03_parent_ctor
+tests/conf190_explicit_parent.alif	cls04_explicit_parent
+tests/conf191_class_attr.alif	cls05_class_attr
+tests/conf192_context.alif	cls06_context
+tests/conf193_super_args.alif	cls07_super_args
+tests/conf194_ctor_default.alif	cls08_ctor_default
+tests/conf195_context_error.alif	cls09_context_error
+tests/conf196_mutate.alif	cls10_mutate
+tests/conf197_chain.alif	clsadv01_chain
+tests/conf198_context_value.alif	clsadv02_context_value
+tests/conf199_instances.alif	clsadv03_instances
+tests/conf200_chain.alif	cmp01_chain
+tests/conf201_equality.alif	cmp02_equality
+tests/conf202_truthiness.alif	cmp03_truthiness
+tests/conf203_ternary.alif	cmp04_ternary
+tests/conf204_precedence.alif	cmp05_precedence
+tests/conf205_identity.alif	cmp06_identity
+tests/conf206_slice_step.alif	cont01_slice_step
+tests/conf207_slice_assign.alif	cont02_slice_assign
+tests/conf208_set_ops.alif	cont03_set_ops
+tests/conf209_dict_missing.alif	cont04_dict_missing
+tests/conf210_comp_if.alif	cont05_comp_if
+tests/conf211_alias.alif	cont06_alias
+tests/conf212_str_int.alif	conv01_str_int
+tests/conf213_float_parse.alif	conv02_float_parse
+tests/conf214_while.alif	ctrl01_while
+tests/conf215_for.alif	ctrl02_for
+tests/conf216_truthiness.alif	ctrl03_truthiness
+tests/conf217_nested.alif	ctrl04_nested
+tests/conf218_for_else.alif	ctrl05_for_else
+tests/conf219_list_mutate.alif	ctrl06_list_mutate
+tests/conf220_dict_mutate.alif	ctrl07_dict_mutate
+tests/conf221_reverse.alif	ctrl08_reverse
+tests/conf222_recursion.alif	deep01_recursion
+tests/conf223_nested_list.alif	deep02_nested_list
+tests/conf224_big_string.alif	deep03_big_string
+tests/conf225_limit.alif	deep04_limit
+tests/conf226_limit_exact.alif	deep05_limit_exact
+tests/conf227_delete.alif	dict01_delete
+tests/conf228_literal.alif	dict01_literal
+tests/conf229_comprehension.alif	dict02_comprehension
+tests/conf230_views.alif	dict02_views
+tests/conf231_iter.alif	dict03_iter
+tests/conf232_remove_workaround.alif	dict03_remove_workaround
+tests/conf233_delete.alif	dict04_delete
+tests/conf234_views.alif	dict04_views
+tests/conf235_attr.alif	err01_attr
+tests/conf236_call.alif	err02_call
+tests/conf237_args.alif	err03_args
+tests/conf238_kwargs.alif	err04_kwargs
+tests/conf239_none_attr.alif	err05_none_attr
+tests/conf240_index_type.alif	err06_index_type
+tests/conf241_order.alif	exc01_order
+tests/conf242_types.alif	exc01_types
+tests/conf243_reraise.alif	exc02_reraise
+tests/conf244_nested.alif	exc03_nested
+tests/conf245_cause.alif	exc04_cause
+tests/conf246_handler_raise.alif	exc04_handler_raise
+tests/conf247_noerror.alif	exc05_noerror
+tests/conf248_return.alif	exc05_return
+tests/conf249_function.alif	exc06_function
+tests/conf250_tuple_handlers.alif	exc06_tuple_handlers
+tests/conf251_no_base.alif	exc09_no_base
+tests/conf252_write_read.alif	file01_write_read
+tests/conf253_append.alif	file02_append
+tests/conf254_missing.alif	file03_missing
+tests/conf255_align.alif	fmt01_align
+tests/conf256_precision.alif	fmt02_precision
+tests/conf257_fill.alif	fmt03_fill
+tests/conf258_str.alif	fmt04_str
+tests/conf259_multi.alif	fmt05_multi
+tests/conf260_comma.alif	fmt06_comma
+tests/conf261_width_arabic.alif	fmt07_width_arabic
+tests/conf262_nested_width.alif	fmt08_nested_width
+tests/conf263_bool.alif	fmt09_bool
+tests/conf264_negative_pad.alif	fmt10_negative_pad
+tests/conf265_none_width.alif	fmt11_none_width
+tests/conf266_defaults.alif	fn01_defaults
+tests/conf267_kwargs.alif	fn01_kwargs
+tests/conf268_default_mut.alif	fn02_default_mut
+tests/conf269_varargs.alif	fn02_varargs
+tests/conf270_kwargs.alif	fn03_kwargs
+tests/conf271_nested.alif	fn03_nested
+tests/conf272_print_opts.alif	fn04_print_opts
+tests/conf273_print_sep.alif	fn04_print_sep
+tests/conf274_recursion.alif	fn04_recursion
+tests/conf275_print_end.alif	fn05_print_end
+tests/conf276_sorted.alif	fn05_sorted
+tests/conf277_docstring.alif	fn06_docstring
+tests/conf278_return_fn.alif	fn07_return_fn
+tests/conf279_nested_in_params.alif	fn08_nested_in_params
+tests/conf280_basic.alif	gen01_basic
+tests/conf281_twice.alif	gen02_twice
+tests/conf282_range_step.alif	gen03_range_step
+tests/conf283_iter_dict.alif	gen04_iter_dict
+tests/conf284_enumerate.alif	gen05_enumerate
+tests/conf285_next_probe.alif	gen06_next_probe
+tests/conf286_gen_return.alif	gen07_gen_return
+tests/conf287_module.alif	imp01_module
+tests/conf288_from_as.alif	imp02_from_as
+tests/conf289_missing.alif	imp03_missing
+tests/conf290_write_read.alif	io01_write_read
+tests/conf291_lines.alif	io02_lines
+tests/conf292_append.alif	io03_append
+tests/conf293_missing.alif	io04_missing
+tests/conf294_read_lines.alif	io05_read_lines
+tests/conf295_math_probe.alif	lib01_math_probe
+tests/conf296_time_names.alif	lib04_time_names
+tests/conf297_list_methods.alif	lib05_list_methods
+tests/conf298_dict_methods.alif	lib06_dict_methods
+tests/conf299_set_methods.alif	lib07_set_methods
+tests/conf300_range_step.alif	loop01_range_step
+tests/conf301_enumerate.alif	loop02_enumerate
+tests/conf302_dict_loop.alif	loop03_dict_loop
+tests/conf303_index_loop.alif	loop04_index_loop
+tests/conf304_while_break.alif	loop05_while_break
+tests/conf305_nested.alif	loop06_nested
+tests/conf306_import.alif	mod01_import
+tests/conf307_missing.alif	mod02_missing
+tests/conf308_own_module.alif	mod03_own_module
+tests/conf309_star.alif	mod04_star
+tests/conf310_local_import.alif	mod05_local_import
+tests/conf311_twice.alif	mod06_twice
+tests/conf312_error_module.alif	mod07_error_module
+tests/conf313_error_module2.alif	mod08_error_module2
+tests/conf314_big_int.alif	num01_big_int
+tests/conf315_convert.alif	num01_convert
+tests/conf316_float.alif	num02_float
+tests/conf317_floor_neg.alif	num02_floor_neg
+tests/conf318_convert.alif	num03_convert
+tests/conf319_float_ops.alif	num03_float_ops
+tests/conf320_chain.alif	num04_chain
+tests/conf321_int_edges.alif	num04_int_edges
+tests/conf322_literals.alif	num05_literals
+tests/conf323_mixed.alif	num05_mixed
+tests/conf324_float.alif	numfmt01_float
+tests/conf325_align.alif	numfmt02_align
+tests/conf326_percent.alif	numfmt03_percent
+tests/conf327_bigint.alif	numfmt04_bigint
+tests/conf328_int_percent.alif	numfmt05_int_percent
+tests/conf329_div_int.alif	op01_div_int
+tests/conf330_div_float.alif	op02_div_float
+tests/conf331_mod_neg.alif	op03_mod_neg
+tests/conf332_floor_neg.alif	op04_floor_neg
+tests/conf333_pow.alif	op05_pow
+tests/conf334_bits.alif	op06_bits
+tests/conf335_aug.alif	op07_aug
+tests/conf336_precedence.alif	op08_precedence
+tests/conf337_mixed.alif	op09_mixed
+tests/conf338_str_ops.alif	op10_str_ops
+tests/conf339_nested.alif	print01_nested
+tests/conf340_escapes.alif	print02_escapes
+tests/conf341_keys.alif	print03_keys
+tests/conf342_float.alif	print04_float
+tests/conf343_unicode.alif	print05_unicode
+tests/conf344_names.alif	probe01_names
+tests/conf345_absent_forms.alif	probe02_absent_forms
+tests/conf346_async.alif	probe03_async
+tests/conf347_fstring.alif	probe04_fstring
+tests/conf348_elseif.alif	probe05_elseif
+tests/conf349_exponent.alif	probe06_exponent
+tests/conf350_power_star.alif	probe07_power_star
+tests/conf351_slash.alif	probe08_slash
+tests/conf352_set_len.alif	probe10_set_len
+tests/conf353_closure.alif	scope01_closure
+tests/conf354_nested_params.alif	scope02_nested_params
+tests/conf355_global.alif	scope03_global
+tests/conf356_shadow.alif	scope04_shadow
+tests/conf357_basic.alif	set01_basic
+tests/conf358_comp.alif	set02_comp
+tests/conf359_jard.alif	str01_jard
+tests/conf360_affix.alif	str02_affix
+tests/conf361_replace.alif	str03_replace
+tests/conf362_find.alif	str04_find
+tests/conf363_digit.alif	str05_digit
+tests/conf364_slice.alif	str06_slice
+tests/conf365_ops.alif	ustr01_ops
+tests/conf366_compare.alif	ustr02_compare
+tests/conf367_methods.alif	ustr03_methods
+tests/conf368_combining.alif	ustr04_combining
+tests/conf369_keys.alif	ustr05_keys
+tests/conf370_edges.alif	ustr06_edges
+tests/conf371_replace_empty.alif	ustr07_replace_empty
+tests/conf372_ا.alif	دائري_ا
+tests/conf373_ب.alif	دائري_ب
