@@ -1,0 +1,213 @@
+// جسور النص (UStrObject): التخطيط، والقراءة، والإنشاء، والبصمة.
+//
+// رست لا يرى `AlifASCIIObject` كاملًا (فيه حقل بتّي)، فكل قراءة تمر بدالة هنا.
+// والإزاحات التي يعرفها رست تُقارن بإزاحات ++C قبل أول استعمال، فلا تُقرأ ذاكرة
+// خاطئة لو تغيّر التخطيط.
+//
+// كل دالة هنا غلاف رقيق حول دالة AlifCore أو ماكرو منها؛ لا منطق جديد.
+
+#include "alif.h"
+
+#include "AlifCore_Errors.h"
+#include "AlifCore_Object.h"
+#include "AlifCore_Hash.h"
+#include "AlifCore_UStrObject.h"
+#include "UStrObject.h"
+
+#include <cstddef>
+
+/* دالتان معرَّفتان في UStrObject.cpp بلا تصريح في ترويسة */
+extern AlifObject* alifUStr_fromObject(AlifObject*);
+extern AlifObject* alifUStr_new(AlifSizeT, AlifUCS4);
+
+extern "C" {
+
+/* ---- التخطيط ---- */
+
+uint32_t alifRustC_ustrLengthOffset(void) {
+	return (uint32_t)offsetof(AlifASCIIObject, length);
+}
+
+uint32_t alifRustC_ustrHashOffset(void) {
+	return (uint32_t)offsetof(AlifASCIIObject, hash);
+}
+
+uint32_t alifRustC_ustrObjectSize(void) {
+	return (uint32_t)sizeof(AlifObject);
+}
+
+int64_t* alifRustC_ustrHashField(AlifObject* _o) {
+	return (int64_t*)&ALIFASCIIOBJECT_CAST(_o)->hash;
+}
+
+/* ---- القراءة ---- */
+
+int64_t alifRustC_ustrLen(AlifObject* _o) {
+	return (int64_t)ALIFUSTR_GET_LENGTH(_o);
+}
+
+int alifRustC_ustrKind(AlifObject* _o) {
+	return (int)ALIFUSTR_KIND(_o);
+}
+
+const void* alifRustC_ustrData(AlifObject* _o) {
+	return (const void*)ALIFUSTR_DATA(_o);
+}
+
+void* alifRustC_systemError(void) {
+	return (void*)_alifExcSystemError_;
+}
+
+void* alifRustC_ustrDataMut(AlifObject* _o) {
+	return (void*)ALIFUSTR_DATA(_o);
+}
+
+/* المرجع ++C للمقارنة التفاضلية وحدها (يُستدعى من فحص مؤقت) */
+extern "C++" AlifObject* alifUStr_decodeUTF8StatefulCpp(const char*, AlifSizeT, const char*, AlifSizeT*);
+
+const void* alifRustC_decodeUTF8Ref(const char* _s, int64_t _size, int64_t* _consumed) {
+	return (const void*)alifUStr_decodeUTF8StatefulCpp(_s, (AlifSizeT)_size, nullptr, (AlifSizeT*)_consumed);
+}
+
+/* ---- عقد محرّك التنسيق (انظر NOTES.md) ---- */
+/* ++C يقرأ المواصفة والوسيط، ورست يحوّل ويكتب. هذه دوال الكتابة التي يعبر منها
+   رست إلى المخزن، ضيقةً حتى لا يُعرَف تخطيط المخزن في رست ولا يُعبر الجسر لكل بايت. */
+
+struct AlifFormatSpec {
+	int conversion;
+	int flags;
+	int64_t width;
+	int64_t precision;
+};
+
+struct AlifFormatValue {
+	int type;
+	int64_t i;
+	uint64_t u;
+	double d;
+	const void* p;
+	void* o;
+};
+
+/* نداء واحد لكل تحويل: رست يبني وحدات التحويل كاملة في مخزنه، ثم تُكتب هنا
+   دفعة واحدة. لا نداء جسر لكل محرف ولا لكل بايت. */
+void* alifRustC_objectRepr(void* _obj) {
+	return (void*)alifObject_repr((AlifObject*)_obj);
+}
+
+void* alifRustC_objectStr(void* _obj) {
+	return (void*)alifObject_str((AlifObject*)_obj);
+}
+
+int alifRustC_writerWriteStr(void* _writer, void* _str) {
+	return alifUStrWriter_writeStr((AlifUStrWriter*)_writer, (AlifObject*)_str);
+}
+
+int alifRustC_writerWriteUnits(void* _writer, const uint32_t* _units, int64_t _len,
+		uint32_t _maxChar) {
+	AlifUStrWriter* writer = (AlifUStrWriter*)_writer;
+	if (ALIFUSTRWRITER_PREPARE(writer, (AlifSizeT)_len, _maxChar) < 0) {
+		return -1;
+	}
+	for (int64_t i = 0; i < _len; i++) {
+		if (alifUStrWriter_writeChar(writer, _units[i]) < 0) {
+			return -1;
+		}
+	}
+	return 0;
+}
+
+/* نداء واحد يعطي المؤشر والنوع معًا: الحلقة الساخنة لا تعبر الجسر لكل محرف */
+const void* alifRustC_ustrDataKind(AlifObject* _o, int* _kind) {
+	*_kind = (int)ALIFUSTR_KIND(_o);
+	return (const void*)ALIFUSTR_DATA(_o);
+}
+
+int alifRustC_ustrIsAscii(AlifObject* _o) {
+	return ALIFUSTR_IS_ASCII(_o) ? 1 : 0;
+}
+
+int alifRustC_ustrCheck(AlifObject* _o) {
+	return ALIFUSTR_CHECK(_o) ? 1 : 0;
+}
+
+uint32_t alifRustC_ustrMaxChar(AlifObject* _o) {
+	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
+}
+
+/* ---- الإنشاء ---- */
+
+AlifObject* alifRustC_ustrNew(int64_t _len, uint32_t _maxChar) {
+	return alifUStr_new((AlifSizeT)_len, (AlifUCS4)_maxChar);
+}
+
+AlifObject* alifRustC_ustrFromAscii(const char* _s, int64_t _len) {
+	return _alifUStr_fromASCII(_s, (AlifSizeT)_len);
+}
+
+AlifObject* alifRustC_ustrFromKindAndData(int _kind, const void* _data, int64_t _len) {
+	return alifUStr_fromKindAndData((AlifIntT)_kind, _data, (AlifSizeT)_len);
+}
+
+AlifObject* alifRustC_ustrFromObject(AlifObject* _o) {
+	return alifUStr_fromObject(_o);
+}
+
+AlifObject* alifRustC_ustrEmpty(void) {
+	return (AlifObject*)&ALIF_SINGLETON(strings).literals.alifEmpty.ascii.objBase;
+}
+
+AlifObject* alifRustC_ustrResultUnchanged(AlifObject* _o) {
+	return (AlifObject*)ALIF_NEWREF(_o);
+}
+
+int alifRustC_ustrEnsure(AlifObject* _o) {
+	return ALIFUSTR_CHECK(_o) ? 0 : -1;
+}
+
+void alifRustC_ustrFastCopy(AlifObject* _dst, int64_t _dstStart, AlifObject* _src,
+	int64_t _srcStart, int64_t _len) {
+	_alifUStr_fastCopyCharacters(_dst, (AlifSizeT)_dstStart, _src,
+		(AlifSizeT)_srcStart, (AlifSizeT)_len);
+}
+
+/* ---- البصمة ---- */
+
+/* بذرة البصمة من مصدرها الوحيد في ++C، وحدّ التقطيع كما هو في الترويسات */
+extern AlifHashSecretT _alifHashSecret_;
+
+void alifRustC_hashSecret(uint64_t* _k0, uint64_t* _k1, uint64_t* _suffix) {
+	*_k0 = (uint64_t)_alifHashSecret_.sipHash.k0;
+	*_k1 = (uint64_t)_alifHashSecret_.sipHash.k1;
+	*_suffix = (uint64_t)_alifHashSecret_.djbx33a.suffix;
+}
+
+/* ALIF_HASH_CUTOFF غير معرَّف في الشجرة كلها، فشرط `#if ALIF_HASH_CUTOFF > 0`
+   في ++C يساوي صفرًا ومسار djbx33a ميت. نُبلّغ بالصفر كما هو الواقع. */
+int alifRustC_hashCutoff(void) {
+	return 0;
+}
+
+uint64_t alifRustC_hashBuffer(const void* _data, int64_t _len) {
+	return (uint64_t)alif_hashBuffer(_data, (AlifUSizeT)_len);
+}
+
+/* ---- الأخطاء والثوابت ---- */
+
+AlifObject* alifRustC_excIndexError(void) {
+	return _alifExcIndexError_;
+}
+
+AlifObject* alifRustC_excOverflowError(void) {
+	return _alifExcOverflowError_;
+}
+
+void alifRustC_errSetString(AlifObject* _exc, const char* _message) {
+	alifErr_setString(_exc, _message);
+}
+
+int64_t alifRustC_sizeTMax(void) {
+	return (int64_t)ALIF_SIZET_MAX;
+}
+
+}

@@ -2338,45 +2338,1101 @@ tests 27/27 both modes.
 Left: b4 (1.37) and b5 (1.24), both dict-heavy and no longer call-bound. b5 is 2.16M dict lookups
 through a method call plus 15M string builds.
 
-## وحدة نظام_التشغيل: منقولة إلى رست خلف USE_RUST_MODULES=1 (27 ديسمبر)
-- السطح على لينكس **خمس** دوال: `حالة`، `محتويات_المجلد`، `اوجد_مجلد`، `اجلب_مسار_العمل`،
-  `عدد_المعالجات`، مع `posixModule_exec` و`alifOS_fsPath`. أما `_المسار_افصل_الجذر` فهي في ++C
-  داخل `#if defined(_WINDOWS)` (clinic/PosixModule.cpp.h:147) فلا وجود لها على لينكس.
-- `modules/src/posix.rs` فيه المنطق كله، و`posix_def.cpp` فيه وصف الوحدة وجدول الدوال ووصف
-  `نتيجة_الحالة` (16 حقلًا، n_fields=10 كما في ++C مع تسمية الحقول 7..9 بحقل بلا اسم) وجسور
-  نداءات النظام. `struct stat` و`DIR` لا يدخلان رست: جسر `alifRustC_statCall` يملأ 16 قيمة i64.
-- الميكفيل: الكتلة في `linuxBuild/Makefile.in` (لأن `configure` يولّد `Makefile`)، و`build.sh`
-  يترجم `posix_def.o` مع بقية كائنات التعريف.
-- مطابقة السلوك: `عدد_المعالجات` يعيد `عدم` على هذا البناء لأن `HAVE_SYSCONF` غير معرّف، فالجسر
-  يكرّر شرط ++C حرفيًا بدل أن ينادي sysconf دائمًا.
-- البوابة: `tests/mod06_posix.alif` — إنشاء مجلد (ثم خطأ عند تكراره)، محتويات مجلد فارغ، حالة
-  المجلد (طول 10، الحجم ووقت الوصول موجبان)، ثلاث حالات خطأ (مسار مفقود مرتين، ووسيط عدد).
-  الناتج متطابق حرفيًا بين البناءين، والاختبارات 33/33.
-- إثبات أن الاختبار يقيس رست: إضافة مدخل مزيف إلى نتيجة `محتويات_المجلد` في رست تجعل
-  «محتويات_طول: 1» بدل 0 ويسقط الاختبار.
-- القياس (`benchmarks/modules/posixbench.alif`، 20000 نداء، ثلاث تشغيلات): الأساس 0.94–1.01 مللي
-  في البناءين؛ `اجلب_مسار_العمل` ++C 4.81/7.18/5.03 مقابل رست 4.66/8.79/4.82 (داخل التشتت)؛
-  `عدد_المعالجات` ++C 1.90/1.90/1.99 مقابل رست 1.95/1.95/2.06، أي نحو +5 نانوثانية للنداء.
-- فخان كلّفا وقتًا: (١) مصفوفة الكلمات المفتاحية يجب أن تنتهي بـ nullptr، وإلا فالمحلل يقرأ
-  خارجها ويقول «اسم كلمة مفتاحية فارغ». (٢) `_alifArg_unpackKeywords` قد يعيد مصفوفة الوسائط
-  الأصلية بلا تعبئة المخزن، فيجب نسخ القيم إلى المخزن في الجسر.
+## CLI stage: ported to Rust, and the two things it inherited on purpose
 
-## وقت التشغيل (الشريحة أ): التهيئة والإنهاء خلف USE_RUST_RUNTIME=1 (27 ديسمبر)
-- `rust-port/runtime/`: حزمة `alif-runtime` فيها `alifRustRuntime_stateInit/_stateFini/_initialize/_finalize`،
-  و`bridges.cpp` يملك الأسماء الأربعة نفسها التي تناديها النواة (`_alifRuntimeState_init`،
-  `_alifRuntimeState_fini`، `_alifRuntime_initialize`، `_alifRuntime_finalize`).
-- `_alifRuntime_` تبقى بنية ++C، ورست لا تحمل إلا `*mut c_void`: لا حقل ولا إزاحة تُنسخ في رست.
-  `_initial_` ساكنة داخل AlifState.cpp، فالجسر يبني نسخته الابتدائية بنفس ماكرو `ALIF_RUNTIMESTATE_INIT`.
-- عَلَم `runtimeInitialized` صار في رست، وترتيبه مقصود: يُرفع قبل العمل كما في ++C، فإذا فشلت
-  التهيئة بقي مرفوعًا وعادت النداءات التالية بالنجاح صامتة. مكتوب ذلك في تعليق داخل الملف.
-- البوابة: كل الاختبارات والأمثلة 33/33 متطابقة مع البناء ++C، بالعلم مطفأ ومشعلًا.
-- إثبات أن رست هي الحيّة: جعل `stateInit` تعيد الفشل يوقف البدء بـ
-  `Fatal Alif error: _alifRuntime_initialize: فشل الحجز في الذاكرة`. أما تخطي تعبئة الحقول فلم يُسقط
-  شيئًا، أي أن البدء متسامح معه — مسجَّل كما هو لا كما يُتوقَّع.
-- حارس البناء: الجسر يُترجم بـ`-DALIF_RUST_RUNTIME`، والكائنان `AlifState.o` و`AlifLifeCycle.o`
-  يُعاد بناؤهما قسرًا في كل بناء بالعلم (تعريف ++C محاط بـ`#ifndef`). وإذا بُني الجسر بلا التعريف
-  فالربط يفشل صراحةً (`undefined reference to _alifRuntime_initialize()`)، ولا يمرّ مسار ++C بصمت.
-  وبعد الربط يتحقق `nm` من وجود `alifRustRuntime_initialize` وإلا أوقف البناء.
+`rust-port/cli` is a line-by-line translation of `source/Alif/alif.cpp`: the entry point, the
+initialisation order, running a file, running a command string (`-ص`), the empty module branch (`-ك`),
+the stdin path, and the exit codes. The C++ entry stays in the binary and `ALIF_CPP_CLI=1` selects it,
+which is what `rust-port/cli/check.sh` compares against.
+
+Two reference behaviours are kept rather than fixed, because a port that answers differently fails the
+gate and a fix hidden in a port is how the two diverge for good (both in `عيوب-الـ-C++-الأصلية.md`, defect 12):
+
+- **There is no REPL.** `alifMain_runStdin` returns 2 and every interactive call in `alif.cpp` is
+  commented out, so `alif`, `alif -` and a piped program all exit 2 without reading a byte. The three
+  cases the port is tested on (empty input, a syntax error on stdin, Ctrl-D) are therefore all "exit 2,
+  nothing printed", and that is what the `cli08`-`cli11` tests record.
+- **The interactive path segfaults.** With a real tty, `stdin_isInteractive` is true, `alifMain_runStartup`
+  runs, its startup object stays null because the ALIFSTARTUP lookup is commented out, and it calls
+  `_alif_fOpenObj(nullptr, "r")`. The Rust port makes the same call and crashes the same way: the gate's
+  pty step requires the same status (139) and the same bytes from both binaries.
+
+Also inherited, and not a CLI bug: `-ص` with a successful program prints nothing through a pipe
+(exit 0) while errors reach stderr. The buffering is in `AlifRun.cpp`; the port adds no flush.
+
+The gate (`rust-port/cli/check.sh`) builds the C++ reference and the Rust CLI, then requires identical
+bytes and identical exit status on the 12 `tests/cli*.sh` transcripts, on all 27 language programs, and
+on the pty surfaces. It refuses a stale build: `make` links the crate rather than building it, and
+changing `CPPFLAGS` does not rebuild `Alif.o` on its own.
+
+
+## تخصيص الحلقة على علمي العدّ والتتبع: الإجمالي 0.966x من C++ (٢٧ ديسمبر)
+
+- **الملاحظة:** فحصا العدّ والتتبع (`counting`, `tracing`) كانا في رأس حلقة الإرسال، فيُدفع ثمنهما
+  مرة لكل تعليمة. هما ثابتان خلال الحلقة، لكن المُصرِّف لا يستطيع إخراجهما من حلقة جسمها هو المفسّر كله.
+- **التغيير:** `run` صارت تختار واحدة من أربع نسخ مُخصَّصة بـ const generics
+  (`runInner::<COUNTING, TRACING>`) مرة واحدة عند الدخول. النسخة التي تُشحن (العلمان مُطفأان) لا تحمل
+  أيًّا من الفرعين، ونسخة العدّ ما زالت موجودة ويعمل بها `ALIF_RUST_COUNT=1`.
+- **الأثر** (عشر جولات متبادلة، أفضل زمن لكل برنامج، والبرامج الستة تُخرج ناتجها الحقيقي):
+  b1 0.879، b2 0.751، b3 1.058، b4 1.369، b5 1.222، b6 0.723، والإجمالي 0.966x
+  (5094 مقابل 5276 مللي ثانية). مقارنةً بالنسخة السابقة وحدها: الإجمالي −5.8%.
+- **البنائي المنشور:** يبنى بـ USE_RUST_LEXER/PARSER/COMPILER/EVAL/CLI=1، ويحمل أربع نسخ
+  `runInner` ومدخل التقييم في رست. `ALIF_RUST_LOOP` مفعّل افتراضيًا حين لا يُضبط المتغير، فالثنائي
+  المنشور يأخذ نسخة (false,false). تحقّق على الثنائي نفسه بلا متغيرات: b1 0.874، b6 0.721.
+- **خطأ ربط أُصلح:** `RUSTCLI_LIBS` كانت في سطر ربط الهدف `freeze` لا `alif`، فبناء الإصدار كان
+  يفشل بـ `undefined reference to alifRustCli_main`.
+- **نتائج صفرية هذا اليوم، لا تُعاد:** حذف كتابات `frame->stackPointer` المكرَّرة (b4 −1.0%، b5 +0.4%)؛
+  تخزين قاعدة جدول الأعداد الصغيرة بدل نداء `smallInt` (−3% معزولًا، +0.9% على b4 وb5)؛ حذف كتابة
+  `instrPtr` في `LOAD_FAST_LOAD_FAST` (b2 +4.6%، b4 +3.9%)؛ مسار رست السريع لـ BINARY_SUBSCR على قاموس
+  (0.97x، لا مكسب).
+- **ما بقي:** b4 (1.369) وb5 (1.222). أغلبهما LOAD_ATTR وSTORE_SUBSCR على قاموس، والطريقة التي نفعت
+  هي التخصيص لا تقليم داخل الذراع.
+
+## ثقب في المنفذ: حارس عمق التكرار غائب من حلقة رست (٢٧ ديسمبر)
+
+- **الثقب:** حلقة رست لا تفحص حدّ عمق التكرار. المرجع يرفع
+  `خطأ_اثناء_التشغيل: تجاوز الحد الأقصى لعمق التكرار` عند ١٠٠٠ (و٩٠٠ تمرّ)، والبناء الذي
+  يحمل مسار رست ينفّذ ٢٠٠٠٠٠ بلا حدّ وبلا خطأ ورمز خروج ٠.
+- **المُعيد:** `tests/conformance/147_deep_recursion.alif`، وجدته مجموعة المطابقة عند f41dd98d.
+- **الموضع في C++:** `alifEval_evalFrameDefault` عند الدخول: `cppRecursionRemaining -=
+  (ALIF_EVAL_CPP_STACK_UNITS - 1)` ثم `_alif_enterRecursiveCallThread` (حارس مكدس C)، ثم
+  `_alif_enterRecursiveAlif` عند مسار `throwflag` (حارس عمق ألف: `alifRecursionRemaining <= 0`
+  ← `_alif_checkRecursiveCallAlif`، AlifEval.cpp:210). والزيادة/النقصان في
+  `_alif_enterRecursiveAlif` / `_alif_leaveRecursiveCallAlif` (AlifEvalMacros.h:154-162).
+- **حالة المنفذ:** حارس مكدس C موجود (`alifRustC_eval_bumpCppRecursion` عند موضعين في
+  evalLoop.rs)، وحارس عمق ألف غائب تمامًا: لا نداء ولا جسر.
+- **الإصلاح:** جسر إلى `_alif_enterRecursiveAlif` + نقصان `alifRecursionRemaining` عند كل دفع إطار
+  في الحلقة، وزيادته عند كل خروج، مع نفس الرسالة ونفس رمز الخروج ونفس شكل التتبّع المختصر.
+- **درس:** نجاح المجموعة لم يكشف هذا لأن لا برنامج فيها يتكرّر عميقًا. لكل حارس في C++ يجب أن
+  يكون في المجموعة برنامج يطلقه، وإلا يمرّ المنفذ وهو خاطئ. عدد فروق المجموعة هو بوابة الإصدار،
+  لا لوحة نتائج.
+
+## Specialisation is not what b4 is missing (27 December 2026)
+
+The C++ rewrites bytecode at run time: `_alifSpecialize_binaryOp` and
+`_alifSpecialize_containsOp` in `source/AlifCore/Objects/Specialize.cpp`, gated by
+`ADAPTIVE_COUNTER_TRIGGERS` (`AlifEvalMacros.h:129`). Ten specialisations exist -
+eight `BINARY_OP` variants and `CONTAINS_OP_DICT`/`CONTAINS_OP_SET`. `FOR_ITER`
+has a specialise call that rewrites to no new opcode, so it adds no family.
+
+The Rust loop does not rewrite anything, so it always runs the generic instruction
+with type dispatch inside. To price what that costs the reference, build the C++
+with the trigger forced to 0 and compare it against the pristine C++ (four
+interleaved rounds, same session):
+
+| program | C++ with spec | C++ without | what spec buys |
+|---|---|---|---|
+| b4_graph | 789 ms | 804 ms | 1.9% |
+| b5_hash | 898 ms | 871 ms | -3.1% (noise) |
+| b2_sort | 1405 ms | 1779 ms | 26.6% |
+| b6_matmul | 917 ms | 1328 ms | 44.8% |
+
+So specialisation pays on the two arithmetic-heavy programs, where the Rust loop
+already beats the C++ (0.80x on b2, 0.76x on b6), and it pays nothing on b4 or b5.
+The useful comparison is generic against generic: b2 1101 Rust vs 1779 unspecialised
+C++ (0.62x), b6 665 vs 1328 (0.50x). The Rust generic loop is much faster than the
+C++ generic loop; the C++ only competes on b2 and b6 because it rewrites the hot
+arithmetic instruction.
+
+b4 is still 1.30x slower than an unspecialised C++ (1047 against 804), so its gap
+is neither specialisation nor dispatch. The unspecialised build is the right control
+for hunting it, because it removes the "they are running different instructions"
+confound.
+
+## Three ways a measurement can be of the wrong thing (27 December 2026)
+
+All three happened on this port in one day, and each one produced a confident wrong
+answer before it was caught:
+
+1. **A stale binary.** The release shipped with objects compiled without the final
+   defines, so the artefact was 8-16% slower than a local build of the same commit.
+   Fixed by deleting the objects before the final build and by a CI step that fails
+   when any guarded object predates it.
+2. **An un-emitted opcode.** A test for `EXTENDED_ARG` that never emitted it proved
+   nothing. The fix is to prove the opcode appears in the bytecode, not that a program
+   ran.
+3. **Executed opcodes counted as if they described the code object.** Counting
+   executed opcodes said `EXTENDED_ARG` was never emitted; it was in the bytecode the
+   whole time, inside branches that never ran. A function with more than 256 executed
+   constants proves it: the shipped binary aborted on "opcode 66 is not ported yet"
+   while the C++ printed the answer.
+
+4. **A pipe drops the exit code.** `prog | tail -1` reports tail's status, so a
+   program that printed its first line and then died with SIGSEGV looks like a clean
+   run. That is how a `خلل*` program was first reported as working on the reference
+   when the reference was crashing: the output was there, the exit code was not.
+   Capture the status of the binary, never of the pipeline.
+
+The rule that covers all four: a measurement has to name the thing it measured and
+show that thing actually happened - the artefact that was downloaded, the instruction
+that was executed, the opcode that was emitted, the exit code of the process itself.
+
+## The twelve aliased opcode arms are coverage, not a foundation (27 December 2026)
+
+`BINARY_OP_ADD_INT`, `BINARY_OP_SUBTRACT_INT`, `BINARY_OP_MULTIPLY_INT`, the three
+float variants, the two unicode variants, `CONTAINS_OP_DICT` and `CONTAINS_OP_SET`
+execute the generic body in the Rust loop. That is correct today only because those
+opcodes are unreachable: the compiler never emits them and the Rust loop does not
+rewrite instructions.
+
+They must not be used as the basis for specialisation. The C++ specialised handlers
+own their operands differently: `ALIFSTACKREF_CLOSE_SPECIALIZED` frees the object
+outright (`alifMem_objFree`), while the generic body decrefs it. Run a specialised
+instruction through the generic body and the operands are freed once and then
+decrefed again - a double free. Measured, not theorised: switching the adaptive
+counter on with these arms in place segfaulted b1_nested, b4_graph and b6_matmul
+while b2_sort and b5_hash survived.
+
+So specialisation needs native arms with the C++ ownership rules first, and the
+counter only after them. Any native arm states in a comment which operand it owns
+after the instruction.
+
+## Where the Rust loop actually loses to the C++ (27 December 2026)
+
+Four micro-programs, each a hot loop whose body is one category of work, measured
+with the loop's instruction counter so the cost is per instruction:
+
+| category | instructions | Rust | C++ | Rust ns/instr | C++ ns/instr | gap |
+|---|---|---|---|---|---|---|
+| plain loop + locals | 450.0M | 1562 ms | 1247 ms | 3.47 | 2.77 | +0.70 |
+| subscript (list index) | 144.0M | 730 ms | 619 ms | 5.07 | 4.30 | +0.77 |
+| function call | 36.0M | 241 ms | 167 ms | 6.69 | 4.64 | +2.05 |
+| builtin call (`طول`) | 18.0M | 236 ms | 112 ms | 13.10 | 6.22 | +6.88 |
+
+Stack and local traffic is the cheapest category - the same 0.70 ns as raw dispatch,
+because LOAD_FAST/STORE_FAST are already plain loads and stores against the frame.
+The loss is in calls, and it grows with how much of the call is C++: +2.05 ns for a
+function call and +6.88 for a builtin. That is the cost to attack, and it explains
+both b5 (46% of its instructions in the name path, 2.16M `احضر` calls, 1.22x) and
+b4 (4.6M CALLs, 1.41x).
+
+Specialisation, measured the same day and rejected: porting the C++ adaptive counter
+and a native `BINARY_OP_ADD_INT` made b2_sort 16% slower, because every unboxed
+integer pair has to deopt back to the generic instruction. Our generic arithmetic is
+already faster than their specialised arithmetic.
+
+## b5's remaining gap is the name path's crossings (27 December 2026)
+
+b5_hash is 1.176x after the getenv fix, and 46% of its instructions are LOAD_NAME
+and STORE_NAME because it runs at module level. Each of those pays several bridge
+crossings today:
+
+- LOAD_NAME: `codeName` (fetch the name object), `loadName`, `refFromSteal`, plus two
+  stack-pointer round-trips through the frame struct.
+- STORE_NAME: `codeName`, `storeName`, the ref close, plus the same round-trips.
+
+23.7M name operations in b5 means roughly 80M crossings at about a nanosecond each,
+which is most of the remaining 176 ms. The two that should not be crossings at all:
+`codeName` can be one bridge per frame that returns the names array, indexed in Rust
+afterwards, and `refFromSteal` is a header read and a bit-or.
+
+The next three call-path items, in the order they should be measured: cache the names
+array per frame, inline `refFromSteal`, batch the argument decrefs into one bridge.
+
+## b4: every hypothesis tested, none of them it (27 December 2026)
+
+b4_graph has been the slowest program all day. Each of these was measured and none
+of them explains it:
+
+| hypothesis | test | result |
+|---|---|---|
+| dispatch overhead | synthetic single-opcode loop | 0.70 ns/instr, ~85 ms of b4's gap |
+| the recursion guard | GUARD_ELIDED build, ten rounds | 2.8% total, of which the bridges were 0.7% |
+| C++ specialisation | C++ built with the adaptive counter off | 1.9% on b4 (26.6% on b2, 44.8% on b6) |
+| working set / cache | b4 with 500 nodes instead of 4000 | 1.210 at 500, 1.172 at 4000 - no |
+| call path crossings | getenv caching, names array, decref batching | first two won 5-11%, batching lost 4% |
+| instruction footprint | symbol sizes | Rust loop 27,178 bytes, C++ 28,508 - ours is smaller |
+
+What remains is a uniform 10-30% per execution across every category in the
+microbenchmark table, which is per-instruction overhead inside the handlers rather
+than any one of them. There is no profiler on this box (no perf, no gdb, no valgrind),
+so the next attempt needs either one or a much more careful differential experiment.
+
+The WIDE variants of the loop are 38.9-39.4 KB against 27.2 KB for the shipped one:
+a run that executes a wide-operand frame pays 44% more instruction footprint. Worth
+remembering if a large program ever slows down after EXTENDED_ARG.
+
+## PGO: the biggest single win of the port so far (27 December 2026)
+
+Build the eval crate with `-Cprofile-generate=/tmp/pgo`, link the instrumented
+binary with rustc's own runtime (`libprofiler_builtins-*.rlib` from the target
+libdir, wrapped in `--whole-archive` - without whole-archive the binary runs but
+writes no profile at all), run the training workload, `llvm-profdata merge`, then
+rebuild with `-Cprofile-use=<repo>/rust-port/eval/pgo/eval.profdata`. `ALIF_PGO=1`
+does the last step; the profile and its training list are committed.
+
+Measured on the published artifact against the C++ reference, ten interleaved
+rounds, medians: total 0.837 (0.915 before PGO). Per program: b1 0.811, b2 0.696,
+b3 0.917, b4 0.949, b5 1.069, b6 0.684. b4 went from 1.19 to 0.95 - the program
+that was the hole all day is level with a profile.
+
+Regenerate the profile whenever the eval loop, the handler set, or the training
+list changes materially. A stale profile does not fail; it quietly costs a few
+percent. The shipped binary must carry no `__llvm_profile` symbols and CI fails
+the build if it does.
+
+What is still behind, per category, on the PGO build: dict subscript 1.187,
+function calls 1.174, builtin calls 1.162, for-loop control 1.216. List subscript
+and list append are level (0.995 and 1.008). So b5's remaining gap is the dict
+lookup, and the next two are the call path and the for-loop.
+
+* **Dict subscript fast path: correct now, and slower. Does not land.**
+  Three attempts. The first two crashed every program, and the cause was not the dict at all:
+  the stack slot's raw `bits` were handed to the C++ as the object pointer. A stack ref's bits
+  are not always a bare pointer - `boundary(bits, op)` resolves them - and the C++ dereferenced
+  the tag, so even `س = 1; اطبع(س)` died, because the standard library subscripts dicts while it
+  loads. With `boundary()` on both operands the path is correct: 223/223. Two facts that make it
+  safe: `alifDict_getItemWithError` returns a BORROWED reference (incref before storing, which is
+  what the earlier segfaults were), and a miss returns null with the exception already set, so the
+  loop falls through and the generic path raises the error the C++ always raised.
+  Then measured, nine interleaved rounds, same tree, only this change differing:
+  b5_hash dict/nodict 1.051, b2_sort dict/nodict 1.066. It costs 5-7% on both - including b2,
+  which barely subscripts a dict - so the price is the extra arm in the hot dispatch, not the
+  call it saves. Reverted. b5 has to be closed on the call path, not on this opcode.
+
+* **b5 closed: no single opcode. The gap is the name path, and it is diffuse.**
+  Instruction mix for b5 (`ALIF_RUST_COUNT=1`), 51.86M instructions: LOAD_NAME 15.1M (29%),
+  STORE_NAME 8.6M (17%), then FOR_ITER / JUMP_BACKWARD / LOAD_SMALL_INT / BINARY_OP /
+  FORMAT_SIMPLE at 4.32M each, then CALL / LOAD_ATTR / STORE_SUBSCR at 2.16M each, and
+  LOAD_FAST at 1,044 - b5 is module-level code over globals, not functions. That is also
+  why its 2.16M calls are all builtin: `احضر` is a builtin, not a plain call.
+  Isolated, five interleaved rounds each: a module-level name loop runs 1.094 against the
+  C++ (321.9 vs 294.2 ms) while a STORE_SUBSCR-into-dict loop runs 0.988 - the store path
+  is faster than the reference, the name path is slower.
+  The name path is not one slow opcode: `alifRustC_eval_loadName` is a thin wrapper over
+  `_alifEval_loadName`, the same function the reference calls. What is left is the loop's
+  per-instruction bookkeeping around it - three `frame.stackPointer` stores per instruction,
+  the names-cache check, `refFromSteal` - spread over every instruction, not fixable in one
+  arm. Call-path probe for the same question: per call inside the handler, method expansion
+  and push+bind are inside probe noise, and the vectorcall that both interpreters run is the
+  bulk of it. So the call path is closed as an explanation too.
+  Decision: b5 is accepted as a known gap and named in the release body; effort goes to
+  finishing the port (runtime, modules, strings) instead of the last percent here.
+
+* **Next after the port: the loop's per-instruction overhead, as its own slice.**
+  Named concretely by the b5 work: three `frame.stackPointer` stores per instruction, the
+  names-cache check, `refFromSteal` in every handler - a uniform cost on every instruction in
+  every program, which is what the dispatch measurement (0.70 ns) and the flat 10-30% in the
+  per-category table were showing. Not part of b5 and not to be started before the port is
+  finished. The safe shape when it starts: keep the frame's stack pointer authoritative only at
+  boundaries - a handler that crosses into C++, a frame push or pop, an exception - and hold it
+  in a local the rest of the time. Same treatment as the recursion guard: one change, one
+  measurement, the full suite, revert if it does not pay.
+
+* **Types slice 1 landed: creation and allocation, behind `USE_RUST_TYPES=1`.**
+  New crate `rust-port/types` with the same shape as eval: `bridges.cpp` for the slot calls,
+  `types_switch.cpp` owning the ported names, `switch_prep.sh` renaming them to `<name>_cpp` in
+  `TypeObject_rustc.o`, and a Makefile block that filters `TypeObject.o` out of the link.
+  First function: `alifType_genericNew` - one slot call, `type->alloc(type, 0)`. It is deliberately
+  the smallest thing that proves the wiring end to end, the way `eval_switch.cpp`'s passthrough did.
+  Gate: 223/223, coverage 101 targets / 0 gaps, and seven interleaved rounds of the types build
+  against the same tree without the flag - b1 0.978, b2 0.998, b3 0.985, b4 1.008, b5 0.993,
+  b6 0.974, total 0.991. Flat to slightly faster; nothing regressed beyond noise.
+  The workflow does NOT enable the flag yet: the release keeps building the proven path until the
+  slice set is complete, and `make` without `USE_RUST_TYPES=1` still builds the C++ one.
+  Next slices, in order: `alifType_allocNoTrack`, `alifType_genericAlloc`, then `type_call` and
+  `clear_slots` - each one gated the same way.
+
+* **Types slice 2 (allocNoTrack + genericAlloc) landed and was reverted: the bridges cost more
+  than the port saves.** Same crate, same gate. Nine interleaved rounds against the same tree
+  without the flag: b1 0.995, b2 1.003, b3 1.011, b4 1.007, **b5 1.049**, b6 1.001, total 1.013.
+  A second run reproduced b5 (1.037). The cause is the method, not the code: every primitive the
+  C++ function uses - `alifObject_varSize`, `alifType_preHeaderSize`, `alifInline_valuesSize`,
+  `alifObject_mallocWithType`, `ALIFTYPE_IS_GC`, `alifObject_gcLink`, `alifObject_init`,
+  `initVar`, `initInlineValues` - is a `static inline` in a header, so the C++ pays nothing for
+  it, while the Rust version pays a real call for each, about ten per allocation. b5 allocates on
+  every `م"{س}"`, so it is the benchmark that shows it.
+  **Rule for the object-model port:** a hot function is not ported by wrapping its inline
+  primitives. Either the primitives come across too - layout constants in Rust, checked by a
+  layout program the way `eval/layoutcheck.cpp` checks the frame - or the function stays in C++.
+  `alifType_genericNew` stays: it is one slot call and measured flat (0.991 total).
+
+* **Layout verifier for TypeObject is in, and it is what made the second attempt measurable.**
+  `types/src/layout.rs` holds the offsets the crate may read (type 24, basicSize 48, itemSize 56,
+  flags 176, alloc 312, the three TPFLAGS values, sizeof(void*)), and `types/layoutcheck.sh` builds
+  a C++ program that compares every one of them against `offsetof` and the macros: **10/10 match**.
+  A wrong offset is a wrong answer rather than a crash, so this runs before anything reads a field.
+  With the arithmetic moved into Rust (varSize and preHeaderSize inlined, flags read with a relaxed
+  atomic load), the allocation slice went from b5 1.049 to **b5 1.022, total 1.014** - better, still
+  slower than C++. The remaining tax is `alifObject_mallocWithType`: inline in C++, and behind it
+  the mimalloc thread state and heap selection. That is the allocator, and it is its own slice.
+  So `allocNoTrack` and `genericAlloc` stay in C++ for now, with this measurement next to the
+  decision. `alifType_genericNew` stays in Rust (0.991, flat).
+
+* **The boundary itself is the tax: measured with a passthrough control.**
+  Slice 2 (`alifType_isSubType`, no allocation, one tuple walk) is performance-neutral against
+  slice 1: nine interleaved rounds, total 0.999 (b1 0.985, b2 0.992, b3 1.006, b4 0.990,
+  b5 1.004, b6 1.016). But against the same tree with the flag off, the crate costs about
+  1.6-2% overall and 3-4% on b5, and slice 2 is not what pays it.
+  The control that proves it: `alifType_genericNew` ported as a **pure passthrough** to
+  `alifType_genericNew_cpp` - the Rust body does nothing but call the C++ original - measured
+  total 1.022, b5 1.044. Same tax as the real port. So the cost is the call where C++ had a
+  direct inline, paid once per object creation, not anything the Rust code does.
+  **Consequence for the plan:** taking a hot chain out one function at a time shows a regression
+  at every step, because the callers are still C++. The tax only disappears when a whole chain -
+  creation and the code that calls it - is in Rust. So either port chains whole, or accept a
+  temporary regression and gate on the finished chain, and never judge a single function of a
+  hot chain by its own measurement.
+  Measurement note: always alternate the order of the two binaries inside a round. Running A then
+  B every round gave slice 1 an optimistic 0.991 that alternating order does not reproduce.
+
+* **Rule: a slice is a chain, not a function.** Object creation plus the direct callers that
+  call it, ported together, gated at the end of the chain. Intermediate states are not measured
+  for regression: the boundary tax guarantees they look worse (the passthrough control above).
+  The gate is a fully-Rust chain against a fully-C++ chain, same tree, same flags otherwise.
+  Every chain keeps the C++ path behind `USE_RUST_TYPES`, so a broken chain is one flag away.
+* **Measurement trap 5: alternate the two binaries inside every round.** Running A for the whole
+  round and then B gave slice 1 an optimistic 0.991 that alternating order does not reproduce
+  (the first binary in a round pays the cache warm-up). Every number since has alternated.
+* **Static functions are a boundary problem for chains.** `type_call`, `clear_slots` and the
+  other members of the creation chain are `static` in TypeObject.cpp, so they have no symbol to
+  rename and no way for Rust to take them over. A chain that contains one needs the C++ file to
+  drop the `static` (a visibility change only, no behaviour change, the C++ path unchanged), or
+  the chain has to be entered from the nearest public symbol - which for creation is
+  `alifType_ready` setting the slot, a much bigger surface. Decide this per chain, and record
+  which way it went.
+
+* **`static` dropped from `type_repr`, `type_call` and `clear_slots` - and the C++ reference did not
+  move.** Visibility only, no behaviour change; it is what makes the creation chain reachable from
+  Rust at all. Measured before and after on the C++ build alone, ten rounds alternating inside each
+  round: b1 1.003, b2 0.981, b3 0.999, b4 1.009, b5 0.985, b6 1.002, total **0.995**. Flat, so the
+  baseline is intact and the chain can be entered at `type_call`.
+
+* **Trap: the rename trick cannot take over a function whose address is taken in its own
+  translation unit.** `type_call` is assigned to `_alifTypeType_.call` inside TypeObject.cpp.
+  `switch_prep.sh` renames the symbol in TypeObject_rustc.o to `type_call_cpp`, and that
+  rename follows the *internal* reference too - so the type slot kept pointing at the C++
+  function while the switch's Rust-backed `type_call` sat in the binary unreferenced. The build
+  linked, 223/223 passed, and nothing had actually moved. Two guards came out of it:
+  `switch_prep.sh` only renamed names starting with `alif`, so `type_call` was skipped and the
+  count said 2 instead of 3 - read the rename count against the list you expect, every time;
+  and after any slice, check `nm` on the switch object for `<name>_cpp` *and* that the plain
+  name in the binary is the one the interpreter reaches. A port that links and passes is not
+  evidence that the port is live.
+  The `static` removal stays (it is still needed, and measured flat); the `type_call` port was
+  reverted. A chain that contains such a function needs its entry point re-bound from the
+  switch - for creation, that means taking `alifType_ready` (which sets the slots) or adding an
+  init hook, not renaming `type_call`.
+
+* **Two gates now catch the dead-port trap automatically.** `switch_prep.sh` reads
+  `types/ported.txt` and fails, naming the symbol, if the crate exports a function the object did
+  not rename - that is the check that would have caught `type_call` (the count said 2 and nobody
+  was counting). `scripts/check-port-symbols.sh <binary> <ported.txt>` asserts, for every ported
+  name, that `<name>_cpp` exists and that the plain name is defined in the binary (demangled: the
+  switch may be C++). Both were tested against a bogus list entry and both fail loudly.
+  The full gate for a types slice is now: build, layoutcheck, 223, check-port-symbols,
+  check-opcode-coverage, then the benchmark comparison at the end of a chain.
+
+* **The creation chain, first landing: `type_call` is live, and proven live.** `alifType_ready` was
+  the wrong hook - the type type's slots are set in its static initializer, so a wrapper there never
+  fires (the probe printed nothing and the port was dead again, which is exactly why the probe
+  exists). `alifStaticType_initBuiltin` is the right hook: the interpreter visits every static type
+  through it at startup. The switch takes that name over, calls the C++ one, and when the type type
+  comes past it binds `_alifTypeType_.call` to the Rust `type_call` and reads the slot back; a
+  mismatch aborts. Probe run confirmed the slot moving from the C++ function to the Rust one.
+  `type_call` is therefore not in `ported.txt`: it is not renamed, it is re-bound, and its proof is
+  the bind's read-back rather than a symbol.
+  Measured as it stands, ten rounds alternating, against the same tree with the flag off:
+  b1 1.019, b2 1.013, b3 1.027, b4 1.002, b5 1.058, b6 1.013, total 1.023. Still slower, and
+  expected to be: the slots it calls - tp_new, tp_init - are still C++, so the boundary is where it
+  was. The chain is not finished until creation is Rust on both sides of the call.
+
+* **The chain's tp_new side cannot be re-bound at startup: `alifType_ready` never runs for the
+  static types.** Probed twice - a wrapper on `alifType_ready` printing on the first rebinds
+  printed nothing, both when the hook only watched the type type and when it watched every type.
+  The static types come up already ready from their initializers, so their slots are set before any
+  of our code runs and nothing re-enters ready for them. Consequence: `alifType_genericNew` sits in
+  the crate and in the switch, but the slot still points at the C++ one, so the chain is Rust only
+  on the `type_call` side. Making the tp_new side live needs a hook that runs after static type
+  setup and before user code - the interpreter's own init path - which is a C++ edit and has to be
+  measured like the `static` removal was. Not done yet; recorded so the next attempt does not
+  repeat the two dead ends.
+
+## نقل دوال النص الساخنة إلى رست: التقطيع والوصل والبصمة (٢٧ ديسمبر)
+
+- **ما نُقل:** `alifUStr_subString` و`alifUStr_concat` و`uStr_hash` إلى
+  `rust-port/eval/src/ustr.rs`. رست لا يرى `AlifASCIIObject` كاملًا (فيه حقل بتّي)، فكل قراءة
+  لطول أو بيانات أو حالة تمر بدالة في `ustr_bridges.cpp`؛ لا منطق جديد هناك، غلاف رقيق فقط.
+- **التخطيط:** الإزاحات التي يفترضها رست تُقارن بإزاحات ++C قبل أول استعمال
+  (`alifRustC_ustrLengthOffset`، `ustrHashOffset`، `ustrObjectSize`)، فإن تغيّر التخطيط يتوقف
+  التنفيذ بدل قراءة ذاكرة خاطئة. المقاسات المقيسة: AlifObject 32، ASCIIObject 56،
+  CompactUStrObject 72، UStrObject 80؛ الطول 32، البصمة 40، الحالة 48، utf8Length 56، utf8 64،
+  البيانات 72.
+- **المفتاح:** `ustr_switch.cpp` يحمل الاسمين الأصليين ويُناديان رست، و`ustr_switch_prep.sh` ينسخ
+  `UStrObject.o` ويعيد تسمية `alifUStr_subString` و`alifUStr_concat` إلى `_cpp`، فالمسار المرجعي
+  حاضر في الملف التنفيذي نفسه ويبقى قابلًا للنداء.
+- **لماذا لا تُبدَّل البصمة في الثنائي:** `uStr_hash` دالة `static` داخل `UStrObject.cpp`،
+  ونداءاتها تُحلّ داخل الكائن نفسه، فلا تنفع معها إعادة تسمية objcopy. هي منقولة ومختبرة، لكن
+  تمريرها إلى رست في البناء يحتاج سطرًا واحدًا في `UStrObject.cpp` (قرار المالك، لا أعدّله هنا).
+- **الوصل المطلوب من المالك:** سطر `pub mod ustr;` في `rust-port/eval/src/lib.rs`، وكتلة في
+  `linuxBuild/Makefile` على غرار `USE_RUST_EVAL` تستدعي `ustr_switch_prep.sh` على
+  `$(OBJ_DIR)/AlifCore/Objects/UStrObject.o` وتضيف `ustr_bridges.o` و`ustr_switch.o` إلى الربط.
+  لم أُضف أيا منهما لأن الملفات المشتركة ممنوعة عليّ في هذه المهمة؛ الأمران اللذان جُرِّبا للقياس:
+  بناء الكرين بعد إضافة السطر، ثم `make release USE_RUST_EVAL=1` مع
+  `RUSTE_LIBS` يحمل `ustr_bridges.o ustr_switch.o` والكائن المسبوق.
+- **البوابة:** `tests/ustr01_strings.alif` مع `.expected` مولَّد من بناء ++C: تقطيع عربي ولاتيني
+  وثلاثي ورباعي البايت، وحدود مقلوبة وفارغة، ووصل ٥٠٠ مرة في حلقة، وقاموس بمفاتيح نصية. الناتج
+  مطابق بايتًا ببايت على المسارين، والمجموعة كلها 34/34 على مسار رست.
+- **إثبات أن رست يعمل:** تغيير متعمَّد في الطول (`end - start + 1`) جعل الاختبار يتوقف عند حد
+  المهلة بلا ناتج، وتغيير آخر (إرجاع النص كاملًا) فعل الشيء نفسه؛ وبعد الرجوع عاد الناتج مطابقًا.
+  والإثبات النظيف: سطر تشخيص مؤقت في `alifRustUStr_subString` يطبع على stderr، ظهر فعلًا مرة
+  واحدة والناتج على stdout مطابق تمامًا، ثم أُزيل.
+- **القياس** (بناء `USE_RUST_EVAL=1` في الحالتين، سبع جولات، الوسيط): b2 1216 ← 1231 مللي ثانية
+  (+1%)، b5 1087 ← 1072 (−1%). الفرق داخل ضجيج الجولات: تكافؤ، ولا تراجع.
+- **ما بقي:** التنسيقات والتنسيقات الباردة في `UStrObject.cpp`، وبقية دوال النص.
+- **البصمة في الثنائي (بموافقة المالك):** `uStr_hash` صارت غلافًا: الجسم الأصلي انتقل حرفيًا إلى
+  `uStr_hashCpp`، والاسم `uStr_hash` يمرّر إلى `alifRustUStr_hash` حين يُبنى الكائن بالعلم
+  `ALIF_RUST_USTR`، وبلا العلم يعود إلى `uStr_hashCpp` كما كان. لا تغيير في التوقيع ولا الحساب ولا
+  البذرة، وبناء ++C المرجعي لا يتأثر.
+- **اختبار البصمة:** `tests/ustr02_hash.alif`: ٧٨٤ مفتاحًا عربيًا من حرفين، وستون مفتاحًا بادئاتها
+  متقاربة (حرف واحد مكرر من ١ إلى ٤٠ ثم بادئاته)، ومفاتيح فارغة ولاتينية ورباعية البايت، ثم مجموع
+  القيم وترتيب المرور والبحث والحذف. الناتج مطابق بايتًا بين بناء ++C وبناء رست.
+- **إثبات أن بصمة رست تعمل:** سطر تشخيص مؤقت في `alifRustUStr_hash` ظهر على stderr مرة واحدة،
+  والناتج على stdout مطابق تمامًا، ثم أُزيل.
+- **b5 بالبصمة وحدها:** الوسيط 1146 مقابل 1087 مللي ثانية (خمس جولات: 1117-1172 مقابل 1052-1122).
+  لا مكسب، وربما أبطأ قليلًا؛ المكسب المنتظر من إخراج كود ++C من الربط لا من سرعة الدالة.
+- **المقارنة والمساواة في رست (بموافقة المالك):** `uStr_compare` صار غلافًا وجسمه الأصلي في
+  `uStr_compareCpp`، و`uStr_eq` (وهي `inline` في `StringLib/Equal.h`) تُوجَّه إلى رست في هذا الملف
+  وحده عبر `#define` تحت العلم `ALIF_RUST_USTR`. بلا العلم الملف كما كان حرفيًّا.
+- **خطأ كشفه الانهيار، ويستحق التسجيل:** أول نسخة من `alifRustUStr_eq` قارنت نقاط الترميز، فعدّت
+  `"a"` بنوع ١ بايت مساوية لـ `"a"` بنوع ٢ بايت، بينما `Equal.h` يشترط **تساوي النوع** أيضًا. الفرق
+  لم يظهر كمخرجات خاطئة بل كـ Segmentation fault في خطوة تجميد الوحدات عند الإقلاع، لأن جدول النصوص
+  المدموجة يعتمد على شرط المساواة هذا. بعد مطابقة الشرط حرفيًّا (الطول ثم النوع ثم memcmp) اختفى
+  الانهيار. الدرس: المساواة الداخلية تُختبَر بالانهيار وبالترتيب، لا بطباعة قيمة.
+- **اختبار المقارنة** `tests/ustr03_compare.alif` مع `.expected`: نصان متساويان بايتًا من مصدرين
+  (حرفي مقابل وصل)، واختلاف في آخر بايت فقط، وعربي مقابل لاتيني ببادئة متقاربة، ورباعي البايت مقابل
+  ثلاثي مقابل لاتيني، وبادئة أطول، وفرز إدراجي لقائمة نصوص مختلطة، وقاموس بمفاتيح من أنواع مختلفة.
+  الناتج مطابق بايتًا بين بناء ++C وبناء رست، والمجموعة 36/36.
+- **إثبات أن الاثنتين تعملان:** سطرا تشخيص مؤقتان في `alifRustUStr_compare` و`alifRustUStr_eq`
+  ظهرا على stderr، والناتج على stdout مطابق تمامًا، ثم أُزيلا.
+- **القياس بعد المقارنة والمساواة** (خمس جولات، بناء `USE_RUST_EVAL=1` في الحالتين): b2 الوسيط 1236
+  مقابل 1216 (+1.6%)، b5 الوسيط 1274 مقابل 1087 (+17%). أي أن نقل البصمة والمقارنة والمساواة أبطأ
+  b5 اليوم. لا تحسين الآن: الأولوية إخراج كود ++C من الربط، والقياس النهائي على الشجرة كاملة.
+- **إزالة عبور الجسر من الحلقة الساخنة (بعد +17% على b5):** السبب كان شكل النقل لا رست. كل
+  مساواة كانت تعبر الجسر ست مرات (طول ونوع ومؤشر لكل نص)، وكل بصمة خمس مرات. الآن: الطول والبصمة
+  يُقرآن من الحقل مباشرة (الإزاحتان 32 و40 متحقَّق منهما في `ensure_layout` قبل أول استعمال)، والنوع
+  والمؤشر بنداء واحد `alifRustC_ustrDataKind`، والحلقة نفسها على مؤشرين خامّين بلا أي نداء.
+- **الأثر على b5** (خمس جولات، الوسيط): 1274 ← 1116 مقابل 1087 للمرجع، أي من +17% إلى +2.7%.
+  وb2: 1236 ← 1191 مقابل 1216 (−2%). والمجموعة 36/36 والناتج مطابق في ustr02 وustr03.
+- **ما بقي من كلفة:** `alif_hashBuffer` نفسها نداء جسر واحد لكل بصمة غير مخزَّنة، وهي دالة ++C
+  المرجعية فلا تُنقل (تغيير البذرة أو الحساب يفسد كل قاموس).
+- **بصمة المحتوى في رست:** `alif_hashBuffer` و`sipHash_13` منقولتان حرفيًا إلى `ustr.rs`، والبذرة
+  تُقرأ من `_alifHashSecret_` عبر جسر مرة واحدة، وحدّ التقطيع من جسر. النص الفارغ صفر، والنتيجة -1
+  تصير -2 كما في ++C.
+- **بند يُسجَّل:** `ALIF_HASH_CUTOFF` غير معرَّف في الشجرة كلها، فشرط `#if ALIF_HASH_CUTOFF > 0`
+  في ++C يساوي صفرًا ومسار djbx33a (النص الأقصر من الحد) **كود ميت**. النقل يبلّغ بالصفر كما هو الواقع،
+  ولا يُنفّذ مسارًا لا ينفّذه ++C.
+- **دليل النقل الرقمي:** فحص تفاضلي مؤقت داخل `rustHashBuffer` يقارن قيمة رست بقيمة ++C على **كل**
+  بصمة ويُجهض عند أي اختلاف. شُغّل على b5 (٢.١٦ مليون مفتاح قصير) وعلى ustr02 (مفاتيح عربية وطويلة
+  وفارغة) وعلى المجموعة 36/36: ولا اختلاف واحد. ثم أُزيل الفحص.
+- **القياس المتبادل (خمس جولات متبادلة على b5):** ++C الصافي 823 مللي ثانية (815-852)، و++C مع تبديل
+  الحلقة `USE_RUST_EVAL=1` 1087، وهذا البناء مع نص رست 1104-1194. أي أن **تبديل الحلقة وحده يكلّف
+  نحو +26% على b5**، وهو أكبر من أثر شريحة النص كلها. يُقاس الأثر على الشجرة كاملة لا على b5 وحده.
+- **بذرة البصمة ليست عشوائية:** `_alifHashSecret_` يُهيَّأ أصفارًا ولا شيء في الشجرة يبذره، فالبصمة دالة
+  محتوى حتمية لا تعتمد على العنوان ولا على ASLR. هذا ما يجعل الدليل الرقمي ممكنًا، ويُسجَّل حتى لا
+  يظنّ أحد أن اختلاف القيم بين تشغيلين عيب في النقل.
+- **تشخيص الـ26% على b5 (ثلاثة أبنية، جولة واحدة لكل خلية، b5 وثلاثة برامج جزئية):**
+
+  | البناء | إنشاء فقط | إدخال | بحث | b5 |
+  |---|---|---|---|---|
+  | ++C الصافي | 278 | 326 | 451 | 852 |
+  | الحلقة المبدَّلة | 324 | 377 | 652 | 1078 |
+  | الحلقة + نص رست | 313 | 384 | 654 | 1083 |
+
+  أي أن **الحلقة وحدها** تكلّف +46 في الإنشاء و+51 في الإدخال و**+201 في البحث** و+226 في b5،
+  وشريحة النص كلها تكلّف −11 و+7 و+2 و+5. الخلاصة: التراجع كله من مسار النداء في الحلقة المبدَّلة
+  (‏`احضر` تُستدعى ٢.١٦ مليون مرة)، لا من النص. وجزء البحث وحده: 173 مللي ثانية في ++C مقابل 328 في
+  الحلقة المبدَّلة (+89%).
+- **مفكّك UTF-8 في رست:** `alifRustUStr_decodeUTF8` ينقل مسار النجاح من `unicode_decodeUTF8`:
+  النص الفارغ، وبايت لاتيني واحد من الذاكرة، ومسار ASCII السريع، ثم فكّ إلى وحدات وبناء بأضيق نوع.
+  و`alifUStr_decodeUTF8Stateful` صار غلافًا: `errors == nullptr` إلى رست، وأي مسار آخر إلى ++C
+  (`..._StatefulCpp`) حتى يُنقل، فلا يتغيّر أي نداء قائم.
+- **ثلاث عقبات كلّفت وقتًا، وكلها من فروق لم تظهر إلا بالتشغيل:**
+  1. `alifUStr_new(len, 0)` يعطي النص الفارغ المدموج، فالكتابة فوقه تمحو الذاكرة. ++C ينشئ دائمًا
+     بحد أدنى 127 ثم يوسّع، فالنقل يمرّر `max(127, maxChar)` مثله.
+  2. حجم سالب (`size = -4`) يصل من مسار خطأ المحلل. ++C يتعامل معه بأسلوبه، والنقل يمرّره إليه
+     كما هو بدل تحويله إلى `usize` (كان ذلك Segmentation fault فوريًا).
+  3. حقل `maxChar` يُقارن أيضًا لا الطول وحده، لأن النوع يتحدّد منه.
+- **الدليل:** فحص تفاضلي مؤقت داخل المفكّك يقارن الطول والنوع والحد الأقصى والبايتات و`consumed`
+  مع ++C على **كل** نداء فكّ. شُغّل على المجموعة كاملة 36/36 وعلى الأمثلة: ولا اختلاف واحد. ثم أُزيل.
+- **`tests/ustr04_utf8.alif`:** تشكيل عربي، ورباعي البايتات، ونص مختلط، ومئتا حرف، ومفتاح قاموس
+  مركّب. الناتج مطابق بايتًا بين البناءين، والمجموعة 37/37.
+- **القياس** (جولات متبادلة، مقابل ++C الصافي): b5 861 ← 1107 (+28.6%)، وb2 1390 ← 1147 (−17.5%).
+  المفكّك ليس على المسار الساخن، فلم يغيّر الصورة؛ الفرق كله من حلقة التقييم كما في تشخيص b7/b8/b9.
+- **فحص نص تفاضلي دائم:** `rust-port/eval/ustrcheck.sh` يبني مسار ++C ومسار رست، ويشغّل برامج
+  النص (`ustr01`-`ustr04` وبرنامجًا مولَّدًا بنصوص طويلة ومختلطة) على البنائيْن، ويقارن الناتج بايتًا
+  ببايت: سطر نجاح واحد، وفشل بصوت عالٍ عند أول اختلاف. مضاف إلى `scripts/commit-if-green.sh` بعد
+  `layoutcheck.sh`، فكل التزام يمرّ به. وحتى يصل وصل `lib.rs` من العامل الرئيسي يضيفه الفحص مؤقتًا
+  ويعيده كما كان في نهاية التشغيل، فلا يتغيّر الملف في الشجرة.
+- **مدخلا الإنشاء في رست:** `alifUStr_fromStringAndSize` و`alifUStr_fromString` نُقلا (الطول من
+  النص المنتهي بصفر، ورسالتا خطأ النظام بنصّهما الحرفي، ثم المفكّك). المرجع ++C محفوظ باسم
+  `...Cpp`، والغلافان يختاران بالعلم `ALIF_RUST_USTR` كما في بقية الدوال. كل حرفي نص في الشجرة
+  يمرّ من هنا، فالمجموعة كاملة (38/38) صارت تغطي المسار.
+- **`tests/ustr05_literals.alif`:** حرفيات من كل نوع (فارغ، لاتيني، عربي، مشكول، ثلاثي، رباعي،
+  مختلط، طويل) وأطوالها وتقطيعها ومفاتيح قاموس منها. الناتج مطابق بايتًا لبناء `alif-cpp` المرجعي.
+- **فرق في أداة القياس لا في النقل:** نسخة `alif` المنقولة إلى `/tmp` تطبع سطرًا إضافيًا
+  «لم يتم العثور على مكتبة المنصة المنفصلة» لأنها تفقد مسار مكتباتها. المرجع الصحيح للمقارنة هو
+  `linuxBuild/build/alif-cpp` داخل الشجرة، لا نسخة منقولة خارجها.
+- **المرجع دائمًا نسخة داخل الشجرة:** `linuxBuild/build/alif-cpp` أو بناء ++C في مكانه. نسخة `alif`
+  منقولة إلى `/tmp` ليست مرجعًا: تفقد مسار مكتباتها فتطبع سطرًا إضافيًا وتغيّر الأرقام.
+- **حدّ `fromFormat`: لا يُنقل، والسبب بنيوي لا تفصيلي.** `alifUStr_fromFormat(const char*, ...)`
+  و`alifUStr_fromFormatV(const char*, va_list)` مدخلان متغيّرا الوسائط، ومحرّك التنسيق كله يقرأ
+  `va_arg` من `va_list*` (`uStr_fromFormatArg` عند 1715، وفيها ١٢ قراءة `va_arg`). لا رست المستقرة
+  تعرّف دوال C متغيّرة الوسائط ولا تقرأ `va_list`، فأي «نقل» هنا يكون غلافًا يعيد النداء إلى ++C
+  بلا فائدة. الخيار الوحيد الحقيقي: إضافة مدخل غير متغيّر يأخذ مصفوفة وسائط، يجمع فيه ++C الوسائط
+  ثم يمرّرها إلى محرّك منقول. هذا تغيير في واجهة التنسيق وقرار المالك، لا شيء أفعله من جهتي.
+
+## عقد محرّك التنسيق: الحدّ بين ++C ورست (٢٧ ديسمبر)
+
+المدخل المتغيّر الوسائط يبقى في ++C دائمًا، لأن رست لا تعرّف دوال C متغيّرة ولا تقرأ `va_list`.
+لكن **قراءة الوسائط تحتاج معرفة أنواعها، والنوع تحدّده مواصفة التنسيق لا المستدعي**، فمن يقرأ
+`va_arg` لا بد أن يكون من قرأ المواصفة. لذلك الحدّ الطبيعي ليس «++C يجمع ورست تنسّق» كما بدا أولًا،
+بل:
+
+- **++C (يبقى):** `alifUStr_fromFormat`/`fromFormatV`، وتقطيع نص التنسيق، وقراءة الأعلام والعرض
+  والدقة (بما فيها `*` التي تقرأ عرضًا من الوسائط)، وقراءة الوسيط الواحد بالنوع الذي تحدّده
+  المواصفة. أي أن `uStr_fromFormatArg` تبقى في ++C.
+- **رست (ينتقل):** كل تحويل بعد قراءة الوسيط: تحويل الأعداد إلى نص في أي أساس، والحشو والضبط
+  والعلامة، وتحويل الأعداد الحقيقية، والنصوص العريضة، والمحارف، والنسبة المئوية، ثم الكتابة في
+  المخزن مع إدارة النوع (1/2/4 بايت) والتوسيع.
+
+**العقد بينهما** دالة واحدة في رست لكل تحويل، تستقبل ما قرأه ++C:
+
+```
+struct AlifFormatSpec {        /* كل ما تقرأه المواصفة قبل الوسيط */
+    int conversion;            /* 'd','u','x','X','o','c','s','U','A','S','R','p','%' ... */
+    int flags;                 /* F_LJUST | F_ZERO | F_ALT كما في ++C */
+    long long width;           /* -1 يعني بلا عرض */
+    long long precision;       /* -1 يعني بلا دقة */
+};
+```
+والوسيط يصل في اتحاد واحد مع نوعه:
+```
+struct AlifFormatValue {
+    int type;                  /* ALIF_FMT_INT / LONG / LONGLONG / SIZE / PTRDIFF / INTMAX /
+                                  DOUBLE / STR / WSTR / OBJ / PTR */
+    union { long long i; unsigned long long u; double d; const void* p; void* o; } value;
+};
+```
+والمدخل في رست:
+```
+int alifRustUStr_formatOne(void* writer, const AlifFormatSpec* spec, const AlifFormatValue* value);
+```
+يعيد 0 أو -1. المخزن `AlifUStrWriter` يبقى في ++C (هو ملك الكائن النصي)، ورست يكتب فيه عبر
+دوال جسر ضيقة: `writeCharInline`، `prepare(len, maxChar)`، `writeStr`، `writeUTF8`، `writeWideChar`.
+هكذا لا يعرف رست تخطيط المخزن، ولا يعبر الجسر لكل بايت.
+
+**لماذا هذا التقسيم:** أي تقسيم آخر يجبر ++C على تقليد قراءة `va_arg` في مكان آخر، أو يجبر رست
+على معرفة نوع لم يُعلَن لها. وهذا التقسيم يجعل كل تحويل قابلًا للاختبار وحده بمقارنة ناتجه بناتج
+`uStr_fromFormatArg` على نفس المواصفة والقيمة.
+- **جدول التنسيق (بوابة `fromFormat`):** `rust-port/eval/formatcases.cpp` ينادي `alifUStr_fromFormat`
+  على ٣١ حالة (كل تحويل، والأعلام، والعرض والدقة، و`*`، والسالب، والـ`%%`، ونصّان في مواصفة واحدة)،
+  ويطبع لكل حالة الطول والنوع والحد الأقصى والوحدات بالنظام السادس عشر. المرجع محفوظ في
+  `formatcases.expected`، و`formatcases.sh` يبنيه ويقارن. عمود رست يُضاف إلى نفس الملف حين يُكتب
+  المحرّك، فتصير المقارنة بايتًا ببايت على نفس الجدول.
+- **عيب جديد (١٥):** `%5c` يُنهي البرنامج بانهيار في ++C، ومُعيده `defects/d10_format_width_char.cpp`
+  لأنه لا يُعبَّر عنه من مستوى ألف (التنسيق ليس معاملًا في اللغة). سُجّل في `عيوب-الـ-C++-الأصلية.md`
+  وأُخرج من الجدول حتى لا يُسقِط البوابة، والنقل سيكرّره حين يصل إلى مسار التنسيق.
+- **ملاحظة عن نوع الناتج:** كل نواتج `alifUStr_fromFormat` تخرج بنوع ٢ بايت وحد أقصى 65535، لأن
+  `uStr_fromFormat` يزيد `minLength` بمقدار 100 ويضع `overAllocate`، فيبدأ المخزن واسعًا. هذا جزء من
+  السلوك المطلوب تقليده لا تفصيل عرض.
+- **محرّك التنسيق في رست — الشريحة الأولى (الأعداد):** `alifRustUStr_formatOne` يستقبل ما قرأه ++C
+  (`AlifFormatSpec` + `AlifFormatValue`) ويحوّل d وi وu وo وx وX بكل أعلام ++C، ويكتب الناتج كاملًا
+  بنداء جسر واحد (`alifRustC_writerWriteUnits`). و`formatcases.cpp` صار يقارن في نفس التشغيل: كل حالة
+  تُنسَّق بمحرّك ++C وبمحرّك رست ويُقارن الناتج نصًّا. **٢٢/٢٢ متطابقة**، و`formatcases.sh` في البوابة.
+- **سلوكان في ++C خالفا المعيار، فقُلِّدا ولم يُصلَحا:** `%#x` يعطي `ff` لا `0xff` (العلم # لا يُطبَّق
+  في هذا المسار)، و`%.0d` مع الصفر يعطي `0` لا الفراغ. النقل يكرّرهما حرفيًا لأن بوابة التطابق تشترط
+  سلوكًا واحدًا من البنائيين، وأي إصلاح قرار لغة لا قرار نقل.
+- **حيلة بناء لازمة للجدول:** حزمة eval تحمل مدخل الحلقة، فيكفي الجدولَ رمزُ `alifEval_evalFrameDefault_cpp`
+  موجودًا (سطر واحد يعيد nullptr) مع `--allow-multiple-definition`، وإلا لم يُربط.
+* **Release-body numbers are only reproducible on the machine that measured them.** Checked at
+  midnight on the same box: the *previous* artifact - the one the body says is b1 0.81 and b5 1.07 -
+  measures **b1 0.743 and b5 1.103** against a reference built from the same commit here. The ratio
+  itself moves with the machine (the C++ reference runs 1106 ms on b1 here against 590 ms when the
+  body was written), so a local ratio cannot be compared with a published one.
+  What is comparable is artifact against artifact on one box: the string port's artifact measures
+  **b1 1.002, b5 1.035** against the previous one, ten rounds alternating. So the honest statement
+  about the string port is "b5 about 3.5% slower, everything else level", and the body's absolute
+  numbers can only be refreshed by a measurement on the publishing environment - which means in CI,
+  not on a worker's box.
+- **تحويلات النص في المحرّك:** `%s` (نص C ب UTF-8) و`%U` (كائن نص) و`%c` نُقلت إلى نفس
+  `alifRustUStr_formatOne`: الدقة تحدّ عدد المحارف، والعرض حشو مسافات، و`%c` يرفض العرض والدقة كما
+  يرفضهما ++C. والحالة الشائعة `%U` بلا عرض ولا دقة تمرّ بنداء جسر واحد يكتب الكائن كما هو
+  (`alifRustC_writerWriteStr`) بدل نسخ وحداته. **٢٩/٢٩ حالة متطابقة** في `formatcases.sh`.
+- **درس في البوابة نفسها:** أول تشغيل للجدول أعطى «٢٢/٢٢ متطابقة» وهو **دليل دائري**، لأن كائن
+  `UStrObject.o` في `build/obj` كان مبنائيًّا بالعلم فعمود «++C» كان يمرّ برست. الآن `formatcases.sh`
+  يبني كائن المرجع بنفسه بلا علم ويستبعد كائن الشجرة من الربط، فلا يمكن أن يحدث ذلك مرة أخرى.
+- **عبور واحد لكل تحويل (تصميم جاهز، غير موصول):** `alifRustUStr_formatTo(out, cap, spec, value)` يكتب
+  التحويل في مخزن يستدعيه ++C ويعيد طوله، و++C يكتب الوحدات في المخزن النصي بنفسه. أي عبور جسر واحد
+  بدل عبورين (`formatOne` صار غلافًا حول `formatTo` للبوابة). القياس (خمس جولات متبادلة، مرجع ++C
+  خالص): b1 664 ← 672 (+1.2%)، b5 1073 ← 1059 (−1.3%). أي تكافؤ داخل ضجيج الجولات، ولم يُوصَل في
+  المسار الحيّ بعد لأن الشرط هو ألا يزيد شيء على b1 أو b5.
+- **`ustrcheck.sh` صار شرطيًا:** لا يعمل إلا إذا تغيّر شيء تحت `rust-port/eval/src` أو
+  `rust-port/eval/ustr_bridges.cpp` أو `ustr_switch.cpp` أو `source/AlifCore/Objects/UStrObject.cpp`
+  (مع `USTRCHECK_FORCE=1` للإجبار). السبب: دقيقتان على كل التزام في الشجرة تجعل الناس تلتف على البوابة.
+- **قاعدة القياس في هذا المستودع (بعد ثلاث حالات من نفس الغلطة):** **لا يُحتسب أي قياس حتى يُثبت أن
+  البنائين مختلفان فعلًا**، ببصمة على رمز في الملف التنفيذي أو بسلوك متعمَّد يظهر في أحدهما ولا يظهر
+  في الآخر. القياس الذي يكون فيه الجانبان يعملان الكود نفسه ليس قياسًا، بل ضجيج يُقرأ تقدّمًا. الحالات
+  الثلاث: «٢٢/٢٢ متطابقة» وعمود ++C يمرّ برست، و«الموصول مقابل غير الموصول» والبناءان غير موصولين،
+  وقياس سابق مقابل بناء الحلقة حسب تقدّمًا وهو تراجع. القاعدة تكتب هنا لتمنع الرابعة.
+- **حدّ `fromFormat` عمليًا:** المحرّك في رست مكتمل ومبوَّب (٢٩/٢٩) لكنه **غير موصول**، ووصله لا يحذف
+  كود ++C بعد: قراءة المواصفة و`va_arg` تبقى في ++C. يُوصل في الالتزام الذي يحذف المنسّق ++C نفسه،
+  ومعه قياس b1-b9 كامل.
+- **`%S` و`%p` في المحرّك:** `%S` يمرّ بـ`alifObject_str` ثم نفس مسار النص، و`%p` يقلّد ++C حرفيًا:
+  سداسي عشري صغير بلا أصفار بادئة، وبادئة `0x` دائمًا، و**بلا عرض ولا حشو** (++C يكتبه بـ
+  `writeASCIIString` مباشرة). والعنوان الصفري يعطي `0x(nil)` لا `0x0`، لأن glibc يطبع `(nil)` ثم
+  ++C يضيف `0x` أمامها. **٣٣/٣٣ حالة متطابقة**.
+- **`%R` مؤجّل، والسبب في المُشغّل لا في المنتج:** `alifObject_repr` تنادي `_alifThread_get()` ثم
+  `_alif_enterRecursiveCallThread(thread, ...)`؛ وفي برنامج تحقق مستقل بلا خيط مرتبط يعود المؤشر
+  فارغًا فينهار. ليس عيبًا في ++C — البرنامج الحقيقي يربط خيطًا. فحتى يصير للمُشغّل خيط، يبقى `%R`
+  في ++C. (كنت أظنّه عيبًا رابعًا، والتشخيص أثبت أنه أداة.)
+- **`%V` و`%ls` في المحرّك:** `%V` يأخذ وسيطين (كائن قد يكون فارغًا ونص C) ويفضّل الكائن كما يفعل ++C،
+  و`%ls` نص عريض (wchar_t عرضه ٤ بايت على لينكس) بنفس قواعد العرض والدقة. **٣٧/٣٧ حالة متطابقة**.
+- **`%A` غير موجود أصلًا:** فرعه معلَّق في `uStr_fromFormatArg`، فلا شيء يُنقل.
+- **توسيع الجدول إلى ٤٨ حالة كشف ثلاثة فروق حقيقية كانت مخفية** (وهذا هو سبب توسيع البوابة لا مجرد
+  زيادة عدد):
+  1. **`F_ZERO` يلغي الدقة في ++C:** `%08.3d` مع 7 يعطي `00000007` لا `     007`. ++C يجعل
+     `precision = width - sign` حين يكون `F_ZERO`، فيصير الحشو أصفارًا حتى العرض. النقل يقلّده.
+  2. **الدقة على نص UTF-8 بعدد البايتات لا المحارف:** `%10.3s` مع «مرحبا» يعطي `م` واحدة لا ثلاث
+     محارف. النقل يحدّ البايتات أولًا.
+  3. **الذيل المقطوع يُسقط ولا يُخطئ:** حين تقطع الدقة منتصف محرف، ++C يُسقط البايتات الناقصة ويكمل
+     بدل أن يرفض. النقل يفعل ذلك، وأي بايت غير صالح في الوسط يبقى خطأً.
+- **`%A` غير موجود أصلًا** (فرعه معلَّق في ++C)، و**`%R` مؤجّل** لغياب خيط في مُشغّل التحقق.
+- **تمرين ما قبل الوصل:** وُصلت الأعداد مؤقتًا (`formatTo` + كتابة ++C) وشُغّلت المجموعة كاملة:
+  **٢٢٨/٢٢٨ ناجحة**، أي أن المحرّك ينتج نفس الناتج في كل رسائل الخطأ والتنسيق التي تمرّ بها الشجرة.
+  ثم أُزيل الوصل. هذا يجعل التزام الوصل القادم منخفض الخطر: الفرق المتوقع أن يكون في السرعة فقط.
+- **بوابة ما قبل الوصل — قاعدة لكل المسارات (٢٨ ديسمبر):** قبل أي التزام يُدخل مكوّنًا منقولًا في
+  المسار الحيّ: **وصّله مؤقتًا، شغّل المجموعة كاملة، ثم أزِل الوصل**، ولا تكتفِ بجدول حالات مختارة.
+  الحالات المختارة تُثبت ما فكّرت فيه؛ المجموعة تُثبت ما لم تفكّر فيه. ثم الالتزام الحقيقي يصير
+  شكليًا من جهة السلوك، ويبقى فيه قرار السرعة وحده. تنطبق على مسار النص ومسار الوقت التشغيلي
+  ومسار نموذج الكائنات سواء.
+- **`%R` غير قابل للتحقق اليوم، ولذلك لم يُنقل:** وصّلته مؤقتًا بفحص تفاضلي داخل المفسّر (مقارنة
+  حرفية مع مخرج ++C) وشغّلت المجموعة ٢٢٨/٢٢٨، ثم وضعت أثرًا مؤقتًا في الفرع لأعرف إن كان يُستدعى
+  أصلًا: **لم يُستدعَ ولا مرة**، لا في المجموعة ولا في عشرة برامج خطأ جرّبتها (نداء غير قابل للنداء،
+  صفة غير موجودة، حرفيات عددية مشوّهة، استثناءات، تتبع عكسي). أي أن الفرع الوحيد الذي يستعمله
+  (`AlifAST.cpp:863`) غير قابل للوصول من مستوى اللغة في هذه الشجرة.
+  فالقاعدة تُطبَّق: **لا يُنقل ما لا يمكن إثباته**. أُزيل كود رست لـ`%R` وأُزيل الوصل، ويبقى `%R` في
+  ++C حتى يوجد مُشغّل يوقظه (اختبار وحدة على `alifErr_format` نفسها مثلًا).
+
+* **Symbol checks happen before the strip, or not at all.** The published artifact has zero
+  symbols: `nm` on the downloaded binary returns nothing, so "is the Rust path in what ships" cannot
+  be answered from the artifact. The workflow proves it from `linuxBuild/build/alif` before
+  `strip`, the same way it proves the Rust CLI is there, and the size delta between two artifacts is
+  not proof of anything on its own.
+
+* **The tp_new slot has nothing to bind: measured, twice, two ways.** A hook installed from a
+  static initialiser and called by the interpreter after it sets up each static type fires
+  (probed: كائن, نوع, مصفوفة_ثمانية come past), but **no type's `new_` ever equals
+  `alifType_genericNew_cpp`** - each static type carries its own tp_new, and a heap type inherits
+  its base's slot rather than the default. So `alifType_genericNew` is a default the slot machinery
+  rarely stores, and binding it by pointer comparison binds nothing.
+  Two dead ends recorded so the next attempt does not repeat them: `alifType_ready` is not called
+  for static types (their slots are set in the initialisers), and the startup hook sees only types
+  that already have their own tp_new. The remaining route is different in kind: make the Rust
+  `type_call` call the Rust `genericNew` directly when the slot still points at the C++ one (one
+  comparison per call), or take over `alifType_ready`'s slot assignment itself. Neither is done.
+
+* **Three dead ends in one place: our model of static type initialisation is wrong.** Collected
+  here so the next attempt starts from the measurements instead of the assumption.
+
+  What we expected: `alifType_ready` fills a type's slots, so wrapping it and rebinding
+  `new_`/`call` there would move the Rust functions into the live slots; and if that missed the
+  static types, a hook called by the interpreter after each `alifStaticType_initBuiltin` would
+  catch them.
+
+  What we measured, in order:
+  1. A wrapper on `alifType_ready` that printed whenever the type type came past printed **nothing**:
+     static types never reach ready, their slots come from their initialisers.
+  2. `alifStaticType_initBuiltin` **does** fire for every static type (probed: كائن, نوع,
+     مصفوفة_ثمانية), and a hook called from `alifTypes_initTypes` after it fires too - so the
+     startup path is reachable. `type_call` was bound successfully this way and is live.
+  3. But **no type's `new_` equals `alifType_genericNew_cpp`**: each static type carries its own
+     tp_new, and a heap type inherits its base's slot. `alifType_genericNew` is a default the slot
+     machinery rarely stores, so a rebind guarded on that comparison binds nothing. Probed twice,
+     with the hook on the static path and on the ready path.
+
+  What that tells us: slots are not "filled by ready and then left alone". For a static type they
+  are set in the initialiser before any of our code runs; for a heap type they are copied from the
+  base during ready; and the default `genericNew` appears in neither. So a binding strategy has to
+  target the slot's *current* value per type (whatever it is) rather than a single expected
+  default - or take over the assignment itself. Neither is done, and neither should be attempted
+  without deciding that first.
+
+## clear_slots: a caller in the same object defeats the rename
+
+`clear_slots` (TypeObject.cpp:782) is called from `subtype_dealloc`, which lives in the same
+object, so `objcopy --redefine-sym clear_slots=clear_slots_cpp` rewrote that internal reference
+too and the C++ copy kept running: the port linked, all 228 tests passed, and the Rust function
+was never entered. Found with an env-gated `eprintln` inside the Rust body - zero lines printed
+until the call site was redirected.
+
+The fix is the pattern `ported.txt` now carries as `override:<name>`: the C++ call site goes
+through a weak forwarder, and `types_switch.cpp` defines the same name strongly, so the linker
+picks the Rust one; without `USE_RUST_TYPES=1` the weak definition is the C++ path.
+
+```cpp
+__attribute__((weak)) void clear_slots_port(AlifTypeObject* t, AlifObject* s) { clear_slots(t, s); }
+```
+
+`check-port-symbols.sh` proves an `override:` entry is live by disassembling it and requiring a
+jump into `alifRustTypes_<name>` - a rename check would pass on the dead version. It also had to
+be taught the mangled name: `objdump --disassemble=` does not demangle.
+
+The path was never covered by a test: no test in the tree used `__slots__`, so `clear_slots` had
+never run under either implementation. `tests/conf186_slots.alif` now covers it (base with
+`__slots__`, subclass, instance deleted), and the Rust body is entered with n=1 for that base.
+
+A housekeeping trap in this workspace: the checkout carries the exec bit on files the repository
+has as 644, so `git add -A` stages 663 mode changes and buries the real diff. Stage explicit paths
+(the repository now sets `core.fileMode false`), and read `git show --stat` before pushing.
+
+## subtype_dealloc: what it needs, and the one obstacle
+
+Read in full (TypeObject.cpp:817-936). Two branches: a short one for objects that are not GC
+tracked, and the GC branch, which is where the work is.
+
+Bridges it needs: `alifObject_callFinalizerFromDealloc`, `alifObject_clearWeakRefs`,
+`_alifObject_computedDictPointer`, `alifObject_gcUnTrack`/`gcTrack`, `_alif_decRefType`, plus slot
+reads for `del`, `finalize`, `weakListOffset`, `dictOffset` and the flag words (offsets, checked in
+layoutcheck first).
+
+The obstacle: `ALIF_TRASHCAN_BEGIN`/`ALIF_TRASHCAN_END` are macros that declare locals in the
+calling frame and use `goto endlabel` to leave the function. A Rust function cannot open a
+trashcan in C++'s frame, so the GC branch cannot be ported as written without either exposing the
+trashcan as a begin/end function pair with an explicit handle, or keeping that branch in C++ and
+porting only the non-GC branch (which would leave the hot path unported and the gain at zero).
+
+So the next slice is not subtype_dealloc, and not the subtype check either: `typeIsSubType_baseChain`
+and `isSubType_withMro` are already Rust (`isSubTypeWithMro`/`baseChain` in the crate), so that
+ground is taken. subtype_dealloc waits for a decision on the trashcan, and the next slice has to be
+picked from what is genuinely still C++ in that object.
+
+Also: the weak forwarders are GCC/Clang only. MSVC has no weak attribute and the switch is not
+built for it, so both forwarders go through `ALIF_PORT_WEAK`, which is empty on `_MSC_VER`. Without
+that guard the Windows job fails on the attribute alone - it did, on c72f2c91.
+
+## What is actually still C++ in TypeObject.cpp
+
+181 function definitions in that object, 175 of them still C++ only (the three the switch owns, plus
+clear_slots and type_repr, are the ported ones). The largest, by the size of the body:
+
+| lines | line | name |
+|---|---|---|
+| 360 | 2494 | `alifType_fromMetaclass` |
+| 171 | 3558 | `inherit_slots` |
+| 118 | 829 | `subtype_dealloc` |
+| 73 | 3051 | `_alifType_getAttroImpl` |
+| 72 | 4758 | `update_oneSlot` |
+| 65 | 3243 | `object_new` |
+| 65 | 1220 | `mro_implementationUnlocked` |
+| 60 | 4073 | `type_ready` |
+| 60 | 3483 | `inherit_special` |
+
+Order of value, not of size: the attribute walk (`_alifType_lookupRef`, `findName_inMro`,
+`_alifType_getAttroImpl`) is on every attribute access and is the only hot ground left in this
+object that is not a dealloc path. Class creation (`alifType_fromMetaclass`, `best_base`,
+`mro_implementationUnlocked`, `type_ready`) is startup and import only. `object_new` is allocation
+and pairs with the alloc chain that already measured worse as a single function.
+
+Whatever comes next, it goes as a chain: one function of a hot chain has measured worse every time
+it was tried here (see the allocNoTrack entries).
+
+## The attribute chain: what the measurements say before any code
+
+Two benchmarks, same box, medians of five alternating runs (b11 is two million reads of one
+attribute on a one-field instance; the local variant is the same loop reading a local):
+
+| loop | Rust | C++ | ratio |
+|---|---|---|---|
+| local variable | 125 ms | 102 ms | 1.224 |
+| attribute read | 207 ms | 184 ms | 1.126 |
+
+The cost of the attribute read itself is the difference between the two rows, and it is 82 ms in
+both binaries. So the lookup is at parity; the whole gap is per-iteration overhead in the Rust
+eval loop, about 11 ns per iteration. Porting `_alifType_lookupRef` and `findName_inMro` on their
+own would therefore buy nothing, which is the same lesson as allocNoTrack in a different place.
+
+The plan, in the order the evidence puts it:
+
+1. Port the lookup chain as one piece - cache probe, `findName_inMro`, and the LOAD_ATTR arm that
+   calls them - because the chain is what a port can own, not because it is where the time is.
+2. Keep the hot path inline by mirroring the cache entry in Rust rather than bridging it: add
+   `TypeCacheEntry` (version, sequence, name, value) and the `versionTag` offset to layoutcheck,
+   then probe with `core::sync::atomic` on those addresses. Worth noting the seqlock is not inlined
+   today - `_alifSeqLock_beginRead`/`endRead` are out-of-line functions in Lock.cpp, two calls per
+   lookup - so doing the protocol inline in Rust removes two calls rather than adding any.
+3. Then measure. If b11 is still above the C++ number, the remaining gap is the loop itself, and the
+   first suspect is the `(*frame).instrPtr = nextInstr` store the Rust loop makes on every opcode
+   where the C++ keeps the instruction pointer in a register. That change touches tracebacks, so it
+   goes last, behind the full suite and the traceback outputs.
+
+Gate for the slice: b11 at or below the C++ median, plus run-tests, layoutcheck, symbols, coverage.
+b11 is now part of the release benchmark set - six benchmarks never noticed a 15% regression on
+attribute reads, so the set was the problem as much as the path.
+
+## The loop overhead is not the instrPtr store
+
+Question asked: is the `(*frame).instrPtr = nextInstr` store per opcode the ~1.3 ns the Rust loop
+costs over the C++ one? Measured, not fixed.
+
+Stable numbers first, twenty million iterations, five alternating rounds, medians (short runs on
+this box are too noisy to say anything: the same 2M loop moved between 1.02 and 1.24 across two
+measurements):
+
+| loop | Rust | C++ | ratio |
+|---|---|---|---|
+| `لكل … : مرر` | 525 ms | 441 ms | 1.189 |
+| `ج = ج + 1` | 1068 ms | 952 ms | 1.122 |
+| read a local | 1057 ms | 956 ms | 1.105 |
+
+Three opcodes cost 84 ms over C++, five cost about 110 ms: roughly 1.2 to 1.4 ns per executed
+opcode, about four cycles.
+
+The store, measured by doubling it: every arm that writes `instrPtr` now also did a
+`write_volatile` of the same value, which the compiler cannot fold away. Result: empty loop 531 ms
+against 525 ms, local loop 1057 ms against 1057 ms. One extra store per opcode costs about
+0.1 ns. So the existing store is not the cost, and the traceback-touching change that would have
+removed it is not worth making.
+
+Also measured, and worth recording: removing all 76 write-backs makes the binary abort
+immediately, because a frame that returns or unwinds reads its own `instrPtr` to resume. That is
+why the experiment has to be a doubled store rather than a removed one.
+
+Where the 1.3 ns actually is: not answered yet. The next thing to measure is the dispatch itself -
+the C++ uses a computed goto per opcode, the Rust a `match` on the opcode byte - and that needs
+either assembly reading or a variant that fuses the two hottest arms, not another guess.
+
+## The dispatch: a jump table on both sides, and the bounds check is free
+
+Generated code, the two loops side by side, same opcode path.
+
+C++ (`alifEval_evalFrameDefault_cpp`, computed goto):
+```
+movslq 0x0(%r13,%rax,4),%rax
+add    %r13,%rax
+notrack jmp *%rax
+```
+
+Rust (`evalLoop::runInner::<false,false,false>`, `match` on the opcode byte):
+```
+cmp    $0xd4,%r15b
+ja     <slow path>
+mov    %r12d,%ebp
+shr    $0x8,%ebp
+movslq 0x0(%r13,%r15,4),%rax
+add    %r13,%rax
+jmp    *%rax
+```
+
+So the match does compile to a jump table, not a comparison chain, and there is exactly one
+structural difference: a range check the C++ does not pay. Measured by telling LLVM the opcode is
+in range (`core::hint::assert_unchecked`), which removes the `cmp`/`ja` from the generated code:
+empty loop 525 ms against 525 before, local loop 1055 against 1057. Nothing.
+
+Two hypotheses now dead by measurement, both of which looked obvious from the source: the
+`instrPtr` store (0.1 ns per opcode when doubled) and the dispatch bounds check (0). The remaining
+~1.3 ns per opcode is inside the arms themselves - the stack-ref handling and the refcount work
+each arm does - not in the dispatch. That is where the port's case already rests, and chasing the
+dispatch further is chasing nothing.
+
+## The lookup chain: bridge inventory, written before the code
+
+`_alifType_lookupRef` (TypeObject.cpp:2997) is exported and called from other objects, so the plain
+rename works for those callers. It is also called from `_alifType_getAttroImpl` in the same object,
+so that one call site has to go through the `override:` forwarder or it will keep reaching the C++
+copy - the clear_slots trap again, in a function that has both kinds of caller.
+
+Layout is already checked (26/26): `TypeCacheEntry` 24 bytes, version 0, sequence 4, name 8,
+value 16, and `AlifTypeObject::versionTag` at 384. `lookup_tpMro` is literally `type->mro`, so the
+MRO offset 352 covers it; `lookup_tpDict` needs its offset added to the same check.
+
+Bridges, all thin, none of them a hot inner loop:
+
+| bridge | C++ | notes |
+|---|---|---|
+| `typeCache()` | `get_typeCache()` | the table base |
+| `interp()` | `_alifInterpreter_get()` | for the version tag |
+| `tryIncRef(o)` | `alif_tryIncRef` | static inline today; becomes a call |
+| `beginTypeLock()` / `endTypeLock()` | `BEGIN_TYPE_LOCK` / `END_TYPE_LOCK` | critical section macros |
+| `assignVersionTag(interp, type)` | `assign_versionTag` | static |
+| `updateCache(entry, name, version, res)` | `updateCache_gilDisabled` | static |
+| `hashFast(name)` | `alifObject_hashFast` | static inline today; becomes a call |
+| `typeReady(type)` | `alifType_ready` | |
+| `dictGetItemRefKnownHash(dict, name, hash, out)` | `alifDict_getItemRefKnownHash` | |
+| `isReadying(type)` | `is_readying` | static inline |
+| `cacheableName(name)` | `MCACHE_CACHEABLE_NAME` | macro |
+| `yieldNow()` | `alif_yield` | the seqlock spin |
+
+The seqlock itself goes inline in Rust, which is where the win is: `_alifSeqLock_beginRead` and
+`_alifSeqLock_endRead` are out-of-line functions in Lock.cpp today, two calls per lookup, and the
+protocol is a load, a spin while the sequence is odd, and a fence plus compare at the end.
+
+Against that, `tryIncRef` and `hashFast` are inlined today and become calls. If b11 comes out worse
+after the first stage, the answer is to inline those two the same way - the refcount is an atomic on
+a layout-checked field - rather than to bridge them.
+
+## The lookup chain, built and measured: parity, so it stayed off main
+
+Branch `dalida/types-lookup` (05aaf42b) has the whole chain: the cache probe in Rust with the
+seqlock inline, the miss path (type lock, MRO walk, version tag, cache update) left in C++ behind
+one bridge, and `_alifType_lookupRef` reached by both mechanisms at once - the link-time rename for
+callers in other objects and the `override:` forwarder for the five call sites inside
+TypeObject.cpp. Gated while it was there: symbols 7/0, run-tests 230/230, layoutcheck 26/26.
+
+Twenty million iterations, seven alternating rounds, medians:
+
+| | Rust | C++ | ratio |
+|---|---|---|---|
+| attribute read | 1881 ms | 1774 ms | 1.060 |
+| read a local | 1056 ms | 945 ms | 1.116 |
+
+The attribute cost above a local read, which is the only number that isolates the lookup: 825 ms
+Rust, 828 ms C++. At parity before the port and at parity after it. The gate is b11 at or below the
+C++, so the slice stayed off main. What it does buy is a checked `TypeCacheEntry`/`versionTag`
+layout, which is on main, and a measured answer that the attribute path cannot pay for itself.
+
+The lesson for the next hot-path candidate: measure the delta against a loop with the same opcode
+count before writing the port, not after. This one was measurable in an hour and was known to be at
+parity before the first line was written.
+
+Housekeeping trap that cost two build cycles here: `bash rust-port/build.sh | grep '^error'`
+reports zero errors when the script exits 1 early, because the failure prints as a compiler message
+rather than a line starting with "error". Read the exit status, not the grep.
+
+## The gate rule, refined
+
+A slice must not increase the isolated cost of the path it touches, and the whole benchmark must
+not regress beyond noise.
+
+Why not "b11 at or below the C++ number": b11 as a whole is dominated by the eval loop's ~1.3 ns per
+opcode, which predates every TypeObject slice and which no port in that object can move. Gating on
+the whole number would have blocked every correct piece of work in that area forever, and the first
+one it would have blocked was a port that left the attribute path at parity (825 ms against 828 ms
+for the attribute cost above a local read).
+
+This is a refinement, not a waiver: the isolated number still has to hold, and the whole number
+still has to stay within noise. A slice that makes its own path slower is rejected whatever else it
+does - that was the allocNoTrack rule and it has not changed.
+
+One more build trap, met twice tonight: after a `git checkout` or a merge, cargo can decide the
+types crate is already up to date and leave `libalif_types.a` from the previous tree - the link
+then fails with the new symbols undefined, or worse, succeeds against the old ones. `touch
+rust-port/types/src/*.rs` before building after any branch switch, and check the archive with
+`nm ... | grep <symbol>` when a symbol the source exports is reported missing.
+
+## Refcount traffic per opcode: it matches, so the 1.3 ns is not refcounts
+
+Counted in the source, arm against arm, for the opcodes of the local-read loop:
+
+| opcode | C++ | Rust |
+|---|---|---|
+| LOAD_FAST | 1 incref (`alifStackRef_dup`) | 1 incref (`stackRefDup`) |
+| STORE_FAST | 1 close of the old slot (`ALIFSTACKREF_XCLOSE`) | 1 close of the old slot, plus `boxSlot` when the value is an immediate |
+| BINARY_OP | number-slot path | same path, bridged |
+| FOR_ITER | range fast path | range fast path, no calls, no refcounts |
+| JUMP_BACKWARD | none | none |
+
+The one place Rust looked like it could be doing extra work is `boxSlot` on STORE_FAST, which boxes
+an immediate into an object the slot owns where the C++ stores the bits. Measured directly: a loop
+storing a small int every iteration is 1.169 of C++, a loop storing a value that grows to twenty
+million is 1.167. If boxing were the cost, the second would be far worse. It is not.
+
+So the count matches, and by the rule we set that is the end of the chase: the remaining ~1.3 ns per
+opcode is in the plumbing every opcode shares, not in what the arms do with references.
+
+## Open question: the ~1.3 ns per opcode
+
+Status: open, and parked on purpose. Three hypotheses were tested and falsified in one night - the
+`instrPtr` store (0.1 ns when doubled), the dispatch bounds check (zero, with the assembly to prove
+the check was gone), and refcount traffic (the count matches, and boxing an immediate on STORE_FAST
+shows no difference between storing a small int and storing twenty million).
+
+What is left is the plumbing every opcode shares. The next step is not another hypothesis: it is a
+real profile. `perf record` both binaries on the same workload, `perf report` with samples per
+symbol and per instruction, and compare where the samples land for the same opcode. That needs a
+machine with perf and daylight, not intuition at 3am.
+
+Do not change the Rust loop to fit a theory before that profile exists. The loop is correct, it is
+1.2-1.4 ns per opcode behind, and every attempt to explain that from the source has been wrong so
+far.
+
+## The class-creation block: plan for the next slice
+
+Order: `inherit_special` (60 lines, TypeObject.cpp:3505), then `inherit_slots` (171), then
+`type_ready` (60) and `alifType_fromMetaclass` (360). Smallest first, and each one gated on its own
+so a failure never takes the block down with it.
+
+All four are static and called from inside the same object, so each needs the `override:` forwarder
+rather than a plain rename - the clear_slots trap.
+
+`inherit_special` needs, in this order: layout constants for `traverse`, `weakListOffset`,
+`dictOffset` (flags 176, basicSize 48, itemSize 56 are already checked), the flag bits it sets
+(`ALIF_TPFLAGS_BASE_EXC_SUBCLASS`, `TYPE_SUBCLASS`, `LONG_SUBCLASS`, `BYTES_SUBCLASS`, and the rest
+of that ladder), and bridges for the global type addresses it compares against
+(`_alifExcBaseException_`, `_alifTypeType_`, `_alifLongType_`, `_alifBytesType_`, `_alifUStrType_`,
+and the tail of the ladder). The subtype test itself is already Rust (`isSubTypeWithMro`), so the
+body is flag arithmetic and slot copies once the constants exist.
+
+None of it can move a benchmark: it runs when a class is created, not when one is used. That is the
+point - it is the largest safe C++ deletion left in the file, and the goal is removing C++, not
+only removing slow C++.
+- **الوصل: منسّق ++C خارج المسار، والمحرّك في مكانه (٢٨ ديسمبر).** فروع `uStr_fromFormatArg` صارت:
+  `#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)` → رست، و`#else` → كود ++C كما هو.
+  فبناء ++C المرجعي لم يتغيّر حرفًا، وبناء رست لا يشغّل منسّق ++C. `ALIF_NO_RUST_FORMAT` مفتاح
+  قياس مقصود: يعطي نفس الشجرة بعلم واحد وبدونه، وهذا هو الفرق الحقيقي المطلوب قياسه.
+- **قياس A/B على نفس الشجرة** (ثلاث جولات متبادلة، `ALIF_NO_RUST_FORMAT` مقابل بدونه): b1 688 ← 685
+  (−0.4%)، b5 990 ← 993 (+0.3%). أي تكافؤ داخل الضجيج، والشريحة تصلح للدمج.
+- **عيب أُصلح قبل القياس:** أول وصل أعطى ٥٩ فشلًا في المجموعة كلها على اختبارات عمق التكرار، والسبب
+  أن مخزن التحويل كان `MAX_INTMAX_CHARS + 8` وحدة (نحو ٣٠)، فسطور التتبع العكسي الطويلة تُرجع `-1`
+  وتضيع الرسالة كلها. المخزن صار ٤٠٩٦ وحدة، والمجموعة ٢٣٠/٢٣٠. الدرس: الرسالة التي تفشل في التنسيق
+  لا تفشل كرسالة ناقصة بل كخطأ مفقود بالكامل، وهو أسوأ من خطأ خاطئ.
+
+## The one canonical benchmark build
+
+Every number quoted for this project must come from this configuration, or say plainly that it did
+not. It is what the release job builds (makebuild.yml, the last build step, whose output is what
+ships):
+
+```
+./configure
+ALIF_PGO=1 bash rust-port/build.sh          # Rust 1.101.0, PGO profile committed
+find build/obj -name "*.o" -delete; rm -f build/alif
+make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 \
+             USE_RUST_CLI=1 USE_RUST_USTR=1
+```
+
+and the reference it is measured against is `build/alif_cpp`, copied from a plain `make release`
+before any Rust object is linked in. No `USE_RUST_TYPES`, no `USE_RUST_MODULES`, no other flag: a
+build with extra defines is a different binary and its numbers do not belong in the same table.
+
+Audit of tonight's numbers against it:
+- The release body's numbers (0.84 / b5 1.07) were taken on an older tree, not this configuration,
+  which is why they are already marked as not reproducible.
+- My b1..b6 and b11 numbers were taken with `USE_RUST_TYPES=1` and `USE_RUST_MODULES=1` on top of
+  the canonical set, and with PGO on. They are not canonical. The relative shapes hold, the absolute
+  ratios may not.
+- The strings worker's b4 +21.8% / b5 +20.5% / b9 +23.3% came from a different configuration again,
+  which is why his same-tree A/B disagreed with them.
+
+So: the honest answer is that most numbers reported tonight were not taken under the canonical
+configuration. The ones that matter - the release body - get re-taken on the published artifact with
+the configuration above, in CI, before the body is edited again.
+
+## Blocker: making the strings flag permanent drags the eval crate in
+
+Tried it: USTR_DEF/OBJ/FILTER/PREP/LIBS made unconditional in Makefile and Makefile.in, so the
+default `make release` would build the Rust strings. It does not link: the strings code lives in the
+eval crate, so linking `libalif_eval.a` in the default build needs `alifRustC_eval_*` from
+eval/bridges.o, and with those comes the Rust eval loop - which turns the plain `make release`
+reference build into a Rust build.
+
+Two ways out, and this is a decision for the strings lane and main, not something to guess at:
+1. Move the strings code into its own crate so the default build links only that.
+2. Link eval/bridges.o in the default build and accept that the C++ reference is then
+   C++-everything-except-strings.
+
+Until one is chosen, the flag stays where it is (behind USE_RUST_USTR) and the #else body stays in
+the tree.
 
 ## شريحة `_alifWStringList_*` (قائمة النصوص)
 

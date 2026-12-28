@@ -19,6 +19,13 @@
 
 #include <Equal.h> // 61
 
+// المساواة تأتي من رست حين يُبنى هذا الكائن بالعلم ALIF_RUST_USTR؛ الدالة
+// الأصلية تبقى في الترويسة، والنداءات في هذا الملف تُوجَّه إلى رست وحدها.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifIntT alifRustUStr_eq(AlifObject*, AlifObject*);
+#define uStr_eq(_a, _b) alifRustUStr_eq((_a), (_b))
+#endif
+
 
 // Forward Declaration
 static inline AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter*, AlifUCS4);
@@ -1280,7 +1287,7 @@ AlifIntT alifUStrWriter_writeWideChar(AlifUStrWriter* pub_writer,
 }
 
 
-AlifObject* alifUStr_fromStringAndSize(const char* _u, AlifSizeT _size) { // 2065
+AlifObject* alifUStr_fromStringAndSizeCpp(const char* _u, AlifSizeT _size) { // 2065
 	if (_size < 0) {
 		alifErr_setString(_alifExcSystemError_,
 			"تم تمرير قيمة سالبة لـ alifUStr_fromStringAndSize");
@@ -1298,13 +1305,41 @@ AlifObject* alifUStr_fromStringAndSize(const char* _u, AlifSizeT _size) { // 206
 }
 
 
-AlifObject* alifUStr_fromString(const char* u) { // 2084
+AlifObject* alifUStr_fromStringCpp(const char* u) { // 2084
 	AlifUSizeT size = strlen(u);
 	if (size > ALIF_SIZET_MAX) {
 		// error
 		return nullptr;
 	}
 	return alifUStr_decodeUTF8Stateful(u, (AlifSizeT)size, nullptr, nullptr);
+}
+
+
+// المدخلان في رست؛ المرجع ++C محفوظ باسمه أعلاه للمقارنة.
+#if defined(ALIF_RUST_USTR)
+struct AlifFormatSpec { AlifIntT conversion; AlifIntT flags; AlifSizeT width; AlifSizeT precision; };
+struct AlifFormatValue { AlifIntT type; int64_t i; uint64_t u; double d; const void* p; void* o; };
+extern "C" AlifSizeT alifRustUStr_formatTo(uint32_t*, AlifSizeT, const AlifFormatSpec*, const AlifFormatValue*);
+extern "C" AlifObject* alifRustUStr_fromStringAndSize(const char*, AlifSizeT);
+extern "C" AlifObject* alifRustUStr_fromString(const char*);
+#endif
+
+
+AlifObject* alifUStr_fromStringAndSize(const char* _u, AlifSizeT _size) { // 2065
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_fromStringAndSize(_u, _size);
+#else
+	return alifUStr_fromStringAndSizeCpp(_u, _size);
+#endif
+}
+
+
+AlifObject* alifUStr_fromString(const char* u) { // 2084
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_fromString(u);
+#else
+	return alifUStr_fromStringCpp(u);
+#endif
 }
 
 
@@ -1811,6 +1846,50 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 	case 'd': case 'i':
 	case 'o': case 'u': case 'x': case 'X':
 	{
+#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+		AlifFormatValue value{};
+		AlifIntT isUnsigned = (*_f != 'd' and *_f != 'i');
+		switch (sizemod) {
+		case F_LONG:
+			if (isUnsigned) { value.u = (uint64_t)va_arg(*_vargs, unsigned long); }
+			else { value.i = (int64_t)va_arg(*_vargs, long); }
+			break;
+		case F_LONGLONG:
+			if (isUnsigned) { value.u = (uint64_t)va_arg(*_vargs, unsigned long long); }
+			else { value.i = (int64_t)va_arg(*_vargs, long long); }
+			break;
+		case F_SIZE:
+			if (isUnsigned) { value.u = (uint64_t)va_arg(*_vargs, AlifUSizeT); }
+			else { value.i = (int64_t)va_arg(*_vargs, AlifSizeT); }
+			break;
+		case F_PTRDIFF:
+			if (isUnsigned) { value.u = (uint64_t)va_arg(*_vargs, ptrdiff_t); }
+			else { value.i = (int64_t)va_arg(*_vargs, ptrdiff_t); }
+			break;
+		case F_INTMAX:
+			if (isUnsigned) { value.u = (uint64_t)va_arg(*_vargs, uintmax_t); }
+			else { value.i = (int64_t)va_arg(*_vargs, intmax_t); }
+			break;
+		default:
+			if (isUnsigned) { value.u = (uint64_t)va_arg(*_vargs, AlifUIntT); }
+			else { value.i = (int64_t)va_arg(*_vargs, AlifIntT); }
+			break;
+		}
+		value.type = sizemod;
+		AlifFormatSpec spec{ 'd', flags, width, precision };
+		uint32_t formatted[4096];
+		AlifSizeT n = alifRustUStr_formatTo(formatted, 4096, &spec, &value);
+		if (n < 0)
+			return nullptr;
+		if (ALIFUSTRWRITER_PREPARE(_writer, n, 127) < 0)
+			return nullptr;
+		for (AlifSizeT i = 0; i < n; i++) {
+			if (alifUStrWriter_writeChar(_writer, formatted[i]) < 0)
+				return nullptr;
+		}
+		_f++;
+		return _f;
+#else
 		char buffer[MAX_INTMAX_CHARS];
 
 		// Fill buffer using sprinf, with one of many possible format
@@ -1888,10 +1967,29 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 			_writer->pos += spacepad;
 		}
 		break;
+#endif
 	}
 
 	case 'p':
 	{
+#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+		AlifFormatValue value{};
+		value.type = 11;
+		value.p = va_arg(*_vargs, void*);
+		AlifFormatSpec spec{ 'p', flags, width, precision };
+		uint32_t formatted[4096];
+		AlifSizeT n = alifRustUStr_formatTo(formatted, 4096, &spec, &value);
+		if (n < 0)
+			return nullptr;
+		if (ALIFUSTRWRITER_PREPARE(_writer, n, 127) < 0)
+			return nullptr;
+		for (AlifSizeT i = 0; i < n; i++) {
+			if (alifUStrWriter_writeChar(_writer, formatted[i]) < 0)
+				return nullptr;
+		}
+		_f++;
+		return _f;
+#else
 		char number[MAX_INTMAX_CHARS]{};
 
 		len = sprintf(number, "%p", va_arg(*_vargs, void*));
@@ -1910,10 +2008,29 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 		if (alifUStrWriter_writeASCIIString(_writer, number, len) < 0)
 			return nullptr;
 		break;
+#endif
 	}
 
 	case 's':
 	{
+#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+		AlifFormatValue value{};
+		if (sizemod) { value.type = 9; value.p = (const void*)va_arg(*_vargs, const wchar_t*); }
+		else { value.type = 8; value.p = (const void*)va_arg(*_vargs, const char*); }
+		AlifFormatSpec spec{ 's', flags, width, precision };
+		uint32_t formatted[4096];
+		AlifSizeT n = alifRustUStr_formatTo(formatted, 4096, &spec, &value);
+		if (n < 0)
+			return nullptr;
+		if (ALIFUSTRWRITER_PREPARE(_writer, n, 127) < 0)
+			return nullptr;
+		for (AlifSizeT i = 0; i < n; i++) {
+			if (alifUStrWriter_writeChar(_writer, formatted[i]) < 0)
+				return nullptr;
+		}
+		_f++;
+		return _f;
+#else
 		if (sizemod) {
 			const wchar_t* s = va_arg(*_vargs, const wchar_t*);
 			if (uStr_fromFormatWriteWCStr(_writer, s, width, precision, flags) < 0)
@@ -1926,19 +2043,59 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 				return nullptr;
 		}
 		break;
+#endif
 	}
 
 	case 'U':
 	{
+#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+		AlifFormatValue value{};
+		value.type = 10;
+		value.o = (void*)va_arg(*_vargs, AlifObject*);
+		AlifFormatSpec spec{ 'U', flags, width, precision };
+		uint32_t formatted[4096];
+		AlifSizeT n = alifRustUStr_formatTo(formatted, 4096, &spec, &value);
+		if (n < 0)
+			return nullptr;
+		if (ALIFUSTRWRITER_PREPARE(_writer, n, 127) < 0)
+			return nullptr;
+		for (AlifSizeT i = 0; i < n; i++) {
+			if (alifUStrWriter_writeChar(_writer, formatted[i]) < 0)
+				return nullptr;
+		}
+		_f++;
+		return _f;
+#else
 		AlifObject* obj = va_arg(*_vargs, AlifObject*);
 
 		if (uStr_fromFormatWriteStr(_writer, obj, width, precision, flags) == -1)
 			return nullptr;
 		break;
+#endif
 	}
 
 	case 'V':
 	{
+#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+		AlifFormatValue value{};
+		value.type = 10;
+		value.o = (void*)va_arg(*_vargs, AlifObject*);
+		if (sizemod) { value.p = (const void*)va_arg(*_vargs, const wchar_t*); }
+		else { value.p = (const void*)va_arg(*_vargs, const char*); }
+		AlifFormatSpec spec{ 'V', flags, width, precision };
+		uint32_t formatted[4096];
+		AlifSizeT n = alifRustUStr_formatTo(formatted, 4096, &spec, &value);
+		if (n < 0)
+			return nullptr;
+		if (ALIFUSTRWRITER_PREPARE(_writer, n, 127) < 0)
+			return nullptr;
+		for (AlifSizeT i = 0; i < n; i++) {
+			if (alifUStrWriter_writeChar(_writer, formatted[i]) < 0)
+				return nullptr;
+		}
+		_f++;
+		return _f;
+#else
 		AlifObject* obj = va_arg(*_vargs, AlifObject*);
 		const char* str{};
 		const wchar_t* wstr{};
@@ -1961,10 +2118,29 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 				return nullptr;
 		}
 		break;
+#endif
 	}
 
 	case 'S':
 	{
+#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
+		AlifFormatValue value{};
+		value.type = 10;
+		value.o = (void*)va_arg(*_vargs, AlifObject*);
+		AlifFormatSpec spec{ 'S', flags, width, precision };
+		uint32_t formatted[4096];
+		AlifSizeT n = alifRustUStr_formatTo(formatted, 4096, &spec, &value);
+		if (n < 0)
+			return nullptr;
+		if (ALIFUSTRWRITER_PREPARE(_writer, n, 127) < 0)
+			return nullptr;
+		for (AlifSizeT i = 0; i < n; i++) {
+			if (alifUStrWriter_writeChar(_writer, formatted[i]) < 0)
+				return nullptr;
+		}
+		_f++;
+		return _f;
+#else
 		AlifObject* obj = va_arg(*_vargs, AlifObject*);
 		AlifObject* str;
 		str = alifObject_str(obj);
@@ -1976,6 +2152,7 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 		}
 		ALIF_DECREF(str);
 		break;
+#endif
 	}
 
 	case 'R':
@@ -3221,9 +3398,27 @@ static AlifIntT uStr_decodeUTF8Writer(AlifUStrWriter* writer, const char* s,
 
 
 
-AlifObject* alifUStr_decodeUTF8Stateful(const char* _s, AlifSizeT size,
+AlifObject* alifUStr_decodeUTF8StatefulCpp(const char* _s, AlifSizeT size,
 	const char* errors, AlifSizeT* consumed) { // 5245
 	return unicode_decodeUTF8(_s, size, AlifErrorHandler_::Alif_Error_Unknown, errors, consumed);
+}
+
+
+// المفكّك في رست للمسار الصارم (`errors == nullptr`)، وكل مسار آخر يبقى في ++C
+// حتى يُنقل، فالمدخلان يتقاسمان الاسم نفسه بلا تغيير في أي نداء قائم.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifObject* alifRustUStr_decodeUTF8(const char*, AlifSizeT, AlifSizeT*);
+#endif
+
+
+AlifObject* alifUStr_decodeUTF8Stateful(const char* _s, AlifSizeT size,
+	const char* errors, AlifSizeT* consumed) { // 5245
+#if defined(ALIF_RUST_USTR)
+	if (errors == nullptr) {
+		return alifRustUStr_decodeUTF8(_s, size, consumed);
+	}
+#endif
+	return alifUStr_decodeUTF8StatefulCpp(_s, size, errors, consumed);
 }
 
 
@@ -6120,7 +6315,7 @@ error:
 
 
 
-static AlifIntT uStr_compare(AlifObject* _str1, AlifObject* _str2) { // 10847
+static AlifIntT uStr_compareCpp(AlifObject* _str1, AlifObject* _str2) { // 10847
 #define COMPARE(_type1, _type2) \
     do { \
         _type1* p1 = (_type1 *)data1; \
@@ -6230,6 +6425,22 @@ static AlifIntT uStr_compare(AlifObject* _str1, AlifObject* _str2) { // 10847
 		return 1;
 
 #undef COMPARE
+}
+
+
+// المقارنة كما هي أعلاه، والنداء يمرّر إلى رست حين يُبنى الكائن بالعلم
+// ALIF_RUST_USTR؛ بلا العلم المسار حرفيًّا كما كان.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifIntT alifRustUStr_compare(AlifObject*, AlifObject*);
+#endif
+
+
+static AlifIntT uStr_compare(AlifObject* _str1, AlifObject* _str2) { // 10847
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_compare(_str1, _str2);
+#else
+	return uStr_compareCpp(_str1, _str2);
+#endif
 }
 
 
@@ -6629,7 +6840,7 @@ static AlifObject* uStr_getItem(AlifObject* self,
 	return uStr_char(ch);
 }
 
-static AlifHashT uStr_hash(AlifObject* _self) { // 11663
+static AlifHashT uStr_hashCpp(AlifObject* _self) { // 11663
 	AlifUHashT x{};  /* Unsigned for defined overflow behavior. */
 
 	AlifHashT hash = alifAtomic_loadSizeRelaxed(&ALIFUSTR_HASH(_self));
@@ -6641,6 +6852,23 @@ static AlifHashT uStr_hash(AlifObject* _self) { // 11663
 
 	alifAtomic_storeSizeRelaxed(&ALIFUSTR_HASH(_self), x);
 	return x;
+}
+
+
+// البصمة كما هي أعلاه، لكن النداء يمرّر إلى رست حين يُبنى هذا الكائن بالعلم
+// ALIF_RUST_USTR. التوقيع والحساب والبذرة لا تتغير، وبلا العلم المسار كما كان
+// حرفيًا، فبناء ++C المرجعي لا يتأثر.
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifHashT alifRustUStr_hash(AlifObject*);
+#endif
+
+
+static AlifHashT uStr_hash(AlifObject* _self) { // 11663
+#if defined(ALIF_RUST_USTR)
+	return alifRustUStr_hash(_self);
+#else
+	return uStr_hashCpp(_self);
+#endif
 }
 
 

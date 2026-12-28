@@ -1,0 +1,28 @@
+#!/bin/bash
+# OBJCOPY: cross builds cannot use the host objcopy on a foreign-architecture
+# object (the android build hit "Unable to recognise the architecture"), so the
+# NDK's llvm-objcopy is passed in there.
+# انسخ UStrObject.o وسمِّ الدوال التي أخذها رست <الاسم>_cpp، ثم ابنِ المفتاح.
+# مثل switch_prep.sh: الاسم المفكوك هو ما يقرأه إنسان، والمشوَّه هو ما يعيد
+# objcopy تسميته.
+set -euo pipefail
+OBJ="$1"; OUT="$2"; CXX="${3:-c++}"; shift 3
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SRC="$HERE/../../source"
+INC="-I $SRC/Alif -I $SRC/AlifCore/Include/Core -I $SRC/AlifCore/Include/Main
+ -I $SRC/AlifCore/Include/Main/Atomics -I $SRC/AlifCore/Include/Main/mimalloc
+ -I $SRC/AlifCore/Include/Main/StringLib -I $SRC/AlifCore/Include/Main/FrozenModules
+ -I $SRC/AlifCore/Objects/clinic"
+cp -f "$OBJ" "$OUT"
+ARGS=()
+while read -r sym; do
+  plain=$(echo "$sym" | c++filt)
+  plain=${plain%%(*}
+  case "$plain" in
+    alifUStr_subString|alifUStr_concat) ARGS+=("--redefine-sym" "$sym=${plain}_cpp") ;;
+  esac
+done < <(nm --defined-only "$OBJ" | awk '$2=="T"{print $3}')
+if [ ${#ARGS[@]} -eq 0 ]; then echo "switch_prep(ustr): no symbols to rename" >&2; exit 1; fi
+${OBJCOPY:-objcopy} "${ARGS[@]}" "$OUT"
+echo "switch_prep(ustr): renamed $((${#ARGS[@]}/2)) symbols"
+$CXX $INC "$@" -c "$HERE/switch.cpp" -o "$HERE/switch.o"

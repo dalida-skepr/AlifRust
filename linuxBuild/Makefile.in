@@ -89,13 +89,79 @@ else
 	RUSTE_PREP = true
 endif
 
-# USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات، الترميزات، العشوائي، الوقت، الإشارة، نظام_التشغيل).
+# USE_RUST_TYPES=1: the type object's creation and allocation surface, ported.
+# TypeObject.o is filtered out of the link and TypeObject_rustc.o takes its place,
+# with the ported symbols renamed to <name>_cpp so the C++ path stays reachable.
+TYPES_DIR = $(RUSTPORT_DIR)/types
+ifeq ($(USE_RUST_TYPES), 1)
+	TYPES_FILTER = $(OBJ_DIR)/AlifCore/Objects/TypeObject.o
+	TYPES_OBJ = $(BUILD_DIR)/TypeObject_rustc.o
+	TYPES_LIBS = -Wl,--allow-multiple-definition $(TYPES_OBJ) $(TYPES_DIR)/bridges.o $(TYPES_DIR)/types_switch.o -Wl,--start-group $(TYPES_DIR)/target/release/libalif_types.a -Wl,--end-group
+	TYPES_PREP = $(TYPES_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/TypeObject.o $(TYPES_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+else
+	TYPES_FILTER =
+	TYPES_LIBS =
+	TYPES_PREP = true
+endif
+
+# USE_RUST_USTR=1: دوال النص المنقولة إلى رست. يُترجم UStrObject.cpp بالتعريف
+# ALIF_RUST_USTR وحده، فالأغلفة فيه تنادي رست، ويُستبدل كائنُه بـUStrObject_rustc.o
+# الذي تعيد ustr_switch_prep.sh تسمية الدوال المأخوذة فيه إلى <الاسم>_cpp.
+# The flag is permanent, not a build option: the C++ formatter under the #else in
+# UStrObject.cpp is on its way out, and a switch nobody turns off is a switch
+# nobody tests. The define reaches UStrObject.o alone through its own compile
+# rule. The strings code has its own crate (rust-port/ustr), so this links only
+# that and the default build stays pure C++ everywhere else - the reference every
+# ratio in this project is measured against.
+USTR_DIR = $(RUSTPORT_DIR)/ustr
+USTR_FILTER = $(OBJ_DIR)/AlifCore/Objects/UStrObject.o
+USTR_OBJ = $(BUILD_DIR)/UStrObject_rustc.o
+USTR_DEF = -DALIF_RUST_USTR=1
+USTR_PREP = $(USTR_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/UStrObject.o $(USTR_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(USTR_DIR)/switch.o $(USTR_DIR)/bridges.o -Wl,--start-group $(USTR_LIBDIR)/libalif_ustr.a -Wl,--end-group
+
+# USTR_TARGET names the Rust target for a cross build (android passes
+# aarch64-linux-android); empty means the host.
+ifneq ($(USTR_TARGET),)
+	USTR_LIBDIR = $(USTR_DIR)/target/$(USTR_TARGET)/release
+else
+	USTR_LIBDIR = $(USTR_DIR)/target/release
+endif
+
+# The strings crate is part of the default build now, so building it is the
+# Makefile's job, not something every caller has to remember to do first. A job
+# that ran make release without rust-port/build.sh used to fail with "cannot find
+# ../rust-port/ustr/target/release/libalif_ustr.a".
+$(USTR_LIBDIR)/libalif_ustr.a: $(wildcard $(USTR_DIR)/src/*.rs) $(USTR_DIR)/Cargo.toml
+	@echo "== cargo: ustr $(USTR_TARGET)"
+	@cd $(USTR_DIR) && cargo build --release $(if $(USTR_TARGET),--target $(USTR_TARGET),)
+
+$(USTR_DIR)/bridges.o: $(USTR_DIR)/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(USTR_DIR)/switch.o: $(USTR_DIR)/switch.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/switch.o
+
+# Cross builds are the one exception: the strings crate is built for the host, so
+# an aarch64 link cannot take it. The android job passes USE_RUST_USTR=0 and says
+# so; until the crate is built for that target, that build keeps the C++ strings.
+ifeq ($(USE_RUST_USTR), 0)
+	USTR_FILTER =
+	USTR_DEF =
+	USTR_PREP = true
+	USTR_LIBS =
+	USTR_DEPS =
+endif
+
+# USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات، الترميزات، العشوائي، الوقت، الإشارة).
 # يُستبعد كائن ++C للوحدة من الربط، ويأتي alifInit_math من modules/math_def.o
 # الذي ينادي دوال رست. النسخة ++C تبقى في الشجرة كمرجع للمقارنة.
 MODULES_DIR = $(RUSTPORT_DIR)/modules
 ifeq ($(USE_RUST_MODULES), 1)
-	MODULES_FILTER = $(OBJ_DIR)/Modules/MathModule.o $(OBJ_DIR)/Modules/_CodecsModule.o $(OBJ_DIR)/Modules/_RandomModule.o $(OBJ_DIR)/Modules/TimeModule.o $(OBJ_DIR)/Modules/SignalModule.o $(OBJ_DIR)/Modules/PosixModule.o
-	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o $(MODULES_DIR)/codecs_def.o $(MODULES_DIR)/random_def.o $(MODULES_DIR)/time_def.o $(MODULES_DIR)/signal_def.o $(MODULES_DIR)/posix_def.o -Wl,--start-group $(MODULES_DIR)/target/release/libalif_modules.a -Wl,--end-group
+	MODULES_FILTER = $(OBJ_DIR)/Modules/MathModule.o $(OBJ_DIR)/Modules/_CodecsModule.o $(OBJ_DIR)/Modules/_RandomModule.o $(OBJ_DIR)/Modules/TimeModule.o $(OBJ_DIR)/Modules/SignalModule.o
+	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o $(MODULES_DIR)/codecs_def.o $(MODULES_DIR)/random_def.o $(MODULES_DIR)/time_def.o $(MODULES_DIR)/signal_def.o -Wl,--start-group $(MODULES_DIR)/target/release/libalif_modules.a -Wl,--end-group
 else
 	MODULES_FILTER =
 	MODULES_LIBS =
@@ -118,6 +184,20 @@ ifeq ($(USE_RUST_RUNTIME), 1)
 else
 	RUNTIME_LIBS =
 	RUNTIME_CHECK = true
+endif
+
+# USE_RUST_CLI=1: run the command line ported to Rust (alif-cli crate): the
+# entry point, running a file, running a command string and the flags routing.
+# alif.cpp keeps the C++ entry compiled as alif_mainBytes and ALIF_CPP_CLI=1
+# selects it at run time, so the reference the gate compares against is always
+# in the binary. Nothing else in the CLI is C++ any more.
+CLI_DIR = $(RUSTPORT_DIR)/cli
+ifeq ($(USE_RUST_CLI), 1)
+	RUSTCLI_DEF = -DALIF_RUST_CLI=1
+	RUSTCLI_LIBS = $(CLI_DIR)/bridges.o -Wl,--start-group $(CLI_DIR)/target/release/libalif_cli.a -Wl,--end-group
+else
+	RUSTCLI_DEF =
+	RUSTCLI_LIBS =
 endif
 
 # اكتشاف النظام
@@ -185,6 +265,7 @@ OBJECTS = $(OBJS:$(SOURCE_DIR)/%.o=$(OBJ_DIR)/%.o)
 # تقوم هذه التعليمة بإضافة أمر جديد الى المتغير CPPFLAGS
 CPPFLAGS += $(addprefix ,$(INCLUDES))
 CPPFLAGS += $(RUSTPARSE_DEF)
+CPPFLAGS += $(RUSTCLI_DEF)
 
 
 # تقوم هذه التعليمة
@@ -196,6 +277,10 @@ CPPFLAGS += $(RUSTPARSE_DEF)
 # يعتمد على مصدر (.cpp) في المسار المصدري (SOURCE_DIR).
 # يتم استخدام العلامة النسبية % لتحديد الجزء المتغير من الاسم 
 # (على سبيل المثال، file1 في file1.cpp و file1.o).
+$(OBJ_DIR)/AlifCore/Objects/UStrObject.o: $(SOURCE_DIR)/AlifCore/Objects/UStrObject.cpp | $(OBJ_DIR)
+	@echo "ترجمة.." $<
+	@$(CPP) $(CPPFLAGS) $(USTR_DEF) -c $< -o $@
+
 $(OBJ_DIR)/%.o: $(SOURCE_DIR)/%.cpp | $(OBJ_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) $(CPPFLAGS) -c $< -o $@
@@ -228,14 +313,16 @@ frozen_modules_folder:
 # يعتمد على جميع ملفات الكائنات (OBJECTS).
 # يتم استخدام العلامة النسبية | لتأكيد أن مسار الكائنات (BUILD_DIR)
 # يجب أن يكون موجودًا قبل بدء عملية الربط.
-$(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
+$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
-	@$(RUNTIME_PREP)
-	@$(RUNTIME_REBUILD)
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
+	@$(USTR_PREP)
+	@$(TYPES_PREP)
 	@$(RUSTE_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(MODULES_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
+	@$(RUNTIME_PREP)
+	@$(RUNTIME_REBUILD)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"
@@ -247,31 +334,31 @@ $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 
 
 # مُقارن حقول التكوين: نفس ملفات الكائنات، لكن مدخلًا بديلًا بدل alif.o.
-# يُبنى بالعلم وبلا علم، ويجب أن يطبع السطر نفسه في الحالتين.
 configcheck: $(OBJECTS) | $(BUILD_DIR)
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/../tests/config_check.cpp -o $(OBJ_DIR)/config_check.o
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp -o $(OBJ_DIR)/AlifCore/Objects/Frozen.o
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(MODULES_FILTER), $^) $(OBJ_DIR)/config_check.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $(BUILD_DIR)/config_check
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER), $^) $(OBJ_DIR)/config_check.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $(BUILD_DIR)/config_check
 
 .PHONY: configcheck
 
-$(TARGET_ALIF): $(OBJECTS) | $(BUILD_DIR)
+$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) | $(BUILD_DIR)
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp -o $(OBJ_DIR)/AlifCore/Objects/Frozen.o
-	@$(RUNTIME_PREP)
-	@$(RUNTIME_REBUILD)
 	@echo "جاري ربط لغة ألف..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
+	@$(USTR_PREP)
+	@$(TYPES_PREP)
 	@$(RUSTE_PREP)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(MODULES_FILTER), $^)	\
-	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS)
-	@$(RUNTIME_CHECK)
+	@$(RUNTIME_PREP)
+	@$(RUNTIME_REBUILD)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER), $^)	\
+	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
 

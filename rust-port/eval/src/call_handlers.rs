@@ -25,6 +25,7 @@ pub unsafe fn call(st: &mut LoopState) -> Flow {
         fn alifRustC_eval_refFromSteal(object: *mut c_void) -> usize;
         fn alifRustC_eval_qsbrQuiescent(thread: *mut c_void);
         fn alifRustC_eval_setCurrentFrame(thread: *mut c_void, frame: *mut AlifInterpreterFrame);
+        fn alifRustC_eval_enterRecursiveCall(thread: *mut c_void) -> i32;
         fn alifRustC_eval_tryFramePushAndInit(
             thread: *mut c_void,
             previous: *mut AlifInterpreterFrame,
@@ -117,6 +118,12 @@ pub unsafe fn call(st: &mut LoopState) -> Flow {
         if inline < 0 {
             return Flow::Error;
         }
+        // The depth guard the C++ runs at evalFrameDefault entry. Every frame the
+        // loop pushes asks the same question, and the matching leave is on the
+        // pop path in evalLoop (RETURN_VALUE).
+        if crate::evalLoop::recursionPush(st) {
+            return Flow::Error;
+        }
         (*frame).stackPointer = caller_sp;
         (*frame).returnOffset = 4;
         alifRustC_eval_setCurrentFrame(st.thread, new_frame);
@@ -173,6 +180,7 @@ pub unsafe fn call_kw(st: &mut LoopState) -> Flow {
             kw_names: *mut c_void,
         ) -> *mut c_void;
         fn alifRustC_eval_setCurrentFrame(thread: *mut c_void, frame: *mut AlifInterpreterFrame);
+        fn alifRustC_eval_enterRecursiveCall(thread: *mut c_void) -> i32;
         fn alifRustC_eval_tryFramePushAndInit(
             thread: *mut c_void,
             previous: *mut AlifInterpreterFrame,
@@ -246,6 +254,12 @@ pub unsafe fn call_kw(st: &mut LoopState) -> Flow {
         if inline < 0 {
             return Flow::Error;
         }
+        // The depth guard the C++ runs at evalFrameDefault entry. Every frame the
+        // loop pushes asks the same question, and the matching leave is on the
+        // pop path in evalLoop (RETURN_VALUE).
+        if crate::evalLoop::recursionPush(st) {
+            return Flow::Error;
+        }
         (*frame).stackPointer = caller_sp;
         (*frame).returnOffset = 4;
         alifRustC_eval_setCurrentFrame(st.thread, new_frame);
@@ -303,6 +317,7 @@ pub unsafe fn call_function_ex(st: &mut LoopState) -> Flow {
             kw_names: *mut c_void,
         ) -> *mut c_void;
         fn alifRustC_eval_setCurrentFrame(thread: *mut c_void, frame: *mut AlifInterpreterFrame);
+        fn alifRustC_eval_enterRecursiveCall(thread: *mut c_void) -> i32;
         fn alifRustC_eval_callFunctionEx(
             thread: *mut c_void,
             frame: *mut AlifInterpreterFrame,
