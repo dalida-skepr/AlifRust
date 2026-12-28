@@ -397,14 +397,3 @@ int alifRustC_threadCanHandleSignals(void* _interp) {
 }
 
 } /* extern "C" */
-
-// --- _io: أغلفة فحص القدرة -----------------------------------------------
-extern "C" {
-void* alifRustC_ioIdSeekable(void) { return (void*)&ALIF_ID(Seekable); }
-void* alifRustC_ioIdReadable(void) { return (void*)&ALIF_ID(Readable); }
-void* alifRustC_ioIdWritable(void) { return (void*)&ALIF_ID(Writable); }
-void* alifRustC_truePtr(void) { return (void*)ALIF_TRUE; }
-void* alifRustC_callMethodNoArgs(void* _o, void* _id) {
-	return (void*)alifObject_callMethodNoArgs((AlifObject*)_o, (AlifObject*)_id);
-}
-} /* extern "C" */
