@@ -120,6 +120,30 @@ USTR_DEF = -DALIF_RUST_USTR=1
 USTR_PREP = $(USTR_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/UStrObject.o $(USTR_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(USTR_DIR)/switch.o $(USTR_DIR)/bridges.o -Wl,--start-group $(USTR_DIR)/target/release/libalif_ustr.a -Wl,--end-group
 
+# The strings crate is part of the default build now, so building it is the
+# Makefile's job, not something every caller has to remember to do first. A job
+# that ran make release without rust-port/build.sh used to fail with "cannot find
+# ../rust-port/ustr/target/release/libalif_ustr.a".
+$(USTR_DIR)/target/release/libalif_ustr.a: $(wildcard $(USTR_DIR)/src/*.rs) $(USTR_DIR)/Cargo.toml
+	@echo "== cargo: ustr"
+	@cd $(USTR_DIR) && cargo build --release
+
+$(USTR_DIR)/bridges.o: $(USTR_DIR)/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+USTR_DEPS = $(USTR_DIR)/target/release/libalif_ustr.a $(USTR_DIR)/bridges.o
+
+# Cross builds are the one exception: the strings crate is built for the host, so
+# an aarch64 link cannot take it. The android job passes USE_RUST_USTR=0 and says
+# so; until the crate is built for that target, that build keeps the C++ strings.
+ifeq ($(USE_RUST_USTR), 0)
+	USTR_FILTER =
+	USTR_DEF =
+	USTR_PREP = true
+	USTR_LIBS =
+	USTR_DEPS =
+endif
+
 # USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات، الترميزات، العشوائي، الوقت، الإشارة).
 # يُستبعد كائن ++C للوحدة من الربط، ويأتي alifInit_math من modules/math_def.o
 # الذي ينادي دوال رست. النسخة ++C تبقى في الشجرة كمرجع للمقارنة.
@@ -259,7 +283,7 @@ frozen_modules_folder:
 # يعتمد على جميع ملفات الكائنات (OBJECTS).
 # يتم استخدام العلامة النسبية | لتأكيد أن مسار الكائنات (BUILD_DIR)
 # يجب أن يكون موجودًا قبل بدء عملية الربط.
-$(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
+$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
@@ -277,7 +301,7 @@ $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 	@$(shell) mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/FrozenModules"
 
 
-$(TARGET_ALIF): $(OBJECTS) | $(BUILD_DIR)
+$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) | $(BUILD_DIR)
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o

@@ -498,7 +498,10 @@ jobs:
           make -j"$(nproc)" build/freezemodule
           find build/obj -name '*.o' ! -path '*FreezeModule*' -delete
           rm -f build/alif
-          make -j"$(nproc)" alif_release CPP="${CXX_BIN}"
+          # USE_RUST_USTR=0: the strings crate is built for the host, and this
+          # link is aarch64. The build keeps the C++ strings until the crate can
+          # be built for the android target.
+          make -j"$(nproc)" alif_release CPP="${CXX_BIN}" USE_RUST_USTR=0
 
       - name: Verify the result really is aarch64
         working-directory: .
