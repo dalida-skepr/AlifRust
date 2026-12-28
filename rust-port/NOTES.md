@@ -3080,3 +3080,36 @@ why the experiment has to be a doubled store rather than a removed one.
 Where the 1.3 ns actually is: not answered yet. The next thing to measure is the dispatch itself -
 the C++ uses a computed goto per opcode, the Rust a `match` on the opcode byte - and that needs
 either assembly reading or a variant that fuses the two hottest arms, not another guess.
+
+## The dispatch: a jump table on both sides, and the bounds check is free
+
+Generated code, the two loops side by side, same opcode path.
+
+C++ (`alifEval_evalFrameDefault_cpp`, computed goto):
+```
+movslq 0x0(%r13,%rax,4),%rax
+add    %r13,%rax
+notrack jmp *%rax
+```
+
+Rust (`evalLoop::runInner::<false,false,false>`, `match` on the opcode byte):
+```
+cmp    $0xd4,%r15b
+ja     <slow path>
+mov    %r12d,%ebp
+shr    $0x8,%ebp
+movslq 0x0(%r13,%r15,4),%rax
+add    %r13,%rax
+jmp    *%rax
+```
+
+So the match does compile to a jump table, not a comparison chain, and there is exactly one
+structural difference: a range check the C++ does not pay. Measured by telling LLVM the opcode is
+in range (`core::hint::assert_unchecked`), which removes the `cmp`/`ja` from the generated code:
+empty loop 525 ms against 525 before, local loop 1055 against 1057. Nothing.
+
+Two hypotheses now dead by measurement, both of which looked obvious from the source: the
+`instrPtr` store (0.1 ns per opcode when doubled) and the dispatch bounds check (0). The remaining
+~1.3 ns per opcode is inside the arms themselves - the stack-ref handling and the refcount work
+each arm does - not in the dispatch. That is where the port's case already rests, and chasing the
+dispatch further is chasing nothing.
