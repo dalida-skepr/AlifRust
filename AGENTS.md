@@ -392,3 +392,65 @@ the same headers the generator reads at startup. So the first run after a relink
 can segfault and the very next run of the same binary on the same input can
 succeed. The tell is exactly that: it crashes once and passes on retry. Do not
 hunt a code bug on the strength of a single crash there; re-run the recipe first.
+
+## When git says an object or pack is broken
+
+"error: file .git/objects/pack/pack-XXXX.pack is not a GIT packfile" is usually a
+fetch that was still writing the pack while another git command read it, not
+damage. Diagnose in this order:
+
+1. Re-fetch the branch (`git fetch origin main`). If the error clears, it was a
+   race; carry on and say so in the report.
+2. If it does not clear, check `git cat-file -e <commit>` for the object you need.
+3. Only if the object is genuinely unreadable, clone fresh.
+
+Expect the error to come back. It recurs across fetches (seen twice on the same
+pack within an hour), and each time it clears on the plain re-fetch, so recurrence
+is the normal behaviour of this race, not a sign that this time is different.
+
+Do not run `git fsck --full`, `git repack` or `git gc` on a suspected race. Those
+rewrite the pack the other command is reading, which is how a race becomes the
+abandoned-clone situation that cost this project a working tree. A fresh clone
+has its own cost too - a cold build does not fit in a run window - so it is the
+last step, not the first.
+
+## A configuration change must rebuild the objects
+
+Objects carry the configuration in their compile flags. `AlifParser.o` compiled
+with `-DALIF_RUST_PARSER` references `alifRustParser_parseFile`; the same file
+compiled without it does not. Make cannot see a flag change, so a tree built in
+one configuration and then built in another links a mixture, and it fails as an
+undefined reference in whichever configuration needs the symbol the stale object
+does not reference - `build/freezemodule: undefined reference to
+alifRustParser_parseFile` is that signature, not a missing link input. Check the
+freeze link line before believing it is missing anything: it already carries
+`$(RUSTPARSE_LIBS)`.
+
+The build now records `$(CPPFLAGS)` in `build/.config-stamp` and every object
+depends on it. When the flags differ from the last build the stamp is touched and
+all objects rebuild; when they match, nothing happens. Two things this does not
+cover: a tree poisoned before the stamp existed, and a stamp written by hand.
+
+## The all-rust configuration was never a supported build
+
+This is a statement about the project's history, not a list of fixes. Counting
+what a clean checkout could not build, found in one afternoon:
+
+- every crate archive in rust-port (eight of them): the one pattern rule that was
+  meant to build them did not match, and it went unnoticed because the archives
+  were already present on every machine that had ever run `build.sh`;
+- `abiport/shim.o` and `parser/shim.o`: no rule at all, only a rule for
+  `bridges.o`;
+- `compiler/bridges_extra.o` and `compiler/bridges_extra_gen.o`: gitignored
+  objects, hand-built on each machine;
+- the strings archive under a cross target: the dependency list named the host
+  path while the rule keyed on `USTR_LIBDIR`, so the android build asked for an
+  archive its own rule would never produce;
+- the freeze and configcheck targets did not depend on the crates at all, so
+  under all-rust they linked lexer objects nothing had built.
+
+Eleven artifacts across five classes. The conclusion to draw is not that six
+rules were wrong. It is that the all-rust configuration had never been a
+supported build: it worked only on trees where a human had already built the
+pieces, and every number ever quoted for it came from such a tree. Treat any
+all-rust result older than this note as unverified.

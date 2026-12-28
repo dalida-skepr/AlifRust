@@ -13,9 +13,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 cd "$ROOT" || exit 2
-export PATH=/workspace/toolchain/cargo/bin:$PATH
-export RUSTUP_HOME=/workspace/toolchain/rustup
-export CARGO_HOME=/workspace/toolchain/cargo
+. "$(dirname "$0")/../../scripts/rust-env.sh"
 SRC="$ROOT/source"
 INC="-I $SRC/Alif -I $SRC/AlifCore/Include/Core -I $SRC/AlifCore/Include/Main
  -I $SRC/AlifCore/Include/Main/Atomics -I $SRC/AlifCore/Include/Main/mimalloc

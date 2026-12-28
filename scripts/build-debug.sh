@@ -15,9 +15,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
-export PATH=/workspace/toolchain/cargo/bin:$PATH
-export RUSTUP_HOME=/workspace/toolchain/rustup
-export CARGO_HOME=/workspace/toolchain/cargo
+. "$(dirname "$0")/rust-env.sh"
 
 bash rust-port/build.sh
 find linuxBuild/build/obj -name '*.o' -delete 2>/dev/null || true
