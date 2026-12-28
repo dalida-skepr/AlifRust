@@ -95,6 +95,13 @@ correctness report that admits no speed was gained is worth more than an improve
 ## What is ported and what is not
 - **Lexer: fully ported to Rust**, equivalent on 14 programs plus 4 error tests (identical token dumps, identical program output).
   Measured: lexbench 596,201 tokens - C++ 502.7 ms (mean) against Rust 17.7 ms.
+  **Not reproducible as of 2026-12-28:** that file lived in one workspace
+  (`/workspace/lexbench/lexbench.alif`) and is gone, along with its generator. The
+  committed `alif-rust-lexer` / `alif-cpp-lexer` binaries are stale artifacts from
+  that tree (`efb28e95`, no rebuild target). `benchmarks/lexbench/gen.py` rebuilds a
+  file of the recorded shape - 2,200 blocks, 48,400 statements, SEED 20251225 - so
+  the leg can be measured again once two lexer binaries are built from the current
+  tree; see `benchmarks/lexbench/README.md`.
 - **Parser: ported to Rust and equivalent.** All 250 rule functions are translated by `parser/tools/cxx2rust.py`; the Rust parser
   produces a tree identical to the C++ one on every file in the repo, and the whole interpreter built with
   `USE_RUST_PARSER=1` prints identical output on all 14 programs. Measured on parsebench: see the numbers below.
@@ -112,6 +119,11 @@ correctness report that admits no speed was gained is worth more than an improve
 
 ## Measured numbers
 - lexbench (596,201 tokens): C++ 502.7 ms, Rust 17.7 ms (mean of 5 runs).
+  **Not reproducible:** the file and its generator were lost with the workspace that
+  held them, and the committed lexer binaries predate this tree. Rebuild the input with
+  `python3 benchmarks/lexbench/gen.py` and measure with `sh benchmarks/lexbench/run.sh`
+  against binaries built from the same tree; until that is done, treat these two
+  numbers as a historical claim, not a measurement.
 - parsebench, same file (48,400 statements): C++ best 699.0 ms, Rust best 728.1 ms (5 runs each, after tuning).
   Lexing is about 500 ms of the C++ total and about 18 ms of the Rust one, so the Rust parser itself is roughly
   710 ms against the C++ ~200 ms: about 3.5x slower, which is the number the parser stage starts from.
