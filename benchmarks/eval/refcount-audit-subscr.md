@@ -113,6 +113,24 @@ refcount effects live in the bridge and that is where the checklist has to be ap
 The family's risk is exactly the one S2 found: a slot released by both the bridge and the arm. Here the
 division is explicit - the bridge owns the close, the arm owns the stack move - and no site does both.>>>>>>> S3 نصف أول: عائلة البناء — الإغلاق في الجسر والذراع تحرّك المؤشر فقط، ولا موضع يفعل الاثنين
 
+## S3 half B: iteration and in-place containers
+
+`FOR_ITER`, `GET_ITER`, `LIST_APPEND`, `LIST_EXTEND`, `SET_ADD`, `SET_UPDATE`, `DICT_MERGE`,
+`UNPACK_SEQUENCE`.
+
+| opcode | refcount question | verdict |
+|---|---|---|
+| `GET_ITER` | who releases the iterable after `getIter` | found: both close it once after the call and store the iterator at `[-1]` |
+| `LIST_APPEND` | the value is stolen, not borrowed | found: both hand the value to `listAppendTakeRef` as a steal, so neither closes it afterwards, and both shrink one slot on success and on error |
+| `LIST_EXTEND`, `SET_ADD`, `SET_UPDATE`, `DICT_MERGE` | operand release around the call | found: each closes exactly the operands the C++ closes, then shrinks by one |
+| `UNPACK_SEQUENCE` | does the helper consume the sequence | found: `_alifEval_unpackIterableStackRef` takes the stack ref by value and does not close it, so the arm's single close is the only one, in both. The stack moves by `oparg - 1` in both |
+| `FOR_ITER` | the range fast path mutates the iterator in place | compared at the level of stack depth and reference counts only, not line by line: both write `start` and `len-1` into the range object, push the next value and leave the iterator on the stack, and both release the iterator on exhaustion. It is the most complex handler in the slice and the one a later pass should read in full |
+
+That closes S3: five build handlers and eight iteration handlers, no port bug and no C++ bug found. The
+two things the family did teach are both structural: the build family puts the close in the bridge and
+the move in the arm, and `FOR_ITER` is the only handler in the slice that mutates an object it does not
+own.
+
 ## What this audit did not cover
 
 The other eleven handlers in the family (BINARY_OP, BINARY_SLICE, DELETE_SUBSCR, COMPARE_OP,
