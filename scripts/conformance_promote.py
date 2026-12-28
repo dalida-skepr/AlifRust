@@ -46,24 +46,31 @@ SKIP = {"02_float", "04_bitwise", "37_file_io",
 if not os.path.exists(REF):
     sys.exit("no reference binary at %s" % REF)
 
+MANIFEST = os.path.join(ROOT, "scripts", "conformance_generated.txt")
+TESTS = os.path.join(ROOT, "tests")
+
+# What this script generated last time comes from a committed manifest, never
+# from the file name: the repository also carries hand-written confNN tests from
+# main, and inferring ownership from names is how they were overwritten before.
+previous = set()
+if os.path.exists(MANIFEST):
+    previous = {line.strip() for line in io.open(MANIFEST, encoding="utf-8")
+                if line.strip()}
+for rel in previous:
+    path = os.path.join(ROOT, rel)
+    for victim in (path, path[:-5] + ".expected"):
+        if os.path.exists(victim):
+            os.remove(victim)
+
 names = sorted(f[:-5] for f in os.listdir(CORPUS) if f.endswith(".alif"))
-suffixes = {n.split("_", 1)[1] for n in names if "_" in n}
-CONF_RE = re.compile(r"^conf\d+_(.+)$")
+# A number already used by a file this script did not write belongs to main.
 reserved = set()
-for f in os.listdir(os.path.join(ROOT, "tests")):
-    m = CONF_RE.match(f)
-    if not m:
-        continue
-    if f.endswith(".alif") and m.group(1) in suffixes:
-        # Generated from the corpus by an earlier run: it is rebuilt below, and
-        # leaving the old copy would double-count it in the gate.
-        for victim in (f, f[:-5] + ".expected"):
-            path = os.path.join(ROOT, "tests", victim)
-            if os.path.exists(path):
-                os.remove(path)
-    elif f.endswith(".alif"):
-        # A hand-written test that came from main: its number must not be reused.
-        reserved.add(f[:f.index("_")])
+for f in os.listdir(TESTS):
+    if f.startswith("conf") and f.endswith(".alif"):
+        if os.path.join("tests", f) not in previous:
+            reserved.add(f.split("_", 1)[0])
+
+generated = []
 
 promoted = 0
 port_holes = []
@@ -125,8 +132,10 @@ for name in names:
         continue
     with open(dst[:-5] + ".expected", "w", encoding="utf-8") as f:
         f.write(text)
+    generated.append(os.path.relpath(dst, ROOT))
     promoted += 1
 
+io.open(MANIFEST, "w", encoding="utf-8").write("\n".join(generated) + "\n")
 print("promoted %d programs to tests/confNN_*.alif" % promoted)
 if new_crashes:
     print("undocumented crashes: %d" % len(new_crashes))
