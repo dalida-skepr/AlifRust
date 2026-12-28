@@ -41,6 +41,13 @@ Every instruction the owner gives is appended here as a rule, in English, in his
   with no live git process (check for `[git] <defunct>` entries in `ps`) is the leftover
   of an interrupted command, and removing it loses nothing. The same family as the
   corruption other lanes hit today, with a symptom that points at the wrong cause.
+- **Rule: the conformance columns are three, and the release column has its own reasons.**
+  The C++ reference, the Rust tree build and the published tarball are measured separately.
+  A difference between the tarball and the tree is a pipeline fact - the published binary
+  predates a fix on main - and it is never added to the port's count. Today the release
+  column shows one diff the tree does not have (`ustr07_replace_empty`: the tarball still
+  raises the empty-replacement MemoryError that 544eb52b fixed), so the published binary
+  is behind the source. Anyone reading "3 differ" without that line will assume port work.
 - Commit messages stay in Arabic.
 
 ## Never commit on a red build
