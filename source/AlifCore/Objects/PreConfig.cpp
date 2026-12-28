@@ -38,6 +38,9 @@ void alifRustPreCmdline_getPreConfig(void*, const void*);
 void alifRustPreCmdline_setPreConfig(const void*, void*);
 int alifRustPreCmdline_parseCmdline(void*, AlifRustPcStatus*);
 int alifRustPreCmdline_read(void*, const void*, AlifRustPcStatus*);
+int alifRustPreCmdline_argvAsWStrList(const void*, void*, AlifRustPcStatus*);
+int alifRustPreCmdline_setArgv(void*, const void*, AlifRustPcStatus*);
+void alifRustPreCmdline_clear(void*);
 
 int32_t alifRustC_pcCfgGetInt(const void* _cfg, int32_t _field) {
 	const AlifConfig* c = (const AlifConfig*)_cfg;
@@ -71,6 +74,15 @@ int alifRustC_pcWStrListAppend(void* _list, const int32_t* _s) {
 }
 const int32_t* alifRustC_pcGetXOption(const void* _list, const int32_t* _name) {
 	return (const int32_t*)_alif_getXOption((const AlifWStringList*)_list, (const wchar_t*)_name);
+}
+
+void* alifRustC_pcDataAlloc(int64_t _bytes) { return alifMem_dataAlloc(_bytes); }
+const int32_t* alifRustC_pcDecodeLocale(const char* _s, uint64_t* _lenOut) {
+	return (const int32_t*)alif_decodeLocale(_s, (AlifUSizeT*)_lenOut);
+}
+void alifRustC_pcWStrListClear(void* _list) { _alifWStringList_clear((AlifWStringList*)_list); }
+int alifRustC_pcWStrListCopy(void* _dst, const void* _src) {
+	return _alifWStringList_copy((AlifWStringList*)_dst, (const AlifWStringList*)_src) ? 1 : 0;
 }
 }
 #endif
@@ -124,6 +136,7 @@ AlifIntT _alif_setFileSystemEncoding(const char* _encoding,
 
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifStatus _alifArgv_asWStrList(const AlifArgv* _args, AlifWStringList* _list) { // 78
 
 
@@ -158,18 +171,45 @@ AlifStatus _alifArgv_asWStrList(const AlifArgv* _args, AlifWStringList* _list) {
 
 	return ALIFSTATUS_OK();
 }
+#else /* ALIF_RUST_RUNTIME */
+AlifStatus _alifArgv_asWStrList(const AlifArgv* _args, AlifWStringList* _list) {
+	AlifRustPcStatus st{};
+	alifRustPreCmdline_argvAsWStrList((const void*)_args, (void*)_list, &st);
+	if (st.type == AlifStatus::AlifStatus_Type_ERROR) {
+		return ALIFSTATUS_ERR(st.errMsg ? st.errMsg : "فشل في قراءة سطر الأوامر");
+	}
+	return ALIFSTATUS_OK();
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 /* ---------------------------------- AlifPreCmdline ---------------------------------- */
 
+#ifndef ALIF_RUST_RUNTIME
 void _alifPreCMDLine_clear(AlifPreCmdline* _cmdline) { // 116
 	_alifWStringList_clear(&_cmdline->argv);
 	_alifWStringList_clear(&_cmdline->xoptions);
 }
+#else /* ALIF_RUST_RUNTIME */
+void _alifPreCMDLine_clear(AlifPreCmdline* _cmdline) {
+	alifRustPreCmdline_clear((void*)_cmdline);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 AlifStatus _alifPreCMDLine_setArgv(AlifPreCmdline* _cmdline, const AlifArgv* _args) { // 124
 	return _alifArgv_asWStrList(_args, &_cmdline->argv);
 }
+#else /* ALIF_RUST_RUNTIME */
+AlifStatus _alifPreCMDLine_setArgv(AlifPreCmdline* _cmdline, const AlifArgv* _args) {
+	AlifRustPcStatus st{};
+	alifRustPreCmdline_setArgv((void*)_cmdline, (const void*)_args, &st);
+	if (st.type == AlifStatus::AlifStatus_Type_ERROR) {
+		return ALIFSTATUS_ERR(st.errMsg ? st.errMsg : "فشل في قراءة سطر الأوامر");
+	}
+	return ALIFSTATUS_OK();
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 #ifndef ALIF_RUST_RUNTIME
 static void preCMDLine_getPreConfig(AlifPreCmdline* _cmdline, const AlifPreConfig* _config) { // 131

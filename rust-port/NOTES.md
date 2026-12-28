@@ -4163,3 +4163,15 @@ installs the aarch64 target, cross-builds the crate with `USTR_TARGET=aarch64-li
 the NDK's `llvm-objcopy` to the rename step, and verifies with readelf that the objects are AArch64.
 Nothing in `.github/workflows` passes `USE_RUST_USTR=0`. The comment was corrected in `Makefile.in`
 and the generated Makefile. Read the workflow before believing a Makefile comment about a platform.
+
+### شريحة `PreConfig` — الجزء الرابع: سطر الأوامر إلى قائمة نصوص
+
+- نُقلت `_alifArgv_asWStrList` و`_alifPreCMDLine_clear` و`_alifPreCMDLine_setArgv`.
+- `_alifArgv_asWStrList`: مسار البايتات يفكّ كل وسيط بـ`alif_decodeLocale` ويبني
+  القائمة في Rust؛ ومسار الحروف ينسخ القائمة القائمة. خطأ الفكّ يتبع
+  `DECODE_LOCALE_ERR` كما هو: `len == -2` يعني «cannot decode …»، وغيره لا ذاكرة.
+- `AlifArgv` و`AlifWStringList` تُعكسان بـ`#[repr(C)]` في رست.
+- الحواشي: `pcDataAlloc`, `pcDecodeLocale`, `pcWStrListClear`, `pcWStrListCopy`.
+- البوابة: 240 اختبارًا + 12 اختبار CLI في البناءين، ومخرجات b1..b6 وb11 مطابقة
+  للمرجع ++C (صفر فروق).
+- المتبقي في الملف: `_alifPreCMDLine_setConfig`, `_alif_strToInt`.
