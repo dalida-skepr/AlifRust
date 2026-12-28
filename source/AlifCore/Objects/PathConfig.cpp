@@ -29,44 +29,115 @@ public:
 
 AlifPathConfig _alifPathConfig_ = ALIFPATHCONFIG_INIT;
 
+#ifdef ALIF_RUST_RUNTIME
+// الحالة انتقلت إلى رست؛ هذه جسورها، والنصوص تبقى على مخصِّص ++C.
+extern "C" void* alifRustPathConfig_field(int32_t);
+extern "C" int32_t alifRustPathConfig_isAlifBuild(void);
+
+static wchar_t* pcField(int32_t _which) { return (wchar_t*)alifRustPathConfig_field(_which); }
+
+extern "C" void* alifRustC_pcDup(void* _text) { return (void*)alifMem_wcsDup((const wchar_t*)_text); }
+extern "C" void alifRustC_pcFree(void* _text) { alifMem_dataFree(_text); }
+extern "C" void* alifRustC_pcAlloc(size_t _count) { return alifMem_dataAlloc(_count); }
+extern "C" uint32_t alifRustC_pcDelim(void) { return (uint32_t)DELIM; }
+extern "C" size_t alifRustC_pcWcsLen(void* _text) { return wcslen((const wchar_t*)_text); }
+
+extern "C" void* alifRustC_cfgStr(void* _config, int32_t _which) {
+	AlifConfig* c = (AlifConfig*)_config;
+	switch (_which) {
+		case 0: return (void*)c->prefix;
+		case 1: return (void*)c->execPrefix;
+		case 2: return (void*)c->stdLibDir;
+		case 3: return (void*)c->programName;
+		case 4: return (void*)c->home;
+		case 5: return (void*)c->executable;
+		default: return nullptr;
+	}
+}
+
+extern "C" int32_t alifRustC_cfgInt(void* _config, int32_t _which) {
+	AlifConfig* c = (AlifConfig*)_config;
+	return _which == 6 ? (int32_t)c->isAlifBuild : 0;
+}
+
+extern "C" ptrdiff_t alifRustC_cfgListLen(void* _config) {
+	return (ptrdiff_t)((AlifConfig*)_config)->moduleSearchPaths.length;
+}
+
+extern "C" void* alifRustC_cfgListItem(void* _config, ptrdiff_t _index) {
+	return (void*)((AlifConfig*)_config)->moduleSearchPaths.items[_index];
+}
+#endif
+
+// وصول للاختبار فقط: المسار المحسوب، من أي من التنفيذين.
+extern "C" const wchar_t* _alifPathConfig_getCalculatedPath(void) {
+#ifdef ALIF_RUST_RUNTIME
+	return (const wchar_t*)alifRustPathConfig_field(5);
+#else
+	return _alifPathConfig_.calculatedModuleSearchPath;
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
 const wchar_t* _alifPathConfig_getGlobalModuleSearchPath(void) { // 47
 	return _alifPathConfig_.moduleSearchPath;
 }
+#else
+extern "C" void* alifRustPathConfig_getGlobalModuleSearchPath(void);
+const wchar_t* _alifPathConfig_getGlobalModuleSearchPath(void) {
+	return (const wchar_t*)alifRustPathConfig_getGlobalModuleSearchPath();
+}
+#endif
 
 
 AlifStatus _alifPathConfig_readGlobal(AlifConfig* _config) { // 81
 	AlifStatus status = ALIFSTATUS_OK();
 
-#define COPY(ATTR) \
+#ifdef ALIF_RUST_RUNTIME
+#define PC_STATE(ATTR, WHICH) pcField(WHICH)
+#else
+#define PC_STATE(ATTR, WHICH) _alifPathConfig_.ATTR
+#endif
+
+#ifdef ALIF_RUST_RUNTIME
+#define PC_STATE_INT(ATTR, WHICH) alifRustPathConfig_isAlifBuild()
+#else
+#define PC_STATE_INT(ATTR, WHICH) _alifPathConfig_.ATTR
+#endif
+
+#define COPY(ATTR, WHICH) \
     do { \
-        if (_alifPathConfig_.ATTR and !_config->ATTR) { \
-            status = alifConfig_setString(_config, &_config->ATTR, _alifPathConfig_.ATTR); \
+        wchar_t* _v = PC_STATE(ATTR, WHICH); \
+        if (_v and !_config->ATTR) { \
+            status = alifConfig_setString(_config, &_config->ATTR, _v); \
             if (ALIFSTATUS_EXCEPTION(status)) goto done; \
         } \
     } while (0)
 
-#define COPY2(ATTR, SRCATTR) \
+#define COPY2(ATTR, SRCATTR, WHICH) \
     do { \
-        if (_alifPathConfig_.SRCATTR and !_config->ATTR) { \
-            status = alifConfig_setString(_config, &_config->ATTR, _alifPathConfig_.SRCATTR); \
+        wchar_t* _v = PC_STATE(SRCATTR, WHICH); \
+        if (_v and !_config->ATTR) { \
+            status = alifConfig_setString(_config, &_config->ATTR, _v); \
             if (ALIFSTATUS_EXCEPTION(status)) goto done; \
         } \
     } while (0)
 
-#define COPY_INT(ATTR) \
+#define COPY_INT(ATTR, WHICH) \
     do { \
-        if ((_alifPathConfig_.ATTR >= 0) and (_config->ATTR <= 0)) { \
-            _config->ATTR = _alifPathConfig_.ATTR; \
+        AlifIntT _v = PC_STATE_INT(ATTR, WHICH); \
+        if ((_v >= 0) and (_config->ATTR <= 0)) { \
+            _config->ATTR = _v; \
         } \
     } while (0)
 
-	COPY(prefix);
-	COPY(execPrefix);
-	COPY(stdLibDir);
-	COPY(programName);
-	COPY(home);
-	COPY2(executable, programFullPath);
-	COPY_INT(isAlifBuild);
+	COPY(prefix, 1);
+	COPY(execPrefix, 2);
+	COPY(stdLibDir, 3);
+	COPY(programName, 6);
+	COPY(home, 7);
+	COPY2(executable, programFullPath, 0);
+	COPY_INT(isAlifBuild, 0);
 	// module_search_path must be initialised - not read
 #undef COPY
 #undef COPY2
@@ -78,6 +149,16 @@ AlifStatus _alifPathConfig_readGlobal(AlifConfig* _config) { // 81
 
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" int32_t alifRustPathConfig_updateGlobal(void*);
+AlifStatus _alifPathConfig_updateGlobal(const AlifConfig* _config) {
+	// ALIFSTATUS_OK() تهيئة أقواس لا تعبير، فلا تصلح داخل ثلاثي.
+	if (alifRustPathConfig_updateGlobal((void*)_config) != 0) {
+		return ALIFSTATUS_NO_MEMORY();
+	}
+	return ALIFSTATUS_OK();
+}
+#else
 AlifStatus _alifPathConfig_updateGlobal(const AlifConfig* _config) { // 126
 
 #define COPY(_attr) \
@@ -160,6 +241,8 @@ error:
 
 
 
+
+#endif
 
 AlifIntT _alifPathConfig_computeSysPath0(const AlifWStringList* _argv,
 	AlifObject** _path0P) { // 370
