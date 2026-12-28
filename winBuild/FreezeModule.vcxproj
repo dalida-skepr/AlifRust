@@ -131,7 +131,15 @@
     <ClCompile Include="..\source\AlifCore\Objects\UnionObject.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\UniqueID.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\UStrCppType.cpp" />
-    <ClCompile Include="..\source\AlifCore\Objects\UStrObject.cpp" />
+    <ClCompile Include="..\source\AlifCore\Objects\UStrObject.cpp">
+      <!-- Same defines as AlifCore: this tool runs during the build and formats
+           strings too, so it takes the Rust engine as well. The two renamed
+           symbols are the crate's other exports (switch.cpp owns the originals),
+           the MSVC counterpart of ustr/switch_prep.sh on Linux. -->
+      <PreprocessorDefinitions>ALIF_RUST_USTR=1;alifUStr_subString=alifUStr_subString_cpp;alifUStr_concat=alifUStr_concat_cpp;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\ustr\bridges.cpp" />
+    <ClCompile Include="..\rust-port\ustr\switch.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\UTF8Tokenizer.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\WeakRefObject.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\WinConsoleIO.cpp" />
@@ -263,7 +271,8 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent />
     <CustomBuildStep>
@@ -297,7 +306,8 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent />
     <CustomBuildStep>
