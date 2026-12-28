@@ -178,4 +178,63 @@ extern "C" {
     pub fn alifRustC_sigXfsz() -> i32;
     pub fn alifRustC_interpreterGet() -> *mut c_void;
     pub fn alifRustC_threadCanHandleSignals(interp: *mut c_void) -> i32;
+
+    // ---- نظام_التشغيل ----
+    pub fn alifRustC_cpuCountConfig() -> i64;
+    pub fn alifRustC_sysconfCpuCount() -> i64;
+    pub fn alifRustC_getcwd(buflen: i64) -> *mut c_char;
+    pub fn alifRustC_freeCwd(buf: *mut c_char);
+    pub fn alifRustC_strlen(s: *const c_char) -> i64;
+    pub fn alifRustC_enoent() -> i32;
+    pub fn alifRustC_defaultDirFd() -> i32;
+    pub fn alifRustC_mkdir(narrow: *const c_char, mode: i32, dirFd: i32) -> i32;
+    pub fn alifRustC_pathObjectError(path: P) -> P;
+    pub fn alifRustC_posixStatResultType() -> P;
+    pub fn alifRustC_posixStateSetStatType(module: P, type_: P);
+    pub fn alifRustC_posixStateStatType(module: P) -> P;
+    pub fn alifRustC_posixStateSetBillion(module: P, billion: P);
+    pub fn alifRustC_posixStateBillion(module: P) -> P;
+    pub fn alifRustC_posixModuleAddConstants(module: P) -> i32;
+    pub fn alifRustC_bytesFromStringAndSize(s: *const c_char, len: i64) -> P;
+    pub fn alifRustC_uStrDecodeFSDefault(s: *const c_char) -> P;
+    pub fn alifRustC_uStrDecodeFSDefaultSize(s: *const c_char, len: i64) -> P;
+    pub fn alifRustC_uStrCheck(o: P) -> i32;
+    pub fn alifRustC_bytesCheck(o: P) -> i32;
+    pub fn alifRustC_increfRet(o: P) -> P;
+    pub fn alifRustC_fsPathFallback(o: P) -> P;
+    pub fn alifRustC_bytesAsString(o: P) -> *const c_char;
+    pub fn alifRustC_longAsIntChecked(o: P) -> i32;
+    pub fn alifRustC_dirFdConverter(o: P, out: *mut i32) -> i32;
+    pub fn alifRustC_pathToNarrow(o: P, allowFd: i32, outBytes: *mut P, outFd: *mut i32) -> i32;
+    pub fn alifRustC_unpackKeywords(
+        fname: *const c_char,
+        keywords: *const *const c_char,
+        args: *const P,
+        nargs: i64,
+        kwnames: P,
+        out: *mut P,
+        nOut: i32,
+        minpos: i32,
+        maxpos: i32,
+        minkw: i32,
+    ) -> i32;
+    pub fn alifRustC_statCall(
+        fd: i32,
+        narrow: *const c_char,
+        dirFd: i32,
+        follow: i32,
+        out: *mut i64,
+    ) -> i32;
+    pub fn alifRustC_statResultNew(module: P) -> P;
+    pub fn alifRustC_structSeqSetItem(seq: P, index: i64, value: P);
+    pub fn alifRustC_longFromTimeT(t: i64) -> P;
+    pub fn alifRustC_numberAdd(a: P, b: P) -> P;
+    pub fn alifRustC_longFromLongLong(v: i64) -> P;
+    pub fn alifRustC_longFromUnsignedLongLong(v: u64) -> P;
+    pub fn alifRustC_opendir(name: *const c_char) -> *mut c_void;
+    pub fn alifRustC_readdir(dirp: *mut c_void, len: *mut i64) -> *const c_char;
+    pub fn alifRustC_closedir(dirp: *mut c_void);
+    pub fn alifRustC_listNew() -> P;
+    pub fn alifRustC_listAppend(list: P, item: P) -> i32;
+    pub fn alifRustC_objectIsTrue(o: P) -> i32;
 }

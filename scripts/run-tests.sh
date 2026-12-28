@@ -58,8 +58,20 @@ for t in tests/*.alif examples/*.alif; do
         echo "FAIL [$LABEL] $t crashed with rc=$rc"
         continue
     fi
+    # رمز الخروج المتوقّع: ملف .exit بجانب الاختبار، وإلا لا مقارنة.
+    expExit="${t%.alif}.exit"
+    if [ -f "$expExit" ]; then
+        wantExit=$(cat "$expExit")
+        if [ "$rc" != "$wantExit" ]; then
+            fail=$((fail + 1))
+            echo "FAIL [$LABEL] $t (exit $rc, want $wantExit)"
+            continue
+        fi
+    fi
     want="$(norm < "$exp")"
-    if [ "$got" = "$want" ]; then
+    ok=1
+    [ "$got" = "$want" ] || ok=0
+    if [ "$ok" = "1" ]; then
         pass=$((pass + 1))
         echo "PASS [$LABEL] $t"
     else

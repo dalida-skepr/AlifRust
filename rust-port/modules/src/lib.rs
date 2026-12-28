@@ -7,5 +7,6 @@ pub mod codecs;
 pub mod math;
 pub mod random;
 pub mod time;
+pub mod posix;
 pub mod rt;
 pub mod signal;

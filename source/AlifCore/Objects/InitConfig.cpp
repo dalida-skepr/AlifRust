@@ -265,6 +265,7 @@ static void config_completeUsage(const wchar_t* _program) { // 2510
 
 /* ----------------------------------- AlifStatus ----------------------------------- */
 
+#ifndef ALIF_RUST_RUNTIME
 AlifStatus alifStatus_ok(void) { // 533
 	return ALIFSTATUS_OK();
 }
@@ -288,9 +289,12 @@ AlifIntT alifStatus_exception(AlifStatus _status) { // 556
 	return ALIFSTATUS_EXCEPTION(_status);
 }
 
+#endif /* !ALIF_RUST_RUNTIME */
 
 
 
+
+#ifndef ALIF_RUST_RUNTIME
 void _alifWStringList_clear(AlifWStringList* _list) { // 608
 	for (AlifSizeT i = 0; i < _list->length; i++) {
 		alifMem_dataFree(_list->items[i]);
@@ -383,6 +387,8 @@ AlifStatus _alifWStringList_extend(AlifWStringList* _list, const AlifWStringList
 	}
 	return ALIFSTATUS_OK();
 }
+
+#endif /* !ALIF_RUST_RUNTIME */
 
 static AlifIntT alif_setArgcArgv(AlifSizeT _argc, wchar_t* const* _argv) { // 673
 	const AlifWStringList argv_list = { .length = _argc, .items = (wchar_t**)_argv };
@@ -1867,6 +1873,7 @@ done:
 }
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifStatus _alifConfig_read(AlifConfig* _config, AlifIntT _computePathConfig) { // 3047
 
 	AlifStatus status{};
@@ -1918,6 +1925,7 @@ done:
 	_alifPreCMDLine_clear(&precmdline);
 	return status;
 }
+#endif /* !ALIF_RUST_RUNTIME */
 
 
 
@@ -2049,3 +2057,69 @@ static AlifObject* config_get(const AlifConfig* _config,
 		ALIF_UNREACHABLE();
 	}
 }
+
+
+#ifdef ALIF_RUST_RUNTIME
+/* حواشٍ لـ`_alifConfig_read` في رست: الدوالّ التي يناديها ساكنة في هذه الوحدة،
+   فالحواشٍ تُعرَّف هنا حيث تُرى، وتبقى البنى ++C بلا محاكاة. */
+extern "C" {
+
+void alifRustC_cfgPreInitialize(void* _config, void* _statusOut) {
+	*(AlifStatus*)_statusOut = _alif_preInitializeFromConfig((const AlifConfig*)_config, nullptr);
+}
+
+void alifRustC_cfgGlobalVars(void* _config) {
+	config_getGlobalVars((AlifConfig*)_config);
+}
+
+void* alifRustC_cfgOrigArgv(void* _config) {
+	return &((AlifConfig*)_config)->origArgv;
+}
+
+void* alifRustC_cfgArgv(void* _config) {
+	return &((AlifConfig*)_config)->argv;
+}
+
+int alifRustC_cfgIsolated(void* _config) {
+	return (int)((AlifConfig*)_config)->isolated;
+}
+
+void alifRustC_cfgSetSafePath(void* _config, int _value) {
+	((AlifConfig*)_config)->safePath = (AlifIntT)_value;
+}
+
+void alifRustC_cfgSetUseEnvironment(void* _config, int _value) {
+	((AlifConfig*)_config)->useEnvironment = (AlifIntT)_value;
+}
+
+void alifRustC_cfgSetUserSiteDirectory(void* _config, int _value) {
+	((AlifConfig*)_config)->userSiteDirectory = (AlifIntT)_value;
+}
+
+void* alifRustC_preCMDLineNew(void) {
+	AlifPreCmdline init = ALIFPRECMDLINE_INIT;
+	return new AlifPreCmdline(init);
+}
+
+void alifRustC_preCMDLineDelete(void* _line) {
+	delete (AlifPreCmdline*)_line;
+}
+
+void alifRustC_preCMDLineClear(void* _line) {
+	_alifPreCMDLine_clear((AlifPreCmdline*)_line);
+}
+
+void alifRustC_cfgCoreReadPreCMDLine(void* _config, void* _line, void* _statusOut) {
+	*(AlifStatus*)_statusOut = core_readPreCMDLine((AlifConfig*)_config, (AlifPreCmdline*)_line);
+}
+
+void alifRustC_cfgReadCMDLine(void* _config, void* _statusOut) {
+	*(AlifStatus*)_statusOut = config_readCMDLine((AlifConfig*)_config);
+}
+
+void alifRustC_cfgRead(void* _config, int _computePath, void* _statusOut) {
+	*(AlifStatus*)_statusOut = config_read((AlifConfig*)_config, (AlifIntT)_computePath);
+}
+
+}
+#endif /* ALIF_RUST_RUNTIME */

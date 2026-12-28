@@ -37,6 +37,7 @@ AlifRuntime _alifRuntime_ = ALIF_RUNTIMESTATE_INIT(_alifRuntime_); // 103
 
 static AlifIntT runtimeInitialized = 0; // 110
 
+#ifndef ALIF_RUST_RUNTIME
 AlifStatus _alifRuntime_initialize() { // 112
 	if (runtimeInitialized) return ALIFSTATUS_OK();
 
@@ -50,6 +51,7 @@ void _alifRuntime_finalize(void) { // 129
 	_alifRuntimeState_fini(&_alifRuntime_);
 	runtimeInitialized = 0;
 }
+#endif /* !ALIF_RUST_RUNTIME */
 
 AlifIntT _alif_legacyLocaleDetected(AlifIntT _warn) { // 185
 #ifndef _WINDOWS
