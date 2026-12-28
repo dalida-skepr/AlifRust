@@ -731,7 +731,7 @@ pub unsafe extern "C" fn alifRustUStr_formatTo(
     }
     if spec.conversion == b's' as i32 {
         if value.type_ == ALIF_FMT_WSTR {
-            return formatWideStr(out, cap, spec, value.p as *const i32);
+            return formatWideStr(out, cap, spec, value.p as *const WChar);
         }
         return formatStr(out, cap, spec, value.p as *const u8, null_mut());
     }
@@ -863,23 +863,55 @@ fn put(buf: &mut [u32; 256], len: &mut usize, v: u32) {
     }
 }
 
-/// `%ls`: نص عريض (wchar_t عرضه ٤ بايت على لينكس) بنفس قواعد العرض والدقة.
+/// عرض `wchar_t` في ++C: ٤ بايت على لينكس، ٢ على ويندوز (UTF-16).
+/// `%ls` يقرأ المؤشر بوحدات هذا العرض، فالقراءة بـi32 على ويندوز تقرأ
+/// ضعف النص وتخلط الوحدات.
+#[cfg(windows)]
+type WChar = u16;
+#[cfg(not(windows))]
+type WChar = u32;
+
+/// `%ls`: نص عريض بنفس قواعد ++C: الدقة تحدّ عدد **الوحدات** (كما يفعل
+/// `wcslen` ثم العدّ)، والعرض يحشو بعدد **نقاط الكود** بعد التحويل، لأن ++C
+/// يحوّل أولًا إلى نص ألف ثم يحشو.
 unsafe fn formatWideStr(
     out: *mut u32,
     cap: i64,
     spec: &AlifFormatSpec,
-    w: *const i32,
+    w: *const WChar,
 ) -> i64 {
     if w.is_null() {
         return -1;
     }
-    let mut len: usize = 0;
-    while *w.add(len) != 0 {
-        if spec.precision >= 0 && len >= spec.precision as usize {
+
+    // وحدات الإدخال حتى النهاية أو حدّ الدقة، مع دمج الأزواج البديلة:
+    // على لينكس كل وحدة نقطة كود، وعلى ويندوز الوحدة نصف نقطة.
+    let mut points: std::vec::Vec<u32> = std::vec::Vec::new();
+    let mut i: usize = 0;
+    loop {
+        let unit = *w.add(i) as u32;
+        if unit == 0 {
             break;
         }
-        len += 1;
+        if spec.precision >= 0 && i >= spec.precision as usize {
+            break;
+        }
+        i += 1;
+        if core::mem::size_of::<WChar>() == 2 && (0xD800..0xDC00).contains(&unit) {
+            let next = *w.add(i) as u32;
+            if (0xDC00..0xE000).contains(&next) {
+                if spec.precision >= 0 && i >= spec.precision as usize {
+                    break; /* الزوج مقطوع بالدقة: يُسقط كما يُسقط بايت مقطوع في %s */
+                }
+                i += 1;
+                points.push(0x10000 + ((unit - 0xD800) << 10) + (next - 0xDC00));
+                continue;
+            }
+        }
+        points.push(unit);
     }
+
+    let len = points.len();
     let mut pad: usize = 0;
     if spec.width > 0 && (spec.width as usize) > len {
         pad = spec.width as usize - len;
@@ -894,11 +926,9 @@ unsafe fn formatWideStr(
             k += 1;
         }
     }
-    let mut i: usize = 0;
-    while i < len {
-        *out.add(k) = *w.add(i) as u32;
+    for p in points.iter() {
+        *out.add(k) = *p;
         k += 1;
-        i += 1;
     }
     if spec.flags & F_LJUST != 0 {
         while k < pad + len {
