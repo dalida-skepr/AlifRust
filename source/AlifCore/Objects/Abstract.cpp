@@ -1036,10 +1036,10 @@ AlifSizeT alifSequence_size(AlifObject* _s) { // 1677
 	}
 
 	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->length) {
-		//type_error("%.200s is not a sequence", s);
+		type_error("'%.200s' ليس متتالية", _s);
 		return -1;
 	}
-	//type_error("object of type '%.200s' has no len()", s);
+	type_error("ليس للكائن من النوع '%.200s' طول", _s);
 	return -1;
 }
 
@@ -1122,10 +1122,10 @@ AlifIntT alifSequence_delItem(AlifObject* _s, AlifSizeT _i) { // 1913
 	}
 
 	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->assSubscript) {
-		//type_error("%.200s is not a sequence", _s);
+		type_error("'%.200s' ليس متتالية", _s);
 		return -1;
 	}
-	//type_error("'%.200s' object doesn't support item deletion", _s);
+	type_error("الكائن '%.200s' لا يدعم حذف العنصر", _s);
 	return -1;
 }
 

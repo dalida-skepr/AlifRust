@@ -3560,3 +3560,21 @@ travels, and whatever uses it next decides whether the process survives. The rea
 worth a test each, cheapest first: `int("x", 1)` (2337), `1 << -1` (4033/4119), and
 `int(b"\xff", ...)` negative-native-bytes (897). Fix the typo'd ones by writing the call
 correctly rather than uncommenting it.
+
+### Progress on the eighteen: three fixed, one that is not where it looked
+
+Restored and pinned: negative shift count (LongObject.cpp `long_rShift`, `long_lShiftMethod`),
+item assignment on a non-sequence (Abstract.cpp `alifSequence_setItem`), item deletion on one
+(`alifSequence_delItem`). Each has a test that raises, catches, and proves the normal case
+still works: conf161_negative_shift, conf54_str_immutable_slice (now passing), conf162_del_item_typeerror.
+Known-crash list: seven -> three, and the three left are the missing-name import family.
+
+`int("x", 1)` already raised correctly; it was never one of the eighteen, so it is a test to
+keep rather than a fix to make.
+
+One site is not where the inventory put it: `طول(1)` does not reach `alifObject_size`, so the
+commented raises at Abstract.cpp 1039/1042 are not what it hits. It reports
+"خطأ_نظام: ... قام بالإرجاع بدون ضبط خطأ" - a builtin returning -1 with no error set, which is
+the same disease one layer up, in whatever `طول` is implemented as. Restoring the two len
+raises is harmless and done, but it does not fix `طول`; that needs its own trace from the
+builtin's call site.
