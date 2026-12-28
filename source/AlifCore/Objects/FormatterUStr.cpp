@@ -1029,6 +1029,7 @@ static AlifIntT format_obj(AlifObject* _obj, AlifUStrWriter* _writer) { // 1436
 	return err;
 }
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT _alifUStr_formatAdvancedWriter(AlifUStrWriter* _writer,
 	AlifObject* _obj, AlifObject* _formatSpec,
 	AlifSizeT _start, AlifSizeT _end) {
@@ -1059,6 +1060,70 @@ AlifIntT _alifUStr_formatAdvancedWriter(AlifUStrWriter* _writer,
 		return -1;
 	}
 }
+#else /* ALIF_RUST_RUNTIME */
+//
+// التوزيع وعرض النص في رست (rust-port/runtime/src/formatspec.rs). المخزن
+// والكتابة فيه يبقيان هنا، والجسور أدناه هي الحدّ: رست لا يعرف تخطيط المخزن.
+
+extern "C" {
+int32_t alifRustFormat_stringWriter(void* _writer, AlifObject* _obj, AlifObject* _spec,
+	int64_t _start, int64_t _end);
+
+int32_t alifRustC_fmtIsExactStr(AlifObject* _o) {
+	return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0;
+}
+
+int32_t alifRustC_fmtWriteStr(void* _w, AlifObject* _o) {
+	return (int32_t)_alifUStrWriter_writeStr((AlifUStrWriter*)_w, _o);
+}
+
+int32_t alifRustC_fmtFormatObj(AlifObject* _o, void* _w) {
+	return (int32_t)format_obj(_o, (AlifUStrWriter*)_w);
+}
+
+void alifRustC_fmtUnknownType(uint32_t _t, AlifObject* _o) {
+	unknown_presentationType((AlifUCS4)_t, ALIF_TYPE(_o)->name);
+}
+
+uint32_t alifRustC_fmtWriterMaxChar(void* _w) {
+	return (uint32_t)((AlifUStrWriter*)_w)->maxChar;
+}
+
+int32_t alifRustC_fmtWriterPrepare(void* _w, int64_t _total, uint32_t _maxchar) {
+	return (int32_t)ALIFUSTRWRITER_PREPARE((AlifUStrWriter*)_w, (AlifSizeT)_total, (AlifUCS4)_maxchar);
+}
+
+int32_t alifRustC_fmtFillPadding(void* _w, int64_t _nchars, uint32_t _fill,
+		int64_t _lpad, int64_t _rpad) {
+	return (int32_t)fill_padding((AlifUStrWriter*)_w, (AlifSizeT)_nchars, (AlifUCS4)_fill,
+		(AlifSizeT)_lpad, (AlifSizeT)_rpad);
+}
+
+void alifRustC_fmtFastCopyChars(void* _w, AlifObject* _value, int64_t _len) {
+	AlifUStrWriter* w = (AlifUStrWriter*)_w;
+	_alifUStr_fastCopyCharacters(w->buffer, w->pos, _value, 0, (AlifSizeT)_len);
+}
+
+void alifRustC_fmtWriterAdvance(void* _w, int64_t _delta) {
+	((AlifUStrWriter*)_w)->pos += (AlifSizeT)_delta;
+}
+
+uint32_t alifRustC_fmtStrMaxCharValue(AlifObject* _o) {
+	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
+}
+
+uint32_t alifRustC_fmtFindMaxChar(AlifObject* _o, int64_t _start, int64_t _end) {
+	return (uint32_t)_alifUStr_findMaxChar(_o, (AlifSizeT)_start, (AlifSizeT)_end);
+}
+}
+
+AlifIntT _alifUStr_formatAdvancedWriter(AlifUStrWriter* _writer,
+	AlifObject* _obj, AlifObject* _formatSpec,
+	AlifSizeT _start, AlifSizeT _end) {
+	return (AlifIntT)alifRustFormat_stringWriter(_writer, _obj, _formatSpec,
+		(int64_t)_start, (int64_t)_end);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 AlifIntT _alifLong_formatAdvancedWriter(AlifUStrWriter* _writer,
 	AlifObject* _obj, AlifObject* _formatSpec,
