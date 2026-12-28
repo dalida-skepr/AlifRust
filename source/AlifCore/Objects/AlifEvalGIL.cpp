@@ -226,8 +226,14 @@ extern "C" void alifRustC_breakerUnset(void* _thread, int32_t _bit) {
 extern "C" int32_t alifRustC_gilDropRequestBit(void) { return (int32_t)ALIF_GIL_DROP_REQUEST_BIT; }
 
 extern "C" void alifRustC_writeErr(const char* _ptr, size_t _len) {
+	// ssize_t وwrite ليسا في MSVC؛ الأثر الاختياري يجب ألا يمنع بناء ويندوز.
+#ifdef _WINDOWS
+	fwrite(_ptr, 1, _len, stderr);
+	fflush(stderr);
+#else
 	ssize_t ignored = write(2, _ptr, _len);
 	(void)ignored;
+#endif
 }
 
 extern "C" int32_t alifRustC_errnoGet(void) { return errno; }
