@@ -804,20 +804,15 @@ unsafe fn number_token(s: &mut TokenState, t: &mut AlifToken, c0: i32, _p0: *con
                 tok_backup(s, d);
                 break;
             }
-        } else if nc == EOF
-            || (nc >= b'a' as i32 && nc <= b'z' as i32)
-            || (nc >= b'A' as i32 && nc <= b'Z' as i32)
-            || nc == b'_' as i32
-            || nc >= 0x80
-        {
-            // `5.` is a float in the ++C tokenizer (it prints 5.0), and `5.لا` is an
-            // error there, reported when the number ends. Keeping the dot inside the
-            // number reproduces both: at EOF it stays a float, and before an
-            // identifier the parser then sees a number followed by a bare name.
-            tok_backup(s, nc);
         } else {
+            // `5.` is a float in the C++ tokenizer whatever follows it: it prints
+            // 5.0 before `)`, before a space, before `+`, and at end of input.
+            // The reference never takes the dot back out of the number; it leaves
+            // the dot in and lets verify_end_of_number below reject only an ASCII
+            // identifier character (`5.abc`, `5._x` -> "تركيب عشري غير صحيح").
+            // Taking the dot out here made `5.` a number followed by a bare dot
+            // token, and the parser reported a syntax error instead (2026-12-29).
             tok_backup(s, nc);
-            tok_backup(s, b'.' as i32);
         }
     } else {
         tok_backup(s, c);
