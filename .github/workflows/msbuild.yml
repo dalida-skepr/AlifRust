@@ -75,29 +75,21 @@ jobs:
           if (-not (Test-Path $bin)) { throw "$bin is missing" }
           if (-not (Test-Path $lib)) { throw "$lib is missing" }
 
-          $exeSyms = & $dumpbin.FullName /symbols $bin 2>&1
-          Write-Host "dumpbin /symbols Alif.exe: $($exeSyms.Count) lines"
-          $exeRust = @($exeSyms | Select-String "alifRustUStr")
-          Write-Host "alifRustUStr in Alif.exe: $($exeRust.Count)"
-          $exeRust | Select-Object -First 10 | ForEach-Object { Write-Host "  $_" }
-
-          $libSyms = & $dumpbin.FullName /symbols $lib 2>&1
-          $libFmt = @($libSyms | Select-String "alifRustUStr_formatTo")
-          Write-Host "alifRustUStr_formatTo in AlifCore.lib: $($libFmt.Count)"
-
-          if ($exeRust.Count -gt 0) {
-            if (-not ($exeRust | Select-String "alifRustUStr_formatTo")) {
-              throw "Alif.exe has alifRustUStr symbols but not alifRustUStr_formatTo: the formatter in it is not the Rust engine"
-            }
-            Write-Host "OK: the formatter in Alif.exe is the Rust engine, read from the exe itself"
-          } else {
-            # A Release image carries no COFF symbol table, so an empty answer here
-            # says nothing about the code. The library is the object set the exe
-            # links, and the link succeeded, so a reference to the Rust formatter
-            # could only have been resolved from it.
-            if ($libFmt.Count -eq 0) { throw "neither Alif.exe nor AlifCore.lib carries alifRustUStr_formatTo" }
-            Write-Host "OK: Alif.exe has no symbol table (Release); AlifCore.lib, the object set it links, carries alifRustUStr_formatTo"
+          # /GL objects carry no COFF symbol table, so dumpbin reports nothing for
+          # them; the link map is the listing that survives whole-program
+          # optimisation, and it names the symbols that actually landed in the image.
+          $map = "winBuild\\x64\\Release\\Alif.map"
+          if (-not (Test-Path $map)) { throw "$map is missing (GenerateMapFile)" }
+          $hits = @(Select-String -Path $map -Pattern "alifRustUStr")
+          Write-Host "alifRustUStr entries in Alif.map: $($hits.Count)"
+          $hits | Select-Object -First 12 | ForEach-Object { Write-Host "  $($_.Line.Trim())" }
+          if ($hits.Count -eq 0) {
+            throw "Alif.map names no alifRustUStr symbol: the strings code in Alif.exe is not the crate"
           }
+          if (-not ($hits | Select-String "alifRustUStr_formatTo")) {
+            throw "Alif.exe carries alifRustUStr symbols but not alifRustUStr_formatTo: the formatter in it is not the Rust engine"
+          }
+          Write-Host "OK: the formatter in Alif.exe is the Rust engine, read from the link map"
 
       # The asset is built and verified here and uploaded by the release
       # workflow's publish job, which is the single step that decides to publish.
