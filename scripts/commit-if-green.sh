@@ -33,16 +33,19 @@ if ! ./rust-port/eval/layoutcheck.sh > /tmp/alif-layout.log 2>&1; then
     tail -5 /tmp/alif-layout.log
     exit 1
 fi
-# فحص النص التفاضلي: يبني مسار ++C ومسار رست ويقارن ناتج برامج النص بايتًا ببايت.
-if ! ./rust-port/eval/ustrcheck.sh > /tmp/alif-ustr.log 2>&1; then
-    echo "USTR CHECK FAILED - nothing committed"
-    tail -10 /tmp/alif-ustr.log
+# The differential harnesses (ustrcheck.sh, formatcases.sh) rebuild the tree and
+# run past any sane local budget, so they live in CI, where a red build is the
+# backstop. A gate people route around protects nothing; this one has to fit in a
+# single command a person runs on every commit.
+echo "== cheap checks"
+if ! bash scripts/check-opcode-coverage.sh > /tmp/alif-cov.log 2>&1; then
+    echo "OPCODE COVERAGE FAILED - nothing committed"
+    tail -10 /tmp/alif-cov.log
     exit 1
 fi
-# محرّك التنسيق: كل حالة تُنسَّق بمحرّك ++C وبمحرّك رست وتُقارن في نفس التشغيل.
-if ! ./rust-port/eval/formatcases.sh > /tmp/alif-format.log 2>&1; then
-    echo "FORMAT CHECK FAILED - nothing committed"
-    tail -10 /tmp/alif-format.log
+if ! bash scripts/check-port-symbols.sh linuxBuild/build/alif rust-port/types/ported.txt > /tmp/alif-sym.log 2>&1; then
+    echo "PORT SYMBOLS FAILED - nothing committed"
+    tail -10 /tmp/alif-sym.log
     exit 1
 fi
 

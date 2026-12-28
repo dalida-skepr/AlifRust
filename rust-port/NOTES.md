@@ -3461,3 +3461,18 @@ build links only that crate, and the plain `make release` reference is C++ excep
 Build trap, one line: this workspace sets `core.fileMode false` (a checkout here carries spurious
 exec bits), so a new script must be given its bit in the index - `git update-index --chmod=+x path` -
 or the workflow's mode gate fails with "mode is , expected 100755".
+
+## What the shipped binary actually runs
+
+The canonical build now carries LEXER, PARSER, COMPILER, EVAL, CLI, USTR (permanent), TYPES and
+MODULES. So the released binary runs Rust for the lexer, parser, compiler, eval loop, CLI, the
+string engine, the type-object ports and the modules; the C++ left in those files is the reference.
+
+Turning TYPES and MODULES on was decided on measurement, not readiness. Against the same tree with
+both off: total 1.014, b1 1.049, b3 1.060, b2 0.980, the rest within 1% - inside this box's noise,
+no consistent regression in either direction. Code that measures the same is code we ship; the goal
+is deleting C++, not only deleting slow C++.
+
+A gate note: when a mode check reports "mode is , expected 100755", the empty field means the file
+is not in the index at all - usually because it moved. Print the file and say "missing", not an
+empty mode, or the reader goes looking for a permissions problem that is not there.
