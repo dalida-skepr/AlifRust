@@ -20,8 +20,11 @@ env:
   # Path to the solution file relative to the root of the project.
   SOLUTION_FILE_PATH: "winBuild/Alif.sln"
 
+# write, not read: the job uploads the built exe to the release, and narrowing
+# this to read turned that step into HTTP 403 "Resource not accessible by
+# integration" - a green compile followed by a red job.
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
