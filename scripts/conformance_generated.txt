@@ -364,6 +364,7 @@ tests/conf296_time_names.alif	lib04_time_names
 tests/conf297_list_methods.alif	lib05_list_methods
 tests/conf298_dict_methods.alif	lib06_dict_methods
 tests/conf299_set_methods.alif	lib07_set_methods
+tests/conf453_surface.alif	list05_surface
 tests/conf300_range_step.alif	loop01_range_step
 tests/conf301_enumerate.alif	loop02_enumerate
 tests/conf302_dict_loop.alif	loop03_dict_loop
