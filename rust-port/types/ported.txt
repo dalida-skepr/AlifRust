@@ -13,3 +13,5 @@ alifStaticType_initBuiltin
 # to override the weak one and jump into the Rust crate.
 override:clear_slots_port
 override:type_repr_port
+_alifType_lookupRef
+override:_alifType_lookupRef_port

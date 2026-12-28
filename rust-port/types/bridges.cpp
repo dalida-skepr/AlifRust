@@ -1,5 +1,6 @@
 // The C++ side of the type-object slice: the slot call the Rust functions make.
 #include "alif.h"
+#include "AlifCore_Object.h"
 #include "AlifCore_UStrObject.h"
 #include "AlifCore_GlobalString.h"
 #include "AlifCore_Runtime.h"
@@ -100,3 +101,13 @@ extern "C" void* alifRustTypes_reprOfModName(void* _mod, void* _name) {
 extern "C" void* alifRustTypes_reprOfName(void* _t) {
 	return (void*)alifUStr_fromFormat("<صنف '%s'>", ((AlifTypeObject*)_t)->name);
 }
+
+// The attribute cache: the fast probe is Rust, the miss path is C++.
+extern "C" void* alifTypes_typeCacheOf(void);
+extern "C" void* alifTypes_lookupRefSlowOf(void*, void*, void*);
+
+extern "C" void* alifRustTypes_typeCache(void) { return alifTypes_typeCacheOf(); }
+extern "C" void* alifRustTypes_lookupRefSlow(void* _t, void* _name, void* _entry) {
+	return alifTypes_lookupRefSlowOf(_t, _name, _entry);
+}
+extern "C" int alifRustTypes_tryIncRef(void* _o) { return (int)alif_tryIncRef((AlifObject*)_o); }
