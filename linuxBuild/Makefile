@@ -271,12 +271,15 @@ $(TYPES_DIR)/target/release/libalif_types.a: $(wildcard $(TYPES_DIR)/src/*.rs) $
 # the android job cross-builds the crate for aarch64 (USTR_TARGET) and passes the
 # NDK's llvm-objcopy, so no shipping build keeps the C++ strings. The flag stays
 # because a C++-only reference build is still useful.
+# بلا بادئة جدولة: هذه الأسطر تقع بعد قاعدة لها وصفة، فيقرأها make أوامرَ في تلك
+# الوصفة لا إسنادات، ويبقى USTR_DEF=-DALIF_RUST_USTR=1 مهما مرّرتَ 0. أي أن
+# المخرج USE_RUST_USTR=0 كان ميتًا: المرجع ++C لم يكن ممكنًا من هنا أصلًا.
 ifeq ($(USE_RUST_USTR), 0)
-	USTR_FILTER =
-	USTR_DEF =
-	USTR_PREP = true
-	USTR_LIBS =
-	USTR_DEPS =
+USTR_FILTER =
+USTR_DEF =
+USTR_PREP = true
+USTR_LIBS =
+USTR_DEPS =
 endif
 
 # USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات، الترميزات، العشوائي، الوقت، الإشارة).
@@ -284,6 +287,10 @@ endif
 # الذي ينادي دوال رست. النسخة ++C تبقى في الشجرة كمرجع للمقارنة.
 MODULES_DIR = $(RUSTPORT_DIR)/modules
 ifeq ($(USE_RUST_MODULES), 1)
+	# العلم الذي تراه الشيفرة ++C: أي ملف ينادي رموز alifRust* من حزمة الوحدات
+	# يُحرس بهذا العلم، لا بعلم وقت التشغيل. حزمة الوحدات لا تدخل الربط
+	# الافتراضي، فحرسها بعلم آخر يجعل البناء الافتراضي ينادي رموزًا غير مربوطة.
+	CPPFLAGS += -DALIF_RUST_MODULES=1
 	MODULES_FILTER = $(OBJ_DIR)/Modules/MathModule.o $(OBJ_DIR)/Modules/_CodecsModule.o $(OBJ_DIR)/Modules/_RandomModule.o $(OBJ_DIR)/Modules/TimeModule.o $(OBJ_DIR)/Modules/SignalModule.o
 	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o $(MODULES_DIR)/codecs_def.o $(MODULES_DIR)/random_def.o $(MODULES_DIR)/time_def.o $(MODULES_DIR)/signal_def.o $(MODULES_DIR)/posix_def.o -Wl,--start-group $(MODULES_DIR)/target/release/libalif_modules.a -Wl,--end-group
 else
@@ -566,3 +573,25 @@ help:
 	@echo "		shared=1 -> لبناء اللغة في وضع المشاركة لاستيراد مكتبات مكتوبة بلغة cpp"
 
 
+
+# Tokenizer-only benchmark harness: the C++ counterpart of rust-port/lexer's
+# alif-lex, so the two lexers can be timed on the same input through the same
+# entry point the interpreter uses. It links the objects of whichever
+# configuration is built, so build it once with the C++ path and once with
+# USE_RUST_LEXER=1 to get the two sides of the comparison.
+lexbench-cpp: $(BUILD_DIR)/alif $(USTR_DEPS)
+	$(CPP) -std=c++20 -O1 $(INCLUDES) ../benchmarks/lexbench/cpplex.cpp \
+		$$(find $(OBJ_DIR) -name '*.o' ! -name 'alif.o' ! -path '*FreezeModule*' ! -name 'GetPathFreeze.o' ! -path '$(RUSTLEX_FILTER)') \
+		$(USTR_LIBS) $(RUSTLEX_LIBS) \
+		-o $(BUILD_DIR)/lexbench-cpp
+	@echo "built $(BUILD_DIR)/lexbench-cpp"
+
+# Parse-only benchmark harness: the same driver in both configurations. In a
+# USE_RUST_PARSER build the file-input entry point is already the Rust parser, so
+# the two binaries differ only in which parser answers that one call.
+parsebench: $(BUILD_DIR)/alif $(USTR_DEPS)
+	$(CPP) -std=c++20 -O1 $(RUSTPARSE_DEF) $(INCLUDES) ../benchmarks/parsebench/parsebench.cpp \
+		$$(find $(OBJ_DIR) -name '*.o' ! -name 'alif.o' ! -path '*FreezeModule*' ! -name 'GetPathFreeze.o' ! -path '$(RUSTLEX_FILTER)' ! -path '$(RUSTC_FILTER)') \
+		$(USTR_LIBS) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) \
+		-o $(BUILD_DIR)/parsebench
+	@echo "built $(BUILD_DIR)/parsebench"

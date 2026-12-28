@@ -397,3 +397,32 @@ int alifRustC_threadCanHandleSignals(void* _interp) {
 }
 
 } /* extern "C" */
+
+// --- _io: أغلفة فحص القدرة -----------------------------------------------
+extern "C" {
+void* alifRustC_ioIdSeekable(void) { return (void*)&ALIF_ID(Seekable); }
+void* alifRustC_ioIdReadable(void) { return (void*)&ALIF_ID(Readable); }
+void* alifRustC_ioIdWritable(void) { return (void*)&ALIF_ID(Writable); }
+void* alifRustC_truePtr(void) { return (void*)ALIF_TRUE; }
+void* alifRustC_callMethodNoArgs(void* _o, void* _id) {
+	return (void*)alifObject_callMethodNoArgs((AlifObject*)_o, (AlifObject*)_id);
+}
+// _io: الحالة والإغلاق
+void* alifRustC_ioIdClosed(void) { return (void*)&ALIF_ID(Closed); }
+void* alifRustC_ioIdIOBaseClosed(void) { return (void*)&ALIF_ID(__IOBaseClosed); }
+void* alifRustC_ioStrClose(void) { return (void*)&ALIF_STR(Close); }
+void* alifRustC_ioNonePtr(void) { return (void*)ALIF_NONE; }
+int32_t alifRustC_ioHasAttrWithError(void* _o, void* _id) {
+	return alifObject_hasAttrWithError((AlifObject*)_o, (AlifObject*)_id);
+}
+int32_t alifRustC_ioGetOptionalAttr(void* _o, void* _id, void** _res) {
+	return alifObject_getOptionalAttr((AlifObject*)_o, (AlifObject*)_id, (AlifObject**)_res);
+}
+int32_t alifRustC_ioIsTrue(void* _o) { return alifObject_isTrue((AlifObject*)_o); }
+int32_t alifRustC_ioSetAttr(void* _o, void* _id, void* _v) {
+	return alifObject_setAttr((AlifObject*)_o, (AlifObject*)_id, (AlifObject*)_v);
+}
+void* alifRustC_ioGetRaisedException(void) { return (void*)alifErr_getRaisedException(); }
+void alifRustC_ioChainExceptions1(void* _e) { _alifErr_chainExceptions1((AlifObject*)_e); }
+void alifRustC_ioSetValueError(const char* _m) { alifErr_setString(_alifExcValueError_, _m); }
+} /* extern "C" */

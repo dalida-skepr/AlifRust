@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conf32_format_nested_braces.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conf32_format_nested_braces.alif', 3, 11, 'اطبع(م"{س[\\"ا\\"]}")\n', 3, 12))

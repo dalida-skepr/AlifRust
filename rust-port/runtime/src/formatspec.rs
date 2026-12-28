@@ -265,6 +265,7 @@ extern "C" {
     fn alifRustC_fmtFastCopyChars(writer: P, value: P, len: i64);
     fn alifRustC_fmtWriterAdvance(writer: P, delta: i64);
     fn alifRustC_fmtStrMaxCharValue(o: P) -> u32;
+    fn alifRustC_fmtDecodeDigits(o: P) -> P;
     fn alifRustC_fmtFindMaxChar(o: P, start: i64, end: i64) -> u32;
 }
 
@@ -435,6 +436,90 @@ pub unsafe extern "C" fn alifRustFormat_longWriter(
     }
 }
 
+// ---- معلومات اللغة: get_localeInfo ----
+//
+// الجدول كله في رست: النقطة، والفاصلة أو الشرطة السفلية، وسلاسل التجميع "\3"
+// و"\4"، وبلا تجميع. المسار الوحيد الذي يقرأ مكتبة النظام هو LT_CURRENT_LOCALE،
+// ويبقى في ++C خلف جسر واحد: `localeconv` نداء libc، و`_alif_getLocaleConvNumeric`
+// يبدّل LC_CTYPE مؤقتًا لفكّ ترميز الفاصل. `free_localeInfo` يبقى في ++C أيضًا،
+// فهو ثلاث عمليات عدّ مراجع على البنية نفسها.
+//
+// قيمة LT_CURRENT_LOCALE هي 97 لا 5: القيم رموز محارف لا ترتيب.
+
+/// مرآة `LocaleInfo` في ++C. الإزاحات تُقرأ من ++C قبل أول استعمال.
+#[repr(C)]
+pub struct LocaleInfo {
+    pub decimal_point: P,
+    pub thousands_sep: P,
+    pub grouping: *const u8,
+    pub grouping_buffer: *mut c_void,
+}
+
+static LOCALE_LAYOUT_OK: AtomicU32 = AtomicU32::new(0);
+
+unsafe fn ensure_locale_layout() {
+    if LOCALE_LAYOUT_OK.load(Ordering::Relaxed) == 1 {
+        return;
+    }
+    let mut c = [0u64; 5];
+    if alifRustC_fmtLocaleLayoutOffsets(c.as_mut_ptr(), 5) != 0 {
+        eprintln!("[formatspec] فشل قراءة تخطيط LocaleInfo من ++C");
+        std::process::abort();
+    }
+    let mine: [u64; 5] = [
+        core::mem::size_of::<LocaleInfo>() as u64,
+        core::mem::offset_of!(LocaleInfo, decimal_point) as u64,
+        core::mem::offset_of!(LocaleInfo, thousands_sep) as u64,
+        core::mem::offset_of!(LocaleInfo, grouping) as u64,
+        core::mem::offset_of!(LocaleInfo, grouping_buffer) as u64,
+    ];
+    if c != mine {
+        eprintln!("[formatspec] تخطيط LocaleInfo في رست لا يطابق ++C");
+        std::process::abort();
+    }
+    LOCALE_LAYOUT_OK.store(1, Ordering::Relaxed);
+}
+
+// سلاسل التجميع كما في ++C: بايتان "\3" و"\4" (العدد ثم صفر ينتهي)، وبلا
+// تجميع بايت واحد CHAR_MAX (127) بلا صفر بعده.
+static GROUP_THREE: [u8; 2] = [3, 0];
+static GROUP_FOUR: [u8; 2] = [4, 0];
+static NO_GROUPING: [u8; 1] = [127];
+
+/// `get_localeInfo`. يملأ بنية ++C في مكانها، ويعيد 0 أو -1.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_getLocaleInfo(kind: i32, locale: *mut c_void) -> i32 {
+    ensure_locale_layout();
+    let li = &mut *(locale as *mut LocaleInfo);
+    match kind {
+        LT_CURRENT_LOCALE => return alifRustC_fmtLocaleCurrent(locale),
+        LT_DEFAULT_LOCALE | LT_UNDERSCORE_LOCALE | LT_UNDER_FOUR_LOCALE => {
+            li.decimal_point = alifRustC_fmtFromOrdinal('.' as i64);
+            let sep = if kind == LT_DEFAULT_LOCALE { ',' } else { '_' };
+            li.thousands_sep = alifRustC_fmtFromOrdinal(sep as i64);
+            if li.decimal_point.is_null() || li.thousands_sep.is_null() {
+                return -1;
+            }
+            li.grouping = if kind != LT_UNDER_FOUR_LOCALE {
+                GROUP_THREE.as_ptr()
+            } else {
+                GROUP_FOUR.as_ptr()
+            };
+        }
+        LT_NO_LOCALE => {
+            li.decimal_point = alifRustC_fmtFromOrdinal('.' as i64);
+            li.thousands_sep = alifRustC_fmtEmptyStr();
+            if li.decimal_point.is_null() || li.thousands_sep.is_null() {
+                return -1;
+            }
+            li.grouping = NO_GROUPING.as_ptr();
+        }
+        // ++C: switch بلا default، فقيمة مجهولة تترك البنية كما هي وتنجح.
+        _ => {}
+    }
+    0
+}
+
 // ---- المسار الصحيح: format_longInternal ----
 //
 // الدالة كلها في رست، وما تحتها يبقى في ++C ويُنادَى بجسر: معلومات اللغة
@@ -446,7 +531,9 @@ extern "C" {
     fn alifRustC_fmtNfwSize() -> i64;
     fn alifRustC_fmtLocaleSize() -> i64;
     fn alifRustC_fmtLocaleInit(locale: *mut c_void);
-    fn alifRustC_fmtGetLocaleInfo(kind: i32, locale: *mut c_void) -> i32;
+    fn alifRustC_fmtLocaleCurrent(locale: *mut c_void) -> i32;
+    fn alifRustC_fmtEmptyStr() -> P;
+    fn alifRustC_fmtLocaleLayoutOffsets(out: *mut u64, n: i32) -> i32;
     fn alifRustC_fmtFreeLocale(locale: *mut c_void);
     fn alifRustC_fmtCalcNumberWidths(spec: *mut c_void, nPrefix: i64, signChar: u32,
         nLeading: i64, nDigits: i64, nRemainder: i64, locale: *mut c_void,
@@ -549,6 +636,20 @@ pub unsafe extern "C" fn alifRustFormat_longInternal(
         if tmp.is_null() {
             return -1;
         }
+        // النص العائد بايتي (kind = 1) يحمل UTF-8، فطوله عدد بايتات لا محارف:
+        // بلا فكّه إلى محارف يُقطع محرف عربي عند تخطّي البادئة فيبقى ذيله وحده.
+        // ورفع maxchar بأرقامه نصف الإصلاح الثاني: بلا رفعه يُحضّر المخزن بمحرف
+        // واحد للبايت فتُقصّ ح (0x62d) إلى '-' (0x2d).
+        let wide = alifRustC_fmtDecodeDigits(tmp);
+        if wide.is_null() {
+            alifRustC_fmtDecref(tmp);
+            return -1;
+        }
+        if wide != tmp {
+            alifRustC_fmtDecref(tmp);
+            tmp = wide;
+        }
+        maxchar = maxchar.max(alifRustC_fmtStrMaxCharValue(tmp));
         inumeric_chars = 0;
         n_digits = alifRustC_fmtLen(tmp);
 
@@ -569,7 +670,7 @@ pub unsafe extern "C" fn alifRustFormat_longInternal(
     } else {
         f.thousands
     };
-    if alifRustC_fmtGetLocaleInfo(locale_kind, locale_ptr) == -1 {
+    if alifRustFormat_getLocaleInfo(locale_kind, locale_ptr) == -1 {
         result = -1;
     } else {
         let n_total = alifRustC_fmtCalcNumberWidths(nfw_ptr, n_prefix, sign_char, inumeric_chars,

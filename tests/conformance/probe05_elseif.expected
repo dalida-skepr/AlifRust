@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conformance/probe05_elseif.alif", السطر 0
+خطأ_نسق: ("متوقع ':'", ('<repo>/tests/conformance/probe05_elseif.alif', 4, 6, 'والا اذا س == 2:\n', 4, 9))

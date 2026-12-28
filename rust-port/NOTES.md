@@ -86,6 +86,38 @@
   holds - the release configuration survived one spurious decref and the all-rust one did not. The
   bug was invisible until the count happened to sit at one, not untested. Regression test:
   `tests/t15_subscr_error_slot.alif`, expectations from the C++ binary.
+- **S1 half A coverage, measured (28 Dec).** `rust-port/eval/tools/opcodes-reached.sh` runs the C++
+  and Rust binaries on one program, fails unless their output matches byte for byte, then prints what
+  the Rust loop itself counted. `tests/t16_dispatch_jumps.alif` reaches 11 of the 17 opcodes in the
+  dispatch/cache/jump half. The six it does not reach, and what is established about each:
+  - `CACHE` (0): padding written by `write_instr` for every opcode whose `_alifOpcodeCaches_` entry is
+    nonzero (`BINARY_SUBSCR`, `STORE_SUBSCR`), and never dispatched - both interpreters advance
+    `nextInstr` past it. Unreachable by design, not a coverage gap.
+  - `JUMP_FORWARD` (74), `JUMP_BACKWARD_NO_INTERRUPT` (73): corrected 28 Dec. This bullet first said
+    they had no emitter and that the compiler could not produce them; that was a search of one file.
+    `AlifAssemble.cpp:645` and `:649` rewrite the generic jump opcodes into these two, and
+    `JUMP_FORWARD` alone runs 8,000 times in the corpus. See `benchmarks/eval/opcode-reachability.md`.
+  - `END_FOR` (9): emitted at `Codegen.cpp:1986` in the for-loop; a plain loop, a generator loop, and a
+    generator loop with `توقف` all jump past it.
+  - `EXTENDED_ARG` (66): emitted by `write_instr` when `instr_size` sees an operand above 255. Three
+    attempts did not cross it: 300 integer constants, 300 distinct string constants, a 300-statement
+    if-body. That rules out constant count and if-body length as the way in.
+  - `POP_JUMP_IF_NONE` (96): emitted at `Codegen.cpp:2529` beside `CHECK_EG_MATCH` in the
+    exception-group handler path; no surface syntax for an exception group appears in `examples/`.
+  Reachability is settled from the generator, never from a run - the same rule as the exception family.
+- **The general rule from four misses in one night (reference build, format switch, dead formatter path,
+  Codegen.cpp): the file that looks like it owns a thing is often not the file that does the thing.**
+  Reachability, emission, and any claim of the form "X cannot happen" must be established from every
+  place that could produce X, not from the first file that seems responsible. Each of the four was a
+  true observation from an incomplete search.
+- **Opcode reachability table, measured:** `benchmarks/eval/opcode-reachability.md`. 45 handlers are
+  emitted and executed by the corpus, 55 are emittable but reached by nothing here (the gate proves
+  existence for those, not equivalence), and 1 (`INTERPRETER_EXIT`) executes from frozen-module
+  bytecode with no emitter in this tree. A green gate now says which of the three it is proving.
+  Correction worth keeping: my first pass called five opcodes unemittable after searching only
+  `Codegen.cpp`. `AlifAssemble.cpp` and the quickening table in `AlifCore_OpcodeMetaData.h` emit too,
+  and `JUMP_FORWARD` alone runs 8,000 times in the corpus. Reachability comes from every emitter, not
+  from the first file that seems to own it.
 - **Sweep for the same shape, done:** no site outside those 25 remains in `evalLoop.rs`. The
   `call_handlers.rs` sites that set the field to null bracket a C++ call that may move the stack and
   restore `caller_sp` afterwards; they are deliberate, but "null means stack base" on the C++ side
@@ -4584,3 +4616,81 @@ order) and three full ports found nothing; the diff named the field on the first
 - ملاحظة: `ك` وحدها ليست اسمًا صالحًا، فسقط أول سطر في `conf182` عند
   `ك = 1234567`. هذه المشاهدة الثالثة لقاعدة الجزيئات المُلحقة، وهذه المرة في
   موضع اختبار لا في التسمية.
+
+## البناء المرجعي: ما ظننته مرجعًا لم يكن مرجعًا (2026-12-28)
+
+- `make release` وحدها **ليست بناء ++C**. `linuxBuild/Makefile` فيها
+  `USE_RUST_RUNTIME ?= 1`، فالبناء الافتراضي يُمرّر `-DALIF_RUST_RUNTIME`، وكل
+  تعريف ++C محاط بـ`#ifndef ALIF_RUST_RUNTIME` يُستبعد. عشرة مصادر تسير في رست
+  في البناءين معًا: `FormatterUStr`، `HashTable`، `AlifState`، `AlifLifeCycle`،
+  `AlifRun`، `InitConfig`، `PreConfig`، `PathConfig`، `GetPath`، `AlifEvalGIL`.
+  الدليل في الملف نفسه: `nm build/alif | grep alifRustRuntime_initialize` يعطي 1،
+  والبناء الذي سمّيته `alif-cpp` يصدّر `alifRustFormat_stringWriter` و
+  `alifRustFormat_longWriter` و`alifRustFormat_parseSpec` و`alifRustC_fmtFindMaxChar`.
+- البناء المختلط (تقييم ++C وكائنات ++C وعشرة مقاطع من رست) بناء قائم وليس مرجعًا،
+  ولا يُعاد بناؤه للقياس: كل اتفاق فيه على تلك المقاطع هو تنفيذ واحد يوافق نفسه.
+- القاعدة: **البناء المرجعي هو ما استُبعدت منه كل الأجساد المنقولة**، أي
+  `make release USE_RUST_RUNTIME=0 USE_RUST_USTR=0`. ما دام مقطع منقول داخل
+  المرجع، فالمقارنة عليه خالية من الدليل، والمقارنة على بقية المقاطع صحيحة.
+- أثر ذلك على ما كُتب أعلاه في هذا الملف: عبارات مثل «البناءان متطابقان، فالنقل
+  أمين» صحيحة على المقاطع غير المنقولة فقط. مسار التنسيق (`FormatterUStr`) وترتيب
+  جداول التجزئة (`HashTable`) من المقاطع المنقولة، فالاتفاق فيهما لم يكن دليلًا.
+
+## اقرأ الفرع الذي يعمل، لا الفرع الذي تتوقّعه (2026-12-28)
+
+- خطأان في ليلة واحدة، وكلاهما من قراءة فرع خاطئ: الأول أن `make release` ظُنّ بناء
+  ++C وهو يمرّر `-DALIF_RUST_RUNTIME` فيسقط كل جسم محاط بـ`#ifndef`؛ والثاني أن
+  `_alifLong_formatAdvancedWriter` ظُنّ خاليًا من الأنواع الجذرية، والحقيقة أنها موجودة
+  في قسم `#ifndef ALIF_RUST_RUNTIME` بحروف عربية: ث (b)، م (o)، س (x)، هـ (e)، ف (f)،
+  ر (n)، ز (c). فما «أضافه المنفذ» هو الأسماء اللاتينية وحدها، لا الأنواع.
+- **القاعدة**: قبل أي حكم على سلوك، اقرأ الجسم الذي يعمل فعلًا - قسم `#ifndef` للمرجع
+  وقسم `#else` للبناء المختلط - لا أول تعريف تصادفه في الملف. الملف يحمل تعريفين
+  للاسم نفسه، وأول تعريف في الترتيب ليس هو الذي يعمل في البناء الذي تقيسه.
+
+## الدرس الذي كلّف الليلة: الرقم المتحرّك هو ما كشف كل خطأ (2026-12-28)
+
+- كل انحراف في هذه الليلة جاء من قراءة ملف وتصديق أول فرع فيه: بناء المرجع
+  (`make release` وهو يمرّر `-DALIF_RUST_RUNTIME`)، ثم مفتاح الأنواع في
+  `_alifLong_formatAdvancedWriter`، ثم مسار ميت ظننته المسار الحيّ في رست.
+  ولم تكشفها اختبارات، بل **رقم تحرّك حيث لا ينبغي**: 456 صار 454، ثم 454 صار 455،
+  ثم ظهر خامس مختلف بعد إصلاح المرجع وحده.
+- القاعدة العملية: إذا تحرّك عدد بعد تغيير لا يمسّه، فالخطأ في فهمك للمسار لا في
+  العدد. اتبع الرقم قبل أن تتبع حدسك.
+- ومسار التنسيق في رست يمرّ بـ`alifRustFormat_longInternal` في حزمة runtime
+  (أُثبت بأثر تشخيص عند الغلاف)، لا بمسار `formatTo` في حزمة ustr: الأول لسلاسل
+  التنسيق `م"..."`، والثاني لـ`%` على نمط libc. خلطهما يضيّع الإصلاح في مكان لا
+  يُنفَّذ.
+## Judge a build by the archives on its link line, never by the prefix of its symbols
+
+Counting `alifRust*` symbols said a hybrid build was pure and a pure build was
+hybrid, in the same evening, and it cost the night. `alifRustC_`, `alifRustP_`,
+`alifRustAST_` and `alifRustParser_` are C++ bridge functions the Rust crates
+call; `alifRustUStr_` is the only Rust code the reference build carries, and it
+carries it because no C++ formatter exists to carry instead. The evidence that
+settles it is which `rust-port/*/target/release/lib*.a` archives appear on the
+link command, and `scripts/build-reference.sh` prints exactly that.
+
+The opposite mistake is the same mistake. "Both builds agree" meant 266 green
+tests that cannot see formatting at all, because both binaries format strings
+through the same Rust engine. A corpus that passes under both builds is evidence
+about what it exercises, and it exercises nothing on that path.
+
+## حقيقة لغة لا عيب: الأصناف المعرَّفة في ألف لا تُحمّل المؤثرات (2026-12-28)
+
+- المقيس (`tests/conformance/dunder01_operators.alif`، والبناءان متطابقان): صنف
+  يعرّف `__add__` و`__radd__` و`__eq__` و`__len__` و`__str__` لا يُستدعى منه شيء.
+  `ا + ب` يرفع «عملية غير مدعومة +: 'ع' و 'ع'»، و`5 + ا` يرفع «... 'صحيح' و 'ع'»،
+  و`ا == ب` يعطي خطأ (هوية لا `__eq__`)، و`طول(ا)` يرفع «ليس للكائن من النوع 'ع' طول».
+- الأسماء العربية (__جمع__) تُهمَل أيضًا، فليست المسألة تسمية: **تحميل المؤثرات
+  غير موجود لأصناف المستخدم** في هذه اللغة. حدّ تصميم لا خلل، ويُكتب هنا حقيقةً
+  ليُعرف قبل أي عمل على توزيع الأصناف: «دعم المؤثرات» يعني بناء ميزة، لا نقلها.
+- ما يعمل: الباني (`باني`/`__init__`) و`__اخرج__` (مدير السياق) — مثبّتان في
+  برامج أخرى؛ وما لا يعمل مثبّت الآن بالرسائل نفسها في البرنامج أعلاه.
+## alif-cpp-current is not a reference
+
+alif-cpp-current is a snapshot from 27 December. It disagrees with 23 expectations
+that are in tests/ today, it segfaults on 8 of the 203 conformance programs, and on
+11 more it answers "قام بالإرجاع بدون ضبط خطأ" where the current build gives the real
+error. Recording a baseline from it pins old behaviour and makes the port look worse
+than it is. The regression gate records from the shipped default build instead;
+equivalence against C++ is the 462-program corpus, which uses a real reference build.>>>>>>> b8e8dda4 (البوابات: توقّعات مجموعة المطابقة مسجَّلة من البناء الافتراضي، وبوابة انحدار لا تكافؤ)

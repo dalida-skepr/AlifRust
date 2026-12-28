@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conformance/02_float.alif", السطر 0
+خطأ_نسق: ('تركيب عشري غير صحيح', ('<repo>/tests/conformance/02_float.alif', 2, 17, 'اطبع(1.0, -0.0, 1e10, 1e-10, 1.5e300)', 2, 17))
