@@ -124,9 +124,14 @@ correctness report that admits no speed was gained is worth more than an improve
   The older pair (596,201 tokens, 502.7 ms against 17.7 ms) is retired: its input is
   gone, and its Rust half came from a standalone lexer crate that is not the one in
   the binary.
-- parsebench, same file (48,400 statements): C++ best 699.0 ms, Rust best 728.1 ms (5 runs each, after tuning).
-  Lexing is about 500 ms of the C++ total and about 18 ms of the Rust one, so the Rust parser itself is roughly
-  710 ms against the C++ ~200 ms: about 3.5x slower, which is the number the parser stage starts from.
+- parsebench, same file (48,400 statements): **retired, and these numbers cannot be
+  rebuilt.** They were taken on the old 3 MB lexbench file, and the committed
+  `benchmarks/parsebench/parsebench.cpp` no longer builds the C++ side at all: its
+  `main` calls `alifRustParser_parseFile` directly, so it will not link against C++
+  objects. The "about 500 ms of the C++ total and about 18 ms of the Rust one" split
+  inherits the retired lexer figure too. What is true today is the lexing pair above;
+  a parse number needs the same treatment - one driver, both configurations, one
+  statement count - before it can be quoted.
 - The six benchmarks (ms, mean of 3 runs, Rust/C++): b1 742/773, b2 1481/1502, b3 782/805, b4 797/770, b5 902/883, b6 942/941.
 - Cost of writing it in Alif: a sum loop 2.25x, a sort with slicing and calls 30x.
 
