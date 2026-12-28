@@ -434,3 +434,159 @@ pub unsafe extern "C" fn alifRustFormat_longWriter(
         }
     }
 }
+
+// ---- المسار الصحيح: format_longInternal ----
+//
+// الدالة كلها في رست، وما تحتها يبقى في ++C ويُنادَى بجسر: معلومات اللغة
+// (`get_localeInfo`)، وحساب العرض (`calc_numberWidths`)، والكتابة (`fill_number`)،
+// والتحويل إلى نص (`_alifLong_format`). البنيتان `NumberFieldWidths` و`LocaleInfo`
+// مبهمتان هنا: رست يحجز لهما ذاكرة بمحاذاة ثمانية ويقرأ حجميهما من ++C.
+
+extern "C" {
+    fn alifRustC_fmtNfwSize() -> i64;
+    fn alifRustC_fmtLocaleSize() -> i64;
+    fn alifRustC_fmtLocaleInit(locale: *mut c_void);
+    fn alifRustC_fmtGetLocaleInfo(kind: i32, locale: *mut c_void) -> i32;
+    fn alifRustC_fmtFreeLocale(locale: *mut c_void);
+    fn alifRustC_fmtCalcNumberWidths(spec: *mut c_void, nPrefix: i64, signChar: u32,
+        nLeading: i64, nDigits: i64, nRemainder: i64, locale: *mut c_void,
+        format: *const Spec, maxchar: *mut u32) -> i64;
+    fn alifRustC_fmtFillNumber(writer: P, spec: *mut c_void, value: P, start: i64,
+        digits: P, prefix: i64, fill: u32, locale: *mut c_void, upper: i32) -> i32;
+    fn alifRustC_fmtLongToBase(o: P, base: i32) -> P;
+    fn alifRustC_fmtLongAsLong(o: P) -> i64;
+    fn alifRustC_fmtErrOccurred() -> i32;
+    fn alifRustC_fmtFromOrdinal(x: i64) -> P;
+    fn alifRustC_fmtDecref(o: P);
+    fn alifRustC_excOverflowError() -> P;
+    fn alifRustC_fmtUnit(o: P, i: i64) -> u32;
+    fn alifRustC_fmtLen(o: P) -> i64;
+}
+
+// قيمة LT_CURRENT_LOCALE هي 97 لا 4: القيم رموز محارف لا ترتيب (نفس فخ
+// LT_DEFAULT_LOCALE أعلاه).
+const LT_CURRENT_LOCALE: i32 = 97;
+
+unsafe fn value_error(msg: &core::ffi::CStr) -> i32 {
+    alifRustC_errSetString(alifRustC_excValueError(), msg.as_ptr());
+    -1
+}
+
+/// `format_longInternal`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longInternal(
+    value: P,
+    format: *const Spec,
+    writer: P,
+) -> i32 {
+    let f = &*format;
+    let mut maxchar: u32 = 127;
+    let mut tmp: P = core::ptr::null_mut();
+    let mut inumeric_chars: i64 = 0;
+    let mut sign_char: u32 = 0;
+    let mut n_digits: i64 = 0;
+    let mut n_remainder: i64 = 0;
+    let mut n_prefix: i64 = 0;
+    let mut prefix: i64 = 0;
+
+    let mut nfw = vec![0u64; ((alifRustC_fmtNfwSize() + 7) / 8) as usize];
+    let nfw_ptr = nfw.as_mut_ptr() as *mut c_void;
+    let mut locale = vec![0u64; ((alifRustC_fmtLocaleSize() + 7) / 8) as usize];
+    let locale_ptr = locale.as_mut_ptr() as *mut c_void;
+    alifRustC_fmtLocaleInit(locale_ptr);
+
+    let mut result: i32 = -1;
+
+    if f.precision != -1 {
+        return value_error(c"الفاصلة غير مسموح بها في تركيب تنسيق العدد الصحيح");
+    }
+    if f.no_neg0 != 0 {
+        return value_error(c"لا يُسمح بالتحويل القسري للصفر السالب (ص) في تركيب تنسيق الأعداد الصحيحة");
+    }
+
+    if f.type_ == 'c' as u32 {
+        if f.sign != 0 {
+            return value_error(c"لا يسمح للإشارة مع العدد الصحيح للمركب التنسيقي 'ر'");
+        }
+        if f.alternate != 0 {
+            return value_error(c"البديل من (#) غير مسموح مع العدد الصحيح للمركب التنسيقي 'ر'");
+        }
+        let x = alifRustC_fmtLongAsLong(value);
+        if x == -1 && alifRustC_fmtErrOccurred() != 0 {
+            return -1;
+        }
+        if x < 0 || x > 0x10FFFF {
+            alifRustC_errSetString(alifRustC_excOverflowError(),
+                                   c"المعامل %c ليس في مدى(0x110000)".as_ptr());
+            return -1;
+        }
+        tmp = alifRustC_fmtFromOrdinal(x);
+        inumeric_chars = 0;
+        n_digits = 1;
+        maxchar = maxchar.max(x as u32);
+        n_remainder = 1;
+    } else {
+        let (base, mut leading_chars_to_skip): (i32, i64) = match char::from_u32(f.type_).unwrap_or('\0') {
+            'b' => (2, 2),
+            'o' => (8, 2),
+            'x' | 'X' => (16, 2),
+            _ => (10, 0),
+        };
+
+        let t = char::from_u32(f.type_).unwrap_or('\0');
+        if f.sign != '+' as u32 && f.sign != ' ' as u32 && f.width == -1
+            && t != 'X' && t != 'n' && f.thousands == LT_NO_LOCALE
+            && alifRustC_fmtLongExact(value) != 0
+        {
+            return alifRustC_fmtLongWriter(writer, value, base, f.alternate);
+        }
+
+        if f.alternate != 0 {
+            n_prefix = leading_chars_to_skip;
+        }
+
+        tmp = alifRustC_fmtLongToBase(value, base);
+        if tmp.is_null() {
+            return -1;
+        }
+        inumeric_chars = 0;
+        n_digits = alifRustC_fmtLen(tmp);
+
+        prefix = inumeric_chars;
+
+        if alifRustC_fmtUnit(tmp, inumeric_chars) == '-' as u32 {
+            sign_char = '-' as u32;
+            prefix += 1;
+            leading_chars_to_skip += 1;
+        }
+
+        n_digits -= leading_chars_to_skip;
+        inumeric_chars += leading_chars_to_skip;
+    }
+
+    let locale_kind = if char::from_u32(f.type_) == Some('n') {
+        LT_CURRENT_LOCALE
+    } else {
+        f.thousands
+    };
+    if alifRustC_fmtGetLocaleInfo(locale_kind, locale_ptr) == -1 {
+        result = -1;
+    } else {
+        let n_total = alifRustC_fmtCalcNumberWidths(nfw_ptr, n_prefix, sign_char, inumeric_chars,
+                                                    inumeric_chars + n_digits, n_remainder,
+                                                    locale_ptr, format, &mut maxchar);
+        if n_total != -1 {
+            if alifRustC_fmtWriterPrepare(writer, n_total, maxchar) != -1 {
+                result = alifRustC_fmtFillNumber(writer, nfw_ptr, tmp, inumeric_chars, tmp, prefix,
+                                                 f.fill_char, locale_ptr,
+                                                 (char::from_u32(f.type_) == Some('X')) as i32);
+            }
+        }
+    }
+
+    alifRustC_fmtFreeLocale(locale_ptr);
+    if !tmp.is_null() {
+        alifRustC_fmtDecref(tmp);
+    }
+    result
+}

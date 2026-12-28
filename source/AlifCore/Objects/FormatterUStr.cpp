@@ -714,6 +714,7 @@ done:
 /*********** long formatting ********************************************/
 /************************************************************************/
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT format_longInternal(AlifObject* _value, const InternalFormatSpec* _format,
 	AlifUStrWriter* _writer) { // 863
 	int result = -1;
@@ -877,6 +878,85 @@ done:
 	free_localeInfo(&locale);
 	return result;
 }
+#else /* ALIF_RUST_RUNTIME */
+//
+// المسار الصحيح في رست. معلومات اللغة وحساب العرض والكتابة والتحويل إلى نص
+// تبقى هنا: هذه الجسور حدّ الشريحة.
+
+extern "C" {
+int32_t alifRustFormat_longInternal(AlifObject*, const InternalFormatSpec*, void*);
+
+int64_t alifRustC_fmtNfwSize(void) { return (int64_t)sizeof(NumberFieldWidths); }
+int64_t alifRustC_fmtLocaleSize(void) { return (int64_t)sizeof(LocaleInfo); }
+
+void alifRustC_fmtLocaleInit(void* _locale) {
+	LocaleInfo* l = (LocaleInfo*)_locale;
+	l->decimalPoint = nullptr;
+	l->thousandsSep = nullptr;
+	l->grouping = nullptr;
+	l->groupingBuffer = nullptr;
+}
+
+int32_t alifRustC_fmtGetLocaleInfo(int32_t _kind, void* _locale) {
+	return (int32_t)get_localeInfo((LocaleType)_kind, (LocaleInfo*)_locale);
+}
+
+void alifRustC_fmtFreeLocale(void* _locale) {
+	free_localeInfo((LocaleInfo*)_locale);
+}
+
+int64_t alifRustC_fmtCalcNumberWidths(void* _spec, int64_t _nPrefix, uint32_t _signChar,
+		int64_t _nLeading, int64_t _nDigits, int64_t _nRemainder, void* _locale,
+		const InternalFormatSpec* _format, uint32_t* _maxchar) {
+	AlifUCS4 maxchar = (AlifUCS4)*_maxchar;
+	AlifSizeT r = calc_numberWidths((NumberFieldWidths*)_spec, (AlifSizeT)_nPrefix,
+		(AlifUCS4)_signChar, (AlifSizeT)_nLeading, (AlifSizeT)_nDigits, (AlifSizeT)_nRemainder,
+		0, (LocaleInfo*)_locale, _format, &maxchar);
+	*_maxchar = (uint32_t)maxchar;
+	return (int64_t)r;
+}
+
+int32_t alifRustC_fmtFillNumber(void* _w, void* _spec, AlifObject* _value, int64_t _start,
+		AlifObject* _digits, int64_t _prefix, uint32_t _fill, void* _locale, int32_t _upper) {
+	return (int32_t)fill_number((AlifUStrWriter*)_w, (const NumberFieldWidths*)_spec,
+		_value, (AlifSizeT)_start, _digits, (AlifSizeT)_prefix, (AlifUCS4)_fill,
+		(LocaleInfo*)_locale, _upper != 0);
+}
+
+AlifObject* alifRustC_fmtLongToBase(AlifObject* _o, int32_t _base) {
+	return _alifLong_format(_o, (AlifIntT)_base, 0);
+}
+
+int64_t alifRustC_fmtLongAsLong(AlifObject* _o) {
+	return (int64_t)alifLong_asLong(_o);
+}
+
+int32_t alifRustC_fmtErrOccurred(void) {
+	return alifErr_occurred() != nullptr ? 1 : 0;
+}
+
+AlifObject* alifRustC_fmtFromOrdinal(int64_t _x) {
+	return alifUStr_fromOrdinal((AlifUCS4)_x);
+}
+
+void alifRustC_fmtDecref(AlifObject* _o) {
+	ALIF_DECREF(_o);
+}
+
+uint32_t alifRustC_fmtUnit(AlifObject* _o, int64_t _i) {
+	return (uint32_t)ALIFUSTR_READ(ALIFUSTR_KIND(_o), ALIFUSTR_DATA(_o), (AlifSizeT)_i);
+}
+
+int64_t alifRustC_fmtLen(AlifObject* _o) {
+	return (int64_t)ALIFUSTR_GET_LENGTH(_o);
+}
+}
+
+static AlifIntT format_longInternal(AlifObject* _value, const InternalFormatSpec* _format,
+	AlifUStrWriter* _writer) { // 863
+	return (AlifIntT)alifRustFormat_longInternal(_value, _format, _writer);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 /************************************************************************/
