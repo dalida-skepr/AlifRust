@@ -17,37 +17,17 @@ if [ -z "$msg" ]; then
 fi
 
 echo "== build"
-if ! ( cd linuxBuild && make release -j4 > /tmp/alif-build.log 2>&1 ); then
+# The build is the canonical one, in one script: a gate with its own private flag
+# set is how "the build" stops meaning one thing (this line ran a bare
+# `make release`, which stopped being a valid build when the strings crate became
+# part of the default link).
+if ! bash scripts/build-release.sh > /tmp/alif-build.log 2>&1; then
     echo "BUILD FAILED - nothing committed"
     tail -20 /tmp/alif-build.log
     exit 1
 fi
 
-echo "== rust crates"
-# The Rust crates are part of the build too: a C++ green build with a crate that
-# does not compile still ships a red CI run. This is the hole that let three
-# commits through on 26 Dec with build.sh failing on eval/bridges.cpp.
-# A fresh box may have the toolchain somewhere else, or on PATH already. Only
-# point at the workspace copy when it is actually there, so this guard cannot
-# fail for a reason that has nothing to do with the code.
-if [ -x /workspace/toolchain/cargo/bin/cargo ]; then
-# The toolchain lives under /workspace in the development sandbox; on CI it is on
-# PATH already, so only pin it when that tree exists.
-if [ -d /workspace/toolchain/rustup ]; then
 
-        export PATH=/workspace/toolchain/cargo/bin:$PATH
-        export RUSTUP_HOME=/workspace/toolchain/rustup
-        export CARGO_HOME=/workspace/toolchain/cargo
-fi
-elif ! command -v cargo >/dev/null 2>&1; then
-    echo "NO RUST TOOLCHAIN - install the pinned 1.83.0 toolchain or put cargo on PATH"
-    exit 1
-fi
-if ! ./rust-port/build.sh > /tmp/alif-rust-build.log 2>&1; then
-    echo "RUST BUILD FAILED - nothing committed"
-    grep -E "error" /tmp/alif-rust-build.log | head -20
-    exit 1
-fi
 if ! ./rust-port/eval/layoutcheck.sh > /tmp/alif-layout.log 2>&1; then
     echo "LAYOUT CHECK FAILED - nothing committed"
     tail -5 /tmp/alif-layout.log
@@ -67,7 +47,7 @@ if ! ./rust-port/eval/formatcases.sh > /tmp/alif-format.log 2>&1; then
 fi
 
 echo "== tests"
-if ! ./scripts/run-tests.sh linuxBuild/build/alif cpp; then
+if ! ./scripts/run-tests.sh linuxBuild/build/alif; then
     echo "TESTS FAILED - nothing committed"
     exit 1
 fi
