@@ -53,6 +53,13 @@ Every instruction the owner gives is appended here as a rule, in English, in his
   they agree with each other, not that either is the tree under test. `benchmarks/README.md`
   now says so where the table is, and the 2026-12-28 re-measurement at main `544eb52b`
   is there beside the old baseline so the gap is visible instead of guessed.
+- **Rule: the release column can be red for reasons that are not the port, and that is now
+  a pattern, not a one-off.** Two cases on 2026-12-28: `ustr07_replace_empty`, where the
+  published tarball predates a fix on main, and the exception-unwind clobber
+  (`236`/`237`), where the release carries the same bug the tree does. After the eval lane
+  fixes the clobber the tree column goes green and the release column stays red until a
+  new tarball is published - which looks exactly like a regression to anyone who does not
+  know the pipeline. Say which column you mean, and say why it moved.
 - Commit messages stay in Arabic.
 
 ## Never commit on a red build
