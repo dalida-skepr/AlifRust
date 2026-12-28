@@ -562,6 +562,12 @@ jobs:
           # after the build instead of assumed.
           rm -f ../rust-port/ustr/bridges.o ../rust-port/ustr/switch.o
           rm -rf ../rust-port/ustr/target/aarch64-linux-android ../rust-port/ustr/target/release
+          # The runtime crate is in the default build now, so it needs the same
+          # treatment: a host archive linked into an aarch64 binary produces
+          # "incompatible" errors that name miniz_oxide and libc rather than the
+          # real mistake, which is a build that was never asked to cross-compile.
+          rm -f ../rust-port/runtime/bridges.o
+          rm -rf ../rust-port/runtime/target/aarch64-linux-android ../rust-port/runtime/target/release
           # The strings crate is Rust, so it cross-builds for the same target the
           # NDK compiler links: a staticlib needs no linker from the NDK, only the
           # target spec. Without this the android build would be the one platform
@@ -570,6 +576,7 @@ jobs:
           # The switch renames symbols with objcopy, and the host objcopy cannot
           # read an aarch64 object; the NDK ships one that can.
           make -j"$(nproc)" alif_release CPP="${CXX_BIN}" USTR_TARGET=aarch64-linux-android \
+               RUNTIME_TARGET=aarch64-linux-android \
                OBJCOPY="$TOOLCHAIN/bin/llvm-objcopy"
 
       - name: prove the cross build used only cross-built objects

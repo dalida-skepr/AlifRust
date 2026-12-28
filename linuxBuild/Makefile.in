@@ -197,6 +197,16 @@ endif
 # يُعاد بناؤهما قسرًا عند التفعيل حتى لا يبقى كائن قديم يمرّر المسار ++C بصمت.
 RUNTIME_DIR = $(RUSTPORT_DIR)/runtime
 
+# RUNTIME_TARGET names the Rust target for a cross build, the way USTR_TARGET does
+# for the strings crate: the android job builds the crate for aarch64 and points
+# make at that directory, so a host archive is never linked into a target binary
+# (the linker says only "incompatible", which is easy to misread as a source bug).
+ifneq ($(RUNTIME_TARGET),)
+	RUNTIME_LIBDIR = $(RUNTIME_DIR)/target/$(RUNTIME_TARGET)/release
+else
+	RUNTIME_LIBDIR = $(RUNTIME_DIR)/target/release
+endif
+
 # These rules must sit AFTER RUNTIME_DIR is defined: make expands target names
 # when it parses them, so a rule written above this line becomes a rule for
 # "target/release/libalif_runtime.a" with an empty prefix - it exists, it is just
@@ -204,8 +214,8 @@ RUNTIME_DIR = $(RUSTPORT_DIR)/runtime
 $(RUNTIME_DIR)/bridges.o: $(RUNTIME_DIR)/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -DALIF_RUST_RUNTIME -c $< -o $@
 
-$(RUNTIME_DIR)/target/release/libalif_runtime.a: $(wildcard $(RUNTIME_DIR)/src/*.rs) $(RUNTIME_DIR)/Cargo.toml
-	@cd $(RUNTIME_DIR) && cargo build --release
+$(RUNTIME_LIBDIR)/libalif_runtime.a: $(wildcard $(RUNTIME_DIR)/src/*.rs) $(RUNTIME_DIR)/Cargo.toml
+	@cd $(RUNTIME_DIR) && cargo build --release $(if $(RUNTIME_TARGET),--target $(RUNTIME_TARGET),)
 # هذان الكائنان يحملان تعريفات ++C المحاطة بـ#ifndef ALIF_RUST_RUNTIME، فلا بد من
 # إعادة بنائهما في كل بناء بغضّ النظر عن العلم، وإلا بقي كائن قديم من البناء السابق
 # يمرّر المسار الآخر بصمت (خطأ ربط أو سلوك مختلط).
@@ -226,8 +236,8 @@ RUNTIME_REBUILD = set -e; $(foreach _o,$(RUNTIME_GUARDED_OBJS),$(CPP) $(CPPFLAGS
 USE_RUST_RUNTIME ?= 1
 ifneq ($(USE_RUST_RUNTIME), 0)
 	CPPFLAGS += -DALIF_RUST_RUNTIME
-	RUNTIME_LIBS = $(RUNTIME_DIR)/bridges.o -Wl,--start-group $(RUNTIME_DIR)/target/release/libalif_runtime.a -Wl,--end-group
-	RUNTIME_DEPS = $(RUNTIME_DIR)/bridges.o $(RUNTIME_DIR)/target/release/libalif_runtime.a
+	RUNTIME_LIBS = $(RUNTIME_DIR)/bridges.o -Wl,--start-group $(RUNTIME_LIBDIR)/libalif_runtime.a -Wl,--end-group
+	RUNTIME_DEPS = $(RUNTIME_DIR)/bridges.o $(RUNTIME_LIBDIR)/libalif_runtime.a
 	RUNTIME_CHECK = nm $(TARGET_ALIF) | grep -q alifRustRuntime_initialize || { echo "USE_RUST_RUNTIME: رمز رست غير موجود في الملف — الجسر أو الحزمة لم يُبنَ"; exit 1; }
 else
 	RUNTIME_LIBS =
