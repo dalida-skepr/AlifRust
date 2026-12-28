@@ -21,15 +21,15 @@ time, or appears to work and produces a wrong answer. Do not try any of them:
 
 | Do not write | Because | Write instead |
 |---|---|---|
-| `f"text {x}"` | there are no f-strings; the Latin `f` is not a prefix | `م"text {س}"` — the prefix is the Arabic letter م |
+| `f"text {x}"` | there are no f-strings; the Latin `f` is not a prefix (measured: `tests/conformance/probe04_fstring.alif`, a syntax error) | `م"text {س}"` — the prefix is the Arabic letter م |
 | `"{}".format(x)` or `"{}".تنسيق(x)` | the string type has no `تنسيق` method | `م"{}"` or `م"{س}"` |
-| `elif` / `والا اذا` | there is no "else if" keyword | nest `اذا` inside `والا:` |
-| `1e3` or `1.5e-3` | there is no exponent notation for decimals | write the number out: `1000.0` |
+| `elif` / `والا اذا` | there is no "else if" keyword (measured: `tests/conformance/probe05_elseif.alif`, a syntax error) | nest `اذا` inside `والا:` |
+| `1e3` or `1.5e-3` | there is no exponent notation for decimals (measured: `tests/conformance/probe06_exponent.alif`, a syntax error) | write the number out: `1000.0` |
 | `1_000` | underscores are not allowed in numbers | `1000` |
 | `7 / 2`, `7 // 2`, `7 % 2` | `/`, `//` and `%` are not arithmetic operators | `7 \ 2` divide, `7 \\ 2` remainder, `7 \* 2` floor-divide |
-| `2 ** 3` | `**` does not exist | `2 ^ 3` — `^` is the power operator |
+| `2 ** 3` | `**` does not exist (measured: `tests/conformance/probe07_power_star.alif`, a syntax error) | `2 ^ 3` — `^` is the power operator |
 | `1 \ 0` | division by zero **crashes the interpreter** (SIGSEGV); it does not raise | check the divisor before dividing |
-| `عدد(...)`, `قائمة(...)`, `مجموعة(...)`, `ترتيب(...)`, `مطلق(...)`, `جولة(...)`, `جرد(...)`, `مفتاح(...)`, `قيم(...)`, `خطأ_فهرس` | these names do not exist | see the builtin table below |
+| `عدد(...)`, `قائمة(...)`, `مجموعة(...)`, `ترتيب(...)`, `مطلق(...)`, `جولة(...)`, `جرد(...)`, `مفتاح(...)`, `قيم(...)`, `خطأ_فهرس` | these names do not exist (measured one by one: `tests/conformance/probe01_names.alif`) | see the builtin table below |
 | `غير_متزامن`, `انتظر` | no async support (measured: `tests/conformance/probe03_async.alif`, both are syntax errors because both are reserved words) | restructure synchronously; there is no substitute |
 | `التالي`, `عائد`, `ارسل` | no way to advance a generator by hand, and no `عائد` / `ارسل` names | `انتج` does work: a function that contains it returns a `مولد`, consumed by `لكل … في` or a comprehension, and only once |
 | `ك` as a variable name | `ك` is the keyword that binds the exception in `خلل … ك س`, so `لكل ك في س:` is a syntax error | name the loop variable something else, such as `مفتاح` |
@@ -234,7 +234,7 @@ you may call it explicitly to pass arguments: `اب.__تهيئة__(هذا, س)`.
 too: `صنف ش: س = 5` then `ش.س`.
 
 Printing an instance always shows `<كائن اسمالصنف في 0x...>`, and defining `__تمثيل__` or
-`__نص__` does not change it: there is no way to customise how your object prints.
+`__نص__` does not change it: there is no way to customise how your object prints (measured: `tests/conformance/probe12_obj_print.alif`).
 
 A context manager uses `__ادخل__` and `__اخرج__` with the `عند … ك …:` form. `خاصية`
 does **not** work as a decorator: reading `س.قيمة` returns a property object, not the
@@ -327,7 +327,7 @@ the character explicitly against `"0"` through `"9"`.
 Files are opened with `افتح(name, mode)`; the modes are `"ق"` read, `"ك"` write and `"ض"`
 append. The handle has `اقرا()` and `اكتب(text)`, and `اغلق()`.
 
-A handle cannot be iterated (`لكل سطر في م:` raises `خطأ_نوع`), and there is no split or join
+A handle cannot be iterated (measured: `tests/conformance/io02_lines.alif`, `خطأ_نوع`), and there is no split or join (measured: `tests/conformance/io05_read_lines.alif`)
 on strings, so line handling means `اقرا()` and then a loop over the characters. Opening a
 missing file raises `خطأ_نظام_تشغيل` with a raw tuple message,
 `(2, 'No such file or directory')`.
@@ -421,12 +421,12 @@ Two traps around module attributes:
 |---|---|---|
 | `اطبع` | print arguments, joined by one space and ended with a newline | no separator or terminator argument: `فصل=` raises a vague system error, `نهاية=` is a syntax error because `نهاية` is reserved |
 | `ادخل` | read a line of input | |
-| `طول` | length of a string, list or dict | fails on a set today |
+| `طول` | length of a string, list or dict | fails on a set today (measured: `tests/conformance/probe10_set_len.alif`) |
 | `مدى` | range of numbers | returns a range object; wrap in `[...]` or use in `لكل` |
 | `نص` | convert to string | |
 | `صحيح` | convert to integer | |
 | `عشري` | convert to decimal | |
-| `قاموس` | build a dict | `قاموس([("ا", 1)])` fails today; use `{}` |
+| `قاموس` | build a dict | `قاموس([("ا", 1)])` fails today (measured: `tests/conformance/72_dict_from_pairs.alif`); use `{}` |
 | `مميزة` | build a set | |
 | `اقصى` / `ادنى` | largest / smallest | |
 | `مرتب` | sorted copy | |
@@ -456,13 +456,14 @@ Names a Python-trained reader expects and that do **not** exist: `عدد`, `قا
 
 1. **The `f` prefix instead of `م`** in formatted strings: `f"…"` is a syntax error. The
    correct form is `م"…"`.
-2. **Division and remainder**: `/`, `//` and `%` do not exist; the correct forms are `\`,
+2. **Division and remainder**: `/`, `//` and `%` do not exist (measured: `tests/conformance/probe08_slash.alif` - `/` is the line-continuation character, so it fails as a syntax error); the correct forms are `\`,
    `\\` and `\*`.
 3. **`**` for power**: the correct operator is `^`, and `**` is a syntax error.
 4. **The Arabic comma `،` between function parameters**: it must be the Latin `,`.
 5. **`elif` or `والا اذا`**: neither exists; nest `اذا` inside `والا`.
 6. **`__init__` in Latin letters**: the constructor is `__تهيئة__`, and `__ادخل__` /
-   `__اخرج__` are the context-manager pair. Writing `__init__` gives "name is not defined".
+   `__اخرج__` are the context-manager pair. Defining `__init__` is accepted but it is never
+   called, so attributes set there do not exist (measured: `tests/conformance/probe09_init.alif`).
 7. **`None` / `True` / `False`**: the language uses `عدم`, `صح`, `خطأ`.
 8. **`raise` / `try` / `except` / `import` in Latin**: use `اطلق`, `حاول`, `خلل`, `استورد`.
 9. **Invented builtins** (`قائمة`, `عدد`, `مطلق`): they do not exist; see the table above.
@@ -487,5 +488,5 @@ Every item in this section was measured on both builds unless it says otherwise.
   process with no message (`"ا" + 5`, `"ا" + [1]`, `[1] + "ا"`). The same mix with an int
   on the left raises `خطأ_نوع` cleanly. Check the types before concatenating.
 - The index error is `خطأ_مؤشر`, not `خطأ_فهرس`.
-- `طول` on a set or on a `مدى` fails today: use `مميزة([...])`, print it directly, or
+- `طول` on a set or on a `مدى` fails today (measured: `tests/conformance/probe10_set_len.alif`): use `مميزة([...])`, print it directly, or
   convert it to a list with a comprehension.
