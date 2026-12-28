@@ -242,7 +242,13 @@ written = set()         # every .alif this run put at a final path
 for name, dst in plan:
     src = os.path.join(CORPUS, name + ".alif")
     dst_abs = os.path.join(ROOT, dst)
-    cached = cache.get(name)
+    # The program's own bytes are part of the key. Without them an edit to a
+    # program serves the verdict measured before the edit, and the promotion
+    # then reports a measurement of something that no longer exists.
+    with open(src, "rb") as f:
+        srcSha = hashlib.sha1(f.read()).hexdigest()
+    key = name + ":" + srcSha
+    cached = cache.get(key)
     if cached is not None:
         kind = cached[0]
         if kind == "promote":
@@ -285,7 +291,7 @@ for name, dst in plan:
                 or other.returncode != run.returncode):
             os.remove(dst_abs)
             written.discard(dst)
-            cache[name] = ["skip"]
+            cache[key] = ["skip"]
             if name in KNOWN_DIFFS:
                 print("skip (documented difference, see scripts/conformance_known_diffs.txt): %s"
                       % name)
@@ -304,7 +310,7 @@ for name, dst in plan:
     if run.returncode < 0 or other.returncode < 0:
         os.remove(dst_abs)
         written.discard(dst)
-        cache[name] = ["skip"]
+        cache[key] = ["skip"]
         if name in KNOWN_CRASHES:
             print("skip (known language crash, signal %d): %s"
                   % (-min(run.returncode, other.returncode), name))
@@ -318,7 +324,7 @@ for name, dst in plan:
         # A memory address in the output cannot be pinned in an .expected file.
         os.remove(dst_abs)
         written.discard(dst)
-        cache[name] = ["skip"]
+        cache[key] = ["skip"]
         print("skip (address in output): %s" % name)
         continue
     stage_path = os.path.join(STAGE, os.path.basename(dst)[:-5] + ".expected")
@@ -326,7 +332,7 @@ for name, dst in plan:
         f.write(text)
     staged.append((dst[:-5] + ".expected", stage_path))
     generated.append((dst, name))
-    cache[name] = ["promote", text]
+    cache[key] = ["promote", text]
     promoted += 1
 
 save_cache()
