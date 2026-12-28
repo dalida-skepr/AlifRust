@@ -20,11 +20,10 @@ env:
   # Path to the solution file relative to the root of the project.
   SOLUTION_FILE_PATH: "winBuild/Alif.sln"
 
-# write, not read: the job uploads the built exe to the release, and narrowing
-# this to read turned that step into HTTP 403 "Resource not accessible by
-# integration" - a green compile followed by a red job.
+# read is enough now: this workflow builds and verifies, and the release
+# workflow's publish job uploads every platform's asset.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -47,21 +46,13 @@ jobs:
         working-directory: ${{env.GITHUB_WORKSPACE}}
         run: msbuild /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} ${{env.SOLUTION_FILE_PATH}}
 
-      - name: publish the Windows asset
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          set -eu
-          VERSION=$(sed -n 's/^#define ALIF_VERSION *"\(.*\)"/\1/p' source/AlifCore/Include/Main/AlifVersion.h)
-          test -n "$VERSION"
-          BIN="winBuild/x64/${{matrix.BUILD-CONFIGURATION}}/Alif.exe"
-          test -f "$BIN"
-          TAG=latest
-          if gh release view "v$VERSION" >/dev/null 2>&1; then TAG="v$VERSION"; fi
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --prerelease --title "$TAG" --notes "version: $VERSION" --target "$GITHUB_SHA"
-          fi
-          cp "$BIN" "alif-$VERSION-windows-x86_64.exe"
-          gh release upload "$TAG" "alif-$VERSION-windows-x86_64.exe" --clobber
+      # The asset is built and verified here and uploaded by the release
+      # workflow's publish job, which is the single step that decides to publish.
+      # A platform that publishes on its own can leave a release holding one
+      # platform's binary and not the other's.
+      - name: hand the binary to the release workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: alif-windows-x86_64
+          path: winBuild/x64/${{matrix.BUILD-CONFIGURATION}}/Alif.exe
+          if-no-files-found: error

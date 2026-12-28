@@ -335,6 +335,18 @@ jobs:
       # searching upward from its own directory for library/, so the asset ships
       # the two together. This unpacks them into a clean directory, the way a
       # user would, and runs a program there before anything is uploaded.
+      - name: download the Android binary
+        uses: actions/download-artifact@v4
+        with:
+          name: alif-android-arm64
+          path: dist/android
+
+      - name: download the Windows binary
+        uses: actions/download-artifact@v4
+        with:
+          name: alif-windows-x86_64
+          path: dist/win
+
       - name: build and prove the standalone tarball
         run: |
           set -eu
@@ -375,6 +387,12 @@ jobs:
           BIN=dist/alif
           chmod +x "$BIN"
           mv "$BIN" "dist/alif-$VERSION-linux-x86_64"
+          AND=dist/android/alif-$VERSION-android-arm64
+          test -f "$AND"
+          cp "$AND" "dist/alif-$VERSION-android-arm64"
+          WIN=dist/win/Alif.exe
+          test -f "$WIN"
+          cp "$WIN" "dist/alif-$VERSION-windows-x86_64.exe"
 
           # One stable pre-release carries the current build. A release is only
           # cut when the version itself changes, and then it is named after it.
@@ -417,6 +435,8 @@ jobs:
           fi
           gh release upload "$TAG" "dist/alif-$VERSION-linux-x86_64" --clobber
           gh release upload "$TAG" "dist/alif-$VERSION-linux-x86_64.tar.gz" --clobber
+          gh release upload "$TAG" "dist/alif-$VERSION-windows-x86_64.exe" --clobber
+          gh release upload "$TAG" "dist/alif-$VERSION-android-arm64" --clobber
           gh release edit "$TAG" --notes "$NOTES"
 
   android-build:
@@ -424,7 +444,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
-      contents: write
+      contents: read
     defaults:
       run:
         working-directory: ./linuxBuild
@@ -462,11 +482,8 @@ jobs:
           file "$BIN"
           file "$BIN" | grep -q "ARM aarch64"
 
-      - name: publish the Android asset
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: strip and name the Android asset
         working-directory: .
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
           VERSION=$(sed -n 's/^#define ALIF_VERSION *"\(.*\)"/\1/p' source/AlifCore/Include/Main/AlifVersion.h)
@@ -477,12 +494,15 @@ jobs:
           cp linuxBuild/build/alif "$OUT"
           "$STRIP_BIN" --strip-unneeded "$OUT" || true
           chmod +x "$OUT"
-          TAG=latest
-          if gh release view "v$VERSION" >/dev/null 2>&1; then TAG="v$VERSION"; fi
-          if ! gh release view "$TAG" >/dev/null 2>&1; then
-            gh release create "$TAG" --prerelease --title "$TAG" --notes "version: $VERSION" --target "$GITHUB_SHA"
-          fi
-          gh release upload "$TAG" "$OUT" --clobber
+
+      # Same rule as Windows: build and verify here, upload in publish, so one
+      # step decides whether a release happens at all.
+      - name: hand the Android binary to the release workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: alif-android-arm64
+          path: alif-*-android-arm64
+          if-no-files-found: error
 
   # No macOS job here on purpose. macOS runners are never allocated to this
   # repository: every attempt sat queued for ~43 minutes and then came back
