@@ -3,7 +3,7 @@
 //! القرار والتسلسل في رست، والعمليات على `AlifInterpreter` و`AlifThread` وبُنى
 //! المزامنة تعبر حواشي صغيرة، فلا تُنسخ تخطيطات تلك الأصناف إلى رست.
 
-use std::ffi::{c_int, c_void};
+use std::ffi::{c_char, c_int, c_void};
 
 pub type P = *mut c_void;
 
@@ -18,6 +18,8 @@ extern "C" {
     fn alifRustC_interpMain() -> P;
     fn alifRustC_threadInterp(thread: P) -> P;
     fn alifRustC_threadAttach(thread: P);
+    fn alifRustC_gilCheck(interp: P, phase: c_int) -> c_int;
+    fn alifRustC_gilViolation(what: *const c_char);
 }
 
 #[no_mangle]
@@ -50,6 +52,7 @@ pub unsafe extern "C" fn alifRustGIL_init(thread: P, own_gil: c_int) {
         alifRustGIL_initOwn(interp, alifRustC_interpGilAddr(interp));
     }
     alifRustC_threadAttach(thread);
+    check(alifRustC_threadInterp(thread), 0);
 }
 
 #[no_mangle]
@@ -67,4 +70,17 @@ pub unsafe extern "C" fn alifRustGIL_fini(interp: P) {
     }
     alifRustC_gilDestroy(gil);
     alifRustC_interpSetGil(interp, std::ptr::null_mut(), 0);
+    check(interp, 1);
+}
+
+/// فحص الثوابت بعد كل تهيئة أو إنهاء: خرق واحد يُسقط التشغيل باسمه.
+unsafe fn check(interp: P, phase: c_int) {
+    if alifRustC_gilCheck(interp, phase) == 0 {
+        let msg: &[u8] = if phase == 0 {
+            b"GIL INVARIANT: after init: gil_/ownGIL/locked/lastHolder inconsistent\0"
+        } else {
+            b"GIL INVARIANT: after fini: gil_ not cleared\0"
+        };
+        alifRustC_gilViolation(msg.as_ptr() as *const c_char);
+    }
 }

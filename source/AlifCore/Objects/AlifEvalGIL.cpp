@@ -101,6 +101,38 @@ static inline void updateEval_breakerForThread(AlifInterpreter* _interp,
 
 
 
+
+// فحص ثوابت الـGIL: يُنادى بعد التهيئة وبعد الإنهاء، ويُسقط التشغيل عند أي خرق.
+extern "C" void alifRustC_gilViolation(const char* _what) {
+	fprintf(stderr, "%s\n", _what ? _what : "GIL INVARIANT");
+	fflush(stderr);
+	abort();
+}
+
+extern "C" int32_t alifRustC_gilCheck(void* _interp, int32_t _phase) {
+	AlifInterpreter* i = (AlifInterpreter*)_interp;
+	if (i == nullptr) {
+		return 0;
+	}
+	GILRuntimeState* gil = i->eval.gil_;
+	if (_phase == 0) {
+		if (gil == nullptr) {
+			return 0;
+		}
+		if (i->eval.ownGIL != 0 and i->eval.ownGIL != 1) {
+			return 0;
+		}
+		if (alifAtomic_loadIntAcquire(&gil->locked) != 0) {
+			return 0;
+		}
+		if (gil->lastHolder != nullptr) {
+			return 0;
+		}
+		return 1;
+	}
+	return gil == nullptr ? 1 : 0;
+}
+
 static void create_gil(GILRuntimeState*);
 static void destroy_gil(GILRuntimeState*);
 
