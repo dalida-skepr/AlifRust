@@ -36,6 +36,8 @@ extern "C" {
     fn alifRustC_ustrIsAscii(o: P) -> i32;
     fn alifRustC_ustrCheck(o: P) -> i32;
     fn alifRustC_ustrMaxChar(o: P) -> u32;
+    fn alifRustC_none() -> P;
+    fn alifRustC_stripArgTypeError(stripType: i32, sep: P);
 
     // ---- الإنشاء ----
     fn alifRustC_ustrNew(len: i64, maxChar: u32) -> P;
@@ -88,6 +90,12 @@ extern "C" {
 
     // ---- التقسيم (partition) ----
     fn alifRustC_tuple3Steal(a: P, b: P, c: P) -> P;
+
+    // ---- حرف_صغير ----
+    fn alifRustC_ustrToLowerFull(c: u32, mapped: *mut u32) -> i32;
+    fn alifRustC_ustrIsCaseIgnorable(c: u32) -> i32;
+    fn alifRustC_ustrIsCased(c: u32) -> i32;
+    fn alifRustC_bytesLower(dst: *mut c_char, src: *const c_char, len: i64);
 
     // ---- الحشو (fill) ----
     fn alifRustC_ustrModifiable(o: P) -> i32;
@@ -2300,4 +2308,130 @@ pub unsafe extern "C" fn alifRustUStr_countImpl(s: P, sub: P, mut start: i64, mu
         2 => fastsearch::count::<fastsearch::K2>(fastsearch::elem::<fastsearch::K2>(data1, start), n, &needle, maxcount),
         _ => fastsearch::count::<fastsearch::K4>(fastsearch::elem::<fastsearch::K4>(data1, start), n, &needle, maxcount),
     }
+}
+
+// ---- حرف_صغير ----
+
+/// سيجما كبيرة: `handle_capitalSigma` في ++C. في آخر الكلمة تصير ς، وإلا σ.
+unsafe fn capital_sigma(data: *const u8, kind: i32, len: i64, i: i64) -> u32 {
+    let mut c: u32 = 0;
+    let mut j = i - 1;
+    while j >= 0 {
+        c = readUnit(data, kind, j);
+        if alifRustC_ustrIsCaseIgnorable(c) == 0 {
+            break;
+        }
+        j -= 1;
+    }
+    let mut final_sigma = j >= 0 && alifRustC_ustrIsCased(c) != 0;
+    if final_sigma {
+        let mut k = i + 1;
+        while k < len {
+            c = readUnit(data, kind, k);
+            if alifRustC_ustrIsCaseIgnorable(c) == 0 {
+                break;
+            }
+            k += 1;
+        }
+        final_sigma = k == len || alifRustC_ustrIsCased(c) == 0;
+    }
+    if final_sigma { 0x3C2 } else { 0x3C3 }
+}
+
+/// `uStr_lowerImpl`: مسار أسكي بايتًا بايتًا، ومسار كامل للمحارف الأخرى.
+///
+/// ++C يبني مصفوفة `AlifUCS4` بثلاثة أضعاف الطول ثم يحوّلها إلى نوع النتيجة؛
+/// هنا المتجه نفسه، والتحويل بالدالة نفسها التي يستعملها ++C (`copy_units`).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_lower(self_: P) -> P {
+    ensure_layout();
+
+    let len = directLen(self_);
+
+    if alifRustC_ustrIsAscii(self_) != 0 {
+        let res = alifRustC_ustrNew(len, 127);
+        if res.is_null() {
+            return null_mut();
+        }
+        alifRustC_bytesLower(alifRustC_ustrDataMut(res) as *mut c_char,
+                             alifRustC_ustrData(self_) as *const c_char, len);
+        return res;
+    }
+
+    // ++C: (size_t)length > ALIF_SIZET_MAX / (3 * sizeof(AlifUCS4))
+    if len > i64::MAX / 12 {
+        set_err(alifRustC_excOverflowError(), c"النص طويل جداً");
+        return null_mut();
+    }
+
+    let (data, kind) = shape(self_);
+    let mut out: Vec<u32> = Vec::with_capacity((len * 3) as usize);
+    let mut maxchar: u32 = 0;
+    let mut i = 0;
+    while i < len {
+        let c = readUnit(data, kind, i);
+        let mut mapped = [0u32; 3];
+        let n = if c == 0x3A3 {
+            mapped[0] = capital_sigma(data, kind, len, i);
+            1i32
+        } else {
+            alifRustC_ustrToLowerFull(c, mapped.as_mut_ptr())
+        };
+        let mut j = 0;
+        while j < n {
+            let m = mapped[j as usize];
+            if m > maxchar {
+                maxchar = m;
+            }
+            out.push(m);
+            j += 1;
+        }
+        i += 1;
+    }
+
+    let res = alifRustC_ustrNew(out.len() as i64, maxchar);
+    if res.is_null() {
+        return null_mut();
+    }
+    let mut outkind: i32 = 0;
+    let dst = alifRustC_ustrDataKind(res, &mut outkind) as *mut u8;
+    copy_units(dst, outkind, 0, out.as_ptr() as *const u8, 4, 0, out.len() as i64);
+    res
+}
+
+// --- عائلة الجرد: معالج المعامل الاختياري ------------------------------------
+//
+// `do_argStrip` في ++C كان يقرر فقط: بلا معامل ⇒ جرد الفراغات، ومع معامل نصي ⇒
+// جرد المحارف، ومع معامل غير نصي ⇒ خطأ. القرار هنا، ورفع الخطأ يبقى في ++C كي
+// تبقى الرسالة في مكان واحد.
+
+const STRIP_LEFT: i32 = 0;
+const STRIP_RIGHT: i32 = 1;
+const STRIP_BOTH: i32 = 2;
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_argStrip(self_: P, stripType: i32, sep: P) -> P {
+    if sep != alifRustC_none() {
+        if alifRustC_ustrCheck(sep) != 0 {
+            return alifRustUStr_xStrip(self_, stripType, sep);
+        }
+        alifRustC_stripArgTypeError(stripType, sep);
+        return std::ptr::null_mut();
+    }
+    alifRustUStr_doStrip(self_, stripType)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_strip(self_: P, sep: P) -> P {
+    alifRustUStr_argStrip(self_, STRIP_BOTH, sep)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_lStrip(self_: P, sep: P) -> P {
+    alifRustUStr_argStrip(self_, STRIP_LEFT, sep)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_rStrip(self_: P, sep: P) -> P {
+    alifRustUStr_argStrip(self_, STRIP_RIGHT, sep)
 }
