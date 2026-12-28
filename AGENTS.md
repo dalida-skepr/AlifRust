@@ -335,6 +335,10 @@ damage. Diagnose in this order:
 2. If it does not clear, check `git cat-file -e <commit>` for the object you need.
 3. Only if the object is genuinely unreadable, clone fresh.
 
+Expect the error to come back. It recurs across fetches (seen twice on the same
+pack within an hour), and each time it clears on the plain re-fetch, so recurrence
+is the normal behaviour of this race, not a sign that this time is different.
+
 Do not run `git fsck --full`, `git repack` or `git gc` on a suspected race. Those
 rewrite the pack the other command is reading, which is how a race becomes the
 abandoned-clone situation that cost this project a working tree. A fresh clone
