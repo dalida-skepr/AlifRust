@@ -463,8 +463,8 @@ Two traps around module attributes:
 | `طول` | length of a string, list or dict | fails on a set today (measured: `tests/conformance/probe10_set_len.alif`) |
 | `مدى` | range of numbers | returns a range object; wrap in `[...]` or use in `لكل` |
 | `نص` | convert to string | |
-| `صحيح` | convert to integer | |
-| `عشري` | convert to decimal | |
+| `صحيح` | convert to integer; also parses a string, trimming spaces, and rejects `"12.5"` and `"abc"` with a catchable error (measured: `tests/conformance/conv01_str_int.alif`) | |
+| `عشري` | convert to decimal; parses `عشري("1.5")` (measured: `tests/conformance/conv02_float_parse.alif`) | |
 | `قاموس` | build a dict | `قاموس([("ا", 1)])` fails today (measured: `tests/conformance/72_dict_from_pairs.alif`); use `{}` |
 | `مميزة` | build a set | |
 | `اقصى` / `ادنى` | largest / smallest | |
