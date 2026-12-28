@@ -3234,3 +3234,24 @@ machine with perf and daylight, not intuition at 3am.
 Do not change the Rust loop to fit a theory before that profile exists. The loop is correct, it is
 1.2-1.4 ns per opcode behind, and every attempt to explain that from the source has been wrong so
 far.
+
+## The class-creation block: plan for the next slice
+
+Order: `inherit_special` (60 lines, TypeObject.cpp:3505), then `inherit_slots` (171), then
+`type_ready` (60) and `alifType_fromMetaclass` (360). Smallest first, and each one gated on its own
+so a failure never takes the block down with it.
+
+All four are static and called from inside the same object, so each needs the `override:` forwarder
+rather than a plain rename - the clear_slots trap.
+
+`inherit_special` needs, in this order: layout constants for `traverse`, `weakListOffset`,
+`dictOffset` (flags 176, basicSize 48, itemSize 56 are already checked), the flag bits it sets
+(`ALIF_TPFLAGS_BASE_EXC_SUBCLASS`, `TYPE_SUBCLASS`, `LONG_SUBCLASS`, `BYTES_SUBCLASS`, and the rest
+of that ladder), and bridges for the global type addresses it compares against
+(`_alifExcBaseException_`, `_alifTypeType_`, `_alifLongType_`, `_alifBytesType_`, `_alifUStrType_`,
+and the tail of the ladder). The subtype test itself is already Rust (`isSubTypeWithMro`), so the
+body is flag arithmetic and slot copies once the constants exist.
+
+None of it can move a benchmark: it runs when a class is created, not when one is used. That is the
+point - it is the largest safe C++ deletion left in the file, and the goal is removing C++, not
+only removing slow C++.
