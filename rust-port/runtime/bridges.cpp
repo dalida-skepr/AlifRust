@@ -492,3 +492,83 @@ void alifRustC_gpErrClear(void) {
 }
 
 }
+
+/* ---- جدول التجزئة ---- */
+//
+// البنية تعيش في ترويسة ++C، وهذه الجسور تقرأ إزاحاتها مرة واحدة، وتنادي
+// النداءات الراجعة بتوقيعاتها ++C بدل مطابقتها في رست، وتعطي عناوين الدوال
+// التي يخزّنها الجدول في حقوله.
+
+#include "AlifCore_HashTable.h"
+#include "AlifCore_Hash.h"
+
+extern AlifUHashT _alifHashTable_hashPtr(const void*);
+extern AlifIntT _alifHashTable_compareDirect(const void*, const void*);
+extern AlifHashTableEntryT* alifHashTable_getEntryPtr(AlifHashTableT*, const void*);
+extern AlifHashTableEntryT* alifHashTable_getEntryGeneric(AlifHashTableT*, const void*);
+
+extern "C" {
+
+int32_t alifRustC_htLayoutOffsets(uint64_t* _out, int32_t _n) {
+	if (_n < 16) return -1;
+	_out[0] = (uint64_t)sizeof(AlifHashTableT);
+	_out[1] = (uint64_t)offsetof(AlifHashTableT, nentries);
+	_out[2] = (uint64_t)offsetof(AlifHashTableT, nbuckets);
+	_out[3] = (uint64_t)offsetof(AlifHashTableT, buckets);
+	_out[4] = (uint64_t)offsetof(AlifHashTableT, getEntryFunc);
+	_out[5] = (uint64_t)offsetof(AlifHashTableT, hashFunc);
+	_out[6] = (uint64_t)offsetof(AlifHashTableT, compareFunc);
+	_out[7] = (uint64_t)offsetof(AlifHashTableT, keyDestroyFunc);
+	_out[8] = (uint64_t)offsetof(AlifHashTableT, valueDestroyFunc);
+	_out[9] = (uint64_t)offsetof(AlifHashTableT, alloc);
+	_out[10] = (uint64_t)sizeof(AlifHashTableEntryT);
+	_out[11] = (uint64_t)offsetof(AlifHashTableEntryT, keyHash);
+	_out[12] = (uint64_t)offsetof(AlifHashTableEntryT, key);
+	_out[13] = (uint64_t)offsetof(AlifHashTableEntryT, value);
+	_out[14] = (uint64_t)sizeof(AlifSListT);
+	_out[15] = (uint64_t)sizeof(AlifHashTableAllocatorT);
+	return 0;
+}
+
+uint64_t alifRustC_htHashRaw(const void* _key) {
+	return (uint64_t)alif_hashPointerRaw(_key);
+}
+
+uint64_t alifRustC_htCallHash(const void* _f, const void* _key) {
+	return (uint64_t)((AlifHashTableHashFunc)_f)(_key);
+}
+
+int32_t alifRustC_htCallCompare(const void* _f, const void* _a, const void* _b) {
+	return (int32_t)((AlifHashTableCompareFunc)_f)(_a, _b);
+}
+
+void alifRustC_htCallDestroy(const void* _f, void* _p) {
+	((AlifHashTableDestroyFunc)_f)(_p);
+}
+
+void* alifRustC_htCallMalloc(const void* _f, uint64_t _size) {
+	return ((void* (*)(AlifUSizeT))_f)((AlifUSizeT)_size);
+}
+
+void alifRustC_htCallFree(const void* _f, void* _p) {
+	((void (*)(void*))_f)(_p);
+}
+
+void* alifRustC_htCallGetEntry(const void* _f, AlifHashTableT* _ht, const void* _key) {
+	return (void*)((AlifHashTableGetEntryFunc)_f)(_ht, _key);
+}
+
+void alifRustC_htDefaultAlloc(const void** _m, const void** _f) {
+	*_m = (const void*)alifMem_dataAlloc;
+	*_f = (const void*)alifMem_dataFree;
+}
+
+/* عناوين الدوال التي يخزّنها الجدول: ++C يمرّر `_alifHashTable_hashPtr`
+   و`_alifHashTable_compareDirect`، والمقارنة في `newFull` تحتاج عنوانيهما
+   كما يراهما ++C لا عنواني نظيريهما في رست. */
+const void* alifRustC_htHashPtrAddr(void) { return (const void*)&_alifHashTable_hashPtr; }
+const void* alifRustC_htCompareDirectAddr(void) { return (const void*)&_alifHashTable_compareDirect; }
+const void* alifRustC_htGenericAddr(void) { return (const void*)&alifHashTable_getEntryGeneric; }
+const void* alifRustC_htPtrAddr(void) { return (const void*)&alifHashTable_getEntryPtr; }
+
+}

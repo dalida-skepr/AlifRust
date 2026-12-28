@@ -79,6 +79,8 @@ pub unsafe extern "C" fn alifRustRuntime_finalize() {
 pub mod config;
 pub mod getpath;
 pub mod gil;
+pub mod hashtable;
+pub mod pathconfig;
 pub mod preconfig;
 pub mod run;
 pub mod status;

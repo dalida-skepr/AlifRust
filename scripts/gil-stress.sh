@@ -48,5 +48,25 @@ for r in $(seq 1 "$ROUNDS"); do
     done
 done
 
-echo "gil-stress: ok=$ok fails=$fails hangs=$hangs (workers=$WORKERS rounds=$ROUNDS timeout=${TLIM}s)"
-[ "$fails" -eq 0 ] && [ "$hangs" -eq 0 ]
+# مسار الإنهاء لا يبلغه أي مُنادٍ في الشجرة: AlifLifeCycle ينادي alifEval_finiGIL
+# قبل alifEval_initGIL على مفسّر gil_ فيه nullptr، فيرجع من أول فحص. فالضغط أعلاه
+# لا يمرّ على destroy_gil أبدًا، وبوابة gil-teardown هي المُنادي الوحيد لذلك المسار،
+# فتُشغَّل في نفس الجولة بدل أن تبقى بوابة منفصلة ينساها أحد.
+if bash rust-port/runtime/gil-teardown.sh >"$work/teardown.log" 2>&1; then
+    teardown=ok
+else
+    teardown=FAILED
+    tail -3 "$work/teardown.log"
+fi
+
+# مسار القفل (take_gil/drop_gil) لا يُنفَّذ في تشغيل عادي أيضًا: لا خيوط في الشجرة
+# وenabled يبقى صفرًا. بوابة gil-lockpath تُشعله وتنادي المسارين وتؤكّد الأثر.
+if bash rust-port/runtime/gil-lockpath.sh >"$work/lockpath.log" 2>&1; then
+    lockpath=ok
+else
+    lockpath=FAILED
+    tail -3 "$work/lockpath.log"
+fi
+
+echo "gil-stress: ok=$ok fails=$fails hangs=$hangs teardown=$teardown lockpath=$lockpath (workers=$WORKERS rounds=$ROUNDS timeout=${TLIM}s)"
+[ "$fails" -eq 0 ] && [ "$hangs" -eq 0 ] && [ "$teardown" = "ok" ] && [ "$lockpath" = "ok" ]
