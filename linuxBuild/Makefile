@@ -188,9 +188,21 @@ RUST_ALL_DEPS = \
 	$(RUSTPORT_DIR)/ustr/target/release/libalif_ustr.a $(RUSTPORT_DIR)/ustr/bridges.o \
 	$(RUSTPORT_DIR)/runtime/target/release/libalif_runtime.a $(RUSTPORT_DIR)/runtime/bridges.o
 
-$(RUSTPORT_DIR)/%/target/release/libalif_%.a: $(wildcard $(RUSTPORT_DIR)/%/src/*.rs) $(RUSTPORT_DIR)/%/Cargo.toml
-	@echo "== cargo: $*"
-	@cd $(RUSTPORT_DIR)/$* && cargo build --release
+# Explicit per-crate rules, not one pattern rule. A pattern rule with a '%' in both
+# the directory and the file part does not match in this Makefile even though the
+# same shape matches in isolation, so make reported "no rule to make target
+# libalif_parser.a" on a clean checkout while working on any tree that already had
+# the archive. One rule per crate is boring and cannot do that.
+define rust_crate_rule
+$(RUSTPORT_DIR)/$(1)/target/release/libalif_$(2).a: $(wildcard $(RUSTPORT_DIR)/$(1)/src/*.rs) $(RUSTPORT_DIR)/$(1)/Cargo.toml
+	@echo "== cargo: $(1)"
+	@cd $(RUSTPORT_DIR)/$(1) && cargo build --release
+
+endef
+# ustr and types keep their own explicit rules above: the strings crate carries the
+# USTR_TARGET cross-build for android, and overriding it with the generic rule
+# would drop that.
+$(foreach _c,parser compiler eval cli modules,$(eval $(call rust_crate_rule,$(_c),$(_c))))
 
 $(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a: $(wildcard $(RUSTPORT_DIR)/abiport/src/*.rs) $(RUSTPORT_DIR)/abiport/Cargo.toml
 	@echo "== cargo: abiport"
