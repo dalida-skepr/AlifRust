@@ -562,7 +562,15 @@ static AlifIntT fill_number(AlifUStrWriter* _writer, const NumberFieldWidths* _s
 
 static const char _noGrouping_[1] = {CHAR_MAX};
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" int32_t alifRustFormat_getLocaleInfo(int32_t, void*);
+#endif
+
 static AlifIntT get_localeInfo(LocaleType _type, LocaleInfo* _localeInfo) { // 703
+#ifdef ALIF_RUST_RUNTIME
+	/* الجدول في رست، والمسار الذي يقرأ libc خلف جسر واحد هناك. */
+	return (AlifIntT)alifRustFormat_getLocaleInfo((int32_t)_type, _localeInfo);
+#else
 	switch (_type) {
 	case LT_CURRENT_LOCALE: {
 		struct lconv *lc = localeconv();
@@ -604,6 +612,7 @@ static AlifIntT get_localeInfo(LocaleType _type, LocaleInfo* _localeInfo) { // 7
 		break;
 	}
 	return 0;
+#endif
 }
 
 static void free_localeInfo(LocaleInfo* _localeInfo) { // 752
@@ -897,8 +906,32 @@ void alifRustC_fmtLocaleInit(void* _locale) {
 	l->groupingBuffer = nullptr;
 }
 
-int32_t alifRustC_fmtGetLocaleInfo(int32_t _kind, void* _locale) {
-	return (int32_t)get_localeInfo((LocaleType)_kind, (LocaleInfo*)_locale);
+int32_t alifRustC_fmtLocaleCurrent(void* _locale) {
+	struct lconv *lc = localeconv();
+	LocaleInfo* l = (LocaleInfo*)_locale;
+	if (_alif_getLocaleConvNumeric(lc, &l->decimalPoint, &l->thousandsSep) < 0) {
+		return -1;
+	}
+	l->groupingBuffer = alifMem_strDup(lc->grouping);
+	if (l->groupingBuffer == nullptr) {
+		return -1;
+	}
+	l->grouping = l->groupingBuffer;
+	return 0;
+}
+
+AlifObject* alifRustC_fmtEmptyStr(void) {
+	return alif_getConstant(ALIF_CONSTANT_EMPTY_STR);
+}
+
+int32_t alifRustC_fmtLocaleLayoutOffsets(uint64_t* _out, int32_t _n) {
+	if (_n < 5) return -1;
+	_out[0] = (uint64_t)sizeof(LocaleInfo);
+	_out[1] = (uint64_t)offsetof(LocaleInfo, decimalPoint);
+	_out[2] = (uint64_t)offsetof(LocaleInfo, thousandsSep);
+	_out[3] = (uint64_t)offsetof(LocaleInfo, grouping);
+	_out[4] = (uint64_t)offsetof(LocaleInfo, groupingBuffer);
+	return 0;
 }
 
 void alifRustC_fmtFreeLocale(void* _locale) {
