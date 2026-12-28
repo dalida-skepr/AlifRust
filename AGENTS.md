@@ -62,6 +62,14 @@ set, per allocation, per reference count, per branch that can decline - and mark
 missing or different against the Rust. Comparing two implementations by reading them side by side
 finds wrong lines; only a checklist finds an absent one.
 
+## Before pushing a change to a conditional block
+Compile the file both ways, on this box, before the push:
+`g++ -std=c++20 -fsyntax-only <the include flags the build uses> <file>` with and without the
+macro that guards the block. A conditional that only one configuration ever compiles is how
+seven functions in PreConfig.cpp stayed broken for a day: linux defined the macro, windows did
+not, and nobody had asked a compiler to read the other branch. The check takes a second; a CI
+round trip takes twenty minutes and, twice, did not fix it.
+
 ## Build
 - Rust toolchain: **1.83.0 is the pin** and the crates build clean on it. A fresh box has no
   toolchain provisioned, so install 1.83.0 rather than stable - stable builds too, but a difference
