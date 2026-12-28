@@ -233,6 +233,23 @@ int64_t alifRustC_sizeTMax(void) {
 	return (int64_t)ALIF_SIZET_MAX;
 }
 
+/* ---- الحشو (fill) ---- */
+
+/* نفس شروط uStr_modifiable في UStrObject.cpp، وهي دالة static هناك لا تُرى من
+   هنا: مرجع واحد، وبلا بصمة محفوظة، وغير مُقيمة، ونصّ بالضبط. */
+int alifRustC_ustrModifiable(AlifObject* _o) {
+	if (ALIF_REFCNT(_o) != 1) return 0;
+	/* ALIFUSTR_HASH ماكرو خاص بـUStrObject.cpp، فالحقل يُقرأ من الجسر نفسه. */
+	if (alifAtomic_loadSizeRelaxed((AlifSizeT*)&ALIFASCIIOBJECT_CAST(_o)->hash) != -1) return 0;
+	if (ALIFUSTR_CHECK_INTERNED(_o)) return 0;
+	if (!ALIFUSTR_CHECKEXACT(_o)) return 0;
+	return 1;
+}
+
+AlifObject* alifRustC_excValueError(void) {
+	return _alifExcValueError_;
+}
+
 /* ---- الضم (join) ---- */
 
 int alifRustC_ustrCheckExact(AlifObject* _o) {

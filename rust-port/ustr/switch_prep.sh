@@ -19,7 +19,7 @@ while read -r sym; do
   plain=$(echo "$sym" | c++filt)
   plain=${plain%%(*}
   case "$plain" in
-    alifUStr_subString|alifUStr_concat|alifUStr_join|alifUStr_joinArray|alifUStr_compareWithASCIIString|_alifUStr_equalToASCIIString) ARGS+=("--redefine-sym" "$sym=${plain}_cpp") ;;
+    alifUStr_subString|alifUStr_concat|alifUStr_join|alifUStr_joinArray|alifUStr_compareWithASCIIString|_alifUStr_equalToASCIIString|_alifUStr_fastFill|alifUStr_fill) ARGS+=("--redefine-sym" "$sym=${plain}_cpp") ;;
   esac
 done < <(nm --defined-only "$OBJ" | awk '$2=="T"{print $3}')
 if [ ${#ARGS[@]} -eq 0 ]; then echo "switch_prep(ustr): no symbols to rename" >&2; exit 1; fi
