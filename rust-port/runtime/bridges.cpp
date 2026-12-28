@@ -17,6 +17,8 @@
 #include "AlifCore_SysModule.h"
 #include "FileObject.h"
 #include "AlifCore_Run.h"
+#include "AlifCore_Compile.h"
+#include "AlifCore_Parser.h"
 
 /* نسخة ابتدائية بنفس ماكرو ++C، لأن `_initial_` في AlifState.cpp ساكنة لا تُرى */
 static AlifRuntime _rustInitial_ = ALIF_RUNTIMESTATE_INIT(_rustInitial_);
@@ -393,6 +395,43 @@ void* alifRustC_runNone(void) {
 
 void alifRustC_runErrPrint(void) {
 	alifErr_print();
+}
+
+}
+
+extern "C" {
+
+void* alifRustC_runThreadGet(void) {
+	return (void*)_alifThread_get();
+}
+
+void alifRustC_runIncref(void* _obj) {
+	ALIF_INCREF((AlifObject*)_obj);
+}
+
+void* alifRustC_runASTMemNew(void) {
+	return (void*)alifASTMem_new();
+}
+
+void alifRustC_runASTMemFree(void* _mem) {
+	alifASTMem_free((AlifASTMem*)_mem);
+}
+
+void* alifRustC_runParseAstFromFile(void* _fp, int _start, void* _filename,
+	void* _flags, void* _mem) {
+	return (void*)alifParser_astFromFile((FILE*)_fp, (AlifIntT)_start,
+		(AlifObject*)_filename, nullptr, nullptr, nullptr,
+		(AlifCompilerFlags*)_flags, nullptr, nullptr, (AlifASTMem*)_mem);
+}
+
+void* alifRustC_runASTCompile(void* _mod, void* _filename, void* _flags,
+	int _optimize, void* _mem) {
+	return (void*)_alifAST_compile((Module*)_mod, (AlifObject*)_filename,
+		(AlifCompilerFlags*)_flags, (AlifIntT)_optimize, (AlifASTMem*)_mem);
+}
+
+void alifRustC_runFClose(void* _fp) {
+	fclose((FILE*)_fp);
 }
 
 }

@@ -207,3 +207,87 @@ pub unsafe extern "C" fn alifRustRun_simpleFileObject(
     alifRustC_runDecRef(mainModule);
     ret
 }
+
+// ---------------------------------------------------------------------------
+// `run_mod` و`alifRun_file`
+// ---------------------------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_runThreadGet() -> P;
+    fn alifRustC_runIncref(obj: P);
+    fn alifRustC_runASTMemNew() -> P;
+    fn alifRustC_runASTMemFree(mem: P);
+    fn alifRustC_runParseAstFromFile(fp: P, start: c_int, filename: P, flags: P, mem: P) -> P;
+    fn alifRustC_runASTCompile(mod_: P, filename: P, flags: P, optimize: c_int, mem: P) -> P;
+    fn alifRustC_runEvalCodeObj(thread: P, co: P, globals: P, locals: P) -> P;
+    fn alifRustC_runFClose(fp: P);
+}
+
+/// `run_mod`: يترجم الوحدة ثم ينفّذها.
+///
+/// فرع `_generateNewSource` معلَّق في ++C (اسم تفاعلي مرقّم) فلم يُنقل،
+/// والفرع الحيّ هو `ALIF_INCREF(interactiveFilename)`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_runMod(
+    mod_: P,
+    filename: P,
+    globals: P,
+    locals: P,
+    flags: P,
+    astMem: P,
+    interactiveSrc: P,
+    _generateNewSource: c_int,
+) -> P {
+    let thread = alifRustC_runThreadGet();
+    let interactiveFilename = filename;
+    if !interactiveSrc.is_null() {
+        alifRustC_runIncref(interactiveFilename);
+        if interactiveFilename.is_null() {
+            return std::ptr::null_mut();
+        }
+    }
+
+    let co = alifRustC_runASTCompile(mod_, interactiveFilename, flags, -1, astMem);
+    if co.is_null() {
+        if !interactiveSrc.is_null() {
+            alifRustC_runDecRef(interactiveFilename);
+        }
+        return std::ptr::null_mut();
+    }
+
+    let v = alifRustC_runEvalCodeObj(thread, co, globals, locals);
+    alifRustC_runDecRef(co);
+    v
+}
+
+/// `alifRun_file`: ذاكرة AST، ثم تحليل الملف، ثم الإغلاق إن طُلب، ثم `run_mod`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_file(
+    fp: P,
+    filename: P,
+    start: c_int,
+    globals: P,
+    locals: P,
+    closeIt: c_int,
+    flags: P,
+) -> P {
+    let astMem = alifRustC_runASTMemNew();
+    if astMem.is_null() {
+        return std::ptr::null_mut();
+    }
+
+    let mod_ = alifRustC_runParseAstFromFile(fp, start, filename, flags, astMem);
+
+    if closeIt != 0 {
+        alifRustC_runFClose(fp);
+    }
+
+    let ret = if mod_.is_null() {
+        std::ptr::null_mut()
+    } else {
+        alifRustRun_runMod(mod_, filename, globals, locals, flags, astMem, std::ptr::null_mut(), 0)
+    };
+    alifRustC_runASTMemFree(astMem);
+
+    ret
+}

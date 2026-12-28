@@ -2682,3 +2682,21 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
   `runDictSetItemString`, `runDictPopString`, `runNone`, `runErrPrint`.
 - 35/35 بالعلم وبلا علم. حالة التدقيق `simplefile_no_run` (عدم تشغيل الملف) →
   **TESTS FAILED**.
+
+### `run_mod` و`alifRun_file`
+
+- نُقلتا إلى `run.rs`. `run_mod`: تحقّق المصدر التفاعلي (الفرع الحيّ
+  `ALIF_INCREF(interactiveFilename)`؛ فرع `_generateNewSource` معلَّق في ++C فلم يُنقل)،
+  ثم `_alifAST_compile`، ثم `runEval_codeObj`، ثم تحرير الشيفرة.
+  `alifRun_file`: ذاكرة AST، تحليل الملف، إغلاق إن طُلب، `run_mod`، تحرير الذاكرة.
+- `runEval_codeObj` ساكنة في `AlifRun.cpp`، فمُمرِّرها `alifRustC_runEvalCodeObj`
+  معرَّف هناك داخل الحظر (نفس قاعدة الدوال الساكنة).
+- حواشٍ في الجسر: `runThreadGet`, `runIncref`, `runASTMemNew`, `runASTMemFree`,
+  `runParseAstFromFile`, `runASTCompile`, `runFClose`. وتحتاج ترويسات
+  `AlifCore_Compile.h` و`AlifCore_Parser.h` **بعد** ترويسات النواة.
+- لم يُلمس ملف حلقة التقييم (`AlifEval.cpp`) — العمل عليه عند عامل آخر الآن.
+
+**القياس (١٥ تشغيلًا متبادلًا):** b2 1376 → 1390 (+14 ms، +1.0%)، b5 841 → 835
+(−6 ms، −0.7%). الفرقان متعاكسان وداخل 1%، أي لا أثر قابل للقياس على مسار التشغيل.
+
+- حالة التدقيق `runmod_no_eval` (تخطّي التنفيذ) → **TESTS FAILED**.
