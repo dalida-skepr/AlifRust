@@ -78,6 +78,25 @@ reference does not have, so a gate that compares against the reference can never
 and `CONTAINS_OP`'s three opcodes share one Rust arm, which is fine today and is the first place to
 look if one of the three ever diverges.
 
+## Half B: the specialised BINARY_OP forms
+
+Eight opcodes: `BINARY_OP_ADD_INT`, `_SUBTRACT_INT`, `_MULTIPLY_INT`, `_ADD_FLOAT`, `_SUBTRACT_FLOAT`,
+`_MULTIPLY_FLOAT`, `_ADD_UNICODE`, and `BINARY_OP_INPLACE_ADD_UNICODE`.
+
+| # | effect | C++ | Rust | verdict |
+|---|---|---|---|---|
+| 1 | operand guards | `DEOPT_IF(!ALIFLONG_CHECKEXACT(...))` on both operands, deopting to `BINARY_OP` with the original oparg | no guards: the arm maps the opcode to an `NB_*` and runs the generic body | different by design, and the same answer: a failed C++ guard lands on `BINARY_OP`, which is what the Rust runs directly |
+| 2 | the operation | `_alifLong_add` / `_alifLong_subtract` / `_alifLong_multiply` on the exact longs | compact-int fast path with `checked_add/sub/mul`, falling through to the C++ bridge otherwise | found: the fast path only takes the case the C++ guard admits, and everything else reaches the same C++ operation |
+| 3 | releasing the operands | `ALIFSTACKREF_CLOSE_SPECIALIZED(right, alifMem_objFree)` then the left: a direct free, valid only because the guard proved they are exact longs with one owner | `stackRefClose` on both, an ordinary decref | different mechanism, same outcome; the Rust path cannot free directly because it never proved the type |
+| 4 | error | `goto pop_2_error` after both closes | shrink 2, publish, `break 'dispatch` | found |
+| 5 | result | store at `[-2]`, depth `-1` | same | found |
+| 6 | `BINARY_OP_INPLACE_ADD_UNICODE` | fused with the following `STORE_FAST`: the sum goes into the local and both stack slots are consumed | same shape in the Rust arm, which reads the target's oparg and skips the store | found |
+
+So half B adds no port bugs either. The one real difference is the same one half A recorded for
+`BINARY_SUBSCR`: the port has no specialisation at all, so every specialised opcode runs the generic
+body. That is slower and it is not different, and the reachability table is what keeps it honest: nine
+of the specialised forms are in the 55 that no program here reaches.
+
 ## What this audit did not cover
 
 The other eleven handlers in the family (BINARY_OP, BINARY_SLICE, DELETE_SUBSCR, COMPARE_OP,
