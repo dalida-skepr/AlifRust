@@ -344,3 +344,20 @@ rewrite the pack the other command is reading, which is how a race becomes the
 abandoned-clone situation that cost this project a working tree. A fresh clone
 has its own cost too - a cold build does not fit in a run window - so it is the
 last step, not the first.
+
+## A configuration change must rebuild the objects
+
+Objects carry the configuration in their compile flags. `AlifParser.o` compiled
+with `-DALIF_RUST_PARSER` references `alifRustParser_parseFile`; the same file
+compiled without it does not. Make cannot see a flag change, so a tree built in
+one configuration and then built in another links a mixture, and it fails as an
+undefined reference in whichever configuration needs the symbol the stale object
+does not reference - `build/freezemodule: undefined reference to
+alifRustParser_parseFile` is that signature, not a missing link input. Check the
+freeze link line before believing it is missing anything: it already carries
+`$(RUSTPARSE_LIBS)`.
+
+The build now records `$(CPPFLAGS)` in `build/.config-stamp` and every object
+depends on it. When the flags differ from the last build the stamp is touched and
+all objects rebuild; when they match, nothing happens. Two things this does not
+cover: a tree poisoned before the stamp existed, and a stamp written by hand.

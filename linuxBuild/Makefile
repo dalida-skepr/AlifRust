@@ -208,6 +208,27 @@ $(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a: $(wildcard $(RUSTPOR
 	@echo "== cargo: abiport"
 	@cd $(RUSTPORT_DIR)/abiport && cargo build --release
 
+# A configuration change must rebuild the objects.
+#
+# Objects carry the configuration in their compile flags: AlifParser.o compiled
+# with -DALIF_RUST_PARSER references alifRustParser_parseFile, and the same file
+# compiled without it does not. Make cannot see a flag change, so a tree that has
+# been built in one configuration and is then built in another links a mixture -
+# which fails as an undefined reference in whichever configuration needs the
+# symbol the stale object does not reference. This stamp makes the flags a
+# dependency: when they differ from the last build, it is touched and every
+# object rebuilds.
+CFG_STAMP = $(BUILD_DIR)/.config-stamp
+
+.PHONY: FORCE
+FORCE:
+
+$(CFG_STAMP): FORCE | $(BUILD_DIR)
+	@printf '%s' '$(CPPFLAGS)' > $@.tmp
+	@if [ -f $@ ] && cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; echo "== configuration changed: objects will rebuild"; fi
+
+$(RUST_ALL_DEPS): $(CFG_STAMP)
+
 $(RUSTPORT_DIR)/%/bridges.o: $(RUSTPORT_DIR)/%/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
@@ -389,6 +410,10 @@ alif_debug: $(TARGET_ALIF)
 OBJS = $(SOURCES:.cpp=.o)
 # تقوم هذه التعليمة بتحويل مسارات الملفات من المصدر الى مسار ملف الكائنات
 OBJECTS = $(OBJS:$(SOURCE_DIR)/%.o=$(OBJ_DIR)/%.o)
+
+# After OBJECTS exists: every object depends on the configuration stamp, so a
+# flag change rebuilds all of them (see the stamp rule above).
+$(OBJECTS): $(CFG_STAMP)
 
 # تقوم هذه التعليمة بإضافة أمر جديد الى المتغير CPPFLAGS
 CPPFLAGS += $(addprefix ,$(INCLUDES))
