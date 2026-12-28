@@ -107,9 +107,11 @@ ifeq ($(USE_RUST_TYPES), 1)
 	TYPES_FILTER = $(OBJ_DIR)/AlifCore/Objects/TypeObject.o
 	TYPES_OBJ = $(BUILD_DIR)/TypeObject_rustc.o
 	TYPES_LIBS = -Wl,--allow-multiple-definition $(TYPES_OBJ) $(TYPES_DIR)/bridges.o $(TYPES_DIR)/types_switch.o -Wl,--start-group $(TYPES_DIR)/target/release/libalif_types.a -Wl,--end-group
+	TYPES_DEPS = $(TYPES_DIR)/bridges.o $(TYPES_DIR)/target/release/libalif_types.a
 	TYPES_PREP = $(TYPES_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/TypeObject.o $(TYPES_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	TYPES_FILTER =
+	TYPES_DEPS =
 	TYPES_LIBS =
 	TYPES_PREP = true
 endif
@@ -153,6 +155,23 @@ $(USTR_DIR)/switch.o: $(USTR_DIR)/switch.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/switch.o
+
+# The same rules for the other crates that a default build now needs. Without
+# them make links whatever object happens to be in the tree, and CI - which has
+# no such object - fails with "cannot find ../rust-port/<crate>/bridges.o" after
+# compiling the whole interpreter. The ustr crate got these rules; the rest did
+# not, and the default build moved to them.
+$(RUNTIME_DIR)/bridges.o: $(RUNTIME_DIR)/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -DALIF_RUST_RUNTIME -c $< -o $@
+
+$(RUNTIME_DIR)/target/release/libalif_runtime.a: $(wildcard $(RUNTIME_DIR)/src/*.rs) $(RUNTIME_DIR)/Cargo.toml
+	@cd $(RUNTIME_DIR) && cargo build --release
+
+$(TYPES_DIR)/bridges.o: $(TYPES_DIR)/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(TYPES_DIR)/target/release/libalif_types.a: $(wildcard $(TYPES_DIR)/src/*.rs) $(TYPES_DIR)/Cargo.toml
+	@cd $(TYPES_DIR) && cargo build --release
 
 # Cross builds are the one exception: the strings crate is built for the host, so
 # the android job cross-builds the crate for aarch64 (USTR_TARGET) and passes the
@@ -204,9 +223,11 @@ USE_RUST_RUNTIME ?= 1
 ifneq ($(USE_RUST_RUNTIME), 0)
 	CPPFLAGS += -DALIF_RUST_RUNTIME
 	RUNTIME_LIBS = $(RUNTIME_DIR)/bridges.o -Wl,--start-group $(RUNTIME_DIR)/target/release/libalif_runtime.a -Wl,--end-group
+	RUNTIME_DEPS = $(RUNTIME_DIR)/bridges.o $(RUNTIME_DIR)/target/release/libalif_runtime.a
 	RUNTIME_CHECK = nm $(TARGET_ALIF) | grep -q alifRustRuntime_initialize || { echo "USE_RUST_RUNTIME: رمز رست غير موجود في الملف — الجسر أو الحزمة لم يُبنَ"; exit 1; }
 else
 	RUNTIME_LIBS =
+	RUNTIME_DEPS =
 	RUNTIME_CHECK = true
 endif
 
@@ -345,7 +366,7 @@ $(BUILD_DIR)/crashtrace.o: ../tools/crashtrace/crashtrace.cpp | $(BUILD_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) -std=c++20 -O0 -g -c $< -o $@
 
-$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
+$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
@@ -376,7 +397,7 @@ configcheck: $(OBJECTS) | $(BUILD_DIR)
 
 .PHONY: configcheck
 
-$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
+$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
