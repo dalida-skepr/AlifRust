@@ -105,6 +105,11 @@
   - `POP_JUMP_IF_NONE` (96): emitted at `Codegen.cpp:2529` beside `CHECK_EG_MATCH` in the
     exception-group handler path; no surface syntax for an exception group appears in `examples/`.
   Reachability is settled from the generator, never from a run - the same rule as the exception family.
+- **The general rule from four misses in one night (reference build, format switch, dead formatter path,
+  Codegen.cpp): the file that looks like it owns a thing is often not the file that does the thing.**
+  Reachability, emission, and any claim of the form "X cannot happen" must be established from every
+  place that could produce X, not from the first file that seems responsible. Each of the four was a
+  true observation from an incomplete search.
 - **Opcode reachability table, measured:** `benchmarks/eval/opcode-reachability.md`. 45 handlers are
   emitted and executed by the corpus, 55 are emittable but reached by nothing here (the gate proves
   existence for those, not equivalence), and 1 (`INTERPRETER_EXIT`) executes from frozen-module
