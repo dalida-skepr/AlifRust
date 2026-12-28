@@ -24,6 +24,30 @@ pub const MRO: usize = 352;
 pub const VAR_SIZE: usize = 32;
 pub const TUPLE_ITEM: usize = 40;
 
+/// `AlifMemberDef`: name, type, offset, flags.
+pub const MEMBER_SIZE: usize = 32;
+pub const MEMBER_TYPE: usize = 8;
+pub const MEMBER_OFFSET: usize = 16;
+pub const MEMBER_FLAGS: usize = 24;
+
+/// `TypeCacheEntry`: version, sequence, name, value. The attribute cache probe
+/// reads these fields directly, so their offsets are checked, not assumed.
+pub const CACHE_ENTRY_SIZE: usize = 24;
+pub const CACHE_ENTRY_VERSION: usize = 0;
+pub const CACHE_ENTRY_SEQUENCE: usize = 4;
+pub const CACHE_ENTRY_NAME: usize = 8;
+pub const CACHE_ENTRY_VALUE: usize = 16;
+
+/// `MCACHE_SIZE_EXP`: the table is `1 << 12` entries.
+pub const MCACHE_SIZE_EXP: usize = 12;
+
+/// `AlifTypeObject::versionTag`.
+pub const TYPE_VERSION_TAG: usize = 384;
+
+/// `ALIF_T_OBJECT_EX` and `ALIF_READONLY`.
+pub const T_OBJECT_EX: i32 = 16;
+pub const READONLY: i32 = 1;
+
 /// `ALIF_TPFLAGS_*` as printed by the same program.
 pub const TPFLAGS_PREHEADER: u64 = 24;
 pub const TPFLAGS_INLINE_VALUES: u64 = 4;
@@ -63,6 +87,12 @@ pub const fn roundUp(n: usize, a: usize) -> usize {
 #[inline(always)]
 pub unsafe fn varSize(type_: *mut c_void, nitems: isize) -> usize {
     roundUp(basicSize(type_) + (nitems as usize) * (itemSize(type_) as usize), SIZEOF_VOID_P)
+}
+
+/// `ALIF_SIZE(ob)` on a var object: the member count for a heap type.
+#[inline(always)]
+pub unsafe fn varCount(o: *mut c_void) -> isize {
+    *(o as *const u8).add(VAR_SIZE).cast::<isize>()
 }
 
 /// `alifType_preHeaderSize`: two pointers when the type asks for a pre-header.
@@ -115,6 +145,16 @@ pub unsafe extern "C" fn alifRustTypes_layout(out: *mut usize) {
         MRO,
         VAR_SIZE,
         TUPLE_ITEM,
+        MEMBER_SIZE,
+        MEMBER_TYPE,
+        MEMBER_OFFSET,
+        MEMBER_FLAGS,
+        CACHE_ENTRY_SIZE,
+        CACHE_ENTRY_VERSION,
+        CACHE_ENTRY_SEQUENCE,
+        CACHE_ENTRY_NAME,
+        CACHE_ENTRY_VALUE,
+        TYPE_VERSION_TAG,
     ];
     for (k, n) in v.iter().enumerate() {
         *out.add(k) = *n;

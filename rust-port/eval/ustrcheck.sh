@@ -43,16 +43,20 @@ echo "ustrcheck: building the eval crate"
 
 echo "ustrcheck: building the C++ reference"
 cp -f "$OBJ" "$TMP/UStrObject.cpp.o"
-c++ -std=c++20 -O2 -w $INC -c "$SRC/AlifCore/Objects/UStrObject.cpp" -o "$OBJ" || fail "compile UStrObject.o (cpp)"
-# The objects left by any previous flagged build poison a plain C++ link (a stale
-# AlifParser.o still asks for the Rust parser). Delete them, never the directory.
-find linuxBuild/build/obj -name '*.o' -delete 2>/dev/null || true
+# Only the objects whose compile flags change are removed. Deleting every object -
+# which this script used to do - made each run rebuild the whole tree twice and took
+# the gate past a hundred seconds. The three below are the ones a flagged build
+# compiles differently: the parser define, the CLI define and the string define.
+rm -f "$OBJ" \
+      linuxBuild/build/obj/AlifCore/Objects/AlifParser.o \
+      linuxBuild/build/obj/Alif/alif.o \
+      linuxBuild/build/alif
 ( cd linuxBuild && make release -j4 > "$TMP/build-cpp.log" 2>&1 ) || { tail -5 "$TMP/build-cpp.log"; fail "build (cpp)"; }
 cp -f linuxBuild/build/alif "$TMP/alif_cpp"
 
 echo "ustrcheck: building the Rust path"
 c++ -std=c++20 -O2 -w $INC -c "$HERE/ustr_bridges.cpp" -o "$HERE/ustr_bridges.o" || fail "compile ustr_bridges.o"
-c++ -std=c++20 -O2 -w -DALIF_RUST_USTR $INC -c "$SRC/AlifCore/Objects/UStrObject.cpp" -o "$OBJ" || fail "compile UStrObject.o (rust)"
+rm -f "$OBJ" linuxBuild/build/alif
 ( cd linuxBuild && make release -j4 USE_RUST_EVAL=1 \
     RUSTE_LIBS='-Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o $(EVAL_DIR)/ustr_bridges.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group' \
     > "$TMP/build-rust.log" 2>&1 ) || { tail -5 "$TMP/build-rust.log"; fail "build (rust)"; }

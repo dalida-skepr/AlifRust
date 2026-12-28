@@ -5,3 +5,13 @@
 alifType_genericNew
 alifType_isSubType
 alifStaticType_initBuiltin
+
+# override:<name> is a function whose only caller sits in the same object, so a
+# link-time rename cannot reach it (objcopy rewrites the internal reference too
+# and the C++ copy keeps running). The C++ call site goes through a weak
+# forwarder instead; <name> must not be renamed, and the switch definition has
+# to override the weak one and jump into the Rust crate.
+override:clear_slots_port
+override:type_repr_port
+_alifType_lookupRef
+override:_alifType_lookupRef_port

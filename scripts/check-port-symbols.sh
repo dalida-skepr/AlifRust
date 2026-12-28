@@ -18,6 +18,23 @@ bad=0
 n=0
 while read -r name; do
     case "$name" in ''|'#'*) continue ;; esac
+    case "$name" in override:*)
+        # Not renamed: the weak forwarder in the C++ object must be overridden by
+        # the switch, and the switch must jump into the Rust crate.
+        n=$((n + 1))
+        name=${name#override:}
+        if ! grep -qx "$name" "$NM"; then
+            echo "PORT MISSING: $name is not defined in the binary" >&2
+            bad=$((bad + 1))
+        elif ! { mangled=$(nm "$BIN" | awk '$2=="T"{print $3}' | while read -r sym; do
+                     [ "$(echo "$sym" | c++filt | sed 's/(.*//')" = "$name" ] && echo "$sym" && break
+                 done | head -1)
+                 [ -n "$mangled" ] && objdump -d --disassemble="$mangled" "$BIN" | grep -q "alifRustTypes_$name"; }; then
+            echo "PORT DEAD: $name does not call into the Rust crate" >&2
+            bad=$((bad + 1))
+        fi
+        continue ;;
+    esac
     n=$((n + 1))
     if ! grep -qx "${name}_cpp" "$NM"; then
         echo "PORT DEAD: ${name}_cpp missing - the C++ original was not renamed" >&2
