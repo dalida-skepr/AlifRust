@@ -93,8 +93,10 @@
   - `CACHE` (0): padding written by `write_instr` for every opcode whose `_alifOpcodeCaches_` entry is
     nonzero (`BINARY_SUBSCR`, `STORE_SUBSCR`), and never dispatched - both interpreters advance
     `nextInstr` past it. Unreachable by design, not a coverage gap.
-  - `JUMP_FORWARD` (74), `JUMP_BACKWARD_NO_INTERRUPT` (73): no emitter anywhere in `source/` outside
-    the interpreter handlers and the opcode metadata. This compiler cannot emit them.
+  - `JUMP_FORWARD` (74), `JUMP_BACKWARD_NO_INTERRUPT` (73): corrected 28 Dec. This bullet first said
+    they had no emitter and that the compiler could not produce them; that was a search of one file.
+    `AlifAssemble.cpp:645` and `:649` rewrite the generic jump opcodes into these two, and
+    `JUMP_FORWARD` alone runs 8,000 times in the corpus. See `benchmarks/eval/opcode-reachability.md`.
   - `END_FOR` (9): emitted at `Codegen.cpp:1986` in the for-loop; a plain loop, a generator loop, and a
     generator loop with `توقف` all jump past it.
   - `EXTENDED_ARG` (66): emitted by `write_instr` when `instr_size` sees an operand above 255. Three
