@@ -431,3 +431,38 @@ not reported.
 A full `-D_WINDOWS -fsyntax-only` pass is not possible here - it dies on
 `winapifamily.h` from the Windows SDK - so this is a lint, not a compile. It is
 cheap (a second), deterministic, and it catches the class that actually bit us.
+
+
+## A build switch is only real if make sees it as an assignment
+
+`USE_RUST_USTR=0` was documented and never worked. Its five assignments in
+`linuxBuild/Makefile.in` are tab-indented and sit directly after the
+`rust-port/types` archive rule, so make reads them as recipe lines of that rule
+instead of variable assignments: `USTR_DEF` stayed `-DALIF_RUST_USTR=1` even with
+the flag on the command line, and the only thing `USE_RUST_USTR=0` ever did was
+put five lines into a recipe that would have run as shell commands if that rule
+had fired. Any change to a `USE_RUST_*` block gets read back with `make -p`, not
+trusted because the branch looks right.
+
+There is also no C++ formatter left in the tree, so `USE_RUST_USTR=0` cannot
+compile at all: `AlifFormatValue` is declared under `#if defined(ALIF_RUST_USTR)`
+and `uStr_fromFormatArg` calls `alifRustUStr_formatTo`. The only reference this
+tree can build is every `USE_RUST_*` at 0 except the string crate, and that
+reference cannot see a formatting-only difference, because both binaries format
+strings through the same Rust engine. `scripts/build-reference.sh` builds it and
+will not finish silently: it prints the effective value of every switch, the Rust
+archives on the link line, and the symbol families.
+
+Symbol names do not tell you what a build is. `alifRustC_`, `alifRustP_`,
+`alifRustAST_` and `alifRustParser_` are C++ bridge functions the Rust crates
+call, so counting them made a reference build look hybrid while the only Rust
+code in it was the string crate. Judge a build by the archives on its link line.
+
+## A CI profile named "none" that has never been none
+
+`.github/workflows/makebuild.yml` has a profile called `none` whose flags are
+`USE_RUST_RUNTIME=0` and nothing else, so it has always been a hybrid: the
+strings, parser, compiler, eval, cli, types and modules switches are left on
+their defaults. Nobody reading the job list would guess that. A profile that
+claims a configuration passes every switch explicitly, the way the reference
+script does.
