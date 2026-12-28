@@ -435,3 +435,44 @@ void alifRustC_runFClose(void* _fp) {
 }
 
 }
+
+/* ---- GetPath: تعبئة قاموس التكوين ---- */
+
+extern "C" {
+
+void* alifRustC_gpUStrFromWideChar(const int32_t* _s, int64_t _len) {
+	return (void*)alifUStr_fromWideChar((const wchar_t*)_s, (AlifSizeT)_len);
+}
+
+int32_t* alifRustC_gpDecodeLocale(const char* _s, uint64_t* _lenOut) {
+	AlifUSizeT len = 0;
+	const wchar_t* w = alif_decodeLocale(_s, &len);
+	if (_lenOut != nullptr) {
+		*_lenOut = (uint64_t)len;
+	}
+	return (int32_t*)w;
+}
+
+void alifRustC_gpDataFree(void* _p) {
+	alifMem_dataFree(_p);
+}
+
+void* alifRustC_gpNoneRef(void) {
+	AlifObject* none = ALIF_NONE;
+	ALIF_INCREF(none);
+	return (void*)none;
+}
+
+void alifRustC_gpDecRef(void* _obj) {
+	ALIF_DECREF((AlifObject*)_obj);
+}
+
+int alifRustC_gpDictSetItemString(void* _dict, const char* _key, void* _value) {
+	return (int)alifDict_setItemString((AlifObject*)_dict, _key, (AlifObject*)_value);
+}
+
+void* alifRustC_gpLongFromLong(int64_t _v) {
+	return (void*)alifLong_fromLong((long)_v);
+}
+
+}

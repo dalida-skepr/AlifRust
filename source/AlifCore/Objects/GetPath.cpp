@@ -615,6 +615,15 @@ static AlifIntT funcs_toDict(AlifObject* dict, AlifIntT warnings) { // 605
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int alifRustGetPath_wcharToDict(void*, const char*, const int32_t*);
+int alifRustGetPath_decodeToDict(void*, const char*, const char*);
+int alifRustGetPath_intToDict(void*, const char*, int32_t);
+}
+#endif
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT wchar_toDict(AlifObject* _dict, const char* _key, const wchar_t* _s) { // 634
 	AlifObject* u{};
 	AlifIntT r{};
@@ -632,6 +641,13 @@ static AlifIntT wchar_toDict(AlifObject* _dict, const char* _key, const wchar_t*
 	return r;
 }
 
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT wchar_toDict(AlifObject* _dict, const char* _key, const wchar_t* _s) { // 634
+	return (AlifIntT)alifRustGetPath_wcharToDict((void*)_dict, _key, (const int32_t*)_s);
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT decode_toDict(AlifObject* _dict, const char* _key, const char* _s) { // 654
 	AlifObject* u = nullptr;
 	AlifIntT r{};
@@ -655,6 +671,12 @@ static AlifIntT decode_toDict(AlifObject* _dict, const char* _key, const char* _
 }
 
 
+
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT decode_toDict(AlifObject* _dict, const char* _key, const char* _s) { // 654
+	return (AlifIntT)alifRustGetPath_decodeToDict((void*)_dict, _key, _s);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static AlifIntT env_toDict(AlifObject* dict,
 	const char* key, AlifIntT andClear) { // 678
@@ -707,6 +729,7 @@ static AlifIntT env_toDict(AlifObject* dict,
 }
 
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT int_toDict(AlifObject* _dict, const char* _key, AlifIntT _v) { // 733
 	AlifObject* o{};
 	AlifIntT r{};
@@ -718,6 +741,12 @@ static AlifIntT int_toDict(AlifObject* _dict, const char* _key, AlifIntT _v) { /
 	ALIF_DECREF(o);
 	return r;
 }
+
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT int_toDict(AlifObject* _dict, const char* _key, AlifIntT _v) { // 733
+	return (AlifIntT)alifRustGetPath_intToDict((void*)_dict, _key, (int32_t)_v);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 #ifdef _WINDOWS
 static AlifIntT winModule_toDict(AlifObject* _dict, const char* _key, HMODULE _mod) { // 748

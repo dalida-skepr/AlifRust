@@ -84,7 +84,7 @@ for name in $cases; do
         continue
     fi
 
-    if ! ( cd linuxBuild && rm -f build/alif && make USE_RUST_MODULES=1 USE_RUST_RUNTIME=1 release -j4 > /tmp/cov-$name-build.log 2>&1 ); then
+    if ! ( cd linuxBuild && rm -f build/alif && make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_RUNTIME=1 -j4 > /tmp/cov-$name-build.log 2>&1 ); then
         echo "| $name | BUILD FAILED (الرابط/التجميد) |" >> "$REPORT"
         echo "$name: BUILD FAILED (link/freeze)"
         continue
@@ -97,7 +97,7 @@ for name in $cases; do
             echo "$name: NOT COVERED"
             ;;
         *"failed: 0 "*)  # الاختبارات مرّت كلها، فنجرّب المُقارن
-            if ( cd linuxBuild && make USE_RUST_MODULES=1 USE_RUST_RUNTIME=1 configcheck -j4 > /tmp/cov-$name-cc.log 2>&1 ) \
+            if ( cd linuxBuild && make USE_RUST_RUNTIME=1 configcheck -j4 > /tmp/cov-$name-cc.log 2>&1 ) \
                && ./linuxBuild/build/config_check > /tmp/cov-$name-check.log 2>&1; then
                 echo "| $name | NOT COVERED (لا اختبار ولا مقارن) |" >> "$REPORT"
                 echo "$name: NOT COVERED"
@@ -115,5 +115,5 @@ done
 
 restore_src
 ./rust-port/build.sh > /tmp/coverage-restore-crate.log 2>&1 || true
-( cd linuxBuild && rm -f build/alif && make USE_RUST_MODULES=1 USE_RUST_RUNTIME=1 release -j4 > /tmp/coverage-restore-build.log 2>&1 ) || true
+( cd linuxBuild && rm -f build/alif && make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_RUNTIME=1 -j4 > /tmp/coverage-restore-build.log 2>&1 ) || true
 echo "التقرير: $REPORT"

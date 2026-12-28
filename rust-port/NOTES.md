@@ -3756,3 +3756,17 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
 (−6 ms، −0.7%). الفرقان متعاكسان وداخل 1%، أي لا أثر قابل للقياس على مسار التشغيل.
 
 - حالة التدقيق `runmod_no_eval` (تخطّي التنفيذ) → **TESTS FAILED**.
+
+## GetPath: تعبئة قاموس التكوين (الشريحة الأولى)
+
+- نُقلت `wchar_toDict` و`decode_toDict` و`int_toDict` إلى `rust-port/runtime/src/getpath.rs`:
+  القيم التي يقرأها سكربت «تحديد_المسارات» المجمَّد في كل بدء.
+- كل واحدة محاطة على حِدة في `GetPath.cpp` (لا كتلة واحدة) لأن `env_toDict`
+  و`progname_toDict` تقع بينها وتبقيان ++C في هذه الشريحة.
+- حواشٍ: `gpUStrFromWideChar`, `gpDecodeLocale`, `gpDataFree`, `gpNoneRef`,
+  `gpDecRef`, `gpDictSetItemString`, `gpLongFromLong`.
+- **المُقارن غير متاح الآن:** `scripts/check-config.sh` لا يربط على تركيبة main
+  (`undefined reference to alifRustC_structSeqSetItem` من حزمة الوحدات). لذلك
+  التغطية هنا من الاختبارات لا من المُقارن، والالتزام يمرّ بـ`SKIP_CONFIG_CHECK=1`
+  ويقول ذلك في رسالته — لا تخطٍّ صامت.
+- حالة التدقيق `getpath_decode_none` (جعل كل قيمة `عدم`) → **TESTS FAILED**.
