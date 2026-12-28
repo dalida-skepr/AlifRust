@@ -3015,3 +3015,36 @@ and pairs with the alloc chain that already measured worse as a single function.
 
 Whatever comes next, it goes as a chain: one function of a hot chain has measured worse every time
 it was tried here (see the allocNoTrack entries).
+
+## The attribute chain: what the measurements say before any code
+
+Two benchmarks, same box, medians of five alternating runs (b11 is two million reads of one
+attribute on a one-field instance; the local variant is the same loop reading a local):
+
+| loop | Rust | C++ | ratio |
+|---|---|---|---|
+| local variable | 125 ms | 102 ms | 1.224 |
+| attribute read | 207 ms | 184 ms | 1.126 |
+
+The cost of the attribute read itself is the difference between the two rows, and it is 82 ms in
+both binaries. So the lookup is at parity; the whole gap is per-iteration overhead in the Rust
+eval loop, about 11 ns per iteration. Porting `_alifType_lookupRef` and `findName_inMro` on their
+own would therefore buy nothing, which is the same lesson as allocNoTrack in a different place.
+
+The plan, in the order the evidence puts it:
+
+1. Port the lookup chain as one piece - cache probe, `findName_inMro`, and the LOAD_ATTR arm that
+   calls them - because the chain is what a port can own, not because it is where the time is.
+2. Keep the hot path inline by mirroring the cache entry in Rust rather than bridging it: add
+   `TypeCacheEntry` (version, sequence, name, value) and the `versionTag` offset to layoutcheck,
+   then probe with `core::sync::atomic` on those addresses. Worth noting the seqlock is not inlined
+   today - `_alifSeqLock_beginRead`/`endRead` are out-of-line functions in Lock.cpp, two calls per
+   lookup - so doing the protocol inline in Rust removes two calls rather than adding any.
+3. Then measure. If b11 is still above the C++ number, the remaining gap is the loop itself, and the
+   first suspect is the `(*frame).instrPtr = nextInstr` store the Rust loop makes on every opcode
+   where the C++ keeps the instruction pointer in a register. That change touches tracebacks, so it
+   goes last, behind the full suite and the traceback outputs.
+
+Gate for the slice: b11 at or below the C++ median, plus run-tests, layoutcheck, symbols, coverage.
+b11 is now part of the release benchmark set - six benchmarks never noticed a 15% regression on
+attribute reads, so the set was the problem as much as the path.
