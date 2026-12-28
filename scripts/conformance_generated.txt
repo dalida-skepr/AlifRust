@@ -153,6 +153,7 @@ tests/conf426_generator_consumption.alif	230_generator_consumption
 tests/conf424_modulo_negatives.alif	231_modulo_negatives
 tests/conf427_instance_identity.alif	232_instance_identity
 tests/conf428_random_seed.alif	233_random_seed
+tests/conf429_random_shuffle.alif	234_random_shuffle
 tests/conf111_function.alif	23_function
 tests/conf112_recursion.alif	24_recursion
 tests/conf113_closure.alif	25_closure

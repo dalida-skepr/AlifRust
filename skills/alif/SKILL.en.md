@@ -445,6 +445,16 @@ that is not listed here was tried and is missing.
 | `الرياضيات` | `جذر`, `لوغ`, `جيب`, `ظل`, `درجة`, `راديان` | `مطلق`, `تاو`, `جتا`, `تمام`, `اس`, `اس10`, `تقريب`, `اقصى`, `ادنى`, `جمع`, `متبقي`, `عشوائي` |
 | `الوقت` | `وقت` | `نوم`, `تاريخ`, `ساعة`, `عداد` |
 | `النظام` | `مسار` (list of search paths), `منصة` (`"لينكس"`) | `وسائط`, `خروج`, `اصدار`, `بيئة` |
+| `عشوائي` (native) | `عشوائية` class with `عشوائي()`, `بذرة` | `اختيار`, `خلط`, `منتظم` — those are in `library/العشوائي.aliflib`, a different import |
+
+The random generator is bit-compatible with CPython's Mersenne Twister: `عشوائي.عشوائية(42)`
+then `عشوائي()` gives `0.6394267984578837`, then `0.025010755222666936`; seed 7 gives
+`0.32383276483316237` then `0.15084917392450192`. Two instances with the same seed agree,
+and drawing from one advances only that one. This is a guarantee, not an accident: someone
+"improving" the generator breaks every program that ever seeded it, and
+`tests/conf428_random_seed.alif` fails if they do. `خلط` is *not* Python's shuffle algorithm,
+so its permutation differs from `random.shuffle` - it is pinned as it is in
+`tests/conf429_random_shuffle.alif`.
 
 Two traps around module attributes:
 - There is no inline lambda: `دالة(): تعبير` as an argument is a syntax error at the
