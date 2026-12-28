@@ -107,18 +107,18 @@ endif
 # USE_RUST_USTR=1: دوال النص المنقولة إلى رست. يُترجم UStrObject.cpp بالتعريف
 # ALIF_RUST_USTR وحده، فالأغلفة فيه تنادي رست، ويُستبدل كائنُه بـUStrObject_rustc.o
 # الذي تعيد ustr_switch_prep.sh تسمية الدوال المأخوذة فيه إلى <الاسم>_cpp.
-ifeq ($(USE_RUST_USTR), 1)
-	USTR_FILTER = $(OBJ_DIR)/AlifCore/Objects/UStrObject.o
-	USTR_OBJ = $(BUILD_DIR)/UStrObject_rustc.o
-	USTR_DEF = -DALIF_RUST_USTR=1
-	USTR_PREP = $(EVAL_DIR)/ustr_switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/UStrObject.o $(USTR_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
-	USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(EVAL_DIR)/ustr_switch.o
-else
-	USTR_FILTER =
-	USTR_DEF =
-	USTR_PREP = true
-	USTR_LIBS =
-endif
+# The flag is permanent, not a build option: the C++ formatter under the #else in
+# UStrObject.cpp is on its way out, and a switch nobody turns off is a switch
+# nobody tests. The define reaches UStrObject.o alone through its own compile
+# rule. The strings code has its own crate (rust-port/ustr), so this links only
+# that and the default build stays pure C++ everywhere else - the reference every
+# ratio in this project is measured against.
+USTR_DIR = $(RUSTPORT_DIR)/ustr
+USTR_FILTER = $(OBJ_DIR)/AlifCore/Objects/UStrObject.o
+USTR_OBJ = $(BUILD_DIR)/UStrObject_rustc.o
+USTR_DEF = -DALIF_RUST_USTR=1
+USTR_PREP = $(USTR_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/UStrObject.o $(USTR_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(USTR_DIR)/switch.o $(USTR_DIR)/bridges.o -Wl,--start-group $(USTR_DIR)/target/release/libalif_ustr.a -Wl,--end-group
 
 # USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات، الترميزات، العشوائي، الوقت، الإشارة).
 # يُستبعد كائن ++C للوحدة من الربط، ويأتي alifInit_math من modules/math_def.o

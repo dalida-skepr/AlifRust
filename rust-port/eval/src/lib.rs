@@ -24,7 +24,7 @@ pub mod frame;
 pub mod evalLoop;
 pub mod exception_handlers;
 pub mod object;
-pub mod ustr;
+
 pub mod opcodes;
 pub mod state;
 mod handlers;

@@ -22,4 +22,4 @@ done < <(nm --defined-only "$OBJ" | awk '$2=="T"{print $3}')
 if [ ${#ARGS[@]} -eq 0 ]; then echo "switch_prep(ustr): no symbols to rename" >&2; exit 1; fi
 objcopy "${ARGS[@]}" "$OUT"
 echo "switch_prep(ustr): renamed $((${#ARGS[@]}/2)) symbols"
-$CXX $INC "$@" -c "$HERE/ustr_switch.cpp" -o "$HERE/ustr_switch.o"
+$CXX $INC "$@" -c "$HERE/switch.cpp" -o "$HERE/switch.o"

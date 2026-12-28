@@ -20,7 +20,7 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 ( cd "$HERE" && cargo build --release > "$TMP/cargo.log" 2>&1 ) || { tail -5 "$TMP/cargo.log"; echo "formatcases: FAILED - crate build"; exit 1; }
-c++ -std=c++20 -O2 -w $INC -c "$HERE/ustr_bridges.cpp" -o "$TMP/ustr_bridges.o" || { echo "formatcases: FAILED - bridges"; exit 1; }
+c++ -std=c++20 -O2 -w $INC -c "$HERE/../ustr/bridges.cpp" -o "$TMP/ustr_bridges.o" || { echo "formatcases: FAILED - bridges"; exit 1; }
 
 # المرجع يجب أن يكون ++C خالصًا: نستبعد كائن النص من القائمة ونبني نسخة بلا علم.
 c++ -std=c++20 -O2 -w $INC -c "$SRC/AlifCore/Objects/UStrObject.cpp" -o "$TMP/UStrObject_cpp.o" || { echo "formatcases: FAILED - compile the C++ reference object"; exit 1; }
@@ -32,7 +32,7 @@ OBJS=$(find linuxBuild/build/obj -name '*.o' \
 	| grep -v 'AlifCore/Objects/GetPath.o' | tr '\n' ' ')
 
 c++ -std=c++20 -O1 -w $INC "$HERE/formatcases.cpp" "$HERE/bridges.o" "$TMP/ustr_bridges.o" "$TMP/UStrObject_cpp.o" $OBJS \
-	-Wl,--allow-multiple-definition -Wl,--start-group "$HERE/target/release/libalif_eval.a" -Wl,--end-group \
+	-Wl,--allow-multiple-definition -Wl,--start-group "$HERE/../ustr/target/release/libalif_ustr.a" -Wl,--end-group \
 	-rdynamic -ldl -lpthread -lm -o "$TMP/formatcases" || { echo "formatcases: FAILED - link"; exit 1; }
 
 "$TMP/formatcases" > "$TMP/out" 2>&1
