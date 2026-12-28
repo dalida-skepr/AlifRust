@@ -1634,68 +1634,9 @@ static AlifIntT uStr_fromFormatWriteStr(AlifUStrWriter* writer, AlifObject* str,
 
 
 
-static AlifIntT uStr_fromFormatWriteUTF8(AlifUStrWriter* writer, const char* str,
-	AlifSizeT width, AlifSizeT precision, AlifIntT flags) { // 2622
-	/* UTF-8 */
-	AlifSizeT* pconsumed = nullptr;
-	AlifSizeT length;
-	if (precision == -1) {
-		length = strlen(str);
-	}
-	else {
-		length = 0;
-		while (length < precision && str[length]) {
-			length++;
-		}
-		if (length == precision) {
-			pconsumed = &length;
-		}
-	}
-
-	if (width < 0) {
-		return uStr_decodeUTF8Writer(writer, str, length,
-			AlifErrorHandler_::Alif_Error_Replace, "replace", pconsumed);
-	}
-
-	AlifObject* unicode = alifUStr_decodeUTF8Stateful(str, length,
-		"replace", pconsumed);
-	if (unicode == nullptr)
-		return -1;
-
-	AlifIntT res = uStr_fromFormatWriteStr(writer, unicode,
-		width, -1, flags);
-	ALIF_DECREF(unicode);
-	return res;
-}
 
 
 
-static AlifIntT uStr_fromFormatWriteWCStr(AlifUStrWriter* _writer, const wchar_t* _str,
-	AlifIntT _width, AlifSizeT _precision, AlifIntT _flags) { // 2663
-	AlifSizeT length{};
-	if (_precision == -1) {
-		length = wcslen(_str);
-	}
-	else {
-		length = 0;
-		while (length < _precision and _str[length]) {
-			length++;
-		}
-	}
-
-	if (_width < 0) {
-		return alifUStrWriter_writeWideChar((AlifUStrWriter*)_writer,
-			_str, length);
-	}
-
-	AlifObject* unicode = alifUStr_fromWideChar(_str, length);
-	if (unicode == nullptr)
-		return -1;
-
-	AlifIntT res = uStr_fromFormatWriteStr(_writer, unicode, _width, -1, _flags);
-	ALIF_DECREF(unicode);
-	return res;
-}
 
 
 
