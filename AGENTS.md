@@ -68,6 +68,10 @@ correctness report that admits no speed was gained is worth more than an improve
   Removing that object is required when switching the flag: make does not track it, and a stale object leaves the
   link either undefined or pointed at the wrong parser.
 - If the numbers look 5-6x slower than they should: check `nm build/obj/Alif/Alif.o | grep mcount` (stale profiling objects left in the tree).
+- Stale Rust staticlib: cargo can consider a crate fresh while `target/release/lib*.a` predates the merged
+  source, and the link then fails with undefined references to symbols that are plainly in the `.rs` file.
+  `scripts/check-rust-staticlibs.sh` nm's the string crate for every symbol its C++ callers declare and names
+  what is missing; run it after any merge that touches a crate, before believing a link error.
 - CLI path: `USE_RUST_CLI=1` makes the entry point in `source/Alif/alif.cpp` dispatch to the `alif-cli` crate
   (`rust-port/cli`), and `ALIF_CPP_CLI=1` selects the C++ entry, which stays compiled in the same object. Run
   `rust-port/build.sh` for the crate and its bridges, and `rust-port/cli/check.sh` for the gate. Remove

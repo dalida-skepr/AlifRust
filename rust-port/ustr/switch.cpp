@@ -18,6 +18,7 @@ extern "C" {
 	int64_t alifRustUStr_fill(AlifObject*, int64_t, int64_t, uint32_t);
 	AlifObject* alifRustUStr_partition(AlifObject*, AlifObject*);
 	AlifObject* alifRustUStr_rpartition(AlifObject*, AlifObject*);
+	AlifObject* alifRustUStr_replace(AlifObject*, AlifObject*, AlifObject*, int64_t);
 	AlifObject* alifRustUStr_joinArray(AlifObject*, void* const*, int64_t);
 }
 
@@ -73,4 +74,10 @@ AlifObject* alifUStr_partition(AlifObject* _strObj, AlifObject* _sepObj) {
 
 AlifObject* alifUStr_rpartition(AlifObject* _strObj, AlifObject* _sepObj) {
 	return alifRustUStr_rpartition(_strObj, _sepObj);
+}
+
+
+AlifObject* alifUStr_replace(AlifObject* _str, AlifObject* _subStr, AlifObject* _replstr,
+		AlifSizeT _maxCount) {
+	return alifRustUStr_replace(_str, _subStr, _replstr, (int64_t)_maxCount);
 }

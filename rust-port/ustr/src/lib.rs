@@ -1479,3 +1479,185 @@ pub unsafe extern "C" fn alifRustUStr_partition(s: P, sep: P) -> P {
 pub unsafe extern "C" fn alifRustUStr_rpartition(s: P, sep: P) -> P {
     partition_impl(s, sep, true)
 }
+
+/// كتابة `len` وحدة من مصدر بنوع `sk` إلى مخزن بنوع `dk` بدءًا من `dOff`.
+#[inline]
+unsafe fn copy_units(dst: *mut u8, dk: i32, mut dOff: i64, src: *const u8, sk: i32,
+    mut sOff: i64, len: i64) {
+    if dk == sk {
+        let w = dk as usize;
+        core::ptr::copy_nonoverlapping(src.offset((sOff * w as i64) as isize), dst.offset((dOff * w as i64) as isize), (len as usize) * w);
+        return;
+    }
+    for _ in 0..len {
+        let v = readUnit(src, sk, sOff);
+        match dk {
+            1 => *dst.offset(dOff as isize) = v as u8,
+            2 => *(dst as *mut u16).offset(dOff as isize) = v as u16,
+            _ => *(dst as *mut u32).offset(dOff as isize) = v,
+        }
+        sOff += 1;
+        dOff += 1;
+    }
+}
+
+/// `alifUStr_replace`: استبدال كل مطابقة (أو أول `maxCount` مطابقة).
+///
+/// ++C يكتب لكل تركيبة أنواع مسارًا خاصًا: نوع واحد فيُنسخ بالذاكرة، ونوع
+/// الفاصل أوسع فيُوسَّع النص أولًا، وأطوال متساوية فمسار سريع آخر. هنا مسار
+/// واحد يقرأ الوحدات ويكتبها بالتحويل عند الحاجة؛ النتيجة نفسها والفرق في
+/// الشكل لا في السلوك.
+///
+/// الحالات الخاصة كما في ++C: لا مطابقة أو العدد صفر أو الفاصل هو البديل نفسه
+/// أو الفاصل أوسع من أي حرف في النص - كلها ترد النص نفسه بمرجع جديد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_replace(s: P, old: P, new: P, maxCount: i64) -> P {
+    ensure_layout();
+
+    if alifRustC_ustrEnsure(s) < 0 || alifRustC_ustrEnsure(old) < 0 || alifRustC_ustrEnsure(new) < 0 {
+        return null_mut();
+    }
+
+    let slen = directLen(s);
+    let len1 = directLen(old);
+    let len2 = directLen(new);
+    let mut limit = maxCount;
+
+    if slen < len1 || limit == 0 || old == new {
+        return alifRustC_ustrResultUnchanged(s);
+    }
+    if limit < 0 {
+        limit = i64::MAX;
+    }
+    let maxchar = alifRustC_ustrMaxChar(s);
+    if maxchar < alifRustC_ustrMaxChar(old) {
+        return alifRustC_ustrResultUnchanged(s);
+    }
+    let maxchar_new = alifRustC_ustrMaxChar(new);
+    let result_maxchar = core::cmp::max(maxchar, maxchar_new);
+
+    let (ds, ks) = shape(s);
+    let (d1, k1) = shape(old);
+    let (d2, k2) = shape(new);
+
+    // عدّ المطابقات (غير متداخلة) حتى الحد.
+    let mut count: i64 = 0;
+    {
+        let mut i: i64 = 0;
+        loop {
+            if count >= limit {
+                break;
+            }
+            let mut pos: i64 = -1;
+            if len1 == 0 {
+                if i <= slen {
+                    pos = i;
+                }
+            } else {
+                let mut k = i;
+                while k + len1 <= slen {
+                    let mut j: i64 = 0;
+                    while j < len1 && readUnit(ds, ks, k + j) == readUnit(d1, k1, j) {
+                        j += 1;
+                    }
+                    if j == len1 {
+                        pos = k;
+                        break;
+                    }
+                    k += 1;
+                }
+            }
+            if pos < 0 {
+                break;
+            }
+            count += 1;
+            i = pos + len1;
+            if len1 == 0 {
+                i = pos + 1;
+            }
+            if len1 == 0 && i > slen {
+                break;
+            }
+        }
+    }
+    if count == 0 {
+        return alifRustC_ustrResultUnchanged(s);
+    }
+
+    if len2 > len1 {
+        let grow = len2 - len1;
+        let room = alifRustC_sizeTMax() - slen;
+        if grow > room / count {
+            set_err(alifRustC_excOverflowError(), c"إستبدال نص طويل جداً");
+            return null_mut();
+        }
+    }
+    let new_size = slen + count * (len2 - len1);
+    if new_size == 0 {
+        return alifRustC_ustrResultUnchanged(alifRustC_ustrEmpty());
+    }
+
+    let res = alifRustC_ustrNew(new_size, result_maxchar);
+    if res.is_null() {
+        return null_mut();
+    }
+    let (dres, kres) = shape(res);
+
+    let mut out: i64 = 0;
+    // `src` حيث يبدأ النسخ، و`searchFrom` حيث يبدأ البحث عن المطابقة التالية.
+    // يفترقان حين يكون الفاصل فارغًا: الإدراج لا يستهلك محرفًا، فيبقى `src`
+    // عند موضع الإدراج حتى يُنسخ المحرف في الدورة التالية.
+    let mut src: i64 = 0;
+    let mut searchFrom: i64 = 0;
+    let mut done: i64 = 0;
+    loop {
+        if done >= count {
+            break;
+        }
+        let mut pos: i64 = -1;
+        if len1 == 0 {
+            if searchFrom <= slen {
+                pos = searchFrom;
+            }
+        } else {
+            let mut k = searchFrom;
+            while k + len1 <= slen {
+                let mut j: i64 = 0;
+                while j < len1 && readUnit(ds, ks, k + j) == readUnit(d1, k1, j) {
+                    j += 1;
+                }
+                if j == len1 {
+                    pos = k;
+                    break;
+                }
+                k += 1;
+            }
+        }
+        if pos < 0 {
+            break;
+        }
+        if pos > src {
+            copy_units(dres as *mut u8, kres, out, ds, ks, src, pos - src);
+            out += pos - src;
+        }
+        if len2 > 0 {
+            copy_units(dres as *mut u8, kres, out, d2, k2, 0, len2);
+            out += len2;
+        }
+        if len1 == 0 {
+            searchFrom = pos + 1;
+            src = pos;
+        } else {
+            src = pos + len1;
+            searchFrom = src;
+        }
+        done += 1;
+        if len1 == 0 && searchFrom > slen {
+            break;
+        }
+    }
+    if src < slen {
+        copy_units(dres as *mut u8, kres, out, ds, ks, src, slen - src);
+    }
+    res
+}
