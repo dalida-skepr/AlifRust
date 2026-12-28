@@ -178,6 +178,7 @@ RUST_ALL_DEPS = \
 	$(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a $(RUSTPORT_DIR)/abiport/shim.o \
 	$(RUSTPORT_DIR)/parser/target/release/libalif_parser.a $(RUSTPORT_DIR)/parser/bridges.o $(RUSTPORT_DIR)/parser/shim.o \
 	$(RUSTPORT_DIR)/compiler/target/release/libalif_compiler.a $(RUSTPORT_DIR)/compiler/bridges.o \
+	$(RUSTPORT_DIR)/compiler/bridges_extra.o $(RUSTPORT_DIR)/compiler/bridges_extra_gen.o \
 	$(RUSTPORT_DIR)/eval/target/release/libalif_eval.a $(RUSTPORT_DIR)/eval/bridges.o \
 	$(RUSTPORT_DIR)/cli/target/release/libalif_cli.a $(RUSTPORT_DIR)/cli/bridges.o \
 	$(RUSTPORT_DIR)/modules/target/release/libalif_modules.a $(RUSTPORT_DIR)/modules/bridges.o \
@@ -185,18 +186,64 @@ RUST_ALL_DEPS = \
 	$(RUSTPORT_DIR)/modules/random_def.o $(RUSTPORT_DIR)/modules/time_def.o \
 	$(RUSTPORT_DIR)/modules/signal_def.o $(RUSTPORT_DIR)/modules/posix_def.o \
 	$(RUSTPORT_DIR)/types/target/release/libalif_types.a $(RUSTPORT_DIR)/types/bridges.o \
-	$(RUSTPORT_DIR)/ustr/target/release/libalif_ustr.a $(RUSTPORT_DIR)/ustr/bridges.o \
+	$(USTR_LIBDIR)/libalif_ustr.a $(RUSTPORT_DIR)/ustr/bridges.o \
 	$(RUSTPORT_DIR)/runtime/target/release/libalif_runtime.a $(RUSTPORT_DIR)/runtime/bridges.o
 
-$(RUSTPORT_DIR)/%/target/release/libalif_%.a: $(wildcard $(RUSTPORT_DIR)/%/src/*.rs) $(RUSTPORT_DIR)/%/Cargo.toml
-	@echo "== cargo: $*"
-	@cd $(RUSTPORT_DIR)/$* && cargo build --release
+# Explicit per-crate rules, not one pattern rule. A pattern rule with a '%' in both
+# the directory and the file part does not match in this Makefile even though the
+# same shape matches in isolation, so make reported "no rule to make target
+# libalif_parser.a" on a clean checkout while working on any tree that already had
+# the archive. One rule per crate is boring and cannot do that.
+define rust_crate_rule
+$(RUSTPORT_DIR)/$(1)/target/release/libalif_$(2).a: $(wildcard $(RUSTPORT_DIR)/$(1)/src/*.rs) $(RUSTPORT_DIR)/$(1)/Cargo.toml
+	@echo "== cargo: $(1)"
+	@cd $(RUSTPORT_DIR)/$(1) && cargo build --release
+
+endef
+# ustr and types keep their own explicit rules above: the strings crate carries the
+# USTR_TARGET cross-build for android, and overriding it with the generic rule
+# would drop that.
+$(foreach _c,parser compiler eval cli modules,$(eval $(call rust_crate_rule,$(_c),$(_c))))
 
 $(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a: $(wildcard $(RUSTPORT_DIR)/abiport/src/*.rs) $(RUSTPORT_DIR)/abiport/Cargo.toml
 	@echo "== cargo: abiport"
 	@cd $(RUSTPORT_DIR)/abiport && cargo build --release
 
+# A configuration change must rebuild the objects.
+#
+# Objects carry the configuration in their compile flags: AlifParser.o compiled
+# with -DALIF_RUST_PARSER references alifRustParser_parseFile, and the same file
+# compiled without it does not. Make cannot see a flag change, so a tree that has
+# been built in one configuration and is then built in another links a mixture -
+# which fails as an undefined reference in whichever configuration needs the
+# symbol the stale object does not reference. This stamp makes the flags a
+# dependency: when they differ from the last build, it is touched and every
+# object rebuilds.
+CFG_STAMP = $(BUILD_DIR)/.config-stamp
+
+.PHONY: FORCE
+FORCE:
+
+$(CFG_STAMP): FORCE | $(BUILD_DIR)
+	@printf '%s' '$(CPPFLAGS)' > $@.tmp
+	@if [ -f $@ ] && cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; echo "== configuration changed: objects will rebuild"; fi
+
+$(RUST_ALL_DEPS): $(CFG_STAMP)
+
 $(RUSTPORT_DIR)/%/bridges.o: $(RUSTPORT_DIR)/%/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+# abiport and parser carry a shim.cpp instead of (or beside) bridges.cpp.
+$(RUSTPORT_DIR)/%/shim.o: $(RUSTPORT_DIR)/%/shim.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+# The compiler crate needs two more bridge objects beside bridges.o. They are not
+# covered by the %/bridges.o rule and were only ever built by hand, so a clean
+# checkout had no way to make them.
+$(COMPILER_DIR)/bridges_extra.o: $(COMPILER_DIR)/bridges_extra.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(COMPILER_DIR)/bridges_extra_gen.o: $(COMPILER_DIR)/bridges_extra_gen.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 $(RUSTPORT_DIR)/%/shim.o: $(RUSTPORT_DIR)/%/shim.cpp
@@ -374,6 +421,10 @@ OBJS = $(SOURCES:.cpp=.o)
 # تقوم هذه التعليمة بتحويل مسارات الملفات من المصدر الى مسار ملف الكائنات
 OBJECTS = $(OBJS:$(SOURCE_DIR)/%.o=$(OBJ_DIR)/%.o)
 
+# After OBJECTS exists: every object depends on the configuration stamp, so a
+# flag change rebuilds all of them (see the stamp rule above).
+$(OBJECTS): $(CFG_STAMP)
+
 # تقوم هذه التعليمة بإضافة أمر جديد الى المتغير CPPFLAGS
 CPPFLAGS += $(addprefix ,$(INCLUDES))
 CPPFLAGS += $(RUSTPARSE_DEF)
@@ -433,7 +484,7 @@ $(BUILD_DIR)/crashtrace.o: ../tools/crashtrace/crashtrace.cpp | $(BUILD_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) -std=c++20 -O0 -g -c $< -o $@
 
-$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
+$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
@@ -442,7 +493,7 @@ $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(CRASHT
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"
@@ -454,13 +505,13 @@ $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(CRASHT
 
 
 # مُقارن حقول التكوين: نفس ملفات الكائنات، لكن مدخلًا بديلًا بدل alif.o.
-configcheck: $(OBJECTS) | $(BUILD_DIR)
+configcheck: $(OBJECTS) $(RUST_ALL_DEPS) | $(BUILD_DIR)
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/../tests/config_check.cpp -o $(OBJ_DIR)/config_check.o
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp -o $(OBJ_DIR)/AlifCore/Objects/Frozen.o
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER), $^) $(OBJ_DIR)/config_check.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $(BUILD_DIR)/config_check
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/config_check.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $(BUILD_DIR)/config_check
 
 .PHONY: configcheck
 

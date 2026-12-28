@@ -71,6 +71,40 @@
   while those programs execute hundreds of millions of opcodes. Next thing to instrument: what
   `run()` returns and which opcode makes it leave the dispatch loop early - start by printing the
   opcode at every `break 'dispatch` and the frame's completion state on return.
+- **Eval baseline frozen at 6068083f** (`benchmarks/eval/reference-6068083f.md`): all six
+  `benchmarks/eval/check.sh` phases green, 266 programs each, 0 differ in every phase; suite 250/250;
+  formatcases 85/85; b1..b11 output checksums identical. After the C++ loop is deleted, the gate compares
+  against that record, not against a binary that already contains the Rust loop.
+- **FIXED (b7afd6e6): double close on the error path, 25 sites.** Each site set
+  `(*frame).stackPointer = stackPointer.sub(N)` and then jumped to the error path without moving the
+  local pointer, so the unwind's pop loop walked from N slots higher and closed those slots a second
+  time. The C++ at `pop_2_error` does `STACK_SHRINK` twice with no close, because the handler already
+  closed them. The container was freed while a local still pointed at it, and the next allocation
+  reused that memory: `[[...]]`, the previous print's arguments as bytes, or a null callable that
+  killed `cfunction_vectorCallFastCallKeywords`. **Why it shipped:** the extra decref frees the object
+  only when it crosses zero, which depends on how many references the surrounding configuration
+  holds - the release configuration survived one spurious decref and the all-rust one did not. The
+  bug was invisible until the count happened to sit at one, not untested. Regression test:
+  `tests/t15_subscr_error_slot.alif`, expectations from the C++ binary.
+- **Sweep for the same shape, done:** no site outside those 25 remains in `evalLoop.rs`. The
+  `call_handlers.rs` sites that set the field to null bracket a C++ call that may move the stack and
+  restore `caller_sp` afterwards; they are deliberate, but "null means stack base" on the C++ side
+  makes them the next place to look if a stack-pointer symptom appears in a call path.
+- **Tool limit worth remembering:** `ALIF_RUST_TRACE` prints at most 4,000 `[op]` lines per entry, so
+  it cannot reach a crash late in a program. What located this bug was the fault handler's backtrace
+  plus `addr2line` on its offsets.
+- **Shipped bug, exception path (28 Dec, from the conformance lane), OPEN.** A caught slice-assign
+  TypeError, a print inside the handler, then a print of a list in the same frame: C++ prints the list,
+  the Rust tree build prints the previous print's arguments as bytes, exit 0 on both. Hypothesis, written
+  before testing: the handler's completion path restores `stackPointer` from the frame field and leaves it
+  at the depth the inner print used, so the next `LOAD_FAST` reads the print's argument slot. Prediction
+  that makes it testable: with `ALIF_RUST_TRACE=1` against `ALIF_CPP_EVAL=1` the opcode sequences diverge
+  at the first `LOAD_FAST` after the handler, not inside it. If it diverges inside, the hypothesis is wrong.
+- **Deletion rule for this function, as agreed with main:** a 2,998-line function the whole binary needs
+  cannot be half-deleted, so each slice deletes that slice's loop-side fallback bridges in
+  `eval/bridges.cpp`, and the `alifEval_evalFrameDefault` body goes in one final change, after the gate
+  compares against the frozen record. `ALIF_CPP_EVAL` goes with it: it is a developer fallback, not a
+  language feature, and README, AGENTS.md and skills/alif say so in the same change.
 - Object model stage: STARTED. First slice done - `alifObject_isTrue` now runs in Rust behind
   `ALIF_RUST_OBJ=1` (object.rs mirrors the type pointer and the number/mapping/sequence slots as
   byte offsets, proven 7/7 by layoutcheck.sh before use). Gate has a third phase: `rust object
