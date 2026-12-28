@@ -68,28 +68,10 @@ ALIF_LOCAL_INLINE(AlifIntT) is_signElement(AlifUCS4 _c) { // 109
 	}
 }
 
-enum LocaleType { // 121
-	LT_NO_LOCALE = 0,
-	LT_DEFAULT_LOCALE = ',',
-	LT_UNDERSCORE_LOCALE = '_',
-	LT_UNDER_FOUR_LOCALE,
-	LT_CURRENT_LOCALE
-};
-
-class InternalFormatSpec { // 129
-public:
-	AlifUCS4 fillChar{};
-	AlifUCS4 align{};
-	AlifIntT alternate{};
-	AlifIntT noNeg0{};
-	AlifUCS4 sign{};
-	AlifSizeT width{};
-	LocaleType thousandsSeparators{};
-	AlifSizeT precision{};
-	AlifUCS4 type{};
-};
+#include "AlifCore_FormatSpec.h"
 
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT parseInternal_renderFormatSpec(AlifObject* _obj,
 	AlifObject* _formatSpec, AlifSizeT _start, AlifSizeT _end,
 	InternalFormatSpec* _format,
@@ -252,6 +234,23 @@ static AlifIntT parseInternal_renderFormatSpec(AlifObject* _obj,
 
 	return 1;
 }
+#else /* ALIF_RUST_RUNTIME */
+//
+// المحلّل في رست (rust-port/runtime/src/formatspec.rs). الباقي في هذا الملف
+// لم يُنقل بعد: التوزيع بحسب النوع والكتابة.
+
+extern "C" int32_t alifRustFormat_parseSpec(AlifObject*, AlifObject*, int64_t, int64_t,
+	uint32_t, uint32_t, InternalFormatSpec*);
+
+static AlifIntT parseInternal_renderFormatSpec(AlifObject* _obj,
+	AlifObject* _formatSpec, AlifSizeT _start, AlifSizeT _end,
+	InternalFormatSpec* _format,
+	wchar_t _defaultType /* //* alif */,
+	char _defaultAlign) { // 148
+	return (AlifIntT)alifRustFormat_parseSpec(_obj, _formatSpec, (int64_t)_start,
+		(int64_t)_end, (uint32_t)_defaultType, (uint32_t)(unsigned char)_defaultAlign, _format);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 
