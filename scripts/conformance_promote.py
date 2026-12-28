@@ -7,6 +7,29 @@ reference, the way scripts/run-tests.sh compares (stdout and stderr merged).
 The programs that disagree are not promoted; they stay in tests/conformance/
 as findings. 37_file_io is not promoted either: it writes a file, and the test
 series runs every program from the repository root.
+
+Two rules this file exists to enforce, both learned the hard way:
+
+1. A program keeps the number it was given the first time it was promoted.
+   The number is stored in scripts/conformance_generated.txt next to the corpus
+   program it belongs to, and is never derived from a sort index again. It used
+   to be `index = promoted + 1` over a sorted listing, so one program joining
+   near the front of the sort renumbered every file after it: a merge that made
+   fifteen more programs promotable rewrote the whole series (1033 paths).
+   A new program takes the next free number at the end.
+
+2. The run writes before it deletes, and it never touches an existing .expected
+   until the whole corpus has been measured. The program files are written at
+   their final path first (the bytes are the corpus copy, so an unchanged
+   program is not a change), the expected outputs are staged, and only a run
+   that finishes moves them into place and removes what is no longer promoted.
+   The old order - delete every file in the manifest, then run - meant an
+   interrupted run, a timeout, or even a dry run destroyed the series: a
+   `--plan` pass that was supposed to write nothing deleted 746 files before it
+   printed its plan. Do not move that delete back to the front.
+
+--plan prints the assignment (and any program that would change name) without
+writing a single file.
 """
 import io
 import os
@@ -45,51 +68,132 @@ if not os.path.exists(REF):
 
 MANIFEST = os.path.join(ROOT, "scripts", "conformance_generated.txt")
 TESTS = os.path.join(ROOT, "tests")
+STAGE = os.path.join(TESTS, ".promote_stage")
 
 # What this script generated last time comes from a committed manifest, never
 # from the file name: the repository also carries hand-written confNN tests from
 # main, and inferring ownership from names is how they were overwritten before.
-previous = set()
+# A v1 manifest is one path per line; a v2 manifest is path<TAB>corpus name.
+entries = []
 if os.path.exists(MANIFEST):
-    previous = {line.strip() for line in io.open(MANIFEST, encoding="utf-8")
-                if line.strip()}
-for rel in previous:
-    path = os.path.join(ROOT, rel)
-    for victim in (path, path[:-5] + ".expected"):
-        if os.path.exists(victim):
-            os.remove(victim)
+    for line in io.open(MANIFEST, encoding="utf-8"):
+        line = line.rstrip("\n")
+        if not line.strip():
+            continue
+        if "\t" in line:
+            path, name = line.split("\t", 1)
+        else:
+            path, name = line.strip(), None
+        entries.append((path.strip(), name.strip() if name else None))
+previous_paths = set(path for path, _ in entries)
 
 names = sorted(f[:-5] for f in os.listdir(CORPUS) if f.endswith(".alif"))
+
 # A number already used by a file this script did not write belongs to main.
 reserved = set()
 for f in os.listdir(TESTS):
     if f.startswith("conf") and f.endswith(".alif"):
-        if os.path.join("tests", f) not in previous:
+        if os.path.join("tests", f) not in previous_paths:
             reserved.add(f.split("_", 1)[0])
 
-generated = []
+# The ownership map: corpus program -> the path it already owns.
+own = {}
+for path, name in entries:
+    if name:
+        own[name] = path
+
+# Migration from a v1 manifest, which recorded only the path: reproduce the
+# positional mapping that produced those paths, and freeze it as the starting
+# map. Nothing is renamed on the day the schema changes.
+if any(name is None for _, name in entries):
+    # Identity, not position: a promoted .alif is a byte copy of its corpus
+    # program, so the bytes say which program a path belongs to. Only a program
+    # whose corpus copy was edited since it was promoted falls back to the name
+    # suffix, and only a program that is both edited and ambiguous gets a fresh
+    # number.
+    by_bytes = {}
+    for name in names:
+        with open(os.path.join(CORPUS, name + ".alif"), "rb") as f:
+            by_bytes.setdefault(f.read(), []).append(name)
+    for path, name in entries:
+        if name:
+            continue
+        abs_path = os.path.join(ROOT, path)
+        found = None
+        if os.path.exists(abs_path):
+            with open(abs_path, "rb") as f:
+                same = by_bytes.get(f.read(), [])
+            if len(same) == 1:
+                found = same[0]
+        if found is None:
+            rest = os.path.basename(path)[:-5].split("_", 1)[-1]
+            same_rest = [n for n in names if n.split("_", 1)[1] == rest]
+            if len(same_rest) == 1:
+                found = same_rest[0]
+        if found is not None and found not in own:
+            own[found] = path
+
+used_numbers = set()
+for path in own.values():
+    m = re.search(r"conf(\d+)_", os.path.basename(path))
+    if m:
+        used_numbers.add(int(m.group(1)))
+
+next_free = 1
+
+
+def allocate():
+    """The next number no other program and no hand-written test holds."""
+    global next_free
+    while True:
+        num = next_free
+        next_free += 1
+        if "conf%02d" % num in reserved or num in used_numbers:
+            continue
+        used_numbers.add(num)
+        return "conf%02d" % num
+
+
+plan = []
+for name in names:
+    if name in SKIP:
+        continue
+    dst = own.get(name)
+    if dst is None:
+        dst = "tests/%s_%s.alif" % (allocate(), name.split("_", 1)[1])
+    plan.append((name, dst))
+
+if "--plan" in sys.argv:
+    moved = [(n, d) for n, d in plan if d not in previous_paths]
+    print("plan: %d programs to measure, %d at a name they do not have yet"
+          % (len(plan), len(moved)))
+    for name, dst in moved:
+        print("  %s -> %s" % (name, dst))
+    sys.exit(0)
+
+shutil.rmtree(STAGE, ignore_errors=True)
+os.makedirs(STAGE)
 
 promoted = 0
 port_holes = []
 new_crashes = []
-for name in names:
-    if name in SKIP:
-        continue
+generated = []          # (path, corpus name) of everything that is promoted
+staged = []             # (expected path, text) waiting for the commit phase
+written = set()         # every .alif this run put at a final path
+
+for name, dst in plan:
     src = os.path.join(CORPUS, name + ".alif")
-    index = promoted + 1
-    while "conf%02d" % index in reserved:
-        index += 1
-    dst_name = "conf%02d_%s.alif" % (index, name.split("_", 1)[1])
-    dst = os.path.join(ROOT, "tests", dst_name)
-    shutil.copyfile(src, dst)
+    dst_abs = os.path.join(ROOT, dst)
+    shutil.copyfile(src, dst_abs)
+    written.add(dst)
     # stdin comes from /dev/null, the way scripts/run-tests.sh does it: a
     # program that reads input must see end-of-file, not block the whole run.
-    run = subprocess.run([REF, dst], cwd=ROOT, stdin=subprocess.DEVNULL,
+    run = subprocess.run([REF, dst_abs], cwd=ROOT, stdin=subprocess.DEVNULL,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     # Only a program the two builds agree on belongs in the series: a program
     # that is a finding has to keep showing up as a diff, not as a test that
     # fails on the shipped build forever.
-    other = subprocess.run([CAND, dst], cwd=ROOT, stdin=subprocess.DEVNULL,
+    other = subprocess.run([CAND, dst_abs], cwd=ROOT, stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if other.stdout != run.stdout or other.returncode != run.returncode:
         # An address that moves between runs is not a divergence: compare the
@@ -97,7 +201,8 @@ for name in names:
         if (ADDRESS.sub("0xADDR", run.stdout.decode("utf-8", "replace"))
                 != ADDRESS.sub("0xADDR", other.stdout.decode("utf-8", "replace"))
                 or other.returncode != run.returncode):
-            os.remove(dst)
+            os.remove(dst_abs)
+            written.discard(dst)
             if name in KNOWN_DIFFS:
                 print("skip (documented difference, see scripts/conformance_known_diffs.txt): %s"
                       % name)
@@ -114,7 +219,8 @@ for name in names:
     # A crash is a finding too, not a test to keep: the program is not
     # promoted, and the empty output it would pin must never pass the gate.
     if run.returncode < 0 or other.returncode < 0:
-        os.remove(dst)
+        os.remove(dst_abs)
+        written.discard(dst)
         if name in KNOWN_CRASHES:
             print("skip (known language crash, signal %d): %s"
                   % (-min(run.returncode, other.returncode), name))
@@ -126,15 +232,29 @@ for name in names:
     text = run.stdout.decode("utf-8", "replace").replace(ROOT, "<repo>")
     if ADDRESS.search(text):
         # A memory address in the output cannot be pinned in an .expected file.
-        os.remove(dst)
+        os.remove(dst_abs)
+        written.discard(dst)
         print("skip (address in output): %s" % name)
         continue
-    with open(dst[:-5] + ".expected", "w", encoding="utf-8") as f:
+    stage_path = os.path.join(STAGE, os.path.basename(dst)[:-5] + ".expected")
+    with open(stage_path, "w", encoding="utf-8") as f:
         f.write(text)
-    generated.append(os.path.relpath(dst, ROOT))
+    staged.append((dst[:-5] + ".expected", stage_path))
+    generated.append((dst, name))
     promoted += 1
 
-io.open(MANIFEST, "w", encoding="utf-8").write("\n".join(generated) + "\n")
+# Commit phase: everything above measured clean, so now the series may change.
+for final, stage_path in staged:
+    shutil.move(stage_path, os.path.join(ROOT, final))
+shutil.rmtree(STAGE, ignore_errors=True)
+
+keep = set(p for p, _ in generated)
+for path in sorted(previous_paths - keep):
+    for victim in (path, path[:-5] + ".expected"):
+        if os.path.exists(os.path.join(ROOT, victim)):
+            os.remove(os.path.join(ROOT, victim))
+io.open(MANIFEST, "w", encoding="utf-8").write(
+    "\n".join("%s\t%s" % (path, name) for path, name in generated) + "\n")
 print("promoted %d programs to tests/confNN_*.alif" % promoted)
 if new_crashes:
     print("undocumented crashes: %d" % len(new_crashes))
