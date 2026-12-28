@@ -388,6 +388,7 @@ tests/conf320_chain.alif	num04_chain
 tests/conf321_int_edges.alif	num04_int_edges
 tests/conf322_literals.alif	num05_literals
 tests/conf323_mixed.alif	num05_mixed
+tests/conf452_print.alif	numedges01_print
 tests/conf324_float.alif	numfmt01_float
 tests/conf325_align.alif	numfmt02_align
 tests/conf326_percent.alif	numfmt03_percent
