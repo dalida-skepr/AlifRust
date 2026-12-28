@@ -498,6 +498,10 @@ jobs:
           make -j"$(nproc)" build/freezemodule
           find build/obj -name '*.o' ! -path '*FreezeModule*' -delete
           rm -f build/alif
+          # The freezemodule step above built the strings objects with the host
+          # compiler; the aarch64 link cannot take them, so they go too and the
+          # NDK compiler rebuilds them.
+          rm -f ../rust-port/ustr/bridges.o ../rust-port/ustr/switch.o
           # The strings crate is Rust, so it cross-builds for the same target the
           # NDK compiler links: a staticlib needs no linker from the NDK, only the
           # target spec. Without this the android build would be the one platform
