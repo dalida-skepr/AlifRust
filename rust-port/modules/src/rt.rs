@@ -49,6 +49,18 @@ extern "C" {
     pub fn alifRustC_ioIdSeekable() -> P;
     pub fn alifRustC_ioIdReadable() -> P;
     pub fn alifRustC_ioIdWritable() -> P;
+    // _io: الحالة والإغلاق
+    pub fn alifRustC_ioIdClosed() -> P;
+    pub fn alifRustC_ioIdIOBaseClosed() -> P;
+    pub fn alifRustC_ioStrClose() -> P;
+    pub fn alifRustC_ioNonePtr() -> P;
+    pub fn alifRustC_ioHasAttrWithError(o: P, name: P) -> i32;
+    pub fn alifRustC_ioGetOptionalAttr(o: P, name: P, res: *mut P) -> i32;
+    pub fn alifRustC_ioIsTrue(o: P) -> i32;
+    pub fn alifRustC_ioSetAttr(o: P, name: P, v: P) -> i32;
+    pub fn alifRustC_ioGetRaisedException() -> P;
+    pub fn alifRustC_ioChainExceptions1(e: P);
+    pub fn alifRustC_ioSetValueError(msg: *const std::ffi::c_char);
 
     // ---- الأخطاء ----
     pub fn alifRustC_errSetString(exc: P, message: *const c_char);
