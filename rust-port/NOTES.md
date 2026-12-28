@@ -3399,3 +3399,46 @@ only removing slow C++.
   وتسليمه على أنه رست. القياس المسجّل أعلاه أُخذ به ثم أُزيل المفتاح. وبقاء `ALIF_RUST_USTR` علمًا
   اختياريًا في `UStrObject.cpp` مؤقت: جعله دائمًا يحتاج تعريفه للكائن وحده في `Makefile` وربط
   `ustr_bridges.o` في البناء الافتراضي، وهو ملف العامل الرئيسي.
+
+## The one canonical benchmark build
+
+Every number quoted for this project must come from this configuration, or say plainly that it did
+not. It is what the release job builds (makebuild.yml, the last build step, whose output is what
+ships):
+
+```
+./configure
+ALIF_PGO=1 bash rust-port/build.sh          # Rust 1.101.0, PGO profile committed
+find build/obj -name "*.o" -delete; rm -f build/alif
+make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 \
+             USE_RUST_CLI=1 USE_RUST_USTR=1
+```
+
+and the reference it is measured against is `build/alif_cpp`, copied from a plain `make release`
+before any Rust object is linked in. No `USE_RUST_TYPES`, no `USE_RUST_MODULES`, no other flag: a
+build with extra defines is a different binary and its numbers do not belong in the same table.
+
+Audit of tonight's numbers against it:
+- The release body's numbers (0.84 / b5 1.07) were taken on an older tree, not this configuration,
+  which is why they are already marked as not reproducible.
+- My b1..b6 and b11 numbers were taken with `USE_RUST_TYPES=1` and `USE_RUST_MODULES=1` on top of
+  the canonical set, and with PGO on. They are not canonical. The relative shapes hold, the absolute
+  ratios may not.
+- The strings worker's b4 +21.8% / b5 +20.5% / b9 +23.3% came from a different configuration again,
+  which is why his same-tree A/B disagreed with them.
+
+So: the honest answer is that most numbers reported tonight were not taken under the canonical
+configuration. The ones that matter - the release body - get re-taken on the published artifact with
+the configuration above, in CI, before the body is edited again.
+
+## Blocker: making the strings flag permanent drags the eval crate in
+
+Tried it: USTR_DEF/OBJ/FILTER/PREP/LIBS made unconditional in Makefile and Makefile.in, so the
+default `make release` would build the Rust strings. It does not link: the strings code lives in the
+eval crate, so linking `libalif_eval.a` in the default build needs `alifRustC_eval_*` from
+eval/bridges.o, and with those comes the Rust eval loop - which turns the plain `make release`
+reference build into a Rust build.
+
+Decision (feb8788a): option 1. The strings code is its own crate (`rust-port/ustr`), the default
+build links only that crate, and the plain `make release` reference is C++ except for strings.
+The `#else` body is then dead weight and is deleted next.

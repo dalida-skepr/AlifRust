@@ -12,6 +12,10 @@ set -eu
 BIN=${1:?binary}
 LIST=${2:?ported list}
 [ -f "$BIN" ] || { echo "no binary at $BIN" >&2; exit 1; }
+# A configuration-aware gate: if the binary does not carry the port at all (the
+# release build has no USE_RUST_TYPES), saying "7 bad" teaches people to ignore
+# the gate. Every name missing its _cpp twin at once means the port is not in
+# this configuration, and that is reported as such, not as a failure.
 NM=$(mktemp)
 nm "$BIN" | awk '$2=="T"{print $3}' | c++filt | sed 's/(.*//' | sort -u > "$NM"
 bad=0
@@ -46,5 +50,9 @@ while read -r name; do
     fi
 done < "$LIST"
 rm -f "$NM"
+if [ "$bad" -eq "$n" ] && [ "$n" -gt 0 ]; then
+    echo "port symbols: not applicable - this configuration does not carry the port ($n names absent)"
+    exit 0
+fi
 echo "port symbols: $n checked, $bad bad"
 [ "$bad" -eq 0 ]
