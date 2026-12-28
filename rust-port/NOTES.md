@@ -3533,3 +3533,30 @@ broken. All three operators raise, are caught, and normal division still returns
 known-crash list; both now pass with real tracebacks, `conf122_traceback` with them, and
 the known-crash list is down from seven to four. Port and reference each report
 227 passed, 0 failed.
+
+### The zero-division fix is one instance of a file-wide pattern
+
+`LongObject.cpp` still has eighteen commented-out error raises, every one of them a path
+that returns null or -1 with nothing set for the caller to see. Two are typos that could
+never have compiled (`alifExcOverflowError_` with no leading underscore at 835, and
+`alifExc_typeError` at 1205), which is the tell: these were commented to get a build, not
+because the errors were wrong.
+
+	114, 132, 157   alifErr_noMemory        (allocation failures)
+	835             OverflowError, typo    "int too big to convert"
+	891             TypeError              "expect int, got"
+	897             ValueError             "Cannot convert negative int"
+	1205            TypeError, typo
+	1480            TypeError              intToDecimalString returned a str
+	1552, 1611      ValueError             _MAX_STR_DIGITS (to string)
+	2033            ValueError             string too large to convert
+	2310, 2457, 2486 ValueError            _MAX_STR_DIGITS (from string)
+	2337            ValueError             int() base out of range
+	3684            ValueError             (int_from_string tail)
+	4033, 4119      ValueError, typo       "negative shift count"
+
+Each is the same shape as the division bug: the guard fires, no exception is set, a null
+travels, and whatever uses it next decides whether the process survives. The reachable ones
+worth a test each, cheapest first: `int("x", 1)` (2337), `1 << -1` (4033/4119), and
+`int(b"\xff", ...)` negative-native-bytes (897). Fix the typo'd ones by writing the call
+correctly rather than uncommenting it.
