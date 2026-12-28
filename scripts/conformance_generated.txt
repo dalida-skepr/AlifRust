@@ -164,6 +164,7 @@ tests/conf435_exception_flow.alif	243_exception_flow
 tests/conf436_float_repr.alif	244_float_repr
 tests/conf437_repeat_alias.alif	245_repeat_alias
 tests/conf438_default_and_closure.alif	246_default_and_closure
+tests/conf439_class_attr_shadow.alif	247_class_attr_shadow
 tests/conf112_recursion.alif	24_recursion
 tests/conf113_closure.alif	25_closure
 tests/conf114_class.alif	26_class
