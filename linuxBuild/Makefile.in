@@ -81,7 +81,7 @@ EVAL_DIR = $(RUSTPORT_DIR)/eval
 ifeq ($(USE_RUST_EVAL), 1)
 	RUSTE_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifEval.o
 	RUSTE_OBJ = $(BUILD_DIR)/AlifEval_rustc.o
-	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/ustr_bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
+	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
 	RUSTE_PREP = $(EVAL_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifEval.o $(RUSTE_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	RUSTE_FILTER =
@@ -107,17 +107,52 @@ endif
 # USE_RUST_USTR=1: دوال النص المنقولة إلى رست. يُترجم UStrObject.cpp بالتعريف
 # ALIF_RUST_USTR وحده، فالأغلفة فيه تنادي رست، ويُستبدل كائنُه بـUStrObject_rustc.o
 # الذي تعيد ustr_switch_prep.sh تسمية الدوال المأخوذة فيه إلى <الاسم>_cpp.
-ifeq ($(USE_RUST_USTR), 1)
-	USTR_FILTER = $(OBJ_DIR)/AlifCore/Objects/UStrObject.o
-	USTR_OBJ = $(BUILD_DIR)/UStrObject_rustc.o
-	USTR_DEF = -DALIF_RUST_USTR=1
-	USTR_PREP = $(EVAL_DIR)/ustr_switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/UStrObject.o $(USTR_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
-	USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(EVAL_DIR)/ustr_switch.o
+# The flag is permanent, not a build option: the C++ formatter under the #else in
+# UStrObject.cpp is on its way out, and a switch nobody turns off is a switch
+# nobody tests. The define reaches UStrObject.o alone through its own compile
+# rule. The strings code has its own crate (rust-port/ustr), so this links only
+# that and the default build stays pure C++ everywhere else - the reference every
+# ratio in this project is measured against.
+USTR_DIR = $(RUSTPORT_DIR)/ustr
+USTR_FILTER = $(OBJ_DIR)/AlifCore/Objects/UStrObject.o
+USTR_OBJ = $(BUILD_DIR)/UStrObject_rustc.o
+USTR_DEF = -DALIF_RUST_USTR=1
+USTR_PREP = $(USTR_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/UStrObject.o $(USTR_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(USTR_DIR)/switch.o $(USTR_DIR)/bridges.o -Wl,--start-group $(USTR_LIBDIR)/libalif_ustr.a -Wl,--end-group
+
+# USTR_TARGET names the Rust target for a cross build (android passes
+# aarch64-linux-android); empty means the host.
+ifneq ($(USTR_TARGET),)
+	USTR_LIBDIR = $(USTR_DIR)/target/$(USTR_TARGET)/release
 else
+	USTR_LIBDIR = $(USTR_DIR)/target/release
+endif
+
+# The strings crate is part of the default build now, so building it is the
+# Makefile's job, not something every caller has to remember to do first. A job
+# that ran make release without rust-port/build.sh used to fail with "cannot find
+# ../rust-port/ustr/target/release/libalif_ustr.a".
+$(USTR_LIBDIR)/libalif_ustr.a: $(wildcard $(USTR_DIR)/src/*.rs) $(USTR_DIR)/Cargo.toml
+	@echo "== cargo: ustr $(USTR_TARGET)"
+	@cd $(USTR_DIR) && cargo build --release $(if $(USTR_TARGET),--target $(USTR_TARGET),)
+
+$(USTR_DIR)/bridges.o: $(USTR_DIR)/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(USTR_DIR)/switch.o: $(USTR_DIR)/switch.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/switch.o
+
+# Cross builds are the one exception: the strings crate is built for the host, so
+# an aarch64 link cannot take it. The android job passes USE_RUST_USTR=0 and says
+# so; until the crate is built for that target, that build keeps the C++ strings.
+ifeq ($(USE_RUST_USTR), 0)
 	USTR_FILTER =
 	USTR_DEF =
 	USTR_PREP = true
 	USTR_LIBS =
+	USTR_DEPS =
 endif
 
 # USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات، الترميزات، العشوائي، الوقت، الإشارة).
@@ -259,7 +294,7 @@ frozen_modules_folder:
 # يعتمد على جميع ملفات الكائنات (OBJECTS).
 # يتم استخدام العلامة النسبية | لتأكيد أن مسار الكائنات (BUILD_DIR)
 # يجب أن يكون موجودًا قبل بدء عملية الربط.
-$(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
+$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
@@ -277,7 +312,7 @@ $(TARGET_FREEZE): $(OBJECTS) | $(BUILD_DIR) frozen_modules_folder
 	@$(shell) mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/FrozenModules"
 
 
-$(TARGET_ALIF): $(OBJECTS) | $(BUILD_DIR)
+$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) | $(BUILD_DIR)
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o

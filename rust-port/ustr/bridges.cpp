@@ -9,6 +9,7 @@
 #include "alif.h"
 
 #include "AlifCore_Errors.h"
+#include "AlifCore_Format.h"
 #include "AlifCore_Object.h"
 #include "AlifCore_Hash.h"
 #include "AlifCore_UStrObject.h"
@@ -34,6 +35,22 @@ uint32_t alifRustC_ustrHashOffset(void) {
 
 uint32_t alifRustC_ustrObjectSize(void) {
 	return (uint32_t)sizeof(AlifObject);
+}
+
+/* ---- عقد محرّك التنسيق ---- */
+
+/* أعلام ++C تصل إلى رست كما هي، فلازمها أن تتطابق قيمًا. ترجع 0 عند التطابق،
+   وعدد الأعلام المختلفة غير ذلك. تُستدعى قبل أول جدول تنسيق، لا في المسار الحيّ. */
+extern "C" int alifRustC_formatFlags(void);
+
+int alifRustC_checkFormatFlags(void) {
+	int32_t r = alifRustC_formatFlags();
+	int32_t c = (int32_t)(F_LJUST | (F_SIGN << 4) | (F_BLANK << 8) | (F_ALT << 12) | (F_ZERO << 16));
+	int bad = 0;
+	for (int k = 0; k < 5; k++) {
+		if (((r >> (4 * k)) & 0xF) != ((c >> (4 * k)) & 0xF)) bad++;
+	}
+	return bad;
 }
 
 int64_t* alifRustC_ustrHashField(AlifObject* _o) {

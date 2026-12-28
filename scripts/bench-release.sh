@@ -12,8 +12,10 @@ ROUNDS=${1:-10}
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT" || exit 2
-NEW=linuxBuild/build/alif
-REF=linuxBuild/build/alif_cpp
+# Optional paths: the release job measures the artifact it is about to publish
+# against a reference built on the same runner, not the tree build.
+NEW=${2:-linuxBuild/build/alif}
+REF=${3:-linuxBuild/build/alif_cpp}
 for f in "$NEW" "$REF"; do
     [ -x "$f" ] || { echo "bench: missing $f" >&2; exit 2; }
 done

@@ -51,6 +51,16 @@ jobs:
       - name: keep the C++ reference
         run: cp build/alif build/alif_cpp
 
+      # publish measures the artifact against this, on the publishing runner, so
+      # the body's numbers describe the binary people download and not a tree
+      # build from some other machine.
+      - name: hand the C++ reference to the release workflow
+        uses: actions/upload-artifact@v4
+        with:
+          name: alif-cpp-reference
+          path: linuxBuild/build/alif_cpp
+          if-no-files-found: error
+
       - name: test C++ path
         run: bash ../scripts/run-tests.sh build/alif cpp
 
@@ -84,10 +94,9 @@ jobs:
           # does not rebuild an object because CPPFLAGS changed, so anything left
           # behind was linked into the shipped binary and made it slower than the
           # tree build it came from.
-          find build/obj -name "*.o" -delete 2>/dev/null || true
-          rm -f build/alif
           touch /tmp/alif-final-build-start
-          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1
+          # One script, so a local run and this job execute the same commands.
+          bash ../scripts/build-release.sh
 
       # A stale object is what a green CI looks like: no error, a working binary,
       # and a shipped artifact that is not the code we measured. So this asks for
@@ -341,6 +350,12 @@ jobs:
           name: alif-android-arm64
           path: dist/android
 
+      - name: download the C++ reference
+        uses: actions/download-artifact@v4
+        with:
+          name: alif-cpp-reference
+          path: dist/ref
+
       - name: download the Windows binary
         uses: actions/download-artifact@v4
         with:
@@ -390,6 +405,19 @@ jobs:
           AND=dist/android/alif-$VERSION-android-arm64
           test -f "$AND"
           cp "$AND" "dist/alif-$VERSION-android-arm64"
+          # The body's numbers are measured here, on this runner, against the
+          # artifact itself - not carried over from a tree build on another
+          # machine. If the measurement cannot run, the body says so instead of
+          # quoting an old number.
+          chmod +x dist/ref/alif_cpp
+          BENCH=$(bash scripts/bench-release.sh 10 "$PWD/dist/alif-$VERSION-linux-x86_64" "$PWD/dist/ref/alif_cpp" 2>/dev/null \
+                  | awk 'NR>1 && NF==4 {printf "%s %s; ", $1, $4}') || BENCH=""
+          if [ -n "$BENCH" ]; then
+            BENCH_LINE="benchmark: this artifact against the C++ reference built on the same runner,
+          ten interleaved rounds, medians, ratio Rust/C++ per program: $BENCH"
+          else
+            BENCH_LINE="benchmark: not measured on this artifact"
+          fi
           WIN=dist/win/Alif.exe
           test -f "$WIN"
           cp "$WIN" "dist/alif-$VERSION-windows-x86_64.exe"
@@ -413,9 +441,7 @@ jobs:
           the bare download is not executable until you chmod +x it, because the binary finds the standard library by searching upward from its
           own directory and the bare download has none. Set ALIF_CPP_EVAL=1 to run the C++
           interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one.
-          benchmark: this binary, downloaded from this release, measured against the C++ reference
-          built from the same commit - ten interleaved rounds, medians, per program:
-          b1_nested 0.81, b2_sort 0.70, b3_queens 0.92, b4_graph 0.95, b5_hash 1.07, b6_matmul 0.68;
+          $BENCH_LINE;
           total 0.84 (the Rust build is about 16% faster overall). b4 (graph traversal) is now level
           with the C++ - it was 47% behind this morning - and b5 (dict workload) is the one remaining
           gap, about 7% slower. b5 is a known gap, not an open bug: it runs module-level code, so
@@ -453,6 +479,16 @@ jobs:
         with:
           submodules: true
 
+      # The default build links the strings crate unconditionally, so this job
+      # needs the pinned Rust toolchain - the runner's default one is not the pin -
+      # with the android target's std installed. Without this step the crate would
+      # be built by whatever rustup the runner happens to ship.
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }} + android target
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-linux-android
+
       # Same mechanism as the upstream iskepr/Alif release workflow: the NDK that
       # ships on ubuntu-latest, the aarch64-linux-android24 clang++, and the C++ tree.
       - name: Build Android arm64 via NDK
@@ -471,7 +507,34 @@ jobs:
           make -j"$(nproc)" build/freezemodule
           find build/obj -name '*.o' ! -path '*FreezeModule*' -delete
           rm -f build/alif
-          make -j"$(nproc)" alif_release CPP="${CXX_BIN}"
+          # Cross builds must not inherit anything built earlier in this job or
+          # on another machine: the freezemodule step above compiles the strings
+          # objects with the host compiler, and the aarch64 link cannot take them.
+          # Everything this build could reuse goes, and what is left is checked
+          # after the build instead of assumed.
+          rm -f ../rust-port/ustr/bridges.o ../rust-port/ustr/switch.o
+          rm -rf ../rust-port/ustr/target/aarch64-linux-android ../rust-port/ustr/target/release
+          # The strings crate is Rust, so it cross-builds for the same target the
+          # NDK compiler links: a staticlib needs no linker from the NDK, only the
+          # target spec. Without this the android build would be the one platform
+          # still running the C++ formatter.
+          rustup target add aarch64-linux-android
+          # The switch renames symbols with objcopy, and the host objcopy cannot
+          # read an aarch64 object; the NDK ships one that can.
+          make -j"$(nproc)" alif_release CPP="${CXX_BIN}" USTR_TARGET=aarch64-linux-android \
+               OBJCOPY="$TOOLCHAIN/bin/llvm-objcopy"
+
+      - name: prove the cross build used only cross-built objects
+        working-directory: .
+        run: |
+          set -eu
+          NDK_DIR="${ANDROID_NDK_HOME:-$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n1)}"
+          READELF="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for o in rust-port/ustr/bridges.o rust-port/ustr/switch.o; do
+            test -f "$o" || { echo "::error ::$o was not rebuilt by the cross build"; exit 1; }
+            "$READELF" -h "$o" | grep -q 'AArch64' || {
+              echo "::error ::$o is not an aarch64 object - the clean step misses something"; exit 1; }
+          done
 
       - name: Verify the result really is aarch64
         working-directory: .

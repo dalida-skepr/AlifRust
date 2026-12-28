@@ -12,8 +12,8 @@ cd "$ROOT" || exit 2
 
 # لا يعمل الفحص إلا إذا تغيّر شيء يخصّ النص: كرين eval أو جسوره أو كائن النص.
 # غير ذلك يُتخطّى، لأن دقيقتين على كل التزام في الشجرة تجعل الناس تلتف على البوابة.
-CHANGED=$(git -C "$ROOT" status --porcelain -- rust-port/eval/src rust-port/eval/ustr_bridges.cpp rust-port/eval/ustr_switch.cpp source/AlifCore/Objects/UStrObject.cpp 2>/dev/null)
-STAGED=$(git -C "$ROOT" diff --cached --name-only -- rust-port/eval/src rust-port/eval/ustr_bridges.cpp rust-port/eval/ustr_switch.cpp source/AlifCore/Objects/UStrObject.cpp 2>/dev/null)
+CHANGED=$(git -C "$ROOT" status --porcelain -- rust-port/ustr/src rust-port/ustr/bridges.cpp rust-port/ustr/switch.cpp source/AlifCore/Objects/UStrObject.cpp 2>/dev/null)
+STAGED=$(git -C "$ROOT" diff --cached --name-only -- rust-port/ustr/src rust-port/ustr/bridges.cpp rust-port/ustr/switch.cpp source/AlifCore/Objects/UStrObject.cpp 2>/dev/null)
 if [ "${USTRCHECK_FORCE:-0}" != "1" ] and [ -z "$CHANGED" ] and [ -z "$STAGED" ]; then
 	echo "ustrcheck: skipped - nothing under the string path changed (USTRCHECK_FORCE=1 to force)"
 	exit 0
@@ -55,10 +55,10 @@ rm -f "$OBJ" \
 cp -f linuxBuild/build/alif "$TMP/alif_cpp"
 
 echo "ustrcheck: building the Rust path"
-c++ -std=c++20 -O2 -w $INC -c "$HERE/ustr_bridges.cpp" -o "$HERE/ustr_bridges.o" || fail "compile ustr_bridges.o"
+c++ -std=c++20 -O2 -w $INC -c "$HERE/../ustr/bridges.cpp" -o "$HERE/../ustr/bridges.o" || fail "compile ustr_bridges.o"
 rm -f "$OBJ" linuxBuild/build/alif
 ( cd linuxBuild && make release -j4 USE_RUST_EVAL=1 \
-    RUSTE_LIBS='-Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o $(EVAL_DIR)/ustr_bridges.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group' \
+    RUSTE_LIBS='-Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group' \
     > "$TMP/build-rust.log" 2>&1 ) || { tail -5 "$TMP/build-rust.log"; fail "build (rust)"; }
 cp -f linuxBuild/build/alif "$TMP/alif_rust"
 

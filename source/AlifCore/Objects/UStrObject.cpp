@@ -1634,68 +1634,9 @@ static AlifIntT uStr_fromFormatWriteStr(AlifUStrWriter* writer, AlifObject* str,
 
 
 
-static AlifIntT uStr_fromFormatWriteUTF8(AlifUStrWriter* writer, const char* str,
-	AlifSizeT width, AlifSizeT precision, AlifIntT flags) { // 2622
-	/* UTF-8 */
-	AlifSizeT* pconsumed = nullptr;
-	AlifSizeT length;
-	if (precision == -1) {
-		length = strlen(str);
-	}
-	else {
-		length = 0;
-		while (length < precision && str[length]) {
-			length++;
-		}
-		if (length == precision) {
-			pconsumed = &length;
-		}
-	}
-
-	if (width < 0) {
-		return uStr_decodeUTF8Writer(writer, str, length,
-			AlifErrorHandler_::Alif_Error_Replace, "replace", pconsumed);
-	}
-
-	AlifObject* unicode = alifUStr_decodeUTF8Stateful(str, length,
-		"replace", pconsumed);
-	if (unicode == nullptr)
-		return -1;
-
-	AlifIntT res = uStr_fromFormatWriteStr(writer, unicode,
-		width, -1, flags);
-	ALIF_DECREF(unicode);
-	return res;
-}
 
 
 
-static AlifIntT uStr_fromFormatWriteWCStr(AlifUStrWriter* _writer, const wchar_t* _str,
-	AlifIntT _width, AlifSizeT _precision, AlifIntT _flags) { // 2663
-	AlifSizeT length{};
-	if (_precision == -1) {
-		length = wcslen(_str);
-	}
-	else {
-		length = 0;
-		while (length < _precision and _str[length]) {
-			length++;
-		}
-	}
-
-	if (_width < 0) {
-		return alifUStrWriter_writeWideChar((AlifUStrWriter*)_writer,
-			_str, length);
-	}
-
-	AlifObject* unicode = alifUStr_fromWideChar(_str, length);
-	if (unicode == nullptr)
-		return -1;
-
-	AlifIntT res = uStr_fromFormatWriteStr(_writer, unicode, _width, -1, _flags);
-	ALIF_DECREF(unicode);
-	return res;
-}
 
 
 
@@ -1846,7 +1787,6 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 	case 'd': case 'i':
 	case 'o': case 'u': case 'x': case 'X':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
 		AlifFormatValue value{};
 		AlifIntT isUnsigned = (*_f != 'd' and *_f != 'i');
 		switch (sizemod) {
@@ -1876,7 +1816,9 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 			break;
 		}
 		value.type = sizemod;
-		AlifFormatSpec spec{ 'd', flags, width, precision };
+		/* الحرف الحقيقي، لا 'd' ثابتًا: المحرّك يختار الأساس والإشارة منه،
+		   فتمرير 'd' لمجموعة x/o/u/X كان يطبع قيمة `value.i` وحدها (صفرًا). */
+		AlifFormatSpec spec{ (AlifIntT)*_f, flags, width, precision };
 		uint32_t formatted[4096];
 		AlifSizeT n = alifRustUStr_formatTo(formatted, 4096, &spec, &value);
 		if (n < 0)
@@ -1889,90 +1831,10 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 		}
 		_f++;
 		return _f;
-#else
-		char buffer[MAX_INTMAX_CHARS];
-
-		// Fill buffer using sprinf, with one of many possible format
-		// strings, like "%llX" for `long long` in hexadecimal.
-		// The type/size is in `sizemod`; the format is in `*f`.
-
-		// Use macros with nested switches to keep the sprintf format strings
-		// as compile-time literals, avoiding warnings and maybe allowing
-		// optimizations.
-
-		// `SPRINT` macro does one sprintf
-		// Example usage: SPRINT("l", "X", unsigned long) expands to
-		// sprintf(buffer, "%" "l" "X", va_arg(*vargs, unsigned long))
-	#define SPRINT(SIZE_SPEC, FMT_CHAR, TYPE) \
-            sprintf(buffer, "%" SIZE_SPEC FMT_CHAR, va_arg(*_vargs, TYPE))
-
-		// One inner switch to handle all format variants
-	#define DO_SPRINTS(SIZE_SPEC, SIGNED_TYPE, UNSIGNED_TYPE)             \
-            switch (*_f) {                                                     \
-                case 'o': len = SPRINT(SIZE_SPEC, "o", UNSIGNED_TYPE); break; \
-                case 'u': len = SPRINT(SIZE_SPEC, "u", UNSIGNED_TYPE); break; \
-                case 'x': len = SPRINT(SIZE_SPEC, "x", UNSIGNED_TYPE); break; \
-                case 'X': len = SPRINT(SIZE_SPEC, "X", UNSIGNED_TYPE); break; \
-                default:  len = SPRINT(SIZE_SPEC, "d", SIGNED_TYPE); break;   \
-		}
-		switch (sizemod) {
-		case F_LONG:     DO_SPRINTS("l", long, unsigned long); break;
-		case F_LONGLONG: DO_SPRINTS("ll", long long, unsigned long long); break;
-		case F_SIZE:     DO_SPRINTS("z", AlifSizeT, AlifUSizeT); break;
-		case F_PTRDIFF:  DO_SPRINTS("t", ptrdiff_t, ptrdiff_t); break;
-		case F_INTMAX:   DO_SPRINTS("j", intmax_t, uintmax_t); break;
-		default:         DO_SPRINTS("", AlifIntT, AlifUIntT); break;
-		}
-	#undef SPRINT
-	#undef DO_SPRINTS
-
-		AlifIntT sign = (buffer[0] == '-');
-		len -= sign;
-
-		precision = ALIF_MAX(precision, len);
-		width = ALIF_MAX(width, precision + sign);
-		if ((flags & F_ZERO) and !(flags & F_LJUST)) {
-			precision = width - sign;
-		}
-
-		AlifSizeT spacepad = ALIF_MAX(width - precision - sign, 0);
-		AlifSizeT zeropad = ALIF_MAX(precision - len, 0);
-
-		if (ALIFUSTRWRITER_PREPARE(_writer, width, 127) == -1)
-			return nullptr;
-
-		if (spacepad and !(flags & F_LJUST)) {
-			if (alifUStr_fill(_writer->buffer, _writer->pos, spacepad, ' ') == -1)
-				return nullptr;
-			_writer->pos += spacepad;
-		}
-
-		if (sign) {
-			if (alifUStrWriter_writeChar(_writer, '-') == -1)
-				return nullptr;
-		}
-
-		if (zeropad) {
-			if (alifUStr_fill(_writer->buffer, _writer->pos, zeropad, '0') == -1)
-				return nullptr;
-			_writer->pos += zeropad;
-		}
-
-		if (alifUStrWriter_writeASCIIString(_writer, &buffer[sign], len) < 0)
-			return nullptr;
-
-		if (spacepad and (flags & F_LJUST)) {
-			if (alifUStr_fill(_writer->buffer, _writer->pos, spacepad, ' ') == -1)
-				return nullptr;
-			_writer->pos += spacepad;
-		}
-		break;
-#endif
 	}
 
 	case 'p':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
 		AlifFormatValue value{};
 		value.type = 11;
 		value.p = va_arg(*_vargs, void*);
@@ -1989,31 +1851,10 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 		}
 		_f++;
 		return _f;
-#else
-		char number[MAX_INTMAX_CHARS]{};
-
-		len = sprintf(number, "%p", va_arg(*_vargs, void*));
-
-		/* %p is ill-defined:  ensure leading 0x. */
-		if (number[1] == 'X')
-			number[1] = 'x';
-		else if (number[1] != 'x') {
-			memmove(number + 2, number,
-				strlen(number) + 1);
-			number[0] = '0';
-			number[1] = 'x';
-			len += 2;
-		}
-
-		if (alifUStrWriter_writeASCIIString(_writer, number, len) < 0)
-			return nullptr;
-		break;
-#endif
 	}
 
 	case 's':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
 		AlifFormatValue value{};
 		if (sizemod) { value.type = 9; value.p = (const void*)va_arg(*_vargs, const wchar_t*); }
 		else { value.type = 8; value.p = (const void*)va_arg(*_vargs, const char*); }
@@ -2030,25 +1871,10 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 		}
 		_f++;
 		return _f;
-#else
-		if (sizemod) {
-			const wchar_t* s = va_arg(*_vargs, const wchar_t*);
-			if (uStr_fromFormatWriteWCStr(_writer, s, width, precision, flags) < 0)
-				return nullptr;
-		}
-		else {
-			/* UTF-8 */
-			const char* s = va_arg(*_vargs, const char*);
-			if (uStr_fromFormatWriteUTF8(_writer, s, width, precision, flags) < 0)
-				return nullptr;
-		}
-		break;
-#endif
 	}
 
 	case 'U':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
 		AlifFormatValue value{};
 		value.type = 10;
 		value.o = (void*)va_arg(*_vargs, AlifObject*);
@@ -2065,18 +1891,10 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 		}
 		_f++;
 		return _f;
-#else
-		AlifObject* obj = va_arg(*_vargs, AlifObject*);
-
-		if (uStr_fromFormatWriteStr(_writer, obj, width, precision, flags) == -1)
-			return nullptr;
-		break;
-#endif
 	}
 
 	case 'V':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
 		AlifFormatValue value{};
 		value.type = 10;
 		value.o = (void*)va_arg(*_vargs, AlifObject*);
@@ -2095,35 +1913,10 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 		}
 		_f++;
 		return _f;
-#else
-		AlifObject* obj = va_arg(*_vargs, AlifObject*);
-		const char* str{};
-		const wchar_t* wstr{};
-		if (sizemod) {
-			wstr = va_arg(*_vargs, const wchar_t*);
-		}
-		else {
-			str = va_arg(*_vargs, const char*);
-		}
-		if (obj) {
-			if (uStr_fromFormatWriteStr(_writer, obj, width, precision, flags) == -1)
-				return nullptr;
-		}
-		else if (sizemod) {
-			if (uStr_fromFormatWriteWCStr(_writer, wstr, width, precision, flags) < 0)
-				return nullptr;
-		}
-		else {
-			if (uStr_fromFormatWriteUTF8(_writer, str, width, precision, flags) < 0)
-				return nullptr;
-		}
-		break;
-#endif
 	}
 
 	case 'S':
 	{
-#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)
 		AlifFormatValue value{};
 		value.type = 10;
 		value.o = (void*)va_arg(*_vargs, AlifObject*);
@@ -2140,19 +1933,6 @@ static const char* uStr_fromFormatArg(AlifUStrWriter* _writer,
 		}
 		_f++;
 		return _f;
-#else
-		AlifObject* obj = va_arg(*_vargs, AlifObject*);
-		AlifObject* str;
-		str = alifObject_str(obj);
-		if (!str)
-			return nullptr;
-		if (uStr_fromFormatWriteStr(_writer, str, width, precision, flags) == -1) {
-			ALIF_DECREF(str);
-			return nullptr;
-		}
-		ALIF_DECREF(str);
-		break;
-#endif
 	}
 
 	case 'R':
