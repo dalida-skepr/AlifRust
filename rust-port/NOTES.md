@@ -3795,3 +3795,14 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
   قدرة في مشغّل الاختبارات (ملف `.env` بجانب الاختبار) واختيار متغيّر آمن الأثر —
   لم أفعلها هنا لأن كل متغيّرات المسار تؤثر في إيجاد المكتبة القياسية.
 - 233/233 بالعلم (وبلا علم في التحقق المنفصل).
+
+### فخّ الكائنات القديمة يطال `GetPath.o` أيضًا
+
+- `GetPath.cpp` صار فيه تعريفات محاطة بـ`#ifndef ALIF_RUST_RUNTIME`، فوجب أن
+  يُعاد بناؤه قسرًا مثل `InitConfig.o` و`AlifRun.o`. لم يكن في القائمة، فبقي
+  كائنًا قديمًا في بعض البناءات: الرابط يطلب `alifRustGetPath_*` أو يحوّلها إلى
+  المسار ++C بصمت حسب آخر بناء. الأعراض: `undefined reference to
+  alifRustC_gpMethodCount` من الحزمة بينما الكائن لا يحمل رموز رست أصلًا.
+- الحل: أُضيف `GetPath.o` إلى `RUNTIME_PREP`/`RUNTIME_REBUILD`. القائمة الآن:
+  `AlifState`, `AlifLifeCycle`, `InitConfig`, `AlifRun`, `GetPath`.
+- تحقّق: بعد الإضافة، `nm` على الكائن وعلى الثنائي يجد `alifRustGetPath_wcharToDict`.
