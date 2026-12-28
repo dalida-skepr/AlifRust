@@ -175,8 +175,14 @@ RUNTIME_DIR = $(RUSTPORT_DIR)/runtime
 # هذان الكائنان يحملان تعريفات ++C المحاطة بـ#ifndef ALIF_RUST_RUNTIME، فلا بد من
 # إعادة بنائهما في كل بناء بغضّ النظر عن العلم، وإلا بقي كائن قديم من البناء السابق
 # يمرّر المسار الآخر بصمت (خطأ ربط أو سلوك مختلط).
-RUNTIME_PREP = rm -f $(OBJ_DIR)/AlifCore/Objects/AlifState.o $(OBJ_DIR)/AlifCore/Objects/AlifLifeCycle.o $(OBJ_DIR)/AlifCore/Objects/InitConfig.o $(OBJ_DIR)/AlifCore/Objects/AlifRun.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
-RUNTIME_REBUILD = $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/AlifState.cpp -o $(OBJ_DIR)/AlifCore/Objects/AlifState.o && $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/AlifLifeCycle.cpp -o $(OBJ_DIR)/AlifCore/Objects/AlifLifeCycle.o && $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/InitConfig.cpp -o $(OBJ_DIR)/AlifCore/Objects/InitConfig.o && $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/AlifRun.cpp -o $(OBJ_DIR)/AlifCore/Objects/AlifRun.o && $(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
+# القائمة **مشتقّة لا محفوظة**: كل ملف مصدر فيه تعريف محاط بـ`#ifndef ALIF_RUST_RUNTIME`
+# يجب أن يُعاد بناؤه قسرًا، وإلا بقي كائن قديم يمرّر المسار الآخر بصمت. القائمة
+# اليدوية أخطأت أربع مرات (AlifState, AlifLifeCycle, InitConfig, AlifRun, GetPath)،
+# فهي الآن تُحسب من المصادر نفسها.
+RUNTIME_GUARDED_SRCS := $(shell grep -rl 'ifndef ALIF_RUST_RUNTIME' $(SOURCE_DIR) --include=*.cpp 2>/dev/null)
+RUNTIME_GUARDED_OBJS := $(patsubst $(SOURCE_DIR)/%.cpp,$(OBJ_DIR)/%.o,$(RUNTIME_GUARDED_SRCS))
+RUNTIME_PREP = rm -f $(RUNTIME_GUARDED_OBJS)
+RUNTIME_REBUILD = $(foreach _o,$(RUNTIME_GUARDED_OBJS),$(CPP) $(CPPFLAGS) -c $(patsubst $(OBJ_DIR)/%.o,$(SOURCE_DIR)/%.cpp,$(_o)) -o $(_o) &&) true
 ifeq ($(USE_RUST_RUNTIME), 1)
 	CPPFLAGS += -DALIF_RUST_RUNTIME
 	RUNTIME_LIBS = $(RUNTIME_DIR)/bridges.o -Wl,--start-group $(RUNTIME_DIR)/target/release/libalif_runtime.a -Wl,--end-group

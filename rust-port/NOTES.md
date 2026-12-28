@@ -3806,3 +3806,16 @@ another directory, relative path)`. وهو موصول بـ`commit-if-green.sh`.
 - الحل: أُضيف `GetPath.o` إلى `RUNTIME_PREP`/`RUNTIME_REBUILD`. القائمة الآن:
   `AlifState`, `AlifLifeCycle`, `InitConfig`, `AlifRun`, `GetPath`.
 - تحقّق: بعد الإضافة، `nm` على الكائن وعلى الثنائي يجد `alifRustGetPath_wcharToDict`.
+
+### القائمة اليدوية استُبدلت بقائمة مشتقّة (وبوّابة)
+
+- `RUNTIME_PREP`/`RUNTIME_REBUILD` في `Makefile.in` لم تعُد مكتوبة باليد:
+  `RUNTIME_GUARDED_SRCS` تُحسب بـ`grep -rl 'ifndef ALIF_RUST_RUNTIME'` على
+  `source/`، والكائنات تُشتق منها بـ`patsubst`، والبناء القسري بـ`foreach`.
+  أي ملف جديد فيه تعريف محاط يدخل القائمة تلقائيًا.
+- وبوّابة `scripts/check-runtime-guards.sh` تتحقق أن الاشتقاق يغطي كل مصدر فيه
+  تعريف محاط، وموصولة بـ`commit-if-green.sh`. جرّبتها بالفشل: بتضييق الـgrep إلى
+  ملف واحد قالت `GUARD CHECK FAILED (4 ملفًا)` وسمّت الأربعة، وبالإرجاع قالت
+  `guard check: OK (5 كائنًا)`.
+- السبب أن القائمة اليدوية أخطأت أربع مرات: `AlifState`, `AlifLifeCycle`,
+  `InitConfig`, `AlifRun`, `GetPath` — كل واحدة أُضيفت بعد عطل.

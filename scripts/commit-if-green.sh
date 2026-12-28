@@ -27,6 +27,14 @@ if ! ( cd linuxBuild && make release $CANON_FLAGS -j4 > /tmp/alif-build.log 2>&1
     exit 1
 fi
 
+echo "== runtime guard coverage"
+if ! ./scripts/check-runtime-guards.sh > /tmp/alif-guards.log 2>&1; then
+    echo "GUARD CHECK FAILED - nothing committed"
+    cat /tmp/alif-guards.log
+    exit 1
+fi
+tail -1 /tmp/alif-guards.log
+
 echo "== rust crates"
 # The Rust crates are part of the build too: a C++ green build with a crate that
 # does not compile still ships a red CI run. This is the hole that let three
