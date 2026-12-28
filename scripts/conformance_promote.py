@@ -37,6 +37,9 @@ if os.path.exists(KNOWN_CRASHES_FILE):
             KNOWN_CRASHES.add(line)
 
 SKIP = {"02_float", "04_bitwise", "37_file_io",
+        # Prints النظام.مسار, which contains the program's own directory: the
+        # output changes with where the program sits, so it cannot be pinned.
+        "lib03_sys_names",
         "90_file_no_close", "91_file_two_handles", "92_file_read_after_close",
         "93_file_missing", "94_file_append", "95_file_binary"}
 
@@ -44,6 +47,24 @@ if not os.path.exists(REF):
     sys.exit("no reference binary at %s" % REF)
 
 names = sorted(f[:-5] for f in os.listdir(CORPUS) if f.endswith(".alif"))
+suffixes = {n.split("_", 1)[1] for n in names if "_" in n}
+CONF_RE = re.compile(r"^conf\d+_(.+)$")
+reserved = set()
+for f in os.listdir(os.path.join(ROOT, "tests")):
+    m = CONF_RE.match(f)
+    if not m:
+        continue
+    if f.endswith(".alif") and m.group(1) in suffixes:
+        # Generated from the corpus by an earlier run: it is rebuilt below, and
+        # leaving the old copy would double-count it in the gate.
+        for victim in (f, f[:-5] + ".expected"):
+            path = os.path.join(ROOT, "tests", victim)
+            if os.path.exists(path):
+                os.remove(path)
+    elif f.endswith(".alif"):
+        # A hand-written test that came from main: its number must not be reused.
+        reserved.add(f[:f.index("_")])
+
 promoted = 0
 port_holes = []
 new_crashes = []
@@ -51,7 +72,10 @@ for name in names:
     if name in SKIP:
         continue
     src = os.path.join(CORPUS, name + ".alif")
-    dst_name = "conf%02d_%s.alif" % (promoted + 1, name.split("_", 1)[1])
+    index = promoted + 1
+    while "conf%02d" % index in reserved:
+        index += 1
+    dst_name = "conf%02d_%s.alif" % (index, name.split("_", 1)[1])
     dst = os.path.join(ROOT, "tests", dst_name)
     shutil.copyfile(src, dst)
     run = subprocess.run([REF, dst], cwd=ROOT, stdout=subprocess.PIPE,

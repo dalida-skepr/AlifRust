@@ -391,6 +391,23 @@ The file extension must be the Latin `.alif` or `.aliflib`: `وحدة_مهارة
 `وحدة_مهارة.الف` is not found (`خطأ_مكتبة_غير_موجودة`). There is no environment-variable
 search path. A module's top-level names are reached with a dot: `وحدة_مهارة.س`.
 
+### 11a. What the standard modules actually contain
+
+Measured by asking each module for the name and catching the error, on both builds. A name
+that is not listed here was tried and is missing.
+
+| Module | Names that exist | Names that are missing |
+|---|---|---|
+| `الرياضيات` | `جذر`, `لوغ`, `جيب`, `ظل`, `درجة`, `راديان` | `مطلق`, `تاو`, `جتا`, `تمام`, `اس`, `اس10`, `تقريب`, `اقصى`, `ادنى`, `جمع`, `متبقي`, `عشوائي` |
+| `الوقت` | `وقت` | `نوم`, `تاريخ`, `ساعة`, `عداد` |
+| `النظام` | `مسار` (list of search paths), `منصة` (`"لينكس"`) | `وسائط`, `خروج`, `اصدار`, `بيئة` |
+
+Two traps around module attributes:
+- The name after the dot has to be an Arabic identifier. `النظام.stdin` is a syntax error, and
+  so is `النظام.خطأ` because `خطأ` is a keyword.
+- `من الرياضيات استورد لا_يوجد` and the same with `الوقت` or `النظام` crash the process with
+  SIGSEGV instead of raising, so a wrong name in an import line kills the program silently.
+
 ---
 
 ## 12. Builtins that exist
