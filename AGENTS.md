@@ -48,6 +48,11 @@ Every instruction the owner gives is appended here as a rule, in English, in his
   column shows one diff the tree does not have (`ustr07_replace_empty`: the tarball still
   raises the empty-replacement MemoryError that 544eb52b fixed), so the published binary
   is behind the source. Anyone reading "3 differ" without that line will assume port work.
+- **Rule: a benchmark comparison names the commit of both binaries.** One commit is half a
+  provenance. Two binaries can be stale together, so identical checksums prove only that
+  they agree with each other, not that either is the tree under test. `benchmarks/README.md`
+  now says so where the table is, and the 2026-12-28 re-measurement at main `544eb52b`
+  is there beside the old baseline so the gap is visible instead of guessed.
 - Commit messages stay in Arabic.
 
 ## Never commit on a red build

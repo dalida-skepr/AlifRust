@@ -20,6 +20,29 @@ Measured on the C++ build (alif 5.4.0, g++ 11.4, -O2), 3 runs each, output to
 /dev/null, wall clock, RSS from child max RSS. Variance across runs is under 3%
 except b2 (1916-1967 ms).
 
+**The table above carries no commit, so it is a historical record and not a
+comparison.** Re-measured on 2026-12-28 at main `544eb52b`, both binaries built
+from that tree, 5 runs each, best-of and typical shown, output to /dev/null:
+
+| program | C++ reference (`alif-cpp`) | Rust tree build (`alif`) | checksum |
+|---|---|---|---|
+| b1_nested | 739 ms | 710 ms | 1347257741 (both) |
+| b2_sort | 1396 ms | 1250 ms | 31950-2147465837 (both) |
+| b3_queens | 774 ms | 835 ms | 2680 (both) |
+| b4_graph | 781 ms | 994 ms | 1520000 (both) |
+| b5_hash | 882 ms | 1105 ms | 40000 (both) |
+| b6_matmul | 945 ms | 825 ms | 0 (both) |
+
+Two facts to keep straight. The checksums are identical on both builds for all
+six, which is the invariant: a faster run that prints a different value is wrong,
+not faster. The times are 25-35% below the table above on every program, which
+means the table was measured on a tree nobody can name - not that the code got
+faster in a way anyone proved. A benchmark comparison names the commit of **both**
+binaries; one commit is half a provenance.
+
+The port is not uniformly faster: it wins on b1, b2 and b6 (allocation-heavy) and
+loses on b3, b4 and b5 (dict lookup, attribute access, graph traversal).
+
 b7/b8/b9 split b5 into its three costs so a change can be attributed instead of
 guessed. Always report the same split on the three builds: the plain C++ build,
 the same build with the Rust path enabled, and the Rust path plus the change under
