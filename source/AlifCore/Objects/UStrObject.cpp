@@ -5906,37 +5906,8 @@ static AlifHashT uStr_hash(AlifObject* _self) { // 11663
 }
 
 
-static AlifObject* uStr_isasciiImpl(AlifObject* _self) { // 11743
-	return alifBool_fromLong(ALIFUSTR_IS_ASCII(_self));
-}
 
 
-static AlifObject* uStr_isalnumImpl(AlifObject* _self) { // 11976
-	AlifIntT kind{};
-	const void* data{};
-	AlifSizeT len{}, i{};
-
-	kind = ALIFUSTR_KIND(_self);
-	data = ALIFUSTR_DATA(_self);
-	len = ALIFUSTR_GET_LENGTH(_self);
-
-	/* Shortcut for single character strings */
-	if (len == 1) {
-		const AlifUCS4 ch = ALIFUSTR_READ(kind, data, 0);
-		return alifBool_fromLong(alifUStr_isalnum(ch));
-	}
-
-	/* Special case for empty strings */
-	if (len == 0)
-		ALIF_RETURN_FALSE;
-
-	for (i = 0; i < len; i++) {
-		const AlifUCS4 ch = ALIFUSTR_READ(kind, data, i);
-		if (!alifUStr_isalnum(ch))
-			ALIF_RETURN_FALSE;
-	}
-	ALIF_RETURN_TRUE;
-}
 
 
 
@@ -6114,32 +6085,8 @@ static AlifObject* uStr_rpartition(AlifObject* _self, AlifObject* _sep) { // 129
 }
 
 
-static AlifObject* uStr_removePrefixImpl(AlifObject* _self,
-	AlifObject* _prefix) { // 12606
-    AlifIntT match = tail_match(_self, _prefix, 0, ALIF_SIZET_MAX, -1);
-    if (match == -1) {
-        return nullptr;
-    }
-    if (match) {
-        return alifUStr_subString(_self, ALIFUSTR_GET_LENGTH(_prefix),
-                                   ALIFUSTR_GET_LENGTH(_self));
-    }
-    return uStr_resultUnchanged(_self);
-}
 
 
-static AlifObject* uStr_removeSuffixImpl(AlifObject* _self,
-	AlifObject* _suffix) { // 12634
-    AlifIntT match = tail_match(_self, _suffix, 0, ALIF_SIZET_MAX, +1);
-    if (match == -1) {
-        return nullptr;
-    }
-    if (match) {
-        return alifUStr_subString(_self, 0, ALIFUSTR_GET_LENGTH(_self)
-                                            - ALIFUSTR_GET_LENGTH(_suffix));
-    }
-    return uStr_resultUnchanged(_self);
-}
 
 
 
@@ -7473,4 +7420,22 @@ AlifStatus _alifUnicode_initEncodings(AlifThread* _thread) { // 16100
 
 	//return init_stdioEncoding(_thread->interpreter); //* todo
 	return ALIFSTATUS_OK(); //* alif
+}
+
+/* الأغلفة الأربعة التي تناديها جداول clinic: المنطق في رست، وهذه تبقى هنا
+   لأن المولَّد يصرّح بها ويستدعيها. */
+static AlifObject* uStr_isasciiImpl(AlifObject* _self) {
+	return _alifUStr_isAscii(_self);
+}
+
+static AlifObject* uStr_isalnumImpl(AlifObject* _self) {
+	return _alifUStr_isAlnum(_self);
+}
+
+static AlifObject* uStr_removePrefixImpl(AlifObject* _self, AlifObject* _prefix) {
+	return _alifUStr_removePrefix(_self, _prefix);
+}
+
+static AlifObject* uStr_removeSuffixImpl(AlifObject* _self, AlifObject* _suffix) {
+	return _alifUStr_removeSuffix(_self, _suffix);
 }

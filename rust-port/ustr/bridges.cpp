@@ -233,6 +233,16 @@ int64_t alifRustC_sizeTMax(void) {
 	return (int64_t)ALIF_SIZET_MAX;
 }
 
+/* ---- الاستعلام (isascii/isalnum) ---- */
+
+AlifObject* alifRustC_boolFromLong(int _v) {
+	return alifBool_fromLong((AlifIntT)_v);
+}
+
+int alifRustC_ustrIsAlnum(uint32_t _ch) {
+	return alifUStr_isalnum((AlifUCS4)_ch) ? 1 : 0;
+}
+
 /* ---- التقسيم إلى قائمة (split) ---- */
 
 /* قائمة من مراجع مسروقة: العناصر تُوضع كما هي، بلا نسخ ولا INCREF إضافي. */

@@ -26,6 +26,10 @@ extern void _alifUStr_fastFill(AlifObject*, AlifSizeT, AlifSizeT, AlifUCS4); // 
 extern AlifObject* _alifUStr_doStrip(AlifObject*, AlifIntT);
 extern AlifObject* _alifUStr_split(AlifObject*, AlifObject*, AlifSizeT);
 extern AlifObject* _alifUStr_rsplit(AlifObject*, AlifObject*, AlifSizeT);
+extern AlifObject* _alifUStr_isAscii(AlifObject*);
+extern AlifObject* _alifUStr_isAlnum(AlifObject*);
+extern AlifObject* _alifUStr_removePrefix(AlifObject*, AlifObject*);
+extern AlifObject* _alifUStr_removeSuffix(AlifObject*, AlifObject*);
 
 extern void _alifUStr_fastCopyCharacters(AlifObject*, AlifSizeT,
 	AlifObject*, AlifSizeT, AlifSizeT); // 55
