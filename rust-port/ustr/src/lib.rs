@@ -56,6 +56,16 @@ extern "C" {
     fn alifRustC_excOverflowError() -> P;
     fn alifRustC_errSetString(exc: P, message: *const c_char);
     fn alifRustC_sizeTMax() -> i64;
+
+    // ---- الضم (join) ----
+    fn alifRustC_ustrCheckExact(o: P) -> i32;
+    fn alifRustC_ustrFromOrdinal(ordinal: i32) -> P;
+    fn alifRustC_incref(o: P);
+    fn alifRustC_decref(o: P);
+    fn alifRustC_joinBegin(seq: P, len: *mut i64, items: *mut *const P) -> *mut c_void;
+    fn alifRustC_joinEnd(token: *mut c_void);
+    fn alifRustC_joinSepTypeError(sep: P);
+    fn alifRustC_joinItemTypeError(i: i64, item: P);
 }
 
 /// الإزاحتان التي يعرفهما رست للطول والبصمة. تُقارنان بإزاحتي ++C قبل أول استعمال.
@@ -1070,4 +1080,151 @@ unsafe fn formatStr(
     }
     core::ptr::copy_nonoverlapping(outBuf.as_ptr(), out, outLen);
     outLen as i64
+}
+
+/// `alifUStr_joinArray`: ضمّ مصفوفة نصوص بفاصل واحد.
+///
+/// المسار الساخن هنا هو نسخ وحدات متجاورة: إن كانت كل العناصر والفاصل من النوع
+/// نفسه (كلها بايت واحد مثلًا) تُنسخ الذاكرة دفعةً لكل عنصر بلا عبور الجسر لكل
+/// محرف، وإلا يُنسخ محرفًا محرفًا عبر `_alifUStr_fastCopyCharacters`.
+///
+/// السلوك المنقول حرفيًا من ++C: الطول صفر يرد النص الفارغ، وعنصر واحد نصّي
+/// بالضبط يرد نفسه بمرجع جديد بلا نسخ، والفاصل الغائب (nullptr) يعني مسافة.
+/// الرسالتان اللتان كانتا معلَّقتين في ++C (فاصل غير نصي، عنصر غير نصي) أُعيدتا
+/// هنا: كانتا ترد nullptr بلا استثناء، وهو نفس صنف بقية عيوب الشجرة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_joinArray(sep_: P, items: *const P, seqLen: i64) -> P {
+    ensure_layout();
+
+    if seqLen == 0 {
+        return alifRustC_ustrResultUnchanged(alifRustC_ustrEmpty());
+    }
+
+    // الفاصل الذي نملكه (ونحرّره في النهاية)، والفاصل المقترض من المستدعي.
+    let mut sep: P = null_mut();
+    let mut sep_len: i64 = 0;
+    let mut max_char: u32 = 0;
+
+    if seqLen == 1 {
+        let item = *items;
+        if alifRustC_ustrCheckExact(item) != 0 {
+            return alifRustC_ustrResultUnchanged(item);
+        }
+        sep_len = 0;
+        max_char = 0;
+    } else if sep_.is_null() {
+        sep = alifRustC_ustrFromOrdinal(0x20);
+        if sep.is_null() {
+            return null_mut();
+        }
+        sep_len = 1;
+        max_char = 0x20;
+    } else {
+        if alifRustC_ustrCheck(sep_) == 0 {
+            alifRustC_joinSepTypeError(sep_);
+            return null_mut();
+        }
+        sep = sep_;
+        sep_len = alifRustC_ustrLen(sep_);
+        max_char = alifRustC_ustrMaxChar(sep_);
+        alifRustC_incref(sep_);
+    }
+
+    // آخر ما كُتب: الفاصل أولًا، ثم العنصر السابق، لمعرفة إن كان النوع واحدًا.
+    let mut last: P = if seqLen > 1 { sep } else { null_mut() };
+    let mut total: i64 = 0;
+    let mut use_memcpy = true;
+
+    for i in 0..seqLen {
+        let item = *items.offset(i as isize);
+        if alifRustC_ustrCheck(item) == 0 {
+            alifRustC_joinItemTypeError(i, item);
+            alifRustC_decref(sep);
+            return null_mut();
+        }
+        let mut add = alifRustC_ustrLen(item) as u64;
+        max_char = core::cmp::max(max_char, alifRustC_ustrMaxChar(item));
+        if i != 0 {
+            add += sep_len as u64;
+        }
+        if add > (alifRustC_sizeTMax() as u64 - total as u64) {
+            set_err(
+                alifRustC_excOverflowError(),
+                c"نتائج ضم() طويلة جداً ولا يمكن تخزينها في نوع نصوص ألف",
+            );
+            alifRustC_decref(sep);
+            return null_mut();
+        }
+        total += add as i64;
+        if use_memcpy && !last.is_null() {
+            if alifRustC_ustrKind(last) != alifRustC_ustrKind(item) {
+                use_memcpy = false;
+            }
+        }
+        last = item;
+    }
+
+    let res = alifRustC_ustrNew(total, max_char);
+    if res.is_null() {
+        alifRustC_decref(sep);
+        return null_mut();
+    }
+
+    if use_memcpy {
+        let kind = alifRustC_ustrKind(res) as isize;
+        let mut dst = alifRustC_ustrDataMut(res) as *mut u8;
+        let sep_data = if sep_len != 0 {
+            alifRustC_ustrData(sep) as *const u8
+        } else {
+            core::ptr::null()
+        };
+        for i in 0..seqLen {
+            let item = *items.offset(i as isize);
+            if i != 0 && sep_len != 0 {
+                let n = (kind * sep_len as isize) as usize;
+                core::ptr::copy_nonoverlapping(sep_data, dst, n);
+                dst = dst.add(n);
+            }
+            let item_len = alifRustC_ustrLen(item);
+            if item_len != 0 {
+                let n = (kind * item_len as isize) as usize;
+                core::ptr::copy_nonoverlapping(alifRustC_ustrData(item) as *const u8, dst, n);
+                dst = dst.add(n);
+            }
+        }
+    } else {
+        let mut off: i64 = 0;
+        for i in 0..seqLen {
+            let item = *items.offset(i as isize);
+            if i != 0 && sep_len != 0 {
+                alifRustC_ustrFastCopy(res, off, sep, 0, sep_len);
+                off += sep_len;
+            }
+            let item_len = alifRustC_ustrLen(item);
+            if item_len != 0 {
+                alifRustC_ustrFastCopy(res, off, item, 0, item_len);
+                off += item_len;
+            }
+        }
+    }
+
+    alifRustC_decref(sep);
+    res
+}
+
+/// `alifUStr_join`: نفس الضمّ، لكن المتسلسلة تُقرأ بـalifSequence_fast في الجسر
+/// (ومعه القسم الحرج للقائمة)، والمنطق هنا كما هو.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_join(separator: P, seq: P) -> P {
+    ensure_layout();
+
+    let mut len: i64 = 0;
+    let mut items: *const P = core::ptr::null();
+    let token = alifRustC_joinBegin(seq, &mut len, &mut items);
+    if token.is_null() {
+        return null_mut();
+    }
+    let res = alifRustUStr_joinArray(separator, items, len);
+    alifRustC_joinEnd(token);
+    res
 }

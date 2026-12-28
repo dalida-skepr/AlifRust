@@ -8,6 +8,8 @@
 
 #include "alif.h"
 
+#include "AlifCore_Abstract.h"
+#include "AlifCore_CriticalSection.h"
 #include "AlifCore_Errors.h"
 #include "AlifCore_Format.h"
 #include "AlifCore_Object.h"
@@ -16,6 +18,7 @@
 #include "UStrObject.h"
 
 #include <cstddef>
+#include <new>
 
 /* دالتان معرَّفتان في UStrObject.cpp بلا تصريح في ترويسة */
 extern AlifObject* alifUStr_fromObject(AlifObject*);
@@ -228,6 +231,82 @@ void alifRustC_errSetString(AlifObject* _exc, const char* _message) {
 
 int64_t alifRustC_sizeTMax(void) {
 	return (int64_t)ALIF_SIZET_MAX;
+}
+
+/* ---- الضم (join) ---- */
+
+int alifRustC_ustrCheckExact(AlifObject* _o) {
+	return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0;
+}
+
+AlifObject* alifRustC_ustrFromOrdinal(int32_t _ordinal) {
+	return alifUStr_fromOrdinal((AlifIntT)_ordinal);
+}
+
+void alifRustC_incref(AlifObject* _o) {
+	ALIF_INCREF(_o);
+}
+
+/* XDECREF لا DECREF: رست يحرّر الفاصل في نهاية الضم وقد يكون nullptr حين
+   يكون الفاصل ضمنيًا (عنصر واحد، أو خطأ قبل اختياره). */
+void alifRustC_decref(AlifObject* _o) {
+	ALIF_XDECREF(_o);
+}
+
+/* الحاوية تُفتح هنا: alifSequence_fast والقسم الحرج (يُقفل للقائمة بالضبط
+   وحدها)، ويبقى المقبض مفتوحًا ما دامت العناصر تُقرأ، لأن القفل هو ما يحميها.
+   المنطق كله - الطول والنسخ - في رست. */
+struct AlifJoinCtx {
+	AlifObject* fSeq;
+	AlifCriticalSection cs;
+	bool locked;
+};
+
+void* alifRustC_joinBegin(AlifObject* _seq, int64_t* _len, const void*** _items) {
+	AlifObject* fSeq = alifSequence_fast(_seq,
+		"يمكن ربط أنواع يمكن التكرار عليها فقط مثل الحاويات 'مصفوفة، مترابطة ...'");
+	if (fSeq == nullptr) {
+		return nullptr;
+	}
+	AlifJoinCtx* ctx = new (std::nothrow) AlifJoinCtx{};
+	if (ctx == nullptr) {
+		ALIF_DECREF(fSeq);
+		/* لا كائن استثناء للذاكرة في الشجرة (انظر تعليقي الموضعين في
+		   AlifEval.cpp)؛ الخطأ هنا نادر ولا يخصّ اللغة. */
+		alifErr_setString(_alifExcRuntimeError_, "نقص في الذاكرة عند تجهيز ضم");
+		return nullptr;
+	}
+	ctx->fSeq = fSeq;
+	ctx->locked = ALIFLIST_CHECKEXACT(ALIFOBJECT_CAST(_seq));
+	if (ctx->locked) {
+		_alifCriticalSection_begin(&ctx->cs, ALIFOBJECT_CAST(_seq));
+	}
+	*_items = (const void**)ALIFSEQUENCE_FAST_ITEMS(fSeq);
+	*_len = (int64_t)ALIFSEQUENCE_FAST_GET_SIZE(fSeq);
+	return (void*)ctx;
+}
+
+void alifRustC_joinEnd(void* _token) {
+	AlifJoinCtx* ctx = (AlifJoinCtx*)_token;
+	if (ctx == nullptr) {
+		return;
+	}
+	if (ctx->locked) {
+		alifCriticalSection_end(&ctx->cs);
+	}
+	ALIF_DECREF(ctx->fSeq);
+	delete ctx;
+}
+
+/* الرسائل التي كانت معلَّقة في ++C: العنصر والفاصل غير النصيّين. */
+void alifRustC_joinSepTypeError(AlifObject* _sep) {
+	alifErr_format(_alifExcTypeError_, "الفاصل: متوقع نص، وُجد %.80s",
+		ALIF_TYPE(_sep)->name);
+}
+
+void alifRustC_joinItemTypeError(int64_t _i, AlifObject* _item) {
+	alifErr_format(_alifExcTypeError_, "عنصر المتسلسلة %zd: متوقع نص، وُجد %.80s",
+		(AlifSizeT)_i, ALIF_TYPE(_item)->name);
 }
 
 }
