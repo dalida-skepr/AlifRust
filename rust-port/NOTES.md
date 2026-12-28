@@ -4674,3 +4674,15 @@ The opposite mistake is the same mistake. "Both builds agree" meant 266 green
 tests that cannot see formatting at all, because both binaries format strings
 through the same Rust engine. A corpus that passes under both builds is evidence
 about what it exercises, and it exercises nothing on that path.
+
+## حقيقة لغة لا عيب: الأصناف المعرَّفة في ألف لا تُحمّل المؤثرات (2026-12-28)
+
+- المقيس (`tests/conformance/dunder01_operators.alif`، والبناءان متطابقان): صنف
+  يعرّف `__add__` و`__radd__` و`__eq__` و`__len__` و`__str__` لا يُستدعى منه شيء.
+  `ا + ب` يرفع «عملية غير مدعومة +: 'ع' و 'ع'»، و`5 + ا` يرفع «... 'صحيح' و 'ع'»،
+  و`ا == ب` يعطي خطأ (هوية لا `__eq__`)، و`طول(ا)` يرفع «ليس للكائن من النوع 'ع' طول».
+- الأسماء العربية (__جمع__) تُهمَل أيضًا، فليست المسألة تسمية: **تحميل المؤثرات
+  غير موجود لأصناف المستخدم** في هذه اللغة. حدّ تصميم لا خلل، ويُكتب هنا حقيقةً
+  ليُعرف قبل أي عمل على توزيع الأصناف: «دعم المؤثرات» يعني بناء ميزة، لا نقلها.
+- ما يعمل: الباني (`باني`/`__init__`) و`__اخرج__` (مدير السياق) — مثبّتان في
+  برامج أخرى؛ وما لا يعمل مثبّت الآن بالرسائل نفسها في البرنامج أعلاه.

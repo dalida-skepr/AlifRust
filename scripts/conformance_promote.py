@@ -364,10 +364,17 @@ if os.path.exists(INFLIGHT):
     os.remove(INFLIGHT)
 
 keep = set(p for p, _ in generated)
-for path in sorted(previous_paths - keep):
-    for victim in (path, path[:-5] + ".expected"):
-        if os.path.exists(os.path.join(ROOT, victim)):
-            os.remove(os.path.join(ROOT, victim))
+# لا يُحذف تثبيت انحدر تلقائيًا. الحذف هو كيف يصير اختلاف معروف غير مرئي: برنامج
+# كان أخضر ثم صار مختلفًا يعني إمّا عيبًا جديدًا وإمّا اختلافًا مقصودًا يُبقى أحمر
+# دليلًا (conf328/conf430 كذلك). المروّج يبلّغ ويترك القرار لإنسان: يُحذف التثبيت،
+# أو يُعاد تثبيته، أو يبقى أحمر. الحذف يدويّ دائمًا.
+stalePins = [p for p in sorted(previous_paths - keep)
+             if os.path.exists(os.path.join(ROOT, p))]
+if stalePins:
+    print("PINS KEPT, NOT DELETED - these stopped being promoted and a human decides:")
+    for p in stalePins:
+        print("  %s" % p)
+    print("  (delete the .alif and .expected by hand, re-pin, or keep it red on purpose)")
 io.open(MANIFEST, "w", encoding="utf-8").write(
     "\n".join("%s\t%s" % (path, name) for path, name in generated) + "\n")
 print("promoted %d programs to tests/confNN_*.alif" % promoted)
