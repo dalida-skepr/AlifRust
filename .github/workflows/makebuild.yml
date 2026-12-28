@@ -479,6 +479,16 @@ jobs:
         with:
           submodules: true
 
+      # The default build links the strings crate unconditionally, so this job
+      # needs the pinned Rust toolchain - the runner's default one is not the pin -
+      # with the android target's std installed. Without this step the crate would
+      # be built by whatever rustup the runner happens to ship.
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }} + android target
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: aarch64-linux-android
+
       # Same mechanism as the upstream iskepr/Alif release workflow: the NDK that
       # ships on ubuntu-latest, the aarch64-linux-android24 clang++, and the C++ tree.
       - name: Build Android arm64 via NDK
