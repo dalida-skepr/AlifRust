@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conformance/50_scope.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/50_scope.alif', 6, 6, 'دالة عام():\n', 6, 9))

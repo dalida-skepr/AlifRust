@@ -4631,3 +4631,12 @@ The opposite mistake is the same mistake. "Both builds agree" meant 266 green
 tests that cannot see formatting at all, because both binaries format strings
 through the same Rust engine. A corpus that passes under both builds is evidence
 about what it exercises, and it exercises nothing on that path.
+
+## alif-cpp-current is not a reference
+
+alif-cpp-current is a snapshot from 27 December. It disagrees with 23 expectations
+that are in tests/ today, it segfaults on 8 of the 203 conformance programs, and on
+11 more it answers "قام بالإرجاع بدون ضبط خطأ" where the current build gives the real
+error. Recording a baseline from it pins old behaviour and makes the port look worse
+than it is. The regression gate records from the shipped default build instead;
+equivalence against C++ is the 462-program corpus, which uses a real reference build.
