@@ -298,3 +298,19 @@ So, for any script the pipeline invokes:
 - The repo contains earlier modified files that are not our work: add only your own paths to git, never `git add -A`.
 - Traps, measurements and working steps are kept in `rust-port/NOTES.md` (the Rust crates live in
   `rust-port/`; `rust-port/build.sh` builds the libraries the Rust make paths need).
+
+## A prerequisite is not a link input
+
+`$(RUST_ALL_DEPS)` exists so a clean checkout builds every crate, but it was also
+added to `$(TARGET_ALIF)`'s prerequisites, and that rule links `$^`. Every
+prerequisite therefore entered the link list: the crates' `bridges.o`, `shim.o`
+and `*_def.o` landed ahead of the `*_LIBS` variables that already carry them and
+ahead of the switch objects that rename the C++ symbols. The binary still linked
+and then spun forever on programs that had worked, so the damage showed up as a
+runtime hang, not a build error.
+
+Build ordering and link ordering are separate questions. A prerequisite that
+must be built but must not be linked belongs in a filter-out of `$^` (the way
+`$(RUSTE_FILTER)` removes the C++ objects) or in an order-only prerequisite;
+what gets linked stays owned by the `*_LIBS` variables, which group each archive
+after its users.
