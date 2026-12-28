@@ -45,9 +45,12 @@ else
 	DEFS=""
 fi
 
+# كائنات الشجرة قد تكون مبنية بUSE_RUST_PARSER=1، وعندها يطلب AlifParser.o
+# alifRustParser_parseFile: نضيف جسر المحلل وحِزمته حتى يُربط الهيكل في الحالتين.
 c++ -std=c++20 -O1 -w $INC $DEFS "$HERE/formatcases.cpp" "$HERE/bridges.o" "$TMP/ustr_bridges.o" $USTR_OBJ $OBJS \
+	"$HERE/../parser/bridges.o" \
 	-Wl,--wrap=alifRustUStr_formatTo \
-	-Wl,--allow-multiple-definition -Wl,--start-group "$HERE/../ustr/target/release/libalif_ustr.a" -Wl,--end-group \
+	-Wl,--allow-multiple-definition -Wl,--start-group "$HERE/../ustr/target/release/libalif_ustr.a" "$HERE/../parser/target/release/libalif_parser.a" -Wl,--end-group \
 	-rdynamic -ldl -lpthread -lm -o "$TMP/formatcases" || { echo "formatcases: FAILED - link"; exit 1; }
 
 "$TMP/formatcases" > "$TMP/out" 2>&1

@@ -52,6 +52,11 @@ correctness report that admits no speed was gained is worth more than an improve
   `/workspace/toolchain/cargo` when it exists and otherwise whatever `cargo` is on PATH, so put the
   pin on PATH before running it.
 - C++ path: `cd linuxBuild && make release -j4` -> `build/alif`
+- Trace build: `scripts/build-debug.sh` -> `linuxBuild/build/alif` at `-O0 -g` with `-rdynamic` and the
+  SIGSEGV/SIGBUS/SIGFPE/SIGILL/SIGABRT handler in `tools/crashtrace` (make variable `debugbuild=1`). It prints the
+  C frame chain to stderr, which is the only way to see where a null-pointer death happens here: there is no gdb on
+  the box. `ALIF_CRASH_TRACE=0` silences it. It deletes the object tree first because make does not track a change of
+  CPPFLAGS, so rebuild the release binary with `scripts/build-release.sh` before any measurement.
 - Rust-lexer path: `cd linuxBuild && rm -f build/alif && make USE_RUST_LEXER=1 -j4` -> `build/alif` (Rust lexer; the C++ one stays available as `alifTokenizer_get_cpp`)
 - Rust lexer library: `/workspace/alif-port/abiport` (staticlib+cdylib); Rust parser: `/workspace/alif-port/parser`
 - Rust-parser path: build the crate (`cargo build --release` in `/workspace/alif-port/parser`, then compile
