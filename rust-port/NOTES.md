@@ -4714,3 +4714,20 @@ linuxBuild/build/alif-reference md5 3db22915399356271d3e80946973bea4 يطابق)
 أي بايت شارد واحد زال وثلاث مسافات صارت ستًّا، والأرقام نفسها لم تتغيّر.
 مثبَّت في tests/conf181_longformat و tests/conf188_fillnumber، وكلا البناءين
 يطابقهما (2026-12-29).
+
+
+## rust-port/lexer ليس محلّل النسخة المشحونة، بل هارنس قياس (2026-12-29)
+
+`rust-port/lexer` (الحزمة `alif-lex`) محلّل مستقلّ يُبنى كبرنامج قياس وحده. المحلّل
+الذي يشحنه المفسّر هو `rust-port/abiport` (الحزمة `alif-lexer-abi`)، وهو ما يدخل
+البناء عند `USE_RUST_LEXER=1` (linuxBuild/Makefile:40). فلا يُشترط أن يتطابق
+الاثنان، ولا أن ينتقل إصلاح من أحدهما إلى الآخر:
+
+- إصلاح «5.» (النقطة تبقى في العدد أمام أي محرف غير رقم) وقع في abiport وحده،
+  لأن الخطأ المقيس كان في المفسّر المشحون. مثبَّت في
+  tests/conformance/numedges02_trailing_dot.alif.
+- ما يفعله alif-lex بالنقطة لا يقيس المشحون، كما أن رقم «28x» القديم لم يكن
+  مقارنة نقل أصلًا: جاء من alif-lex لا من abiport (AGENTS.md، و
+  benchmarks/lexbench/README.md). رقمه الحالي 2.7x على lexbench، ومن
+  benchmarks/lexbench/cpplex.cpp في الطرفين.
+- كل رقم يُنسب إلى alif-lex يجب أن يقول ذلك بلفظه: هارنس، لا محلّل مشحون.
