@@ -156,6 +156,59 @@ $(USTR_DIR)/switch.o: $(USTR_DIR)/switch.cpp
 
 USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/switch.o
 
+# Every crate in rust-port, built by make. A crate that only rust-port/build.sh
+# can build is a crate no clean checkout can build: the all-rust configuration had
+# never been buildable from a clone, and every all-rust number quoted today came
+# from a tree that had been prepared by hand first. That is the retired-benchmark
+# problem wearing a build-system hat.
+#
+# One pattern rule covers the crates whose directory and library names agree; the
+# exceptions are named rather than special-cased in silence:
+#   - abiport's library is libalif_lexer_abi.a, not libalif_abiport.a
+#   - abiport and parser carry a shim.cpp, the modules crate carries *_def.cpp
+#   - the switch objects are produced by each crate's switch_prep.sh, which renames
+#     the C++ symbols in the object before compiling the switch, so they cannot be
+#     a plain compile rule.
+RUST_CRATES = parser compiler eval cli modules types ustr runtime
+
+# What a clean checkout must be able to build for any configuration. Kept as one
+# variable so a new crate is one line here rather than a prerequisite edited in
+# four places.
+RUST_ALL_DEPS = \
+	$(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a $(RUSTPORT_DIR)/abiport/shim.o \
+	$(RUSTPORT_DIR)/parser/target/release/libalif_parser.a $(RUSTPORT_DIR)/parser/bridges.o $(RUSTPORT_DIR)/parser/shim.o \
+	$(RUSTPORT_DIR)/compiler/target/release/libalif_compiler.a $(RUSTPORT_DIR)/compiler/bridges.o \
+	$(RUSTPORT_DIR)/eval/target/release/libalif_eval.a $(RUSTPORT_DIR)/eval/bridges.o \
+	$(RUSTPORT_DIR)/cli/target/release/libalif_cli.a $(RUSTPORT_DIR)/cli/bridges.o \
+	$(RUSTPORT_DIR)/modules/target/release/libalif_modules.a $(RUSTPORT_DIR)/modules/bridges.o \
+	$(RUSTPORT_DIR)/modules/math_def.o $(RUSTPORT_DIR)/modules/codecs_def.o \
+	$(RUSTPORT_DIR)/modules/random_def.o $(RUSTPORT_DIR)/modules/time_def.o \
+	$(RUSTPORT_DIR)/modules/signal_def.o $(RUSTPORT_DIR)/modules/posix_def.o \
+	$(RUSTPORT_DIR)/types/target/release/libalif_types.a $(RUSTPORT_DIR)/types/bridges.o \
+	$(RUSTPORT_DIR)/ustr/target/release/libalif_ustr.a $(RUSTPORT_DIR)/ustr/bridges.o \
+	$(RUSTPORT_DIR)/runtime/target/release/libalif_runtime.a $(RUSTPORT_DIR)/runtime/bridges.o
+
+$(RUSTPORT_DIR)/%/target/release/libalif_%.a: $(wildcard $(RUSTPORT_DIR)/%/src/*.rs) $(RUSTPORT_DIR)/%/Cargo.toml
+	@echo "== cargo: $*"
+	@cd $(RUSTPORT_DIR)/$* && cargo build --release
+
+$(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a: $(wildcard $(RUSTPORT_DIR)/abiport/src/*.rs) $(RUSTPORT_DIR)/abiport/Cargo.toml
+	@echo "== cargo: abiport"
+	@cd $(RUSTPORT_DIR)/abiport && cargo build --release
+
+$(RUSTPORT_DIR)/%/bridges.o: $(RUSTPORT_DIR)/%/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(RUSTPORT_DIR)/%/shim.o: $(RUSTPORT_DIR)/%/shim.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(RUSTPORT_DIR)/modules/%_def.o: $(RUSTPORT_DIR)/modules/%_def.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+# The runtime crate's bridge is compiled with the macro its own headers expect.
+$(RUNTIME_DIR)/bridges.o: CPPFLAGS += -DALIF_RUST_RUNTIME
+
+
 # The same rules for the other crates that a default build now needs. Without
 # them make links whatever object happens to be in the tree, and CI - which has
 # no such object - fails with "cannot find ../rust-port/<crate>/bridges.o" after
@@ -411,7 +464,7 @@ configcheck: $(OBJECTS) | $(BUILD_DIR)
 
 .PHONY: configcheck
 
-$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
+$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
