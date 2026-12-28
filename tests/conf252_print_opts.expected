@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conf252_print_opts.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conf252_print_opts.alif', 6, 12, '\tاطبع("ا", نهاية="!")\n', 6, 17))
