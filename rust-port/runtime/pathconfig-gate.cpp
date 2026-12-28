@@ -8,6 +8,7 @@
 
 #include "AlifCore_Eval.h"
 #include "AlifCore_PathConfig.h"
+#include "AlifCore_InitConfig.h"
 #include "AlifCore_Thread.h"
 
 #include <cstdio>
@@ -37,5 +38,19 @@ extern "C" AlifIntT sysPathWrap(const AlifWStringList* _argv, AlifObject** _path
 
 	fprintf(stdout, "PATHCONFIG: computed=[%ls]\n", computed ? computed : L"<null>");
 	fprintf(stdout, "PATHCONFIG: global=[%ls]\n", global ? global : L"<null>");
+
+	// readGlobal: إعداد فارغ يُملأ من الحالة، وإعداد غير فارغ لا يُمَس.
+	AlifConfig fresh{};
+	AlifConfig untouched{};
+	untouched.prefix = (wchar_t*)L"/already/set";
+	AlifStatus s1 = _alifPathConfig_readGlobal(&fresh);
+	AlifStatus s2 = _alifPathConfig_readGlobal(&untouched);
+	fprintf(stdout, "PATHCONFIG: readGlobal rc=%d,%d prefix=[%ls] exec=[%ls] program=[%ls] keep=[%ls] isBuild=%d\n",
+		(int)ALIFSTATUS_EXCEPTION(s1), (int)ALIFSTATUS_EXCEPTION(s2),
+		fresh.prefix ? fresh.prefix : L"<null>",
+		fresh.executable ? fresh.executable : L"<null>",
+		fresh.programName ? fresh.programName : L"<null>",
+		untouched.prefix ? untouched.prefix : L"<null>",
+		(int)fresh.isAlifBuild);
 	return res;
 }

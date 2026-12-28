@@ -18,6 +18,8 @@ extern "C" {
     fn alifRustC_cfgStr(config: P, which: c_int) -> P;
     fn alifRustC_cfgInt(config: P, which: c_int) -> c_int;
     fn alifRustC_cfgListLen(config: P) -> isize;
+    fn alifRustC_cfgSetStr(config: P, which: c_int, value: P) -> c_int;
+    fn alifRustC_cfgIntSet(config: P, which: c_int, value: c_int);
     fn alifRustC_cfgListItem(config: P, index: isize) -> P;
 }
 
@@ -169,5 +171,38 @@ pub unsafe extern "C" fn alifRustPathConfig_updateGlobal(config: P) -> c_int {
     }
     // ++C يضع المسار المحسوب وحده، ويترك moduleSearchPath فارغًا لمن يملأه لاحقًا.
     STATE.calculated_module_search_path = path as P;
+    0
+}
+
+/// `_alifPathConfig_readGlobal` — كل حقل يُنسخ إلى الإعداد فقط إن كان حقل الإعداد
+/// فارغًا، و`executable` يأخذ `programFullPath`، و`isAlifBuild` يُنسخ إن كان
+/// الإعداد غير موجب. نفس ترتيب ++C ونفس الشروط.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPathConfig_readGlobal(config: P) -> c_int {
+    if config.is_null() {
+        return -1;
+    }
+    let pairs: [(c_int, c_int); 5] = [(1, 0), (2, 1), (3, 2), (6, 3), (7, 4)];
+    for (state_field, cfg_field) in pairs {
+        let value = alifRustPathConfig_field(state_field);
+        if value.is_null() || !alifRustC_cfgStr(config, cfg_field).is_null() {
+            continue;
+        }
+        if alifRustC_cfgSetStr(config, cfg_field, value) != 0 {
+            return -1;
+        }
+    }
+
+    let full = alifRustPathConfig_field(0);
+    if !full.is_null() && alifRustC_cfgStr(config, 5).is_null() {
+        if alifRustC_cfgSetStr(config, 5, full) != 0 {
+            return -1;
+        }
+    }
+
+    let is_build = alifRustPathConfig_isAlifBuild();
+    if is_build >= 0 && alifRustC_cfgInt(config, 6) <= 0 {
+        alifRustC_cfgIntSet(config, 6, is_build);
+    }
     0
 }

@@ -60,6 +60,29 @@ extern "C" int32_t alifRustC_cfgInt(void* _config, int32_t _which) {
 	return _which == 6 ? (int32_t)c->isAlifBuild : 0;
 }
 
+extern "C" int32_t alifRustC_cfgSetStr(void* _config, int32_t _which, void* _value) {
+	AlifConfig* c = (AlifConfig*)_config;
+	wchar_t** slot = nullptr;
+	switch (_which) {
+		case 0: slot = &c->prefix; break;
+		case 1: slot = &c->execPrefix; break;
+		case 2: slot = &c->stdLibDir; break;
+		case 3: slot = &c->programName; break;
+		case 4: slot = &c->home; break;
+		case 5: slot = &c->executable; break;
+		default: return -1;
+	}
+	AlifStatus st = alifConfig_setString(c, slot, (const wchar_t*)_value);
+	return ALIFSTATUS_EXCEPTION(st) ? -1 : 0;
+}
+
+extern "C" void alifRustC_cfgIntSet(void* _config, int32_t _which, int32_t _value) {
+	AlifConfig* c = (AlifConfig*)_config;
+	if (_which == 6) {
+		c->isAlifBuild = _value;
+	}
+}
+
 extern "C" ptrdiff_t alifRustC_cfgListLen(void* _config) {
 	return (ptrdiff_t)((AlifConfig*)_config)->moduleSearchPaths.length;
 }
@@ -90,6 +113,15 @@ const wchar_t* _alifPathConfig_getGlobalModuleSearchPath(void) {
 #endif
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" int32_t alifRustPathConfig_readGlobal(void*);
+AlifStatus _alifPathConfig_readGlobal(AlifConfig* _config) {
+	if (alifRustPathConfig_readGlobal((void*)_config) != 0) {
+		return ALIFSTATUS_NO_MEMORY();
+	}
+	return ALIFSTATUS_OK();
+}
+#else
 AlifStatus _alifPathConfig_readGlobal(AlifConfig* _config) { // 81
 	AlifStatus status = ALIFSTATUS_OK();
 
@@ -148,6 +180,8 @@ AlifStatus _alifPathConfig_readGlobal(AlifConfig* _config) { // 81
 }
 
 
+
+#endif
 
 #ifdef ALIF_RUST_RUNTIME
 extern "C" int32_t alifRustPathConfig_updateGlobal(void*);

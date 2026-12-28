@@ -58,6 +58,8 @@ extern "C" void* alifRustC_cfgStr(void*, int32_t) { abort(); }
 extern "C" int32_t alifRustC_cfgInt(void*, int32_t) { abort(); }
 extern "C" ptrdiff_t alifRustC_cfgListLen(void*) { abort(); }
 extern "C" void* alifRustC_cfgListItem(void*, ptrdiff_t) { abort(); }
+extern "C" int32_t alifRustC_cfgSetStr(void*, int32_t, void*) { abort(); }
+extern "C" void alifRustC_cfgIntSet(void*, int32_t, int32_t) { abort(); }
 extern "C" void* alifRustC_pcDup(void*) { abort(); }
 extern "C" void alifRustC_pcFree(void*) { abort(); }
 extern "C" void* alifRustC_pcAlloc(size_t) { abort(); }
@@ -71,6 +73,11 @@ link_one "$TMP/gate-cpp" "$TMP/PathConfig_cpp.o" "$TMP/pc_stubs.o" 2>"$TMP/link2
 
 "$TMP/gate-rust" tests/cli_fixtures/ok.alif >"$TMP/rust.out" 2>&1
 "$TMP/gate-cpp" tests/cli_fixtures/ok.alif >"$TMP/cpp.out" 2>&1
+
+# اسم الملف التنفيذي يظهر في مسار البرنامج، وهو يختلف بين البنائين بلا معنى؛
+# يُوحَّد قبل المقارنة كي لا يُخفي الاختلاف الحقيقي وراء ضجيج.
+sed -i "s|$TMP/gate-rust|BINARY|g" "$TMP/rust.out"
+sed -i "s|$TMP/gate-cpp|BINARY|g" "$TMP/cpp.out"
 
 if ! grep -q '^PATHCONFIG: computed=\[' "$TMP/rust.out" || ! grep -q '^PATHCONFIG: computed=\[' "$TMP/cpp.out"; then
 	echo "pathconfig-gate: FAILED - no computed path"
