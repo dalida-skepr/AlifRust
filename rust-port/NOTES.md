@@ -4109,3 +4109,30 @@ name that genuinely cannot be written, that is when it becomes one.
   0.938 والمدى 0.923–0.966.
 - المتبقي في الملف: `_alifArgv_asWStrList`, `_alifPreCMDLine_clear`,
   `_alifPreCMDLine_setArgv`, `_alifPreCMDLine_setConfig`, `_alif_strToInt`.
+
+### The MSVC project renamed ported symbols with preprocessor defines, and nothing tested that list
+
+`UStrObject.cpp` was compiled on Windows with a hand-maintained list in `AlifCore.vcxproj` and
+`FreezeModule.vcxproj`:
+
+    ALIF_RUST_USTR=1;alifUStr_subString=alifUStr_subString_cpp;alifUStr_concat=alifUStr_concat_cpp;
+
+That is the MSVC equivalent of what `ustr/switch_prep.sh` does with objcopy on Linux, and its own
+comment said "if the crate ever exports another original name, add it to this list". Three slices
+added six names - join, joinArray, compareWithASCIIString, equalToASCIIString, fill, fastFill - and
+none of them touched it, so the Windows link would have had `switch.cpp` and `UStrObject.cpp` both
+defining all six: a duplicate-symbol failure on a shipping platform that the Linux gate cannot see.
+
+The fix is not a better-kept list. All eight C++ bodies are deleted now, so there is nothing to
+rename and both projects compile that file with `ALIF_RUST_USTR=1` alone. A future slice that keeps a
+C++ body must add its name in the same change; the only reliable reminder is that the list and the
+crate's exports have to match, and the list is checked by nothing.
+
+### android was never the reason to keep the C++ strings
+
+A comment in `linuxBuild/Makefile` said "the android job passes USE_RUST_USTR=0 ... until the crate is
+built for that target, that build keeps the C++ strings". True once, stale since: the android job
+installs the aarch64 target, cross-builds the crate with `USTR_TARGET=aarch64-linux-android`, passes
+the NDK's `llvm-objcopy` to the rename step, and verifies with readelf that the objects are AArch64.
+Nothing in `.github/workflows` passes `USE_RUST_USTR=0`. The comment was corrected in `Makefile.in`
+and the generated Makefile. Read the workflow before believing a Makefile comment about a platform.

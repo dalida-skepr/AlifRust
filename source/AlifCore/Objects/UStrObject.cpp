@@ -6673,6 +6673,16 @@ static AlifObject* unicode_replaceImpl(AlifObject* _self,
 
 
 
+static AlifObject* uStr_partition(AlifObject* _self, AlifObject* _sep) { // 12972
+	return alifUStr_partition(_self, _sep);
+}
+
+
+static AlifObject* uStr_rpartition(AlifObject* _self, AlifObject* _sep) { // 12992
+	return alifUStr_rpartition(_self, _sep);
+}
+
+
 static AlifObject* uStr_removePrefixImpl(AlifObject* _self,
 	AlifObject* _prefix) { // 12606
     AlifIntT match = tail_match(_self, _prefix, 0, ALIF_SIZET_MAX, -1);
@@ -6810,110 +6820,9 @@ static AlifObject* uStr_splitImpl(AlifObject* _self,
 }
 
 
-AlifObject* alifUStr_partition(AlifObject* _strObj, AlifObject* _sepObj) { // 12853
-	AlifObject* out{};
-	AlifIntT kind1{}, kind2{};
-	const void* buf1{}, * buf2{};
-	AlifSizeT len1{}, len2{};
 
-	if (ensure_uStr(_strObj) < 0 or ensure_uStr(_sepObj) < 0)
-		return nullptr;
 
-	kind1 = ALIFUSTR_KIND(_strObj);
-	kind2 = ALIFUSTR_KIND(_sepObj);
-	len1 = ALIFUSTR_GET_LENGTH(_strObj);
-	len2 = ALIFUSTR_GET_LENGTH(_sepObj);
-	if (kind1 < kind2 or len1 < len2) {
-		AlifObject* empty = uStr_getEmpty();  // Borrowed reference
-		return alifTuple_pack(3, _strObj, empty, empty);
-	}
-	buf1 = ALIFUSTR_DATA(_strObj);
-	buf2 = ALIFUSTR_DATA(_sepObj);
-	if (kind2 != kind1) {
-		buf2 = uStr_asKind(kind2, buf2, len2, kind1);
-		if (!buf2)
-			return nullptr;
-	}
 
-	switch (kind1) {
-	case AlifUStrKind_::AlifUStr_1Byte_Kind:
-		if (ALIFUSTR_IS_ASCII(_strObj) and ALIFUSTR_IS_ASCII(_sepObj))
-			out = asciiLib_partition(_strObj, (const AlifUCS1*)buf1, len1, _sepObj, (const AlifUCS1*)buf2, len2);
-		else
-			out = ucs1Lib_partition(_strObj, (const AlifUCS1*)buf1, len1, _sepObj, (const AlifUCS1*)buf2, len2);
-		break;
-	case AlifUStrKind_::AlifUStr_2Byte_Kind:
-		out = ucs2Lib_partition(_strObj, (const AlifUCS2*)buf1, len1, _sepObj, (const AlifUCS2*)buf2, len2);
-		break;
-	case AlifUStrKind_::AlifUStr_4Byte_Kind:
-		out = ucs4Lib_partition(_strObj, (const AlifUCS4*)buf1, len1, _sepObj, (const AlifUCS4*)buf2, len2);
-		break;
-	default:
-		ALIF_UNREACHABLE();
-	}
-
-	if (kind2 != kind1)
-		alifMem_dataFree((void*)buf2);
-
-	return out;
-}
-
-AlifObject* alifUStr_rpartition(AlifObject* _strObj,
-	AlifObject* _sepObj) { // 12905
-	AlifObject* out{};
-	AlifIntT kind1{}, kind2{};
-	const void* buf1{}, * buf2{};
-	AlifSizeT len1{}, len2{};
-
-	if (ensure_uStr(_strObj) < 0 or ensure_uStr(_sepObj) < 0)
-		return nullptr;
-
-	kind1 = ALIFUSTR_KIND(_strObj);
-	kind2 = ALIFUSTR_KIND(_sepObj);
-	len1 = ALIFUSTR_GET_LENGTH(_strObj);
-	len2 = ALIFUSTR_GET_LENGTH(_sepObj);
-	if (kind1 < kind2 or len1 < len2) {
-		AlifObject *empty = uStr_getEmpty();  // Borrowed reference
-		return alifTuple_pack(3, empty, empty, _strObj);
-	}
-	buf1 = ALIFUSTR_DATA(_strObj);
-	buf2 = ALIFUSTR_DATA(_sepObj);
-	if (kind2 != kind1) {
-		buf2 = uStr_asKind(kind2, buf2, len2, kind1);
-		if (!buf2)
-			return nullptr;
-	}
-
-	switch (kind1) {
-	case AlifUStrKind_::AlifUStr_1Byte_Kind:
-		if (ALIFUSTR_IS_ASCII(_strObj) and ALIFUSTR_IS_ASCII(_sepObj))
-			out = asciiLib_rpartition(_strObj, (const AlifUCS1*)buf1, len1, _sepObj, (const AlifUCS1*)buf2, len2);
-		else
-			out = ucs1Lib_rpartition(_strObj, (const AlifUCS1*)buf1, len1, _sepObj, (const AlifUCS1*)buf2, len2);
-		break;
-	case AlifUStrKind_::AlifUStr_2Byte_Kind:
-		out = ucs2Lib_rpartition(_strObj, (const AlifUCS2*)buf1, len1, _sepObj, (const AlifUCS2*)buf2, len2);
-		break;
-	case AlifUStrKind_::AlifUStr_4Byte_Kind:
-		out = ucs4Lib_rpartition(_strObj, (const AlifUCS4*)buf1, len1, _sepObj, (const AlifUCS4*)buf2, len2);
-		break;
-	default:
-		ALIF_UNREACHABLE();
-	}
-
-	if (kind2 != kind1)
-		alifMem_dataFree((void *)buf2);
-
-	return out;
-}
-
-static AlifObject* uStr_partition(AlifObject* _self, AlifObject* _sep) { // 12972
-	return alifUStr_partition(_self, _sep);
-}
-
-static AlifObject* uStr_rpartition(AlifObject* _self, AlifObject* _sep) { // 12992
-	return alifUStr_rpartition(_self, _sep);
-}
 
 static AlifObject* uStr_rsplitImpl(AlifObject* self, AlifObject* sep,
 	AlifSizeT maxsplit) { // 13016

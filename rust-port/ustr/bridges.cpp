@@ -233,6 +233,20 @@ int64_t alifRustC_sizeTMax(void) {
 	return (int64_t)ALIF_SIZET_MAX;
 }
 
+/* ---- التقسيم (partition) ---- */
+
+/* ثلاثية تأخذ المراجع كما هي (SET_ITEM يسرق)، مثل ++C تمامًا. */
+AlifObject* alifRustC_tuple3Steal(AlifObject* _a, AlifObject* _b, AlifObject* _c) {
+	AlifObject* t = alifTuple_new(3);
+	if (t == nullptr) {
+		return nullptr;
+	}
+	ALIFTUPLE_SET_ITEM(t, 0, _a);
+	ALIFTUPLE_SET_ITEM(t, 1, _b);
+	ALIFTUPLE_SET_ITEM(t, 2, _c);
+	return t;
+}
+
 /* ---- الحشو (fill) ---- */
 
 /* نفس شروط uStr_modifiable في UStrObject.cpp، وهي دالة static هناك لا تُرى من
