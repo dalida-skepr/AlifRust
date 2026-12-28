@@ -59,6 +59,12 @@ if ! ./rust-port/eval/ustrcheck.sh > /tmp/alif-ustr.log 2>&1; then
     tail -10 /tmp/alif-ustr.log
     exit 1
 fi
+# محرّك التنسيق: كل حالة تُنسَّق بمحرّك ++C وبمحرّك رست وتُقارن في نفس التشغيل.
+if ! ./rust-port/eval/formatcases.sh > /tmp/alif-format.log 2>&1; then
+    echo "FORMAT CHECK FAILED - nothing committed"
+    tail -10 /tmp/alif-format.log
+    exit 1
+fi
 
 echo "== tests"
 if ! ./scripts/run-tests.sh linuxBuild/build/alif cpp; then

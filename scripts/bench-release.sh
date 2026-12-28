@@ -20,7 +20,7 @@ done
 python3 - "$NEW" "$REF" "$ROUNDS" <<'PY'
 import subprocess, sys, time, statistics
 new, ref, rounds = sys.argv[1], sys.argv[2], int(sys.argv[3])
-progs = ['b1_nested','b2_sort','b3_queens','b4_graph','b5_hash','b6_matmul']
+progs = ['b1_nested','b2_sort','b3_queens','b4_graph','b5_hash','b6_matmul','b11_attr']
 def run(binary, prog):
     t = time.perf_counter()
     subprocess.run([binary, prog], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
