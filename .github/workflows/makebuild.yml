@@ -433,12 +433,14 @@ jobs:
                 else printf ", and b5 (dict workload) is at %s", b5;
               }
               print ".";
-              if (spread != "") printf "Inside this run, round to round, the total moved between %s. ", spread;
-              # Provenance of this range, so it is not a number from nowhere: three
+              if (spread != "") printf "Round to round, the same ratio taken per round ranged from %s; the figure above is the ratio of per-program medians, which discard the slow rounds, so the two need not coincide. ", spread;
+              # Provenance of this range, so it is not a number from nowhere: five
               # publishes of near-identical trees on 2026-12-28 measured 0.792
-              # (438e4210), 0.805 (742e1504) and 0.780 (c7fcd062). Widen or narrow it
-              # when a run lands outside it, and keep the SHAs in this comment.
-              printf "Across runners the same tree has published totals from about 0.78 to 0.81, so read this as a point estimate with roughly 3%% spread, not a precise figure.";
+              # (438e4210), 0.805 (742e1504), 0.780 (c7fcd062), 0.790 (bb3dc38e) and
+              # 0.814 (27736722). Widen it when a run lands outside it, and keep the
+              # SHAs in this comment: the range is the only number here that the run
+              # does not compute.
+              printf "Across runners the same tree has published totals from about 0.78 to 0.82, so read this as a point estimate with roughly 3%% spread, not a precise figure.";
               print "";
             }')
           fi
