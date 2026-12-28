@@ -3376,3 +3376,13 @@ body is flag arithmetic and slot copies once the constants exist.
 None of it can move a benchmark: it runs when a class is created, not when one is used. That is the
 point - it is the largest safe C++ deletion left in the file, and the goal is removing C++, not
 only removing slow C++.
+- **الوصل: منسّق ++C خارج المسار، والمحرّك في مكانه (٢٨ ديسمبر).** فروع `uStr_fromFormatArg` صارت:
+  `#if defined(ALIF_RUST_USTR) && !defined(ALIF_NO_RUST_FORMAT)` → رست، و`#else` → كود ++C كما هو.
+  فبناء ++C المرجعي لم يتغيّر حرفًا، وبناء رست لا يشغّل منسّق ++C. `ALIF_NO_RUST_FORMAT` مفتاح
+  قياس مقصود: يعطي نفس الشجرة بعلم واحد وبدونه، وهذا هو الفرق الحقيقي المطلوب قياسه.
+- **قياس A/B على نفس الشجرة** (ثلاث جولات متبادلة، `ALIF_NO_RUST_FORMAT` مقابل بدونه): b1 688 ← 685
+  (−0.4%)، b5 990 ← 993 (+0.3%). أي تكافؤ داخل الضجيج، والشريحة تصلح للدمج.
+- **عيب أُصلح قبل القياس:** أول وصل أعطى ٥٩ فشلًا في المجموعة كلها على اختبارات عمق التكرار، والسبب
+  أن مخزن التحويل كان `MAX_INTMAX_CHARS + 8` وحدة (نحو ٣٠)، فسطور التتبع العكسي الطويلة تُرجع `-1`
+  وتضيع الرسالة كلها. المخزن صار ٤٠٩٦ وحدة، والمجموعة ٢٣٠/٢٣٠. الدرس: الرسالة التي تفشل في التنسيق
+  لا تفشل كرسالة ناقصة بل كخطأ مفقود بالكامل، وهو أسوأ من خطأ خاطئ.
