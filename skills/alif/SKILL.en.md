@@ -447,6 +447,9 @@ that is not listed here was tried and is missing.
 | `النظام` | `مسار` (list of search paths), `منصة` (`"لينكس"`) | `وسائط`, `خروج`, `اصدار`, `بيئة` |
 
 Two traps around module attributes:
+- There is no inline lambda: `دالة(): تعبير` as an argument is a syntax error at the
+  colon (measured while writing `tests/conformance/222_math_surface.alif`). A probe that
+  wants to try several calls has to write them out as separate حاول/خلل blocks.
 - The name after the dot has to be an Arabic identifier. `النظام.stdin` is a syntax error, and
   so is `النظام.خطأ` because `خطأ` is a keyword.
 - `من الرياضيات استورد لا_يوجد` and the same with `الوقت` or `النظام` used to crash the
