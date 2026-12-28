@@ -28,12 +28,15 @@ trap 'rm -rf "$TMP"' EXIT
 # حِزمة النص وحدها: هي التي تُربط أدناه.
 ( cd "$HERE/../ustr" && cargo build --release > "$TMP/cargo.log" 2>&1 ) || { tail -5 "$TMP/cargo.log"; echo "formatcases: FAILED - crate build"; exit 1; }
 c++ -std=c++20 -O2 -w $INC -c "$HERE/../ustr/bridges.cpp" -o "$TMP/ustr_bridges.o" || { echo "formatcases: FAILED - bridges"; exit 1; }
+( cd "$HERE/../runtime" && cargo build --release > "$TMP/cargo_rt.log" 2>&1 ) || { tail -5 "$TMP/cargo_rt.log"; echo "formatcases: FAILED - runtime crate build"; exit 1; }
+c++ -std=c++20 -O2 -w $INC -DALIF_RUST_RUNTIME -c "$HERE/../runtime/bridges.cpp" -o "$TMP/rt_bridges.o" || { echo "formatcases: FAILED - runtime bridges"; exit 1; }
 
 OBJS=$(find linuxBuild/build/obj -name '*.o' \
+	| grep -v 'config_check.o' \
 	| grep -v 'AlifCore/Objects/UStrObject.o' \
 	| grep -v 'build/obj/Alif/alif.o' \
 	| grep -v 'build/obj/FreezeModule/FreezeModule.o' \
-	| grep -v 'AlifCore/Objects/GetPath.o' | tr '\n' ' ')
+	| tr '\n' ' ')
 # كائن النص: إمّا كائن الشجرة (المسار الحيّ) أو كائن المرجع المبني من الالتزام المثبّت.
 if [ "${1:-}" = "--regenerate-reference" ]; then
 	git show "$CPP_REF_COMMIT:source/AlifCore/Objects/UStrObject.cpp" > "$TMP/UStrObject_ref.cpp" || { echo "formatcases: FAILED - cannot read the reference source"; exit 1; }
@@ -47,10 +50,10 @@ fi
 
 # كائنات الشجرة قد تكون مبنية بUSE_RUST_PARSER=1، وعندها يطلب AlifParser.o
 # alifRustParser_parseFile: نضيف جسر المحلل وحِزمته حتى يُربط الهيكل في الحالتين.
-c++ -std=c++20 -O1 -w $INC $DEFS "$HERE/formatcases.cpp" "$HERE/bridges.o" "$TMP/ustr_bridges.o" $USTR_OBJ $OBJS \
-	"$HERE/../parser/bridges.o" \
+c++ -std=c++20 -O1 -w $INC -DALIF_RUST_RUNTIME $DEFS "$HERE/formatcases.cpp" "$HERE/bridges.o" "$TMP/ustr_bridges.o" $USTR_OBJ $OBJS \
+	"$HERE/../parser/bridges.o" "$TMP/rt_bridges.o" linuxBuild/build/obj/AlifCore/Objects/GetPath.o \
 	-Wl,--wrap=alifRustUStr_formatTo \
-	-Wl,--allow-multiple-definition -Wl,--start-group "$HERE/../ustr/target/release/libalif_ustr.a" "$HERE/../parser/target/release/libalif_parser.a" -Wl,--end-group \
+	-Wl,--allow-multiple-definition -Wl,--start-group "$HERE/../ustr/target/release/libalif_ustr.a" "$HERE/../parser/target/release/libalif_parser.a" "$HERE/../runtime/target/release/libalif_runtime.a" -Wl,--end-group \
 	-rdynamic -ldl -lpthread -lm -o "$TMP/formatcases" || { echo "formatcases: FAILED - link"; exit 1; }
 
 "$TMP/formatcases" > "$TMP/out" 2>&1
