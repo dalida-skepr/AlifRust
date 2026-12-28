@@ -128,6 +128,8 @@ tests/conf401_comprehension.alif	207_comprehension
 tests/conf403_inheritance.alif	208_inheritance
 tests/conf404_multi_assign.alif	209_multi_assign
 tests/conf108_range.alif	20_range
+tests/conf406_nested_exceptions.alif	211_nested_exceptions
+tests/conf407_dict_order.alif	212_dict_order
 tests/conf109_for.alif	21_for
 tests/conf110_while.alif	22_while
 tests/conf111_function.alif	23_function
