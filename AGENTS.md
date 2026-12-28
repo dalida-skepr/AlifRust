@@ -123,7 +123,14 @@ round trip takes twenty minutes and, twice, did not fix it.
   between the two is then indistinguishable from a porting bug. `scripts/commit-if-green.sh` uses
   `/workspace/toolchain/cargo` when it exists and otherwise whatever `cargo` is on PATH, so put the
   pin on PATH before running it.
-- C++ path: `cd linuxBuild && make release -j4` -> `build/alif`
+- C++ path: `cd linuxBuild && make release -j4` -> `build/alif`. **This is not a C++-only build.**
+  `linuxBuild/Makefile` sets `USE_RUST_RUNTIME ?= 1`, so a plain `make release` compiles with
+  `-DALIF_RUST_RUNTIME` and every C++ body behind `#ifndef ALIF_RUST_RUNTIME` is dropped: ten sources
+  (FormatterUStr, HashTable, AlifState, AlifLifeCycle, AlifRun, InitConfig, PreConfig, PathConfig, GetPath,
+  AlifEvalGIL) then run Rust in *both* builds. `nm build/alif | grep alifRustRuntime_initialize` proves it.
+  A build that is a reference - i.e. every ported body compiled out - must pass `USE_RUST_RUNTIME=0
+  USE_RUST_USTR=0`. Comparing a default build against the Rust build is one implementation agreeing with
+  itself on those slices, and the agreement means nothing there.
 - Switching a build's flags: `rm -f build/obj/*.o` does NOT touch the nested object directories, so a
   "clean" build reuses objects compiled with the other flag set and fails at link time - it looks like
   a broken tree and it is only a stale object. Delete them with `find build/obj -name '*.o' -delete`.

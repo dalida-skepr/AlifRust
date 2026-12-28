@@ -4584,3 +4584,22 @@ order) and three full ports found nothing; the diff named the field on the first
 - ملاحظة: `ك` وحدها ليست اسمًا صالحًا، فسقط أول سطر في `conf182` عند
   `ك = 1234567`. هذه المشاهدة الثالثة لقاعدة الجزيئات المُلحقة، وهذه المرة في
   موضع اختبار لا في التسمية.
+
+## البناء المرجعي: ما ظننته مرجعًا لم يكن مرجعًا (2026-12-28)
+
+- `make release` وحدها **ليست بناء ++C**. `linuxBuild/Makefile` فيها
+  `USE_RUST_RUNTIME ?= 1`، فالبناء الافتراضي يُمرّر `-DALIF_RUST_RUNTIME`، وكل
+  تعريف ++C محاط بـ`#ifndef ALIF_RUST_RUNTIME` يُستبعد. عشرة مصادر تسير في رست
+  في البناءين معًا: `FormatterUStr`، `HashTable`، `AlifState`، `AlifLifeCycle`،
+  `AlifRun`، `InitConfig`، `PreConfig`، `PathConfig`، `GetPath`، `AlifEvalGIL`.
+  الدليل في الملف نفسه: `nm build/alif | grep alifRustRuntime_initialize` يعطي 1،
+  والبناء الذي سمّيته `alif-cpp` يصدّر `alifRustFormat_stringWriter` و
+  `alifRustFormat_longWriter` و`alifRustFormat_parseSpec` و`alifRustC_fmtFindMaxChar`.
+- البناء المختلط (تقييم ++C وكائنات ++C وعشرة مقاطع من رست) بناء قائم وليس مرجعًا،
+  ولا يُعاد بناؤه للقياس: كل اتفاق فيه على تلك المقاطع هو تنفيذ واحد يوافق نفسه.
+- القاعدة: **البناء المرجعي هو ما استُبعدت منه كل الأجساد المنقولة**، أي
+  `make release USE_RUST_RUNTIME=0 USE_RUST_USTR=0`. ما دام مقطع منقول داخل
+  المرجع، فالمقارنة عليه خالية من الدليل، والمقارنة على بقية المقاطع صحيحة.
+- أثر ذلك على ما كُتب أعلاه في هذا الملف: عبارات مثل «البناءان متطابقان، فالنقل
+  أمين» صحيحة على المقاطع غير المنقولة فقط. مسار التنسيق (`FormatterUStr`) وترتيب
+  جداول التجزئة (`HashTable`) من المقاطع المنقولة، فالاتفاق فيهما لم يكن دليلًا.
