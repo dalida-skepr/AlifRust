@@ -45,6 +45,18 @@ covers the language, with its own baseline, and the owner decides on it when we 
 What this means in practice: when a slice moves code without moving a number, say so plainly. A
 correctness report that admits no speed was gained is worth more than an improvement story.
 
+## Before blaming a port's logic, prove the switch is harmless
+Enable the switch with an **empty Rust body** and run the suite. If that crashes, the defect is in
+the mechanism - the call site, the weak forwarder, the objcopy rename - and no amount of work on the
+port body will find it. Measured on `inherit_special`: an empty body, a sizes-only body, a body with
+the GC block and the full body all crashed identically, so the body was never the variable. Four
+builds were spent proving that; the empty body would have proved it in one.
+
+The follow-up experiment is worth knowing too: with the C++ call left in place and the Rust body
+running alongside it, everything passes and a print in the Rust body shows it really is called. That
+separates "the port writes something wrong" from "the port does not do everything the C++ does" -
+and it is the second one that a replacement call exposes.
+
 ## Build
 - Rust toolchain: **1.83.0 is the pin** and the crates build clean on it. A fresh box has no
   toolchain provisioned, so install 1.83.0 rather than stable - stable builds too, but a difference
