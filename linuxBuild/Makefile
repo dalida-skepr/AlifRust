@@ -419,3 +419,15 @@ help:
 	@echo "		shared=1 -> لبناء اللغة في وضع المشاركة لاستيراد مكتبات مكتوبة بلغة cpp"
 
 
+
+# Tokenizer-only benchmark harness: the C++ counterpart of rust-port/lexer's
+# alif-lex, so the two lexers can be timed on the same input through the same
+# entry point the interpreter uses. It links the objects of whichever
+# configuration is built, so build it once with the C++ path and once with
+# USE_RUST_LEXER=1 to get the two sides of the comparison.
+lexbench-cpp: $(BUILD_DIR)/alif $(USTR_DEPS)
+	$(CPP) -std=c++20 -O1 $(INCLUDES) ../benchmarks/lexbench/cpplex.cpp \
+		$$(find $(OBJ_DIR) -name '*.o' ! -name 'alif.o' ! -path '*FreezeModule*' ! -name 'GetPathFreeze.o') \
+		$(USTR_LIBS) \
+		-o $(BUILD_DIR)/lexbench-cpp
+	@echo "built $(BUILD_DIR)/lexbench-cpp"
