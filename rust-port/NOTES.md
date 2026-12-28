@@ -4255,3 +4255,24 @@ traverse copy, preheader, basicSize, itemSize, weakListOffset, dictOffset, mro, 
 subclass ladder, MATCH_SELF, ITEMS_AT_END). `lookup_tpMro` turned out to be a plain field read, so
 the one line that looked different is identical; the open difference is now `typeIsSubType_baseChain`
 against the Rust `baseChain`.
+
+### اوجد وكم: أي خوارزمية تبنيها الشجرة، وأين يقف التسليم فعلًا
+
+- الحالات السبع عشرة في `conf174` كلها تقع في `defaultFind`. هذا قياس لا استنتاج:
+  بُني برنامج يشمل `FastSearch.h` نفسه (نسخة فيها أثر) ويستدعي
+  `ucs2Lib_findSlice`/`ucs2Lib_count` بنفس وسائط الحالات، فظهر `DISPATCH default`
+  في كل حالة متعددة المحارف، و`findChar` في الأحادية، ولا مرة `twoWay` ولا
+  `adaptiveFind`. ومخرجاته تطابق `conf174.expected` سطرًا سطرًا.
+- السبب: `m < 6` في `FASTSEARCH` يسبق كل اختيار، فإبرة من أربعة محارف في نص 3004
+  تبقى في `defaultFind`. الحالة التي سُمّيت في `conf174` «عبور حدّ التسليم إلى
+  two-way» لا تعبره.
+- شروط الاختيار كما هي في ++C: `n < 2500` أو `(m < 100 and n < 30000)` أو `m < 6`
+  فـ`defaultFind`؛ وإلا فـ`two-way` حين `(m >> 2) * 3 < (n >> 2)`، وإلا
+  `adaptiveFind`. وداخل `adaptiveFind` يقع التسليم حين `hits > m / 4` و`w - i > 2000`.
+- `conf175` يقيس هذه الحدود: 2500 بالضبط و2499 قبله، وtwo-way مباشرة، وتسليم في
+  `find` عند الإزاحة ثلاثة (الجواب 2600 لا 2597)، وتسليم في `count` بعد مطابقة
+  (الجواب 2 لا 1).
+- `res + count` لا يُلاحَظ إلا بمطابقة قبل التسليم، وهي ممكنة فقط إن بقي
+  `i < w - 2000` بعد قفزة `mlast`: إبرة 3000 في نص 9000، مطابقة عند الصفر، والتسليم
+  عند 3007. الإبرة الأقصر (1400) تجعل أول مطابقة تقفز إلى ما بعد الحدّ فيبقى
+  `count` صفرًا، ولا يفرّق الاختبار بين `res` و`res + count`.
