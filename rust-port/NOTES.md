@@ -4083,3 +4083,16 @@ a suite can hold a defect in place for as long as nobody reads it.
   0.953، والمدى 0.904–1.033.
 - المتبقي في الملف: `_alifArgv_asWStrList`, `_alifPreCMDLine_clear`,
   `_alifPreCMDLine_setArgv`, `_alifPreCMDLine_setConfig`, `preCmdline_parseCmdline`.
+
+### ك as a class name does not parse; س and كريم do
+
+Observed while writing `tests/conf166_ascii_compare.alif`: `صنف ك:` fails with خطأ_نسق at the
+class line, column 5, while `صنف س:` and `صنف كريم:` parse and run. The contrast is the
+evidence - it is the single letter, not the class syntax, not the indentation (a tab and four
+spaces fail the same way), and not the position in the file (it fails on line 1).
+
+What it suggests: the lexer treats ك as a prefix particle - the Arabic "like/as" - so a bare ك
+is not an identifier where a name is expected. If that is what is happening, refusing it as a
+class name is the language working as designed, which is why this is a note and not a defect:
+a defect entry would assert a bug that nothing here has established. When a slice shows a class
+name that genuinely cannot be written, that is when it becomes one.
