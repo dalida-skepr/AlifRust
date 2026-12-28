@@ -3455,5 +3455,44 @@ eval/bridges.o, and with those comes the Rust eval loop - which turns the plain 
 reference build into a Rust build.
 
 Decision (feb8788a): option 1. The strings code is its own crate (`rust-port/ustr`), the default
-build links only that crate, and the plain `make release` reference is C++ except for strings.
-The `#else` body is then dead weight and is deleted next.
+build links only that crate, and the plain `make release` reference is C++ except for strings. The
+`#else` body was dead weight and is deleted in this merge.
+
+Build trap, one line: this workspace sets `core.fileMode false` (a checkout here carries spurious
+exec bits), so a new script must be given its bit in the index - `git update-index --chmod=+x path` -
+or the workflow's mode gate fails with "mode is , expected 100755".
+
+## What the shipped binary actually runs
+
+The canonical build now carries LEXER, PARSER, COMPILER, EVAL, CLI, USTR (permanent), TYPES and
+MODULES. So the released binary runs Rust for the lexer, parser, compiler, eval loop, CLI, the
+string engine, the type-object ports and the modules; the C++ left in those files is the reference.
+
+Turning TYPES and MODULES on was decided on measurement, not readiness. Against the same tree with
+both off: total 1.014, b1 1.049, b3 1.060, b2 0.980, the rest within 1% - inside this box's noise,
+no consistent regression in either direction. Code that measures the same is code we ship; the goal
+is deleting C++, not only deleting slow C++.
+
+A gate note: when a mode check reports "mode is , expected 100755", the empty field means the file
+is not in the index at all - usually because it moved. Print the file and say "missing", not an
+empty mode, or the reader goes looking for a permissions problem that is not there.
+
+## Windows is the C++ reference build until the strings crate builds for MSVC
+
+The formatter deletion left `UStrObject.cpp` compiling only with `ALIF_RUST_USTR`, and the Windows
+project has neither the define nor the crate: 81 errors, the first being `'spec': undeclared
+identifier` and `alifRustUStr_formatTo` not found. The C++ bodies are back behind
+`#ifndef ALIF_RUST_USTR`, marked temporary in the source, and the two helpers the C++ path needs
+were restored with them. Linux and android run Rust strings; Windows runs C++.
+
+What removing that guard needs, as a list someone can start from:
+1. cargo on the Windows runner, with the MSVC target installed (`x86_64-pc-windows-msvc`), built in
+   the workflow before msbuild runs - the same shape as the android job's `rustup target add`.
+2. The crate built for that triple: `cargo build --release --target x86_64-pc-windows-msvc`, giving
+   `libalif_ustr.a` for MSVC. The strings crate is pure Rust with no C dependencies, so nothing
+   else is needed for the archive itself.
+3. The vcxproj linking it: add `rust-port/ustr/target/x86_64-pc-windows-msvc/release/libalif_ustr.a`
+   to the FreezeModule and AlifCore link inputs, and define `ALIF_RUST_USTR` in those projects'
+   preprocessor definitions - the define has to reach UStrObject.o only, which in msbuild means the
+   per-file setting rather than the project's.
+Then delete the guard, and the C++ formatter is gone from every platform at once.

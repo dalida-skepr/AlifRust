@@ -58,7 +58,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: alif-cpp-reference
-          path: build/alif_cpp
+          path: linuxBuild/build/alif_cpp
           if-no-files-found: error
 
       - name: test C++ path
@@ -94,10 +94,9 @@ jobs:
           # does not rebuild an object because CPPFLAGS changed, so anything left
           # behind was linked into the shipped binary and made it slower than the
           # tree build it came from.
-          find build/obj -name "*.o" -delete 2>/dev/null || true
-          rm -f build/alif
           touch /tmp/alif-final-build-start
-          make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1
+          # One script, so a local run and this job execute the same commands.
+          bash ../scripts/build-release.sh
 
       # A stale object is what a green CI looks like: no error, a working binary,
       # and a shipped artifact that is not the code we measured. So this asks for
@@ -169,7 +168,7 @@ jobs:
           for f in scripts/run-tests.sh scripts/run-cli-tests.sh \
                    scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
                    rust-port/build.sh rust-port/eval/ustrcheck.sh \
-                   rust-port/eval/ustr_switch_prep.sh rust-port/eval/switch_prep.sh; do
+                   rust-port/ustr/switch_prep.sh rust-port/eval/switch_prep.sh; do
             mode=$(git ls-files -s "$f" | awk '{print $1}')
             if [ "$mode" != "100755" ]; then
               echo "::error file=$f::mode is $mode, expected 100755"
@@ -191,8 +190,9 @@ jobs:
                    scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
                    scripts/commit-if-green.sh rust-port/build.sh rust-port/check.sh \
                    rust-port/eval/ustrcheck.sh rust-port/eval/layoutcheck.sh \
-                   rust-port/eval/ustr_switch_prep.sh rust-port/eval/switch_prep.sh \
-                   rust-port/types/layoutcheck.sh rust-port/types/switch_prep.sh; do
+                   rust-port/ustr/switch_prep.sh rust-port/eval/switch_prep.sh \
+                   rust-port/types/layoutcheck.sh rust-port/types/switch_prep.sh \
+                   scripts/build-release.sh; do
             [ -f "$f" ] || continue
             if ! bash -n "$f"; then
               echo "::error file=$f::syntax error"
@@ -442,7 +442,14 @@ jobs:
           the bare download is not executable until you chmod +x it, because the binary finds the standard library by searching upward from its
           own directory and the bare download has none. Set ALIF_CPP_EVAL=1 to run the C++
           interpreter instead of Rust, or ALIF_CPP_CLI=1 for the C++ command line instead of the Rust one.
-          $BENCH_LINE;
+          $BENCH_LINE
+          assets: these are not the same engine, and the difference matters if you are choosing one.
+          linux-x86_64 is the Rust interpreter end to end - lexer, parser, compiler, eval loop, CLI,
+          string layer, type object and modules are all Rust, with the C++ kept as the reference they
+          are measured against. android-arm64 is the C++ engine with the Rust string layer: the rest
+          of the port is not cross-built for that target yet. windows-x86_64 is the C++ reference
+          build, with no Rust in it at all - it is the tree built by the Windows project, not the
+          ported interpreter. Treat linux as the port and the other two as reference builds.
           total 0.84 (the Rust build is about 16% faster overall). b4 (graph traversal) is now level
           with the C++ - it was 47% behind this morning - and b5 (dict workload) is the one remaining
           gap, about 7% slower. b5 is a known gap, not an open bug: it runs module-level code, so
@@ -508,12 +515,34 @@ jobs:
           make -j"$(nproc)" build/freezemodule
           find build/obj -name '*.o' ! -path '*FreezeModule*' -delete
           rm -f build/alif
+          # Cross builds must not inherit anything built earlier in this job or
+          # on another machine: the freezemodule step above compiles the strings
+          # objects with the host compiler, and the aarch64 link cannot take them.
+          # Everything this build could reuse goes, and what is left is checked
+          # after the build instead of assumed.
+          rm -f ../rust-port/ustr/bridges.o ../rust-port/ustr/switch.o
+          rm -rf ../rust-port/ustr/target/aarch64-linux-android ../rust-port/ustr/target/release
           # The strings crate is Rust, so it cross-builds for the same target the
           # NDK compiler links: a staticlib needs no linker from the NDK, only the
           # target spec. Without this the android build would be the one platform
           # still running the C++ formatter.
           rustup target add aarch64-linux-android
-          make -j"$(nproc)" alif_release CPP="${CXX_BIN}" USTR_TARGET=aarch64-linux-android
+          # The switch renames symbols with objcopy, and the host objcopy cannot
+          # read an aarch64 object; the NDK ships one that can.
+          make -j"$(nproc)" alif_release CPP="${CXX_BIN}" USTR_TARGET=aarch64-linux-android \
+               OBJCOPY="$TOOLCHAIN/bin/llvm-objcopy"
+
+      - name: prove the cross build used only cross-built objects
+        working-directory: .
+        run: |
+          set -eu
+          NDK_DIR="${ANDROID_NDK_HOME:-$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n1)}"
+          READELF="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for o in rust-port/ustr/bridges.o rust-port/ustr/switch.o; do
+            test -f "$o" || { echo "::error ::$o was not rebuilt by the cross build"; exit 1; }
+            "$READELF" -h "$o" | grep -q 'AArch64' || {
+              echo "::error ::$o is not an aarch64 object - the clean step misses something"; exit 1; }
+          done
 
       - name: Verify the result really is aarch64
         working-directory: .
