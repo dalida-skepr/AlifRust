@@ -17,3 +17,4 @@
 # conf120_try and conf155_div_by_zero left this list when the zero-divisor raise was
 # restored in LongObject.cpp: division, floor division and modulo by zero now raise
 # خطأ_حسابي and can be caught. tests/conf160_div_zero_vars.alif holds that line.
+tests/conformance/195_exception_group_star.alif

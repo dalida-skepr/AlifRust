@@ -71,6 +71,18 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
         continue
     fi
     if [ ! -f "$exp" ]; then
+        if grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
+            "$BIN" "$t" > /dev/null 2>&1
+            rc=$?
+            if [ "$rc" -ge 128 ]; then
+                known=$((known + 1))
+                echo "KNOWN-CRASH [$LABEL] $t (rc=$rc)"
+            else
+                fail=$((fail + 1))
+                echo "FAIL [$LABEL] $t no longer crashes (rc=$rc) - remove it from scripts/known_crashes.txt"
+            fi
+            continue
+        fi
         skip=$((skip + 1))
         continue
     fi
