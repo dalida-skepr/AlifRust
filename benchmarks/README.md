@@ -43,6 +43,17 @@ binaries; one commit is half a provenance.
 The port is not uniformly faster: it wins on b1, b2 and b6 (allocation-heavy) and
 loses on b3, b4 and b5 (dict lookup, attribute access, graph traversal).
 
+Say it in those words. **"Rust is faster" is false as a general claim.** "Rust is
+faster on allocation-heavy workloads and slower on lookup-heavy ones at
+`544eb52b`" is true, and it is the form that is actionable: it says where the
+Rust side needs work instead of who won.
+
+And do not read today's numbers as an improvement. The old table was 25-35% off
+with no commit behind it, so it was never a baseline; these are the first
+measurements, not better ones. The invariant that actually gates the port is the
+checksum line, and that held on all six for both builds. Times are a separate
+question and always were.
+
 b7/b8/b9 split b5 into its three costs so a change can be attributed instead of
 guessed. Always report the same split on the three builds: the plain C++ build,
 the same build with the Rust path enabled, and the Rust path plus the change under
