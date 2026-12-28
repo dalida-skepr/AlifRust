@@ -82,13 +82,15 @@ for name in names:
     dst_name = "conf%02d_%s.alif" % (index, name.split("_", 1)[1])
     dst = os.path.join(ROOT, "tests", dst_name)
     shutil.copyfile(src, dst)
-    run = subprocess.run([REF, dst], cwd=ROOT, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT)
+    # stdin comes from /dev/null, the way scripts/run-tests.sh does it: a
+    # program that reads input must see end-of-file, not block the whole run.
+    run = subprocess.run([REF, dst], cwd=ROOT, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     # Only a program the two builds agree on belongs in the series: a program
     # that is a finding has to keep showing up as a diff, not as a test that
     # fails on the shipped build forever.
-    other = subprocess.run([CAND, dst], cwd=ROOT, stdout=subprocess.PIPE,
-                           stderr=subprocess.STDOUT)
+    other = subprocess.run([CAND, dst], cwd=ROOT, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if other.stdout != run.stdout or other.returncode != run.returncode:
         # An address that moves between runs is not a divergence: compare the
         # two outputs with addresses masked before calling it one.
