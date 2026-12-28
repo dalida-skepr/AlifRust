@@ -452,8 +452,10 @@ then `عشوائي()` gives `0.6394267984578837`, then `0.025010755222666936`; s
 `0.32383276483316237` then `0.15084917392450192`. Two instances with the same seed agree,
 and drawing from one advances only that one. This is a guarantee, not an accident: someone
 "improving" the generator breaks every program that ever seeded it, and
-`tests/conf428_random_seed.alif` fails if they do. `خلط` is *not* Python's shuffle algorithm,
-so its permutation differs from `random.shuffle` - it is pinned as it is in
+`tests/conf428_random_seed.alif` fails if they do. The compatibility stops at `random()`:
+`خلط` is **not** Python's shuffle algorithm - it is bit-compatible on `random()` and not on
+`shuffle` - so its permutation differs from `random.shuffle`. Anyone who assumes otherwise
+will get a different list and blame the port. Pinned as it is in
 `tests/conf429_random_shuffle.alif`.
 
 Two traps around module attributes:
