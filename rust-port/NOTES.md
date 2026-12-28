@@ -3198,3 +3198,23 @@ types crate is already up to date and leave `libalif_types.a` from the previous 
 then fails with the new symbols undefined, or worse, succeeds against the old ones. `touch
 rust-port/types/src/*.rs` before building after any branch switch, and check the archive with
 `nm ... | grep <symbol>` when a symbol the source exports is reported missing.
+
+## Refcount traffic per opcode: it matches, so the 1.3 ns is not refcounts
+
+Counted in the source, arm against arm, for the opcodes of the local-read loop:
+
+| opcode | C++ | Rust |
+|---|---|---|
+| LOAD_FAST | 1 incref (`alifStackRef_dup`) | 1 incref (`stackRefDup`) |
+| STORE_FAST | 1 close of the old slot (`ALIFSTACKREF_XCLOSE`) | 1 close of the old slot, plus `boxSlot` when the value is an immediate |
+| BINARY_OP | number-slot path | same path, bridged |
+| FOR_ITER | range fast path | range fast path, no calls, no refcounts |
+| JUMP_BACKWARD | none | none |
+
+The one place Rust looked like it could be doing extra work is `boxSlot` on STORE_FAST, which boxes
+an immediate into an object the slot owns where the C++ stores the bits. Measured directly: a loop
+storing a small int every iteration is 1.169 of C++, a loop storing a value that grows to twenty
+million is 1.167. If boxing were the cost, the second would be far worse. It is not.
+
+So the count matches, and by the rule we set that is the end of the chase: the remaining ~1.3 ns per
+opcode is in the plumbing every opcode shares, not in what the arms do with references.
