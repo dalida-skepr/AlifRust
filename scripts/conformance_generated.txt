@@ -118,6 +118,9 @@ tests/conf390_dict_rebuild.alif	198_dict_rebuild
 tests/conf391_call_chain.alif	199_call_chain
 tests/conf392_set.alif	19_set
 tests/conf399_dict_no_azl.alif	200_dict_no_azl
+tests/conf394_set_basics.alif	201_set_basics
+tests/conf395_generator_exception.alif	202_generator_exception
+tests/conf396_format_edges.alif	203_format_edges
 tests/conf108_range.alif	20_range
 tests/conf109_for.alif	21_for
 tests/conf110_while.alif	22_while
