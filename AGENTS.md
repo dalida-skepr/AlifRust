@@ -13,6 +13,13 @@ Every instruction the owner gives is appended here as a rule, in English, in his
 - Never break the C++ build. Keep the Rust path behind a flag (USE_RUST_LEXER and its successors) until its gate passes.
 - The C++ side is the reference to compare against, never a place to write new code.
 - `problems-لغة-ألف.md` lists every defect in the language itself, one or two lines each (symptom, file/function, status, repro). It stays in Arabic.
+- **Rule: a defect both builds share is fixed in the reference first, and committed as a
+  language fix - never inside a port slice.** Adding a missing arm in Rust first makes the
+  port work on programs the reference dies on: a divergence in the direction that leaves
+  nothing to compare against, and it hides a defect in the language behind a port that
+  looks finished. The C++ fix is his language improving, and it is its own commit whether
+  or not anyone is porting it. `documents/dict-comprehension-crash.md` is the worked
+  example.
 - Commit messages stay in Arabic.
 
 ## Never commit on a red build
