@@ -139,7 +139,10 @@ $(USTR_LIBDIR)/libalif_ustr.a: $(wildcard $(USTR_DIR)/src/*.rs) $(USTR_DIR)/Carg
 $(USTR_DIR)/bridges.o: $(USTR_DIR)/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
-USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o
+$(USTR_DIR)/switch.o: $(USTR_DIR)/switch.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/switch.o
 
 # Cross builds are the one exception: the strings crate is built for the host, so
 # an aarch64 link cannot take it. The android job passes USE_RUST_USTR=0 and says
