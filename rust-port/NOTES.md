@@ -4292,3 +4292,14 @@ Evidence: 248 passed, 0 failed with the port in place, port symbols 8 checked 0 
 The method is the finding: eleven lines of C++ written as a checklist, a probe that prints the same
 fields in both configurations, and a mechanical diff. Three theories (flag width, GC block, ladder
 order) and three full ports found nothing; the diff named the field on the first run.
+
+### حذف أجساد ++C من PreConfig.cpp
+
+- 399 سطرًا (كل فرع `#ifndef ALIF_RUST_RUNTIME`) حُذفت من `PreConfig.cpp`، وبقيت
+  الحواشي فقط: الملف 620 سطرًا بلا جسم ++C واحد لمسار التهيئة المسبقة.
+- النتيجة المقصودة: `USE_RUST_RUNTIME=0` لم يبق مسارًا صالحًا لهذا الملف — الربط
+  يفشل بلا `libalif_runtime`. هذا مقبول لأن الافتراضي صار رست، والمرجع ++C
+  للقياس هو `alif-cpp-current` لا بناء `=0`.
+- البوابة بعد الحذف: 249 ناجح / 0 فاشل، 12 اختبار CLI، ومخرجات b1..b6 وb11
+  مطابقة حرفيًا للمرجع (صفر فروق).
+- القاعدة: كل ملف يُحذف جسمه ++C في نفس التغيير الذي يُكمل نقله، لا قبله.
