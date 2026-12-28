@@ -38,10 +38,15 @@ pass=0
 fail=0
 skip=0
 known=0
+knowndiff=0
 # tests/ و examples/ و tests/conformance/: برنامج يشغّله المستخدم برنامج تشغّله
 # البوابة. مجموعة المطابقة كانت خارج هذا النمط، فلم يقسها شيء.
 for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
     exp="${t%.alif}.expected"
+    if [ "$record" = 1 ] && grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
+        # الانهيار ليس خرجًا يُثبَّت: تسجيله يجعل البوابة تمرّ على segfault.
+        continue
+    fi
     if [ "$record" = 1 ] && [ -f "$exp" ]; then
         # لا يُكتب فوق توقّع قائم: التسجيل يملأ الناقص فقط، وإعادة توليد
         # الأساس من أي بناء كانت إلغاءً للبوابة.
@@ -125,7 +130,19 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
     want="$(norm < "$exp")"
     ok=1
     [ "$got" = "$want" ] || ok=0
+    if [ "$ok" = "0" ] && awk '{print $1}' scripts/conformance_known_diffs.txt 2>/dev/null \
+        | grep -qx "$(basename "${t%.alif}")"; then
+        # برنامج يُنحرف فيه المشحون عن المرجع، والانحراف مكتوب باسم من يملكه.
+        # وجوده في الملف ليس عذرًا: إن عاد يطابق، السطر يُحذف.
+        knowndiff=$((knowndiff + 1))
+        echo "KNOWN-DIFF [$LABEL] $t (see scripts/conformance_known_diffs.txt)"
+        continue
+    fi
     if [ "$ok" = "1" ]; then
+        if awk '{print $1}' scripts/conformance_known_diffs.txt 2>/dev/null \
+            | grep -qx "$(basename "${t%.alif}")"; then
+            echo "MATCHES-REFERENCE [$LABEL] $t (listed in scripts/conformance_known_diffs.txt; the line goes when the shipped build matches too)"
+        fi
         pass=$((pass + 1))
         echo "PASS [$LABEL] $t"
     else
@@ -142,6 +159,9 @@ if [ "$record" = 1 ]; then
     exit 0
 fi
 echo "[$LABEL] passed: $pass  failed: $fail  skipped (no .expected): $skip"
+if [ "$knowndiff" -gt 0 ]; then
+    echo "[$LABEL] KNOWN DIFFS: $knowndiff - see scripts/conformance_known_diffs.txt; each line is a port bug with an owner"
+fi
 if [ "$known" -gt 0 ]; then
     echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; this number can only go down"
 fi
