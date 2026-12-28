@@ -341,5 +341,12 @@ tests/conf340_replace.alif
 tests/conf341_find.alif
 tests/conf342_digit.alif
 tests/conf343_slice.alif
-tests/conf344_ا.alif
-tests/conf345_ب.alif
+tests/conf344_ops.alif
+tests/conf345_compare.alif
+tests/conf346_methods.alif
+tests/conf347_combining.alif
+tests/conf348_keys.alif
+tests/conf349_edges.alif
+tests/conf350_replace_empty.alif
+tests/conf351_ا.alif
+tests/conf352_ب.alif
