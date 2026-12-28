@@ -171,6 +171,11 @@
 - Tests: `scripts/run-tests.sh <binary> [label]` runs every `tests/*.alif` that has a `.expected`,
   normalising the checkout root to `<repo>` on both sides (the error messages embed absolute paths).
   `scripts/commit-if-green.sh` calls it, so local and CI compare the same way.
+
+- Rule when recording an `.expected`: write `<repo>` wherever the checkout path appeared, never a real
+  path, then re-run the suite from a copy of the tree at a different location before calling the
+  branch green. A green run in the tree that wrote the file says nothing about the path. conf180 and
+  conf183 carried `/workspace/AlifRust` until 28 Dec 2026; fixed and re-checked from `/tmp/altcheck`.
 - CI: `.github/workflows/makebuild.yml` builds C++, tests, builds the Rust libs, then tests the
   USE_RUST_LEXER and USE_RUST_PARSER builds in turn. Rust is pinned to 1.83.0.
 - Trap confirmed again: switching USE_RUST_PARSER needs
