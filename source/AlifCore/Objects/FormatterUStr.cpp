@@ -840,8 +840,35 @@ static AlifIntT format_longInternal(AlifObject* _value, const InternalFormatSpec
 		if (tmp == nullptr)
 			goto done;
 
+		/* _alifLong_format with Arabic numerals returns a BYTE string that holds the
+		UTF-8 encoding: long_formatBinary prepares a byte buffer and adds an extra
+		byte for every Arabic digit. Its length is therefore a byte count, while the
+		rest of this function indexes characters - skipping the two prefix bytes cut
+		a multi-byte digit in half and wrote the trailing byte alone, which is the
+		stray b3 in م"{255:>8س}". Decode to characters before counting them. */
+		if (ALIFUSTR_KIND(tmp) == 1) {
+			const char *bytes = (const char *)ALIFUSTR_DATA(tmp);
+			AlifSizeT nBytes = ALIFUSTR_GET_LENGTH(tmp);
+			AlifSizeT i = 0;
+			for (i = 0; i < nBytes; i++) {
+				if ((unsigned char)bytes[i] >= 0x80)
+					break;
+			}
+			if (i < nBytes) {
+				AlifObject *wide = alifUStr_decodeUTF8(bytes, nBytes, "strict");
+				if (wide == nullptr)
+					goto done;
+				ALIF_DECREF(tmp);
+				tmp = wide;
+			}
+		}
+
 		inumericChars = 0;
 		nDigits = ALIFUSTR_GET_LENGTH(tmp);
+		/* الأرقام العربية محارف فوق 255، ومخزن العرض يُختار من maxchar: بدون
+		رفعه إلى أكبر محرف في النص يبقى المخزن بايتًا واحدًا لكل محرف فيُقصّ
+		ح (0x62d) إلى 0x2d أي '-'. */
+		maxchar = ALIF_MAX(maxchar, (AlifUCS4)ALIFUSTR_MAX_CHAR_VALUE(tmp));
 
 		prefix = inumericChars;
 
