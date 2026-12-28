@@ -733,8 +733,8 @@ resume_frame:
 				if (err < 0) goto error;
 				if (bc_o == nullptr) {
 					_alifFrame_setStackPointer(_frame, stackPointer);
-					//_alifErr_setString(_thread, _alifExcNameError_,
-					//	"__buildClass__ not found");
+					_alifErr_setString(_thread, _alifExcNameError_,
+						"__buildClass__ غير موجود في المدمجة");
 					stackPointer = _alifFrame_getStackPointer(_frame);
 					if (true) goto error;
 				}
@@ -3200,7 +3200,6 @@ pop_2_error:
 pop_1_error:
 		STACK_SHRINK(1);
 error:
-
 		if (!_alifFrame_isIncomplete(_frame)) {
 			AlifFrameObject* f = _alifFrame_getFrameObject(_frame);
 			if (f != nullptr) {
@@ -3839,6 +3838,10 @@ fail:
 			ALIFSTACKREF_CLOSE(_args[i + _argCount]);
 		}
 	}
+		/* معلَّق عن قصد، لا نسيانًا: الشجرة لا تملك كائن استثناء للذاكرة
+		   (الأرقام تقفز من RuntimeError 103 إلى NotImplementedError 107)،
+		   ولا دالة alifErr_noMemory أصلًا. رفع هذا النداء يحتاج نوع استثناء
+		   جديدًا واسمًا عربيًا له، وذلك قرار صاحب اللغة. */
 	//alifErr_noMemory();
 	return nullptr;
 }
@@ -3855,6 +3858,10 @@ static AlifInterpreterFrame* _alifEvalFramePushAndInit_unTagged(AlifThread* _thr
 	totalArgCount ? totalArgCount : totalArgCount = 1; //* alif
 	AlifStackRef* taggedArgsBuffer = (AlifStackRef*)alifMem_dataAlloc(sizeof(AlifStackRef) * totalArgCount);
 	if (taggedArgsBuffer == nullptr) {
+		/* معلَّق عن قصد، لا نسيانًا: الشجرة لا تملك كائن استثناء للذاكرة
+		   (الأرقام تقفز من RuntimeError 103 إلى NotImplementedError 107)،
+		   ولا دالة alifErr_noMemory أصلًا. رفع هذا النداء يحتاج نوع استثناء
+		   جديدًا واسمًا عربيًا له، وذلك قرار صاحب اللغة. */
 		//alifErr_noMemory();
 		return nullptr;
 	}
