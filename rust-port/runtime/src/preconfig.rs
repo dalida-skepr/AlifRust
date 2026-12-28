@@ -436,3 +436,54 @@ pub unsafe extern "C" fn alifRustPreCmdline_setArgv(
 ) -> c_int {
     alifRustPreCmdline_argvAsWStrList(args, cl, out)
 }
+
+extern "C" {
+    fn alifRustC_pcWStrListExtend(dst: P, src: *const c_void) -> c_int;
+    fn alifRustC_pcCfgXOptions(cfg: P) -> P;
+    fn alifRustC_pcCfgSetInt(cfg: P, field: c_int, v: c_int);
+    fn alifRustC_pcStrtol(s: *const c_char, end: *mut *const c_char) -> i64;
+    fn alifRustC_pcGetErrno() -> c_int;
+    fn alifRustC_pcSetErrno(v: c_int);
+}
+
+const ERANGE_V: c_int = 34;
+
+/// `_alifPreCMDLine_setConfig`: تمديد خيارات `-X` في التكوين ثم نقل أربعة حقول.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreCmdline_setConfig(
+    cl: *const c_void,
+    cfg: P,
+    out: *mut PcStatus,
+) -> c_int {
+    let cl_x = (cl as *mut u8).add(std::mem::size_of::<WStrList>()) as P;
+    if alifRustC_pcWStrListExtend(alifRustC_pcCfgXOptions(cfg), cl_x) != 0 {
+        set_fail(out, MSG_NO_MEMORY.as_ptr() as *const c_char);
+        return 1;
+    }
+    let c = &*(cl as *const PreCmdline);
+    alifRustC_pcCfgSetInt(cfg, 0, c.isolated);
+    alifRustC_pcCfgSetInt(cfg, 1, c.use_environment);
+    alifRustC_pcCfgSetInt(cfg, 2, c.dev_mode);
+    alifRustC_pcCfgSetInt(cfg, 3, c.warn_default_encoding);
+    (*out).type_ = 0;
+    0
+}
+
+/// `_alif_strToInt`: عدد صحيح عشري كامل، أو -1 عند أي زيادة أو فشل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreConfig_strToInt(s: *const c_char, result: *mut c_int) -> c_int {
+    alifRustC_pcSetErrno(0);
+    let mut end: *const c_char = s;
+    let value = alifRustC_pcStrtol(s, &mut end);
+    if !end.is_null() && *end != 0 {
+        return -1;
+    }
+    if alifRustC_pcGetErrno() == ERANGE_V {
+        return -1;
+    }
+    if value < i32::MIN as i64 || value > i32::MAX as i64 {
+        return -1;
+    }
+    *result = value as c_int;
+    0
+}
