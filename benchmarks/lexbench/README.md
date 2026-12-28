@@ -43,5 +43,26 @@ not a separate program. Measured on the generated file they take 0.595 s and
 artifacts from another tree.
 
 So the 502.7 ms / 17.7 ms figures in `AGENTS.md` cannot be reproduced from what
-is committed. A reproducible number needs two binaries built from the current
-tree, and that build step does not exist yet.
+is committed.
+
+## What can be measured today
+
+The Rust lexer alone, built from this tree:
+
+    cd rust-port/lexer && cargo build --release      # produces target/release/alif-lex
+
+On the generated file (1,831,673 bytes, 2,200 blocks, 48,400 statements,
+SEED 20251225), five runs, stdout discarded:
+
+    mean 0.105 s, best 0.080 s (warm runs 0.080-0.087 s; the first run 0.198 s
+    while the file is cold in page cache)
+
+There is no C++ counterpart to compare it against. Nothing in the tree builds a
+C++ tokenizer-only binary: no source references `alifTokenizer` except
+`benchmarks/parsebench/parsebench.cpp`, the ABI shim and the lexer switch, and
+the Makefile has only the `USE_RUST_LEXER` flag on the whole interpreter.
+`parsebench` cannot stand in either - its `main` calls
+`alifRustParser_parseFile`, so it does not link against C++ objects at all.
+
+So this file carries one honest number with its provenance, and no ratio. A
+ratio needs a C++ driver that does not exist yet.
