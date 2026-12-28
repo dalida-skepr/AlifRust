@@ -14,6 +14,12 @@
 // هنا يجب أن يقابله حقل هناك، وإلا فشل البناء بهذا الشرط بدل أن ينحرف بصمت.
 static_assert(sizeof(AlifPreConfig) == 9 * sizeof(int32_t),
 	"تخطيط AlifPreConfig تغيّر: حدّث PreConfig في rust-port/runtime/src/preconfig.rs");
+typedef struct {
+	int32_t type;
+	const char* errMsg;
+	int32_t exitcode;
+} AlifRustPcStatus;
+
 static_assert(sizeof(AlifPreCmdline) == 48,
 	"تخطيط AlifPreCmdline تغيّر: حدّث PreCmdline في rust-port/runtime/src/preconfig.rs");
 
@@ -30,6 +36,8 @@ void alifRustPreConfig_getConfig(void*, const void*);
 void alifRustPreConfig_initFromConfig(void*, const void*);
 void alifRustPreCmdline_getPreConfig(void*, const void*);
 void alifRustPreCmdline_setPreConfig(const void*, void*);
+int alifRustPreCmdline_parseCmdline(void*, AlifRustPcStatus*);
+int alifRustPreCmdline_read(void*, const void*, AlifRustPcStatus*);
 
 int32_t alifRustC_pcCfgGetInt(const void* _cfg, int32_t _field) {
 	const AlifConfig* c = (const AlifConfig*)_cfg;
@@ -50,6 +58,20 @@ int32_t alifRustC_pcGetIgnoreEnvironmentFlag(void) { return _alifIgnoreEnvironme
 void alifRustC_pcSetIgnoreEnvironmentFlag(int32_t _v) { _alifIgnoreEnvironmentFlag_ = _v; }
 int32_t alifRustC_pcGetUTF8Mode(void) { return _alifUTF8Mode_; }
 void alifRustC_pcSetUTF8Mode(int32_t _v) { _alifUTF8Mode_ = _v; }
+
+void alifRustC_pcResetGetOpt(void) { _alifOS_resetGetOpt(); }
+void alifRustC_pcSetOptErr(int32_t _v) { _alifOSOptErr_ = _v; }
+int32_t alifRustC_pcGetOpt(AlifSizeT _argc, int32_t* const* _argv, int32_t* _longindex) {
+	return _alifOS_getOpt(_argc, (wchar_t* const*)_argv, _longindex);
+}
+const int32_t* alifRustC_pcOptArg(void) { return (const int32_t*)_alifOSOptArg_; }
+int alifRustC_pcWStrListAppend(void* _list, const int32_t* _s) {
+	AlifStatus st = alifWStringList_append((AlifWStringList*)_list, (const wchar_t*)_s);
+	return ALIFSTATUS_EXCEPTION(st) ? 1 : 0;
+}
+const int32_t* alifRustC_pcGetXOption(const void* _list, const int32_t* _name) {
+	return (const int32_t*)_alif_getXOption((const AlifWStringList*)_list, (const wchar_t*)_name);
+}
 }
 #endif
 
@@ -207,6 +229,7 @@ AlifStatus _alifPreCMDLine_setConfig(const AlifPreCmdline* _cmdline, AlifConfig*
 
 
 /* Parse the command line arguments */
+#ifndef ALIF_RUST_RUNTIME
 static AlifStatus preCmdline_parseCmdline(AlifPreCmdline* _cmdline) { // 182
 	const AlifWStringList* argv = &_cmdline->argv;
 
@@ -247,10 +270,21 @@ static AlifStatus preCmdline_parseCmdline(AlifPreCmdline* _cmdline) { // 182
 
 	return ALIFSTATUS_OK();
 }
+#else /* ALIF_RUST_RUNTIME */
+static AlifStatus preCmdline_parseCmdline(AlifPreCmdline* _cmdline) {
+	AlifRustPcStatus st{};
+	alifRustPreCmdline_parseCmdline((void*)_cmdline, &st);
+	if (st.type == AlifStatus::AlifStatus_Type_ERROR) {
+		return ALIFSTATUS_ERR(st.errMsg ? st.errMsg : "فشل في قراءة سطر الأوامر");
+	}
+	return ALIFSTATUS_OK();
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifStatus _alifPreCMDLine_read(AlifPreCmdline* _cmdline,
 	const AlifPreConfig* _preConfig) { // 230
 	preCMDLine_getPreConfig(_cmdline, _preConfig);
@@ -291,6 +325,16 @@ AlifStatus _alifPreCMDLine_read(AlifPreCmdline* _cmdline,
 
 	return ALIFSTATUS_OK();
 }
+#else /* ALIF_RUST_RUNTIME */
+AlifStatus _alifPreCMDLine_read(AlifPreCmdline* _cmdline, const AlifPreConfig* _preConfig) {
+	AlifRustPcStatus st{};
+	alifRustPreCmdline_read((void*)_cmdline, (const void*)_preConfig, &st);
+	if (st.type == AlifStatus::AlifStatus_Type_ERROR) {
+		return ALIFSTATUS_ERR(st.errMsg ? st.errMsg : "فشل في قراءة سطر الأوامر");
+	}
+	return ALIFSTATUS_OK();
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 /* ---------------------------------- AlifPreConfig ---------------------------------- */
 
