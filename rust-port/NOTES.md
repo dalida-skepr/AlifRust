@@ -3218,3 +3218,19 @@ million is 1.167. If boxing were the cost, the second would be far worse. It is 
 
 So the count matches, and by the rule we set that is the end of the chase: the remaining ~1.3 ns per
 opcode is in the plumbing every opcode shares, not in what the arms do with references.
+
+## Open question: the ~1.3 ns per opcode
+
+Status: open, and parked on purpose. Three hypotheses were tested and falsified in one night - the
+`instrPtr` store (0.1 ns when doubled), the dispatch bounds check (zero, with the assembly to prove
+the check was gone), and refcount traffic (the count matches, and boxing an immediate on STORE_FAST
+shows no difference between storing a small int and storing twenty million).
+
+What is left is the plumbing every opcode shares. The next step is not another hypothesis: it is a
+real profile. `perf record` both binaries on the same workload, `perf report` with samples per
+symbol and per instruction, and compare where the samples land for the same opcode. That needs a
+machine with perf and daylight, not intuition at 3am.
+
+Do not change the Rust loop to fit a theory before that profile exists. The loop is correct, it is
+1.2-1.4 ns per opcode behind, and every attempt to explain that from the source has been wrong so
+far.
