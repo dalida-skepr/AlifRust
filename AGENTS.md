@@ -33,6 +33,14 @@ Every instruction the owner gives is appended here as a rule, in English, in his
   looks finished. The C++ fix is his language improving, and it is its own commit whether
   or not anyone is porting it. `documents/dict-comprehension-crash.md` is the worked
   example.
+- **Rule: a killed git leaves a zero-byte `.git/index.lock`, and the next git command
+  fails in a way that reads like something else entirely** - `git add` exits quietly with
+  a sentence about another git process, `git status` still shows the files unstaged, and
+  it is easy to conclude the paths were wrong or the tree was busy. When any git command
+  fails or hangs for no visible reason, `ls -l .git/index.lock` first: a zero-byte lock
+  with no live git process (check for `[git] <defunct>` entries in `ps`) is the leftover
+  of an interrupted command, and removing it loses nothing. The same family as the
+  corruption other lanes hit today, with a symptom that points at the wrong cause.
 - Commit messages stay in Arabic.
 
 ## Never commit on a red build
