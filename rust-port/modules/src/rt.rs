@@ -43,12 +43,6 @@ extern "C" {
 
     pub fn alifRustC_incref(o: P);
     pub fn alifRustC_decref(o: P);
-    // _io: أغلفة فحص القدرة
-    pub fn alifRustC_callMethodNoArgs(o: P, name: P) -> P;
-    pub fn alifRustC_truePtr() -> P;
-    pub fn alifRustC_ioIdSeekable() -> P;
-    pub fn alifRustC_ioIdReadable() -> P;
-    pub fn alifRustC_ioIdWritable() -> P;
 
     // ---- الأخطاء ----
     pub fn alifRustC_errSetString(exc: P, message: *const c_char);
