@@ -466,3 +466,13 @@ strings, parser, compiler, eval, cli, types and modules switches are left on
 their defaults. Nobody reading the job list would guess that. A profile that
 claims a configuration passes every switch explicitly, the way the reference
 script does.
+
+## The branch you push from is part of the change
+
+A checkout left on another branch is invisible until the first rebase, and then
+it is a mess: this working copy sat on `locale/gate` for a night while every push
+was `HEAD:main`, so the content was right and the label was wrong. The day it
+stops being harmless is the day a rebase runs in it. `scripts/push-main.sh`
+refuses to push unless HEAD is `main`, the working tree is clean, `origin/main`
+is an ancestor of HEAD (never force, never push over another lane's branch), and
+the Windows lint passes. Push through it.
