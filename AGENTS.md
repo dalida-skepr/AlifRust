@@ -314,3 +314,12 @@ must be built but must not be linked belongs in a filter-out of `$^` (the way
 `$(RUSTE_FILTER)` removes the C++ objects) or in an order-only prerequisite;
 what gets linked stays owned by the `*_LIBS` variables, which group each archive
 after its users.
+
+## The freeze recipe can crash on its own first pass
+
+`make release` rebuilds `build/freezemodule`, runs it to freeze three Alif modules,
+and moves the generated headers into `source/AlifCore/Include/Main/FrozenModules` -
+the same headers the generator reads at startup. So the first run after a relink
+can segfault and the very next run of the same binary on the same input can
+succeed. The tell is exactly that: it crashes once and passes on retry. Do not
+hunt a code bug on the strength of a single crash there; re-run the recipe first.
