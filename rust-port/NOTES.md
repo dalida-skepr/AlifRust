@@ -4094,6 +4094,12 @@ spaces fail the same way), and not the position in the file (it fails on line 1)
 What it suggests: the lexer treats ك as a prefix particle - the Arabic "like/as" - so a bare ك
 is not an identifier where a name is expected. If that is what is happening, refusing it as a
 class name is the language working as designed, which is why this is a note and not a defect:
+
+Second sighting, different area and a different person: while writing `tests/conf174_find_count.alif` a
+loop variable named ك failed to parse at `ك = ""` with the same خطأ_نسق. Two independent sightings, one
+in a class name and one in a variable, is enough to call it a property of the language rather than a
+curiosity: ك alone is not an identifier wherever a name is expected. It stays a note, not a defect -
+nothing has shown that a *needed* name cannot be written, only that this one cannot.
 a defect entry would assert a bug that nothing here has established. When a slice shows a class
 name that genuinely cannot be written, that is when it becomes one.
 ### شريحة `PreConfig` — الجزء الثالث: قراءة سطر الأوامر
