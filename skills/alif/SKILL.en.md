@@ -193,10 +193,15 @@ Output:
 Keyword arguments work: `ج(ب=1, ا=5)`. A default value is evaluated once and shared, so a
 list default accumulates across calls. Recursion works.
 
-A nested `دالة` inside another `دالة` is accepted **only when the enclosing function takes
-no parameters**; otherwise the nested definition is a syntax error. Returning the inner
-function and calling it works in the accepted shape, but you cannot close over the outer
-function's parameters.
+A nested `دالة` works, including when the enclosing function takes parameters: measured,
+`دالة خارج(ع)` containing `دالة داخل()` that returns `ع` returns 5 for `خارج(5)`. A nested
+function also closes over the enclosing function's locals, so `دالة داخل(): ارجع س + 1`
+inside a function where `س = 10` returns 11.
+
+Assignment is function-local: a plain `ع = 2` inside a function does not change a
+module-level `ع`, which stays 1 after the call. A loop variable declared inside a function
+is not scoped to the loop - it keeps the last value after the loop ends, and it shadows a
+parameter of the same name.
 
 **The separator between parameters is the Latin comma `,`, not the Arabic `،`.** An Arabic
 comma gives a syntax error. Variadic parameters use `*name`, keyword parameters `**name`.
