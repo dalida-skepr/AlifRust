@@ -26,7 +26,7 @@ time, or appears to work and produces a wrong answer. Do not try any of them:
 | `elif` / `والا اذا` | there is no "else if" keyword (measured: `tests/conformance/probe05_elseif.alif`, a syntax error) | nest `اذا` inside `والا:` |
 | `1e3` or `1.5e-3` | there is no exponent notation for decimals (measured: `tests/conformance/probe06_exponent.alif`, a syntax error) | write the number out: `1000.0` |
 | `1_000` | underscores are not allowed in numbers | `1000` |
-| `7 / 2`, `7 // 2`, `7 % 2` | `/`, `//` and `%` are not arithmetic operators | `7 \ 2` divide, `7 \\ 2` remainder, `7 \* 2` floor-divide |
+| `7 / 2`, `7 // 2`, `7 % 2` | `/`, `//` and `%` are not arithmetic operators. `/` is the **line-continuation** character, so `1.0 / 3` fails with «حرف غير متوقع بعد حرف استمرار السطر» - a message about line continuation, not about division, which sends the reader looking in the wrong place | `7 \ 2` divide, `7 \\ 2` remainder, `7 \* 2` floor-divide |
 | `2 ** 3` | `**` does not exist (measured: `tests/conformance/probe07_power_star.alif`, a syntax error) | `2 ^ 3` — `^` is the power operator |
 | `1 \ 0` | division by zero **crashes the interpreter** (SIGSEGV); it does not raise | check the divisor before dividing |
 | `عدد(...)`, `قائمة(...)`, `مجموعة(...)`, `ترتيب(...)`, `مطلق(...)`, `جولة(...)`, `جرد(...)`, `مفتاح(...)`, `قيم(...)`, `خطأ_فهرس` | these names do not exist (measured one by one: `tests/conformance/probe01_names.alif`) | see the builtin table below |
