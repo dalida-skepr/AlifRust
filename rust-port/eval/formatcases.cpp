@@ -41,6 +41,8 @@ static void units(AlifObject* o, char* out, size_t outSize) {
 	out[used] = 0;
 }
 
+// يطبع ناتج التحويل الواحد كما هو: هذا سطر «المرجع» الذي يُقارن به الملف
+// المتوقّع. وفي بناء المقارنة يطبع ناتج رست ويقارنه بالمرجع في نفس التشغيل.
 static void both(const char* fmt, AlifObject* cpp, AlifFormatSpec spec, AlifFormatValue value) {
 	char a[1024], b[1024];
 	units(cpp, a, sizeof(a));
@@ -52,10 +54,12 @@ static void both(const char* fmt, AlifObject* cpp, AlifFormatSpec spec, AlifForm
 	int rc = alifRustUStr_formatOne((void*)w, &spec, &value);
 	AlifObject* rust = (rc == 0) ? _alifUStrWriter_finish(w) : nullptr;
 	units(rust, b, sizeof(b));
+#ifndef FORMATCASES_REFERENCE
 	bool same = strcmp(a, b) == 0;
 	if (!same) diffs++;
-	printf("%02d %-12s %s\n", idx++, fmt, same ? "SAME" : "DIFF");
-	if (!same) { printf("   cpp  %s\n   rust %s\n", a, b); }
+	if (!same) { printf("%02d %-12s DIFF\n   ref  %s\n   rust %s\n", idx, fmt, a, b); }
+#endif
+	printf("%02d %-12s %s\n", idx++, fmt, b);
 }
 
 // ---- الجدول الكامل: نداء واحد بعدة تحويلات، بمحرّك ++C وبمحرّك رست ----
@@ -68,10 +72,20 @@ static void both(const char* fmt, AlifObject* cpp, AlifFormatSpec spec, AlifForm
 //
 // ولا تُقبل الحالات إن لم يُنادَ محرّك رست فعلًا: عدّاد الجسر يثبت أن
 // النسخة الثانية ليست نسخة من محرّك ++C (وهو الخطأ الذي وقع ثلاث مرات).
-AlifObject* alifUStr_fromFormat_rustPath(const char*, ...);
+// لم تبق نسخة ++C ثانية تُقارن في نفس التشغيل: ناتجها محفوظ في
+// formatcases.expected، والبوابة تقارن به. ما يبقى هنا هو إثبات أن المحرّك
+// الحيّ نُودي فعلًا: عدّاد عبور الجسر.
+
+static int referenceBuild =
+#ifdef FORMATCASES_REFERENCE
+	1;
+#else
+	0;
+#endif
 
 static int rustCalls = 0;
 
+#ifndef FORMATCASES_REFERENCE
 extern "C" AlifSizeT __real_alifRustUStr_formatTo(uint32_t*, AlifSizeT, const AlifFormatSpec*, const AlifFormatValue*);
 
 extern "C" AlifSizeT __wrap_alifRustUStr_formatTo(uint32_t* _out, AlifSizeT _cap,
@@ -79,6 +93,7 @@ extern "C" AlifSizeT __wrap_alifRustUStr_formatTo(uint32_t* _out, AlifSizeT _cap
 	rustCalls++;
 	return __real_alifRustUStr_formatTo(_out, _cap, _spec, _value);
 }
+#endif
 
 static void bothFull(const char* _label, AlifObject* _cpp, AlifObject* _rust,
 	int _got, int _expect) {
@@ -86,11 +101,11 @@ static void bothFull(const char* _label, AlifObject* _cpp, AlifObject* _rust,
 	units(_cpp, a, sizeof(a));
 	units(_rust, b, sizeof(b));
 	bool same = strcmp(a, b) == 0;
-	bool engine = (_got == _expect);
+	bool engine = referenceBuild or (_got == _expect);
 	if (!same or !engine) diffs++;
-	printf("%02d %-28s %s\n", idx++, _label, same ? "SAME" : "DIFF");
-	if (!same) { printf("   cpp  %s\n   rust %s\n", a, b); }
+	if (!same) { printf("%02d %-28s DIFF\n   ref  %s\n   rust %s\n", idx, _label, a, b); }
 	if (!engine) { printf("   engine crossings %d, expected %d\n", _got, _expect); }
+	printf("%02d %-28s %s\n", idx++, _label, b);
 }
 
 // أثر تشخيصي عند السقوط: FORMATCASE_TRACE=1 يطبع اسم الحالة قبل تنفيذها.
@@ -100,9 +115,8 @@ static bool traceCases = false;
 #define FULL(_label, _expect, _fmt, ...) do { \
 	if (traceCases) { printf(">> %s\n", _label); } \
 	int _before = rustCalls; \
-	AlifObject* _cpp = alifUStr_fromFormat(_fmt, __VA_ARGS__); \
-	AlifObject* _rust = alifUStr_fromFormat_rustPath(_fmt, __VA_ARGS__); \
-	bothFull(_label, _cpp, _rust, rustCalls - _before, _expect); \
+	AlifObject* _out = alifUStr_fromFormat(_fmt, __VA_ARGS__); \
+	bothFull(_label, _out, _out, rustCalls - _before, _expect); \
 } while (0)
 
 static void fullPathTable() {
