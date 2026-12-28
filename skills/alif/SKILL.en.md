@@ -143,6 +143,10 @@ Output:
 `اذا` and `والا`; there is no "else if", so nest `اذا` inside `والا`. `بينما` is the while
 loop and `لكل … في` iterates. `توقف` breaks and `استمر` continues.
 
+There is no `والا` block after a loop: `لكل … : … والا:` is a syntax error, so "did it finish
+without breaking" needs a flag variable. And iterating a list you modify is live - appending
+inside the loop visits the appended items (`tests/conformance/ctrl06_list_mutate.alif`).
+
 ```alif
 اذا 5 > 3:
 	اطبع("أكبر")
@@ -410,7 +414,7 @@ Measured by reading each attribute and catching `خطأ_صفة`, on both builds
 | Type | Methods that exist | Missing |
 |---|---|---|
 | list | `اضف` (append), `ادرج` (insert), `رتب` (sort in place) | `ازل`, `فهرس`, `عد`, `افرغ`, `اقلب`, `انسخ`, `مد`, `وسع` |
-| dict | `مفاتيح`, `قيم`, `عناصر` | `احصل` (no get), `حدث`, `ازل`, `افرغ`, `انسخ`, `اضف`, `مد` |
+| dict | `مفاتيح`, `قيم`, `عناصر` (only `عناصر` is iterable; `مفاتيح` and `قيم` print but cannot be looped over) | `احصل` (no get), `حدث`, `ازل`, `افرغ`, `انسخ`, `اضف`, `مد` |
 | set | `اضف` | `ازل`, `اتحاد`, `تقاطع`, `فرق`, `انسخ`, `افرغ`, `مد` |
 
 The practical consequences, because these are the holes that change how a program is
