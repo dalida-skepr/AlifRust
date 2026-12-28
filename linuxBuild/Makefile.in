@@ -319,6 +319,9 @@ frozen_modules_folder:
 # يعتمد على جميع ملفات الكائنات (OBJECTS).
 # يتم استخدام العلامة النسبية | لتأكيد أن مسار الكائنات (BUILD_DIR)
 # يجب أن يكون موجودًا قبل بدء عملية الربط.
+# رابط مجرد الشيفرة يحتاج GetPath.o صراحةً: OBJECTS تستبعده، وحزمة رست كائن
+# واحد كبير، فأي رمز يُسحب منها يجرّ كل مراجعها غير المعرّفة ومنها حواشي GetPath.
+# بدونه يفشل الربط بـalifRustC_gpMethodCount غير المعرّف متى نُقلت funcs_toDict.
 $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
@@ -328,7 +331,7 @@ $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) | $(BUILD_DIR) frozen_modules_folder
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER), $^) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"

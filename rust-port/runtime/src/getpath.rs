@@ -131,3 +131,49 @@ pub unsafe extern "C" fn alifRustGetPath_envToDict(
     }
     r
 }
+
+extern "C" {
+    fn alifRustC_gpMethodCount() -> c_int;
+    fn alifRustC_gpMethodAt(i: c_int) -> P;
+    fn alifRustC_gpMethodName(m: P) -> *const c_char;
+    fn alifRustC_gpFuncNew(m: P) -> P;
+    fn alifRustC_gpWarnMethod(warnings: c_int) -> P;
+}
+
+/// `funcs_toDict`: كل دوالّ `GetPath` في القاموس، ثم دالّة التحذير أو الدالّة
+/// الصامتة بحسب `warnings`. ترجع 1 عند النجاح و0 عند أول فشل، كما في الأصل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustGetPath_funcsToDict(dict: P, warnings: c_int) -> c_int {
+    let n = alifRustC_gpMethodCount();
+    let mut i: c_int = 0;
+    while i < n {
+        let m = alifRustC_gpMethodAt(i);
+        if m.is_null() {
+            return 0;
+        }
+        let f = alifRustC_gpFuncNew(m);
+        if f.is_null() {
+            return 0;
+        }
+        if alifRustC_gpDictSetItemString(dict, alifRustC_gpMethodName(m), f) < 0 {
+            alifRustC_gpDecRef(f);
+            return 0;
+        }
+        alifRustC_gpDecRef(f);
+        i += 1;
+    }
+    let m2 = alifRustC_gpWarnMethod(if warnings != 0 { 1 } else { 0 });
+    if m2.is_null() {
+        return 0;
+    }
+    let f = alifRustC_gpFuncNew(m2);
+    if f.is_null() {
+        return 0;
+    }
+    if alifRustC_gpDictSetItemString(dict, alifRustC_gpMethodName(m2), f) < 0 {
+        alifRustC_gpDecRef(f);
+        return 0;
+    }
+    alifRustC_gpDecRef(f);
+    1
+}

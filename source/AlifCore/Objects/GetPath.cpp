@@ -589,6 +589,40 @@ static AlifObject* getPath_nowarn(AlifObject* ALIF_UNUSED(self), AlifObject* _ar
 static AlifMethodDef _getPathWarnMethod_ = { "تحذير", getPath_warn, METHOD_VARARGS/*, nullptr*/ };
 static AlifMethodDef _getPathNowarnMethod_ = { "تحذير", getPath_nowarn, METHOD_VARARGS/*, nullptr*/ };
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int alifRustGetPath_funcsToDict(void*, int32_t);
+
+int alifRustC_gpMethodCount(void) {
+	int n = 0;
+	while (_getPathMethods_[n].name) {
+		n++;
+	}
+	return n;
+}
+
+void* alifRustC_gpMethodAt(int i) {
+	if (i < 0 or i >= alifRustC_gpMethodCount()) {
+		return nullptr;
+	}
+	return (void*)&_getPathMethods_[i];
+}
+
+const char* alifRustC_gpMethodName(void* _m) {
+	return _m ? ((AlifMethodDef*)_m)->name : nullptr;
+}
+
+void* alifRustC_gpFuncNew(void* _m) {
+	return (void*)ALIFCPPFUNCTION_NEWEX((AlifMethodDef*)_m, nullptr, nullptr);
+}
+
+void* alifRustC_gpWarnMethod(int warnings) {
+	return (void*)(warnings ? &_getPathWarnMethod_ : &_getPathNowarnMethod_);
+}
+}
+#endif
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT funcs_toDict(AlifObject* dict, AlifIntT warnings) { // 605
 	for (AlifMethodDef* m = _getPathMethods_; m->name; ++m) {
 		AlifObject* f = ALIFCPPFUNCTION_NEWEX(m, nullptr, nullptr);
@@ -613,6 +647,12 @@ static AlifIntT funcs_toDict(AlifObject* dict, AlifIntT warnings) { // 605
 	ALIF_DECREF(f);
 	return 1;
 }
+
+#else /* ALIF_RUST_RUNTIME */
+static AlifIntT funcs_toDict(AlifObject* dict, AlifIntT warnings) { // 605
+	return (AlifIntT)alifRustGetPath_funcsToDict((void*)dict, (int32_t)warnings);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 #ifdef ALIF_RUST_RUNTIME
