@@ -185,7 +185,7 @@ RUST_ALL_DEPS = \
 	$(RUSTPORT_DIR)/modules/random_def.o $(RUSTPORT_DIR)/modules/time_def.o \
 	$(RUSTPORT_DIR)/modules/signal_def.o $(RUSTPORT_DIR)/modules/posix_def.o \
 	$(RUSTPORT_DIR)/types/target/release/libalif_types.a $(RUSTPORT_DIR)/types/bridges.o \
-	$(RUSTPORT_DIR)/ustr/target/release/libalif_ustr.a $(RUSTPORT_DIR)/ustr/bridges.o \
+	$(USTR_LIBDIR)/libalif_ustr.a $(RUSTPORT_DIR)/ustr/bridges.o \
 	$(RUSTPORT_DIR)/runtime/target/release/libalif_runtime.a $(RUSTPORT_DIR)/runtime/bridges.o
 
 # Explicit per-crate rules, not one pattern rule. A pattern rule with a '%' in both
@@ -234,6 +234,15 @@ $(RUSTPORT_DIR)/%/bridges.o: $(RUSTPORT_DIR)/%/bridges.cpp
 
 # abiport and parser carry a shim.cpp instead of (or beside) bridges.cpp.
 $(RUSTPORT_DIR)/%/shim.o: $(RUSTPORT_DIR)/%/shim.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+# The compiler crate needs two more bridge objects beside bridges.o. They are not
+# covered by the %/bridges.o rule and were only ever built by hand, so a clean
+# checkout had no way to make them.
+$(COMPILER_DIR)/bridges_extra.o: $(COMPILER_DIR)/bridges_extra.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(COMPILER_DIR)/bridges_extra_gen.o: $(COMPILER_DIR)/bridges_extra_gen.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 $(RUSTPORT_DIR)/%/shim.o: $(RUSTPORT_DIR)/%/shim.cpp
