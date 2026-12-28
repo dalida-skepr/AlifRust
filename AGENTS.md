@@ -289,6 +289,23 @@ So, for any script the pipeline invokes:
   `eval/bridges.o` in `linuxBuild/Makefile`; only `rust-port/build.sh` compiles it. Editing a bridge and
   running `make` silently links the old object, so a diagnostic added there appears to do nothing. Run
   `rust-port/build.sh` (or compile the one object by hand) before `make` whenever a bridge changes.
+- **`-Wl,--wrap` matches the mangled name, not the source name.** `alifEval_initGIL` reaches
+  the linker as `_Z16alifEval_initGILP10AlifThreadi`, so `--wrap=alifEval_initGIL` wraps nothing and
+  the build dies on `undefined reference to alifEval_initGIL` - a failure that reads like "wrap does
+  not work" rather than "you wrapped the wrong name". Take the name from `nm`, pass that to
+  `--wrap`, and declare the wrapper and the real call with `__asm__` labels (`__wrap__Z16...`,
+  `__real__Z16...`). `rust-port/runtime/gil-teardown.sh` is the working example.
+- **A gate for a path nothing calls needs a driver that calls it, and a sabotage that turns it red.**
+  `gil-teardown.sh` links the real binary with `--wrap` and calls `alifEval_finiGIL` after init,
+  because the tree only calls it before init on a null gil; removing the clear from
+  `alifRustGIL_fini` turns the gate red with `GIL INVARIANT: after fini`. A gate that only proves the
+  program ran is not a gate.
+- **The GIL is disabled in this tree, by a commented-out line, and nothing ever contends for it.**
+  `init_ownGIL` has `_gil->enabled = ...` commented out (`AlifEvalGIL.cpp:336`) and nothing else
+  writes `enabled`, so `take_gil` and `drop_gil` both return on their first check and no thread ever
+  locks. No thread is created either: there is no `pthread_create`, `CreateThread` or `std::thread`
+  anywhere in `source/` or `rust-port/`, and every thread allocation goes through `alloc_thread`
+  during interpreter creation. Both facts belong in any claim that a GIL path is exercised.
 - Do not edit `/memory`. Each stream works on its own branch and pushes there; the eval stream works on `main` itself, and the other three are `modules/rust-port`, `io/rust-port` and `cli/rust-port`. Whoever holds the merge merges into `main` after the gates, so nobody pushes over another stream's work. The owner asked for straight-to-`main` pushes when one worker did everything; with four streams on four branches that rule would collide in `linuxBuild/Makefile` and in the test series every hour, which is why it changed shape. The push credential lives in the vault item "GitHub - alif-port push token v2" (read it into a file, never print it, never put it in a URL).
 - `linuxBuild/Makefile` is generated: `configure` rewrites it from `linuxBuild/Makefile.in`, so a hand edit to `Makefile` alone disappears the next time anyone runs `./configure` (which the eval gate does). Add the change to `Makefile.in` and regenerate.
 - Switching a `USE_RUST_*` flag that changes `CPPFLAGS` (today `USE_RUST_CLI`, which adds `-DALIF_RUST_CLI=1`) needs `rm -f build/obj/Alif/alif.o`, not just `rm -f build/alif`: `make` does not rebuild an object because a `CPPFLAGS` define changed. Turn it on without the rm and the link dies on `undefined reference to alifRustCli_main`; turn it off without the rm and the stale object silently ships the C++ CLI, which looks like it worked. The workflow does the rm; the Makefile does not.
