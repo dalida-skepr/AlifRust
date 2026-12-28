@@ -22,6 +22,7 @@
 
 /* دالتان معرَّفتان في UStrObject.cpp بلا تصريح في ترويسة */
 extern AlifObject* alifUStr_fromObject(AlifObject*);
+extern void _alifBytes_lower(char*, const char*, AlifSizeT);
 extern AlifObject* alifUStr_new(AlifSizeT, AlifUCS4);
 
 /* بذرة البصمة من مصدرها الوحيد في ++C. تصريحها هنا لا داخل extern "C":
@@ -419,6 +420,28 @@ void* alifRustC_none(void) { return (void*)ALIF_NONE; }
 void alifRustC_joinItemTypeError(int64_t _i, AlifObject* _item) {
 	alifErr_format(_alifExcTypeError_, "عنصر المتسلسلة %zd: متوقع نص، وُجد %.80s",
 		(AlifSizeT)_i, ALIF_TYPE(_item)->name);
+}
+
+/* ---- حرف_صغير ---- */
+
+/* جدول الهبوط الكامل في ++C هو المرجع الوحيد للمخطوطات؛ الجسر يمرّره كما هو،
+   فلا نسخة ثانية من الجدول في رست تحتاج مزامنة. */
+
+int32_t alifRustC_ustrToLowerFull(uint32_t _c, uint32_t* _mapped) {
+	return (int32_t)_alifUStr_toLowerFull((AlifUCS4)_c, (AlifUCS4*)_mapped);
+}
+
+int32_t alifRustC_ustrIsCaseIgnorable(uint32_t _c) {
+	return (int32_t)_alifUStr_isCaseIgnorable((AlifUCS4)_c);
+}
+
+int32_t alifRustC_ustrIsCased(uint32_t _c) {
+	return (int32_t)_alifUStr_isCased((AlifUCS4)_c);
+}
+
+/* المسار الأسكي في ++C جدول 256 مدخلًا لا حلقة حساب؛ نمرّره كما هو. */
+void alifRustC_bytesLower(char* _dst, const char* _src, int64_t _len) {
+	_alifBytes_lower(_dst, _src, (AlifSizeT)_len);
 }
 
 }
