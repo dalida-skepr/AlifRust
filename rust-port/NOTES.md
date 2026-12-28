@@ -4191,3 +4191,15 @@ and the generated Makefile. Read the workflow before believing a Makefile commen
 - البوابة: 240 اختبارًا + 12 اختبار CLI في البناءين، ومخرجات b1..b6 وb11 مطابقة
   للمرجع ++C (صفر فروق).
 - المتبقي في الملف: `_alifPreCMDLine_setConfig`, `_alif_strToInt`.
+
+### بوابة رموز المكتبات الثابتة
+
+- `scripts/check-staticlib-symbols.sh`: يجمع كل رمز `alifRust*` تحتاجه كائنات
+  البناء (في `linuxBuild/build/obj` وفي `rust-port`) ثم يتحقق أن كائنًا أو
+  مكتبة ثابتة تعرّفه، ويفشل مسمّيًا الناقص.
+- السبب: cargo يعتبر الحزمة حديثة أحيانًا بينما `libalif_*.a` أقدم من المصدر بعد
+  دمج، فيظهر العطل كـ«undefined reference to alifRust...» من داخل الرابط بعد
+  دقائق من البناء. الفحص يقرأ الرموز فعليًا بدل الاعتماد على بصمة cargo.
+- العلاج الذي يسمّيه الفحص: `touch rust-port/<الحزمة>/src/lib.rs` ثم
+  `cargo build --release`، وهو ما احتاجه ustr اليوم (fill/fastFill ثم
+  partition/rpartition/replace ثم xStrip/doStrip).
