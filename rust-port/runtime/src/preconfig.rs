@@ -234,3 +234,112 @@ pub unsafe extern "C" fn alifRustPreCmdline_setPreConfig(cl: *const c_void, pre:
     p.use_environment = c.use_environment;
     p.dev_mode = c.dev_mode;
 }
+
+/// حالة `AlifStatus` مسطّحة للحدود، كما في `getpath`.
+#[repr(C)]
+pub struct PcStatus {
+    pub type_: i32,
+    pub err_msg: *const c_char,
+    pub exitcode: i32,
+}
+
+const MSG_NO_MEMORY: &[u8] = "فشل الحجز في الذاكرة\0".as_bytes();
+
+extern "C" {
+    fn alifRustC_pcResetGetOpt();
+    fn alifRustC_pcSetOptErr(v: c_int);
+    fn alifRustC_pcGetOpt(argc: isize, argv: *mut *const i32, longindex: *mut c_int) -> c_int;
+    fn alifRustC_pcOptArg() -> *const i32;
+    fn alifRustC_pcWStrListAppend(list: P, s: *const i32) -> c_int;
+    fn alifRustC_pcGetXOption(list: *const c_void, name: *const i32) -> *const i32;
+}
+
+unsafe fn set_fail(out: *mut PcStatus, msg: *const c_char) {
+    (*out).type_ = 1;
+    (*out).err_msg = msg;
+    (*out).exitcode = 0;
+}
+
+/// نصّ عريض ثابت (`wchar_t` = 4 بايت على لينكس) لتمرير أسماء الأعلام.
+unsafe fn wkey(s: &str) -> *const i32 {
+    let mut v: Vec<i32> = s.bytes().map(|b| b as i32).collect();
+    v.push(0);
+    let p = v.as_ptr();
+    std::mem::forget(v);
+    p
+}
+
+unsafe fn ckey(s: &str) -> *const c_char {
+    let mut v: Vec<u8> = s.bytes().collect();
+    v.push(0);
+    let p = v.as_ptr() as *const c_char;
+    std::mem::forget(v);
+    p
+}
+
+/// `preCmdline_parseCmdline`: يقرأ `-E` و`-I` و`-X` من سطر الأوامر.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreCmdline_parseCmdline(cl: P, out: *mut PcStatus) -> c_int {
+    let c = &mut *(cl as *mut PreCmdline);
+    alifRustC_pcResetGetOpt();
+    alifRustC_pcSetOptErr(0);
+    loop {
+        let mut longindex: c_int = -1;
+        let opt = alifRustC_pcGetOpt(c.argv_length, c.argv_items as *mut *const i32, &mut longindex);
+        if opt == -1 || opt == 'c' as c_int || opt == 'm' as c_int {
+            break;
+        }
+        if opt == 'E' as c_int {
+            c.use_environment = 0;
+        } else if opt == 'I' as c_int {
+            c.isolated = 1;
+        } else if opt == 'X' as c_int {
+            if alifRustC_pcWStrListAppend(cl, alifRustC_pcOptArg()) != 0 {
+                set_fail(out, MSG_NO_MEMORY.as_ptr() as *const c_char);
+                return 1;
+            }
+        }
+    }
+    (*out).type_ = 0;
+    0
+}
+
+/// `_alifPreCMDLine_read`: قيم التهيئة المسبقة، ثم الأعلام، ثم devMode وتحذير الترميز.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPreCmdline_read(
+    cl: P,
+    pre: *const c_void,
+    out: *mut PcStatus,
+) -> c_int {
+    alifRustPreCmdline_getPreConfig(cl, pre);
+    let parse = (*(pre as *const PreConfig)).parse_argv;
+    if parse != 0 && alifRustPreCmdline_parseCmdline(cl, out) != 0 {
+        return 1;
+    }
+    let c = &mut *(cl as *mut PreCmdline);
+    if c.isolated < 0 {
+        c.isolated = 0;
+    }
+    if c.isolated > 0 {
+        c.use_environment = 0;
+    }
+    if c.use_environment < 0 {
+        c.use_environment = 0;
+    }
+    if c.dev_mode < 0
+        && (!alifRustC_pcGetXOption(cl, wkey("dev")).is_null()
+            || !alifRustPreConfig_getEnv(c.use_environment, ckey("ALIFDEVMODE")).is_null())
+    {
+        c.dev_mode = 1;
+    }
+    if c.dev_mode < 0 {
+        c.dev_mode = 0;
+    }
+    if !alifRustC_pcGetXOption(cl, wkey("warnDefaultEncoding")).is_null()
+        || !alifRustPreConfig_getEnv(c.use_environment, ckey("ALIFWARNDEFAULTENCODING")).is_null()
+    {
+        c.warn_default_encoding = 1;
+    }
+    (*out).type_ = 0;
+    0
+}

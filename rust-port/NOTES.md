@@ -4083,3 +4083,17 @@ a suite can hold a defect in place for as long as nobody reads it.
   0.953، والمدى 0.904–1.033.
 - المتبقي في الملف: `_alifArgv_asWStrList`, `_alifPreCMDLine_clear`,
   `_alifPreCMDLine_setArgv`, `_alifPreCMDLine_setConfig`, `preCmdline_parseCmdline`.
+
+### شريحة `PreConfig` — الجزء الثالث: قراءة سطر الأوامر
+
+- نُقلت `preCmdline_parseCmdline` و`_alifPreCMDLine_read` إلى preconfig.rs:
+  حلقة `getopt` على `-E` و`-I` و`-X`، ثم قواعد العزل والبيئة، ثم devMode
+  (`-X dev` أو `ALIFDEVMODE`)، ثم تحذير الترميز (`-X warnDefaultEncoding` أو
+  `ALIFWARNDEFAULTENCODING`).
+- الحواشي: `pcResetGetOpt`, `pcSetOptErr`, `pcGetOpt`, `pcOptArg`,
+  `pcWStrListAppend`, `pcGetXOption`؛ والحالة تعبر ببنية `AlifRustPcStatus`.
+- البوابة: 239 اختبار لغوي + 12 اختبار CLI ناجحة في البناءين، ومخرجات b1..b6
+  وb11 مطابقة حرفيًا للمرجع ++C (صفر فروق)، والقياس 3 جولات: النسبة الكلية
+  0.938 والمدى 0.923–0.966.
+- المتبقي في الملف: `_alifArgv_asWStrList`, `_alifPreCMDLine_clear`,
+  `_alifPreCMDLine_setArgv`, `_alifPreCMDLine_setConfig`, `_alif_strToInt`.
