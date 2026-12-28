@@ -47,7 +47,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORPUS = os.path.join(ROOT, "tests", "conformance")
-REF = os.path.join(ROOT, "linuxBuild", "build", "alif-cpp")
+# المرجع هو البناء الذي استُبعدت منه كل الأجساد المنقولة (scripts/build-reference.sh),
+# لا alif-cpp: ذاك بناء مختلط يمرّر -DALIF_RUST_RUNTIME، فاتفاقه مع بناء رست على
+# المقاطع العشرة يعني تنفيذًا واحدًا مرتين (2026-12-28).
+REF = os.path.join(ROOT, "linuxBuild", "build", "alif-reference")
 CAND = os.path.join(ROOT, "linuxBuild", "build", "alif")
 ADDRESS = re.compile(r"0x[0-9a-f]{6,}")
 KNOWN_CRASHES_FILE = os.path.join(ROOT, "scripts", "conformance_known_crashes.txt")

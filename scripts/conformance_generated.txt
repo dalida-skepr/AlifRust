@@ -154,7 +154,6 @@ tests/conf424_modulo_negatives.alif	231_modulo_negatives
 tests/conf427_instance_identity.alif	232_instance_identity
 tests/conf428_random_seed.alif	233_random_seed
 tests/conf429_random_shuffle.alif	234_random_shuffle
-tests/conf430_format_specifiers.alif	235_format_specifiers
 tests/conf431_exception_clobber.alif	236_exception_clobber
 tests/conf432_exception_self_list.alif	237_exception_self_list
 tests/conf433_exception_index_self_list.alif	238_exception_index_self_list
@@ -297,6 +296,7 @@ tests/conf231_iter.alif	dict03_iter
 tests/conf232_remove_workaround.alif	dict03_remove_workaround
 tests/conf233_delete.alif	dict04_delete
 tests/conf234_views.alif	dict04_views
+tests/conf445_operators.alif	dunder01_operators
 tests/conf235_attr.alif	err01_attr
 tests/conf236_call.alif	err02_call
 tests/conf237_args.alif	err03_args
@@ -315,7 +315,6 @@ tests/conf249_function.alif	exc06_function
 tests/conf250_tuple_handlers.alif	exc06_tuple_handlers
 tests/conf251_no_base.alif	exc09_no_base
 tests/conf252_write_read.alif	file01_write_read
-tests/conf253_append.alif	file02_append
 tests/conf254_missing.alif	file03_missing
 tests/conf255_align.alif	fmt01_align
 tests/conf256_precision.alif	fmt02_precision
@@ -354,7 +353,6 @@ tests/conf288_from_as.alif	imp02_from_as
 tests/conf289_missing.alif	imp03_missing
 tests/conf290_write_read.alif	io01_write_read
 tests/conf291_lines.alif	io02_lines
-tests/conf292_append.alif	io03_append
 tests/conf293_missing.alif	io04_missing
 tests/conf294_read_lines.alif	io05_read_lines
 tests/conf295_math_probe.alif	lib01_math_probe
@@ -390,7 +388,6 @@ tests/conf324_float.alif	numfmt01_float
 tests/conf325_align.alif	numfmt02_align
 tests/conf326_percent.alif	numfmt03_percent
 tests/conf327_bigint.alif	numfmt04_bigint
-tests/conf328_int_percent.alif	numfmt05_int_percent
 tests/conf329_div_int.alif	op01_div_int
 tests/conf330_div_float.alif	op02_div_float
 tests/conf331_mod_neg.alif	op03_mod_neg
@@ -421,6 +418,7 @@ tests/conf355_global.alif	scope03_global
 tests/conf356_shadow.alif	scope04_shadow
 tests/conf357_basic.alif	set01_basic
 tests/conf358_comp.alif	set02_comp
+tests/conf451_radix_padding.alif	spec_radix_padding
 tests/conf359_jard.alif	str01_jard
 tests/conf360_affix.alif	str02_affix
 tests/conf361_replace.alif	str03_replace
