@@ -80,6 +80,9 @@ if not os.path.exists(REF):
     sys.exit("no reference binary at %s" % REF)
 
 MANIFEST = os.path.join(ROOT, "scripts", "conformance_generated.txt")
+# لا توليد في tests/: السلسلة الثانية تُعاد من المخطّط وحده، فتتضاعف البوابة.
+if "--write-tests" not in sys.argv and os.environ.get("ALIF_PROMOTE_WRITE_TESTS") != "1":
+    sys.exit("promote: generating tests/confNN_*.alif is retired; pin in place under tests/conformance/ instead")
 TESTS = os.path.join(ROOT, "tests")
 STAGE = os.path.join(TESTS, ".promote_stage")
 # Measuring 395 programs against two binaries takes about 150 seconds, longer
@@ -378,9 +381,11 @@ if stalePins:
     for p in stalePins:
         print("  %s" % p)
     print("  (delete the .alif and .expected by hand, re-pin, or keep it red on purpose)")
-io.open(MANIFEST, "w", encoding="utf-8").write(
-    "\n".join("%s\t%s" % (path, name) for path, name in generated) + "\n")
-print("promoted %d programs to tests/confNN_*.alif" % promoted)
+# الترويج إلى tests/confNN_*.alif أُوقف: السلسلة الوحيدة هي التثبيت في المكان،
+# .expected بجانب برنامجه في tests/conformance/. المخطّط كان يكتب هذا الملف
+# ويولّد السلسلة الثانية، فتسجيل البوابة كان يعدّ البرامج مرتين. إعادة الترويج
+# ليكتب في المكان مهمة مالك الأداة، لا هذا الحارس.
+print("promoted %d programs (manifest retired: pin in place under tests/conformance/)" % promoted)
 if new_crashes:
     print("undocumented crashes: %d" % len(new_crashes))
     for name in new_crashes:
