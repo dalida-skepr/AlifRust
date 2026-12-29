@@ -19,12 +19,24 @@ while read -r sym; do
   plain=$(echo "$sym" | c++filt)
   plain=${plain%%(*}
   case "$plain" in
-    alifUStr_subString|alifUStr_concat|alifUStr_join|alifUStr_joinArray|alifUStr_compareWithASCIIString|_alifUStr_equalToASCIIString|_alifUStr_fastFill|alifUStr_fill|alifUStr_partition|alifUStr_rpartition|alifUStr_replace|_alifUStr_xStrip|_alifUStr_doStrip|_alifUStr_split|_alifUStr_rsplit|_alifUStr_isAscii|_alifUStr_isAlnum|_alifUStr_removePrefix|_alifUStr_removeSuffix|_alifUStr_startsWith|_alifUStr_endsWith) ARGS+=("--redefine-sym" "$sym=${plain}_cpp") ;;
+    alifSlice_new|alifSlice_unpack|alifSlice_adjustIndices) ARGS+=("--redefine-sym" "$sym=${plain}_cpp") ;;
   esac
 done < <(nm --defined-only "$OBJ" | awk '$2=="T"{print $3}')
-# لا رموز تُعاد تسميتها حين تُحذف كل الأجساد ++C: المفتاح يملك الأسماء وحده.
-# الحالة مقصودة لا خطأ، فتُذكر ولا تُفشل البناء.
+# قائمة الأسماء كانت منسوخة من ustr (alifUStr_*)، فلم يُعَد تسمية أي رمز شريحة،
+# وبقي جسم ++C في SliceObject_rustc.o أوّلًا في سطر الربط مع
+# --allow-multiple-definition - أي أن الجسم ++C هو الذي ربح، وحزمة رست لم تُنفَّذ
+# قط. الرسالة أدناه كانت تقول «أجساد ++C محذوفة» وهي ليست محذوفة. القائمة الآن
+# تخصّ الشريحة، والعدّ يظهر في السجل.
 if [ ${#ARGS[@]} -eq 0 ]; then
+  # صفر تسمية يعني أحد أمرين: الأجساد ++C محذوفة فعلًا (حالة مشروعة)، أو أن
+  # القائمة لا تطابق رموز هذا الكائن (خطأ صامت كلّف ساعة: جسم ++C ربح الترتيب
+  # وحزمة رست لم تُنفَّذ). يُفرَّق بينهما بالسؤال: هل الكائن يعرّف أحد الأسماء؟
+  still=$(nm --defined-only "$OBJ" | awk '$2=="T"{print $3}' | c++filt | \
+    grep -cE '^(alifSlice_new|alifSlice_unpack|alifSlice_adjustIndices)\(' || true)
+  if [ "${still:-0}" -gt 0 ]; then
+    echo "switch_prep(objects): FAIL - الكائن ما زال يعرّف $still من دوال الشريحة ولم تُعَد تسمية أي منها: القائمة لا تطابق الكائن، وجسم ++C سيربح سطر الربط" >&2
+    exit 1
+  fi
   echo "switch_prep(objects): لا رموز تُعاد تسميتها - أجساد ++C محذوفة، المفتاح يملك الأسماء"
 else
   ${OBJCOPY:-objcopy} "${ARGS[@]}" "$OUT"

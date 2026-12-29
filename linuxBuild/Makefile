@@ -81,6 +81,9 @@ else
 	RUSTC_PREP = true
 endif
 
+# USE_RUST_EVAL افتراضه 1: حلقة ++C حُذفت، فلا بناء معنى له بدونها. الحارس أدناه
+# يبقى لما هو مستحيل فعلًا، لا ليعلّم أحدًا أن يمرّر علمًا.
+USE_RUST_EVAL ?= 1
 # USE_RUST_EVAL=1: run the interpreter loop ported to Rust (alif-eval crate).
 # eval_switch.cpp owns alifEval_evalFrameDefault and forwards to the crate; the
 # C++ loop stays in the binary as alifEval_evalFrameDefault_cpp, so the C++ path
@@ -583,7 +586,7 @@ configcheck: $(OBJECTS) $(RUST_ALL_DEPS) | $(BUILD_DIR)
 
 .PHONY: configcheck
 
-$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
+$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
