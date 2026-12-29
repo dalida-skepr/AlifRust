@@ -177,7 +177,9 @@ USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/swit
 # الافتراضي 1 لأن البناء المشحون هو ما يُقاس، والمرجع صار مؤرشفًا ولا يُبنى.
 USE_RUST_OBJECTS ?= 1
 OBJECTS_DIR = $(RUSTPORT_DIR)/objects
-ifeq ($(USE_RUST_OBJECTS), 1)
+# الشجرة قد تسبق الحزمة (كل ما قبل إدخالها): لا توصيل ولا شرط حين لا Cargo.toml.
+OBJECTS_WIRED := $(if $(and $(filter 1,$(USE_RUST_OBJECTS)),$(wildcard $(OBJECTS_DIR)/Cargo.toml)),1,)
+ifeq ($(OBJECTS_WIRED), 1)
 	OBJECTS_FILTER = $(OBJ_DIR)/AlifCore/Objects/SliceObject.o
 	OBJECTS_OBJ = $(BUILD_DIR)/SliceObject_rustc.o
 	OBJECTS_PREP = $(OBJECTS_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/SliceObject.o $(OBJECTS_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
