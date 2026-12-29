@@ -21,6 +21,14 @@ import shutil
 import subprocess
 import sys
 
+# رسائل هذا الفحص عربية، وطرفية ويندوز الافتراضية cp1252 فتُسقط السكربت بـ
+# UnicodeEncodeError عند أول اسم مفقود - فيبدو الفحص معطوبًا وهو يبلّغ عن شيء.
+# الإخراج UTF-8 مع بديل، فلا يسقط الفحص بسبب ترميز.
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, '..', 'rust-port', 'modules', 'src', 'posix.rs')
 
