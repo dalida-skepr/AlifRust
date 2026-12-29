@@ -13,6 +13,10 @@
 # compiler emits, and compares that against the pinned baseline and against the Rust
 # dispatch's arms - see scripts/opcode_emission_check.py.
 #
+# Sets measured: corpus, examples, benchmarks. The benchmarks set was added after a
+# measurement showed it emits no opcode the other two do not (511 programs, the same 88
+# opcodes), so it widens the evidence without touching the pinned baseline.
+#
 # Run from the repo root after ./configure:
 #   scripts/check-opcode-emission.sh
 # It patches one source file, builds a measuring binary, then restores it.
@@ -37,4 +41,4 @@ cp linuxBuild/build/alif linuxBuild/build/alif-opcode-dump
 python3 scripts/opcode_emission_check.py \
     --bin linuxBuild/build/alif-opcode-dump \
     --baseline benchmarks/eval/opcode-emission.txt \
-    --set corpus --set examples
+    --set corpus --set examples --set benchmarks
