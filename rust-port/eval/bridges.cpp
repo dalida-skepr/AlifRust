@@ -481,9 +481,11 @@ extern "C" void* alifRustC_eval_format(void* _o) {
 
 // --- exception unwind --------------------------------------------------------
 
+#ifndef ALIF_FREEZEMODULE_TOOL
 extern "C" int alifRustC_eval_exceptionHandler(void* _code, int _index, int* _level, int* _handler, int* _lasti) {
 	return (int)alifRustC_eval_exceptionHandler((AlifCodeObject*)_code, _index, _level, _handler, _lasti);
 }
+#endif
 
 extern "C" void* alifRustC_eval_frameCode(AlifInterpreterFrame* _frame) {
 	return (void*)_alifFrame_getCode(_frame);
