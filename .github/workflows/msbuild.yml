@@ -173,9 +173,24 @@ jobs:
         run: |
           $tool = "winBuild\x64\Release\FreezeModule.exe"
           if (-not (Test-Path $tool)) { Write-Host "$tool not built, skipping"; exit 0 }
+          # بلا وسائط أولًا: إن سقط فهو التهيئة الساكنة، وإن طبع الاستعمال فالتهيئة
+          # تمّت والعطل يحتاج وسائط ليُبلغ.
+          Write-Host "== no arguments"
+          $bare = & $tool 2>&1 | Out-String
+          Write-Host $bare
+          Write-Host ("exit code: " + $LASTEXITCODE)
+
           $out = & $tool GetPath "source\Modules\تحديد_المسارات.alif" GetPath.h 2>&1 | Out-String
           Write-Host $out
           Write-Host ("exit code: " + $LASTEXITCODE)
+
+          # مكتبات النظام التي يسحبها الملف: عطل تهيئة قبل main كثيرًا ما يكون
+          # ترتيب تحميل أو DllMain، واستيراد غير متوقَّع يسمّي السبب أسرع من العلامات.
+          $dumpbinImports = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($dumpbinImports) {
+            Write-Host "== imports"
+            & $dumpbinImports.FullName /nologo /imports $tool 2>&1 | Select-String -Pattern "\.dll" | ForEach-Object { Write-Host ("  " + $_.Line.Trim()) }
+          }
 
           # العطل قبل main: لا معالج في العملية يرى شيئًا. cdb يوقف عند الاستثناء
           # الأول ويطبع المكدّس، وهو ما يسمّي المهيّئ الساكن بدل التخمين.
