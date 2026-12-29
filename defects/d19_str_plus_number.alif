@@ -1,5 +1,0 @@
-# عيب ١٩: نص + رقم ينهار في البناءين بدل رفع خطأ_نوع.
-# التشغيل: ./linuxBuild/build/alif defects/d19_str_plus_number.alif  -> SIGSEGV (139)، بلا مخرج.
-# الصواب: خطأ_نوع كما في 5 + "ا". الموضع: ustr/src/lib.rs عند فشل ustrCheck بلا set_err،
-# وswitch.cpp:41 يمرّر alifUStr_concat إلى رست بلا فحص نوع.
-اطبع(نص(5) + 5)
