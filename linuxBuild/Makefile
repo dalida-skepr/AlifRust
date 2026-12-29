@@ -182,6 +182,7 @@ ifeq ($(USE_RUST_OBJECTS), 1)
 	OBJECTS_OBJ = $(BUILD_DIR)/SliceObject_rustc.o
 	OBJECTS_PREP = $(OBJECTS_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/SliceObject.o $(OBJECTS_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 	OBJECTS_LIBS = -Wl,--allow-multiple-definition $(OBJECTS_OBJ) $(OBJECTS_DIR)/switch.o $(OBJECTS_DIR)/bridges.o -Wl,--start-group $(OBJECTS_DIR)/target/release/libalif_objects.a -Wl,--end-group
+	OBJECTS_DEPS = $(OBJECTS_DIR)/target/release/libalif_objects.a $(OBJECTS_DIR)/bridges.o $(OBJECTS_DIR)/switch.o
 else
 	OBJECTS_FILTER =
 	OBJECTS_OBJ =
@@ -202,7 +203,6 @@ $(OBJECTS_DIR)/bridges.o: $(OBJECTS_DIR)/bridges.cpp
 $(OBJECTS_DIR)/switch.o: $(OBJECTS_DIR)/switch.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
-OBJECTS_DEPS = $(OBJECTS_DIR)/target/release/libalif_objects.a $(OBJECTS_DIR)/bridges.o $(OBJECTS_DIR)/switch.o
 
 # Every crate in rust-port, built by make. A crate that only rust-port/build.sh
 # can build is a crate no clean checkout can build: the all-rust configuration had
