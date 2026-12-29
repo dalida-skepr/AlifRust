@@ -63,6 +63,32 @@ The six startup-path files need a second pass with different functions before an
 covered: poisoning a function the bootstrap uses proves nothing about the corpus, so the map for
 those files is still unwritten, and that is a finding rather than a blank.
 
+
+## Second pass on the six, and why the poison method has a ceiling
+
+The six files that read 474/474 were re-measured with a sharper function each - the behaviour a user
+program could plausibly get wrong and the bootstrap could not: `alifType_fromMetaclass` (class creation
+with a metaclass), `alifDict_setItem` (mutation), `alifUStr_richCompare` (comparison), `alifSet_discard`,
+`alifObject_setAttr` (attribute write), `alifModule_execDef` (module definition execution).
+
+All six still kill 474 of 474.
+
+That is a result about the instrument, not about the corpus. The interpreter's startup module is itself
+a large Alif program: it creates classes with metaclasses, mutates dicts, compares strings, discards
+from sets, sets attributes and executes module definitions before any test runs. So for these files
+there is no function whose poison separates "the bootstrap used it" from "this program used it" -
+a bomb cannot express "how much".
+
+The instrument for these six is therefore a counter, not a bomb: count calls per process, subtract the
+startup baseline (an empty program), and attribute the rest to the program. That is exactly the
+correction the opcode table needed one stage ago, and it is worth writing down that the same mistake -
+reading a global signal as coverage - has now appeared twice in this lane in two different instruments.
+
+So the honest state of the map: six files measured per program (LongObject 19, ListObject 19,
+FloatObject 14, TupleObject 8, BytesObject 8, SliceObject 31), six files measured only as "live and
+exercised by the bootstrap" with the per-program map still unwritten. The corpus lane can start on the
+first six now; the second six need the counter before anyone claims they are covered.
+
 ## What this map is not
 
 It measures reachability from the corpus, not correctness. A file with 474 deaths has one kind of
