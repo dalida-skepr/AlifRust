@@ -175,7 +175,7 @@ if [ "$knowndiff" -gt 0 ]; then
     echo "[$LABEL] KNOWN DIFFS: $knowndiff - see scripts/conformance_known_diffs.txt; each line is a port bug with an owner"
 fi
 if [ "$known" -gt 0 ]; then
-    echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; this number can only go down"
+    echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; this bounds what we know, not what exists - a crash found and listed is progress, a crash found and hidden is not"
 fi
 [ "$fail" -eq 0 ]
 [ "$fail" -eq 0 ]
