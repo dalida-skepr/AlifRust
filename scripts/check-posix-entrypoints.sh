@@ -24,13 +24,19 @@ for n in sorted(set(re.findall(r'alifRustC_[A-Za-z0-9_]+', s))):
     print(n)
 PY
 
-# رموز الثنائي: معرَّفة (T) أو غير معرَّفة (U) — نريد المعرَّفة فقط
+# رموز الثنائي: على لينكس nm، وعلى ويندوز dumpbin /symbols.
+# الاسم يُطابَق كما هو: nm يعطي العمود الثالث، وdumpbin يعطي السطر كاملًا بعد '|'.
 if command -v nm >/dev/null 2>&1 && nm "$BIN" >/dev/null 2>&1; then
 	nm "$BIN" | awk '$2=="T"{print $3}' | sort -u > /tmp/posix_defined.txt
+elif command -v dumpbin >/dev/null 2>&1 || command -v dumpbin.exe >/dev/null 2>&1; then
+	DUMPBIN="$(command -v dumpbin || command -v dumpbin.exe)"
+	"$DUMPBIN" /symbols "$BIN" 2>/dev/null \
+		| grep -o 'alifRustC_[A-Za-z0-9_]*' | sort -u > /tmp/posix_defined.txt
 else
-	echo "check-posix: nm لا يصلح لهذا الثنائي (ويندوز: استعمل dumpbin /symbols)" >&2
+	echo "check-posix: لا nm ولا dumpbin لهذا الثنائي: $BIN" >&2
 	exit 2
 fi
+# جدول فارغ يعني «كلها مفقودة»، وهو فشل بـ1 لا خطأ بـ2
 
 missing=0
 while read -r name; do
