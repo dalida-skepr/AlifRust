@@ -13,6 +13,14 @@ libc (`memcpy`, `memset`, `strlen`), the generated AST-object layer (`obj2ast_*`
 
 Result: 148 commented-out statements, 116 distinct missing callees, across 36 files.
 
+A missing callee does not mean the feature is absent. It means that path is absent, and something
+else may be doing the work. Two lanes have already been misled by reading a feature off this list:
+`اقرا_سطر` works on a text handle and returns the line with its newline
+(tests/conformance/objio14_readline_then_count), and `موضع` and `ابحث` are both خطأ_صفة on a text
+handle and do not move the position (objio17_no_seek) - so the readline callee below is not a
+readline blocker, and the seek callee below is not contradicted by a working seek. Read every row
+here as "this code path is gone", then measure whether the surface survived by another route.
+
 Reachability is a judgement from the code, not a measurement: the parent asked for the list before
 any program is written for it. Where a surface has already been measured by another lane, that is said.
 
@@ -20,14 +28,14 @@ any program is written for it. Where a surface has already been measured by anot
 
 | call | site | enclosing function | surface it disables | reachability |
 |---|---|---|---|---|
-| `_bufferedReader_readGeneric` | source/Modules/_io/BufferedIO.cpp:434 | ? | binary read(N) on a buffered stream returns عدم with no error | REACHABLE - user-facing, measured by the modules lane |
+| `_bufferedReader_readGeneric` | source/Modules/_io/BufferedIO.cpp:434 | ? | binary read(N) on a buffered stream returns عدم with no error | MEASURED, REACHABLE: a binary handle opens with mode "قث" and every اقرا(N) on a file that the text path reads as "abcde" returns عدم with no error, the first read included; اقرا_سطر on it raises خطأ_نظام_تشغيل. Pinned as tests/conformance/objio18_binary_handle |
 | `_buffered_rawSeek` | source/Modules/_io/BufferedIO.cpp:385 | ? | seeking a buffered stream | REACHABLE - seek() on a buffered handle |
 | `alifBytes_join` | source/Modules/_io/BufferedIO.cpp:644 | ? | joining a sequence of bytes inside BufferedIO | NOT a readline blocker: `اقرا_سطر` works on a text handle and returns the line with its newline (tests/conformance/objio14_readline_then_count). Whatever this dead callee fed, readline has another path today |
 | `ioBase_unsupported` | source/Modules/_io/IOBase.cpp:139 | _io_IOBase_closeImpl | the "unsupported operation" error for IOBase methods | REACHABLE - any unsupported stream method |
 | `iobase_unsupported` | source/Modules/_io/IOBase.cpp:167 | _io_IOBase_closeImpl | same, second spelling | REACHABLE - same |
-| `invalid_commaAndUnderscore` | source/AlifCore/Objects/FormatterUStr.cpp:149 | ? | the format-spec error for a comma combined with an underscore | REACHABLE - malformed format spec on a number |
-| `invalid_thousandsSeparatorType` | source/AlifCore/Objects/FormatterUStr.cpp:230 | ? | the format-spec error for a non-string thousands separator | REACHABLE - malformed format spec |
-| `posix_error` | source/Modules/PosixModule.cpp:1631 | path_objectError | building the OS error for a bad path | REACHABLE - path errors surface with a different message |
+| `invalid_commaAndUnderscore` | source/AlifCore/Objects/FormatterUStr.cpp:149 | ? | the format-spec error for a comma combined with an underscore | MEASURED, REACHABLE: `م"{1234567:,_}"` raises خطأ_نظام "قام بالإرجاع بدون ضبط خطأ" - the callee returned without setting an error, so the caller sees a bare SystemError instead of خطأ_قيمة. Same for `:,n` and `:,s`. Pinned as tests/conformance/objfmt07_spec_errors |
+| `invalid_thousandsSeparatorType` | source/AlifCore/Objects/FormatterUStr.cpp:230 | ? | the format-spec error for a non-string thousands separator | MEASURED with the row above: `:,n` and `:,s` both end in the same bare خطأ_نظام. `:,` alone formats correctly (1,234,567) |
+| `posix_error` | source/Modules/PosixModule.cpp:1631 | path_objectError | building the OS error for a bad path | MEASURED, REACHABLE, and the message changes: a bad path raises خطأ_نظام_تشغيل whose text is the bare errno tuple `(2, 'No such file or directory')`, with no "[Errno 2] ...: '<path>'" and no filename. Opening a directory gives `(21, 'Is a directory')`. Pinned as tests/conformance/objio19_bad_path |
 | `alifModule_setDocString` | source/AlifCore/Objects/ModuleObject.cpp:371 | ? | module docstrings | REACHABLE - a module docstring cannot be set |
 | `alifObject_ascii` | source/AlifCore/Objects/UStrObject.cpp:1969 | make_bloomMask | the ascii() conversion | REACHABLE if ascii() is exposed; the corpus has no program that calls it |
 | `run_alifcFile` | source/AlifCore/Objects/AlifRun.cpp:139 | ? | running a precompiled .alifc file | REACHABLE from the CLI path if .alifc is accepted; not measured |
