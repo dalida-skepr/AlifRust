@@ -13,6 +13,9 @@ EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "AlifCore", "AlifCore.vcxproj", "{8604DB0E-C2A6-49F6-BE9B-755878FDA8F8}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FreezeModule", "FreezeModule.vcxproj", "{CAE31879-3181-4178-8581-FEF6A839652D}"
+	ProjectSection(ProjectDependencies) = postProject
+		{8604DB0E-C2A6-49F6-BE9B-755878FDA8F8} = {8604DB0E-C2A6-49F6-BE9B-755878FDA8F8}
+	EndProjectSection
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
