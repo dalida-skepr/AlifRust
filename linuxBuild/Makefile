@@ -1,3 +1,9 @@
+# cargo يُثبَّت في $HOME/.cargo/bin ولا يكون على PATH في صدفة جديدة، فيسقط
+# `make release` بالرمز 127 عند أول استدعاء له. يُضاف هنا مرة واحدة بدل أن
+# تكتشفه كل شريحة على حدة. ومسار الأدوات في هذه الشجرة يُقدَّم إن وُجد.
+CARGO_HOME ?= $(HOME)/.cargo
+export PATH := $(CARGO_HOME)/bin:/workspace/toolchain/cargo/bin:$(PATH)
+
 CPP = c++ # المترجم
 CPPFLAGS = -std=c++20
 RELEASE_FLAGS = -O2 -w
