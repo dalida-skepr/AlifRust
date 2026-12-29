@@ -735,7 +735,36 @@ unsafe fn number_token(s: &mut TokenState, t: &mut AlifToken, c0: i32, _p0: *con
         } else if c1 == b'x' as i32 || c1 == b'X' as i32 { base = b'x' as i32; }
         else if c1 == b'o' as i32 || c1 == b'O' as i32 { base = b'o' as i32; }
         else if c1 == b'b' as i32 || c1 == b'B' as i32 { base = b'b' as i32; }
-        else { s.cur = save_cur; s.colOffset = save_col; }
+        else {
+            // صفر بادئ في عدد عشري. ++C يستهلك الأصفار، وإن جاء بعدها رقم غير صفر
+            // تراجع فانتهى الرمز عند الأصفار، لأن رسالة «لا يُسمح بالأصفار البادئة»
+            // معلَّقة هناك (defects/d18). فيصير ما بعد الأصفار رمزًا ثانيًا ويخطئ
+            // المحلّل خطأ نسق. المنقول هنا نفس المسار، والرسالة المعلَّقة تبقى معلَّقة.
+            s.cur = save_cur;
+            s.colOffset = save_col;
+            let mut c = tok_next_char(s);
+            loop {
+                if c == b'_' as i32 {
+                    c = tok_next_char(s);
+                    if !is_digit(c) {
+                        tok_backup(s, c);
+                        return err_tok(s, t, "رقم ثنائي غير صحيح");
+                    }
+                }
+                if c != b'0' as i32 {
+                    break;
+                }
+                c = tok_next_char(s);
+            }
+            if is_digit(c) {
+                tok_backup(s, c);
+                let pstart = s.start;
+                let pend = s.cur;
+                return setup_token(s, t, NUMBER, pstart, pend);
+            }
+            s.cur = save_cur;
+            s.colOffset = save_col;
+        }
         if base != 0 {
             let mut c = tok_next_char(s);
             if base == b'x' as i32 {
