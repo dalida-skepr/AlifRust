@@ -1,0 +1,25 @@
+# The type position of a format spec holding more than one character.
+# Arabic, Latin, mixed, two or three characters, integer or float, with or without precision -
+# every one of them raises خطأ_نظام with no message where a value error belongs. The message
+# carries a heap address that changes between runs, so this program catches the class and prints
+# a fixed line rather than pinning the text.
+حاول:
+	اطبع(م"{45:ff}")
+خلل خطأ_نظام ك خ:
+	اطبع("لاتيني مزدوج: خطأ_نظام بلا رسالة")
+حاول:
+	اطبع(م"{45:هه}")
+خلل خطأ_نظام ك خ:
+	اطبع("عربي مزدوج: خطأ_نظام بلا رسالة")
+حاول:
+	اطبع(م"{45:.2ff}")
+خلل خطأ_نظام ك خ:
+	اطبع("بدقة: خطأ_نظام بلا رسالة")
+حاول:
+	اطبع(م"{45.5:ff}")
+خلل خطأ_نظام ك خ:
+	اطبع("عشري: خطأ_نظام بلا رسالة")
+حاول:
+	اطبع(م"{45:سx}")
+خلل خطأ_نظام ك خ:
+	اطبع("مختلط: خطأ_نظام بلا رسالة")
