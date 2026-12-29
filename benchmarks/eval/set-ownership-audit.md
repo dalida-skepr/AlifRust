@@ -61,21 +61,27 @@ a sabotage the gate could not exercise. See `benchmarks/eval/eq-gap.md`.
 
 ## What the sabotages showed about the gate
 
-Three sabotages were tried against the ported table, and only one moved the gate:
+Three sabotages were tried against the ported table, and the result is more precise than "the probe
+walk is not proven".
 
-- Skipping the `fill`/probe advance so a colliding key is never found: **not caught**. The corpus
-  never puts two keys in the same slot of the table it looks them up in - the set resizes while it
-  grows, and by the time a lookup runs the keys have spread out. `275_set_collisions.alif` was written
-  for this and does not catch it either, for the same reason.
-- Not marking a discarded slot: **not caught**, because `set_popImpl` is still C++ and does its own
-  removal; nothing in the language reaches `set_discardEntry` from user code.
-- Membership always false: caught at startup - the runtime's own path configuration builds and queries
-  a set before any program runs, so every program died with
-  `_alifConfig_initPathConfig: error evaluating path`.
+- **Membership always false**: caught, and harder than a test would be - the runtime's own path
+  configuration builds and queries a set before any program runs, so every program died with
+  `_alifConfig_initPathConfig: error evaluating path`. The whole corpus is downstream of set
+  correctness.
+- **Not marking a discarded slot**: not caught, and it is **reachable after the second commit**: the
+  reason nothing notices today is that `set_popImpl` is still C++ and does its own removal. When pop
+  moves, the program that catches it is already written (`274_set_pop_reuse`).
+- **Breaking the probe walk**: not caught by the old collision test, because a set resizes while it
+  grows and the keys spread out. `276_set_colliding_cluster` fixes the test rather than the claim: the
+  initial table is `ALIFSET_MINSIZE` = 8 and the resize trigger is `fill * 5 < mask * 3`, so four
+  elements do not resize, and with mask 7 the keys 0, 8, 16 and 24 all start at slot 0. The walk is
+  exercised with the mask it started with.
 
-The first two are a gate gap, not a port proof, and they are written down as a gap. Closing it needs a
-program whose keys collide in the final table, which with integer keys means two keys differing by the
-final mask - the corpus lane has the request.
+What is still not observable, and should be said rather than implied: the probe *window* size
+(`LINEAR_PROBES`). With a size-8 table the window can never be exhausted before the resize, and in a
+bigger table any perturbation walk finds the key anyway, so no program distinguishes 9 from 8. That
+parameter is preserved exactly and is not gated, which is a limit of what a program can see, not a gap
+someone forgot to close.
 
 ## Bridges
 
