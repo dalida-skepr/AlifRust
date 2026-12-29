@@ -75,6 +75,14 @@ nothing can build one from a sequence.
 - tuple: no `*`, no slicing, no `عد`, `فهرس` or `انسخ` (objset01_methods_and_ops).
 - file: no `فلاش`, no `موضع`, no `ابحث`, and no `اقرا_كل` or `اقرا_سطور` (objio22_absent_methods).
 
+## Bytes
+
+- **No concatenation.** `ب + ب` on two bytes objects raises خطأ_نوع "عملية غير مدعومة +" (objbyt09_ops),
+  so bytes cannot be built by joining at all - and `انضم` is not a method on text either.
+- **Membership is not supported**: `216 في ب` raises خطأ_نوع.
+- Length and indexing are byte-based (eight for a four-letter Arabic word, and indexing gives an
+  integer byte value), slicing works, and `==` and `<` compare.
+
 ## Semantics that are wrong rather than absent
 
 These are not gaps but defects, recorded so a reader does not mistake them for missing features:
