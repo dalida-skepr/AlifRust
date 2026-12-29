@@ -657,6 +657,12 @@ jobs:
           fi
           TOOLCHAIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64"
           CXX_BIN="$TOOLCHAIN/bin/aarch64-linux-android24-clang++"
+          # A cross build needs a linker for the target, and cargo only learns it
+          # from this variable. Without it every crate's staticlib went to the host
+          # x86_64 ld.bfd: the parser link died on "collect2: error: ld returned 1
+          # exit status", and the eval crate's inline asm (mov x10, fs:0) was handed
+          # to the x86 assembler, which answered "unexpected token in argument list".
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CXX_BIN"
           ./configure
           # freezemodule has to run on the runner, so it stays a host binary; only
           # the interpreter's objects are rebuilt with the NDK compiler.
