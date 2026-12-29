@@ -1,4 +1,4 @@
-# Does the reference commit build and run on Windows at all?
+# Does a given tree build and run on Windows at all?
 #
 # This is the bisect that costs one job instead of a binary diff. d4d5688c is the
 # tree the port is measured against, with no Rust in it. Three outcomes, each
@@ -27,11 +27,38 @@ jobs:
       - name: checkout the reference commit
         uses: actions/checkout@v4
         with:
-          ref: d4d5688c4dc774753a1116a7b63c0317183d1072
+          ref: e5bebb1f5c713051be439dccfdc7c0bdc5647b10
           fetch-depth: 0
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
+
+      - name: install Rust (pinned)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.83.0"
+          targets: x86_64-pc-windows-msvc
+
+      # Trees in the window carry different sets of crates, so build what exists
+      # and say what failed - a missing crate is a fact about that tree, not a
+      # reason to stop before the build that is being measured.
+      - name: build the Rust crates this tree has
+        shell: pwsh
+        run: |
+          if (-not (Test-Path rust-port)) { Write-Host "no rust-port in this tree"; exit 0 }
+          foreach ($c in @('abiport','parser','compiler','eval','cli','modules','types','runtime','ustr','objects','all')) {
+            if (-not (Test-Path "rust-port/$c")) { continue }
+            Write-Host "== cargo: $c"
+            Push-Location "rust-port/$c"
+            cargo build --release --target x86_64-pc-windows-msvc 2>&1 | Select-Object -Last 4 | ForEach-Object { Write-Host $_ }
+            Write-Host "   exit $LASTEXITCODE"
+            Pop-Location
+          }
+
+      - name: generate the Windows source list and renames
+        shell: pwsh
+        run: |
+          if (Test-Path scripts/gen-win-sources.py) { python scripts/gen-win-sources.py } else { Write-Host "no gen-win-sources.py in this tree" }
 
       - name: Build the reference
         shell: pwsh
