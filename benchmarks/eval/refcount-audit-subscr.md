@@ -149,6 +149,26 @@ does not own. What was compared: stack depth and reference counts on the normal,
 paths, on both sides. What was not: the fast path line by line. Read this one in full before the slice
 is called audited, and read it first if a range-iteration symptom appears.
 
+## S4 half A: names, globals and attributes
+
+`LOAD_NAME`, `STORE_NAME`, `DELETE_NAME`, `LOAD_GLOBAL`, `STORE_GLOBAL`, `LOAD_ATTR`, `STORE_ATTR`.
+Four of the seven delegate their work to a bridge, so the checklist was applied to the bridge body as
+well as the arm.
+
+| opcode | refcount question | verdict |
+|---|---|---|
+| `LOAD_NAME` | who owns the value the lookup returns | found: the bridge returns a new reference and the arm pushes it as a steal; nothing else to close |
+| `STORE_NAME` | the namespace takes its own reference | found: `alifRustC_eval_storeName` borrows (`alifDict_setItem` / `alifObject_setItem`), and the arm closes the stack's reference and shrinks one slot on both the success and the error path |
+| `DELETE_NAME` | the error the user sees | found, and checked by running both binaries rather than by reading: deleting an undefined name raises خطأ_اسم with the same text (`الاسم 'غير_معرف' غير معرف`) in both. The C++ formats a `NAME_ERROR_MSG` on top of the error `delItem` already raised; that second format is redundant here and the port does not repeat it, with no visible difference |
+| `LOAD_GLOBAL` | the second slot | found: advances over the four cache words, pushes the value and, when `oparg & 1`, a null, exactly as the C++ does |
+| `STORE_GLOBAL` | release and depth | found: closes the value, depth `-1`, both paths |
+| `LOAD_ATTR` | who releases the owner | compared at the level of refcounts and stack depth, not line by line (50 Rust lines against 62 of C++): both close the owner once, push the attribute and move on, with the cache words accounted for |
+| `STORE_ATTR` | two operands, two closes | found: closes the value and the owner, depth `-2`, both paths |
+
+Nothing in half A is a port bug. The one thing worth carrying: `DELETE_NAME` shows why an error path
+needs to be *run* rather than read - the C++ does strictly more work than the port and the visible
+result is identical, so a reading-only audit would have called it a divergence.
+
 ## What this audit covers, and what it does not
 
 Covered: S2 (eleven handlers in half A, eight specialised forms in half B) and S3 (five build handlers,
