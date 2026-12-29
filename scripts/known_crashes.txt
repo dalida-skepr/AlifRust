@@ -19,3 +19,33 @@
 # خطأ_حسابي and can be caught. tests/conf160_div_zero_vars.alif holds that line.
 tests/conformance/195_exception_group_star.alif
 tests/conformance/210_dict_comprehension.alif
+#
+# objnum13_float_div_zero: a float divided by zero, in any of the three division
+# forms and with either an int or a float zero, segfaults with no output at all
+# (rc 139) in BOTH builds. The integer path was fixed in LongObject.cpp and raises
+# خطأ_حسابي; the float path has no such check. The program has no .expected on
+# purpose: the right behaviour is not defined yet, and an expectation written now
+# would pin a guess. When it stops crashing the harness will show it as skipped,
+# and that is the moment to write one.
+tests/conformance/objnum13_float_div_zero.alif
+#
+# objlist02_concat_type: a list concatenated with anything that is not a list -
+# tuple, string, dict - segfaults with no output (rc 139) in BOTH builds. The
+# reverse order (non-list + list) raises خطأ_نوع properly, list+list and
+# tuple+tuple work, so the type check exists on one side only. No .expected for
+# the same reason as the entry above: the right error class is not settled, and
+# the program will show as skipped the moment it stops crashing.
+tests/conformance/objlist02_concat_type.alif
+#
+# objscope01_free_write: a function that reads and writes a name from an
+# enclosing scope - the ordinary counter, ع += 1 where ع is a global or an
+# enclosing local - segfaults with no output (rc 139) in BOTH builds. Measured:
+# ع += 1, ع -= 1, ع = ع + 1 all crash, at module level and nested, one level and
+# three; plain ع = 5 inside the function does NOT crash (it just shadows), a
+# read-only reference does not crash, and mutating a captured list with اضف does
+# not crash. So the defect is the read-modify-write of a free name, which is the
+# most ordinary thing a user does with a counter. No .expected: the intended
+# semantics (does the outer name change, or is it shadowed like plain
+# assignment?) is a language decision, and pinning either reading now would be a
+# guess.
+tests/conformance/objscope01_free_write.alif
