@@ -327,7 +327,7 @@ jobs:
           # من rip نفسه لا من 0x40 قبله: البدء قبل العطل يعني تفكيكًا انزلق في منطقة
           # كثيفة فيبدو متزامنًا وهو ليس كذلك. ومع rdi=0 وr8=0 فالعملية الفاشلة
           # تقرأ من سجل صفري، لا من fs:[0] (rdx يحمل عنوانًا داخل الصورة).
-          & $cdb.FullName -g -G -c ".lines; g; !teb; r; k; !analyze -v; u @rip L6; ln @rip; .frame; kv; !address @rdi; q" $bin $lit 2>&1 | Out-String | Write-Host
+          & $cdb.FullName -g -G -c ".lines; g; !teb; r; k; !analyze -v; u @rip L6; u poi(@rsp)-0x20 L20; ln @rip; .frame; kv; !address @rdi; q" $bin $lit 2>&1 | Out-String | Write-Host
 
           # نفس السؤال بمفسّر ++C: إن كان العنوان نفسه فالعطل في كود مشترك لا في
           # حلقة رست، وإن اختلف فكل حلقة تسقط في كودها. المقارنة بالعنوان لا بالوصف.
