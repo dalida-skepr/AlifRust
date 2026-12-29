@@ -169,7 +169,7 @@ USTR_FILTER = $(OBJ_DIR)/AlifCore/Objects/UStrObject.o
 USTR_OBJ = $(BUILD_DIR)/UStrObject_rustc.o
 USTR_DEF = -DALIF_RUST_USTR=1
 USTR_PREP = $(USTR_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/UStrObject.o $(USTR_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
-USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(USTR_DIR)/switch.o $(USTR_DIR)/bridges.o -Wl,--start-group $(USTR_LIBDIR)/libalif_ustr.a -Wl,--end-group
+USTR_LIBS = -Wl,--allow-multiple-definition $(USTR_OBJ) $(USTR_OBJDEPS) -Wl,--start-group $(USTR_LIBDIR)/libalif_ustr.a -Wl,--end-group
 
 # USTR_TARGET names the Rust target for a cross build (android passes
 # aarch64-linux-android); empty means the host.
@@ -193,7 +193,16 @@ $(USTR_DIR)/bridges.o: $(USTR_DIR)/bridges.cpp
 $(USTR_DIR)/switch.o: $(USTR_DIR)/switch.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
-USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/switch.o
+# Every .cpp in the crate directory, derived. Two names were listed here, and the
+# second family to land in a crate (tuple, in objects) found the list short: make
+# then built the archive and linked a bridges.o nobody had a rule for. A wildcard
+# cannot fall behind the crate.
+USTR_CXX = $(wildcard $(USTR_DIR)/*.cpp)
+USTR_OBJDEPS = $(USTR_CXX:.cpp=.o)
+$(USTR_DIR)/%.o: $(USTR_DIR)/%.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_OBJDEPS)
 
 # USE_RUST_OBJECTS=1: عائلة الشريحة من نموذج الكائنات في رست. الحزمة تعيش في
 # rust-port/objects، والسويتش يملك ثلاثة رموز (alifSlice_new، alifSlice_unpack،
@@ -208,8 +217,8 @@ ifeq ($(OBJECTS_WIRED), 1)
 	OBJECTS_FILTER = $(OBJ_DIR)/AlifCore/Objects/SliceObject.o
 	OBJECTS_OBJ = $(BUILD_DIR)/SliceObject_rustc.o
 	OBJECTS_PREP = bash $(OBJECTS_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/SliceObject.o $(OBJECTS_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
-	OBJECTS_LIBS = -Wl,--allow-multiple-definition $(OBJECTS_OBJ) $(OBJECTS_DIR)/switch.o $(OBJECTS_DIR)/bridges.o -Wl,--start-group $(OBJECTS_LIBDIR)/libalif_objects.a -Wl,--end-group
-	OBJECTS_DEPS = $(OBJECTS_LIBDIR)/libalif_objects.a $(OBJECTS_DIR)/bridges.o $(OBJECTS_DIR)/switch.o
+	OBJECTS_LIBS = -Wl,--allow-multiple-definition $(OBJECTS_OBJ) $(OBJECTS_OBJDEPS) -Wl,--start-group $(OBJECTS_LIBDIR)/libalif_objects.a -Wl,--end-group
+	OBJECTS_DEPS = $(OBJECTS_LIBDIR)/libalif_objects.a $(OBJECTS_OBJDEPS)
 else
 	OBJECTS_FILTER =
 	OBJECTS_OBJ =
@@ -234,10 +243,11 @@ $(OBJECTS_LIBDIR)/libalif_objects.a: $(wildcard $(OBJECTS_DIR)/src/*.rs) $(OBJEC
 		echo "the objects crate is missing: $(OBJECTS_DIR)/Cargo.toml does not exist. Build with USE_RUST_OBJECTS=0 only if you mean the C++-only profile." >&2; exit 1; fi
 	@cd $(OBJECTS_DIR) && cargo build --release $(if $(OBJECTS_TARGET),--target $(OBJECTS_TARGET),)
 
-$(OBJECTS_DIR)/bridges.o: $(OBJECTS_DIR)/bridges.cpp
-	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
-
-$(OBJECTS_DIR)/switch.o: $(OBJECTS_DIR)/switch.cpp
+# Derived like ustr: the crate's C++ side is whatever .cpp files it holds today,
+# and the tuple family made that more than two.
+OBJECTS_CXX = $(wildcard $(OBJECTS_DIR)/*.cpp)
+OBJECTS_OBJDEPS = $(OBJECTS_CXX:.cpp=.o)
+$(OBJECTS_DIR)/%.o: $(OBJECTS_DIR)/%.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 
