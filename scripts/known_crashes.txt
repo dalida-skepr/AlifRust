@@ -49,3 +49,7 @@ tests/conformance/objlist02_concat_type.alif
 # assignment?) is a language decision, and pinning either reading now would be a
 # guess.
 tests/conformance/objscope01_free_write.alif
+objnum14_float_mod_zero  # float modulo by zero: reference and port both segfault (rc 139); the integer path raises خطأ_حسابي "القسمة على صفر", so the float guard is the missing one
+objnum15_float_floordiv_zero  # float floor division by zero: both segfault; the integer form raises
+objnum16_float_pow_negative  # 0.0 ^ -1: both segfault, the ZeroDivisionError branch in float_pow is commented out
+objnum17_float_pow_overflow  # 2.0 ^ 10000: both segfault on the overflow branch, which has no guard at all

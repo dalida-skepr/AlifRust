@@ -1,0 +1,14 @@
+# Integers guard all three division forms; floats crash in all of them (objnum13, 14, 15, 16).
+# This program is the control that proves the guard exists on the integer path.
+حاول:
+	اطبع(1 \ 0)
+خلل خطأ_حسابي ك خ:
+	اطبع("قسمة صحيحة:", نص(خ))
+حاول:
+	اطبع(1 \\ 0)
+خلل خطأ_حسابي ك خ:
+	اطبع("باقي:", نص(خ))
+حاول:
+	اطبع(1 \* 0)
+خلل خطأ_حسابي ك خ:
+	اطبع("قسمة أرضية:", نص(خ))
