@@ -315,6 +315,14 @@ extern "C" {
     fn alifRustC_runCtxFile(ctx: P) -> P;
     fn alifRustC_runTbHeader() -> *const std::ffi::c_char;
     fn alifRustC_runTraceBackPrint(tb: P, header: *const std::ffi::c_char, f: P) -> c_int;
+    fn alifRustC_runExcInstanceCheck(v: P) -> c_int;
+    fn alifRustC_runTracebackCheck(v: P) -> c_int;
+    fn alifRustC_runExcSetTraceback(exc: P, tb: P);
+    fn alifRustC_runSetNew() -> P;
+    fn alifRustC_runCtxNew(file: P) -> P;
+    fn alifRustC_runCtxSetSeen(ctx: P, seen: P);
+    fn alifRustC_runCtxFree(ctx: P);
+    fn alifRustC_runPrintExceptionRecursive(ctx: P, value: P) -> c_int;
     fn alifRustC_idStderr() -> P;
     fn alifRustC_strStdout() -> P;
     fn alifRustC_runStderrWrite(m: *const std::ffi::c_char);
@@ -429,8 +437,43 @@ pub unsafe extern "C" fn alifRustRun_errDisplay(_unused: P, value: P, tb: P) {
         return;
     }
     alifRustC_incref(file);
-    alifRustC_runErrDisplay(file, value, tb);
+    alifRustRun_errDisplayInner(file, value, tb);
     alifRustC_decref(file);
+}
+
+/// `_alifErr_display(file, unused, value, tb)` — منقولة بحرفها: تثبيت التتبع إن جاء
+/// ولم يكن للاستثناء تتبع، ثم سياق طباعة فيه `file` ومجموعة `seen` تمنع الدوران،
+/// ثم printException_recursive، ثم تفريغ الملف. والمسح والنصّان كما في ++C.
+unsafe fn alifRustRun_errDisplayInner(file: P, value: P, tb: P) {
+    if alifRustC_runExcInstanceCheck(value) != 0
+        && !tb.is_null()
+        && alifRustC_runTracebackCheck(tb) != 0
+    {
+        let cur = alifRustC_runExcTraceback(value);
+        if cur.is_null() {
+            alifRustC_runExcSetTraceback(value, tb);
+        } else {
+            alifRustC_runDecRef(cur);
+        }
+    }
+
+    alifRustC_runErrClear();
+    let ctx = alifRustC_runCtxNew(file);
+    let seen = alifRustC_runSetNew();
+    alifRustC_runCtxSetSeen(ctx, seen);
+    if seen.is_null() {
+        alifRustC_runErrClear();
+    }
+    if alifRustC_runPrintExceptionRecursive(ctx, value) < 0 {
+        alifRustC_runErrClear();
+        alifRustC_runStderrWrite(MSG_STDERR_MISSING.as_ptr() as *const _);
+    }
+    alifRustC_runXDecRef(seen);
+    alifRustC_runCtxFree(ctx);
+
+    if alifRustC_runFileFlush(file) < 0 {
+        alifRustC_runErrClear();
+    }
 }
 
 /// `alifErr_displayException(exc)`
