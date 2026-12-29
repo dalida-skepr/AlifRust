@@ -26,6 +26,7 @@ extern "C" {
 	AlifIntT alifRustObjects_setContainsKey(AlifSetObject*, AlifObject*);
 	AlifIntT alifRustObjects_setDiscardKey(AlifSetObject*, AlifObject*);
 	AlifSizeT alifRustObjects_setLen(AlifObject*);
+	AlifIntT alifRustObjects_setAddEntry(AlifSetObject*, AlifObject*, AlifHashT);
 	void alifRustObjects_setDealloc(AlifObject*);
 }
 
@@ -37,84 +38,9 @@ static SetEntry* set_lookKey(AlifSetObject* _so, AlifObject* _key, AlifHashT _ha
 
 static AlifIntT set_tableResize(AlifSetObject*, AlifSizeT); // 120
 
-static AlifIntT set_addEntry(AlifSetObject* _so, AlifObject* _key, AlifHashT _hash) { // 123
-	SetEntry* table{};
-	SetEntry* freesLot{};
-	SetEntry* entry{};
-	AlifUSizeT perturb{};
-	AlifUSizeT mask{};
-	AlifUSizeT i_{};                       /* Unsigned for defined overflow behavior */
-	AlifIntT probes{};
-	AlifIntT cmp_{};
-
-	ALIF_INCREF(_key);
-
-restart:
-
-	mask = _so->mask;
-	i_ = (AlifUSizeT)_hash & mask;
-	freesLot = nullptr;
-	perturb = _hash;
-
-	while (1) {
-		entry = &_so->table[i_];
-		probes = (i_ + LINEAR_PROBES <= mask) ? LINEAR_PROBES : 0;
-		do {
-			if (entry->hash == 0 and entry->key == nullptr)
-				goto foundUnusedOrDummy;
-			if (entry->hash == _hash) {
-				AlifObject* startKey = entry->key;
-				if (startKey == _key)
-					goto foundActive;
-				if (ALIFUSTR_CHECKEXACT(startKey)
-					and ALIFUSTR_CHECKEXACT(_key) and uStr_eq(startKey, _key))
-					goto foundActive;
-				table = _so->table;
-				ALIF_INCREF(startKey);
-				cmp_ = alifObject_richCompareBool(startKey, _key, ALIF_EQ);
-				ALIF_DECREF(startKey);
-				if (cmp_ > 0)
-					goto foundActive;
-				if (cmp_ < 0)
-					goto comparisonError;
-				if (table != _so->table or entry->key != startKey)
-					goto restart;
-				mask = _so->mask;
-			}
-			else if (entry->hash == -1) {
-				freesLot = entry;
-			}
-			entry++;
-		}
-		while (probes--);
-		perturb >>= PERTURB_SHIFT;
-		i_ = (i_ * 5 + 1 + perturb) & mask;
-	}
-
-foundUnusedOrDummy:
-	if (freesLot == nullptr)
-		goto foundUnused;
-	alifAtomic_storeSizeRelaxed(&_so->used, _so->used + 1);
-	freesLot->key = _key;
-	freesLot->hash = _hash;
-	return 0;
-
-foundUnused:
-	_so->fill++;
-	alifAtomic_storeSizeRelaxed(&_so->used, _so->used + 1);
-	entry->key = _key;
-	entry->hash = _hash;
-	if ((AlifUSizeT)_so->fill * 5 < mask * 3)
-		return 0;
-	return set_tableResize(_so, _so->used > 50000 ? _so->used * 2 : _so->used * 4);
-
-foundActive:
-	ALIF_DECREF(_key);
-	return 0;
-
-comparisonError:
-	ALIF_DECREF(_key);
-	return -1;
+static AlifIntT set_addEntry(AlifSetObject* _so, AlifObject* _key, AlifHashT _hash) {
+	// شوّاظ إلى alifRustObjects_setAddEntry (رست).
+	return alifRustObjects_setAddEntry(_so, _key, _hash);
 }
 
 static void set_insertClean(SetEntry* _table, AlifUSizeT _mask,
@@ -995,3 +921,8 @@ static AlifTypeObject _alifSetDummyType_ = { // 2743
 };
 
 AlifObject _dummyStruct_ = ALIFOBJECT_HEAD_INIT(&_alifSetDummyType_); // 2766
+
+// الجسر الوحيد إلى set_tableResize من رست: التحجيم نفسه يبقى حيث تخطيط الجدول.
+extern "C" AlifIntT _alifSet_resizeForRust(AlifSetObject* _so, AlifSizeT _minUsed) {
+	return set_tableResize(_so, _minUsed);
+}
