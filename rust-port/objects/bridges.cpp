@@ -10,6 +10,7 @@
 #include "TupleObject.h"
 #include "FloatObject.h"
 #include "LongObject.h"
+#include "AlifCore_Abstract.h"
 #include "AlifCore_FreeList.h"
 #include "AlifCore_GC.h"
 #include "AlifCore_StackRef.h"
@@ -201,4 +202,44 @@ extern "C" {
 
 	AlifObject* alifRustC_objects_notImplementedNewRef() { return ALIF_NEWREF(ALIF_NOTIMPLEMENTED); }
 	AlifIntT alifRustC_objects_errorOccurred() { return alifErr_occurred() ? 1 : 0; }
+}
+
+// ---- float: the number slot and the repr ------------------------------------
+
+extern "C" {
+	// nb_ == nullptr or nb_->float_ == nullptr is one condition in the C++, and the
+	// Rust port needs it as one answer: 0 means "no float slot", so the index
+	// fallback runs.
+	AlifIntT alifRustC_objects_hasFloatSlot(AlifObject* _o) {
+		AlifNumberMethods* nb = ALIF_TYPE(_o)->asNumber;
+		return (nb != nullptr and nb->float_ != nullptr) ? 1 : 0;
+	}
+
+	AlifIntT alifRustC_objects_hasIndexSlot(AlifObject* _o) {
+		AlifNumberMethods* nb = ALIF_TYPE(_o)->asNumber;
+		return (nb != nullptr and nb->index != nullptr) ? 1 : 0;
+	}
+
+	AlifObject* alifRustC_objects_callFloatSlot(AlifObject* _o) {
+		AlifNumberMethods* nb = ALIF_TYPE(_o)->asNumber;
+		return (*nb->float_)(_o);
+	}
+
+	// The underscore version, because the C++ float code used it: the public
+	// alifNumber_index also copies a non-exact long, which would change the value
+	// this slot returns.
+	AlifObject* alifRustC_objects_indexOf(AlifObject* _o) { return _alifNumber_index(_o); }
+	void alifRustC_objects_decref(AlifObject* _o) { ALIF_DECREF(_o); }
+
+	char* alifRustC_objects_doubleToString(double _v) {
+		return alifOS_doubleToString(_v, 'r', 0, ALIF_DTSF_ADD_DOT_0, nullptr);
+	}
+
+	AlifSizeT alifRustC_objects_strlen(const char* _p) { return (AlifSizeT)strlen(_p); }
+
+	AlifObject* alifRustC_objects_uStrFromASCII(const char* _p, AlifSizeT _n) {
+		return _alifUStr_fromASCII(_p, _n);
+	}
+
+	void alifRustC_objects_dataFree(char* _p) { alifMem_dataFree(_p); }
 }
