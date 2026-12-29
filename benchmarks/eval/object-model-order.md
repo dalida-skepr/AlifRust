@@ -16,16 +16,20 @@ the disagreement is about.
 
 1. `TupleObject` - **done**. 24 of 25 functions reached, the one gap dead by compiler, and its hottest
    functions sit on a zero baseline.
-2. `SetObject` - 36 of 46 reached (78%). Second, and the percentage is not why: its hot functions are
-   reached by nearly every program because the runtime builds sets at startup (`set_lookKey` 464 calls
-   on an empty program), so its reach says "the runtime touches these" more than "the language uses
-   these". It ranks here on the opposite ground from Float: it is the riskiest file in the remaining
-   list, and a probe loop with resize and cleanup is where a subtle port bug survives a green suite
-   and surfaces later as a wrong answer. Taking it while the instrument is sharp and the corpus is
-   large is worth more than taking it later.
-3. `FloatObject` - 25 of 34 reached (74%), every reached function at a zero baseline, so a program that
+2. `FloatObject` - 25 of 34 reached (74%), every reached function at a zero baseline, so a program that
    reached one meant to. The cleanest evidence per function in the list, and the smallest contract per
-   function: arithmetic, comparison, repr, conversion.
+   function: arithmetic, comparison, repr, conversion. **First commit done** (11 functions), second
+   commit done (asDouble, repr), third still to come (fromString, newImpl/vectorCall, pow, round,
+   format).
+3. `SetObject` - 36 of 46 reached (78%). **Revised down from second place after measuring.** The
+   original argument was risk: a probe loop with resize and cleanup is where a subtle port bug
+   survives a green suite. The measurement does not support it. Sets have no length, no difference and
+   no discard in the language; the user-facing API is construction, `اضف`, `اسحب`, membership and
+   repr. Most of `alifSet_discard`'s 407 programs are the runtime's own calls, not user code. And
+   because user classes are unhashable, `set_lookKey`'s comparison can never run user code, so the
+   table-move re-check is unreachable (`benchmarks/eval/eq-gap.md`). The file is still the biggest
+   probe loop in the list, which is why it is not demoted further - but it is not the riskiest thing
+   left, and the order should not keep saying so.
 4. `BytesObject` - not yet re-measured with the corrected instrument. Its earlier zero was one
    function, not the file.
 5. `AlifObject`
