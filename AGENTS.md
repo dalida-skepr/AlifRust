@@ -411,6 +411,24 @@ So, for any script the pipeline invokes:
 - Traps, measurements and working steps are kept in `rust-port/NOTES.md` (the Rust crates live in
   `rust-port/`; `rust-port/build.sh` builds the libraries the Rust make paths need).
 
+## دالة محروسة في `BufferedIO.cpp` تعني ثلاثة مواضع إدراج، لا موضعًا
+
+تخريب النقل في `_io` يمرّ بثلاث نقاط في الملف نفسه:
+
+1. **الإعلانات** في كتلة `extern "C"` العليا (`alifRustBuf_*` و`alifRustC_*`).
+2. **الجسور** التي تنادي دوالَّ ++C الباقية — وتوضع **بعد** تعريفات المقدَّمات
+   التي تناديها، لا داخل كتلة `extern "C"` قائمة.
+3. **الجسم**: `#ifndef ALIF_RUST_MODULES` حول الأصل، و`#else` مع مُحوِّل رست.
+
+كتبتُ الثلاثة في تصحيح واحد في شريحة `read1Impl` فكلّفت نافذة: كتلة `extern "C"`
+في غير موضعها تبتلع كل تعريف بعدها بروابط C، والخطأ يظهر بعيدًا عن سببه
+(`conflicting declaration ... with 'C' linkage` في كل جدول clinic). الترتيب الذي
+يعمل: الموضع أولًا ومعه تصريف الملف وحده، ثم الجسور، ثم الجسم.
+
+وتفصيل ثانٍ من العائلة نفسها: `ENTER_BUFFERED` و`LEAVE_BUFFERED` يفكّان وسيطهما،
+فـ`ENTER_BUFFERED((Buffered*)_self)` تصير `(Buffered*)(_self->lock)` على `void*`
+ولا تُصرَّف. اربط `Buffered* self = (Buffered*)_self;` أولًا.
+
 ## A prerequisite is not a link input
 
 `$(RUST_ALL_DEPS)` exists so a clean checkout builds every crate, but it was also
