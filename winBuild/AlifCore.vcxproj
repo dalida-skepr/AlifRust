@@ -574,11 +574,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="FreezeModule.vcxproj">
-      <Project>{cae31879-3181-4178-8581-fef6a839652d}  <!-- Generated before msbuild by scripts/gen-win-renames.py: the MSVC
-       counterpart of switch_prep.sh, one -D<name>=<name>_cpp per symbol the
-       crate took over. Imported, never committed. -->
-  <Import Project="gen\renames.props" Condition="Exists('gen\renames.props')" />
-</Project>
+      <Project>{cae31879-3181-4178-8581-fef6a839652d}</Project>
     </ProjectReference>
   </ItemGroup>
   <PropertyGroup Label="Globals">
@@ -752,4 +748,8 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <!-- Generated before msbuild by scripts/gen-win-renames.py: the MSVC
+       counterpart of switch_prep.sh, one -D<name>=<name>_cpp per symbol the
+       crate took over. Imported, never committed. -->
+  <Import Project="gen\renames.props" Condition="Exists('gen\renames.props')" />
 </Project>

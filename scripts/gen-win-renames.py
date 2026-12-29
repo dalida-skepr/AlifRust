@@ -90,7 +90,10 @@ def main():
         for src in sorted(per_file):
             defs = ';'.join('%s=%s_cpp' % (n, n) for n in sorted(per_file[src]))
             rel = '..\\' + src.replace('/', '\\')
-            out.write('    <ClCompile Include="%s">\n' % rel)
+            # Update, not Include: a second Include makes a second item, and the
+            # project's own per-file defines are then replaced by this one - which
+            # is how UStrObject.cpp lost ALIF_RUST_USTR=1 and hit its own #error.
+            out.write('    <ClCompile Update="%s">\n' % rel)
             # %(PreprocessorDefinitions) FIRST, then the renames: item metadata is
             # replaced, not merged, so putting the renames first silently dropped
             # the family defines the project already set (UStrObject.cpp then hit
