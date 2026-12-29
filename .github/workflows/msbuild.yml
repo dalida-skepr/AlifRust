@@ -76,6 +76,15 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "cargo build failed for $c" }
             Pop-Location
           }
+          # One archive for the link: every crate as an rlib inside a single
+          # staticlib, so std is carried once. Two copies of rust_eh_personality
+          # in two archives is a duplicate definition at link, and the per-crate
+          # archives are what put them there.
+          Write-Host "== cargo: all (one archive for the exe link)"
+          Push-Location "rust-port/all"
+          cargo build --release --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed for alif-all" }
+          Pop-Location
 
       # The MSVC counterpart of switch_prep.sh, derived from the switch sources so it
       # cannot drift from what the crates took over.
