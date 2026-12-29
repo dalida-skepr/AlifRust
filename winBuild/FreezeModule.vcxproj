@@ -43,6 +43,9 @@
     <ClCompile Include="..\rust-port\runtime\bridges.cpp">
       <ObjectFileName>$(IntDir)rust_rust-port_runtime_bridges.obj</ObjectFileName>
     </ClCompile>
+    <!-- The modules family is NOT the Rust crate on Windows: see
+         scripts/known_platform_gaps.txt, entry windows-modules. The C++
+         module layer (source/Modules/*.cpp) is what runs there. -->
     <!-- The C++ side of every ported family: the bridges that carry the data
          across, the shims where a family needs one, and the switch that owns
          each original name so the crate is what a call site reaches. Linux
@@ -124,34 +127,6 @@
            they collide and cl reports "Cannot open compiler generated file"
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_cli_bridges.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\rust-port\modules\bridges.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_modules_bridges.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\rust-port\modules\math_def.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_modules_math_def.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\rust-port\modules\codecs_def.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_modules_codecs_def.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\rust-port\modules\random_def.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_modules_random_def.obj</ObjectFileName>
     </ClCompile>
     <!-- The POSIX entry points of the modules family and the runtime bridge are
          Linux sources: time_def.cpp uses clock_nanosleep/TIMER_ABSTIME/tm_gmtoff,
@@ -255,7 +230,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_ustr.lib;alif_runtime.lib;alif_modules.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_ustr.lib;alif_runtime.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>"$(LocalDebuggerCommand)" GetPath "$(ProjectDir)..\source\Modules\تحديد_المسارات.alif" GetPath.h &amp;&amp; move GetPath.h "$(ProjectDir)..\source\AlifCore\Include\Main\FrozenModules"</Command>
@@ -294,7 +269,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;alif_ustr.lib;alif_runtime.lib;alif_modules.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;alif_ustr.lib;alif_runtime.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent />
@@ -329,7 +304,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;alif_ustr.lib;alif_runtime.lib;alif_modules.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;alif_ustr.lib;alif_runtime.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent />

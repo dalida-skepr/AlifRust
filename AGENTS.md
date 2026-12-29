@@ -788,3 +788,19 @@ So the rule is one line: derive the rename set from the object's defined symbols
 Where a cross build has no `nm` for the target (MSVC), derive it from the C++
 file's own definitions - a definition, not a declaration - which is the same fact
 stated where it can be checked.
+
+## A platform that is not the same build says so in the tree
+
+`scripts/known_platform_gaps.txt` records the places where one platform's build is
+not the Linux build: the Windows link leaves the Rust modules crate out and runs the
+C++ module layer instead, because the crate's posix entry points have no Windows
+implementation. That is a deliberate gap, and a green Windows job does not mean
+parity.
+
+Two consequences, both binding:
+
+- A gate or corpus number from such a platform is a different population from the
+  Linux number. Report it with the platform and the excluded family named in the
+  same sentence, never as "the gate is 574".
+- The entry is removed when the gap closes, not when it becomes inconvenient. Until
+  then it is what stops a green build from being read as a finished port.
