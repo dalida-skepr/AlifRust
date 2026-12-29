@@ -590,3 +590,21 @@ compile error by design (`#error` in UStrObject.cpp says so in one sentence). Th
 `م"..."` path in FormatterUStr.cpp is the C++ one, and that is the formatter the
 reference compares. A difference that only exists on the `%` path is invisible to
 every reference measurement in this repo.
+
+## The publish job runs on a tag, never on main
+
+A green build is not a release. The owner's rule is that no release happens until
+the total is faster than C++, and until 29 December the workflow disagreed with
+it: `publish` was gated on `github.ref == 'refs/heads/main'`, so every green push
+rewrote the `latest` release - four assets clobbered and a body naming that
+commit - including commits nobody had measured against C++. The rule was not
+broken by a person; it was overwritten by the pipeline, and nobody noticed
+because the job succeeded.
+
+It is now `startsWith(github.ref, 'refs/tags/')`. A tag cannot be pushed by
+accident, and a push to main cannot publish. The skip shows as a skipped job in
+the run, not as a failure and not as a silent success.
+
+The `latest` tag is not moved by the pipeline any more, so anything that assumed
+`latest` tracks main is now wrong. Nothing in the tree reads it except the
+publish job itself, which is why this was safe to change.
