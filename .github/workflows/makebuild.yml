@@ -43,33 +43,31 @@ jobs:
       - name: configure
         run: ./configure
 
-      - name: build C++ path
-        run: make release
+      # ./configure writes linuxBuild/Makefile from linuxBuild/Makefile.in, so the
+      # committed Makefile is the truth only until the next configure run. Fixes
+      # lived in Makefile and CI built the stale twin: the directory rules and the
+      # objects wiring were invisible to every job, and the build died at
+      # "No rule to make target 'build/obj'". Two files that must agree are one
+      # file with a copy, so the copy is checked here and cannot drift again.
+      - name: configure output matches the committed Makefile
+        run: |
+          if ! git diff --exit-code -- Makefile; then
+            echo "::error file=linuxBuild/Makefile.in::./configure produced a Makefile that differs from the committed one; Makefile.in is the source, edit it, re-run ./configure and commit both"
+            exit 1
+          fi
 
-      # A build regenerates the frozen module headers into tracked files. If the
-      # committed copy has drifted from the sources, every build leaves the tree
-      # dirty and every later diff lies about what changed. Cheap to check, and
-      # the check is what keeps "the tree is clean after a build" true.
-      - name: frozen headers match their sources
-        run: bash ../scripts/check-frozen.sh
-
-      # Kept as the reference for the comparison before publishing: the shipped
-      # binary has to answer the way this one answers.
-      - name: keep the C++ reference
-        run: cp build/alif build/alif_cpp
-
-      # publish measures the artifact against this, on the publishing runner, so
-      # the body's numbers describe the binary people download and not a tree
-      # build from some other machine.
-      - name: hand the C++ reference to the release workflow
-        uses: actions/upload-artifact@v4
-        with:
-          name: alif-cpp-reference
-          path: linuxBuild/build/alif_cpp
-          if-no-files-found: error
-
-      - name: test C++ path
-        run: bash ../scripts/run-tests.sh build/alif cpp
+      # The C++ eval loop was deleted at 3e369395 and the reference is frozen at
+      # d4d5688c, so there is no C++ path to build here and never will be again.
+      # The reference arrives as an archived binary from its own release tag, and
+      # its hash is checked before anything uses it: a reference you cannot verify
+      # is worse than no reference.
+      - name: fetch the archived reference
+        run: |
+          mkdir -p build
+          curl -fsSL -o build/alif_cpp \
+            "${{ github.server_url }}/${{ github.repository }}/releases/download/reference-d4d5688c/alif-reference-d4d5688c"
+          echo "164af019a7da7f60fb72d0c2d63d8c30  build/alif_cpp" | md5sum -c -
+          chmod +x build/alif_cpp
 
       - name: build Rust port libraries
         working-directory: .
@@ -82,6 +80,14 @@ jobs:
         run: |
           rm -f build/obj/AlifCore/Objects/AlifParser.o build/alif
           make release USE_RUST_LEXER=1
+
+      # A build regenerates the frozen module headers into tracked files. If the
+      # committed copy has drifted from the sources, every build leaves the tree
+      # dirty and every later diff lies about what changed. Cheap to check, and
+      # the check is what keeps "the tree is clean after a build" true. It runs
+      # after the first build that produces build/freezemodule.
+      - name: frozen headers match their sources
+        run: bash ../scripts/check-frozen.sh
 
       - name: prove the Rust lexer is the one running
         run: |
@@ -175,7 +181,8 @@ jobs:
           for f in scripts/run-tests.sh scripts/run-cli-tests.sh \
                    scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
                    rust-port/build.sh rust-port/eval/ustrcheck.sh \
-                   rust-port/ustr/switch_prep.sh rust-port/eval/switch_prep.sh; do
+                   rust-port/ustr/switch_prep.sh rust-port/eval/switch_prep.sh \
+                   rust-port/objects/switch_prep.sh; do
             mode=$(git ls-files -s "$f" | awk '{print $1}')
             if [ "$mode" != "100755" ]; then
               echo "::error file=$f::mode is $mode, expected 100755"
@@ -199,7 +206,7 @@ jobs:
                    rust-port/eval/ustrcheck.sh rust-port/eval/layoutcheck.sh \
                    rust-port/ustr/switch_prep.sh rust-port/eval/switch_prep.sh \
                    rust-port/types/layoutcheck.sh rust-port/types/switch_prep.sh \
-                   scripts/build-release.sh; do
+                   rust-port/objects/switch_prep.sh scripts/build-release.sh; do
             [ -f "$f" ] || continue
             if ! bash -n "$f"; then
               echo "::error file=$f::syntax error"

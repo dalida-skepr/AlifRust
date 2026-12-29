@@ -2,13 +2,20 @@
 # difference is a documented language defect rather than a port hole. Every line
 # names its record; anything not listed here that differs is a port hole and
 # fails the gate.
+#
+# عمود ثانٍ اختياري: الكلمة `deliberate` تعني افتراقًا مقصودًا عن المرجع، لا عيبًا
+# ينتظر الإصلاح. الفرق في المشحَن: البرنامج المقصود يطابق ملفه المتوقّع دائمًا
+# (لأن المتوقّع هو مخرج المنفذ المقصود)، فكان المِشْحَن يقول عنه MATCHES-REFERENCE
+# أي «السطر صار قديمًا فاحذفه» - وحذفه يحوّل افتراقًا مختارًا إلى فشل. الآن يقول
+# DELIBERATE-DIVERGENCE ويبقى السطر. أما MATCHES-REFERENCE فتبقى للأسطر التي
+# تعني فعلًا أن العيب انتهى.
 195_exception_group_star  # opcode 52 has no TARGET block: reference segfaults, port aborts. documents/opcode-gaps.md
 conf328_int_percent  # the shipped build's % on ints differs from the reference; port bug, owned by the string and formatter lane
 conf430_format_specifiers  # the shipped build's format specifiers differ from the reference; port bug, owned by the string and formatter lane
 235_format_specifiers  # same divergence, corpus spelling; owned by the string and formatter lane
 numfmt05_int_percent  # same divergence, corpus spelling; owned by the string and formatter lane
 objnum10_format_unknown  # the shipped build accepts the format codes d and x on integers where the reference rejects them as unknown (خطأ_قيمة); same format-specifier divergence as 235_format_specifiers and conf430_format_specifiers, owned by the string and formatter lane. Here the shipped output for 255 with :d is 255 and with :x is two abjad letters, so the port is not merely more permissive, it formats the code differently.
-261_slice_variable_step  # DELIBERATE DIVERGENCE, not a port bug: the reference builds the three-part slice with None where the variable step was and raises a type error; the port passes the value and produces the slice. The reference mishandles this, the port does not. The project's first deliberate divergence.
-objslic31_variable_step_strings  # DELIBERATE DIVERGENCE, not a port bug: the reference builds the three-part slice with None where the variable step was and raises خطأ_نوع; the port passes the value and slices. .expected is the port's output.
-objslic32_variable_negative_step  # DELIBERATE DIVERGENCE, same cause: a variable negative step, on strings and on a list. The reference raises خطأ_نوع; the port produces the slice. .expected is the port's output.
-objslic33_variable_bounds_and_step  # DELIBERATE DIVERGENCE, same cause, with both bounds and step coming from variables, including a negative step whose start is above its stop (empty result). The reference raises خطأ_نوع; the port is correct. .expected is the port's output.
+261_slice_variable_step  deliberate  # DELIBERATE DIVERGENCE, not a port bug: the reference builds the three-part slice with None where the variable step was and raises a type error; the port passes the value and produces the slice. The reference mishandles this, the port does not. The project's first deliberate divergence.
+objslic31_variable_step_strings  deliberate  # DELIBERATE DIVERGENCE, not a port bug: the reference builds the three-part slice with None where the variable step was and raises خطأ_نوع; the port passes the value and slices. .expected is the port's output.
+objslic32_variable_negative_step  deliberate  # DELIBERATE DIVERGENCE, same cause: a variable negative step, on strings and on a list. The reference raises خطأ_نوع; the port produces the slice. .expected is the port's output.
+objslic33_variable_bounds_and_step  deliberate  # DELIBERATE DIVERGENCE, same cause, with both bounds and step coming from variables, including a negative step whose start is above its stop (empty result). The reference raises خطأ_نوع; the port is correct. .expected is the port's output.
