@@ -7,3 +7,4 @@ conf328_int_percent  # the shipped build's % on ints differs from the reference;
 conf430_format_specifiers  # the shipped build's format specifiers differ from the reference; port bug, owned by the string and formatter lane
 235_format_specifiers  # same divergence, corpus spelling; owned by the string and formatter lane
 numfmt05_int_percent  # same divergence, corpus spelling; owned by the string and formatter lane
+261_slice_variable_step  # DELIBERATE DIVERGENCE, not a port bug: the reference builds the three-part slice with None where the variable step was and raises a type error; the port passes the value and produces the slice. The reference mishandles this, the port does not. The project's first deliberate divergence.

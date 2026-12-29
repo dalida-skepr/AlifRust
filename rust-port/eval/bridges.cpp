@@ -1163,3 +1163,12 @@ extern "C" int alifRustC_eval_peekOpcode(AlifInterpreterFrame* _frame) {
 	}
 	return (int)op;
 }
+
+// BUILD_SLICE: the eval loop needs the slice builder but must not name the objects
+// crate's symbol directly - the freezemodule link does not carry that crate, and a
+// direct reference broke it. This bridge is linked into both targets.
+#include "SliceObject.h"
+
+extern "C" AlifObject* alifRustC_eval_buildSlice(AlifObject* _start, AlifObject* _stop, AlifObject* _step) {
+	return alifSlice_new(_start, _stop, _step);
+}

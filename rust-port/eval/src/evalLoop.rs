@@ -20,6 +20,14 @@ use crate::opcodes;
 use core::ffi::c_void;
 
 extern "C" {
+    // BUILD_SLICE's builder, through the eval crate's own bridge: naming the objects
+    // crate's symbol here would make every link target carry that crate, and the
+    // freezemodule one does not.
+    fn alifRustC_eval_buildSlice(
+        start: *mut c_void,
+        stop: *mut c_void,
+        step: *mut c_void,
+    ) -> *mut c_void;
     fn alifRustC_eval_incref(o: *mut c_void);
     fn alifRustC_eval_decref(o: *mut c_void);
     fn alifRustC_eval_smallInt(i: i32) -> *mut c_void;
@@ -1898,6 +1906,54 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 };
                 stackPointer = stackPointer.add(1 - oparg);
             }
+            // BUILD_SLICE: `ق[أ:ب]` and `ق[أ:ب:ج]` when the operands are not all
+            // constants - constant ones are folded into a constant slice object by
+            // the compiler, which is why the corpus never reached this opcode.
+            //
+            // Two or three entries on the stack, start at the bottom, step on top.
+            // The reference mishandles the three-part form with a variable step: it
+            // builds the slice with None where the step was and then raises a type
+            // error, so `ق[::خ]` fails there. This arm passes the value that is
+            // actually on the stack, which makes it work. That is a deliberate
+            // divergence from the reference and it is recorded as such in
+            // scripts/conformance_known_diffs.txt.
+            opcodes::BUILD_SLICE => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let n = oparg as usize;
+                let base = stackPointer.sub(n);
+                let start = *base;
+                let stop = *base.add(1);
+                let step = if n == 3 {
+                    *base.add(2)
+                } else {
+                    AlifStackRef {
+                        bits: alifRustC_eval_nullBits(),
+                    }
+                };
+                let slice = alifRustC_eval_buildSlice(
+                    start.asObjectBorrow(),
+                    stop.asObjectBorrow(),
+                    if n == 3 {
+                        step.asObjectBorrow()
+                    } else {
+                        core::ptr::null_mut()
+                    },
+                );
+                for i in 0..n {
+                    stackRefClose(*base.add(i));
+                }
+                if slice.is_null() {
+                    stackPointer = base;
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *base = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(slice),
+                };
+                stackPointer = base.add(1);
+            }
+
             opcodes::COPY => {
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);
