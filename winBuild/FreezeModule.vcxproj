@@ -262,20 +262,6 @@
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_modules_random_def.obj</ObjectFileName>
     </ClCompile>
-    <ClCompile Include="..\rust-port\types\bridges.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_types_bridges.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\rust-port\types\types_switch.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_types_types_switch.obj</ObjectFileName>
-    </ClCompile>
     <!-- The POSIX entry points of the modules family and the runtime bridge are
          Linux sources: time_def.cpp uses clock_nanosleep/TIMER_ABSTIME/tm_gmtoff,
          posix_def.cpp includes dirent.h, runtime/bridges.cpp calls unsetenv.
@@ -389,7 +375,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_ustr.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_ustr.lib;alif_modules.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>"$(LocalDebuggerCommand)" GetPath "$(ProjectDir)..\source\Modules\تحديد_المسارات.alif" GetPath.h &amp;&amp; move GetPath.h "$(ProjectDir)..\source\AlifCore\Include\Main\FrozenModules"</Command>
