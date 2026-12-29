@@ -37,6 +37,16 @@ printed, unless the program is a deliberate divergence - and then the second col
 `scripts/conformance_known_diffs.txt` says `deliberate` and the commit says why. With that file
 empty, a line added to it is a decision, not a convenience.
 
+## An expectation that would contain an address gets reshaped, never normalised
+
+Normalising an address (`s/0x[0-9a-f]+/ADDR/`) makes the expectation pass on any build, which means
+it stops saying anything about the thing that produced it. Reshape the program instead: catch the
+error class and print a fixed line, or drain the object into a list and print the contents.
+
+Found twice on 2026-12-29: the multi-character format spec raises a SystemError whose text carries a
+function pointer (objfmt12), and نص() of a builtin prints one directly (objbuiltin01_surface). Both
+expectations were built from a class and a word rather than from the message.
+
 ## A program must be hermetic
 
 Files only under `/tmp`, opened with `ك` so a rerun starts clean, and append-mode programs truncate
