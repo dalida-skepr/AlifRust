@@ -321,7 +321,27 @@ jobs:
           # !teb يعطي StackBase/StackLimit وr يعطي rsp: تجاوز المكدّس يعطي
           # 0xC0000005 بنفس الشكل، ويجب استبعاده قبل قراءة أي تفكيك.
           Write-Host "== cdb: literal program"
-          & $cdb.FullName -g -G -c ".lines; g; !teb; r; lm; k; q" $bin $lit 2>&1 | Out-String | Write-Host
+          # العنوان الحقيقي: cdb أعطى رمزًا أقرب بفارق +0x2af55، وهذا يعني أنه لم
+          # يجد رمزًا حقيقيًا، وأن نص التعليمة قد يكون تفكيك بيانات. لذلك: تفكيك
+          # من قبل العطل، و!analyze -v، ثم خريطة الرابط تحسم الدالة الحقيقية.
+          & $cdb.FullName -g -G -c ".lines; g; !teb; r; lm; k; !analyze -v; u @rip-0x40 L28; q" $bin $lit 2>&1 | Out-String | Write-Host
+
+          # خريطة الرابط: الدالة التي تحتوي العنوان الحقيقي، لا أقرب رمز.
+          $mapFile = "winBuild\x64\Release\Alif.map"
+          if (Test-Path $mapFile) {
+            $rva = 0x5a335
+            $best = $null
+            foreach ($line in Get-Content $mapFile) {
+              if ($line -match '^\s+([0-9a-fA-F]{4}):([0-9a-fA-F]{8})\s+(\S+)') {
+                $off = [Convert]::ToInt64($matches[2], 16)
+                if ($off -le $rva) { $best = @{ off = $off; name = $matches[3]; line = $line.Trim() } }
+                elseif ($best) { break }
+              }
+            }
+            if ($best) {
+              Write-Host ("== map: nearest public symbol at or below RVA 0x{0:x}: {1} (delta 0x{2:x})" -f $rva, $best.name, ($rva - $best.off))
+            } else { Write-Host "== map: no symbol at or below the fault RVA - reported, not assumed" }
+          } else { Write-Host "== map: $mapFile missing, RVA not resolved" }
 
           # نوع المعمارية في كل ما يدخل الرابط: خليط x86/x64 أو أرشيف رست لهدف
           # آخر يعطي عطلًا مبكرًا في كود ملاصق للنظام، بنفس الشكل للمسارين.
@@ -377,6 +397,14 @@ jobs:
       # workflow's publish job, which is the single step that decides to publish.
       # A platform that publishes on its own can leave a release holding one
       # platform's binary and not the other's.
+      - name: keep the link map
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alif-link-map
+          path: winBuild/x64/Release/Alif.map
+          if-no-files-found: warn
+
       - name: hand the binary to the release workflow
         uses: actions/upload-artifact@v4
         with:
