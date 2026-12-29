@@ -1,0 +1,13 @@
+# A module that imports cleanly and then exposes nothing: الوقت binds, but its names
+# are unreachable both as attributes and by from-import. One failed import only.
+استورد الوقت
+اطبع("الوحدة:", نوع(الوقت))
+حاول:
+	اطبع("نوم:", نوع(الوقت.نوم))
+خلل خطأ_صفة ك خ:
+	اطبع("نوم صفة: خطأ_صفة")
+حاول:
+	من الوقت استورد نوم
+خلل خطأ_استيراد ك خ:
+	اطبع("نوم استيراد: خطأ_استيراد")
+اطبع("انتهى")
