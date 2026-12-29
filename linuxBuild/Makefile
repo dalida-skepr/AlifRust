@@ -523,14 +523,17 @@ $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_A
 # كل خطوة تفشل بصوت: التجميد ليس زينة، والحزمة التي لا تُكتب تعني ثنائيًا لا يطابق شجرته.
 	@mkdir -p "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
 	@./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h" \
-		&& mv -f "GetPath.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)" \
 		|| { echo "freeze failed: GetPath" >&2; exit 1; }
+	@cmp -s "GetPath.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/GetPath.h" \
+		|| mv -f "GetPath.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
 	@./build/freezemodule "Importlib._bootstrap" "../library/مكتبة_الاستيراد/برنامج_الاقلاع.alif" "Importlib._bootstrap.h" \
-		&& mv -f "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)" \
 		|| { echo "freeze failed: Importlib._bootstrap" >&2; exit 1; }
+	@cmp -s "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/Importlib._bootstrap.h" \
+		|| mv -f "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
 	@./build/freezemodule "Importlib._bootstrap_external" "../library/مكتبة_الاستيراد/برنامج_الاقلاع_الخارجي.alif" "Importlib._bootstrap_external.h" \
-		&& mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)" \
 		|| { echo "freeze failed: Importlib._bootstrap_external" >&2; exit 1; }
+	@cmp -s "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/Importlib._bootstrap_external.h" \
+		|| mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
 
 
 # مُقارن حقول التكوين: نفس ملفات الكائنات، لكن مدخلًا بديلًا بدل alif.o.
