@@ -62,6 +62,34 @@ each one turns a value error into a bare خطأ_نظام with no text:
 | `هـ` (exponent) on an integer | the format-spec dispatch | same | objfmt11_arabic_spec_letters |
 | a file mode with no action letter (`"ث"`, `"+"`, `""`) | FileIO.cpp:276 | same | objio21_mode_grammar |
 
+### One finding, six pins: the whole float arithmetic path has no error handling
+
+This is not six oversights, it is one missing guard, and the count is the point:
+
+| operation | integer path | float path |
+|---|---|---|
+| true division by zero | خطأ_حسابي "القسمة على صفر" | segfault (objnum13_float_div_zero) |
+| modulo by zero | خطأ_حسابي "القسمة على صفر" | segfault (objnum14_float_mod_zero) |
+| floor division by zero | خطأ_حسابي "القسمة على صفر" | segfault (objnum15_float_floordiv_zero) |
+| pow with a negative exponent | - | segfault (objnum16_float_pow_negative) |
+| pow overflow | - | segfault (objnum17_float_pow_overflow) |
+
+The integer control is objnum18_int_zero_division and it raises on all three forms. Every float error
+path segfaults, including the ERANGE overflow branch of pow, which is not a division at all. One
+missing error call in the float arithmetic file explains all six, and the honest reading is that the
+guard was never copied to the float path rather than removed from it.
+
+### The shortlist rows measured so far
+
+Six of the twenty have been probed from the language (objerr01_classb_shortlist). Four raise
+properly and are not defects: عشري("abc") and عشري("1.2.3") raise خطأ_قيمة with a message, طول() and
+طول(1, 2) raise خطأ_نوع naming the count, and a missing dict key raises خطأ_مفتاح. One is a defect:
+افتح(5, "ق") raises خطأ_نظام with no message at all. One is not this class at all: د | {...} raises
+خطأ_نوع "عملية غير مدعومة" because dict merge does not exist, so there is no missing message there.
+
+That is the upper bound working as intended - four of six "likely reachable" sites raise correctly,
+which is what an upper bound is supposed to look like.
+
 The multi-character case is the general one, and it is the one that matters in practice: any typo in a
 format spec that leaves two characters in the type position lands there, in either alphabet, with or
 without precision, on an integer or a float. The single-character control in the same program shows
