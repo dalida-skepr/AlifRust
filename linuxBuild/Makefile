@@ -170,6 +170,40 @@ $(USTR_DIR)/switch.o: $(USTR_DIR)/switch.cpp
 
 USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/switch.o
 
+# USE_RUST_OBJECTS=1: عائلة الشريحة من نموذج الكائنات في رست. الحزمة تعيش في
+# rust-port/objects، والسويتش يملك ثلاثة رموز (alifSlice_new، alifSlice_unpack،
+# alifSlice_adjustIndices) وتُعاد تسميتها _cpp في SliceObject_rustc.o. البنية
+# و_alifSliceType_ والقائمة الحرة تبقى في ++C: التوزيع ليس عمل رست.
+# الافتراضي 1 لأن البناء المشحون هو ما يُقاس، والمرجع صار مؤرشفًا ولا يُبنى.
+USE_RUST_OBJECTS ?= 1
+OBJECTS_DIR = $(RUSTPORT_DIR)/objects
+ifeq ($(USE_RUST_OBJECTS), 1)
+	OBJECTS_FILTER = $(OBJ_DIR)/AlifCore/Objects/SliceObject.o
+	OBJECTS_OBJ = $(BUILD_DIR)/SliceObject_rustc.o
+	OBJECTS_PREP = $(OBJECTS_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/SliceObject.o $(OBJECTS_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+	OBJECTS_LIBS = -Wl,--allow-multiple-definition $(OBJECTS_OBJ) $(OBJECTS_DIR)/switch.o $(OBJECTS_DIR)/bridges.o -Wl,--start-group $(OBJECTS_DIR)/target/release/libalif_objects.a -Wl,--end-group
+else
+	OBJECTS_FILTER =
+	OBJECTS_OBJ =
+	OBJECTS_PREP = true
+	OBJECTS_LIBS =
+	OBJECTS_DEPS =
+endif
+
+# حزمة objects: تُبنى بالبناء نفسه، وفقدانها يُقال بجملة لا بأثر رابط.
+$(OBJECTS_DIR)/target/release/libalif_objects.a: $(wildcard $(OBJECTS_DIR)/src/*.rs) $(OBJECTS_DIR)/Cargo.toml
+	@if [ ! -f $(OBJECTS_DIR)/Cargo.toml ]; then \
+		echo "the objects crate is missing: $(OBJECTS_DIR)/Cargo.toml does not exist. Build with USE_RUST_OBJECTS=0 only if you mean the C++-only profile." >&2; exit 1; fi
+	@cd $(OBJECTS_DIR) && cargo build --release
+
+$(OBJECTS_DIR)/bridges.o: $(OBJECTS_DIR)/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(OBJECTS_DIR)/switch.o: $(OBJECTS_DIR)/switch.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+OBJECTS_DEPS = $(OBJECTS_DIR)/target/release/libalif_objects.a $(OBJECTS_DIR)/bridges.o $(OBJECTS_DIR)/switch.o
+
 # Every crate in rust-port, built by make. A crate that only rust-port/build.sh
 # can build is a crate no clean checkout can build: the all-rust configuration had
 # never been buildable from a clone, and every all-rust number quoted today came
@@ -295,6 +329,7 @@ USTR_PREP = true
 USTR_LIBS =
 USTR_DEPS =
 endif
+
 
 # USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات، الترميزات، العشوائي، الوقت، الإشارة).
 # يُستبعد كائن ++C للوحدة من الربط، ويأتي alifInit_math من modules/math_def.o
@@ -505,16 +540,17 @@ $(BUILD_DIR)/crashtrace.o: ../tools/crashtrace/crashtrace.cpp | $(BUILD_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) -std=c++20 -O0 -g -c $< -o $@
 
-$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
+$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
 	@$(USTR_PREP)
+	@$(OBJECTS_PREP)
 	@$(TYPES_PREP)
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 # خطوات التجميد تُنفَّذ الآن وقت البناء لا وقت قراءة الملف: `@$(shell) ...` كان
@@ -556,12 +592,13 @@ $(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
 	@$(USTR_PREP)
+	@$(OBJECTS_PREP)
 	@$(TYPES_PREP)
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^)	\
-	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^)	\
+	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
 
