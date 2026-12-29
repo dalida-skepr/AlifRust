@@ -90,6 +90,35 @@ jobs:
         working-directory: ${{env.GITHUB_WORKSPACE}}
         run: msbuild /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} ${{env.SOLUTION_FILE_PATH}}
 
+      # When the link names a symbol the objects should define, the answer is in
+      # the objects, not in a guess about guards. This prints, for each symbol the
+      # link reported missing, which .obj in the same IntDir defines or references
+      # it - so "in the object, link line wrong" and "not in the object, definition
+      # elsewhere" are told apart by evidence.
+      - name: which objects carry the symbols the link wants
+        if: always()
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { Write-Host "vswhere missing, skipping"; exit 0 }
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dumpbin) { Write-Host "dumpbin missing, skipping"; exit 0 }
+          $names = @('alifHashTable_getEntryPtr', '_alifExcKeyError_', 'alifStaticType_initBuiltin')
+          $objs = @(Get-ChildItem -Recurse -Filter *.obj -Path "winBuild\x64\Release" -ErrorAction SilentlyContinue)
+          Write-Host "objects scanned: $($objs.Count)"
+          foreach ($n in $names) {
+            Write-Host "=== $n"
+            foreach ($o in $objs) {
+              $hits = & $dumpbin /symbols $o.FullName 2>$null | Select-String -SimpleMatch $n
+              if ($hits) {
+                foreach ($h in ($hits | Select-Object -First 2)) {
+                  Write-Host ("  {0}: {1}" -f $o.Name, $h.Line.Trim())
+                }
+              }
+            }
+          }
+
       # A green build proves the link succeeded, not that the Rust formatter is
       # what ended up inside the executable: the C++ body lived behind a guard,
       # and a wrong define would link either one. This asks the binaries.
