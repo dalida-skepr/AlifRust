@@ -748,3 +748,18 @@ The rule that follows: a `switch_prep` that renames zero symbols must fail when 
 object still defines one of the names it is supposed to own. "Nothing to rename" is
 only success when the C++ bodies are genuinely gone, and the script now tells those
 two cases apart instead of assuming the good one.
+
+## A toolchain change means rm -rf, not a re-run
+
+`rust-toolchain.toml` pins the channel because the hash depends on it. Changing
+that pin does not, by itself, rebuild everything: cargo rebuilds the Rust crates,
+but the C++ objects and the linked binary stay, and the result is a binary that
+claims to be built by the new toolchain and is not. That is exactly how a
+confident wrong hash is produced - the first pinned build here returned
+`c6b7d52a` at 8,353,304 and looked like the pin had failed, when it had simply
+resumed objects built by the previous toolchain.
+
+So: after changing the pin, delete `linuxBuild/build` and every
+`rust-port/*/target` before building. With that, a clean build at `d4d5688c`
+produced `164af019` at 7,443,600 on a third box - the archive - which is the only
+evidence that the pin is right.
