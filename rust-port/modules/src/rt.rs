@@ -66,6 +66,8 @@ extern "C" {
     pub fn alifRustC_bufDetached(o: P) -> i32;
     pub fn alifRustC_bufRaw(o: P) -> P;
     pub fn alifRustC_ioIdFileno() -> P;
+    pub fn alifRustC_ioStrFlush() -> P;
+    pub fn alifRustC_bufGetAttr(o: P, name: P) -> P;
 
     // ---- الأخطاء ----
     pub fn alifRustC_errSetString(exc: P, message: *const c_char);

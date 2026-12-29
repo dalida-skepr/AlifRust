@@ -74,11 +74,17 @@ AlifObject* alifRustBuf_seekable(void*);
 AlifObject* alifRustBuf_readable(void*);
 AlifObject* alifRustBuf_writable(void*);
 AlifObject* alifRustBuf_fileno(void*);
+AlifObject* alifRustBuf_simpleFlush(void*);
+AlifObject* alifRustBuf_closedGet(void*);
 
 int32_t alifRustC_bufOk(void* _self) { return ((Buffered*)_self)->ok; }
 int32_t alifRustC_bufDetached(void* _self) { return ((Buffered*)_self)->detached; }
 void* alifRustC_bufRaw(void* _self) { return (void*)((Buffered*)_self)->raw; }
 void* alifRustC_ioIdFileno(void) { return (void*)&ALIF_ID(Fileno); }
+void* alifRustC_ioStrFlush(void) { return (void*)&ALIF_STR(Flush); }
+void* alifRustC_bufGetAttr(void* _o, void* _name) {
+	return (void*)alifObject_getAttr((AlifObject*)_o, (AlifObject*)_name);
+}
 }
 #endif
 
@@ -203,10 +209,16 @@ static AlifObject* _io_Buffered__deallocWarn(Buffered* self, AlifObject* source)
 }
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_simpleFlushImpl(Buffered* _self) { // 497
 	CHECK_INITIALIZED(_self);
 	return alifObject_callMethodNoArgs(_self->raw, &ALIF_STR(Flush));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_simpleFlushImpl(Buffered* _self) {
+	return alifRustBuf_simpleFlush((void*)_self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 
@@ -223,10 +235,16 @@ static AlifIntT buffered_closed(Buffered* _self) { // 505
 }
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_closedGetImpl(Buffered* self) { // 525
 	CHECK_INITIALIZED(self)
 		return alifObject_getAttr(self->raw, &ALIF_ID(Closed));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_closedGetImpl(Buffered* self) {
+	return alifRustBuf_closedGet((void*)self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 static AlifObject* _io_Buffered_closeImpl(Buffered* self) { // 538

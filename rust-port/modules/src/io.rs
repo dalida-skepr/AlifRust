@@ -175,3 +175,21 @@ pub unsafe extern "C" fn alifRustBuf_writable(self_: P) -> P {
 pub unsafe extern "C" fn alifRustBuf_fileno(self_: P) -> P {
     raw_capability(self_, alifRustC_ioIdFileno())
 }
+
+/// _io_Buffered_simpleFlushImpl
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBuf_simpleFlush(self_: P) -> P {
+    if !check_initialized(self_) {
+        return null_mut();
+    }
+    alifRustC_callMethodNoArgs(alifRustC_bufRaw(self_), alifRustC_ioStrFlush())
+}
+
+/// _io_Buffered_closedGetImpl
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBuf_closedGet(self_: P) -> P {
+    if !check_initialized(self_) {
+        return null_mut();
+    }
+    alifRustC_bufGetAttr(alifRustC_bufRaw(self_), alifRustC_ioIdClosed())
+}
