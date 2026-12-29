@@ -43,33 +43,17 @@ jobs:
       - name: configure
         run: ./configure
 
-      - name: build C++ path
-        run: make release
-
-      # A build regenerates the frozen module headers into tracked files. If the
-      # committed copy has drifted from the sources, every build leaves the tree
-      # dirty and every later diff lies about what changed. Cheap to check, and
-      # the check is what keeps "the tree is clean after a build" true.
-      - name: frozen headers match their sources
-        run: bash ../scripts/check-frozen.sh
-
-      # Kept as the reference for the comparison before publishing: the shipped
-      # binary has to answer the way this one answers.
-      - name: keep the C++ reference
-        run: cp build/alif build/alif_cpp
-
-      # publish measures the artifact against this, on the publishing runner, so
-      # the body's numbers describe the binary people download and not a tree
-      # build from some other machine.
-      - name: hand the C++ reference to the release workflow
-        uses: actions/upload-artifact@v4
-        with:
-          name: alif-cpp-reference
-          path: linuxBuild/build/alif_cpp
-          if-no-files-found: error
-
-      - name: test C++ path
-        run: bash ../scripts/run-tests.sh build/alif cpp
+      # The C++ eval loop was deleted at 3e369395 and the reference is frozen at
+      # d4d5688c, so there is no C++ path to build here and never will be again.
+      # The reference arrives as an archived binary from its own release tag, and
+      # its hash is checked before anything uses it: a reference you cannot verify
+      # is worse than no reference.
+      - name: fetch the archived reference
+        run: |
+          curl -fsSL -o build/alif_cpp \
+            "${{ github.server_url }}/${{ github.repository }}/releases/download/reference-d4d5688c/alif-reference-d4d5688c"
+          echo "164af019a7da7f60fb72d0c2d63d8c30  build/alif_cpp" | md5sum -c -
+          chmod +x build/alif_cpp
 
       - name: build Rust port libraries
         working-directory: .
@@ -82,6 +66,14 @@ jobs:
         run: |
           rm -f build/obj/AlifCore/Objects/AlifParser.o build/alif
           make release USE_RUST_LEXER=1
+
+      # A build regenerates the frozen module headers into tracked files. If the
+      # committed copy has drifted from the sources, every build leaves the tree
+      # dirty and every later diff lies about what changed. Cheap to check, and
+      # the check is what keeps "the tree is clean after a build" true. It runs
+      # after the first build that produces build/freezemodule.
+      - name: frozen headers match their sources
+        run: bash ../scripts/check-frozen.sh
 
       - name: prove the Rust lexer is the one running
         run: |

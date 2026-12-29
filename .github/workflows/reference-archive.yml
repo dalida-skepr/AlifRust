@@ -1,0 +1,45 @@
+name: reference archive check
+
+# On demand only. Rebuilds the frozen reference at d4d5688c with the pinned
+# toolchain and asserts it still hashes to 164af019. The C++ eval loop was
+# deleted at 3e369395, so no commit after d4d5688c can produce a reference:
+# this job exists so anyone who doubts the archive can prove it in ten minutes
+# instead of trusting a file in a release. It is not run on every push.
+on:
+  workflow_dispatch:
+
+jobs:
+  rebuild-reference:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: d4d5688c4dc774753a1116a7b63c0317183d1072
+          fetch-depth: 0
+
+      # d4d5688c predates the build-recipe fixes (clean-tree support, resumable
+      # builds, fatal freeze, the stamp that holds the configuration). The archive
+      # was reproduced with those fixes applied to the frozen tree, so this job
+      # does the same rather than pretending the old script could run from zero.
+      - name: apply the current build recipe to the frozen tree
+        run: |
+          git checkout origin/main -- scripts/build-reference.sh linuxBuild/Makefile rust-toolchain.toml
+
+      - name: install the pinned Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.83.0"
+
+      - name: configure
+        working-directory: ./linuxBuild
+        run: ./configure
+
+      - name: build the reference from zero
+        working-directory: ./linuxBuild
+        run: bash ../scripts/build-reference.sh --clean
+
+      - name: assert the archive hash
+        working-directory: ./linuxBuild
+        run: |
+          echo "164af019a7da7f60fb72d0c2d63d8c30  build/alif-reference" | md5sum -c -
+          ls -l build/alif-reference
