@@ -865,8 +865,18 @@ static AlifIntT uStr_checkModifiable(AlifObject* _unicode) { // 1378
 	return 0;
 }
 
+#if defined(ALIF_RUST_USTR)
+extern "C" int32_t alifRustUStr_copyCharactersRaw(AlifObject*, int64_t, AlifObject*,
+	int64_t, int64_t, int32_t);
+#endif
+
 static AlifIntT copy_characters(AlifObject* _to, AlifSizeT _toStart, AlifObject* _from,
 	AlifSizeT _fromStart, AlifSizeT _howMany, AlifIntT _checkMaxChar) { // 1389
+#if defined(ALIF_RUST_USTR)
+	/* النسخ في رست فوق التخطيط: النوع والبيانات من الجسور. */
+	return (AlifIntT)alifRustUStr_copyCharactersRaw(_to, (int64_t)_toStart, _from,
+		(int64_t)_fromStart, (int64_t)_howMany, (int32_t)_checkMaxChar);
+#endif
 	AlifIntT fromKind{}, toKind{};
 	const void* fromData{};
 	void* toData{};
