@@ -998,3 +998,28 @@ names. Count with `nm` and match the mangled text (`nm ... | grep -o
 مخرب ليس رقمًا. اذكر بصمة الثنائي مع كل رقم بوابة، لا اسم الفرع وحده.
  إذا أعاد كل اسم `عدم`، أو طابق كل
 رقم، فالخطأ في المسبار لا في المقيس.
+
+## A commit that carries port scaffolding is not a baseline for anything before the port
+
+`d4d5688c` is the tree the port is measured against, and it is easy to reach for
+it as "the pure C++ reference" when a Windows question comes up. It is not:
+AlifEval.cpp line 180 declares `alifEvalRust_ensureHook` with
+`__attribute__((weak))`, which is GCC syntax and stops MSVC at C3646. The tree
+already contains code written for the port, so "the reference does not build
+under MSVC" says nothing about Windows before the port.
+
+The only evidence of Windows behaviour before the port is a released binary. The
+`latest` Windows asset was rebuilt at 2026-12-29T00:26:45Z from a tree at
+e5bebb1f, and it runs a program and exits 0. Two cautions travel with it: the
+workflow that produced it is no longer in the tree, so the behaviour is evidence
+but the recipe is not reproducible from here; and a rebuild is not expected to
+match it byte for byte.
+
+## A nine-byte sequence is not a finding until the same scan runs on a binary that works
+
+`64 48 8b 14 25 00 00 00 00` appears 488 times in our Windows binary, 2555 times
+in the Linux one at the same density, and zero times in the released Windows
+binary that runs. Each of those numbers changed the story: the Linux count
+retired the "32-bit codegen" theory, and the zero against a working binary is
+what pointed at the Rust contribution. Before an instruction-level theory is
+built on a byte pattern, run the same scan on a binary that is known to work.
