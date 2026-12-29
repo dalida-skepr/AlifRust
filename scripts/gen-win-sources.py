@@ -81,6 +81,13 @@ PROJECT_EXTRAS = {
 
 PROJECT_FILES = {'alifcore': 'AlifCore.vcxproj', 'freezemodule': 'FreezeModule.vcxproj'}
 
+# A platform file that stands in for a shared one: the shared file is removed from
+# that project rather than guarded in the source. Same shape as DynLoadShlib, which
+# the shared set never contains, and the counterpart of PROJECT_EXTRAS.
+PROJECT_EXCLUDES = {
+    'freezemodule': ['source/AlifCore/Objects/Config.cpp'],
+}
+
 
 def collect(root):
     files = []
@@ -163,6 +170,10 @@ def main():
             out.write('     %s' % project + "'s own files, from PROJECT_EXTRAS. -->\n")
             out.write('<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">\n')
             out.write('  <ItemGroup>\n')
+            for rel in PROJECT_EXCLUDES.get(project, []):
+                # Remove, not a guard in the source: ConfigMinimal.cpp is this
+                # project's Config.cpp, and the source stays shared and unguarded.
+                out.write('    <ClCompile Remove="..\\%s" />\n' % rel.replace('/', '\\'))
             for rel in extras:
                 out.write('    <ClCompile Include="..\\%s" />\n' % rel.replace('/', '\\'))
             out.write('  </ItemGroup>\n')
