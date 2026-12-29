@@ -217,6 +217,14 @@ answers `خطأ_نظام_تشغيل: (2, 'No such file or directory')`, an OS er
 `نظام_التشغيل.عدد_المعالجات()` returns عدم, not a count and not an error (objmod14_os_calls). A user who
 writes `اذا عدد_المعالجات() > 1:` gets a type error two lines away from the call that caused it.
 
+## There is no exception hierarchy
+
+`الخطأ` is the only catch-all, and the specific classes do not sit under a common parent: a handler for
+`خطأ_حسابي` does not catch `خطأ_قيمة`, and `خطأ_استثناء` is not a defined name at all - writing it makes
+the handler line itself fail with خطأ_اسم. So catching "any error of this family" is impossible; the
+choices are one exact class, a tuple of exact classes, or everything (objexc11_nested_handlers,
+objexc10_catch_all). A handler that raises inside a handler is caught by the next level out, three deep.
+
 ## Semantics that are wrong rather than absent
 
 These are not gaps but defects, recorded so a reader does not mistake them for missing features:
