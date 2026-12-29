@@ -527,6 +527,165 @@ pub unsafe extern "C" fn alifRustFormat_getLocaleInfo(kind: i32, locale: *mut c_
     0
 }
 
+// ---- حساب العرض: calc_numberWidths ----
+//
+// الحساب كله في رست: الأرقام والبادئة والإشارة والحشو والمحاذاة والعرض الأدنى.
+// التجميع نفسه (`_alifUStr_insertThousandsGrouping`) ما زال في ++C خلف جسر،
+// لأنه يعمل على الكاتب والسلاسل، وهو موضع شريحة التجميع لا هذه.
+
+/// مرآة `NumberFieldWidths` في ++C. الإزاحات تُقرأ من ++C قبل أول استعمال.
+#[repr(C)]
+pub struct NumberFieldWidths {
+    pub n_l_padding: i64,
+    pub n_prefix: i64,
+    pub n_s_padding: i64,
+    pub n_r_padding: i64,
+    pub sign: i8,
+    pub n_sign: i64,
+    pub n_grouped_digits: i64,
+    pub n_decimal: i64,
+    pub n_remainder: i64,
+    pub n_digits: i64,
+    pub n_min_width: i64,
+}
+
+static NFW_LAYOUT_OK: AtomicU32 = AtomicU32::new(0);
+
+unsafe fn ensure_nfw_layout() {
+    if NFW_LAYOUT_OK.load(Ordering::Relaxed) == 1 {
+        return;
+    }
+    let mut c = [0u64; 12];
+    if alifRustC_fmtNfwLayoutOffsets(c.as_mut_ptr(), 12) != 0 {
+        eprintln!("[formatspec] فشل قراءة تخطيط NumberFieldWidths من ++C");
+        std::process::abort();
+    }
+    let mine: [u64; 12] = [
+        core::mem::size_of::<NumberFieldWidths>() as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_l_padding) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_prefix) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_s_padding) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_r_padding) as u64,
+        core::mem::offset_of!(NumberFieldWidths, sign) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_sign) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_grouped_digits) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_decimal) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_remainder) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_digits) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_min_width) as u64,
+    ];
+    if c != mine {
+        eprintln!("[formatspec] تخطيط NumberFieldWidths في رست لا يطابق ++C");
+        std::process::abort();
+    }
+    NFW_LAYOUT_OK.store(1, Ordering::Relaxed);
+}
+
+/// `calc_numberWidths`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_calcNumberWidths(
+    spec: *mut c_void,
+    n_prefix: i64,
+    sign_char: u32,
+    n_start: i64,
+    n_end: i64,
+    n_remainder: i64,
+    has_decimal: i32,
+    locale: *mut c_void,
+    format: *const Spec,
+    maxchar: *mut u32,
+) -> i64 {
+    ensure_nfw_layout();
+    let s = &mut *(spec as *mut NumberFieldWidths);
+    let f = &*format;
+    let li = &*(locale as *const LocaleInfo);
+
+    s.n_digits = n_end - n_start - n_remainder - if has_decimal != 0 { 1 } else { 0 };
+    s.n_l_padding = 0;
+    s.n_prefix = n_prefix;
+    s.n_decimal = if has_decimal != 0 { alifRustC_fmtLen(li.decimal_point) } else { 0 };
+    s.n_remainder = n_remainder;
+    s.n_s_padding = 0;
+    s.n_r_padding = 0;
+    s.sign = 0;
+    s.n_sign = 0;
+
+    match char::from_u32(f.sign).unwrap_or('\0') {
+        '+' => {
+            s.n_sign = 1;
+            s.sign = if sign_char == '-' as u32 { b'-' as i8 } else { b'+' as i8 };
+        }
+        ' ' => {
+            s.n_sign = 1;
+            s.sign = if sign_char == '-' as u32 { b'-' as i8 } else { b' ' as i8 };
+        }
+        _ => {
+            if sign_char == '-' as u32 {
+                s.n_sign = 1;
+                s.sign = b'-' as i8;
+            }
+        }
+    }
+
+    let n_non_digit_non_padding = s.n_sign + s.n_prefix + s.n_decimal + s.n_remainder;
+
+    if f.fill_char == '0' as u32 && f.align == '=' as u32 {
+        s.n_min_width = f.width - n_non_digit_non_padding;
+    } else {
+        s.n_min_width = 0;
+    }
+
+    if s.n_digits == 0 {
+        s.n_grouped_digits = 0;
+    } else {
+        let mut grouping_maxchar: u32 = 0;
+        s.n_grouped_digits = alifRustC_fmtInsertGrouping(
+            s.n_digits,
+            s.n_min_width,
+            li.grouping,
+            li.thousands_sep,
+            &mut grouping_maxchar,
+        );
+        if s.n_grouped_digits == -1 {
+            return -1;
+        }
+        if grouping_maxchar > *maxchar {
+            *maxchar = grouping_maxchar;
+        }
+    }
+
+    let n_padding = f.width - (n_non_digit_non_padding + s.n_grouped_digits);
+    if n_padding > 0 {
+        match char::from_u32(f.align).unwrap_or('\0') {
+            '<' => s.n_r_padding = n_padding,
+            '^' => {
+                s.n_l_padding = n_padding / 2;
+                s.n_r_padding = n_padding - s.n_l_padding;
+            }
+            '=' => s.n_s_padding = n_padding,
+            '>' => s.n_l_padding = n_padding,
+            // ++C: ALIF_UNREACHABLE هنا، فالمحاذاة تُقرأ قبلها دائمًا.
+            _ => {}
+        }
+    }
+
+    if s.n_l_padding != 0 || s.n_s_padding != 0 || s.n_r_padding != 0 {
+        if f.fill_char > *maxchar {
+            *maxchar = f.fill_char;
+        }
+    }
+
+    if s.n_decimal != 0 {
+        let dm = alifRustC_fmtMaxCharOf(li.decimal_point);
+        if dm > *maxchar {
+            *maxchar = dm;
+        }
+    }
+
+    s.n_l_padding + s.n_sign + s.n_prefix + s.n_s_padding + s.n_grouped_digits
+        + s.n_decimal + s.n_remainder + s.n_r_padding
+}
+
 // ---- المسار الصحيح: format_longInternal ----
 //
 // الدالة كلها في رست، وما تحتها يبقى في ++C ويُنادَى بجسر: معلومات اللغة
@@ -542,9 +701,10 @@ extern "C" {
     fn alifRustC_fmtEmptyStr() -> P;
     fn alifRustC_fmtLocaleLayoutOffsets(out: *mut u64, n: i32) -> i32;
     fn alifRustC_fmtFreeLocale(locale: *mut c_void);
-    fn alifRustC_fmtCalcNumberWidths(spec: *mut c_void, nPrefix: i64, signChar: u32,
-        nLeading: i64, nDigits: i64, nRemainder: i64, locale: *mut c_void,
-        format: *const Spec, maxchar: *mut u32) -> i64;
+    fn alifRustC_fmtInsertGrouping(digits: i64, minWidth: i64, grouping: *const u8,
+        sep: P, maxchar: *mut u32) -> i64;
+    fn alifRustC_fmtMaxCharOf(o: P) -> u32;
+    fn alifRustC_fmtNfwLayoutOffsets(out: *mut u64, n: i32) -> i32;
     fn alifRustC_fmtFillNumber(writer: P, spec: *mut c_void, value: P, start: i64,
         digits: P, prefix: i64, fill: u32, locale: *mut c_void, upper: i32) -> i32;
     fn alifRustC_fmtLongToBase(o: P, base: i32) -> P;
@@ -680,9 +840,9 @@ pub unsafe extern "C" fn alifRustFormat_longInternal(
     if alifRustFormat_getLocaleInfo(locale_kind, locale_ptr) == -1 {
         result = -1;
     } else {
-        let n_total = alifRustC_fmtCalcNumberWidths(nfw_ptr, n_prefix, sign_char, inumeric_chars,
-                                                    inumeric_chars + n_digits, n_remainder,
-                                                    locale_ptr, format, &mut maxchar);
+        let n_total = alifRustFormat_calcNumberWidths(nfw_ptr, n_prefix, sign_char, inumeric_chars,
+                                                      inumeric_chars + n_digits, n_remainder, 0,
+                                                      locale_ptr, format, &mut maxchar);
         if n_total != -1 {
             if alifRustC_fmtWriterPrepare(writer, n_total, maxchar) != -1 {
                 result = alifRustC_fmtFillNumber(writer, nfw_ptr, tmp, inumeric_chars, tmp, prefix,
