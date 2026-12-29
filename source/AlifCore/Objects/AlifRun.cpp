@@ -475,6 +475,7 @@ public:
 };
 
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT printException_traceback(ExceptionPrintContext* ctx,
 	AlifObject* value) { // 755
 	AlifObject* f = ctx->file;
@@ -488,6 +489,15 @@ static AlifIntT printException_traceback(ExceptionPrintContext* ctx,
 	ALIF_XDECREF(tb);
 	return err;
 }
+#else /* ALIF_RUST_RUNTIME */
+/* نُقلت إلى رست: rust-port/runtime/src/run.rs، alifRustRun_printExceptionTraceback. */
+extern "C" int32_t alifRustRun_printExceptionTraceback(void*, void*);
+
+static AlifIntT printException_traceback(ExceptionPrintContext* ctx,
+	AlifObject* value) { // 755
+	return (AlifIntT)alifRustRun_printExceptionTraceback((void*)ctx, (void*)value);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 static AlifIntT printException_fileAndLine(ExceptionPrintContext* ctx,
@@ -1245,6 +1255,13 @@ void* alifRustC_idLastType(void) { return (void*)&ALIF_ID(LastType); }
 void* alifRustC_idLastValue(void) { return (void*)&ALIF_ID(LastValue); }
 void* alifRustC_idLastTraceback(void) { return (void*)&ALIF_ID(LastTraceback); }
 void* alifRustC_strExcepthook(void) { return (void*)&ALIF_STR(Excepthook); }
+void* alifRustC_runCtxFile(void* _ctx) {
+	return (void*)((ExceptionPrintContext*)_ctx)->file;
+}
+const char* alifRustC_runTbHeader(void) { return EXCEPTION_TB_HEADER; }
+int32_t alifRustC_runTraceBackPrint(void* _tb, const char* _header, void* _f) {
+	return (int32_t)_alifTraceBack_print((AlifObject*)_tb, _header, (AlifObject*)_f);
+}
 void* alifRustC_runVectorCall3(void* _f, void* _a, void* _b, void* _c) {
 	AlifObject* args[3] = { (AlifObject*)_a, (AlifObject*)_b, (AlifObject*)_c };
 	return (void*)alifObject_vectorCall((AlifObject*)_f, args, 3, nullptr);

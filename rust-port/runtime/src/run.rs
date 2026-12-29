@@ -312,6 +312,9 @@ extern "C" {
     fn alifRustC_strExcepthook() -> P;
     fn alifRustC_runVectorCall3(f: P, a: P, b: P, c: P) -> P;
     fn alifRustC_runXDecRef(o: P);
+    fn alifRustC_runCtxFile(ctx: P) -> P;
+    fn alifRustC_runTbHeader() -> *const std::ffi::c_char;
+    fn alifRustC_runTraceBackPrint(tb: P, header: *const std::ffi::c_char, f: P) -> c_int;
     fn alifRustC_idStderr() -> P;
     fn alifRustC_strStdout() -> P;
     fn alifRustC_runStderrWrite(m: *const std::ffi::c_char);
@@ -378,6 +381,20 @@ pub unsafe extern "C" fn alifRustRun_errPrintExInner(thread: P, setSysLastVars: 
     alifRustC_runXDecRef(typ);
     alifRustC_runXDecRef(exc);
     alifRustC_runXDecRef(tb);
+}
+
+/// `printException_traceback(ctx, value)` — منقولة بحرفها: التتبع من الاستثناء،
+/// ويُطبع بالعنوان نفسه من ++C، ويُحرَّر التتبع في كل الأحوال.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_printExceptionTraceback(ctx: P, value: P) -> c_int {
+    let f = alifRustC_runCtxFile(ctx);
+    let mut err: c_int = 0;
+    let tb = alifRustC_runExcTraceback(value);
+    if !tb.is_null() && tb != alifRustC_nonePtr() {
+        err = alifRustC_runTraceBackPrint(tb, alifRustC_runTbHeader(), f);
+    }
+    alifRustC_runXDecRef(tb);
+    err
 }
 
 /// `_alifErr_print(thread)`
