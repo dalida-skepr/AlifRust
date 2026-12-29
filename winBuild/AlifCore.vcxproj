@@ -589,13 +589,13 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
-  <!-- Generated before msbuild by scripts/gen-win-renames.py: the MSVC
-       counterpart of switch_prep.sh, one -D<name>=<name>_cpp per symbol the
-       crate took over. Imported, never committed. -->
-  <Import Project="gen\renames.props" Condition="Exists('gen\renames.props')" />
   <!-- The interpreter sources, generated from the same wildcard rule the
        Linux Makefile uses (scripts/gen-win-sources.py). Adding a file under
        those directories lands in both projects; nothing is listed by hand
        here except the few files that are this project's own. -->
   <Import Project="gen\interpreter.props" Condition="Exists('gen\interpreter.props')" />
+  <!-- Generated before msbuild by scripts/gen-win-renames.py: the MSVC
+       counterpart of switch_prep.sh, one -D<name>=<name>_cpp per symbol the
+       crate took over. Imported, never committed. -->
+  <Import Project="gen\renames.props" Condition="Exists('gen\renames.props')" />
 </Project>
