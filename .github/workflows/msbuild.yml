@@ -123,11 +123,23 @@ jobs:
             foreach ($o in $objs) {
               $hits = & $dumpbin /symbols $o.FullName 2>$null | Select-String -SimpleMatch $n
               if ($hits) {
-                foreach ($h in ($hits | Select-Object -First 2)) {
+                foreach ($h in $hits) {
                   Write-Host ("  {0}: {1}" -f $o.Name, $h.Line.Trim())
                 }
               }
             }
+          }
+          # The two explanations for "compiled but not defined" are an object the
+          # link never consumed and a definition compiled out. This separates them:
+          # the object that should define the renamed name, in both projects'
+          # intermediate directories, printed whole for that symbol.
+          foreach ($t in @(Get-ChildItem -Recurse -Filter TypeObject.obj -Path "winBuild\x64\Release" -ErrorAction SilentlyContinue)) {
+            Write-Host "TypeObject.obj at $($t.FullName)"
+            & $dumpbin /symbols $t.FullName 2>$null | Select-String -SimpleMatch 'initBuiltin' | ForEach-Object { Write-Host ("    " + $_.Line.Trim()) }
+          }
+          Write-Host "object directories:"
+          Get-ChildItem -Directory -Path "winBuild\x64\Release" -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ("  {0}: {1} objects" -f $_.Name, @(Get-ChildItem -Filter *.obj $_.FullName).Count)
           }
 
       # A green build proves the link succeeded, not that the Rust formatter is
