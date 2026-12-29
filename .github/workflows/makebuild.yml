@@ -389,7 +389,11 @@ jobs:
     # before this line went in, so it can hold a release without holding it
     # hostage.
     needs: [linux-build, opcode-emission, windows-build, android-build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # القاعدة من المالك: لا إصدار حتى يصير المجموع أسرع من ++C. ودفعة خضراء إلى
+    # main ليست إصدارًا: الشرط القديم كان `refs/heads/main`، فكل دفعة خضراء كانت
+    # تعيد كتابة إصدار `latest` بأصوله ونصّه المسمّى لذلك الالتزام. أي أن البوابة
+    # نفسها كانت تتجاوز القاعدة. الوسم لا يُفتح بالخطأ، والدفع إلى main لا ينشر.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
       contents: write
