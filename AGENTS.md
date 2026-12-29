@@ -934,3 +934,22 @@ assertion and on nothing else. `tools/dump-layout.cpp` is the only source of
 those numbers, and `layout_dumps/<platform>.txt` is the recorded dump - a
 platform whose dump is missing asserts another platform's numbers, and the
 header says so rather than implying the layout was verified.
+
+## The shipped profile is build-release.sh, and a number without its profile is a rumour
+
+`linuxBuild/Makefile` gives `USE_RUST_EVAL`, `USE_RUST_OBJECTS` and
+`USE_RUST_RUNTIME` a default of 1, but `USE_RUST_MODULES` has no default at all.
+So a plain `make release` builds with the C++ modules and is not the shipped
+binary, and a gate number, a benchmark or a symbol count taken from it measures
+something else.
+
+The shipped profile is `scripts/build-release.sh` with its eight flags. Any
+number quoted from another profile says so in the same sentence ("non-shipped,
+modules off"). A quick way to know which binary you are holding: count the Rust
+symbols for the family you care about - zero means that family is still C++ in
+what you just measured.
+
+Beware the shape of the mistake: `nm -C | grep alifRustEval` returned 0 on a
+binary that carries 1578 `alifRust*` symbols, because the demangler rewrote the
+names. Count with `nm` and match the mangled text (`nm ... | grep -o
+"alifRust[A-Za-z]*" | sort | uniq -c`), or the check reports a false zero.
