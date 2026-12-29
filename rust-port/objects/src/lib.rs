@@ -573,6 +573,11 @@ extern "C" {
     fn alifRustC_objects_strlen(p: *const core::ffi::c_char) -> AlifSizeT;
     fn alifRustC_objects_uStrFromASCII(p: *const core::ffi::c_char, n: AlifSizeT) -> *mut c_void;
     fn alifRustC_objects_dataFree(p: *mut core::ffi::c_char);
+    fn alifRustC_objects_floatType() -> *mut c_void;
+    fn alifRustC_objects_longZero() -> *mut c_void;
+    fn alifRustC_objects_floatSubTypeNew(t: *mut c_void, x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_floatFromString(x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_numberFloat(x: *mut c_void) -> *mut c_void;
 }
 
 /// The `as_number` slot. A float is read in place; anything else goes through the
@@ -947,4 +952,25 @@ pub unsafe extern "C" fn alifRustObjects_setInsertClean(
         perturb >>= PERTURB_SHIFT;
         i = (i * 5 + 1 + perturb) & mask;
     }
+}
+
+/// The float constructor's core. A subclass goes to `float_subTypeNew` (still C++); the
+/// exact type takes an empty call as 0.0, a string through the string-to-double path, and
+/// anything else through the number protocol.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatNewImpl(
+    t: *mut c_void,
+    x: *mut c_void,
+) -> *mut c_void {
+    if t != alifRustC_objects_floatType() {
+        let arg = if x.is_null() { alifRustC_objects_longZero() } else { x };
+        return alifRustC_objects_floatSubTypeNew(t, arg);
+    }
+    if x.is_null() {
+        return alifRustObjects_floatFromDouble(0.0);
+    }
+    if alifRustC_objects_isExactUStr(x) != 0 {
+        return alifRustC_objects_floatFromString(x);
+    }
+    alifRustC_objects_numberFloat(x)
 }

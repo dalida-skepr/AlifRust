@@ -10,6 +10,7 @@
 #include "TupleObject.h"
 #include "FloatObject.h"
 #include "LongObject.h"
+#include "AlifCore_Long.h"
 #include "AlifCore_Abstract.h"
 #include "SetObject.h"
 #include "StringLib/Equal.h"
@@ -348,4 +349,16 @@ extern "C" {
 	AlifIntT alifRustC_objects_setResize(AlifObject* _so, AlifSizeT _minUsed) {
 		return _alifSet_resizeForRust((AlifSetObject*)_so, _minUsed);
 	}
+}
+
+extern "C" {
+	AlifObject* alifRustC_objects_floatType() { return (AlifObject*)&_alifFloatType_; }
+	AlifObject* alifRustC_objects_longZero() { return _alifLong_getZero(); }
+	// float_subTypeNew is static in FloatObject.cpp; this wrapper is the only way in.
+	AlifObject* _alifFloat_subTypeNewForRust(AlifTypeObject*, AlifObject*);
+	AlifObject* alifRustC_objects_floatSubTypeNew(AlifObject* _t, AlifObject* _x) {
+		return _alifFloat_subTypeNewForRust((AlifTypeObject*)_t, _x);
+	}
+	AlifObject* alifRustC_objects_floatFromString(AlifObject* _x) { return alifFloat_fromString(_x); }
+	AlifObject* alifRustC_objects_numberFloat(AlifObject* _x) { return alifNumber_float(_x); }
 }
