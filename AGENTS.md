@@ -721,3 +721,30 @@ target appends. Here it is `$(filter-out $(RELEASE_FLAGS),$(CPPFLAGS))` -
 `-O2 -w` is a compile flag that belongs to the rules, not a configuration. And
 the comparison runs where `CPPFLAGS` is already complete: at the end of the
 Makefile, not next to the variable's first assignment.
+
+## A crate is live only when the entry point calls into it
+
+Symbol presence in `nm` proves the archive was on the link line. It does not prove
+the code runs. On 29 December the objects crate was linked, `nm` showed all three
+`alifRustObjects_` symbols, the gate was green - and the function that actually ran
+was the C++ one. `objdump -d` on `alifSlice_new` showed the C++ body manipulating
+`_alifNoneClass_` and refcounts directly, with no call into the crate.
+
+Two proofs are acceptable, and both are direct:
+
+- `objdump -d` on the entry point shows a call to the `alifRust*` symbol, or
+- sabotaging the Rust function changes the corpus. Breaking
+  `alifRustObjects_sliceAdjustIndices` takes the suite from 573/0/4/2 to
+  546 passed / 27 failed; restoring it brings it back.
+
+The cause was a copy-paste: `rust-port/objects/switch_prep.sh` was cloned from the
+ustr one and its rename list still held `alifUStr_*` names, so it renamed nothing,
+kept the C++ definitions in `SliceObject_rustc.o`, and printed "no symbols to
+rename - the C++ bodies are deleted" as though that were success. That object sits
+first in the link line with `--allow-multiple-definition`, so the C++ definition
+won and the switch's forwarder was dead code.
+
+The rule that follows: a `switch_prep` that renames zero symbols must fail when its
+object still defines one of the names it is supposed to own. "Nothing to rename" is
+only success when the C++ bodies are genuinely gone, and the script now tells those
+two cases apart instead of assuming the good one.
