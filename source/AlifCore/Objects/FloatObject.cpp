@@ -39,6 +39,7 @@ extern "C" {
 	AlifObject* alifRustObjects_floatNewImpl(AlifTypeObject*, AlifObject*);
 	AlifObject* alifRustObjects_floatVectorCall(AlifObject*, AlifObject* const*, AlifUSizeT, AlifObject*);
 	AlifObject* alifRustObjects_floatTrunc(AlifObject*);
+	AlifObject* alifRustObjects_floatPow(AlifObject*, AlifObject*, AlifObject*);
 }
 
 static AlifTypeObject _floatInfoType_; // 42
@@ -394,79 +395,9 @@ static AlifObject* float_floorDiv(AlifObject* _v, AlifObject* _w) { // 682
 
 
 static AlifObject* float_pow(AlifObject* _v,
-	AlifObject* _w, AlifObject* _z) { // 701
-	double iv_{}, iw_{}, ix_{};
-	AlifIntT negateResult = 0;
-
-	if ((AlifObject*)_z != ALIF_NONE) {
-		//alifErr_setString(_alifExcTypeError_, "pow() 3rd argument not "
-			//"allowed unless all arguments are integers");
-		return nullptr;
-	}
-
-	CONVERT_TO_DOUBLE(_v, iv_);
-	CONVERT_TO_DOUBLE(_w, iw_);
-	if (iw_ == 0) {
-		return alifFloat_fromDouble(1.0);
-	}
-	if (isnan(iv_)) {
-		return alifFloat_fromDouble(iv_);
-	}
-	if (isnan(iw_)) {
-		return alifFloat_fromDouble(iv_ == 1.0 ? 1.0 : iw_);
-	}
-	if (isinf(iw_)) {
-		iv_ = fabs(iv_);
-		if (iv_ == 1.0)
-			return alifFloat_fromDouble(1.0);
-		else if ((iw_ > 0.0) == (iv_ > 1.0))
-			return alifFloat_fromDouble(fabs(iw_));
-		else
-			return alifFloat_fromDouble(0.0);
-	}
-	if (isinf(iv_)) {
-		AlifIntT iw_is_odd = DOUBLE_IS_ODD_INTEGER(iw_);
-		if (iw_ > 0.0)
-			return alifFloat_fromDouble(iw_is_odd ? iv_ : fabs(iv_));
-		else
-			return alifFloat_fromDouble(iw_is_odd ?
-				copysign(0.0, iv_) : 0.0);
-	}
-	if (iv_ == 0.0) {
-		AlifIntT iw_is_odd = DOUBLE_IS_ODD_INTEGER(iw_);
-		if (iw_ < 0.0) {
-			//alifErr_setString(_alifExcZeroDivisionError_,
-				//"zero to a negative power");
-			return nullptr;
-		}
-		return alifFloat_fromDouble(iw_is_odd ? iv_ : 0.0);
-	}
-
-	if (iv_ < 0.0) {
-
-		if (iw_ != floor(iw_)) {
-			//return _alifComplexType_.asNumber->power(_v, _w, _z);
-		}
-		iv_ = -iv_;
-		negateResult = DOUBLE_IS_ODD_INTEGER(iw_);
-	}
-
-	if (iv_ == 1.0) {
-		return alifFloat_fromDouble(negateResult ? -1.0 : 1.0);
-	}
-
-	errno = 0;
-	ix_ = pow(iv_, iw_);
-	_alif_adjustErange1(ix_);
-	if (negateResult)
-		ix_ = -ix_;
-
-	if (errno != 0) {
-		//alifErr_setFromErrno(errno == ERANGE ? _alifExcOverflowError_ :
-			//_alifExcValueError_);
-		return nullptr;
-	}
-	return alifFloat_fromDouble(ix_);
+	AlifObject* _w, AlifObject* _z) {
+	// شوّاظ إلى alifRustObjects_floatPow (رست).
+	return alifRustObjects_floatPow(_v, _w, _z);
 }
 
 

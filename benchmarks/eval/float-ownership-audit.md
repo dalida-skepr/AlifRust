@@ -23,9 +23,14 @@ Third commit, done, moves two: `float_vectorCall` (the calling convention - no k
 names, zero or one positional argument - then the core) and `float___trunc__Impl` (the
 integer part through the long constructor).
 
-Still in C++ after the third commit, with reasons: `float_pow` (the arithmetic special
-cases: negative base with a fractional exponent, overflow, and the integer-exponent path -
-portable, and its own commit rather than a ride along), `float___round__Impl` and
+Fourth commit, done: `float_pow`. Every special case is a decision - zero to a negative
+power returns null with no exception (the reference's ZeroDivisionError is commented out),
+a negative base with a fractional exponent falls through to the magnitude because the
+complex path is commented out, an infinite exponent reduces by comparing the base with 1,
+and the sign of a negative base comes from `DOUBLE_IS_ODD_INTEGER`. libm's `pow` and the
+errno adjustment stay in a bridge because errno is a C object; the decisions are in Rust.
+
+Still in C++ after the third commit, with reasons: `float___round__Impl` and
 `double_round` (they depend on `_alif_dgDoubletoASCII`, `_alif_dgStrToDouble` and the
 53-bit precision macros, which are their own machinery), `float___format___impl` (the
 formatter lane owns format semantics), and `alifFloat_fromString` (the buffer protocol:

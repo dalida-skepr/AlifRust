@@ -582,6 +582,8 @@ extern "C" {
     fn alifRustC_objects_vectorCallNargs(nargsf: usize) -> AlifSizeT;
     fn alifRustC_objects_checkPositional(nargs: AlifSizeT, min: AlifSizeT, max: AlifSizeT) -> AlifIntT;
     fn alifRustC_objects_longFromDouble(v: f64) -> *mut c_void;
+    fn alifRustC_objects_powAdjusted(a: f64, b: f64) -> f64;
+    fn alifRustC_objects_errnoIsSet() -> AlifIntT;
 }
 
 /// The `as_number` slot. A float is read in place; anything else goes through the
@@ -1003,4 +1005,95 @@ pub unsafe extern "C" fn alifRustObjects_floatVectorCall(
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_floatTrunc(o: *mut c_void) -> *mut c_void {
     alifRustC_objects_longFromDouble(alifRustC_objects_floatValue(o))
+}
+
+/// `DOUBLE_IS_ODD_INTEGER`: an integer whose magnitude is odd. Used by the power path
+/// to decide the sign of a negative base and the sign of a zero result.
+unsafe fn floatIsOddInteger(x: f64) -> bool {
+    x.abs() % 2.0 == 1.0
+}
+
+/// The power operator. Every special case is a decision, and each one is a place a
+/// plausible wrong answer can come from: zero to a negative power is a null with no
+/// exception (the reference's ZeroDivisionError is commented out), a negative base with
+/// a fractional exponent falls through to the positive path because the complex path is
+/// commented out, and an infinite exponent reduces by comparing the base with 1.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatPow(
+    v: *mut c_void,
+    w: *mut c_void,
+    z: *mut c_void,
+) -> *mut c_void {
+    if z != alifRustC_objects_none() {
+        return core::ptr::null_mut();
+    }
+    let mut iv = 0.0;
+    let mut iw = 0.0;
+    let failed = floatOperand(v, &mut iv);
+    if !failed.is_null() {
+        return failed;
+    }
+    let failed = floatOperand(w, &mut iw);
+    if !failed.is_null() {
+        return failed;
+    }
+    if iw == 0.0 {
+        return alifRustObjects_floatFromDouble(1.0);
+    }
+    if iv.is_nan() {
+        return alifRustObjects_floatFromDouble(iv);
+    }
+    if iw.is_nan() {
+        return alifRustObjects_floatFromDouble(if iv == 1.0 { 1.0 } else { iw });
+    }
+    if iw.is_infinite() {
+        iv = iv.abs();
+        if iv == 1.0 {
+            return alifRustObjects_floatFromDouble(1.0);
+        } else if (iw > 0.0) == (iv > 1.0) {
+            return alifRustObjects_floatFromDouble(iw.abs());
+        } else {
+            return alifRustObjects_floatFromDouble(0.0);
+        }
+    }
+    if iv.is_infinite() {
+        let odd = floatIsOddInteger(iw);
+        if iw > 0.0 {
+            return alifRustObjects_floatFromDouble(if odd { iv } else { iv.abs() });
+        } else {
+            return alifRustObjects_floatFromDouble(if odd {
+                0.0f64.copysign(iv)
+            } else {
+                0.0
+            });
+        }
+    }
+    if iv == 0.0 {
+        let odd = floatIsOddInteger(iw);
+        if iw < 0.0 {
+            // Zero to a negative power: null with no exception, as in the reference.
+            return core::ptr::null_mut();
+        }
+        return alifRustObjects_floatFromDouble(if odd { iv } else { 0.0 });
+    }
+
+    let mut negateResult = false;
+    if iv < 0.0 {
+        // The reference's complex path is commented out, so a fractional exponent on a
+        // negative base continues here with the magnitude.
+        iv = -iv;
+        negateResult = floatIsOddInteger(iw);
+    }
+    if iv == 1.0 {
+        return alifRustObjects_floatFromDouble(if negateResult { -1.0 } else { 1.0 });
+    }
+
+    let mut ix = alifRustC_objects_powAdjusted(iv, iw);
+    if negateResult {
+        ix = -ix;
+    }
+    if alifRustC_objects_errnoIsSet() != 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustObjects_floatFromDouble(ix)
 }
