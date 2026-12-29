@@ -1201,7 +1201,8 @@ void* alifRustC_runSysGetAttr(void* _thread, void* _name) {
 	return (void*)_alifSys_getAttr((AlifThread*)_thread, (AlifObject*)_name);
 }
 int32_t alifRustC_runFileFlush(void* _f) { return (int32_t)_alifFile_flush((AlifObject*)_f); }
-void alifRustC_runErrClear(void) { alifErr_clear(); }
+// alifRustC_runErrClear يُعرَّف في rust-port/runtime/bridges.cpp وحده؛ كان
+// هنا تعريف ثانٍ بالجسم نفسه، فيصطدم الاثنان في رابط يضع الكائنات مباشرة.
 void* alifRustC_runErrGetRaised(void* _thread) {
 	return (void*)_alifErr_getRaisedException((AlifThread*)_thread);
 }
