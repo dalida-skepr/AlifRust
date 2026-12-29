@@ -413,3 +413,218 @@ pub unsafe extern "C" fn alifRustBuf_read1(self_: P, mut n: i64) -> P {
     }
     res
 }
+
+// --- الغلاف النصي: readline ------------------------------------------------
+
+/// `_textIOWrapper_readline` — منقولة بحرفها من `TextIO.cpp:1308` (147 سطرًا).
+///
+/// الحالة تنتقل بين دورات الحلقة (`decodedChars`، `decodedCharsUsed`،
+/// `snapshot`، و`remaining`/`chunked` المحليّان)، فلا خيط داخل الجسم: النصف
+/// جسم نصف آلة. والدوال الساكنة الثلاث تبقى في ++C خلف جسور.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustText_readline(self_: P, limit: i64) -> P {
+    let mut line: P = null_mut();
+    let mut chunks: P = null_mut();
+    let mut remaining: P = null_mut();
+    let mut start: i64 = 0;
+    let mut endpos: i64 = 0;
+    let mut chunked: i64 = 0;
+    let mut offset_to_buffer: i64 = 0;
+    let mut failed = false;
+
+    if alifRustC_textCheckClosed(self_).is_null() {
+        return null_mut();
+    }
+    if alifRustC_textWriteFlush(self_) < 0 {
+        return null_mut();
+    }
+
+    'outer: loop {
+        /* أولًا: نجلب بيانات إن لزم */
+        let mut consumed: i64 = 0;
+        let mut res: i32 = 1;
+        loop {
+            let dc = alifRustC_textDecodedChars(self_);
+            if !dc.is_null() && alifRustC_uStrLen(dc) != 0 {
+                break;
+            }
+            res = alifRustC_textReadChunk(self_, 0);
+            if res < 0 {
+                if alifRustC_ioTrapEintr() != 0 {
+                    continue;
+                }
+                failed = true;
+                break 'outer;
+            }
+            if res == 0 {
+                break;
+            }
+        }
+        if res == 0 {
+            /* نهاية التدفق */
+            alifRustC_textSetDecodedChars(self_, null_mut());
+            alifRustC_textClearSnapshot(self_);
+            start = 0;
+            endpos = 0;
+            offset_to_buffer = 0;
+            break 'outer;
+        }
+
+        if remaining.is_null() {
+            line = alifRustC_increfRet(alifRustC_textDecodedChars(self_));
+            start = alifRustC_textDecodedCharsUsed(self_);
+            offset_to_buffer = 0;
+        } else {
+            line = alifRustC_uStrConcat(remaining, alifRustC_textDecodedChars(self_));
+            start = 0;
+            offset_to_buffer = alifRustC_uStrLen(remaining);
+            alifRustC_decref(remaining);
+            remaining = null_mut();
+            if line.is_null() {
+                failed = true;
+                break 'outer;
+            }
+        }
+
+        let ptr = alifRustC_uStrData(line);
+        let line_len = alifRustC_uStrLen(line);
+        let kind = alifRustC_uStrKind(line);
+        let mut translate: i32 = 0;
+        let mut universal: i32 = 0;
+        let mut nl: P = null_mut();
+        alifRustC_textReadFlags(self_, &mut translate, &mut universal, &mut nl);
+
+        let k = kind as isize;
+        endpos = alifRustC_findLineEnding(
+            translate,
+            universal,
+            nl,
+            kind,
+            ptr.offset(k * start as isize),
+            ptr.offset(k * line_len as isize),
+            &mut consumed,
+        );
+        if endpos >= 0 {
+            endpos += start;
+            if limit >= 0 && (endpos - start) + chunked >= limit {
+                endpos = start + limit - chunked;
+            }
+            break 'outer;
+        }
+
+        /* نضع جانبًا حتى endpos */
+        endpos = consumed + start;
+        if limit >= 0 && (endpos - start) + chunked >= limit {
+            endpos = start + limit - chunked;
+            break 'outer;
+        }
+
+        if endpos > start {
+            if chunks.is_null() {
+                chunks = alifRustC_listNew();
+                if chunks.is_null() {
+                    failed = true;
+                    break 'outer;
+                }
+            }
+            let s = alifRustC_uStrSubString(line, start, endpos);
+            if s.is_null() {
+                failed = true;
+                break 'outer;
+            }
+            if alifRustC_listAppend(chunks, s) < 0 {
+                alifRustC_decref(s);
+                failed = true;
+                break 'outer;
+            }
+            chunked += alifRustC_uStrLen(s);
+            alifRustC_decref(s);
+        }
+        if endpos < line_len {
+            remaining = alifRustC_uStrSubString(line, endpos, line_len);
+            if remaining.is_null() {
+                failed = true;
+                break 'outer;
+            }
+        }
+        alifRustC_decref(line);
+        line = null_mut();
+        /* استهلكنا المخزن */
+        alifRustC_textSetDecodedChars(self_, null_mut());
+    }
+
+    if !failed {
+        'tail: {
+            if !line.is_null() {
+                alifRustC_textSetDecodedCharsUsed(self_, endpos - offset_to_buffer);
+                if start > 0 || endpos < alifRustC_uStrLen(line) {
+                    let s = alifRustC_uStrSubString(line, start, endpos);
+                    alifRustC_decref(line);
+                    line = null_mut();
+                    if s.is_null() {
+                        failed = true;
+                        break 'tail;
+                    }
+                    line = s;
+                }
+            }
+            if !remaining.is_null() {
+                if chunks.is_null() {
+                    chunks = alifRustC_listNew();
+                    if chunks.is_null() {
+                        failed = true;
+                        break 'tail;
+                    }
+                }
+                if alifRustC_listAppend(chunks, remaining) < 0 {
+                    failed = true;
+                    break 'tail;
+                }
+                alifRustC_decref(remaining);
+                remaining = null_mut();
+            }
+            if !chunks.is_null() {
+                if !line.is_null() {
+                    if alifRustC_listAppend(chunks, line) < 0 {
+                        failed = true;
+                        break 'tail;
+                    }
+                    alifRustC_decref(line);
+                }
+                line = alifRustC_uStrJoin(alifRustC_strEmpty(), chunks);
+                if line.is_null() {
+                    failed = true;
+                    break 'tail;
+                }
+                alifRustC_decref(chunks);
+                chunks = null_mut();
+            }
+            if line.is_null() {
+                line = alifRustC_strEmpty();
+            }
+        }
+    }
+
+    if failed {
+        if !chunks.is_null() {
+            alifRustC_decref(chunks);
+        }
+        if !remaining.is_null() {
+            alifRustC_decref(remaining);
+        }
+        if !line.is_null() {
+            alifRustC_decref(line);
+        }
+        return null_mut();
+    }
+    line
+}
+
+/// `_ioTextIOWrapper_readlineImpl` — غلاف أربعة أسطر: CHECK_ATTACHED ثم النداء.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustText_readlineImpl(self_: P, size: i64) -> P {
+    if alifRustC_textCheckAttached(self_).is_null() {
+        return null_mut();
+    }
+    alifRustText_readline(self_, size)
+}
