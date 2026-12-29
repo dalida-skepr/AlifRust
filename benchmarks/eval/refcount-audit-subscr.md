@@ -212,6 +212,24 @@ this pass does not claim it line by line. What it does claim: the method-expansi
 named as the suspect is present and matches, the refcounts balance on both the inline and the
 vectorcall paths at the level of who owns each argument, and the depth change is the same.
 
+## S5 half B: generator and send forms
+
+`RETURN_GENERATOR`, `YIELD_VALUE`, `END_SEND`. `END_ASYNC_FOR` and `CLEANUP_THROW` are implemented in
+`exception_handlers.rs`, not in the dispatch arm, and they belong to the exception family (S6) - they
+are named here so the slice boundary is explicit rather than implied. `SEND` has no handler in either
+build and is in the 55 that no program here reaches.
+
+| opcode | refcount question | verdict |
+|---|---|---|
+| `END_SEND` | the receiver is released, the value takes its slot | found, line for line: closes the receiver, stores the value one slot down, depth `-1`, identical to the C++ |
+| `YIELD_VALUE` | the yielded value leaves the stack and comes back as the send result | found: pops the value, records the instruction, publishes the stack pointer, then pushes the value back - the same sequence of moves as the C++ |
+| `RETURN_GENERATOR` | the frame is copied, the generator is built, the generator goes on the stack | compared at the level of refcounts and stack depth, not line by line: the frame copy is a bridge (`_alifFrame_copy`), the generator is built and pushed as a steal, and both move `instrPtr` past the instruction. The Rust arm is six lines longer because it re-publishes the frame's stack pointer around the copy |
+
+Two things worth carrying: `END_ASYNC_FOR` and `CLEANUP_THROW` are not in the dispatch file at all, so a
+slice that reads only `evalLoop.rs` will report them missing when they are implemented elsewhere - the
+same shape as `COPY_FREE_VARS` in S4, one layer up; and `RETURN_GENERATOR` is the third handler in the
+file carrying the "refcount and stack depth only" label.
+
 ## What this audit covers, and what it does not
 
 Covered: S2 (eleven handlers in half A, eight specialised forms in half B) and S3 (five build handlers,
