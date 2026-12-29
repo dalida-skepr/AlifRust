@@ -308,6 +308,12 @@
 "$(LocalDebuggerCommand)" Importlib._bootstrap_external "$(ProjectDir)..\library\مكتبة_الاستيراد\برنامج_الاقلاع_الخارجي.alif" Importlib._bootstrap_external.h &amp;&amp; move Importlib._bootstrap_external.h "$(ProjectDir)..\source\AlifCore\Include\Main\FrozenModules"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
+  <!-- فحص رموز وحدة نظام_التشغيل بعد الربط: كل اسم تناديه posix.rs يجب أن
+       يُحلّ. القائمة مشتقّة من posix.rs، فالرمز الناقص يفشل البناء هنا بدل أن
+       يفشل في وقت التشغيل. الفحص يثبت الحلّ لا أن جسم رست هو المنفَّذ. -->
+  <Target Name="CheckPosixEntrypoints" AfterTargets="Link">
+    <Exec Command="python &quot;$(ProjectDir)..\scripts\check-posix-entrypoints.py&quot; &quot;$(TargetPath)&quot;" />
+  </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
