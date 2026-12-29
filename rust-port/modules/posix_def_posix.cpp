@@ -8,6 +8,11 @@
 
 #include "alif.h"
 
+// ويندوز لا يرى هذا الملف: البديل posix_def_win.cpp يحمل الأسماء نفسها فوق
+// Win32، و_ WINDOWS معرَّف في alif.h. الحارس هنا لا في قائمة المشروع، لأن
+// الملف نفسه لا معنى له على ويندوز.
+#ifndef _WINDOWS
+
 #include "AlifCore_ModuleObject.h"
 #include "AlifCore_Runtime.h"
 #include "AlifCore_Long.h"
@@ -23,9 +28,11 @@
 #include <string>
 #include <cstdio>
 #include <fcntl.h>
+#ifndef _WINDOWS
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 extern "C" {
 
@@ -231,3 +238,5 @@ int alifRustC_posixModuleAddConstants(AlifObject* _module) {
 }
 
 }
+
+#endif /* !_WINDOWS */
