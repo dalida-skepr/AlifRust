@@ -60,6 +60,27 @@ So the answer to "the module binds and exposes nothing" is not one bug: it is a 
 missing its method table (عشوائي), a library package that re-exports only its own names (الترميزات), and
 a naming split between the C++ originals and the port (below). objmod15_two_namespaces pins all three.
 
+## The module naming map
+
+Two namespaces, measured on both binaries. "Builtin" is the C++/Rust module registered in
+`source/AlifCore/Objects/Config.cpp`; "library" is a package under `library/`. Where both exist they do
+not agree, and the library one is usually the one that works.
+
+| capability | builtin name | library package | works | names measured |
+|---|---|---|---|---|
+| time | `الوقت` | none | builtin | `الان`, `غفوة`, `وقت`, `منسق` exist; `نوم`, `تاريخ`, `ساعة`, `عداد` absent (the C++ names) |
+| math | `الرياضيات` | none | builtin | `جذر`, `حد_اعلى`, `حد_ادنى`, `جيب`, `تجيب`, `ظل`, `درجة`, `مسافة`, `قيمة_مطلقة`, `المضروب`, `قم_اكبر`, `لوغ` exist; `باي`, `اس`, `قوة`, `تقريب` absent |
+| random | `عشوائي` | `العشوائي.aliflib` | library | the builtin has no method table at all; `العشوائي.عشوائي()` returns a float |
+| codecs | `برمجيات_ترميز` (also `برمجيات_الترميز`) | `الترميزات/` | both, different names | builtin has `سجل`; the library package has `تسوية_الترميز` and not `سجل` |
+| os | none | `نظام_التشغيل.aliflib` | library | `اسم`, `حالة`, `اجلب_مسار_العمل`, `عدد_المعالجات` exist; `موجود` absent |
+| json | none | `التبادل.aliflib` | library | `تحميلات`, `تفريغات`, `تحميل`, `تفريغ` all absent - the names are something else |
+| posix | `واجهة_نظام_يونكس` | none | builtin | - |
+
+Two more measured facts: `مكتبة_الاستيراد/` is a directory with no `__تهيئة__`, and importing it raises
+`خطأ_اسم: الاسم '_مسار_مساحة_اسماء' غير معرف` - an internal bootstrap name leaking to the user instead of
+a module error. And a module name that is not registered does not always raise: `الترميزات` is a library
+package, so it imports, while `رياضي` raises خطأ_مكتبة_غير_موجودة.
+
 ## The math module exists under a name nobody guesses
 
 `رياضي` is not a module: `استورد رياضي` raises خطأ_مكتبة_غير_موجودة "لا يوجد وحدة باسم رياضي". The module
