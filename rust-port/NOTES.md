@@ -118,6 +118,15 @@
   `Codegen.cpp`. `AlifAssemble.cpp` and the quickening table in `AlifCore_OpcodeMetaData.h` emit too,
   and `JUMP_FORWARD` alone runs 8,000 times in the corpus. Reachability comes from every emitter, not
   from the first file that seems to own it.
+- **Pinned defect `codecs01_stubs`, mechanism found (29 Dec).** `ت.الترميز` raises خطأ_صفة in both
+  builds because the name is a **builtin module**, not the library file: `_CodecsModule.cpp:58`
+  registers `AlifModuleDef` with `.name = "برمجيات_ترميز"` and one function (`_CODECS_REGISTER_METHODDEF`),
+  so `استورد برمجيات_ترميز` resolves to the builtin and never loads
+  `library/برمجيات_الترميز.aliflib`. The .aliflib defines six classes that nothing can reach - it is
+  dead code for that name, and its own first line imports the name that shadows it. Proven by
+  construction: the same file under any other name exports its classes from both builds
+  (`اختبار2.الترميز`, `اختبار3.الترميز`), and the builtin has no class attributes to find. Not an eval
+  port bug and not an interpreter bug: a namespace collision, and the fix is a naming decision.
 - **Sweep for the same shape, done:** no site outside those 25 remains in `evalLoop.rs`. The
   `call_handlers.rs` sites that set the field to null bracket a C++ call that may move the stack and
   restore `caller_sp` afterwards; they are deliberate, but "null means stack base" on the C++ side

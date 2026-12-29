@@ -19,6 +19,14 @@
 
 #include <Equal.h> // 61
 
+// USE_RUST_USTR=0 ليس بناءً ممكنًا، ولا يُصلحه نقل تصريح: جسم ++C لمسار % أُزيل
+// في f74cf5fe، وuStr_fromFormatArg ينادي alifRustUStr_formatTo بلا حارس (السطور
+// 1827 وما بعدها). مسار م"..." في FormatterUStr.cpp هو ++C، وهو ما يقيسه المرجع.
+// الرسالة هنا جملة واحدة بدل خمسة أخطاء "was not declared" تُقرأ كخطأ مطبعي.
+#if !defined(ALIF_RUST_USTR)
+#error "USE_RUST_USTR=0 cannot produce a build: the C++ body of the %-style formatter was removed at f74cf5fe and uStr_fromFormatArg calls alifRustUStr_formatTo unguarded. The م\"...\" path in FormatterUStr.cpp is the C++ one, and it is what the reference compares."
+#endif
+
 // المساواة تأتي من رست حين يُبنى هذا الكائن بالعلم ALIF_RUST_USTR؛ الدالة
 // الأصلية تبقى في الترويسة، والنداءات في هذا الملف تُوجَّه إلى رست وحدها.
 #if defined(ALIF_RUST_USTR)
