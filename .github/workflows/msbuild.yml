@@ -253,6 +253,24 @@ jobs:
       # A link is not a working build. This runs the interpreter on real programs
       # and compares its output with the expected text the Linux gate uses, so a
       # Windows binary that links but cannot evaluate a frame fails here.
+      # قبل المصفوفة: هل يطبع الثنائي شيئًا أصلًا؟ برنامجان صغيران - حرفي
+      # ASCII وحساب في متغيّر - يفصلان «لم يبدأ التقييم» عن «قيّم والمخرَج
+      # يضيع»، وهما سببان مختلفان تمامًا.
+      - name: does it print at all
+        if: always()
+        shell: pwsh
+        run: |
+          $bin = "winBuild\x64\Release\alif.exe"
+          if (-not (Test-Path $bin)) { Write-Host "$bin missing, skipping"; exit 0 }
+          $cases = @{ 'literal' = 'اطبع("hello")'; 'computed' = "س = 2 + 3`nاطبع(س)" }
+          foreach ($k in $cases.Keys) {
+            $f = Join-Path $env:RUNNER_TEMP "$k.alif"
+            Set-Content -Path $f -Value $cases[$k] -Encoding utf8
+            $o = & $bin $f 2>&1 | Out-String
+            Write-Host ("[{0}] exit={1} bytes={2}" -f $k, $LASTEXITCODE, $o.Length)
+            Write-Host ("[{0}] out=<{1}>" -f $k, $o.TrimEnd())
+          }
+
       - name: the Windows binary runs programs
         shell: pwsh
         run: |
