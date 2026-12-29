@@ -77,6 +77,14 @@ walk is not proven".
   elements do not resize, and with mask 7 the keys 0, 8, 16 and 24 all start at slot 0. The walk is
   exercised with the mask it started with.
 
+Two more sabotages were tried after `set_addEntry` moved, and both were invisible:
+
+- Halving the resize target: the repr of 50 integer keys is identical, because an integer
+  key hashes to itself and lands in its own slot whatever the table size.
+- Removing the `startKey == key` fast path for a duplicate: identical output, because the
+  comparison path catches the duplicate anyway. That fast path is an optimisation, not a
+  correctness step, and its removal being invisible is the correct behaviour.
+
 What is still not observable, and should be said rather than implied: the probe *window* size
 (`LINEAR_PROBES`). With a size-8 table the window can never be exhausted before the resize, and in a
 bigger table any perturbation walk finds the key anyway, so no program distinguishes 9 from 8. That

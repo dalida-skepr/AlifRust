@@ -332,3 +332,20 @@ extern "C" {
 		}
 	}
 }
+
+extern "C" {
+	AlifSizeT alifRustC_objects_setFill(AlifObject* _so) {
+		return (AlifSizeT)((AlifSetObject*)_so)->fill;
+	}
+	void alifRustC_objects_setFillAdd(AlifObject* _so) { ((AlifSetObject*)_so)->fill++; }
+	void alifRustC_objects_setUsedAdd(AlifObject* _so) {
+		AlifSetObject* s = (AlifSetObject*)_so;
+		alifAtomic_storeSizeRelaxed(&s->used, s->used + 1);
+	}
+	// set_tableResize is static in SetObject.cpp; this wrapper is the only way in, and
+	// it is one line so the resize itself stays where the table layout lives.
+	AlifIntT _alifSet_resizeForRust(AlifSetObject*, AlifSizeT);
+	AlifIntT alifRustC_objects_setResize(AlifObject* _so, AlifSizeT _minUsed) {
+		return _alifSet_resizeForRust((AlifSetObject*)_so, _minUsed);
+	}
+}

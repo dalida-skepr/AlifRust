@@ -816,3 +816,99 @@ pub unsafe extern "C" fn alifRustObjects_setDealloc(o: *mut c_void) {
     alifRustC_objects_typeFree(o);
     alifRustC_objects_setTrashEnd();
 }
+
+// ---- set: the insert path ---------------------------------------------------
+
+extern "C" {
+    fn alifRustC_objects_setFill(so: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setFillAdd(so: *mut c_void);
+    fn alifRustC_objects_setUsedAdd(so: *mut c_void);
+    fn alifRustC_objects_setResize(so: *mut c_void, minUsed: AlifSizeT) -> AlifIntT;
+}
+
+/// The insert path, including the `goto restart` the C++ used when a comparison moved
+/// the table. A reference is taken on the key before the outcome is known and the three
+/// exits differ: found-active and comparison-error release it, found-unused transfers it
+/// into the table. Reusing a dummy slot does not increment `fill`, which is what decides
+/// when the table resizes and therefore the iteration order.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setAddEntry(
+    so: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) -> AlifIntT {
+    alifRustC_objects_incref(key);
+    let eqOp = alifRustC_objects_eqOp();
+    'restart: loop {
+        let mut mask = alifRustC_objects_setMask(so);
+        let mut i = (hash as usize) & mask;
+        let mut freesLot: *mut c_void = core::ptr::null_mut();
+        let mut perturb = hash as usize;
+        loop {
+            let mut entry = alifRustC_objects_setEntry(alifRustC_objects_setTable(so), i);
+            let mut probes: i32 = if i + LINEAR_PROBES <= mask { LINEAR_PROBES as i32 } else { 0 };
+            loop {
+                let eh = alifRustC_objects_setEntryHash(entry);
+                if eh == 0 && alifRustC_objects_setEntryKey(entry).is_null() {
+                    if !freesLot.is_null() {
+                        alifRustC_objects_setUsedAdd(so);
+                        alifRustC_objects_setEntrySetKey(freesLot, key);
+                        alifRustC_objects_setEntrySetHash(freesLot, hash);
+                        return 0;
+                    }
+                    alifRustC_objects_setFillAdd(so);
+                    alifRustC_objects_setUsedAdd(so);
+                    alifRustC_objects_setEntrySetKey(entry, key);
+                    alifRustC_objects_setEntrySetHash(entry, hash);
+                    if (alifRustC_objects_setFill(so) as usize) * 5 < mask * 3 {
+                        return 0;
+                    }
+                    let used = alifRustC_objects_setUsed(so);
+                    let target = if used > 50000 { used * 2 } else { used * 4 };
+                    return alifRustC_objects_setResize(so, target);
+                }
+                if eh == hash {
+                    let startKey = alifRustC_objects_setEntryKey(entry);
+                    if startKey == key {
+                        alifRustC_objects_decref(key);
+                        return 0;
+                    }
+                    if alifRustC_objects_isExactUStr(startKey) != 0
+                        && alifRustC_objects_isExactUStr(key) != 0
+                        && alifRustC_objects_uStrEq(startKey, key) != 0
+                    {
+                        alifRustC_objects_decref(key);
+                        return 0;
+                    }
+                    let table = alifRustC_objects_setTable(so);
+                    alifRustC_objects_incref(startKey);
+                    let cmp = alifRustC_objects_richCompareBool(startKey, key, eqOp);
+                    alifRustC_objects_decref(startKey);
+                    if cmp > 0 {
+                        alifRustC_objects_decref(key);
+                        return 0;
+                    }
+                    if cmp < 0 {
+                        alifRustC_objects_decref(key);
+                        return -1;
+                    }
+                    if table != alifRustC_objects_setTable(so)
+                        || alifRustC_objects_setEntryKey(entry) != startKey
+                    {
+                        continue 'restart;
+                    }
+                    mask = alifRustC_objects_setMask(so);
+                } else if eh == -1 {
+                    freesLot = entry;
+                }
+                entry = alifRustC_objects_setEntryNext(entry);
+                if probes == 0 {
+                    break;
+                }
+                probes -= 1;
+            }
+            perturb >>= PERTURB_SHIFT;
+            i = (i * 5 + 1 + perturb) & mask;
+        }
+    }
+}
