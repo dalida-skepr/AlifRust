@@ -104,9 +104,20 @@ jobs:
           $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $dumpbin) { Write-Host "dumpbin missing, skipping"; exit 0 }
+          # /GL objects carry no COFF symbol table, so dumpbin /symbols reports
+          # nothing for them - 152 objects scanned, zero hits, which proves only
+          # that this is the wrong instrument. The link map is what survives
+          # whole-program optimisation, so it is read as well.
           $names = @('alifHashTable_getEntryPtr', '_alifExcKeyError_', 'alifStaticType_initBuiltin')
           $objs = @(Get-ChildItem -Recurse -Filter *.obj -Path "winBuild\x64\Release" -ErrorAction SilentlyContinue)
           Write-Host "objects scanned: $($objs.Count)"
+          foreach ($map in @(Get-ChildItem -Recurse -Filter *.map -Path "winBuild\x64\Release" -ErrorAction SilentlyContinue)) {
+            Write-Host "map: $($map.Name)"
+            foreach ($n in $names) {
+              $hits = Select-String -Path $map.FullName -SimpleMatch $n
+              foreach ($h in ($hits | Select-Object -First 3)) { Write-Host ("  {0}: {1}" -f $n, $h.Line.Trim()) }
+            }
+          }
           foreach ($n in $names) {
             Write-Host "=== $n"
             foreach ($o in $objs) {
