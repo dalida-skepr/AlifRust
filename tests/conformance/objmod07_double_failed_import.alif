@@ -1,0 +1,13 @@
+# Two failed imports in a row. The reference raises خطأ_مكتبة_غير_موجودة for each and carries
+# on; the shipped build raises خطأ_صفة inside Importlib._bootstrap_external on the SECOND one
+# ("الكائن 'عدم' لا يملك هذه الصفة 'اوجد_الخصائص'"), so a program that probes for optional
+# modules dies on the second missing one.
+حاول:
+	استورد لايوجد_اول
+خلل خطأ_مكتبة_غير_موجودة ك خ:
+	اطبع("اول: غائب")
+حاول:
+	استورد لايوجد_ثاني
+خلل خطأ_مكتبة_غير_موجودة ك خ:
+	اطبع("ثاني: غائب")
+اطبع("انتهى")
