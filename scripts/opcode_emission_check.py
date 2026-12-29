@@ -28,9 +28,13 @@ import opcode_coverage as oc  # noqa: E402  (same-directory import)
 
 # An emitted opcode with no Rust arm is a port hole and fails this check - unless it is
 # listed here with the record that says the reference does not run it either. These are
-# language defects, not port holes: the C++ loop segfaulted on the same programs. The
-# table is the same shape as check-opcode-coverage.sh's EXCEPTIONS and is not a place to
-# park a hole that the reference handles; documents/opcode-gaps.md owns the rule.
+# language defects, not port holes: the C++ loop segfaulted on the same programs.
+# documents/opcode-gaps.md owns the rule.
+#
+# An entry declares what it expects: that the opcode has no arm. The day an arm appears,
+# the entry is a lie and this check fails on it, the same way the conformance harness
+# learned to call a deliberate-divergence line stale. An exception that outlives its
+# reason is worse than no exception, because it hides the next real gap behind a green.
 EXCEPTIONS = {
     'CALL_INTRINSIC_2':
         'documents/opcode-gaps.md - emitted for `خلل*`, and the reference segfaults (139) '
@@ -132,10 +136,10 @@ def main():
             print('  %s (%d)' % (names.get(op, '?'), op))
     for op, name in known:
         print('known gap: %s (%d) - %s' % (name, op, EXCEPTIONS[name]))
-    for name in sorted(EXCEPTIONS):
-        if name in arms:
-            print('[stale exception] %s now has a Rust arm: remove it from EXCEPTIONS'
-                  % name)
+    stale = [name for name in sorted(EXCEPTIONS) if name in arms]
+    for name in stale:
+        print('[stale exception] %s now has a Rust arm: the entry in EXCEPTIONS is a '
+              'lie and must go, along with its record' % name)
     if holes:
         print('[port hole] emitted by the compiler, no arm in the Rust dispatch: %d'
               % len(holes))
@@ -143,7 +147,7 @@ def main():
             print('  %s (%d) - %s' % (names.get(op, '?'), op,
                                       ', '.join(sorted(emit[op])[:4])))
 
-    if unknown or new or gone or holes:
+    if unknown or new or gone or holes or stale:
         return 1
 
     print('opcode emission: %d emitted, all in the pinned baseline, %d known language '
