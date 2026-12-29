@@ -423,7 +423,14 @@ pub unsafe extern "C" fn alifRustFormat_longWriter(
         'ه' => 'e' as u32,
         'ف' => 'f' as u32,
         'ط' => 'g' as u32,
-        other => other as u32,
+        // ++C: switch على الحروف العربية وحدها، وdefault يضبط خطأ «رمز تنسيق
+        // غير معروف». التمرير هنا كان يجعل الحروف اللاتينية (d f x o b e) و'%'
+        // تصل إلى التوزيع فتُقبل، بينما المرجع يرفضها. انظر
+        // documents/port-gaps.md وجدول الفروق المرفق بتقرير 29 ديسمبر.
+        other => {
+            alifRustC_fmtUnknownType(other as u32, obj);
+            return -1;
+        }
     };
 
     match char::from_u32(f.type_).unwrap_or('\0') {
