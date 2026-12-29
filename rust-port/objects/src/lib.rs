@@ -146,3 +146,236 @@ pub unsafe extern "C" fn alifRustObjects_sliceAdjustIndices(
     }
     0
 }
+
+// ---------------------------------------------------------------------------
+// Tuple: construction, destruction, and the access slots.
+//
+// The C++ in TupleObject.cpp that used to hold this is now one line per function,
+// forwarding here. Read `benchmarks/eval/tuple-ownership-audit.md` before changing
+// anything below: the empty singleton comes back borrowed from four of these, and
+// `tuple_alloc` hands out an untracked object with stale slots.
+// ---------------------------------------------------------------------------
+
+/// `ALIFTUPLE_MAXSAVESIZE`: the largest tuple the freelist keeps.
+const TUPLE_MAXSAVESIZE: AlifSizeT = 20;
+
+/// Opaque to Rust: only ever passed back to C++ as a pointer.
+#[repr(C)]
+pub struct AlifStackRef {
+    _bits: usize,
+}
+
+extern "C" {
+    fn alifRustC_objects_tupleAlloc(n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_tupleEmpty() -> *mut c_void;
+    fn alifRustC_objects_tupleNullSlots(t: *mut c_void, n: AlifSizeT);
+    fn alifRustC_objects_tupleFillSlots(t: *mut c_void, src: *const *mut c_void, n: AlifSizeT);
+    fn alifRustC_objects_tupleSlot(t: *mut c_void, i: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_tupleSetSlot(t: *mut c_void, i: AlifSizeT, v: *mut c_void);
+    fn alifRustC_objects_tupleItems(t: *mut c_void, low: AlifSizeT) -> *const *mut c_void;
+    fn alifRustC_objects_tupleTrack(t: *mut c_void);
+    fn alifRustC_objects_tupleUntrack(t: *mut c_void);
+    fn alifRustC_objects_tupleSize(t: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_isExactTuple(t: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_isExactTupleOrSub(t: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_isEmptyTupleSingleton(t: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_tupleTrashBegin(t: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_tupleTrashEnd();
+    fn alifRustC_objects_tupleFreeListPush(t: *mut c_void, index: AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_tupleFree(t: *mut c_void);
+    fn alifRustC_objects_stackRefSteal(src: *const AlifStackRef, i: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_stackRefCloseAll(src: *const AlifStackRef, n: AlifSizeT);
+    fn alifRustC_objects_xdecref(o: *mut c_void);
+    fn alifRustC_objects_indexError();
+}
+
+/// The freelist pop and the GC allocation, minus the negative-size check, which
+/// is this function's own. Returns an untracked tuple whose slots are whatever the
+/// freelist left there: the caller must fill every slot before tracking.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleAlloc(n: AlifSizeT) -> *mut c_void {
+    if n < 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_tupleAlloc(n)
+}
+
+/// The empty singleton, **borrowed**. Never incref this on the way out; see the
+/// audit's asymmetry 1.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleEmpty() -> *mut c_void {
+    alifRustC_objects_tupleEmpty()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleNew(n: AlifSizeT) -> *mut c_void {
+    if n == 0 {
+        // Borrowed, deliberately: the C++ returned the singleton without a reference.
+        return alifRustC_objects_tupleEmpty();
+    }
+    let t = alifRustObjects_tupleAlloc(n);
+    if t.is_null() {
+        return t;
+    }
+    alifRustC_objects_tupleNullSlots(t, n);
+    // Fill, then track. Never the other way round.
+    alifRustC_objects_tupleTrack(t);
+    t
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tuplePack(
+    n: AlifSizeT,
+    items: *const *mut c_void,
+) -> *mut c_void {
+    if n == 0 {
+        return alifRustC_objects_tupleEmpty();
+    }
+    let t = alifRustObjects_tupleAlloc(n);
+    if t.is_null() {
+        return t;
+    }
+    alifRustC_objects_tupleFillSlots(t, items, n);
+    alifRustC_objects_tupleTrack(t);
+    t
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleFromArray(
+    src: *const *mut c_void,
+    n: AlifSizeT,
+) -> *mut c_void {
+    if n == 0 {
+        return alifRustC_objects_tupleEmpty();
+    }
+    let t = alifRustObjects_tupleAlloc(n);
+    if t.is_null() {
+        return t;
+    }
+    alifRustC_objects_tupleFillSlots(t, src, n);
+    alifRustC_objects_tupleTrack(t);
+    t
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleFromStackRefSteal(
+    src: *const AlifStackRef,
+    n: AlifSizeT,
+) -> *mut c_void {
+    if n == 0 {
+        return alifRustC_objects_tupleEmpty();
+    }
+    let t = alifRustObjects_tupleAlloc(n);
+    if t.is_null() {
+        // Asymmetry 4: the inputs are closed on failure, not left open.
+        alifRustC_objects_stackRefCloseAll(src, n);
+        return t;
+    }
+    let mut i = 0;
+    while i < n {
+        let v = alifRustC_objects_stackRefSteal(src, i);
+        alifRustC_objects_tupleSetSlot(t, i, v);
+        i += 1;
+    }
+    alifRustC_objects_tupleTrack(t);
+    t
+}
+
+/// The destructor slot. The trashcan frame stays in C++: it is a `do { ... } while`
+/// block with a `break`, and splitting it is only sound because the bridge turns
+/// that break into a return value.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleDealloc(t: *mut c_void) {
+    let n = alifRustC_objects_tupleSize(t);
+    if n == 0 && alifRustC_objects_isEmptyTupleSingleton(t) != 0 {
+        return;
+    }
+    alifRustC_objects_tupleUntrack(t);
+    if alifRustC_objects_tupleTrashBegin(t) == 0 {
+        return;
+    }
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        alifRustC_objects_xdecref(alifRustC_objects_tupleSlot(t, i));
+    }
+    if alifRustObjects_tupleFreeListPush(t) == 0 {
+        alifRustC_objects_tupleFree(t);
+    }
+    alifRustC_objects_tupleTrashEnd();
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleFreeListPush(t: *mut c_void) -> AlifIntT {
+    if alifRustC_objects_isExactTuple(t) == 0 {
+        return 0;
+    }
+    let index = alifRustC_objects_tupleSize(t) - 1;
+    if index < TUPLE_MAXSAVESIZE {
+        return alifRustC_objects_tupleFreeListPush(t, index);
+    }
+    0
+}
+
+/// The sequence `item` slot. No type check: the C++ cast and read the size, and
+/// the slot is only ever reached for a tuple.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleItem(t: *mut c_void, i: AlifSizeT) -> *mut c_void {
+    if i < 0 || i >= alifRustC_objects_tupleSize(t) {
+        alifRustC_objects_indexError();
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_newref(alifRustC_objects_tupleSlot(t, i))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleLength(t: *mut c_void) -> AlifSizeT {
+    alifRustC_objects_tupleSize(t)
+}
+
+/// Asymmetry 5: a full slice of an exact tuple is the same object with one more
+/// reference, not a copy.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleSlice(
+    a: *mut c_void,
+    ilow: AlifSizeT,
+    ihigh: AlifSizeT,
+) -> *mut c_void {
+    let n = alifRustC_objects_tupleSize(a);
+    let mut low = ilow;
+    let mut high = ihigh;
+    if low < 0 {
+        low = 0;
+    }
+    if high > n {
+        high = n;
+    }
+    if high < low {
+        high = low;
+    }
+    if low == 0 && high == n && alifRustC_objects_isExactTuple(a) != 0 {
+        return alifRustC_objects_newref(a);
+    }
+    let src = alifRustC_objects_tupleItems(a, low);
+    alifRustObjects_tupleFromArray(src, high - low)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleGetSlice(
+    op: *mut c_void,
+    i: AlifSizeT,
+    j: AlifSizeT,
+) -> *mut c_void {
+    if op.is_null() || alifRustC_objects_isExactTupleOrSub(op) == 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustObjects_tupleSlice(op, i, j)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleSize(op: *mut c_void) -> AlifSizeT {
+    if alifRustC_objects_isExactTupleOrSub(op) == 0 {
+        return -1;
+    }
+    alifRustC_objects_tupleSize(op)
+}
