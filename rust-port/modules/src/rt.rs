@@ -61,6 +61,11 @@ extern "C" {
     pub fn alifRustC_ioGetRaisedException() -> P;
     pub fn alifRustC_ioChainExceptions1(e: P);
     pub fn alifRustC_ioSetValueError(msg: *const std::ffi::c_char);
+    // تبادل مخزَّن
+    pub fn alifRustC_bufOk(o: P) -> i32;
+    pub fn alifRustC_bufDetached(o: P) -> i32;
+    pub fn alifRustC_bufRaw(o: P) -> P;
+    pub fn alifRustC_ioIdFileno() -> P;
 
     // ---- الأخطاء ----
     pub fn alifRustC_errSetString(exc: P, message: *const c_char);

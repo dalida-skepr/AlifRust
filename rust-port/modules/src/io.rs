@@ -124,3 +124,54 @@ pub unsafe extern "C" fn alifRustIO_enter(self_: P, _args: P) -> P {
 pub unsafe extern "C" fn alifRustIO_exit(self_: P, _args: P) -> P {
     alifRustC_callMethodNoArgs(self_, alifRustC_ioStrClose())
 }
+
+// --- تبادل مخزَّن: الفحوص الأربعة -------------------------------------------
+
+/// نصوص CHECK_INITIALIZED كما في BufferedIO.cpp بايتًا ببايت.
+const MSG_DETACHED: &[u8] = b"\xd8\xa7\xd9\x84\xd8\xaa\xd8\xaf\xd9\x81\xd9\x82\x20\xd8\xa7\xd9\x84\xd8\xae\xd8\xa7\xd9\x85\x20\xd9\x84\xd9\x84\xd9\x86\xd8\xb5\x20\xd9\x82\xd8\xaf\x20\xd8\xaa\xd9\x85\x20\xd9\x81\xd8\xb5\xd9\x84\xd9\x87\0";
+const MSG_NOT_INIT: &[u8] = b"\xd8\xb9\xd9\x85\xd9\x84\xd9\x8a\xd8\xa7\xd8\xaa\x20\xd8\xa8\xd8\xaa\xd8\xa7\xd8\xaf\xd9\x84\x20\xd8\xb9\xd9\x84\xd9\x89\x20\xd9\x83\xd8\xa7\xd8\xa6\xd9\x86\x20\xd8\xba\xd9\x8a\xd8\xb1\x20\xd9\x85\xd9\x87\xd9\x8a\xd8\xa6\0";
+
+/// CHECK_INITIALIZED: تُعيد false بعد رفع الخطأ حين لا يكون الكائن مهيأً.
+unsafe fn check_initialized(self_: P) -> bool {
+    if alifRustC_bufOk(self_) <= 0 {
+        if alifRustC_bufDetached(self_) != 0 {
+            alifRustC_ioSetValueError(MSG_DETACHED.as_ptr() as *const _);
+        } else {
+            alifRustC_ioSetValueError(MSG_NOT_INIT.as_ptr() as *const _);
+        }
+        return false;
+    }
+    true
+}
+
+/// الفحص المشترك: تهيئة، ثم نداء الطريقة على التدفق الخام.
+unsafe fn raw_capability(self_: P, id: P) -> P {
+    if !check_initialized(self_) {
+        return null_mut();
+    }
+    alifRustC_callMethodNoArgs(alifRustC_bufRaw(self_), id)
+}
+
+/// _io_Buffered_seekableImpl
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBuf_seekable(self_: P) -> P {
+    raw_capability(self_, alifRustC_ioIdSeekable())
+}
+
+/// _io_Buffered_readableImpl
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBuf_readable(self_: P) -> P {
+    raw_capability(self_, alifRustC_ioIdReadable())
+}
+
+/// _io_Buffered_writableImpl
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBuf_writable(self_: P) -> P {
+    raw_capability(self_, alifRustC_ioIdWritable())
+}
+
+/// _io_Buffered_filenoImpl
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBuf_fileno(self_: P) -> P {
+    raw_capability(self_, alifRustC_ioIdFileno())
+}

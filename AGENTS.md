@@ -389,6 +389,11 @@ So, for any script the pipeline invokes:
   `export PATH=$HOME/.cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo`.
   The script also deletes every object and runs a PGO pass, so a run that hits a wall-clock limit must be
   resumed with the plain `make release` and the same eight flags - it does not restart cleanly.
+- **A number is only worth the binary it came from.** `linuxBuild/Makefile` has no default for
+  `USE_RUST_EVAL`, so a plain `make release` silently builds the C++ eval loop - and the same is true of
+  every other `USE_RUST_*` switch that is not on by default. Any figure quoted from a build names the
+  binary path and its build time; for eval that means the Rust-loop binary, not `build/alif`. Two lanes
+  have already produced counts from different binaries that looked comparable and were not.
 - `linuxBuild/Makefile` is generated: `configure` rewrites it from `linuxBuild/Makefile.in`, so a hand edit to `Makefile` alone disappears the next time anyone runs `./configure` (which the eval gate does). Add the change to `Makefile.in` and regenerate.
 - Switching a `USE_RUST_*` flag that changes `CPPFLAGS` (today `USE_RUST_CLI`, which adds `-DALIF_RUST_CLI=1`) needs `rm -f build/obj/Alif/alif.o`, not just `rm -f build/alif`: `make` does not rebuild an object because a `CPPFLAGS` define changed. Turn it on without the rm and the link dies on `undefined reference to alifRustCli_main`; turn it off without the rm and the stale object silently ships the C++ CLI, which looks like it worked. The workflow does the rm; the Makefile does not.
 - Latin-named methods cannot be written in Alif source at all, so a test for one can only reach it from inside the module; plan the test that way instead of assuming a spelling problem.

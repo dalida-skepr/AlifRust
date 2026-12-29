@@ -68,6 +68,20 @@ public:
 	AlifObject* weakRefList{};
 };
 
+#ifdef ALIF_RUST_MODULES
+extern "C" {
+AlifObject* alifRustBuf_seekable(void*);
+AlifObject* alifRustBuf_readable(void*);
+AlifObject* alifRustBuf_writable(void*);
+AlifObject* alifRustBuf_fileno(void*);
+
+int32_t alifRustC_bufOk(void* _self) { return ((Buffered*)_self)->ok; }
+int32_t alifRustC_bufDetached(void* _self) { return ((Buffered*)_self)->detached; }
+void* alifRustC_bufRaw(void* _self) { return (void*)((Buffered*)_self)->raw; }
+void* alifRustC_ioIdFileno(void) { return (void*)&ALIF_ID(Fileno); }
+}
+#endif
+
 //* todo
 static AlifIntT _enterBuffered_busy(Buffered *self) { // 289
 	AlifIntT relaxLocking{};
@@ -271,28 +285,52 @@ end:
 }
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_seekableImpl(Buffered* self) { // 624
 	CHECK_INITIALIZED(self);
 	return alifObject_callMethodNoArgs(self->raw, &ALIF_ID(Seekable));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_seekableImpl(Buffered* self) {
+	return alifRustBuf_seekable((void*)self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_readableImpl(Buffered* self) { // 637
 	CHECK_INITIALIZED(self);
 	return alifObject_callMethodNoArgs(self->raw, &ALIF_ID(Readable));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_readableImpl(Buffered* self) {
+	return alifRustBuf_readable((void*)self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_writableImpl(Buffered* _self) { // 650
 	CHECK_INITIALIZED(_self);
 	return alifObject_callMethodNoArgs(_self->raw, &ALIF_ID(Writable));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_writableImpl(Buffered* _self) {
+	return alifRustBuf_writable((void*)_self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_filenoImpl(Buffered* _self) { // 694
 	CHECK_INITIALIZED(_self);
 	return alifObject_callMethodNoArgs(_self->raw, &ALIF_ID(Fileno));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_filenoImpl(Buffered* _self) {
+	return alifRustBuf_fileno((void*)_self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 static AlifObject* _bufferedWriter_flushUnlocked(Buffered*); // 717
