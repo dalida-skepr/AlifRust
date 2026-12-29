@@ -166,7 +166,17 @@ differ=0
 third_differ=0
 failed_list=""
 third_list=""
-for prog in "$ROOT"/tests/conformance/*.alif; do
+# The corpus under tests/conformance is walked always. tests/*.alif is a second,
+# older series: the gate compares it against its own .expected, but nothing
+# compared those programs BUILD AGAINST BUILD until ALIF_CONF_EXTRA=tests was
+# added - so a divergence there could only ever show up as a stale expectation
+# on one build, never as the two builds disagreeing. Opt-in, because it changes
+# the counts a baseline is read against.
+SETS="$ROOT/tests/conformance/*.alif"
+case "${ALIF_CONF_EXTRA:-}" in
+	tests) SETS="$ROOT/tests/conformance/*.alif $ROOT/tests/*.alif" ;;
+esac
+for prog in $SETS; do
 	[ -f "$prog" ] || continue
 	name=$(basename "$prog" .alif)
 	a="$WORK/$name/ref"
