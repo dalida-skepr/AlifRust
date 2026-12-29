@@ -32,6 +32,13 @@ USE_RUST_USTR=1"
 
 cd linuxBuild || exit 2
 
+# شجرة نظيفة ليس فيها build/ ولا حزمة نصوص مبنية. كان السكربت يفشل في أول
+# تشغيل من نسخة جديدة: `find build` بلا مجلد، ثم فحص سطر الربط يطلب حزمة لم
+# يبنها أحد بعد. وصفة لا تُتبع من الصفر ليست وصفة، فيُنشأ المجلد وتُبنى حزمة
+# النصوص هنا قبل أي فحص.
+echo "build-reference: preparing a clean tree: build/ and the string archive"
+make "../rust-port/ustr/target/release/libalif_ustr.a" $FLAGS
+
 # القيم الفعلية كما يراها make بعد كل الشروط في الملف، لا كما مرّرناها.
 echo "build-reference: effective USE_RUST_* as make sees them:"
 make -p -n release $FLAGS 2>/dev/null | grep -E '^USE_RUST_[A-Z]+ *[?:]?=' | sort
@@ -43,25 +50,37 @@ if make -n -B build/obj/AlifCore/Objects/AlifRun.o $FLAGS 2>/dev/null | grep -q 
 fi
 echo "build-reference: no -DALIF_RUST_RUNTIME on guarded objects"
 
-# حُزم رست التي سيدخلها الرابط، من سطر الربط نفسه.
-linked=$(make -n -B build/alif $FLAGS 2>/dev/null | grep -o 'rust-port/[^ ]*\.a' | sort -u || true)
+# حُزم رست التي سيدخلها الرابط. تُقرأ من متغيّرات make الفعلية لا من تجربة
+# ربط جافة: `make -n -B build/alif` في شجرة نظيفة يموت بـ«No rule to make target
+# build/obj» لأن -B يفرض إعادة بناء المجلدات أيضًا، فيبدو سطر الربط فارغًا
+# ويُرفض البناء في أول تشغيل. المتغيّرات تُطبع دائمًا.
+dump=$(make -p -n release $FLAGS 2>/dev/null || true)
+linked=$(printf '%s\n' "$dump" | grep -E '^(USTR_LIBS|RUSTLEX_LIBS|RUSTPARSE_LIBS|RUSTC_LIBS|RUSTE_LIBS|TYPES_LIBS|MODULES_LIBS|RUNTIME_LIBS) *=' | sort -u)
 echo "build-reference: rust archives on the link line:"
 echo "${linked:-<none>}"
 
+# المتغيّرات تُطبع بقيمها غير موسّعة (`$(USTR_LIBDIR)/libalif_ustr.a`)، فالبحث
+# هنا باسم المكتبة لا بمسارها: بحثٌ عن «rust-port/ustr/» لا يجد شيئًا أبدًا.
 bad=0
-for a in runtime parser compiler eval cli modules types abiport; do
-	if echo "$linked" | grep -q "rust-port/$a/"; then
-		echo "build-reference: FAIL - the $a crate is on the link line"
+for a in runtime parser compiler eval cli types modules abiport; do
+	case "$a" in
+		abiport) lib=libalif_lexer_abi.a ;;
+		*) lib=libalif_$a.a ;;
+	esac
+	if printf '%s\n' "$linked" | grep -q -- "$lib"; then
+		echo "build-reference: FAIL - the $a crate is on the link line ($lib)"
 		bad=1
 	fi
 done
-if ! echo "$linked" | grep -q 'rust-port/ustr/'; then
+if ! printf '%s\n' "$linked" | grep -q -- 'libalif_ustr\.a'; then
 	echo "build-reference: FAIL - the string crate is missing; this build cannot exist as described"
 	bad=1
 fi
 [ "$bad" -eq 0 ] || exit 1
 
-find build -name '*.o' -delete
+if [ -d build ]; then
+	find build -name '*.o' -delete
+fi
 rm -f build/alif build/freezemodule "$(basename "$OUT")"
 make release $FLAGS
 

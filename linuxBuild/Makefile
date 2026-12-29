@@ -541,7 +541,11 @@ $(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL
 
 
 # إنشاء الملفات المطلوبة
-ifeq ($(wildcard $(BUILD_DIR)),)
+# قواعد إنشاء المجلدات معرَّفة دائمًا، لا فقط حين لا يكون build موجودًا. الحارس
+# القديم (ifeq ($(wildcard build),)) كان يجعل مجلدًا موجودًا بلا build/obj خطأً
+# قاتلًا: «No rule to make target 'build/obj'»، وهو ما يمنع بناءً من الصفر إذا
+# سبق البناء إنشاء build (بناء حزمة، أو تشغيل مقطوع). الأجساد mkdir -p فهي
+# آمنة للتكرار.
 $(BUILD_DIR):
 	@mkdir -p $@
 $(OBJ_DIR):
@@ -552,7 +556,6 @@ $(OBJ_DIR):
 	@mkdir -p $(OBJ_DIR)/Modules
 	@mkdir -p $(OBJ_DIR)/Modules/_io
 	@mkdir -p $(OBJ_DIR)/FreezeModule
-endif
 
 
 clean:
