@@ -15,6 +15,12 @@ This is the single list. Two defects live here, and they are different defects w
   (`#ifndef ALIF_RUST_RUNTIME`, `#if 0`), because those are the deleted C++ halves of a switched
   path, not defects. The instances measured from the language so far are listed under Class B.
 
+**The family clusters by area, it is not a language-wide property.** The module path keeps its error
+handling: a missing module raises خطأ_مكتبة_غير_موجودة naming the module (objmod05_surface). The
+format-spec and file-mode paths raise bare SystemErrors, and the whole float arithmetic path segfaults
+(objnum13-18). So 547 is not "the language is uniformly broken" - it is a handful of files where the
+raise was commented out and never replaced, and a reader looking for the cause should start there.
+
 Two things about that number, said plainly so nobody quotes it wrongly.
 
 **547 is an upper bound, not a count of defects.** A Class B site is a defect only if its call site can
