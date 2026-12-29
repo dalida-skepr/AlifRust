@@ -73,7 +73,7 @@ not agree, and the library one is usually the one that works.
 | random | `عشوائي` | `العشوائي.aliflib` | library | the builtin has no method table at all; `العشوائي.عشوائي()` returns a float |
 | codecs | `برمجيات_ترميز` (also `برمجيات_الترميز`) | `الترميزات/` | both, different names | builtin has `سجل`; the library package has `تسوية_الترميز` and not `سجل` |
 | os | none | `نظام_التشغيل.aliflib` | library | `اسم`, `حالة`, `اجلب_مسار_العمل`, `عدد_المعالجات` exist; `موجود` absent |
-| json | none | `التبادل.aliflib` | library | `تحميلات`, `تفريغات`, `تحميل`, `تفريغ` all absent - the names are something else |
+| json | `تبادل` | `التبادل.aliflib` (a wrapper that re-exports) | both, same names | `افتح` is a function that returns a `غلاف_النص`, and `غلاف_النص` is a type; `تحميلات`, `تفريغات`, `تحميل`, `تفريغ` are all absent, so there is no parse or dump under any name probed. `تبادل.افتح("نص")` treats the argument as a path and raises خطأ_نظام_تشغيل (2, No such file or directory); `تبادل.افتح(ملف_مفتوح)` segfaults in both builds |
 | posix | `واجهة_نظام_يونكس` | none | builtin | - |
 
 Two more measured facts: `مكتبة_الاستيراد/` is a directory with no `__تهيئة__`, and importing it raises

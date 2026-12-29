@@ -1,0 +1,11 @@
+# Importing a library directory that has no __تهيئة__: the error names an internal bootstrap
+# variable instead of the module the user asked for, so the message is unusable. DEFECT-PIN:
+# the expected output is the wrong message, and it must be re-derived when the error becomes a
+# module error.
+حاول:
+	استورد مكتبة_الاستيراد
+	اطبع("استوردت")
+خلل خطأ_اسم ك خ:
+	اطبع("خطأ_اسم:", نص(خ))
+خلل خطأ_مكتبة_غير_موجودة ك خ:
+	اطبع("خطأ_مكتبة_غير_موجودة")

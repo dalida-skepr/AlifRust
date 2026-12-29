@@ -52,3 +52,10 @@ expectations were built from a class and a word rather than from the message.
 Files only under `/tmp`, opened with `ك` so a rerun starts clean, and append-mode programs truncate
 before appending. No memory addresses in output - if an expectation would contain one, catch the
 error inside the program instead of letting the traceback through.
+
+## كلمات ليست الكلمة المتوقعة
+
+`اطلق` هي كلمة رفع الاستثناء، لا `ارفع`: `ارفع خطأ_قيمة("...")` خطأ_نسق عند التحليل، لا استثناء عند
+التنفيذ. و`خطأ_فهرس` غير موجودة: فهرس خاطئ يرفع `خطأ_مؤشر`. و`برمجيات_ترميز` و`برمجيات_الترميز`
+اسمان مختلفان لوحدتين مختلفتين. افحص `source/AlifCore/Objects/AlifParser.cpp` لجدول الكلمات قبل أن
+تخمّن.
