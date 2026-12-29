@@ -1023,3 +1023,23 @@ binary that runs. Each of those numbers changed the story: the Linux count
 retired the "32-bit codegen" theory, and the zero against a working binary is
 what pointed at the Rust contribution. Before an instruction-level theory is
 built on a byte pattern, run the same scan on a binary that is known to work.
+
+## Read the job, not the run
+
+A push starts every workflow, and a run's newest log is not the log of the job
+you meant. Taking the newest run's log once meant reading a makebuild log full
+of Android NDK and ld.bfd lines while looking for a Windows fault - a log that
+was real, current, and about something else entirely.
+
+So a log is fetched by job id, chosen by workflow name and job name from the
+run's job list, and the report says which job it came from. The same rule as
+"which binary did I actually build" and "which artifact did I actually read":
+before quoting a number, be able to say which object produced it.
+
+And a permanently red job is not background noise. This repository's main
+workflow had three failing jobs at once - opcode-emission, linux-build and
+windows-build - while the lane in front of us was green, and every one of them
+was a real defect: linux-build was failing because `linuxBuild/Makefile` had
+been hand-edited with a PATH block that `./configure` does not generate from
+Makefile.in. A red job that everyone has learned to scroll past is a check that
+cannot report.
