@@ -483,3 +483,28 @@ void alifRustC_ustrWriteAt(AlifObject* _o, int64_t _pos, uint32_t _c) {
 }
 
 }
+
+extern "C" {
+
+int32_t alifRustC_ustrWriterLayout(uint64_t* _out, int32_t _n) {
+	if (_n < 11) return -1;
+	AlifUStrWriter w{};
+	_out[0] = (uint64_t)((char*)&w.buffer - (char*)&w);
+	_out[1] = (uint64_t)((char*)&w.data - (char*)&w);
+	_out[2] = (uint64_t)((char*)&w.kind - (char*)&w);
+	_out[3] = (uint64_t)((char*)&w.maxChar - (char*)&w);
+	_out[4] = (uint64_t)((char*)&w.size - (char*)&w);
+	_out[5] = (uint64_t)((char*)&w.pos - (char*)&w);
+	_out[6] = (uint64_t)((char*)&w.minLength - (char*)&w);
+	_out[7] = (uint64_t)((char*)&w.minChar - (char*)&w);
+	_out[8] = (uint64_t)((char*)&w.overAllocate - (char*)&w);
+	_out[9] = (uint64_t)((char*)&w.readOnly - (char*)&w);
+	_out[10] = (uint64_t)sizeof(AlifUStrWriter);
+	return 0;
+}
+
+int32_t alifRustC_ustrWriterPrepare(void* _w, int64_t _len, uint32_t _maxChar) {
+	return (int32_t)ALIFUSTRWRITER_PREPARE((AlifUStrWriter*)_w, (AlifSizeT)_len, (AlifUCS4)_maxChar);
+}
+
+}

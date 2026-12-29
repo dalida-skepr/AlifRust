@@ -36,7 +36,7 @@ extern "C" AlifIntT alifRustUStr_eq(AlifObject*, AlifObject*);
 
 
 // Forward Declaration
-static inline AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter*, AlifUCS4);
+static AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter*, AlifUCS4);
 static inline void _alifUStrWriter_initWithBuffer(AlifUStrWriter*, AlifObject*);
 
 #define MAX_UNICODE 0x10ffff // 106
@@ -6155,12 +6155,22 @@ AlifIntT alifUStrWriter_prepareKindInternal(AlifUStrWriter* _writer, AlifIntT _k
 	return alifUStrWriter_prepareInternal(_writer, 0, maxChar);
 }
 
-static inline AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter* _writer, AlifUCS4 _ch) { // 13547
+#if defined(ALIF_RUST_USTR)
+extern "C" int32_t alifRustUStr_writerWriteChar(void*, uint32_t);
+#endif
+
+/* صار دالة حقيقية لا `static inline`: الجسور لا تصل إلى الدوال الساكنة، وهذه
+   الدالة مناداة من أحد عشر موضعاً داخلياً. الكلفة تُقاس لا تُفترض. */
+static AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter* _writer, AlifUCS4 _ch) { // 13547
+#if defined(ALIF_RUST_USTR)
+	return (AlifIntT)alifRustUStr_writerWriteChar((void*)_writer, (uint32_t)_ch);
+#else
 	if (ALIFUSTRWRITER_PREPARE(_writer, 1, _ch) < 0)
 		return -1;
 	ALIFUSTR_WRITE(_writer->kind, _writer->data, _writer->pos, _ch);
 	_writer->pos++;
 	return 0;
+#endif
 }
 
 AlifIntT alifUStrWriter_writeChar(AlifUStrWriter* _writer,
