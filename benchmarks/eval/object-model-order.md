@@ -30,8 +30,10 @@ the disagreement is about.
    table-move re-check is unreachable (`benchmarks/eval/eq-gap.md`). The file is still the biggest
    probe loop in the list, which is why it is not demoted further - but it is not the riskiest thing
    left, and the order should not keep saying so.
-4. `BytesObject` - not yet re-measured with the corrected instrument. Its earlier zero was one
-   function, not the file.
+4. `BytesObject` - **measured**: 36 functions, 27 reached (75%), and the busiest are the writer's,
+   not the object's methods (`alifBytes_asStringAndSize` 561 programs, the writer lifecycle 560,
+   `finish` 541). Its earlier zero was one function, not the file. Audit in
+   `benchmarks/eval/bytes-ownership-audit.md`.
 5. `AlifObject`
 6. `ListObject`
 7. `DictObject`
