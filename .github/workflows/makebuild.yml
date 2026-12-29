@@ -674,11 +674,13 @@ jobs:
           # objects with the host compiler, and the aarch64 link cannot take them.
           # Everything this build could reuse goes, and what is left is checked
           # after the build instead of assumed.
-          rm -f ../rust-port/ustr/bridges.o ../rust-port/ustr/switch.o
+          # Every bridge and switch object, not a hand-listed few. The freezemodule
+          # step above compiles all of them with the host compiler, and each fix that
+          # named two files revealed the next pair: ustr, then objects, then eval's
+          # bridges.o and eval_switch.o. A list is the bug; make has a rule for every
+          # one of these files, so deleting the whole set is safe and complete.
+          find ../rust-port -name '*.o' -not -path '*/target/*' -delete
           rm -rf ../rust-port/ustr/target/aarch64-linux-android ../rust-port/ustr/target/release
-          # Same argument for the objects crate: the slice family is Rust too, and a
-          # host-built archive cannot be linked into an aarch64 binary.
-          rm -f ../rust-port/objects/bridges.o ../rust-port/objects/switch.o
           rm -rf ../rust-port/objects/target/aarch64-linux-android ../rust-port/objects/target/release
           # The runtime crate is in the default build now, so it needs the same
           # treatment: a host archive linked into an aarch64 binary produces
@@ -707,7 +709,10 @@ jobs:
           NDK_DIR="${ANDROID_NDK_HOME:-$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n1)}"
           READELF="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           for o in rust-port/ustr/bridges.o rust-port/ustr/switch.o \
-                   rust-port/objects/bridges.o rust-port/objects/switch.o; do
+                   rust-port/objects/bridges.o rust-port/objects/switch.o \
+                   rust-port/eval/bridges.o rust-port/eval/eval_switch.o \
+                   rust-port/compiler/bridges.o rust-port/types/bridges.o \
+                   rust-port/modules/bridges.o rust-port/parser/bridges.o; do
             test -f "$o" || { echo "::error ::$o was not rebuilt by the cross build"; exit 1; }
             "$READELF" -h "$o" | grep -q 'AArch64' || {
               echo "::error ::$o is not an aarch64 object - the clean step misses something"; exit 1; }
