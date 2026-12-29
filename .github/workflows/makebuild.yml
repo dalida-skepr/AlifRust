@@ -146,8 +146,17 @@ jobs:
 
       - name: prove the Rust eval loop is in the published binary
         run: |
+          # alifEval_evalFrameDefault_cpp was the renamed C++ loop. 3e369395 deleted
+          # that loop, so switch_prep(eval) now renames nothing and the twin cannot
+          # exist; asserting it would fail every run from now on. The pair below is
+          # the check that still means something: the Rust entry is present, and no
+          # renamed C++ twin has come back.
           nm build/alif | grep -q alifRustEval_alifEval_evalFrameDefault
-          nm build/alif | grep -q alifEval_evalFrameDefault_cpp
+          if nm build/alif | grep -q alifEval_evalFrameDefault_cpp; then
+            echo "FAIL: a renamed C++ eval loop is in the published binary"
+            exit 1
+          fi
+          echo "ok: the Rust eval loop is the only one in the binary"
 
       # Opcode coverage is measured from the compiler's own output in its own job
       # (opcode-emission below). A TARGET-block comparison cannot see an opcode the
