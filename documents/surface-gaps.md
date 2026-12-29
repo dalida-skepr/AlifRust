@@ -44,11 +44,26 @@ here", as opposed to `documents/disabled-calls.md`, which is about code that exi
   methods for union, intersection or difference (objset01_methods_and_ops).
 - **Dict merge.** `د | {...}` is خطأ_نوع "عملية غير مدعومة" (objerr01_classb_shortlist).
 
-## The math module exists under a name nobody guesses, and has no باي
+## Two module namespaces, and the builtin one is half empty
 
-`رياضي` is not a module: `استورد رياضي` raises خطأ_مكتبة_غير_موجودة "لا يوجد وحدة باسم رياضي". The
-module is `الرياضيات`, and `رياضيات` and `الرياضيات`-style variants do not all work - `رياضيات` without
-the article is also absent. Probe:
+The same capability is reachable under two names, and they do not agree:
+
+- `عشوائي` is the builtin module. It imports, and every function is absent, because its module
+  definition carries no method table (`rust-port/modules/random_def.cpp:68` - `.base`, `.name`, `.size`,
+  `.slots`, and no `.methods`, while `_alifRustRandomMethods_` sits directly above it, unused).
+  `العشوائي`, the library package in `library/العشوائي.aliflib`, works: `العشوائي.عشوائي()` returns a
+  float.
+- `الترميزات` is a library package that exposes only its own Alif functions - `تسوية_الترميز` exists,
+  `سجل` does not. The builtin `سجل` lives on `برمجيات_الترميز`.
+
+So the answer to "the module binds and exposes nothing" is not one bug: it is a builtin module definition
+missing its method table (عشوائي), a library package that re-exports only its own names (الترميزات), and
+a naming split between the C++ originals and the port (below). objmod15_two_namespaces pins all three.
+
+## The math module exists under a name nobody guesses
+
+`رياضي` is not a module: `استورد رياضي` raises خطأ_مكتبة_غير_موجودة "لا يوجد وحدة باسم رياضي". The module
+is `الرياضيات`; `رياضيات` without the article is also absent. Probe:
 
 ```
 دالة جرب(اسم):
@@ -65,10 +80,14 @@ the article is also absent. Probe:
 
 Measured on the reference (164af019) and the shipped build (57781a7c): only `الرياضيات` answers موجود.
 
-What it exposes is narrower than the module's C++ source suggests. `الرياضيات.جذر` is a
-`دالة_او_صفة_مضمنة` and computes (`جذر(16)` is 4.0, `جذر(2)` is 1.4142135623730951, `جذر(-1)` raises
-خطأ_قيمة), but `باي`, `اقصى`, `ادنى`, `مطلق`, `سقف` and `ارضية` are all خطأ_صفة under those spellings.
-A math module with a square root and no pi is a first-minute surprise for anyone porting code.
+What it exposes is not one function. Measured with احضر_صفة: `حد_اعلى`, `حد_ادنى`, `جيب`, `تجيب`, `ظل`,
+`درجة`, `مسافة`, `قيمة_مطلقة`, `المضروب`, `قم_اكبر`, `جذر` and `لوغ` are all builtin functions; `باي`,
+`اس`, `قوة` and `تقريب` are absent. So a math module with trigonometric functions and no pi: a first-minute
+surprise for anyone porting code, and a correction to an earlier note here that called it one function.
+
+The names are the port's, not the C++ module's: `الوقت` exposes `الان`, `غفوة`, `وقت` and `منسق`, while the
+C++ `TimeModule.cpp` names `نوم` and `تاريخ` are absent (objmod12_time_module_surface). A reader of the C++
+source gets خطأ_صفة on every name they try, which is what made this look like an empty module at first.
 
 ## Modules that do not exist
 
