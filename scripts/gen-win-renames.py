@@ -91,7 +91,11 @@ def main():
             defs = ';'.join('%s=%s_cpp' % (n, n) for n in sorted(per_file[src]))
             rel = '..\\' + src.replace('/', '\\')
             out.write('    <ClCompile Include="%s">\n' % rel)
-            out.write('      <PreprocessorDefinitions>%s;%%(PreprocessorDefinitions)'
+            # %(PreprocessorDefinitions) FIRST, then the renames: item metadata is
+            # replaced, not merged, so putting the renames first silently dropped
+            # the family defines the project already set (UStrObject.cpp then hit
+            # its own #error "USE_RUST_USTR=0 cannot produce a build").
+            out.write('      <PreprocessorDefinitions>%%(PreprocessorDefinitions);%s'
                       '</PreprocessorDefinitions>\n' % defs)
             out.write('    </ClCompile>\n')
         out.write('  </ItemGroup>\n')
