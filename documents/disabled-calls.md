@@ -1,0 +1,191 @@
+# Disabled calls in the C++ reference, and what they make unmeasurable
+
+Method: every `.cpp` under `source/` was scanned for a commented-out line that is a complete
+statement calling a function that does not exist anywhere in `source/**` in live code - not in a
+definition, a declaration, a table or a macro. The callee being absent is the point: a call that is
+commented out while its target still exists elsewhere is usually dead code, but a call commented out
+to a function that is not in the tree at all is a surface that was removed or never brought over, and
+nothing in the tree can exercise it.
+
+Excluded as noise: error-raising helpers (`alifErr_*`, `ALIFERR*`), refcount macros, assert/printf,
+libc (`memcpy`, `memset`, `strlen`), the generated AST-object layer (`obj2ast_*`, `ast2obj_*`,
+`_PyAST_*`) which was dropped wholesale and is a separate finding, and anything under six characters.
+
+Result: 148 commented-out statements, 116 distinct missing callees, across 36 files.
+
+Reachability is a judgement from the code, not a measurement: the parent asked for the list before
+any program is written for it. Where a surface has already been measured by another lane, that is said.
+
+## The ones that matter: reachable today
+
+| call | site | enclosing function | surface it disables | reachability |
+|---|---|---|---|---|
+| `_bufferedReader_readGeneric` | source/Modules/_io/BufferedIO.cpp:434 | ? | binary read(N) on a buffered stream returns عدم with no error | REACHABLE - user-facing, measured by the modules lane |
+| `_buffered_rawSeek` | source/Modules/_io/BufferedIO.cpp:385 | ? | seeking a buffered stream | REACHABLE - seek() on a buffered handle |
+| `alifBytes_join` | source/Modules/_io/BufferedIO.cpp:644 | ? | joining a sequence of bytes inside BufferedIO | NOT a readline blocker: `اقرا_سطر` works on a text handle and returns the line with its newline (tests/conformance/objio14_readline_then_count). Whatever this dead callee fed, readline has another path today |
+| `ioBase_unsupported` | source/Modules/_io/IOBase.cpp:139 | _io_IOBase_closeImpl | the "unsupported operation" error for IOBase methods | REACHABLE - any unsupported stream method |
+| `iobase_unsupported` | source/Modules/_io/IOBase.cpp:167 | _io_IOBase_closeImpl | same, second spelling | REACHABLE - same |
+| `invalid_commaAndUnderscore` | source/AlifCore/Objects/FormatterUStr.cpp:149 | ? | the format-spec error for a comma combined with an underscore | REACHABLE - malformed format spec on a number |
+| `invalid_thousandsSeparatorType` | source/AlifCore/Objects/FormatterUStr.cpp:230 | ? | the format-spec error for a non-string thousands separator | REACHABLE - malformed format spec |
+| `posix_error` | source/Modules/PosixModule.cpp:1631 | path_objectError | building the OS error for a bad path | REACHABLE - path errors surface with a different message |
+| `alifModule_setDocString` | source/AlifCore/Objects/ModuleObject.cpp:371 | ? | module docstrings | REACHABLE - a module docstring cannot be set |
+| `alifObject_ascii` | source/AlifCore/Objects/UStrObject.cpp:1969 | make_bloomMask | the ascii() conversion | REACHABLE if ascii() is exposed; the corpus has no program that calls it |
+| `run_alifcFile` | source/AlifCore/Objects/AlifRun.cpp:139 | ? | running a precompiled .alifc file | REACHABLE from the CLI path if .alifc is accepted; not measured |
+| `maybe_alifcFile` | source/AlifCore/Objects/AlifRun.cpp:116 | ? | deciding whether a path is precompiled bytecode | REACHABLE with run_alifcFile |
+| `safe_lshift` | source/AlifCore/Objects/ASTOpt.cpp:452 | ? | overflow-checked left shift in the AST optimiser | REACHABLE - a shift that overflows |
+| `_set_BlockingIOError` | source/Modules/_io/BufferedIO.cpp:778 | ? | the non-blocking / EAGAIN error path on a buffered read | REACHABLE only when a handle is non-blocking; unreachable in ordinary file use |
+| `set_frozenError` | source/AlifCore/Objects/Import.cpp:1320 | _alifImport_getDLOpenFlags | the frozen-module error on import | REACHABLE only for a broken frozen module; not reachable from user code today |
+| `flush_std_files` | source/AlifCore/Objects/AlifLifeCycle.cpp:1115 | _coerce_defaultLocaleSettings | flushing stdio at exit | REACHABLE at exit only |
+
+## The ones that cannot be reached today
+
+| call | site | enclosing function | surface | why not reachable |
+|---|---|---|---|---|
+| `add_mainModule` | source/AlifCore/Objects/AlifLifeCycle.cpp:707 | _coerce_defaultLocaleSettings | registering __main__ | NOT REACHABLE - replaced by the current startup path |
+| `alifMain_importReadline` | source/Alif/alif.cpp:335 | alifMain_setInspect | line editing in the REPL | NOT REACHABLE in batch use |
+| `alifMain_repl` | source/Alif/alif.cpp:389 | alifMain_setInspect | the interactive REPL | NOT REACHABLE in batch use |
+| `dict_eventName` | source/AlifCore/Objects/DictObject.cpp:3589 | dict_richCompare | sys.monitoring event names for dicts | NOT REACHABLE - no monitoring surface |
+| `errorUnexpected_keywordArg` | source/AlifCore/Objects/GetArgs.cpp:1898 | ? | the keyword-argument error message | NOT REACHABLE - keyword arguments do not parse at all |
+| `error_unexpectedKeywordArg` | source/AlifCore/Objects/GetArgs.cpp:1725 | ? | same, second spelling | NOT REACHABLE - same |
+| `free_interpreter` | source/AlifCore/Objects/AlifState.cpp:285 | ? | interpreter teardown | NOT REACHABLE - process exit |
+| `func_eventName` | source/AlifCore/Objects/FuncObject.cpp:21 | ? | sys.monitoring event names for functions | NOT REACHABLE - same |
+
+## Everything else, by area
+
+These are calls to functions that are not in the tree, in areas where the surrounding code still
+runs. None of them was measured. They are listed so the count is honest rather than the shortlist
+being mistaken for the whole set.
+
+### Interpreter lifecycle, init and teardown (36)
+
+- `_alifBRC_removeThread` - source/AlifCore/Objects/AlifState.cpp:611 in `?`
+- `_alifFatalError_dumpTracebacks` - source/AlifCore/Objects/AlifLifeCycle.cpp:1103 in `_coerce_defaultLocaleSettings`
+- `_alifFaultHandler_Fini` - source/AlifCore/Objects/AlifLifeCycle.cpp:1112 in `_coerce_defaultLocaleSettings`
+- `_alifImport_fini2` - source/Alif/alif.cpp:422 in `alifMain_free`
+- `_alifMem_abandonDelayed` - source/AlifCore/Objects/AlifState.cpp:615 in `?`
+- `_alifMem_virtualMemFree` - source/AlifCore/Objects/AlifState.cpp:494 in `?`
+- `_alifObject_clearFreeLists` - source/AlifCore/Objects/AlifState.cpp:607 in `?`
+- `_alifObject_finalizePerThreadRefCounts` - source/AlifCore/Objects/AlifState.cpp:609 in `?`
+- `_alifObject_initState` - source/AlifCore/Objects/AlifLifeCycle.cpp:343 in `_coerce_defaultLocaleSettings`
+- `_alifPathConfig_clearGlobal` - source/Alif/alif.cpp:423 in `alifMain_free`
+- `_alifSys_readPreinitWarnOptions` - source/AlifCore/Objects/InitConfig.cpp:1855 in `config_sysFlagLong`
+- `_alifSys_readPreinitXOptions` - source/AlifCore/Objects/InitConfig.cpp:1912 in `config_sysFlagLong`
+- `_alif_dumpExtensionModules` - source/AlifCore/Objects/AlifLifeCycle.cpp:1110 in `_coerce_defaultLocaleSettings`
+- `add_mainModule` - source/AlifCore/Objects/AlifLifeCycle.cpp:707 in `_coerce_defaultLocaleSettings`
+- `alifAtExit_init` - source/AlifCore/Objects/AlifLifeCycle.cpp:508 in `_coerce_defaultLocaleSettings`
+- `alifContext_init` - source/AlifCore/Objects/AlifLifeCycle.cpp:430 in `_coerce_defaultLocaleSettings`
+- `alifExc_initGlobalObjects` - source/AlifCore/Objects/AlifLifeCycle.cpp:415 in `_coerce_defaultLocaleSettings`
+- `alifExc_initState` - source/AlifCore/Objects/AlifLifeCycle.cpp:420 in `_coerce_defaultLocaleSettings`
+- `alifFloat_initState` - source/AlifCore/Objects/AlifLifeCycle.cpp:371 in `_coerce_defaultLocaleSettings`
+- `alifGC_init` - source/AlifCore/Objects/AlifLifeCycle.cpp:502 in `_coerce_defaultLocaleSettings`
+- `alifInit_coreReconfig` - source/AlifCore/Objects/AlifLifeCycle.cpp:653 in `_coerce_defaultLocaleSettings`
+- `alifLong_initTypes` - source/AlifCore/Objects/AlifLifeCycle.cpp:396 in `_coerce_defaultLocaleSettings`
+- `alifMain_importReadline` - source/Alif/alif.cpp:335 in `alifMain_setInspect`
+- `alifMain_repl` - source/Alif/alif.cpp:389 in `alifMain_setInspect`
+- `alifSys_writeStderr` - source/Alif/alif.cpp:147 in `alifMain_init`
+- `alifUStr_initState` - source/AlifCore/Objects/AlifLifeCycle.cpp:378 in `_coerce_defaultLocaleSettings`
+- `alifUstr_InitTypes` - source/AlifCore/Objects/AlifLifeCycle.cpp:401 in `_coerce_defaultLocaleSettings`
+- `alifXI_initTypes` - source/AlifCore/Objects/AlifLifeCycle.cpp:435 in `_coerce_defaultLocaleSettings`
+- `config_initTlbc` - source/AlifCore/Objects/InitConfig.cpp:1134 in `config_sysFlagLong`
+- `config_readEnvVars` - source/AlifCore/Objects/InitConfig.cpp:1380 in `config_sysFlagLong`
+- `decrement_stopTheWorldCountdown` - source/AlifCore/Objects/AlifState.cpp:526 in `?`
+- `exit_sigint` - source/Alif/alif.cpp:413 in `alifMain_setInspect`
+- `fatalError_dumpRuntime` - source/AlifCore/Objects/AlifLifeCycle.cpp:1088 in `_coerce_defaultLocaleSettings`
+- `free_interpreter` - source/AlifCore/Objects/AlifState.cpp:285 in `?`
+- `preConfig_initAllocator` - source/AlifCore/Objects/PreConfig.cpp:849 in `_alif_strToInt`
+- `unbind_gilStateThread` - source/AlifCore/Objects/AlifState.cpp:542 in `?`
+
+### Import and frozen modules (6)
+
+- `_alifArg_badArgument` - source/AlifCore/Objects/Import.cpp:2241 in `_alifImport_getDLOpenFlags`
+- `_alifEval_enableGILTransient` - source/AlifCore/Objects/Import.cpp:1081 in `_alifImport_getDLOpenFlags`
+- `_alifExtModule_loaderResultApplyError` - source/AlifCore/Objects/Import.cpp:798 in `_alifImport_getDLOpenFlags`
+- `_alif_checkAlif` - source/AlifCore/Objects/DynLoadWin.cpp:167 in `?`
+- `alifExtModule_loaderResultApplyError` - source/AlifCore/Objects/Import.cpp:937 in `_alifImport_getDLOpenFlags`
+- `alifSys_formatStderr` - source/AlifCore/Objects/Import.cpp:1468 in `_alifImport_getDLOpenFlags`
+
+### Types, attributes and weak references (11)
+
+- `_alifWeakRef_clearWeakRefsNoCallbacks` - source/AlifCore/Objects/TypeObject.cpp:912 in `_alifType_lookupRef_port`
+- `_alifWeakref_clearWeakRefsNoCallbacks` - source/AlifCore/Objects/WeakRefObject.cpp:377 in `?`
+- `alifObject_clearManagedDict` - source/AlifCore/Objects/TypeObject.cpp:924 in `_alifType_lookupRef_port`
+- `alifSeqLock_abandonWrite` - source/AlifCore/Objects/TypeObject.cpp:2992 in `_alifType_lookupRef_port`
+- `alifSeqLock_lockWrite` - source/AlifCore/Objects/TypeObject.cpp:2987 in `_alifType_lookupRef_port`
+- `alifSeqLock_unlockWrite` - source/AlifCore/Objects/TypeObject.cpp:2998 in `_alifType_lookupRef_port`
+- `alifStaticType_clearWeakRefs` - source/AlifCore/Objects/TypeObject.cpp:4209 in `inherit_special_port`
+- `clear_tpSubclasses` - source/AlifCore/Objects/TypeObject.cpp:3166 in `lookupRef_slow`
+- `managedStatic_typeStateClear` - source/AlifCore/Objects/TypeObject.cpp:4210 in `inherit_special_port`
+- `setMro_error` - source/AlifCore/Objects/TypeObject.cpp:1215 in `_alifType_lookupRef_port`
+- `type_deallocCommon` - source/AlifCore/Objects/TypeObject.cpp:3157 in `lookupRef_slow`
+
+### Strings and formatting (6)
+
+- `_alifType_getFullyQualifiedName` - source/AlifCore/Objects/UStrObject.cpp:1987 in `make_bloomMask`
+- `_alifUStr_getNameCAPI` - source/AlifCore/Objects/UStrObject.cpp:4306 in `alifUStr_asUTF8String`
+- `alifType_getFullyQualifiedName` - source/AlifCore/Objects/UStrObject.cpp:1990 in `make_bloomMask`
+- `alifUStrDecodeError_getObject` - source/AlifCore/Objects/UStrObject.cpp:2857 in `make_bloomMask`
+- `unicode_kindName` - source/AlifCore/Objects/UStrObject.cpp:1014 in `make_bloomMask`
+- `wrong_exceptionType` - source/AlifCore/Objects/Codecs.cpp:375 in `alifCodec_ignoreErrors`
+
+### _io streams (4)
+
+- `_alifCodecInfo_getIncrementalDecoder` - source/Modules/_io/TextIO.cpp:468 in `?`
+- `_alif_isInterpreterFinalizing` - source/Modules/_io/BufferedIO.cpp:81 in `?`
+- `_unsupported` - source/Modules/_io/TextIO.cpp:1014 in `?`
+- `alifThread_acquireLockTimed` - source/Modules/_io/BufferedIO.cpp:86 in `?`
+
+### Parser, lexer and codegen (11)
+
+- `_alifCompile_cleanDoc` - source/AlifCore/Objects/Codegen.cpp:1249 in `codegen_typeParams`
+- `_alifParserEngine_raiseTokenizerInitError` - source/AlifCore/Objects/AlifParserEngine.cpp:703 in `?`
+- `alifASDL_typeIgnoreSeqNew` - source/AlifCore/Objects/ActionHelpers.cpp:615 in `setContext_attribute`
+- `alifParserEngine_raiseDecodeError` - source/AlifCore/Objects/ActionHelpers.cpp:908 in `setContext_attribute`
+- `alifParserEngine_raiseTokenizerInitError` - source/AlifCore/Objects/AlifParserEngine.cpp:652 in `?`
+- `alifTokenizer_errorRet` - source/AlifCore/Objects/FileTokenizer.cpp:71 in `?`
+- `alifType_name` - source/AlifCore/Objects/AlifParserEngine.cpp:363 in `?`
+- `compiler_exitScope` - source/AlifCore/Objects/Codegen.cpp:1251 in `codegen_typeParams`
+- `free_fstringExpressions` - source/AlifCore/Objects/AlifTokenState.cpp:79 in `?`
+- `growableComment_arrayDeallocate` - source/AlifCore/Objects/AlifParserEngine.cpp:602 in `?`
+- `raiseUnclosedParentheses_error` - source/AlifCore/Objects/AlifParserEngineErrors.cpp:38 in `?`
+
+### Run, AST and marshal (11)
+
+- `_alifObject_dump` - source/AlifCore/Objects/AlifRun.cpp:773 in `?`
+- `alifComplex_fromCComplex` - source/AlifCore/Objects/Marshal.cpp:1001 in `?`
+- `alifNew_ComprehensionSeq` - source/AlifCore/Objects/AlifAST.cpp:8384 in `alifAST_getDocString`
+- `alifNew_aliasSeq` - source/AlifCore/Objects/AlifAST.cpp:7483 in `alifAST_getDocString`
+- `alifNew_excepthandlerSeq` - source/AlifCore/Objects/AlifAST.cpp:7140 in `alifAST_getDocString`
+- `alifNew_matchCaseSeq` - source/AlifCore/Objects/AlifAST.cpp:7000 in `alifAST_getDocString`
+- `alifNew_typeIgnoreSeq` - source/AlifCore/Objects/AlifAST.cpp:4937 in `alifAST_getDocString`
+- `alifNew_typeParamSeq` - source/AlifCore/Objects/AlifAST.cpp:5374 in `alifAST_getDocString`
+- `alifNew_withItemSeq` - source/AlifCore/Objects/AlifAST.cpp:6768 in `alifAST_getDocString`
+- `alifRun_interactiveLoopObject` - source/AlifCore/Objects/AlifRun.cpp:48 in `?`
+- `remove_columnInfo` - source/AlifCore/Objects/CodeObject.cpp:441 in `?`
+
+### Containers, args and errors (13)
+
+- `_alifGC_visitObjectsWorldStopped` - source/AlifCore/Objects/GCFreeThreading.cpp:208 in `?`
+- `_alifModuleSpec_isUninitializedSubModule` - source/AlifCore/Objects/ModuleObject.cpp:832 in `module_repr`
+- `_alif_createMonitoringObject` - source/AlifCore/Objects/SysModule.cpp:476 in `?`
+- `_alif_getStdLibDir` - source/AlifCore/Objects/SysModule.cpp:364 in `?`
+- `alfiErr_clear` - source/AlifCore/Objects/DictObject.cpp:540 in `?`
+- `alifMem_free` - source/AlifCore/Objects/FileUtils.cpp:992 in `?`
+- `alifUnstableModule_setGIL` - source/AlifCore/Objects/SysModule.cpp:445 in `?`
+- `dict_eventName` - source/AlifCore/Objects/DictObject.cpp:3589 in `dict_richCompare`
+- `errorUnexpected_keywordArg` - source/AlifCore/Objects/GetArgs.cpp:1898 in `?`
+- `error_unexpectedKeywordArg` - source/AlifCore/Objects/GetArgs.cpp:1725 in `?`
+- `func_eventName` - source/AlifCore/Objects/FuncObject.cpp:21 in `?`
+- `gc_visitHeaps` - source/AlifCore/Objects/GCFreeThreading.cpp:201 in `?`
+- `set_error` - source/AlifCore/Objects/GetArgs.cpp:1189 in `?`
+
+### Other (2)
+
+- `_alif_findSourceFile` - source/AlifCore/Objects/Traceback.cpp:170 in `?`
+- `_alif_resurrectReference` - source/AlifCore/Objects/AlifObject.cpp:145 in `?`
+
+## What this means for the port
+
+A commented-out call to a function that is not in the tree is a surface that cannot be measured
+from the corpus at all: there is no reference behaviour to pin and no port behaviour to compare.
+Two of those already cost the project time - the buffered binary read returning عدم, and the
+opcode-52 path behind the exception-group crash. The list above is the rest of that set.
