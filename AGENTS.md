@@ -773,7 +773,11 @@ confident wrong hash is produced - the first pinned build here returned
 resumed objects built by the previous toolchain.
 
 So: after changing the pin, delete `linuxBuild/build` and every
-`rust-port/*/target` before building. With that, a clean build at `d4d5688c`
+`rust-port/*/target` before building. Delete those two paths and nothing more:
+`linuxBuild/` also holds three **tracked** files - `configure`, `Makefile.in`
+and the generated `Makefile` - so `rm -rf linuxBuild` leaves a tree that cannot
+be configured again (there is no top-level `configure` to regenerate from), and
+git only says so as three silent deletions. Cost me one window on 29 Dec. With that, a clean build at `d4d5688c`
 produced `164af019` at 7,443,600 on a third box - the archive - which is the only
 evidence that the pin is right.
 
