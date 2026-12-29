@@ -329,6 +329,13 @@ jobs:
           # تقرأ من سجل صفري، لا من fs:[0] (rdx يحمل عنوانًا داخل الصورة).
           & $cdb.FullName -g -G -c ".lines; g; !teb; r; k; !analyze -v; u @rip L6; !address @rdi; !address @r8; q" $bin $lit 2>&1 | Out-String | Write-Host
 
+          # نفس السؤال بمفسّر ++C: إن كان العنوان نفسه فالعطل في كود مشترك لا في
+          # حلقة رست، وإن اختلف فكل حلقة تسقط في كودها. المقارنة بالعنوان لا بالوصف.
+          Write-Host "== cdb: literal program with ALIF_CPP_EVAL=1"
+          $env:ALIF_CPP_EVAL = "1"
+          & $cdb.FullName -g -G -c ".lines; g; r; !analyze -v; q" $bin $lit 2>&1 | Out-String | Write-Host
+          Remove-Item Env:\ALIF_CPP_EVAL
+
           # خريطة الرابط: الدالة التي تحتوي العنوان الحقيقي، لا أقرب رمز.
           $mapFile = "winBuild\x64\Release\Alif.map"
           if (Test-Path $mapFile) {
