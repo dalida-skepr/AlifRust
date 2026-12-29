@@ -687,9 +687,11 @@ jobs:
           rustup target add aarch64-linux-android
           # The switch renames symbols with objcopy, and the host objcopy cannot
           # read an aarch64 object; the NDK ships one that can.
-          make -j"$(nproc)" alif_release CPP="${CXX_BIN}" USTR_TARGET=aarch64-linux-android \
-               OBJECTS_TARGET=aarch64-linux-android \
-               RUNTIME_TARGET=aarch64-linux-android \
+          # RUST_TARGET is the one knob: every crate builds for aarch64. Passing
+          # per-crate targets one at a time is how this link died twice in a row -
+          # libalif_objects.a, then libalif_eval.a - each fix revealing the next
+          # host archive.
+          make -j"$(nproc)" alif_release CPP="${CXX_BIN}" RUST_TARGET=aarch64-linux-android \
                OBJCOPY="$TOOLCHAIN/bin/llvm-objcopy"
 
       - name: prove the cross build used only cross-built objects
