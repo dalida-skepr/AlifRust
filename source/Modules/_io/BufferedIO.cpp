@@ -77,7 +77,6 @@ AlifObject* alifRustBuf_fileno(void*);
 AlifObject* alifRustBuf_simpleFlush(void*);
 AlifObject* alifRustBuf_closedGet(void*);
 AlifObject* alifRustBuf_readAll(void*);
-AlifObject* alifRustBuf_readFast(void*, int64_t);
 AlifObject* alifRustBuf_deallocWarn(void*, void*);
 int32_t alifRustBuf_closed(void*);
 
@@ -770,7 +769,6 @@ static AlifObject* _bufferedReader_readAll(Buffered* self) {
 #endif /* ALIF_RUST_MODULES */
 
 
-#ifndef ALIF_RUST_MODULES
 static AlifObject* _bufferedReader_readFast(Buffered* self, AlifSizeT n) { // 1759
 	AlifSizeT current_size{};
 
@@ -783,11 +781,6 @@ static AlifObject* _bufferedReader_readFast(Buffered* self, AlifSizeT n) { // 17
 	}
 	return ALIF_NONE;
 }
-#else /* ALIF_RUST_MODULES */
-static AlifObject* _bufferedReader_readFast(Buffered* self, AlifSizeT n) {
-	return alifRustBuf_readFast((void*)self, (int64_t)n);
-}
-#endif /* ALIF_RUST_MODULES */
 
 
 

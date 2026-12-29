@@ -349,22 +349,3 @@ pub unsafe extern "C" fn alifRustBuf_readAll(self_: P) -> P {
     }
     res
 }
-
-/// `_bufferedReader_readFast` — منقولة بحرفها. تُرجع `ALIF_NONE` حين لا يكفي
-/// المخزن، فيكمل `_io_Buffered_readImpl` إلى `readAll` (فرع القراءة العامة معلَّق
-/// في المرجع نفسه).
-#[no_mangle]
-pub unsafe extern "C" fn alifRustBuf_readFast(self_: P, n: i64) -> P {
-    let current_size: i64 = alifRustC_bufReadahead(self_);
-    if n <= current_size {
-        let res = alifRustC_bytesFromStringAndSize(
-            alifRustC_bufBufferAt(self_) as *const std::ffi::c_char,
-            n,
-        );
-        if !res.is_null() {
-            alifRustC_bufAdvancePos(self_, n);
-        }
-        return res;
-    }
-    alifRustC_ioNonePtr()
-}
