@@ -1,7 +1,8 @@
-# COVERAGE NOTE: this program exercises membership on literal containers, which does not go
-# through the C++ contains slot - breaking list_contains in ++C left every line here unchanged
-# while objops01_matrix caught it. The slot itself is covered by objops01_matrix; this program
-# covers the literal-container path. Its text line pins the text membership defect (objstr19).
+# COVERAGE NOTE, measured: every list here is a literal, and membership against a literal list
+# never reaches the runtime contains slot - it is decided before the call. Breaking list_contains
+# in ++C leaves this whole program unchanged, while the same probe on a variable list flips from
+# خطأ to صح. So this program covers the compile-time path; objops01_matrix, which uses a variable,
+# covers the runtime one. Its text line pins the text membership defect (objstr19).
 # Membership and comparison edges: substring against the empty string, equality inside
 # containers, a dict searching keys and not values, range bounds, and which mixed
 # comparisons answer instead of raising.
