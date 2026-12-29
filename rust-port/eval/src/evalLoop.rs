@@ -2274,7 +2274,13 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(2);
                 let value = *stackPointer.sub(1);
-                let isNone = value.bits == alifRustC_eval_noneBits();
+                // The stack ref is tagged: bit 0 marks an object that is
+                // immortal, so its reference is deferred. None arrives tagged
+                // from a subscript (a dict lookup hands back an immortal ref)
+                // and untagged from a constant, so comparing raw bits said
+                // "not None" for a None that came out of a dict, and the
+                // guard ran its body. Compare the object pointer, not the tag.
+                let isNone = value.bits & !1 == alifRustC_eval_noneBits() & !1;
                 if !isNone {
                     stackRefClose(value);
                 }
