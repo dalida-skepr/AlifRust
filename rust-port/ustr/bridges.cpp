@@ -372,6 +372,17 @@ void alifRustC_decref(AlifObject* _o) {
 	ALIF_XDECREF(_o);
 }
 
+/* نفس المعنى بالاسمين الذين تناديهما حزم أخرى: XDECREF صريحًا، وINCREF وحده
+   حين لا يقابله تحرير. كانت نسخًا في compiler/bridges_extra.cpp فصارت هنا،
+   لأن الواجهة الواحدة تُعرَّف في مكان واحد. */
+void alifRustC_xdecref(AlifObject* _o) {
+	ALIF_XDECREF(_o);
+}
+
+void alifRustC_increfOnly(AlifObject* _o) {
+	ALIF_INCREF(_o);
+}
+
 /* الحاوية تُفتح هنا: alifSequence_fast والقسم الحرج (يُقفل للقائمة بالضبط
    وحدها)، ويبقى المقبض مفتوحًا ما دامت العناصر تُقرأ، لأن القفل هو ما يحميها.
    المنطق كله - الطول والنسخ - في رست. */

@@ -71,13 +71,6 @@
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_parser_bridges.obj</ObjectFileName>
     </ClCompile>
-    <ClCompile Include="..\rust-port\parser\shim.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_parser_shim.obj</ObjectFileName>
-    </ClCompile>
     <ClCompile Include="..\rust-port\compiler\bridges.cpp">
       <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
            they all default to the same bridges.obj in one IntDir: with /MP

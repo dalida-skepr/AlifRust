@@ -620,12 +620,6 @@ int32_t alifRustC_fmtLayoutOffsets(uint64_t* _out, int32_t _n) {
 	return 0;
 }
 
-void* alifRustC_excValueError(void) {
-	return (void*)_alifExcValueError_;
-}
 
-void alifRustC_errSetString(void* _exc, const char* _msg) {
-	alifErr_setString((AlifObject*)_exc, _msg);
-}
 
 }

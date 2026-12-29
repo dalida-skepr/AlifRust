@@ -9,8 +9,6 @@ extern "C" void alifRustC_clearObj(void* slot) {
     ALIF_CLEAR(*p);
 }
 
-extern "C" void alifRustC_decref(void* o) { ALIF_DECREF((AlifObject*)o); }
-extern "C" void alifRustC_xdecref(void* o) { ALIF_XDECREF((AlifObject*)o); }
 extern "C" void* alifRustC_newref(void* o) { ALIF_INCREF((AlifObject*)o); return o; }
 
 extern "C" void* alifRustC_dictNew(int64_t size) { return (void*)alifDict_new(); }
@@ -74,7 +72,6 @@ extern "C" int alifRustC_astModuleType(void* m) { return (int)((Module*)m)->type
 // Macro-only helpers the generated code names directly.
 extern "C" void* alifRustC_str_dotLocals(void) { return &ALIF_STR(DotLocals); }
 extern "C" void* alifRustC_latin1Chr(char c) { return (void*)ALIF_LATIN1_CHR(c); }
-extern "C" void alifRustC_increfOnly(void* o) { ALIF_INCREF((AlifObject*)o); }
 extern "C" int alifRustC_frozenSetCheckExact(void* o) { return ALIFFROZENSET_CHECKEXACT((AlifObject*)o); }
 extern "C" int64_t alifRustC_setGetSize(void* o) { return ALIFSET_GET_SIZE((AlifObject*)o); }
 
