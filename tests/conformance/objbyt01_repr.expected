@@ -1,0 +1,6 @@
+b'abc'
+b''
+b'a\tb'
+b'a\\b'
+b'\x00\xff'
+b'\xd8\xb3'
