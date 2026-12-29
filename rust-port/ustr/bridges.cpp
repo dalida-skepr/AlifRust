@@ -174,9 +174,6 @@ int alifRustC_ustrCheck(AlifObject* _o) {
 	return ALIFUSTR_CHECK(_o) ? 1 : 0;
 }
 
-uint32_t alifRustC_ustrMaxChar(AlifObject* _o) {
-	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
-}
 
 /* ---- الإنشاء ---- */
 
@@ -470,6 +467,19 @@ int32_t alifRustC_ustrIsCased(uint32_t _c) {
 /* المسار الأسكي في ++C جدول 256 مدخلًا لا حلقة حساب؛ نمرّره كما هو. */
 void alifRustC_bytesLower(char* _dst, const char* _src, int64_t _len) {
 	_alifBytes_lower(_dst, _src, (AlifSizeT)_len);
+}
+
+}
+
+extern "C" {
+
+
+uint32_t alifRustC_ustrMaxChar(AlifObject* _o) {
+	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
+}
+
+void alifRustC_ustrWriteAt(AlifObject* _o, int64_t _pos, uint32_t _c) {
+	ALIFUSTR_WRITE(ALIFUSTR_KIND(_o), ALIFUSTR_DATA(_o), (AlifSizeT)_pos, (AlifUCS4)_c);
 }
 
 }

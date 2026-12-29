@@ -2448,3 +2448,88 @@ pub unsafe extern "C" fn alifRustUStr_lStrip(self_: P, sep: P) -> P {
 pub unsafe extern "C" fn alifRustUStr_rStrip(self_: P, sep: P) -> P {
     alifRustUStr_argStrip(self_, STRIP_RIGHT, sep)
 }
+
+// ---- copy_characters ----
+//
+// النسخ فوق التخطيط: النوع والبيانات تأتي من الجسور، والوحدات تُقرأ وتُكتب
+// بالحجم الذي يحدده النوع. لا حقل بنية يُلمس هنا.
+
+extern "C" {
+    fn alifRustC_ustrWriteAt(o: P, pos: i64, c: u32);
+}
+
+unsafe fn read_unit(data: *const u8, kind: i32, index: i64) -> u32 {
+    match kind {
+        1 => *(data.add(index as usize)) as u32,
+        2 => *((data as *const u16).add(index as usize)) as u32,
+        _ => *((data as *const u32).add(index as usize)),
+    }
+}
+
+unsafe fn write_unit(data: *mut u8, kind: i32, index: i64, c: u32) {
+    match kind {
+        1 => *(data.add(index as usize)) = c as u8,
+        2 => *((data as *mut u16).add(index as usize)) = c as u16,
+        _ => *((data as *mut u32).add(index as usize)) = c,
+    }
+}
+
+/// نسخ `how_many` وحدة من `from` إلى `to`، مع تحويل النوع عند اختلافه.
+/// `check_max_char` يمنع النزول إلى نوع أضيق إذا لم يتسع المحرف، ويرفض
+/// أيضاً نسخ محرف غير ASCII إلى نص ASCII.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_copyCharactersRaw(
+    to: P,
+    to_start: i64,
+    from: P,
+    from_start: i64,
+    how_many: i64,
+    check_max_char: i32,
+) -> i32 {
+    if how_many == 0 {
+        return 0;
+    }
+    ensure_layout();
+
+    let from_kind = alifRustC_ustrKind(from);
+    let to_kind = alifRustC_ustrKind(to);
+    let from_data = alifRustC_ustrData(from) as *const u8;
+    let to_data = alifRustC_ustrDataMut(to) as *mut u8;
+
+    if from_kind == to_kind {
+        if check_max_char != 0
+            && alifRustC_ustrIsAscii(from) == 0
+            && alifRustC_ustrIsAscii(to) != 0
+        {
+            // ++C يفحص من أول النص لا من `fromStart`، وهذا ما يُحاكى.
+            for i in 0..how_many {
+                if read_unit(from_data, from_kind, i) >= 128 {
+                    return -1;
+                }
+            }
+        }
+        core::ptr::copy_nonoverlapping(
+            from_data.add((from_kind as usize) * (from_start as usize)),
+            to_data.add((to_kind as usize) * (to_start as usize)),
+            (to_kind as usize) * (how_many as usize),
+        );
+        return 0;
+    }
+
+    if check_max_char != 0 {
+        let to_max = alifRustC_ustrMaxChar(to);
+        for i in 0..how_many {
+            let c = read_unit(from_data, from_kind, from_start + i);
+            if c > to_max {
+                return -1;
+            }
+            write_unit(to_data, to_kind, to_start + i, c);
+        }
+    } else {
+        for i in 0..how_many {
+            let c = read_unit(from_data, from_kind, from_start + i);
+            write_unit(to_data, to_kind, to_start + i, c);
+        }
+    }
+    0
+}
