@@ -79,13 +79,11 @@ jobs:
 
       # The MSVC counterpart of switch_prep.sh, derived from the switch sources so it
       # cannot drift from what the crates took over.
-      - name: generate the per-file symbol renames
-        run: python scripts/gen-win-renames.py
-
-      # The interpreter sources, from the same wildcard rule the Linux Makefile
-      # uses. Both projects import the result, so a new file lands in both without
-      # anyone editing a project file.
-      - name: generate the interpreter source list
+      # One file, one generator: the interpreter sources (from the same wildcard
+      # rule the Linux Makefile uses) each carrying its own <name>=<name>_cpp
+      # renames. Two props files meant an import order that silently disabled the
+      # renames, and a rename set that lives apart from its file is a trap.
+      - name: generate the Windows source list and renames
         run: python scripts/gen-win-sources.py
 
       - name: Build
