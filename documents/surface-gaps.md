@@ -109,6 +109,18 @@ The names are the port's, not the C++ module's: `الوقت` exposes `الان`,
 C++ `TimeModule.cpp` names `نوم` and `تاريخ` are absent (objmod12_time_module_surface). A reader of the C++
 source gets خطأ_صفة on every name they try, which is what made this look like an empty module at first.
 
+## A program cannot import another file of its own
+
+There is no user module path. `استورد وحدة_مهارة` raises خطأ_مكتبة_غير_موجودة even when
+`tests/conformance/modules/وحدة_مهارة.alif` exists beside the program - the only importable names are the
+builtin modules and the packages bundled from `library/`. Four programs already pin the failure rather than
+a success: mod03_own_module, mod04_star, imp01_module and imp02_from_as all expect
+"لا يوجد وحدة باسم وحدة_مهارة".
+
+So a multi-file program is not possible today except by putting the second file into `library/`, which is a
+different thing: the library is loaded at startup as a bundle, so every program pays for it whether it
+imports it or not (see the startup measurement in rust-port/NOTES.md).
+
 ## Modules that do not exist
 
 `استورد مارشال` raises خطأ_مكتبة_غير_موجودة, so Marshal cannot be reached from the language at all -
