@@ -91,3 +91,24 @@ at a named commit, so a future disagreement can still be settled by building it.
 3. **Whether the two-binary diff is kept in history as a tool** for the object-model stage, which will
    want to compare against a C++ build again. `scripts/build-reference.sh` builds one from any commit,
    so the answer may be "no tool needed, the script plus a commit is enough".
+
+## S7a, measured: the 55 split by the file that emits them
+
+The first pass of S7a produced a split that decides what each handler needs, and one negative result
+worth recording: a program written with the obvious constructs (set, tuple, unary minus, tuple unpack,
+keyword call, star call, class body) reached **none** of the 55. The constructs that emit them are not
+the ones that look like they should, which is the S1 lesson again, so the ledger is built from the
+emitter rather than from intuition.
+
+| emitter | handlers | what a program needs |
+|---|---|---|
+| `Codegen.cpp` | 40 | an ordinary language construct; these are testable today |
+| `Specialize.cpp` | 10 | a hot loop of the right operand types, because the adaptive counter has to fire before the specialised form is written. `BINARY_OP_ADD_INT` and its siblings are reachable only this way |
+| `AlifAssemble.cpp` | 3 | `EXTENDED_ARG` needs an operand above 255 (three attempts failed to produce one: 300 integer constants, 300 string constants, a 300-statement if-body); `JUMP_BACKWARD_NO_INTERRUPT` needs a loop the assembler picks it for; `CACHE` is padding and is never dispatched, so it is unreachable by design and its handler is dead code in both builds |
+| `FlowGraph.cpp` | 2 | `LOAD_FAST_CHECK` and `STORE_FAST_STORE_FAST` are peephole forms; the construct that produces them is in the flow graph, not in the parser |
+
+So the work is 40 programs first, then 10 that need deliberate hot loops, then the 3 assembly forms and
+2 peephole forms, of which `CACHE` is already established as unreachable.
+
+The 40, by id: 4, 5, 6, 8, 9, 10, 13, 21, 22, 28, 30, 39, 40, 41, 45, 47, 48, 50, 51, 53, 57, 61, 63,
+64, 69, 70, 71, 76, 90, 91, 92, 96, 99, 100, 102, 103, 104, 106, 110, 114.
