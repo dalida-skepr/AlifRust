@@ -7,4 +7,3 @@ conf328_int_percent  # the shipped build's % on ints differs from the reference;
 conf430_format_specifiers  # the shipped build's format specifiers differ from the reference; port bug, owned by the string and formatter lane
 235_format_specifiers  # same divergence, corpus spelling; owned by the string and formatter lane
 numfmt05_int_percent  # same divergence, corpus spelling; owned by the string and formatter lane
-crash01_plus_types  # port raises خطأ_نوع for نص + رقم; the reference segfaults (عيب ١٩). The port is right here and the reference is wrong.
