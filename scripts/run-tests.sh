@@ -39,6 +39,19 @@ if ! python3 "$ROOT/scripts/check-negative-assertions.py"; then
     echo "run-tests: a negative assertion cannot fail - see the lines above" >&2
     exit 1
 fi
+# A gate that hangs is not a gate that passed. Two limits, both counted as failures
+# with their own name:
+#   GATE_TEST_TIMEOUT  seconds a single program may run (default 60)
+#   GATE_TIMEOUT       seconds the whole run may take (default 1800)
+# The whole-run limit prints "inconclusive" and exits 2 rather than reporting a
+# partial pass: a slow sabotage and a clean run must never look the same from
+# outside, which is exactly what happened once when a sabotaged build outran the
+# caller's timeout and printed nothing.
+GATE_TEST_TIMEOUT="${GATE_TEST_TIMEOUT:-60}"
+GATE_TIMEOUT="${GATE_TIMEOUT:-1800}"
+START_TIME=$(date +%s)
+timedOut=0
+
 
 recorded=0
 pass=0
@@ -63,7 +76,7 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
         outFile=$(mktemp)
         envFile="${t%.alif}.env"
         if [ -f "$envFile" ]; then
-            env $(cat "$envFile") "$BIN" "$t" > "$outFile" 2>&1
+            env $(cat "$envFile") timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > "$outFile" 2>&1
         else
             "$BIN" "$t" > "$outFile" 2>&1
         fi
@@ -84,8 +97,14 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
     fi
     if [ ! -f "$exp" ]; then
         if grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
-            "$BIN" "$t" > /dev/null 2>&1
+            timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > /dev/null 2>&1
             rc=$?
+            if [ "$rc" -eq 124 ]; then
+                fail=$((fail + 1))
+                timedOut=$((timedOut + 1))
+                echo "FAIL [$LABEL] $t TIMEOUT after ${GATE_TEST_TIMEOUT}s"
+                continue
+            fi
             if [ "$rc" -ge 128 ]; then
                 known=$((known + 1))
                 echo "KNOWN-CRASH [$LABEL] $t (rc=$rc)"
@@ -109,9 +128,21 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
     if [ -f "$envFile" ]; then
         env $(cat "$envFile") "$BIN" "$t" > "$outFile" 2>&1
     else
-        "$BIN" "$t" > "$outFile" 2>&1
+        timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > "$outFile" 2>&1
     fi
     rc=$?
+    if [ "$rc" -eq 124 ]; then
+        fail=$((fail + 1))
+        timedOut=$((timedOut + 1))
+        rm -f "$outFile"
+        echo "FAIL [$LABEL] $t TIMEOUT after ${GATE_TEST_TIMEOUT}s"
+        continue
+    fi
+    if [ $(( $(date +%s) - START_TIME )) -ge "$GATE_TIMEOUT" ]; then
+        echo "gate timed out at ${GATE_TIMEOUT} seconds, inconclusive: stopped at $t" >&2
+        echo "[$LABEL] INCONCLUSIVE - the run exceeded its budget, not a pass"
+        exit 2
+    fi
     got="$(norm < "$outFile")"
     rm -f "$outFile"
     if [ "$rc" -ge 128 ]; then
