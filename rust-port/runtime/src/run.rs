@@ -322,7 +322,19 @@ extern "C" {
     fn alifRustC_runCtxNew(file: P) -> P;
     fn alifRustC_runCtxSetSeen(ctx: P, seen: P);
     fn alifRustC_runCtxFree(ctx: P);
-    fn alifRustC_runPrintExceptionRecursive(ctx: P, value: P) -> c_int;
+    fn alifRustC_runCtxSeen(ctx: P) -> P;
+    fn alifRustC_runCauseMessage() -> *const std::ffi::c_char;
+    fn alifRustC_runContextMessage() -> *const std::ffi::c_char;
+    fn alifRustC_runEnterRecursiveCall(where_: *const std::ffi::c_char) -> c_int;
+    fn alifRustC_runLeaveRecursiveCall();
+    fn alifRustC_runLongFromVoidPtr(v: P) -> P;
+    fn alifRustC_runSetContains(set: P, key: P) -> c_int;
+    fn alifRustC_runSetAdd(set: P, key: P) -> c_int;
+    fn alifRustC_runExcGetCause(exc: P) -> P;
+    fn alifRustC_runExcGetContext(exc: P) -> P;
+    fn alifRustC_runExcSuppressContext(exc: P) -> c_int;
+    fn alifRustC_runFileWriteString(f: P, s: *const std::ffi::c_char) -> c_int;
+    fn alifRustC_runPrintException(ctx: P, value: P) -> c_int;
     fn alifRustC_idStderr() -> P;
     fn alifRustC_strStdout() -> P;
     fn alifRustC_runStderrWrite(m: *const std::ffi::c_char);
@@ -330,6 +342,12 @@ extern "C" {
     fn alifRustC_decref(o: P);
     fn alifRustC_nonePtr() -> P;
 }
+
+/// نصوص نداء التكرار ونص السطر، كما في ++C بايتًا ببايت.
+const MSG_PRINT_CHAINED: &[u8] = " في print_chained ".as_bytes();
+const MSG_PRINT_RECURSIVE: &[u8] = " في دالة printException_recursive ".as_bytes();
+const MSG_NEWLINE: &[u8] = "
+ ".as_bytes();
 
 /// رسالة المسار المفقود كما في المرجع بايتًا ببايت.
 const MSG_STDERR_MISSING: &[u8] = "النظام.إخراج_الخطأ مفقود\n\0".as_bytes();
@@ -441,6 +459,102 @@ pub unsafe extern "C" fn alifRustRun_errDisplay(_unused: P, value: P, tb: P) {
     alifRustC_decref(file);
 }
 
+/// `printException_recursive(ctx, value)` وما تحته: سلسلة الأسباب والسياق.
+/// منقولة بحرفها من ++C، بما فيها إدخال نداء التكرار وتحريره، ومجموعة seen التي
+/// تمنع الدوران، ونصّا السبب والسياق اللذان يبقيان في ++C ليبقى للنص موطن واحد.
+unsafe fn alifRustRun_seenLookup(ctx: P, value: P) -> bool {
+    let checkId = alifRustC_runLongFromVoidPtr(value);
+    if checkId.is_null() {
+        alifRustC_runErrClear();
+        return true;
+    }
+    let inSeen = alifRustC_runSetContains(alifRustC_runCtxSeen(ctx), checkId);
+    alifRustC_runDecRef(checkId);
+    if inSeen == -1 {
+        alifRustC_runErrClear();
+        return true;
+    }
+    inSeen == 1
+}
+
+unsafe fn alifRustRun_printChained(ctx: P, value: P, message: *const std::ffi::c_char) -> c_int {
+    let f = alifRustC_runCtxFile(ctx);
+    if alifRustC_runEnterRecursiveCall(MSG_PRINT_CHAINED.as_ptr() as *const _) != 0 {
+        return -1;
+    }
+    let res = alifRustRun_printExceptionRecursive(ctx, value);
+    alifRustC_runLeaveRecursiveCall();
+    if res < 0 {
+        return -1;
+    }
+    if alifRustC_runFileWriteString(f, MSG_NEWLINE.as_ptr() as *const _) < 0 {
+        return -1;
+    }
+    if alifRustC_runFileWriteString(f, message) < 0 {
+        return -1;
+    }
+    if alifRustC_runFileWriteString(f, MSG_NEWLINE.as_ptr() as *const _) < 0 {
+        return -1;
+    }
+    0
+}
+
+unsafe fn alifRustRun_causeAndContext(ctx: P, value: P) -> c_int {
+    let valueId = alifRustC_runLongFromVoidPtr(value);
+    if valueId.is_null() || alifRustC_runSetAdd(alifRustC_runCtxSeen(ctx), valueId) == -1 {
+        alifRustC_runErrClear();
+        alifRustC_runXDecRef(valueId);
+        return 0;
+    }
+    alifRustC_runDecRef(valueId);
+
+    if alifRustC_runExcInstanceCheck(value) == 0 {
+        return 0;
+    }
+
+    let cause = alifRustC_runExcGetCause(value);
+    if !cause.is_null() {
+        let mut err: c_int = 0;
+        if !alifRustRun_seenLookup(ctx, cause) {
+            err = alifRustRun_printChained(ctx, cause, alifRustC_runCauseMessage());
+        }
+        alifRustC_runDecRef(cause);
+        return err;
+    }
+    if alifRustC_runExcSuppressContext(value) != 0 {
+        return 0;
+    }
+    let context = alifRustC_runExcGetContext(value);
+    if !context.is_null() {
+        let mut err: c_int = 0;
+        if !alifRustRun_seenLookup(ctx, context) {
+            err = alifRustRun_printChained(ctx, context, alifRustC_runContextMessage());
+        }
+        alifRustC_runDecRef(context);
+        return err;
+    }
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_printExceptionRecursive(ctx: P, value: P) -> c_int {
+    if alifRustC_runEnterRecursiveCall(MSG_PRINT_RECURSIVE.as_ptr() as *const _) != 0 {
+        return -1;
+    }
+    if !alifRustC_runCtxSeen(ctx).is_null() {
+        if alifRustRun_causeAndContext(ctx, value) < 0 {
+            alifRustC_runLeaveRecursiveCall();
+            return -1;
+        }
+    }
+    if alifRustC_runPrintException(ctx, value) < 0 {
+        alifRustC_runLeaveRecursiveCall();
+        return -1;
+    }
+    alifRustC_runLeaveRecursiveCall();
+    0
+}
+
 /// `_alifErr_display(file, unused, value, tb)` — منقولة بحرفها: تثبيت التتبع إن جاء
 /// ولم يكن للاستثناء تتبع، ثم سياق طباعة فيه `file` ومجموعة `seen` تمنع الدوران،
 /// ثم printException_recursive، ثم تفريغ الملف. والمسح والنصّان كما في ++C.
@@ -464,7 +578,7 @@ unsafe fn alifRustRun_errDisplayInner(file: P, value: P, tb: P) {
     if seen.is_null() {
         alifRustC_runErrClear();
     }
-    if alifRustC_runPrintExceptionRecursive(ctx, value) < 0 {
+    if alifRustRun_printExceptionRecursive(ctx, value) < 0 {
         alifRustC_runErrClear();
         alifRustC_runStderrWrite(MSG_STDERR_MISSING.as_ptr() as *const _);
     }

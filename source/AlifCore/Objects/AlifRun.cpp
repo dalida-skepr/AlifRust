@@ -669,6 +669,8 @@ static const char _contextMessage_[] =
 "بينما يتم التعامل مع الخطأ في الأعلى, "
 "حدث خطأ آخر:\n";
 
+#ifndef ALIF_RUST_RUNTIME
+
 static AlifIntT printException_recursive(ExceptionPrintContext*, AlifObject*); // 967
 
 static AlifIntT print_chained(ExceptionPrintContext* _ctx, AlifObject* _value,
@@ -777,7 +779,6 @@ error:
 	return -1;
 }
 
-#ifndef ALIF_RUST_RUNTIME
 void _alifErr_display(AlifObject* file, AlifObject* unused,
 	AlifObject* value, AlifObject* tb) { // 1075
 	if (ALIFEXCEPTIONINSTANCE_CHECK(value)
@@ -1264,9 +1265,38 @@ void alifRustC_runCtxSetSeen(void* _ctx, void* _seen) {
 	((ExceptionPrintContext*)_ctx)->seen = (AlifObject*)_seen;
 }
 void alifRustC_runCtxFree(void* _ctx) { delete (ExceptionPrintContext*)_ctx; }
-int32_t alifRustC_runPrintExceptionRecursive(void* _ctx, void* _value) {
-	return (int32_t)printException_recursive((ExceptionPrintContext*)_ctx,
-		(AlifObject*)_value);
+void* alifRustC_runCtxSeen(void* _ctx) {
+	return (void*)((ExceptionPrintContext*)_ctx)->seen;
+}
+const char* alifRustC_runCauseMessage(void) { return _causeMessage_; }
+const char* alifRustC_runContextMessage(void) { return _contextMessage_; }
+int32_t alifRustC_runEnterRecursiveCall(const char* _where) {
+	return (int32_t)_alif_enterRecursiveCall(_where);
+}
+void alifRustC_runLeaveRecursiveCall(void) { _alif_leaveRecursiveCall(); }
+void* alifRustC_runLongFromVoidPtr(void* _v) {
+	return (void*)alifLong_fromVoidPtr(_v);
+}
+int32_t alifRustC_runSetContains(void* _set, void* _key) {
+	return (int32_t)alifSet_contains((AlifObject*)_set, (AlifObject*)_key);
+}
+int32_t alifRustC_runSetAdd(void* _set, void* _key) {
+	return (int32_t)alifSet_add((AlifObject*)_set, (AlifObject*)_key);
+}
+void* alifRustC_runExcGetCause(void* _exc) {
+	return (void*)alifException_getCause((AlifObject*)_exc);
+}
+void* alifRustC_runExcGetContext(void* _exc) {
+	return (void*)alifException_getContext((AlifObject*)_exc);
+}
+int32_t alifRustC_runExcSuppressContext(void* _exc) {
+	return (int32_t)((AlifBaseExceptionObject*)_exc)->suppressContext;
+}
+int32_t alifRustC_runFileWriteString(void* _f, const char* _s) {
+	return (int32_t)alifFile_writeString(_s, (AlifObject*)_f);
+}
+int32_t alifRustC_runPrintException(void* _ctx, void* _value) {
+	return (int32_t)print_exception((ExceptionPrintContext*)_ctx, (AlifObject*)_value);
 }
 int32_t alifRustC_runSysSetAttr(void* _name, void* _value) {
 	return (int32_t)_alifSys_setAttr((AlifObject*)_name, (AlifObject*)_value);
