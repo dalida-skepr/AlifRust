@@ -756,8 +756,20 @@ unsafe fn number_token(s: &mut TokenState, t: &mut AlifToken, c0: i32, _p0: *con
                 }
                 c = tok_next_char(s);
             }
+            // ++C يستهلك بقية الأرقام ثم يتراجع خطوة واحدة، فالرمز يحمل كل
+            // الأرقام إلا الأخير، والذي بعده يصير رمزًا ثانيًا. التراجع عند أول
+            // رقم يعطي العمود الأول لا الأخير حين يتبع الأصفار رقمان.
             if is_digit(c) {
-                tok_backup(s, c);
+                c = tok_decimal_tail(s);
+                if c == 0 {
+                    return setup_token(s, t, ERRORTOKEN, null(), null());
+                }
+                if s.tokExtraTokens == 0 {
+                    // تراجعان: الأول يردّ المؤشر على المحرف الفاصل (tok_decimal_tail
+                    // يتجاوزه)، والثاني على آخر رقم، فيصير الرمز كل الأرقام إلا الأخير.
+                    tok_backup(s, c);
+                    tok_backup(s, c);
+                }
                 let pstart = s.start;
                 let pend = s.cur;
                 return setup_token(s, t, NUMBER, pstart, pend);
