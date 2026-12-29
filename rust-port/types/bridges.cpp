@@ -5,6 +5,26 @@
 #include "AlifCore_GlobalString.h"
 #include "AlifCore_Runtime.h"
 
+// تخطيط AlifTypeObject يُعكس في rust-port/types/src/layout.rs كثوابت، ولينكس
+// وحده كان يقيسها وقت التشغيل. على ويندوز قرأت رست `mro` بإزاحة خطأ فسقط
+// المفسّر عند التهيئة بـ 0xC0000005 (المكدّس: alifType_isSubType من
+// convert_simple). هنا تُثبَّت الإزاحات وقت البناء على المنصتين، فالفارق يفشل
+// البناء باسم الحقل بدل أن يقرأ مؤشّرًا فاسدًا.
+#define ALIF_TYPES_AT(NAME, EXPECTED) \
+	static_assert(offsetof(AlifTypeObject, NAME) == (EXPECTED), \
+		"إزاحة AlifTypeObject." #NAME " تخالف layout.rs: حدّث الثابت أو الحقل")
+
+static_assert(sizeof(AlifObject) == 32, "sizeof(AlifObject) يخالف OBJECT_SIZE في layout.rs");
+static_assert(offsetof(AlifObject, type) == 24, "AlifObject.type يخالف TYPE_OFFSET في layout.rs");
+ALIF_TYPES_AT(basicSize, 48);
+ALIF_TYPES_AT(itemSize, 56);
+ALIF_TYPES_AT(flags, 176);
+ALIF_TYPES_AT(base, 264);
+ALIF_TYPES_AT(alloc, 312);
+ALIF_TYPES_AT(mro, 352);
+
+#undef ALIF_TYPES_AT
+
 // AlifTypeObject::alloc, called through the slot the type carries.
 extern "C" void* alifRustTypes_alloc(void* _type, AlifSizeT _nitems) {
 	AlifTypeObject* type = (AlifTypeObject*)_type;
