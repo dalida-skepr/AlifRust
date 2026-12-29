@@ -50,6 +50,7 @@ jobs:
       # is worse than no reference.
       - name: fetch the archived reference
         run: |
+          mkdir -p build
           curl -fsSL -o build/alif_cpp \
             "${{ github.server_url }}/${{ github.repository }}/releases/download/reference-d4d5688c/alif-reference-d4d5688c"
           echo "164af019a7da7f60fb72d0c2d63d8c30  build/alif_cpp" | md5sum -c -
