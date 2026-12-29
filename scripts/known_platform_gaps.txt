@@ -31,3 +31,11 @@ windows-freezemodule-binary
   _alifEval_vectorcall - which the Rust crates replace inside the interpreter and
   do not provide here. A green FreezeModule.exe is not evidence that the port
   works on Windows; it is the C++ interpreter's machinery driving a build tool.
+
+windows-modules-posix-check
+  scripts/check-posix-entrypoints.py does not run on Windows. The modules family
+  is not ported there (entry windows-modules), so all 49 names the checker derives
+  from posix.rs are absent from alif.exe by design. It was wired into the
+  FreezeModule project first, where it reported 49 of 49 missing on a tool that
+  never carries the module, then into Alif.vcxproj, where the answer is the same
+  for the same reason. It stays on Linux, where the module exists.
