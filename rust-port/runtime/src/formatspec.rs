@@ -1096,11 +1096,14 @@ pub unsafe extern "C" fn alifRustFormat_longInternal(
 
 // ---- long_formatBinary ----
 //
-// المسار النصّي وحده: `_alifLong_format` ينادي هذه الدالة، ومسارا الكاتب
-// والبايتات يبقيان في ++C. الحساب كما هو هناك بلا إصلاح: الطول `sz` يُحسب
-// بعدّ محارف والكتابة بعدد بايتات، و`count_arabicDigits` هي التي تجعلهما
-// يتفقان. والكتابة تبدأ من `data + sz` وتمشي إلى الخلف، فما زاد على `sz`
-// يقع قبل بداية المخزن ويضيع، ويبقى المقروء آخر `sz` بايتاً.
+// المساران معاً: النصّ (`_alifLong_format`) والكاتب (`_alifLong_formatWriter`)،
+// وكلاهما يبني البايتات بالدالة نفسها. مسار البايتات (_bytesWriter) يبقى في ++C
+// ولا منادي له في اللغة.
+//
+// الحساب كما هو في ++C بلا إصلاح: الطول `sz` يُحسب بعدّ محارف والكتابة بعدد
+// بايتات، و`count_arabicDigits` هي التي تجعلهما يتفقان. والكتابة تبدأ من
+// `data + sz` وتمشي إلى الخلف، فما زاد على `sz` يقع قبل بداية المخزن ويضيع،
+// ويبقى المقروء آخر `sz` بايتاً.
 
 extern "C" {
     fn alifRustC_fmtLongSizeA(o: P) -> i64;
@@ -1121,9 +1124,8 @@ unsafe fn count_arabic_digits(digits: &[u32], size_a: i64, ndigits: i64, shift: 
         let off = (bit % shift as i64) as u32;
         let dv: u32 = if di >= size_a as usize {
             // ++C يقرأ `digits[internalIndex]` خارج المصفوفة حين يزيد عدد
-            // الأنصاف على ما يحمله العدد (سالب ست عشري عند حدود 30 بت).
-            // اليوم يقرأ صفراً فيأتي الطول صحيحاً؛ القراءة نفسها مسجّلة في
-            // defects/d19، وهذه الدالة تحاكي ما يقرأه لا ما يقصده.
+            // الأنصاف على ما يحمله العدد. اليوم يقرأ صفراً فيأتي الطول صحيحاً؛
+            // القراءة تقع في حشو كتلة الكائن نفسه فلا تُرى من اللغة (defects/d19).
             0
         } else if off <= shift - 4 {
             (digits[di] >> off) & 0xF
@@ -1139,13 +1141,13 @@ unsafe fn count_arabic_digits(digits: &[u32], size_a: i64, ndigits: i64, shift: 
     count
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn alifRustFormat_longFormatBinary(o: P, base: i32, alternate: i32, is_ascii: i32) -> P {
+/// يبني بايتات النصّ وطوله `sz` كما يحسبهما ++C. `None` لأساس غير 16 و8 و2.
+unsafe fn binary_bytes(o: P, base: i32, alternate: i32, is_ascii: i32) -> Option<(Vec<u8>, i64)> {
     let bits: i32 = match base {
         16 => 4,
         8 => 3,
         2 => 1,
-        _ => return core::ptr::null_mut(),
+        _ => return None,
     };
     let shift = alifRustC_fmtLongShift() as u32;
     let size_a = alifRustC_fmtLongSizeA(o);
@@ -1176,7 +1178,8 @@ pub unsafe extern "C" fn alifRustFormat_longFormatBinary(o: P, base: i32, altern
     // الأرقام من الأقل دلالة إلى الأعلى، كما يقرأها ++C من المصفوفة.
     let mut raw: Vec<u8> = Vec::new();
     if size_a == 0 {
-        raw.push(b'0');
+        // قيمة الرقم لا محرفه: التحويل إلى محرف في الحلقة الأخيرة.
+        raw.push(0);
     } else {
         let mut accum: u64 = 0;
         let mut accumbits: i32 = 0;
@@ -1235,7 +1238,16 @@ pub unsafe extern "C" fn alifRustFormat_longFormatBinary(o: P, base: i32, altern
             out.push(ARABIC_LOW[(*d - 10) as usize]);
         }
     }
+    Some((out, sz))
+}
 
+/// مسار النصّ: نص بايتي (kind = 1) يحمل UTF-8، كما يفعل `alifUStr_new(sz, 'x')`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longFormatBinary(o: P, base: i32, alternate: i32, is_ascii: i32) -> P {
+    let (mut out, sz) = match binary_bytes(o, base, alternate, is_ascii) {
+        Some(v) => v,
+        None => return core::ptr::null_mut(),
+    };
     let n = if sz > 0 { sz as usize } else { 0 };
     if out.len() > n {
         // الفائض يقع قبل بداية المخزن في ++C، فالمقروء آخر `sz` بايتاً.
@@ -1245,4 +1257,27 @@ pub unsafe extern "C" fn alifRustFormat_longFormatBinary(o: P, base: i32, altern
     // إن كان `sz` أكبر من المكتوب يترك ++C وحدات غير مهيّأة في المقدمة، ولا
     // يمكن محاكاتها؛ لم يظهر هذا الحال في 426 حالة قِيست (defects/d19).
     alifRustC_fmtUStrFromBytes(out.as_ptr(), out.len() as i64)
+}
+
+/// مسار الكاتب: يحضّر `sz` محرفاً بحد أقصى 'x'، ثم يكتب كل بايت وحدةً عند
+/// موضعه من نهاية المدى، ثم يقدّم الموضع `sz` كما يفعل ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longFormatBinaryWriter(
+    w: P, o: P, base: i32, alternate: i32,
+) -> i32 {
+    let (out, sz) = match binary_bytes(o, base, alternate, 0) {
+        Some(v) => v,
+        None => return -1,
+    };
+    if alifRustC_fmtWriterPrepare(w, sz, b'x' as u32) == -1 {
+        return -1;
+    }
+    let n = if sz > 0 { sz as usize } else { 0 };
+    let start = alifRustC_fmtWriterPos(w);
+    let bytes: &[u8] = if out.len() > n { &out[out.len() - n..] } else { &out[..] };
+    for (i, b) in bytes.iter().enumerate() {
+        alifRustC_fmtWriteAt(w, start + i as i64, *b as u32);
+    }
+    alifRustC_fmtSetWriterPos(w, start + sz);
+    0
 }
