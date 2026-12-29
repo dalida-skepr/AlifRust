@@ -23,11 +23,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
+      # الالتزام القديم ليس في نسخة ضحلة، وfetch-depth: 1 أسقط checkout برمز 1.
       - name: checkout the reference commit
         uses: actions/checkout@v4
         with:
-          ref: d4d5688c
-          fetch-depth: 1
+          ref: d4d5688c4dc774753a1116a7b63c0317183d1072
+          fetch-depth: 0
 
       - name: Add MSBuild to PATH
         uses: microsoft/setup-msbuild@v2
