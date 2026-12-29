@@ -65,8 +65,33 @@ nothing can build one from a sequence.
 
 - list: `الحق`, `ازل`, `فرقع`, `فهرس`, `عد`, `اعكس`, `انسخ`, `مد`, `وسع` (objlist35_methods). A list
   has three methods - `اضف`, `ادرج`, `رتب` - and no pop, remove, count or reverse.
-- dict: `احصل`, `حدث`, `ازل`, `فرقع`, `انسخ` (objdict03_methods). A dict has `مفاتيح`, `قيم`, `عناصر`,
-  `احضر` and item access.
+- dict: `احصل`, `حدث`, `ازل`, `فرقع`, `انسخ`, `امسح`, `افرغ`, `اخرج`, `تحديث`, `ضع_افتراضي`
+  (objdict03_methods, objdict06_growth). A dict has five methods - `مفاتيح`, `قيم`, `عناصر`, `احضر`,
+  `اسحب` - and item access; there is no copy, clear, update, setdefault or popitem. `اسحب` on a missing
+  key with no default raises خطأ_نظام in both builds rather than خطأ_مفتاح
+  (documents/reference-defect-dict-pop.md). Of the three views only
+  `عناصر` iterates: `مفاتيح` and `قيم` print and then raise خطأ_نوع ('مفاتيح_فهرس' / 'قيم_فهرس' object
+  is not iterable), so `لكل م في د.مفاتيح()` dies (objdict01_views, objdict07_iteration).
+
+  The eight absent names above are probes, not a sentence to trust. Re-run them:
+
+  ```
+  د = {"ا": 1}
+  حاول:
+  	ع = د.نسخ
+  خلل خطأ_صفة ك خ:
+  	اطبع("نسخ:", نص(خ))
+  ```
+
+  repeated for `امسح`, `افرغ`, `اخرج`, `تحديث`, `حدث`, `ضع_افتراضي`, `ازل`. Measured on the reference
+  binary (md5 164af019) and on the shipped build (md5 57781a7c), identical on both - every one answers
+  خطأ_صفة: الكائن 'فهرس' لا يملك هذه الصفة '<the name>'. Note the trap that cost a second probe:
+  `د.احضر("نسخ")` returns عدم for every one of them, because `احضر` is a get with a default, so asking a
+  dict about a method through `احضر` proves nothing at all.
+
+  A module can have the same shape one level up: `استورد الوقت` succeeds, the object is a real وحدة,
+  and every name on it raises خطأ_صفة - a surface that answers the import and then has nothing behind it
+  (objmod12_time_module_names).
 - text: `شريط`, `شريط_يسار`, `شريط_يمين`, `استبدال`, `انقسام`, `اعلى`, `ادنى`, `عد`, `بداية`, `انضم`
   (objstr17_methods). Text has `اوجد`, `طول`, `نص` and operators - no strip, no replace, no split, no
   case conversion.
