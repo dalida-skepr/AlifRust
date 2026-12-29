@@ -4782,7 +4782,7 @@ object overrides, so porting it would add code nothing runs:
 | function | overridden by |
 |---|---|
 | closeImpl | Buffered/TextIO close |
-| readlineImpl | TextIO.cpp:1457 _ioTextIOWrapper_readlineImpl |
+| readlineImpl | TextIO.cpp:1457 _ioTextIOWrapper_readlineImpl — والغطاء نفسه ميت، انظر القسم الأخير |
 | seekableImpl | BufferedIO.cpp:274, FileIO.cpp:482 |
 | readableImpl | BufferedIO.cpp:280, FileIO.cpp:470 |
 | writableImpl | BufferedIO.cpp:286, FileIO.cpp:476 |
@@ -4805,3 +4805,30 @@ So the unit is about 170 lines and roughly 25 bridges, and the halves are not se
 `readFast` falls through to the buffer fields `readAll` resets. That is two sittings at
 the pace the rest of this file has gone, and the first one should be `readAll` plus the
 buffer-field accessors, with `readFast` and `readImpl` after it.
+
+## ما لا تستدعيه اللغة من _io: ثلاث قياسات من مسار المدونة (٢٩ ديسمبر)
+
+قِيست هذه في مسار المدونة على الغلاف النصي، لا بالقراءة في المصدر، وهي تحدّ ما يستحق
+النقل:
+
+1. **لا قراءة بالأسطر.** `قرا_سطر` و`سطر` و`قراءة_سطر` ترفع `خطأ_صفة` على الغلاف
+   النصي: الصفة غير موجودة أصلًا، فليست دالةً تفشل بل دالةً لا تُرى.
+2. **لا تكرار على ملف نصي.** `لكل س في ن` يرفع `خطأ_نوع: كائن لا يمكن التكرار عليه`،
+   فالمسار الذي يقرأ سطرًا لكل دورة في `_ioTextIOWrapper_iterNext` لا يُبلغ.
+3. **`اقرا(n)` يعمل**، وكذلك القراءة بلا وسيط.
+
+الأثر على الشريحة القادمة: الجدول أعلاه يقول إن `_io_IOBase_readlineImpl` يغطيه
+`_ioTextIOWrapper_readlineImpl` — صحيح، لكن **الغطاء نفسه ميت** بحسب القياس الأول.
+فالعائلة كلها (`readlineImpl`، `_ioTextIOWrapper_readline`، `iterNext`، و`readAll` من
+جهة النص إن وُجد) تبقى في ++C ولا تُنقل: نقلها يضيف سطحًا لا يبلغه برنامج. وهذا
+استثناء صريح من «انقل ما بقي»: البقية هنا لا يسقط شيء بحذفها، والفرق بين «لم أبلغها»
+و«لا يمكن بلوغها» هو ما يجعل الحذف آمنًا.
+
+في المقابل، مسار `اقرا` حيّ بالقياس الثالث، فوحدة القراءة المخزَّنة
+(`_bufferedReader_readAll` ثم `readFast` ثم `readImpl`) تبقى كما وُزِّنت في القسم
+السابق. الشرط الذي أضعه على كل دالة في هذه الوحدة: أن يكون لها مستدعٍ في مسار
+`اقرا` وحدها، وإلا بقيت في ++C.
+
+**خطأان مختلفان لنفس خطأ المستخدم.** القراءة من كاتب مغلق ترفع `خطأ_صفة`، ومن قارئ
+مغلق ترفع `خطأ_قيمة`. مسجَّل في `problems-لغة-ألف.md` ومتروك بلا إصلاح: توحيد الصنف
+قرار في اللغة لا في المنفذ.
