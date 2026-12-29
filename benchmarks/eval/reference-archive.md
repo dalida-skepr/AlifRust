@@ -1,28 +1,47 @@
 # The pre-deletion reference binary
 
 The C++ evaluation loop is the second opinion for every handler the Rust loop runs. Deleting it is
-only safe if the second opinion stays reachable, and it does: this commit is the last one that can
-build it, so the binary is reproducible from history rather than kept as an opaque file.
+only safe if the second opinion stays reachable, and it does: the commit below is on `origin/main` and
+builds the reference, so the binary is reproducible from history rather than kept as an opaque file.
 
-| fact | value |
-|---|---|
-| commit | `13748e94a9bff7c7b1de8b63d6b86d6cdfc9b385` |
-| build time | 2026-12-29 07:34:12 EET |
-| size | 7,805,648 bytes |
-| md5 | `7ec2ace6e81ad038a6ec02ba6363f619` |
-| profile | C++-only: `make release`, no `USE_RUST_EVAL` (nm shows no `alifRustEval_alifEval_evalFrameDefault`) |
-| gate at that build | 568 passed, 0 failed, 4 known diffs, 2 known crashes |
+Both binaries were rebuilt from that commit on 2026-12-29 and measured; the sizes and hashes below are
+from those builds, not copied forward.
 
-Rebuild it from this commit with:
+| | reference build (canonical) | C++-only default build |
+|---|---|---|
+| recipe | `scripts/build-reference.sh` flags: `USE_RUST_LEXER=0 USE_RUST_PARSER=0 USE_RUST_COMPILER=0 USE_RUST_EVAL=0 USE_RUST_CLI=0 USE_RUST_TYPES=0 USE_RUST_MODULES=0 USE_RUST_RUNTIME=0 USE_RUST_USTR=1` | `make release`, no `USE_RUST_EVAL` |
+| size | 7,443,600 bytes | 7,805,648 bytes |
+| md5 | `164af019a7da7f60fb72d0c2d63d8c30` | `7ec2ace6e81ad038a6ec02ba6363f619` |
+| commit | `d4d5688c` (origin/main, pre-deletion) | `d4d5688c` |
 
-    git worktree add /tmp/ref 13748e94
-    source scripts/rust-env.sh          # cargo is at /workspace/toolchain/cargo/bin
-    cd /tmp/ref/linuxBuild && make release
+The canonical reference is the one the corpus expectations are recorded against, and it is the binary
+to run a class C disagreement through. The default build is the same C++ loop with the other lanes'
+Rust crates linked in; it is what the frame-counter measurements were taken on.
 
-Why it matters: the 53 handlers in class C of `coverage-ledger.md` are executed by nothing in this
-tree. After the deletion they have one implementation and no second opinion, and the only way to
-settle a future disagreement about what one of them should do is to run the same program against a
-binary built here. The same is true for the 72 class B handlers if a startup-path regression is ever
-suspected: this binary is the only remaining witness of how the C++ loop behaved.
+Rebuild either from that commit:
+
+    git worktree add /tmp/ref d4d5688c
+    source scripts/rust-env.sh          # cargo lives at /workspace/toolchain/cargo/bin
+    cd /tmp/ref/linuxBuild && ./../../scripts/build-reference.sh   # canonical reference
+    # or: make release                    # C++-only default build
+
+## A hash that was wrong, and why
+
+The first version of this file named `13748e94`. That commit was a head of this branch before a
+rebase, it was never pushed, and it does not exist on origin - the build lane was right to refuse it.
+An archive that names an unreachable commit is not an archive. The commit above is reachable, and the
+default build from it reproduces the archived binary byte for byte (`7ec2ace6`, 7,805,648), so the tree
+was always reproducible; only the hash was stale.
+
+The size difference between the two columns is the flag set, not the tree: the canonical reference
+builds every other lane as C++ (`USE_RUST_*=0`) while the default build links their Rust crates.
+
+## Why it matters after the deletion
+
+The 53 handlers in class C of `coverage-ledger.md` are executed by nothing in this tree. After the
+deletion they have one implementation and no second opinion, and the only way to settle a future
+disagreement about what one of them should do is to run the same program against a binary built here.
+The same is true for the 72 class B handlers if a startup-path regression is ever suspected: this
+binary is the only remaining witness of how the C++ loop behaved.
 
 Do not delete this file when the loop is deleted. It is the record that the reference survives.
