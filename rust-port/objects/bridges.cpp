@@ -11,6 +11,7 @@
 #include "FloatObject.h"
 #include "LongObject.h"
 #include "AlifCore_Long.h"
+#include "AlifCore_ModSupport.h"
 #include "AlifCore_Abstract.h"
 #include "SetObject.h"
 #include "StringLib/Equal.h"
@@ -361,4 +362,17 @@ extern "C" {
 	}
 	AlifObject* alifRustC_objects_floatFromString(AlifObject* _x) { return alifFloat_fromString(_x); }
 	AlifObject* alifRustC_objects_numberFloat(AlifObject* _x) { return alifNumber_float(_x); }
+}
+
+extern "C" {
+	AlifIntT alifRustC_objects_noKwNames(AlifObject* _kwnames) {
+		return _ALIFARG_NOKWNAMES("عشري", _kwnames) ? 1 : 0;
+	}
+	AlifSizeT alifRustC_objects_vectorCallNargs(AlifUSizeT _nargsf) {
+		return (AlifSizeT)ALIFVECTORCALL_NARGS(_nargsf);
+	}
+	AlifIntT alifRustC_objects_checkPositional(AlifSizeT _nargs, AlifSizeT _min, AlifSizeT _max) {
+		return _ALIFARG_CHECKPOSITIONAL("عشري", _nargs, _min, _max) ? 1 : 0;
+	}
+	AlifObject* alifRustC_objects_longFromDouble(double _v) { return alifLong_fromDouble(_v); }
 }
