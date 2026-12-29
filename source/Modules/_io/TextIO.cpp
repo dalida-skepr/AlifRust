@@ -1626,5 +1626,35 @@ void alifRustC_textReadFlags(void* _self, int32_t* _translate, int32_t* _univers
 	*_universal = self->readuniversal ? 1 : 0;
 	*_nl = (void*)self->readnl;
 }
+/* ---- الدوال الساكنة التي تُنادى ولا تُنسخ، وحارسا الإغلاق والربط ----
+   الحارس يبقى ماكرو في ++C ويُغلَّف هنا: الماكرو يُرجع nullptr من الدالة المحيطة
+   عند الفشل، فالجسر يرجع ALIF_TRUE عند النجاح فقط. */
+int32_t alifRustC_textWriteFlush(void* _self) {
+	return (int32_t)_textIOWrapper_writeFlush((TextIO*)_self);
+}
+int32_t alifRustC_textReadChunk(void* _self, int64_t _hint) {
+	return (int32_t)textIOWrapper_readChunk((TextIO*)_self, (AlifSizeT)_hint);
+}
+void alifRustC_textSetDecodedChars(void* _self, void* _chars) {
+	textIOWrapper_setDecodedChars((TextIO*)_self, (AlifObject*)_chars);
+}
+/* سبعة وسائط: الأعلام الثلاثة تُمرَّر كما هي، والناتج الثاني عبر consumed */
+int64_t alifRustC_findLineEnding(int32_t _translated, int32_t _universal, void* _readnl,
+	int32_t _kind, const char* _start, const char* _end, int64_t* _consumed)
+{
+	return (int64_t)_alifIO_findLineEnding(_translated, _universal, (AlifObject*)_readnl,
+		_kind, _start, _end, (AlifSizeT*)_consumed);
+}
+int32_t alifRustC_ioTrapEintr(void) { return (int32_t)_alifIO_trapEintr(); }
+void* alifRustC_textCheckClosed(void* _self) {
+	TextIO* self = (TextIO*)_self;
+	CHECK_CLOSED(self);
+	return (void*)ALIF_TRUE;
+}
+void* alifRustC_textCheckAttached(void* _self) {
+	TextIO* self = (TextIO*)_self;
+	CHECK_ATTACHED(self);
+	return (void*)ALIF_TRUE;
+}
 }
 #endif /* ALIF_RUST_MODULES */
