@@ -139,8 +139,13 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
         continue
     fi
     if [ "$ok" = "1" ]; then
-        if awk '{print $1}' scripts/conformance_known_diffs.txt 2>/dev/null \
-            | grep -qx "$(basename "${t%.alif}")"; then
+        name="$(basename "${t%.alif}")"
+        if awk '$1 == n && $2 == "deliberate" { found = 1 } END { exit !found }' \
+            n="$name" scripts/conformance_known_diffs.txt 2>/dev/null; then
+            # افتراق مقصود: مطابقته لملفه المتوقّع هي الوضع الطبيعي، لا سطر قديم.
+            echo "DELIBERATE-DIVERGENCE [$LABEL] $t (intentional, see scripts/conformance_known_diffs.txt; the line stays)"
+        elif awk '{print $1}' scripts/conformance_known_diffs.txt 2>/dev/null \
+            | grep -qx "$name"; then
             echo "MATCHES-REFERENCE [$LABEL] $t (listed in scripts/conformance_known_diffs.txt; the line goes when the shipped build matches too)"
         fi
         pass=$((pass + 1))
