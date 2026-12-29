@@ -99,6 +99,40 @@ jobs:
         working-directory: ${{env.GITHUB_WORKSPACE}}
         run: msbuild /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} ${{env.SOLUTION_FILE_PATH}}
 
+      # تفريغ تخطيط MSVC: نفس برنامج tools/dump-layout.cpp يُبنى بـcl ويطبع
+      # إزاحة كل حقل. الملف الناتج هو ما يجعل كتلة ويندوز في الترويسة المولَّدة
+      # تؤكّد أرقام MSVC نفسها بدل أرقام لينكس. يُرفع كأثر لأن ما لا يُقرأ
+      # لا يُصلح شيئًا.
+      - name: dump the MSVC field layout
+        if: always()
+        shell: pwsh
+        run: |
+          $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vsWhere)) { Write-Host "vswhere missing, layout not dumped"; exit 0 }
+          $vsPath = & $vsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { Write-Host "no VC tools, layout not dumped"; exit 0 }
+          $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+          $inc = @("source\Alif", "source\AlifCore\Include\Core", "source\AlifCore\Include\Main",
+                   "source\AlifCore\Include\Main\Atomics", "source\AlifCore\Include\Main\mimalloc",
+                   "source\AlifCore\Include\Main\StringLib", "source\AlifCore\Include\Main\FrozenModules",
+                   "source\AlifCore\Objects\clinic", "source\Modules\_io", "source\Modules\_io\clinic") |
+                 ForEach-Object { "/I" + (Resolve-Path $_).Path }
+          New-Item -ItemType Directory -Force -Path layout_dumps | Out-Null
+          $cmd = 'call "' + $vcvars + '" >nul && cl /nologo /std:c++20 /EHsc /w ' + ($inc -join ' ') + ' tools\dump-layout.cpp /Fe:dump-layout.exe /Fo:dump-layout.obj && dump-layout.exe > layout_dumps\windows.txt'
+          cmd /c $cmd
+          if (Test-Path layout_dumps\windows.txt) {
+            Write-Host "== MSVC layout: $((Get-Content layout_dumps\windows.txt).Count) lines"
+            Get-Content layout_dumps\windows.txt | Select-Object -First 6
+          } else { Write-Host "layout dump produced nothing - reported, not assumed" }
+
+      - name: keep the MSVC layout dump
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msvc-layout-dump
+          path: layout_dumps/windows.txt
+          if-no-files-found: warn
+
       # فحص نقاط POSIX لا يعمل هنا: عائلة الوحدات غير منقولة على ويندوز
       # (scripts/known_platform_gaps.txt، windows-modules)، فكل اسم مشتقّ من
       # posix.rs غائب من الثنائي بحق - 49 من 49. الفحص يبقى على لينكس حيث
