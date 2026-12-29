@@ -1,0 +1,71 @@
+# Object-model coverage map, by poisoning
+
+Method. In the shipped profile (`USE_RUST_EVAL=1`, the build that runs), insert `abort();` as the
+first statement of one function, rebuild `build/alif`, run every conformance program that has an
+`.expected` (474 of them), and compare each program's (exit code, stdout, stderr) hash against a
+baseline captured from a clean binary. A program "dies" when its output changes.
+
+Two traps this harness fell into before it produced anything, both worth knowing: a baseline taken
+while a poisoned binary was still on disk reads 474/474 dead, and counting `rc != 0` as death
+miscounts every error test in the corpus, whose `.expected` carries a non-zero exit.
+
+## Results
+
+| file | poisoned function | programs that die | reading |
+|---|---|---|---|
+| `TypeObject.cpp` | `alifType_isSubType` | 474 | startup path - cannot discriminate |
+| `LongObject.cpp` | `alifLong_fromString` | 19 | program-specific |
+| `DictObject.cpp` | `alifDict_getItem` | 474 | startup path - cannot discriminate |
+| `ListObject.cpp` | `alifList_getItem` | 19 | program-specific |
+| `UStrObject.cpp` | `alifUStr_append` | 474 | startup path - cannot discriminate |
+| `TupleObject.cpp` | `alifTuple_getItem` | 8 | program-specific |
+| `SetObject.cpp` | `alifSet_add` | 474 | startup path - cannot discriminate |
+| `BytesObject.cpp` | `alifBytes_repr` | 8 | program-specific |
+| `FloatObject.cpp` | `alifFloat_fromString` | 14 | program-specific |
+| `AlifObject.cpp` | `alifObject_getAttr` | 474 | startup path - cannot discriminate |
+| `ModuleObject.cpp` | `alifModule_newObject` | 474 | startup path - cannot discriminate |
+| `SliceObject.cpp` | `alifSlice_new` | 31 | program-specific |
+
+**No file killed zero.** Every one of the twelve is live in the shipped profile, which is the
+sabotage pass result again, now per function rather than per file.
+
+**But six of them cannot discriminate at all.** `alifType_isSubType`, `alifDict_getItem`,
+`alifUStr_append`, `alifSet_add`, `alifObject_getAttr` and `alifModule_newObject` each kill all 474
+programs, which means the interpreter reaches them while building itself - the startup module uses
+dicts, strings, sets, attributes and modules before the first line of any test. A poison there says
+"this code runs", not "this program exercises it".
+
+The six that do discriminate, with the programs that die:
+
+| file | programs that die | which |
+|---|---|---|
+| `LongObject.cpp` | 19 | 100_format_big.alif, 119_class_property.alif, 122_class_repr.alif, 12_list.alif, 140_int_str_roundtrip.alif, 159_huge_int_parse.alif ... |
+| `ListObject.cpp` | 19 | 117_nested_comp.alif, 119_class_property.alif, 122_class_repr.alif, 12_list.alif, 14_list_comp.alif, 15_nested.alif ... |
+| `TupleObject.cpp` | 8 | 119_class_property.alif, 122_class_repr.alif, 12_list.alif, fmt09_bool_none.alif, lib02_math_names.alif, probe09_init.alif ... |
+| `BytesObject.cpp` | 8 | 119_class_property.alif, 122_class_repr.alif, 12_list.alif, fmt09_bool_none.alif, lib02_math_names.alif, probe09_init.alif ... |
+| `FloatObject.cpp` | 14 | 119_class_property.alif, 122_class_repr.alif, 12_list.alif, 38_builtins.alif, 41_convert.alif, 63_float_parse.alif ... |
+| `SliceObject.cpp` | 31 | 09_strings.alif, 10_string_slice.alif, 114_slice_step.alif, 115_slice_string_step.alif, 116_slice_empty.alif, 119_class_property.alif ... |
+
+## What the corpus lane should write
+
+The gap is not "no programs" anywhere; it is that the discriminating counts are small and clustered:
+TupleObject 8, BytesObject 8, FloatObject 14, LongObject 19, ListObject 19, SliceObject 31. Those are
+the surfaces where a slice would be gated by a handful of programs that happen to touch them.
+Programs to add, in this order:
+
+1. Numbers: integer formatting and parsing, float arithmetic and comparison, big-int edges - they
+   currently reach LongObject and FloatObject only through 19 and 14 programs.
+2. Bytes: repr, concat, indexing, decode paths - 8 programs.
+3. Tuple and slicing: tuple packing/unpacking beyond the class tests, slice with step and negative
+   bounds - 8 and 31.
+4. Containers: list mutation beyond comprehension, dict methods beyond subscript.
+The six startup-path files need a second pass with different functions before anyone claims they are
+covered: poisoning a function the bootstrap uses proves nothing about the corpus, so the map for
+those files is still unwritten, and that is a finding rather than a blank.
+
+## What this map is not
+
+It measures reachability from the corpus, not correctness. A file with 474 deaths has one kind of
+evidence (the code runs every time); a file with 8 has another (eight programs pin its behaviour).
+Neither says the Rust version, once it exists, agrees with the C++ - that is what the recorded
+expectations are for, and why the coverage comes before the port.
