@@ -324,7 +324,10 @@ jobs:
           # العنوان الحقيقي: cdb أعطى رمزًا أقرب بفارق +0x2af55، وهذا يعني أنه لم
           # يجد رمزًا حقيقيًا، وأن نص التعليمة قد يكون تفكيك بيانات. لذلك: تفكيك
           # من قبل العطل، و!analyze -v، ثم خريطة الرابط تحسم الدالة الحقيقية.
-          & $cdb.FullName -g -G -c ".lines; g; !teb; r; lm; k; !analyze -v; u @rip-0x40 L28; q" $bin $lit 2>&1 | Out-String | Write-Host
+          # من rip نفسه لا من 0x40 قبله: البدء قبل العطل يعني تفكيكًا انزلق في منطقة
+          # كثيفة فيبدو متزامنًا وهو ليس كذلك. ومع rdi=0 وr8=0 فالعملية الفاشلة
+          # تقرأ من سجل صفري، لا من fs:[0] (rdx يحمل عنوانًا داخل الصورة).
+          & $cdb.FullName -g -G -c ".lines; g; !teb; r; k; !analyze -v; u @rip L6; !address @rdi; !address @r8; q" $bin $lit 2>&1 | Out-String | Write-Host
 
           # خريطة الرابط: الدالة التي تحتوي العنوان الحقيقي، لا أقرب رمز.
           $mapFile = "winBuild\x64\Release\Alif.map"
@@ -397,6 +400,14 @@ jobs:
       # workflow's publish job, which is the single step that decides to publish.
       # A platform that publishes on its own can leave a release holding one
       # platform's binary and not the other's.
+      - name: keep the debug symbols
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alif-windows-pdb
+          path: winBuild/x64/${{matrix.BUILD-CONFIGURATION}}/Alif.pdb
+          if-no-files-found: warn
+
       - name: keep the link map
         if: always()
         uses: actions/upload-artifact@v4
