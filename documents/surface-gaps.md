@@ -147,7 +147,16 @@ objops01_matrix, which caught it the hard way and now catches `خطأ_مؤشر`.
 and the same sentence as `جذر(-4)`. A beginner who passes text is told the number is out of range, which
 sends them looking at the value instead of the type. The arity errors are good: `جذر()` says
 `جذر() تستهلك فقط معامل واحد (تم تمرير 0)`, naming the function and the count it got
-(objmod13_math_call_errors, measured on both binaries).
+(objmod13_math_call_errors, measured on both binaries). The contrast is the point: the error
+machinery works and the arity message names the user's own function and the count it got, so what is
+missing is the type check, not the reporting. The same shape appears in نظام_التشغيل: `حالة("نص")`
+answers `خطأ_نظام_تشغيل: (2, 'No such file or directory')`, an OS errno for a type mistake
+(objmod14_os_calls).
+
+## A function that returns عدم where a number belongs
+
+`نظام_التشغيل.عدد_المعالجات()` returns عدم, not a count and not an error (objmod14_os_calls). A user who
+writes `اذا عدد_المعالجات() > 1:` gets a type error two lines away from the call that caused it.
 
 ## Semantics that are wrong rather than absent
 
