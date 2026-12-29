@@ -15,6 +15,18 @@ here", as opposed to `documents/disabled-calls.md`, which is about code that exi
 - **No `ك` binding on a bare handler** - the `ك` form needs a specific exception class.
 - **No tuple unpacking** in assignment or in a `لكل` target.
 
+## Operations that do not exist on containers
+
+- **Slice assignment.** `م[1:2] = [7, 8, 9]` raises خطأ_نوع "مؤشر التكرار يجب أن يكون عدد صحيح,
+  وليس 'قطع'" - the slice object reaches a path that only accepts an integer. A list cannot be
+  assigned through a slice at all (objlist38_raise_paths), which makes it a different data structure
+  from the one the surrounding C++ assumes.
+- **Slicing a tuple.** The same error for `ت[1:]` (objset01_methods_and_ops); lists slice, tuples do
+  not.
+- **Set algebra.** `|`, `&` and `-` are all خطأ_نوع "عملية غير مدعومة" on sets, and there are no
+  methods for union, intersection or difference (objset01_methods_and_ops).
+- **Dict merge.** `د | {...}` is خطأ_نوع "عملية غير مدعومة" (objerr01_classb_shortlist).
+
 ## Builtins that do not exist
 
 `مجموع`, `مطلق`, `دائري`, `منطقي`, `قائمة`, `مجموعة`, `مدخل` (objbuiltin01_surface). So there is no
