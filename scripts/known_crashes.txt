@@ -36,3 +36,16 @@ tests/conformance/objnum13_float_div_zero.alif
 # the same reason as the entry above: the right error class is not settled, and
 # the program will show as skipped the moment it stops crashing.
 tests/conformance/objlist02_concat_type.alif
+#
+# objscope01_free_write: a function that reads and writes a name from an
+# enclosing scope - the ordinary counter, ع += 1 where ع is a global or an
+# enclosing local - segfaults with no output (rc 139) in BOTH builds. Measured:
+# ع += 1, ع -= 1, ع = ع + 1 all crash, at module level and nested, one level and
+# three; plain ع = 5 inside the function does NOT crash (it just shadows), a
+# read-only reference does not crash, and mutating a captured list with اضف does
+# not crash. So the defect is the read-modify-write of a free name, which is the
+# most ordinary thing a user does with a counter. No .expected: the intended
+# semantics (does the outer name change, or is it shadowed like plain
+# assignment?) is a language decision, and pinning either reading now would be a
+# guess.
+tests/conformance/objscope01_free_write.alif
