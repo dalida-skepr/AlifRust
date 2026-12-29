@@ -127,6 +127,10 @@
   construction: the same file under any other name exports its classes from both builds
   (`اختبار2.الترميز`, `اختبار3.الترميز`), and the builtin has no class attributes to find. Not an eval
   port bug and not an interpreter bug: a namespace collision, and the fix is a naming decision.
+- **`_MAYBE_EXPAND_METHOD` is ported (29 Dec).** The note above that named it as the unported suspect
+  behind the call crash is now closed: `call_handlers.rs` rewrites a bound method with a null
+  `self_or_null` into `(self, func)` before the call, stealing both and closing the method object,
+  the same shape as `AlifEval.cpp:1231`. Evidence: `benchmarks/eval/refcount-audit-subscr.md`, S5.
 - **Sweep for the same shape, done:** no site outside those 25 remains in `evalLoop.rs`. The
   `call_handlers.rs` sites that set the field to null bracket a C++ call that may move the stack and
   restore `caller_sp` afterwards; they are deliberate, but "null means stack base" on the C++ side

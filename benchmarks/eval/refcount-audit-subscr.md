@@ -192,6 +192,26 @@ Half B adds no port bug. The `COPY_FREE_VARS` row is the useful one for the next
 that delegates a refcount loop to a bridge is exactly where a reading-only audit goes wrong, in either
 direction.
 
+## S5 half A: the call family
+
+`CALL`, `CALL_KW`, `CALL_FUNCTION_EX`, `CALL_INTRINSIC_1`. These live in
+`rust-port/eval/src/call_handlers.rs`, not in the dispatch arm, so the checklist was applied there.
+
+| # | effect | C++ | Rust | verdict |
+|---|---|---|---|---|
+| 1 | operand window | `callable` at `-2-oparg`, `self_or_null` at `-1-oparg`, args from `-oparg` | same, and the same widening when `self_or_null` is not null | found |
+| 2 | `_MAYBE_EXPAND_METHOD` | a bound method with a null `self_or_null` is rewritten to `(self, func)` before the call, the method object closed | same: steals `self` and `func` into the two slots, closes the method, widens args by one | found. This was listed in NOTES as the unported suspect behind the call crash; it is ported now, and that line is corrected in NOTES with this audit as the evidence |
+| 3 | boxing before the call | arguments become real objects before the callee takes the slots | same, in place, for the unboxed-integer representation | found |
+| 4 | refcounts on the inline path | the callee's frame takes the argument slots; the caller closes nothing it handed over | same shape: `close_ref` on the callable only, arguments owned by the new frame | compared at the level of refcounts and stack depth, not line by line |
+| 5 | refcounts on the vectorcall path | callable, then every argument closed after the call returns | same, in the same order | compared at the level of refcounts and stack depth, not line by line |
+| 6 | depth | the caller's stack pointer drops by the whole call window on return | same | found |
+| 7 | `CALL_INTRINSIC_1` | one intrinsic id, one operand | same | found |
+
+The call family is the largest in the tree (145, 145 and 146 C++ lines for the three call forms) and
+this pass does not claim it line by line. What it does claim: the method-expansion block that NOTES
+named as the suspect is present and matches, the refcounts balance on both the inline and the
+vectorcall paths at the level of who owns each argument, and the depth change is the same.
+
 ## What this audit covers, and what it does not
 
 Covered: S2 (eleven handlers in half A, eight specialised forms in half B) and S3 (five build handlers,
