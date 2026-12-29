@@ -4762,3 +4762,31 @@ linuxBuild/build/alif-reference md5 3db22915399356271d3e80946973bea4 يطابق)
   `tests/conformance/` وحدها.
 - **النتيجة**: تسعون برنامجًا قيست بناءً ببناء لأول مرة، وكلها متطابقة إلا الاثنين
   المعروفين. القسم القديم صمد لاختبار لم يمرّ به قبل اليوم.
+## Which profile runs the _io Rust code
+
+IOBase.cpp is guarded by ALIF_RUST_MODULES, not by ALIF_RUST_RUNTIME, because the
+modules crate only enters the link with USE_RUST_MODULES=1. Consequence, measured:
+in the default build the _io Rust code never runs - nm IOBase.o has zero references
+to alifRustIO* - and in the all-rust build it runs on every text-IO operation.
+Sabotaging the five exported _io functions to return nullptr leaves the default build's
+corpus fully green (561/0) and fails all of it in the all-rust build (563/563). Any
+sabotage aimed at _io has to run against the all-rust profile, or it measures nothing.
+Two of my own "the gate does not reach this" conclusions came from running the
+experiment in the wrong profile.
+
+## IOBase.cpp: what is left is not reachable
+
+Everything still in C++ in IOBase.cpp is a base-class default that every real file
+object overrides, so porting it would add code nothing runs:
+
+| function | overridden by |
+|---|---|
+| closeImpl | Buffered/TextIO close |
+| readlineImpl | TextIO.cpp:1457 _ioTextIOWrapper_readlineImpl |
+| seekableImpl | BufferedIO.cpp:274, FileIO.cpp:482 |
+| readableImpl | BufferedIO.cpp:280, FileIO.cpp:470 |
+| writableImpl | BufferedIO.cpp:286, FileIO.cpp:476 |
+| ioBase_traverse | subclass GC slots |
+
+The live code is in BufferedIO.cpp, FileIO.cpp and TextIO.cpp. That is where the next
+slice belongs.
