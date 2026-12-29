@@ -220,7 +220,7 @@
       <SubSystem>Console</SubSystem>
       <GenerateMapFile>true</GenerateMapFile>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>AlifCore.lib;AlifCore.lib;pathcch.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>AlifCore.lib;pathcch.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>"$(LocalDebuggerCommand)" GetPath "$(ProjectDir)..\source\Modules\تحديد_المسارات.alif" GetPath.h &amp;&amp; move GetPath.h "$(ProjectDir)..\source\AlifCore\Include\Main\FrozenModules"</Command>
@@ -259,8 +259,8 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>AlifCore.lib;AlifCore.lib;pathcch.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(SolutionDir)$(Platform)\$(Configuration)\;$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>AlifCore.lib;pathcch.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent />
     <CustomBuildStep>
@@ -294,8 +294,8 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>AlifCore.lib;AlifCore.lib;pathcch.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(SolutionDir)$(Platform)\$(Configuration)\;$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>AlifCore.lib;pathcch.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent />
     <CustomBuildStep>
