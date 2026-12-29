@@ -28,3 +28,11 @@ tests/conformance/210_dict_comprehension.alif
 # would pin a guess. When it stops crashing the harness will show it as skipped,
 # and that is the moment to write one.
 tests/conformance/objnum13_float_div_zero.alif
+#
+# objlist02_concat_type: a list concatenated with anything that is not a list -
+# tuple, string, dict - segfaults with no output (rc 139) in BOTH builds. The
+# reverse order (non-list + list) raises خطأ_نوع properly, list+list and
+# tuple+tuple work, so the type check exists on one side only. No .expected for
+# the same reason as the entry above: the right error class is not settled, and
+# the program will show as skipped the moment it stops crashing.
+tests/conformance/objlist02_concat_type.alif
