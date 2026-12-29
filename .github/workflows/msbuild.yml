@@ -287,7 +287,22 @@ jobs:
           # !teb يعطي StackBase/StackLimit وr يعطي rsp: تجاوز المكدّس يعطي
           # 0xC0000005 بنفس الشكل، ويجب استبعاده قبل قراءة أي تفكيك.
           Write-Host "== cdb: literal program"
-          & $cdb.FullName -g -G -c ".lines; g; !teb; r; k; q" $bin $lit 2>&1 | Out-String | Write-Host
+          & $cdb.FullName -g -G -c ".lines; g; !teb; r; lm; k; q" $bin $lit 2>&1 | Out-String | Write-Host
+
+          # نوع المعمارية في كل ما يدخل الرابط: خليط x86/x64 أو أرشيف رست لهدف
+          # آخر يعطي عطلًا مبكرًا في كود ملاصق للنظام، بنفس الشكل للمسارين.
+          $db = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($db) {
+            Write-Host "== machine type of everything linked"
+            $targets = @("winBuild\x64\Release\alif.exe", "winBuild\x64\Release\AlifCore.lib", "winBuild\x64\Release\FreezeModule.exe")
+            $targets += Get-ChildItem "rust-port\*\target\x86_64-pc-windows-msvc\release\*.lib" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+            foreach ($f in $targets) {
+              if (-not (Test-Path $f)) { continue }
+              $m = & $db.FullName /nologo /headers $f 2>$null | Select-String -Pattern "machine \((x64|x86|ARM64)\)" | Select-Object -First 1
+              Write-Host ("  {0}: {1}" -f (Split-Path $f -Leaf), ($m.Line.Trim()))
+            }
+          }
+
 
       - name: the Windows binary runs programs
         shell: pwsh
