@@ -181,7 +181,8 @@ jobs:
           for f in scripts/run-tests.sh scripts/run-cli-tests.sh \
                    scripts/check-opcode-coverage.sh scripts/check-opcode-emission.sh \
                    rust-port/build.sh rust-port/eval/ustrcheck.sh \
-                   rust-port/ustr/switch_prep.sh rust-port/eval/switch_prep.sh; do
+                   rust-port/ustr/switch_prep.sh rust-port/eval/switch_prep.sh \
+                   rust-port/objects/switch_prep.sh; do
             mode=$(git ls-files -s "$f" | awk '{print $1}')
             if [ "$mode" != "100755" ]; then
               echo "::error file=$f::mode is $mode, expected 100755"
@@ -205,7 +206,7 @@ jobs:
                    rust-port/eval/ustrcheck.sh rust-port/eval/layoutcheck.sh \
                    rust-port/ustr/switch_prep.sh rust-port/eval/switch_prep.sh \
                    rust-port/types/layoutcheck.sh rust-port/types/switch_prep.sh \
-                   scripts/build-release.sh; do
+                   rust-port/objects/switch_prep.sh scripts/build-release.sh; do
             [ -f "$f" ] || continue
             if ! bash -n "$f"; then
               echo "::error file=$f::syntax error"
