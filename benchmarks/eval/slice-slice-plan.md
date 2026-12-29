@@ -56,6 +56,16 @@ see them because they are error paths rather than calls:
 Each of these is a candidate for the corpus lane before the slice opens, and the acceptance rule
 applies: a program a person would write, not a construct invented to trip one function.
 
+
+## Provenance of the five slice programs (256-260)
+
+The five were recorded from the C++-only build at `d4d5688c` (7,805,648 bytes, md5 `7ec2ace6`), not
+from the archived reference `c6b7d52a`, because the archived binary could not be rebuilt on this box:
+the current Makefile refuses `USE_RUST_EVAL=0` by design and the `d4d5688c` Makefile lacks the
+directory rules fixed in `639689b6`. They pass identically on today's build, so they are not
+artifact-specific, but they still **await confirmation against the archived reference**: when a box
+holds `c6b7d52a`, run all five and confirm byte-identical output, then delete this note.
+
 ## What the gate stops catching for this file
 
 The corpus compares outputs. It cannot see reference counts, so a Rust implementation that returns the
