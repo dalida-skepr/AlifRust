@@ -63,3 +63,7 @@ tests/conformance/objnum17_float_pow_overflow.alif
 # The binary read handle answers خطأ_صفة for the same attribute (objio20), so the two readers
 # do not share an implementation.
 tests/conformance/objio29_attr_write_on_reader.alif
+# تبادل.افتح على كائن ملف مفتوح: انهيار (SIGSEGV، ١٣٩) في المنصتين، بلا رسالة. الوحدة تعامل
+# الوسيط كمسار في الحالة النصية (خطأ_نظام_تشغيل) وتنهار على كائن ملف. عند توقف الانهيار يظهر
+# البرنامج كمتخطّى في البوابة، وهي لحظة كتابة التوقع.
+tests/conformance/objjson01_open_file_object.alif

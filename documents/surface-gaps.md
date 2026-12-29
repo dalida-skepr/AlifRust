@@ -72,9 +72,8 @@ not agree, and the library one is usually the one that works.
 | math | `الرياضيات` | none | builtin | `جذر`, `حد_اعلى`, `حد_ادنى`, `جيب`, `تجيب`, `ظل`, `درجة`, `مسافة`, `قيمة_مطلقة`, `المضروب`, `قم_اكبر`, `لوغ` exist; `باي`, `اس`, `قوة`, `تقريب` absent |
 | random | `عشوائي` | `العشوائي.aliflib` | library | the builtin has no method table at all; `العشوائي.عشوائي()` returns a float |
 | codecs | `برمجيات_ترميز` (also `برمجيات_الترميز`) | `الترميزات/` | both, different names | builtin has `سجل`; the library package has `تسوية_الترميز` and not `سجل` |
-| os | none | `نظام_التشغيل.aliflib` | library | `اسم`, `حالة`, `اجلب_مسار_العمل`, `عدد_المعالجات` exist; `موجود` absent |
-| json | `تبادل` | `التبادل.aliflib` (a wrapper that re-exports) | both, same names | `افتح` is a function that returns a `غلاف_النص`, and `غلاف_النص` is a type; `تحميلات`, `تفريغات`, `تحميل`, `تفريغ` are all absent, so there is no parse or dump under any name probed. `تبادل.افتح("نص")` treats the argument as a path and raises خطأ_نظام_تشغيل (2, No such file or directory); `تبادل.افتح(ملف_مفتوح)` segfaults in both builds |
-| posix | `واجهة_نظام_يونكس` | none | builtin | - |
+| os | `واجهة_نظام_يونكس` | `نظام_التشغيل.aliflib` (a wrapper) | both, same names | `حالة`, `محتويات_المجلد`, `اوجد_مجلد`, `عدد_المعالجات`, `اجلب_مسار_العمل` exist on both; `موجود` absent. `عدد_المعالجات()` returns عدم (objmod14_os_calls) |
+| json | `تبادل` | `التبادل.aliflib` (a wrapper that re-exports) | both, same names | **there is no JSON.** The whole surface is `افتح`, a function returning a `غلاف_النص`, and `غلاف_النص`, a type; no parse, no dump under any name probed. `افتح("نص")` treats the argument as a path and raises خطأ_نظام_تشغيل, and `افتح(ملف_مفتوح)` segfaults in both builds (objjson01_open_file_object, known crash) |
 
 Two more measured facts: `مكتبة_الاستيراد/` is a directory with no `__تهيئة__`, and importing it raises
 `خطأ_اسم: الاسم '_مسار_مساحة_اسماء' غير معرف` - an internal bootstrap name leaking to the user instead of

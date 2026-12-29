@@ -1,0 +1,9 @@
+# CRASH, no expectation: تبادل.افتح on an open file object segfaults in both builds (rc 139), so
+# the right behaviour is undefined and a pinned .expected would be a lie. Listed in
+# scripts/known_crashes.txt. When it stops crashing the harness shows it as skipped, which is the
+# moment to write an expectation.
+استورد تبادل
+م = افتح("/tmp/alif_objjson01.json", "ك")
+اطبع("فتح:", نوع(م))
+ع = تبادل.افتح(م)
+اطبع("نوع:", نوع(ع))
