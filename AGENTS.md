@@ -582,3 +582,29 @@ the reference's, and the program is listed in `scripts/conformance_known_diffs.t
 with the reason and the lane that owns it. That file is not a list of excuses; it
 is the set of places where the port does not yet behave like the language, and it
 empties as the port improves.
+
+One limit the reference build cannot cross: within the string crate the %-style
+formatter is Rust in every configuration. `uStr_fromFormatArg` lost its C++ body at
+f74cf5fe and calls `alifRustUStr_formatTo` with no guard, so `USE_RUST_USTR=0` is a
+compile error by design (`#error` in UStrObject.cpp says so in one sentence). The
+`م"..."` path in FormatterUStr.cpp is the C++ one, and that is the formatter the
+reference compares. A difference that only exists on the `%` path is invisible to
+every reference measurement in this repo.
+
+## The publish job runs on a tag, never on main
+
+A green build is not a release. The owner's rule is that no release happens until
+the total is faster than C++, and until 29 December the workflow disagreed with
+it: `publish` was gated on `github.ref == 'refs/heads/main'`, so every green push
+rewrote the `latest` release - four assets clobbered and a body naming that
+commit - including commits nobody had measured against C++. The rule was not
+broken by a person; it was overwritten by the pipeline, and nobody noticed
+because the job succeeded.
+
+It is now `startsWith(github.ref, 'refs/tags/')`. A tag cannot be pushed by
+accident, and a push to main cannot publish. The skip shows as a skipped job in
+the run, not as a failure and not as a silent success.
+
+The `latest` tag is not moved by the pipeline any more, so anything that assumed
+`latest` tracks main is now wrong. Nothing in the tree reads it except the
+publish job itself, which is why this was safe to change.

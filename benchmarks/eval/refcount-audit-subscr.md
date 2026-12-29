@@ -111,10 +111,51 @@ refcount effects live in the bridge and that is where the checklist has to be ap
 | 5 | `BUILD_TUPLE` | same as `BUILD_LIST` with `_alifTuple_fromStackRefSteal` | shares the `BUILD_LIST` arm and picks the builder by opcode | found, sharing recorded |
 
 The family's risk is exactly the one S2 found: a slot released by both the bridge and the arm. Here the
-division is explicit - the bridge owns the close, the arm owns the stack move - and no site does both.>>>>>>> S3 نصف أول: عائلة البناء — الإغلاق في الجسر والذراع تحرّك المؤشر فقط، ولا موضع يفعل الاثنين
+division is explicit - the bridge owns the close, the arm owns the stack move - and no site does both.
+## S3 half B: iteration and in-place containers
+
+## S3 half B: iteration and in-place containers
+
+`FOR_ITER`, `GET_ITER`, `LIST_APPEND`, `LIST_EXTEND`, `SET_ADD`, `SET_UPDATE`, `DICT_MERGE`,
+`UNPACK_SEQUENCE`.
+
+| opcode | refcount question | verdict |
+|---|---|---|
+| `GET_ITER` | who releases the iterable after `getIter` | found: both close it once after the call and store the iterator at `[-1]` |
+| `LIST_APPEND` | the value is stolen, not borrowed | found: both hand the value to `listAppendTakeRef` as a steal, so neither closes it afterwards, and both shrink one slot on success and on error |
+| `LIST_EXTEND`, `SET_ADD`, `SET_UPDATE`, `DICT_MERGE` | operand release around the call | found: each closes exactly the operands the C++ closes, then shrinks by one |
+| `UNPACK_SEQUENCE` | does the helper consume the sequence | found: `_alifEval_unpackIterableStackRef` takes the stack ref by value and does not close it, so the arm's single close is the only one, in both. The stack moves by `oparg - 1` in both |
+| `FOR_ITER` | the range fast path mutates the iterator in place | compared at the level of stack depth and reference counts only, not line by line: both write `start` and `len-1` into the range object, push the next value and leave the iterator on the stack, and both release the iterator on exhaustion. It is the most complex handler in the slice and the one a later pass should read in full |
+
+That closes S3: five build handlers and eight iteration handlers, no port bug and no C++ bug found. The
+two things the family did teach are both structural: the build family puts the close in the bridge and
+the move in the arm, and `FOR_ITER` is the only handler in the slice that mutates an object it does not
+own.
 
 ## What this audit did not cover
 
-The other eleven handlers in the family (BINARY_OP, BINARY_SLICE, DELETE_SUBSCR, COMPARE_OP,
-CONTAINS_OP and its two specialised forms, IS_OP, TO_BOOL, the three UNARY forms, and the seven
-BINARY_OP_* specialisations). Each needs the same table before the family can be called audited.
+| opcode | refcount question | verdict |
+|---|---|---|
+| `GET_ITER` | who releases the iterable after `getIter` | found: both close it once after the call and store the iterator at `[-1]` |
+| `LIST_APPEND` | the value is stolen, not borrowed | found: both hand the value to `listAppendTakeRef` as a steal, so neither closes it afterwards, and both shrink one slot on success and on error |
+| `LIST_EXTEND`, `SET_ADD`, `SET_UPDATE`, `DICT_MERGE` | operand release around the call | found: each closes exactly the operands the C++ closes, then shrinks by one |
+| `UNPACK_SEQUENCE` | does the helper consume the sequence | found: `_alifEval_unpackIterableStackRef` takes the stack ref by value and does not close it, so the arm's single close is the only one in both. The stack moves by `oparg - 1` in both |
+
+### One handler in this slice is NOT verified line by line
+
+`FOR_ITER`, and it is the only one. 61 Rust lines with a range fast path that writes `start` and
+`len-1` into the iterator object, and it is the only handler in the slice that mutates an object it
+does not own. What was compared: stack depth and reference counts on the normal, exhaustion and error
+paths, on both sides. What was not: the fast path line by line. Read this one in full before the slice
+is called audited, and read it first if a range-iteration symptom appears.
+
+## What this audit covers, and what it does not
+
+Covered: S2 (eleven handlers in half A, eight specialised forms in half B) and S3 (five build handlers,
+seven iteration handlers, plus FOR_ITER at the lower standard named above). Twenty-eight handlers, one
+real defect found (the double close in `BINARY_SUBSCR`'s error path, fixed in b7afd6e6), one structural
+difference recorded (the port has no specialisation anywhere), one handler the reference does not have
+(`UNARY_INVERT`).
+
+Not covered: S4 and later. Every handler after this file's last section has been read for its shape but
+not checklist-audited, and the file grows one section per slice.
