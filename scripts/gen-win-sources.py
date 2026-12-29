@@ -128,7 +128,10 @@ def main():
             if names:
                 out.write('    <ClCompile Include="%s">\n' % inc)
                 defs = ';'.join('%s=%s_cpp' % (n, n) for n in names)
-                out.write('      <PreprocessorDefinitions>%%(PreprocessorDefinitions);'
+                # A single %, not %%: this is concatenation, not %-formatting, so
+                # '%%' would reach MSBuild as a literal '%' and cl would reject
+                # '%ALIF_RUST_USTR=1' (D8038).
+                out.write('      <PreprocessorDefinitions>%(PreprocessorDefinitions);'
                           + defs + '</PreprocessorDefinitions>\n')
                 out.write('    </ClCompile>\n')
             else:
