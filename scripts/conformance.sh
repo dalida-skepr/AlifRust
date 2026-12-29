@@ -92,6 +92,7 @@ cand_lexer=$(rust_lexer "$CAND")
 echo "== conformance run [$LABEL]"
 echo "   tree:      $(commit_of)  (uncommitted files: $(cd "$ROOT" && git status --porcelain 2>/dev/null | wc -l))"
 echo "   reference: $(provenance "$REF")"
+echo "   reference side: an archived binary, not a rebuild - the C++ eval loop was deleted at 3e369395, so the reference is frozen at d4d5688c (archived md5 c6b7d52a)"
 echo "   candidate: $(provenance "$CAND")"
 if [ -n "$THIRD" ]; then
 	echo "   third:     $(provenance "$THIRD")  [a stripped release carries no symbols, so rust-lexer=0 there means nothing]"
