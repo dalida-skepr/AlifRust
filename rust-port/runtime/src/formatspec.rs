@@ -1093,3 +1093,156 @@ pub unsafe extern "C" fn alifRustFormat_longInternal(
     }
     result
 }
+
+// ---- long_formatBinary ----
+//
+// المسار النصّي وحده: `_alifLong_format` ينادي هذه الدالة، ومسارا الكاتب
+// والبايتات يبقيان في ++C. الحساب كما هو هناك بلا إصلاح: الطول `sz` يُحسب
+// بعدّ محارف والكتابة بعدد بايتات، و`count_arabicDigits` هي التي تجعلهما
+// يتفقان. والكتابة تبدأ من `data + sz` وتمشي إلى الخلف، فما زاد على `sz`
+// يقع قبل بداية المخزن ويضيع، ويبقى المقروء آخر `sz` بايتاً.
+
+extern "C" {
+    fn alifRustC_fmtLongSizeA(o: P) -> i64;
+    fn alifRustC_fmtLongIsNegative(o: P) -> i32;
+    fn alifRustC_fmtLongDigitAt(o: P, i: i64) -> u32;
+    fn alifRustC_fmtLongShift() -> i32;
+    fn alifRustC_fmtUStrFromBytes(p: *const u8, n: i64) -> P;
+}
+
+/// بايتات الأرقام 10..15 بعد البايت 216، كما في `arabicLowSurrogates`.
+const ARABIC_LOW: [u8; 6] = [167, 168, 170, 171, 172, 173];
+
+unsafe fn count_arabic_digits(digits: &[u32], size_a: i64, ndigits: i64, shift: u32) -> i64 {
+    let mut count = 0i64;
+    for i in 0..ndigits {
+        let bit = i * 4;
+        let di = (bit / shift as i64) as usize;
+        let off = (bit % shift as i64) as u32;
+        let dv: u32 = if di >= size_a as usize {
+            // ++C يقرأ `digits[internalIndex]` خارج المصفوفة حين يزيد عدد
+            // الأنصاف على ما يحمله العدد (سالب ست عشري عند حدود 30 بت).
+            // اليوم يقرأ صفراً فيأتي الطول صحيحاً؛ القراءة نفسها مسجّلة في
+            // defects/d19، وهذه الدالة تحاكي ما يقرأه لا ما يقصده.
+            0
+        } else if off <= shift - 4 {
+            (digits[di] >> off) & 0xF
+        } else {
+            let low = digits[di] >> off;
+            let high = if di + 1 < size_a as usize { digits[di + 1] } else { 0 };
+            (low | (high << (shift - off))) & 0xF
+        };
+        if dv >= 10 {
+            count += 1;
+        }
+    }
+    count
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longFormatBinary(o: P, base: i32, alternate: i32, is_ascii: i32) -> P {
+    let bits: i32 = match base {
+        16 => 4,
+        8 => 3,
+        2 => 1,
+        _ => return core::ptr::null_mut(),
+    };
+    let shift = alifRustC_fmtLongShift() as u32;
+    let size_a = alifRustC_fmtLongSizeA(o);
+    let negative = alifRustC_fmtLongIsNegative(o) != 0;
+
+    let mut digits: Vec<u32> = Vec::with_capacity(if size_a > 0 { size_a as usize } else { 0 });
+    for i in 0..size_a {
+        digits.push(alifRustC_fmtLongDigitAt(o, i));
+    }
+
+    let mut sz: i64 = 1;
+    if size_a != 0 {
+        let top = digits[(size_a - 1) as usize];
+        let bl = (32 - top.leading_zeros()) as i64;
+        let sib = (size_a - 1) * shift as i64 + bl;
+        sz = (if negative { 1 } else { 0 }) + (sib + bits as i64 - 1) / bits as i64;
+        if is_ascii == 0 && bits == 4 {
+            sz += count_arabic_digits(&digits, size_a, sz, shift);
+        }
+    }
+    if alternate != 0 {
+        sz += 2;
+        if is_ascii == 0 {
+            sz += 1;
+        }
+    }
+
+    // الأرقام من الأقل دلالة إلى الأعلى، كما يقرأها ++C من المصفوفة.
+    let mut raw: Vec<u8> = Vec::new();
+    if size_a == 0 {
+        raw.push(b'0');
+    } else {
+        let mut accum: u64 = 0;
+        let mut accumbits: i32 = 0;
+        for i in 0..size_a {
+            accum |= (digits[i as usize] as u64) << accumbits;
+            accumbits += shift as i32;
+            loop {
+                raw.push((accum & (base as u64 - 1)) as u8);
+                accumbits -= bits;
+                accum >>= bits;
+                let more = if i < size_a - 1 { accumbits >= bits } else { accum > 0 };
+                if !more {
+                    break;
+                }
+            }
+        }
+    }
+
+    // ترتيب الذاكرة: الإشارة، ثم '0'، ثم حرف الأساس، ثم الأرقام.
+    let mut out: Vec<u8> = Vec::new();
+    if negative {
+        out.push(b'-');
+    }
+    if alternate != 0 {
+        out.push(b'0');
+        if is_ascii != 0 {
+            out.push(match base {
+                16 => b'x',
+                8 => b'o',
+                _ => b'b',
+            });
+        } else {
+            match base {
+                16 => {
+                    out.push(216);
+                    out.push(179);
+                }
+                8 => {
+                    out.push(217);
+                    out.push(133);
+                }
+                _ => {
+                    out.push(216);
+                    out.push(171);
+                }
+            }
+        }
+    }
+    for d in raw.iter().rev() {
+        if *d < 10 {
+            out.push(b'0' + d);
+        } else if is_ascii != 0 {
+            out.push(b'a' + (d - 10));
+        } else {
+            out.push(216);
+            out.push(ARABIC_LOW[(*d - 10) as usize]);
+        }
+    }
+
+    let n = if sz > 0 { sz as usize } else { 0 };
+    if out.len() > n {
+        // الفائض يقع قبل بداية المخزن في ++C، فالمقروء آخر `sz` بايتاً.
+        let cut = out.len() - n;
+        out.drain(0..cut);
+    }
+    // إن كان `sz` أكبر من المكتوب يترك ++C وحدات غير مهيّأة في المقدمة، ولا
+    // يمكن محاكاتها؛ لم يظهر هذا الحال في 426 حالة قِيست (defects/d19).
+    alifRustC_fmtUStrFromBytes(out.as_ptr(), out.len() as i64)
+}
