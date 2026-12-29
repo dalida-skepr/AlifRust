@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 env:
-  RUST_TOOLCHAIN: "1.101.0"
+  RUST_TOOLCHAIN: "1.83.0"
 
 # The called Windows workflow uploads its exe to the release, and a called
 # workflow cannot ask for more than its caller has.
