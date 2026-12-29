@@ -23,6 +23,34 @@
 #include "AlifCore_SetObject.h"
 #include "AlifCore_SliceObject.h"
 
+#ifdef ALIF_CPP_EVAL_COUNT
+// Counts what this loop dispatches, so a coverage measurement can tell an opcode
+// the Rust loop ran from one this loop ran. Compiled only with
+// -DALIF_CPP_EVAL_COUNT; see AlifEvalMacros.h. Dumped at exit on stderr, one line
+// per opcode, in the same shape the Rust loop's own counter prints.
+#include <cstdio>
+#include <cstdlib>
+
+static unsigned long long alifCppOpCounts[256];
+static bool alifCppOpCountsRegistered = false;
+
+static void alifCppOpCountDump() {
+	for (int i = 0; i < 256; i++) {
+		if (alifCppOpCounts[i] != 0) {
+			fprintf(stderr, "[cppopcount] %d %llu\n", i, alifCppOpCounts[i]);
+		}
+	}
+}
+
+void alifCppEvalCountOp(unsigned _op) {
+	if (!alifCppOpCountsRegistered) {
+		alifCppOpCountsRegistered = true;
+		atexit(alifCppOpCountDump);
+	}
+	alifCppOpCounts[_op & 0xff]++;
+}
+#endif
+
 #include "AlifCore_Dict.h"
 
 #include "AlifCore_Frame.h"
@@ -291,6 +319,13 @@ void _alifObjectArray_free(AlifObject** _array, AlifObject** _scratch) { // 713
 AlifObject* ALIF_HOT_FUNCTION alifEval_evalFrameDefault(AlifThread* _thread,
 	AlifInterpreterFrame* _frame, AlifIntT _throwflag) { // 726
 
+#ifdef ALIF_CPP_EVAL_COUNT
+	// Which frames still arrive here, and why. throwflag != 0 means the caller is
+	// resuming a frame with an exception pending (GenObject.cpp:122), which the Rust
+	// entry routes to this loop; throwflag == 0 means something reached this loop
+	// without going through the Rust entry at all, which is a different finding.
+	fprintf(stderr, "[cppframe] throwflag=%d retdelta=%ld\n", (int)_throwflag, (long)((char*)__builtin_return_address(0) - (char*)&alifEval_evalFrameDefault));
+#endif
 #ifdef ALIF_STATS
 	AlifIntT lastOpcode = 0;
 #endif

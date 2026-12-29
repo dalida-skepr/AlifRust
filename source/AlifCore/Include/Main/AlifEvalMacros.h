@@ -61,11 +61,26 @@
 
 
 #define INSTR_OFFSET() ((AlifIntT)(nextInstr - _alifFrame_getBytecode(_frame))) // 154
+ // Coverage instrumentation, off unless the build asks for it.
+ //
+ // A slice gate has to be able to say which loop ran an instruction, not only that
+ // it ran: an opcode dispatched here and an opcode dispatched by the Rust loop are
+ // the same opcode and a different fact about the port. Counted at the decode point
+ // so it costs nothing when the flag is absent - the macro expands to nothing and
+ // the shipped build has no branch, no counter and no symbol.
+#ifdef ALIF_CPP_EVAL_COUNT
+extern void alifCppEvalCountOp(unsigned);
+#  define ALIF_CPP_EVAL_COUNT_OP() alifCppEvalCountOp((unsigned)opcode)
+#else
+#  define ALIF_CPP_EVAL_COUNT_OP() ((void)0)
+#endif
+
  // 155
 #define NEXTOPARG()  do { \
         AlifCodeUnit word  = {.cache = alifAtomic_loadUint16Relaxed(&*(uint16_t*)nextInstr)}; \
         opcode = word.op.code; \
         oparg = word.op.arg; \
+        ALIF_CPP_EVAL_COUNT_OP(); \
     } while (0)
 
 
