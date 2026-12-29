@@ -82,6 +82,12 @@ jobs:
       - name: generate the per-file symbol renames
         run: python scripts/gen-win-renames.py
 
+      # The interpreter sources, from the same wildcard rule the Linux Makefile
+      # uses. Both projects import the result, so a new file lands in both without
+      # anyone editing a project file.
+      - name: generate the interpreter source list
+        run: python scripts/gen-win-sources.py
+
       - name: Build
         working-directory: ${{env.GITHUB_WORKSPACE}}
         run: msbuild /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} ${{env.SOLUTION_FILE_PATH}}

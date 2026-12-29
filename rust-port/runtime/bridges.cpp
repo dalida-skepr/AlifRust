@@ -14,6 +14,7 @@
 #include <cwchar>
 
 #include <cstring>
+#include <cstdlib>
 #include "AlifCore_SysModule.h"
 #include "FileObject.h"
 #include "AlifCore_Run.h"
@@ -484,7 +485,13 @@ const char* alifRustC_gpGetenv(const char* _name) {
 }
 
 int alifRustC_gpUnsetenv(const char* _name) {
+#if defined(_WIN32) || defined(_WINDOWS)
+	// MSVC has no unsetenv; _putenv_s with an empty value removes the variable,
+	// which is what the Linux call does. Same return convention: 0 on success.
+	return _putenv_s(_name, "") == 0 ? 0 : -1;
+#else
 	return unsetenv(_name);
+#endif
 }
 
 void alifRustC_gpErrClear(void) {
