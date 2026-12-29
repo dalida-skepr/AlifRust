@@ -64,9 +64,15 @@ PROJECT_EXTRAS = {
                  'source/AlifCore/Objects/GetPath.cpp',
                  'source/AlifCore/Objects/Frozen.cpp',
                  'source/Windows/dl_nt.cpp'],
+    # The FreezeModule link follows the Linux link line for that target: it adds
+    # GetPath.o and Frozen.o explicitly and leaves GetPathFreeze.o out (the Makefile
+    # filters it out of $^ and links GetPath.o in its place). The gp* C bridges the
+    # runtime crate calls live in GetPath.cpp, so compiling the freeze variant here
+    # instead left them undefined.
     'freezemodule': ['source/AlifCore/Objects/DynLoadWin.cpp',
+                     'source/AlifCore/Objects/GetPath.cpp',
+                     'source/AlifCore/Objects/Frozen.cpp',
                      'source/FreezeModule/FreezeModule.cpp',
-                     'source/FreezeModule/GetPathFreeze.cpp',
                      'source/Windows/ConfigMinimal.cpp'],
 }
 
