@@ -90,6 +90,26 @@ properly and are not defects: عشري("abc") and عشري("1.2.3") raise خطأ
 That is the upper bound working as intended - four of six "likely reachable" sites raise correctly,
 which is what an upper bound is supposed to look like.
 
+### Where the shortlist stands after measurement
+
+Ten of the twenty rows have been probed. The result is worth stating plainly, because it is what the
+upper bound predicted:
+
+- **One defect:** `افتح(5, "ق")` raises خطأ_نظام with no message.
+- **Four are fine:** float-from-string (both forms), the argument-count errors, and a missing dict key
+  all raise the right class with a message.
+- **Five are behind APIs that do not exist:** نظام_التشغيل has no حجم or موجود, a dict has no فرقع or
+  ازل, and dict merge is not supported at all, so the sites behind them cannot be reached from the
+  language (objerr02_shortlist_unreachable).
+- **One turned up a crash instead:** calling اكتب on a text read handle segfaults in both builds
+  (objio29_attr_write_on_reader, a known crash). Attribute access alone is harmless; the call is what
+  crashes, and the binary read handle answers خطأ_صفة for the same name.
+
+The remaining rows are the file read and write failure paths, which reach the user only through the
+errno tuple already recorded under `posix_error` (objio19_bad_path) - the same finding, not new ones.
+So the shortlist is measured as far as this language can take it: 547 enumerated, 10 probed, 1 defect,
+1 crash, 5 unreachable, and the rest belonging to other findings.
+
 The multi-character case is the general one, and it is the one that matters in practice: any typo in a
 format spec that leaves two characters in the type position lands there, in either alphabet, with or
 without precision, on an integer or a float. The single-character control in the same program shows
