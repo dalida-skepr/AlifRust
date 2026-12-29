@@ -483,10 +483,21 @@ static AlifSizeT calc_numberWidths(NumberFieldWidths* _spec, AlifSizeT _nPrefix,
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" int32_t alifRustFormat_fillNumber(void*, const void*, AlifObject*, int64_t,
+	AlifObject*, int64_t, uint32_t, void*, int32_t);
+#endif
+
 static AlifIntT fill_number(AlifUStrWriter* _writer, const NumberFieldWidths* _spec,
 	AlifObject* _digits, AlifSizeT _dStart,
 	AlifObject* prefix, AlifSizeT _pStart,
-	AlifUCS4 _fillChar, LocaleInfo* _locale, AlifIntT _toupper) { // 602
+	AlifUCS4 _fillChar, LocaleInfo* _locale, AlifIntT _toupper) {
+#ifdef ALIF_RUST_RUNTIME
+	/* الترتيب في رست؛ الكتابة نفسها هنا خلف جسور. */
+	return (AlifIntT)alifRustFormat_fillNumber((void*)_writer, (const void*)_spec, _digits,
+		(int64_t)_dStart, prefix, (int64_t)_pStart, (uint32_t)_fillChar, (void*)_locale,
+		(int32_t)_toupper);
+#else // 602
 	/* Used to keep track of digits, decimal, and remainder. */
 	AlifSizeT dPos = _dStart;
 	const int kind = _writer->kind;
@@ -570,6 +581,7 @@ static AlifIntT fill_number(AlifUStrWriter* _writer, const NumberFieldWidths* _s
 		_writer->pos += _spec->nRPadding;
 	}
 	return 0;
+#endif
 }
 
 static const char _noGrouping_[1] = {CHAR_MAX};
@@ -1007,11 +1019,43 @@ int32_t alifRustC_fmtNfwLayoutOffsets(uint64_t* _out, int32_t _n) {
 	return 0;
 }
 
-int32_t alifRustC_fmtFillNumber(void* _w, void* _spec, AlifObject* _value, int64_t _start,
-		AlifObject* _digits, int64_t _prefix, uint32_t _fill, void* _locale, int32_t _upper) {
-	return (int32_t)fill_number((AlifUStrWriter*)_w, (const NumberFieldWidths*)_spec,
-		_value, (AlifSizeT)_start, _digits, (AlifSizeT)_prefix, (AlifUCS4)_fill,
-		(LocaleInfo*)_locale, _upper != 0);
+void alifRustC_fmtFillAt(void* _w, int64_t _pos, int64_t _n, uint32_t _fill) {
+	AlifUStrWriter* w = (AlifUStrWriter*)_w;
+	_alifUStr_fastFill(w->buffer, (AlifSizeT)_pos, (AlifSizeT)_n, (AlifUCS4)_fill);
+}
+
+void alifRustC_fmtCopyAt(void* _w, int64_t _pos, AlifObject* _src, int64_t _srcStart, int64_t _n) {
+	AlifUStrWriter* w = (AlifUStrWriter*)_w;
+	_alifUStr_fastCopyCharacters(w->buffer, (AlifSizeT)_pos, _src, (AlifSizeT)_srcStart,
+		(AlifSizeT)_n);
+}
+
+void alifRustC_fmtWriteAt(void* _w, int64_t _pos, uint32_t _c) {
+	AlifUStrWriter* w = (AlifUStrWriter*)_w;
+	ALIFUSTR_WRITE(w->kind, w->data, (AlifSizeT)_pos, (AlifUCS4)_c);
+}
+
+uint32_t alifRustC_fmtReadAt(void* _w, int64_t _pos) {
+	AlifUStrWriter* w = (AlifUStrWriter*)_w;
+	return (uint32_t)ALIFUSTR_READ(w->kind, w->data, (AlifSizeT)_pos);
+}
+
+uint32_t alifRustC_fmtToUpperChar(uint32_t _c) {
+	return (uint32_t)ALIF_TOUPPER((AlifUCS4)_c);
+}
+
+int64_t alifRustC_fmtGroupInto(void* _w, int64_t _nGrouped, AlifObject* _digits, int64_t _dPos,
+		int64_t _nDigits, int64_t _minWidth, const char* _grouping, AlifObject* _sep) {
+	return (int64_t)_alifUStr_insertThousandsGrouping((AlifUStrWriter*)_w, (AlifSizeT)_nGrouped,
+		_digits, (AlifSizeT)_dPos, (AlifSizeT)_nDigits, (AlifSizeT)_minWidth, _grouping, _sep,
+		nullptr);
+}
+
+int64_t alifRustC_fmtWriterPos(void* _w) { return (int64_t)((AlifUStrWriter*)_w)->pos; }
+void alifRustC_fmtSetWriterPos(void* _w, int64_t _pos) { ((AlifUStrWriter*)_w)->pos = (AlifSizeT)_pos; }
+
+void alifRustC_fmtSetSystemError(const char* _msg) {
+	alifErr_setString(_alifExcSystemError_, _msg);
 }
 
 AlifObject* alifRustC_fmtLongToBase(AlifObject* _o, int32_t _base) {
