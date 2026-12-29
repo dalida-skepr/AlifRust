@@ -68,6 +68,16 @@ each one turns a value error into a bare خطأ_نظام with no text:
 | `هـ` (exponent) on an integer | the format-spec dispatch | same | objfmt11_arabic_spec_letters |
 | a file mode with no action letter (`"ث"`, `"+"`, `""`) | FileIO.cpp:276 | same | objio21_mode_grammar |
 
+### Two more instances of the family, both in text the user reads
+
+- **A heap address.** `نص()` of a builtin, and the repr of a تعداد object, print a process pointer
+  (`<كائن دالة_او_صفة_مضمنة في 0x...>`). No malformed input is needed - a call to نص on a function is
+  enough. Measured in objbuiltin01_surface, where the address had to be kept out of the expectation.
+- **An internal C type name.** `صحيح("١٢٣")` raises خطأ_قيمة whose text is "قيمة غير صحيحة لـ
+  AlifIntT() للأساس 10" - the C type and the internal word for the base, in a message a user sees.
+  This is the member of the family met in the most ordinary situation: someone typing a number.
+  objnum20_int_boundaries.
+
 ### One finding, six pins: the whole float arithmetic path has no error handling
 
 This is not six oversights, it is one missing guard, and the count is the point:
