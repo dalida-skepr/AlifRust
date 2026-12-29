@@ -405,9 +405,12 @@ jobs:
           path: winBuild/x64/Release/Alif.map
           if-no-files-found: warn
 
+      # يُرفع دائمًا: ثنائي يفشل هو الثنائي الذي نحتاج فحصه بايتًا بايت، ورفعه
+      # على النجاح وحده يعني أن العطل لا يترك أثرًا يُقرأ.
       - name: hand the binary to the release workflow
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: alif-windows-x86_64
           path: winBuild/x64/${{matrix.BUILD-CONFIGURATION}}/Alif.exe
-          if-no-files-found: error
+          if-no-files-found: warn
