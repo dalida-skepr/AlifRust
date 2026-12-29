@@ -1974,6 +1974,7 @@ static AlifIntT long_formatBinaryString(AlifObject* _aa, AlifIntT _base,
 }
 #else
 extern "C" AlifObject* alifRustFormat_longFormatBinary(AlifObject*, int32_t, int32_t, int32_t);
+extern "C" AlifIntT alifRustFormat_longFormatBinaryWriter(void*, AlifObject*, int32_t, int32_t);
 #endif
 
 AlifObject* _alifLong_format(AlifObject* _obj,
@@ -2000,9 +2001,14 @@ AlifIntT _alifLong_formatWriter(AlifUStrWriter* _writer, AlifObject* _obj,
 		return long_toDecimalStringInternal(_obj, nullptr, _writer,
 			nullptr, nullptr);
 	else
+#ifdef ALIF_RUST_RUNTIME
+		return alifRustFormat_longFormatBinaryWriter(_writer, _obj, (int32_t)_base,
+			(int32_t)_alternate);
+#else
 		return long_formatBinary(_obj, _base, _alternate, nullptr, _writer,
 			nullptr, nullptr,
 			0 /* هذا المعامل يحدد طباعة النظام العددي بالأحرف العربية أم اللاتينية */); //* alif //* todo
+#endif
 }
 
 
