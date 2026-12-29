@@ -15,9 +15,17 @@ This is the single list. Two defects live here, and they are different defects w
   (`#ifndef ALIF_RUST_RUNTIME`, `#if 0`), because those are the deleted C++ halves of a switched
   path, not defects. The instances measured from the language so far are listed under Class B.
 
-The count is enumerated from the source by that rule, not from what a lane happened to notice. If a
-lane finds another instance, it belongs in the Class B table below and the number does not change -
-the number is the enumeration, and the table is what has been measured.
+Two things about that number, said plainly so nobody quotes it wrongly.
+
+**547 is an upper bound, not a count of defects.** A Class B site is a defect only if its call site can
+return to the user without an error set. Many of the 547 sit in functions that cannot be reached from
+the language, or that set an error another way before returning, and those are harmless. The number is
+how many commented-out raises exist under the stated rule; how many are defects is what the measurement
+table below accumulates, one program at a time.
+
+**The number is enumeration, the table is measurement.** The count is produced by the scan rule and
+does not move when a lane measures another instance - the row goes in the table and the number stays.
+That way the two can never disagree about what they mean.
 
 Method: every `.cpp` under `source/` was scanned for a commented-out line that is a complete
 statement calling a function that does not exist anywhere in `source/**` in live code - not in a
@@ -59,6 +67,37 @@ format spec that leaves two characters in the type position lands there, in eith
 without precision, on an integer or a float. The single-character control in the same program shows
 `{45:ف}`, `{45:س}` and `{45:.2ف}` all formatting normally, so the trigger is the length of the type
 position and nothing else.
+
+### The twenty most likely to be reachable from user code
+
+A ranked shortlist, so 547 reads as a distribution rather than a wall. The rank is a judgement from the
+enclosing function and the path, not a measurement; the right column says why it is on the list.
+
+| # | site | function | why it is likely reachable |
+|---|---|---|---|
+| 1 | FloatObject.cpp:405 | float_div | true division by zero on floats is a line any user writes, and the ZeroDivisionError message is gone |
+| 2 | FloatObject.cpp:419 | float_rem | modulo by zero, same path |
+| 3 | FloatObject.cpp:478 | float_floorDiv | floor division by zero, same path |
+| 4 | FloatObject.cpp:465 | float_divmod | divmod by zero, same path |
+| 5 | FloatObject.cpp:530 | float_pow | 0.0 to a negative power |
+| 6 | FloatObject.cpp:557 | float_pow | overflow in pow, the ERANGE branch |
+| 7 | FloatObject.cpp:115 | alifFloat_fromString | float() of a non-string argument |
+| 8 | FloatObject.cpp:55 | float_fromStringInner | float("1.2.3"), a malformed literal a user types |
+| 9 | FloatObject.cpp:164 | alifFloat_asDouble | a non-number where a float is required |
+| 10 | GetArgs.cpp:1685 | vGetArgsKeywordsFast_impl | a builtin called with a required argument missing |
+| 11 | GetArgs.cpp:1598 | vGetArgsKeywordsFast_impl | too many arguments to a builtin |
+| 12 | GetArgs.cpp:1610 | vGetArgsKeywordsFast_impl | an argument of the wrong type |
+| 13 | GetArgs.cpp:647 | convert_simple | an embedded null byte in a string argument |
+| 14 | FileUtils.cpp:946 | _alif_fOpenObj | افتح() with something that is not a path |
+| 15 | FileUtils.cpp:1038 | _alif_read | a read that fails at the descriptor level |
+| 16 | FileUtils.cpp:1126 | _alif_writeImpl | a write that fails - the binary-write path already goes quiet here |
+| 17 | FileUtils.cpp:684 | _alif_fStat | stat on a file that does not exist |
+| 18 | DictObject.cpp:1606 | delItem_knownHashLockHeld | deleting a key that is not there |
+| 19 | DictObject.cpp:1793 | _alifDict_pop | popping from an empty dict |
+| 20 | DictObject.cpp:2084 | dict_dictMerge | merging dicts with a key in both |
+
+Rows 1-6 are the strongest: the zero-division branch is reached by the corpus today through the float
+crash, so the missing message sits on a path already known to run.
 
 The eval lane keeps a commented-out-errors record of its own; when it lands, this section is its
 target and the other documents point here instead of keeping their own counts.
