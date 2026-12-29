@@ -36,6 +36,7 @@ extern "C" {
 	AlifIntT alifRustObjects_floatBool(AlifObject*);
 	double alifRustObjects_floatAsDouble(AlifObject*);
 	AlifObject* alifRustObjects_floatRepr(AlifObject*);
+	AlifObject* alifRustObjects_floatNewImpl(AlifTypeObject*, AlifObject*);
 }
 
 static AlifTypeObject _floatInfoType_; // 42
@@ -603,21 +604,9 @@ static AlifObject* float_float(AlifObject* _v) { // 1079
 
 static AlifObject* float_subTypeNew(AlifTypeObject*, AlifObject*); // 1563
 
-static AlifObject* float_newImpl(AlifTypeObject* _type, AlifObject* _x
-) { // 1575
-	if (_type != &_alifFloatType_) {
-		if (_x == nullptr) {
-			_x = _alifLong_getZero();
-		}
-		return float_subTypeNew(_type, _x); /* Wimp out */
-	}
-
-	if (_x == nullptr) {
-		return alifFloat_fromDouble(0.0);
-	}
-	if (ALIFUSTR_CHECKEXACT(_x))
-		return alifFloat_fromString(_x);
-	return alifNumber_float(_x);
+static AlifObject* float_newImpl(AlifTypeObject* _type, AlifObject* _x) {
+	// شوّاظ إلى alifRustObjects_floatNewImpl (رست).
+	return alifRustObjects_floatNewImpl(_type, _x);
 }
 
 static AlifObject* float_subTypeNew(AlifTypeObject* _type, AlifObject* _x) { // 1610
@@ -992,4 +981,9 @@ double alifFloat_unpack8(const char* data, AlifIntT le) { // 2462
 
 		return x;
 	}
+}
+
+// الجسر الوحيد إلى float_subTypeNew من رست: مسار الصنف الفرعي يبقى في ++C.
+extern "C" AlifObject* _alifFloat_subTypeNewForRust(AlifTypeObject* _type, AlifObject* _x) {
+	return float_subTypeNew(_type, _x);
 }
