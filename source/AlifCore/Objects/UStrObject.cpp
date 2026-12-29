@@ -6157,6 +6157,8 @@ AlifIntT alifUStrWriter_prepareKindInternal(AlifUStrWriter* _writer, AlifIntT _k
 
 #if defined(ALIF_RUST_USTR)
 extern "C" int32_t alifRustUStr_writerWriteChar(void*, uint32_t);
+extern "C" int32_t alifRustUStr_writerWriteStr(void*, void*);
+extern "C" int32_t alifRustUStr_writerWriteString(void*, const char*, int64_t);
 #endif
 
 /* صار دالة حقيقية لا `static inline`: الجسور لا تصل إلى الدوال الساكنة، وهذه
@@ -6180,6 +6182,10 @@ AlifIntT alifUStrWriter_writeChar(AlifUStrWriter* _writer,
 
 
 AlifIntT _alifUStrWriter_writeStr(AlifUStrWriter* _writer, AlifObject* _str) { // 13610
+#if defined(ALIF_RUST_USTR)
+	/* النص كله يعبر مرة واحدة، والدوران في رست. */
+	return (AlifIntT)alifRustUStr_writerWriteStr((void*)_writer, (void*)_str);
+#else
 	AlifUCS4 maxChar{};
 	AlifSizeT len{};
 
@@ -6200,6 +6206,7 @@ AlifIntT _alifUStrWriter_writeStr(AlifUStrWriter* _writer, AlifObject* _str) { /
 	_alifUStr_fastCopyCharacters(_writer->buffer, _writer->pos, _str, 0, len);
 	_writer->pos += len;
 	return 0;
+#endif
 }
 
 AlifIntT alifUStrWriter_writeStr(AlifUStrWriter* _writer, AlifObject* _obj) { // 13640
@@ -6340,6 +6347,9 @@ AlifIntT alifUStrWriter_writeASCIIString(AlifUStrWriter* _writer,
 //	|
 AlifIntT alifUStrWriter_writeString(AlifUStrWriter* _writer,
 	const char* _str, AlifSizeT _len) { //* alif
+#if defined(ALIF_RUST_USTR)
+	return (AlifIntT)alifRustUStr_writerWriteString((void*)_writer, _str, (int64_t)_len);
+#else
 	if (_len == -1)
 		_len = strlen(_str);
 
@@ -6391,11 +6401,8 @@ AlifIntT alifUStrWriter_writeString(AlifUStrWriter* _writer,
 
 	_writer->pos += _len;
 	return 0;
+#endif
 }
-
-
-
-
 
 AlifObject* _alifUStrWriter_finish(AlifUStrWriter* _writer) { // 13809
 	AlifObject* str{};

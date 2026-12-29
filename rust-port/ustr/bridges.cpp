@@ -126,24 +126,6 @@ void* alifRustC_objectStr(void* _obj) {
 	return (void*)alifObject_str((AlifObject*)_obj);
 }
 
-int alifRustC_writerWriteStr(void* _writer, void* _str) {
-	return alifUStrWriter_writeStr((AlifUStrWriter*)_writer, (AlifObject*)_str);
-}
-
-int alifRustC_writerWriteUnits(void* _writer, const uint32_t* _units, int64_t _len,
-		uint32_t _maxChar) {
-	AlifUStrWriter* writer = (AlifUStrWriter*)_writer;
-	if (ALIFUSTRWRITER_PREPARE(writer, (AlifSizeT)_len, _maxChar) < 0) {
-		return -1;
-	}
-	for (int64_t i = 0; i < _len; i++) {
-		if (alifUStrWriter_writeChar(writer, _units[i]) < 0) {
-			return -1;
-		}
-	}
-	return 0;
-}
-
 /* نداء واحد يعطي المؤشر والنوع معًا: الحلقة الساخنة لا تعبر الجسر لكل محرف */
 const void* alifRustC_ustrDataKind(AlifObject* _o, int* _kind) {
 	*_kind = (int)ALIFUSTR_KIND(_o);

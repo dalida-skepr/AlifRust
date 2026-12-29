@@ -659,15 +659,8 @@ pub struct AlifFormatValue {
 }
 
 extern "C" {
-    fn alifRustC_writerWriteStr(writer: *mut c_void, obj: *mut c_void) -> i32;
     fn alifRustC_objectStr(obj: *mut c_void) -> *mut c_void;
     fn alifRustC_objectRepr(obj: *mut c_void) -> *mut c_void;
-    fn alifRustC_writerWriteUnits(
-        writer: *mut c_void,
-        units: *const u32,
-        len: i64,
-        maxChar: u32,
-    ) -> i32;
 }
 
 /// أرقام صحيحة فقط في هذه الشريحة: d i u o x X.
@@ -710,7 +703,7 @@ pub unsafe extern "C" fn alifRustUStr_formatOne(
         return -1;
     }
     let maxChar = if (*spec).conversion == b'X' as i32 { 0x5A } else { 0x7A };
-    alifRustC_writerWriteUnits(writer, buf.as_ptr(), n, maxChar)
+    writer_write_units(writer, &buf[..n as usize], maxChar)
 }
 
 /// نفس المحرّك، لكنه يكتب في مخزن يستدعيه ++C ويعيد الطول: عبور جسر واحد
@@ -2639,4 +2632,151 @@ unsafe fn writer_update(w: *mut u8, o: &WriterOffsets) {
         *wp::<i32>(w, o.kind) = alifRustC_ustrKind(buffer);
         *wp::<i64>(w, o.size) = alifRustC_ustrLen(buffer);
     }
+}
+
+// ---- كتابة نص كامل: نداء واحد لكل نص، والحلقة في رست ----
+//
+// الشريحة السابقة حوّلت `writeCharInline` إلى دالة حقيقية، فصار كل محرف يكتبه
+// ++C يعبر إلى رست. هذه الشريحة تنقل الكاتبين الكاملين نفسيهما، فيعبر النص
+// كله مرة واحدة ويبقى الدوران في رست. البنية كما في ++C حرفًا بحرف، بما فيها
+// الموضع الذي يُقدَّم بعدد البايتات لا بعدد الوحدات المكتوبة.
+
+/// `_alifUStrWriter_writeStr`: الطول، ثم أقصى محرف، ثم مسار المخزن المؤجَّل
+/// حين لا مخزن بعد ولا ترشيح، ثم التحضير، ثم نسخ، ثم تقديم الموضع بالطول.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_writerWriteStr(w: *mut c_void, s: P) -> i32 {
+    let o = writer_offsets();
+    let p = w as *mut u8;
+    let len = alifRustC_ustrLen(s);
+    if len == 0 {
+        return 0;
+    }
+    let max_char = alifRustC_ustrMaxChar(s);
+    let pos = *wp::<i64>(p, o.pos);
+    if max_char > *wp::<u32>(p, o.max_char) || len > *wp::<i64>(p, o.size) - pos {
+        let buffer = *wp::<P>(p, o.buffer);
+        if buffer.is_null() && *wp::<u8>(p, o.overalloc) == 0 {
+            *wp::<u8>(p, o.readonly) = 1;
+            alifRustC_incref(s);
+            *wp::<P>(p, o.buffer) = s;
+            writer_update(p, o);
+            *wp::<i64>(p, o.pos) = pos + len;
+            return 0;
+        }
+        if alifRustC_ustrWriterPrepare(w, len, max_char) < 0 {
+            return -1;
+        }
+    }
+    let buffer = *wp::<P>(p, o.buffer);
+    let pos = *wp::<i64>(p, o.pos);
+    alifRustUStr_copyCharactersRaw(buffer, pos, s, 0, len, 0);
+    *wp::<i64>(p, o.pos) = pos + len;
+    0
+}
+
+/// `alifUStrWriter_writeString`: بايتات UTF-8 إلى الكاتب.
+/// مسار المخزن المؤجَّل ينادي `alifUStr_fromString` الذي يقرأ حتى الصفر ولا
+/// يعرف `_len` - وهذا فرق عن `writeASCIIString` لا يُصلَح في نقل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_writerWriteString(
+    w: *mut c_void,
+    s: *const c_char,
+    len: i64,
+) -> i32 {
+    let o = writer_offsets();
+    let p = w as *mut u8;
+    let mut n = len;
+    if n == -1 {
+        n = core::ffi::CStr::from_ptr(s).to_bytes().len() as i64;
+    }
+    let buffer = *wp::<P>(p, o.buffer);
+    if buffer.is_null() && *wp::<u8>(p, o.overalloc) == 0 {
+        let str_ = alifRustUStr_fromString(s);
+        if str_.is_null() {
+            return -1;
+        }
+        *wp::<u8>(p, o.readonly) = 1;
+        *wp::<P>(p, o.buffer) = str_;
+        writer_update(p, o);
+        *wp::<i64>(p, o.pos) += n;
+        return 0;
+    }
+    if alifRustC_ustrWriterPrepare(w, n, 256) < 0 {
+        return -1;
+    }
+    let kind = *wp::<i32>(p, o.kind);
+    let data = *wp::<*mut u8>(p, o.data);
+    let pos = *wp::<i64>(p, o.pos);
+    let bytes = core::slice::from_raw_parts(s as *const u8, n as usize);
+    /* ++C يمرّر `_len` نفسها إلى `_ALIFUSTR_CONVERT_BYTES` كوسيط `_written`،
+       فيستبدلها الماكرو بعدد الوحدات المكتوبة، ثم يقدّم الموضع بها. فالتقدّم
+       بالوحدات لا بالبايتات - وبالبايتات يبقى فراغ أصفار بعد كل نص عربي. */
+    let written = write_utf8_units(data, kind, pos, bytes);
+    *wp::<i64>(p, o.pos) = pos + written;
+    0
+}
+
+/// `_ALIFUSTR_CONVERT_BYTES` كما هي: تفكّ UTF-8 في الأنواع الثلاثة (النوع
+/// أحادي البايت يستقبل نقاط الشيفرة مقصوصةً، لا البايتات)، والبايت الشارد
+/// يصير 0xFFFD، والرباعي يصير زوج بدائل. الحدّ `src + k < end` يُحاكى كما هو.
+unsafe fn write_utf8_units(data: *mut u8, kind: i32, pos: i64, bytes: &[u8]) -> i64 {
+    let end = bytes.len();
+    let mut src = 0usize;
+    let mut dst = pos;
+    while src < end {
+        let c = bytes[src];
+        if c < 0x80 {
+            write_unit(data, kind, dst, c as u32);
+            dst += 1;
+            src += 1;
+        } else if (c & 0xE0) == 0xC0 && src + 1 < end {
+            let v = (((c & 0x1F) as u32) << 6) | ((bytes[src + 1] & 0x3F) as u32);
+            write_unit(data, kind, dst, v);
+            dst += 1;
+            src += 2;
+        } else if (c & 0xF0) == 0xE0 && src + 2 < end {
+            let v = (((c & 0x0F) as u32) << 12)
+                | (((bytes[src + 1] & 0x3F) as u32) << 6)
+                | ((bytes[src + 2] & 0x3F) as u32);
+            write_unit(data, kind, dst, v);
+            dst += 1;
+            src += 3;
+        } else if (c & 0xF8) == 0xF0 && src + 3 < end {
+            let mut cp = (((c & 0x07) as u32) << 18)
+                | (((bytes[src + 1] & 0x3F) as u32) << 12)
+                | (((bytes[src + 2] & 0x3F) as u32) << 6)
+                | ((bytes[src + 3] & 0x3F) as u32);
+            cp -= 0x10000;
+            write_unit(data, kind, dst, 0xD800 | (cp >> 10));
+            dst += 1;
+            write_unit(data, kind, dst, 0xDC00 | (cp & 0x3FF));
+            dst += 1;
+            src += 4;
+        } else {
+            write_unit(data, kind, dst, 0xFFFD);
+            dst += 1;
+            src += 1;
+        }
+    }
+    dst - pos
+}
+
+/// كتابة شريحة وحدات في الكاتب: تحضير واحد ثم حلقة هنا.
+/// كانت جسرًا في ++C ينادي `alifUStrWriter_writeChar` لكل وحدة، فكان كل محرف
+/// يعبر رست ثم ++C ثم رست. الحلقة الآن في رست والجسر محذوف.
+unsafe fn writer_write_units(w: *mut c_void, units: &[u32], max_char: u32) -> i32 {
+    let o = writer_offsets();
+    let p = w as *mut u8;
+    if alifRustC_ustrWriterPrepare(w, units.len() as i64, max_char) < 0 {
+        return -1;
+    }
+    let kind = *wp::<i32>(p, o.kind);
+    let data = *wp::<*mut u8>(p, o.data);
+    let mut pos = *wp::<i64>(p, o.pos);
+    for u in units {
+        write_unit(data, kind, pos, *u);
+        pos += 1;
+    }
+    *wp::<i64>(p, o.pos) = pos;
+    0
 }
