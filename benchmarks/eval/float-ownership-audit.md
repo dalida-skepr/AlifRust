@@ -5,7 +5,20 @@ programs with the startup baseline subtracted, every function in the file counte
 
 ## The boundary: the float value and its arithmetic
 
-Moves (16):
+This family lands in two commits. The first, done, takes the value and the arithmetic - the eleven
+functions whose reached counts sit on a zero baseline. The second takes repr, hash, asDouble,
+fromString, pow, round, format, newImpl and vectorCall, each of which reaches further into the
+runtime (string formatting, the number slot, the string-to-number callback) than the first slice
+needs to. richCompare stays in C++ for both.
+
+First commit moves (11): `alifFloat_fromDouble`, `_alifFloat_exactDealloc`, `float_dealloc`,
+`convert_toDouble`, `float_add`, `float_sub`, `float_mul`, `float_div`, `float_rem`, `float_neg`,
+`float_bool`.
+
+Second commit moves (5): `alifFloat_asDouble`, `float_repr`, `float_hash`, `float_fromStringInner`
+with `alifFloat_fromString`, `float_newImpl` and `float_vectorCall`.
+
+Measured surface of the whole family (16, as audited below):
 
 | function | programs | calls | note |
 |---|---|---|---|

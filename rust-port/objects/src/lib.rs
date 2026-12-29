@@ -379,3 +379,184 @@ pub unsafe extern "C" fn alifRustObjects_tupleSize(op: *mut c_void) -> AlifSizeT
     }
     alifRustC_objects_tupleSize(op)
 }
+
+// ---------------------------------------------------------------------------
+// Float: the value and its arithmetic.
+//
+// Read `benchmarks/eval/float-ownership-audit.md` first. Two things there are not
+// cleanup targets: `float_div` and `float_rem` return null with no exception set on
+// division by zero, because the reference's ZeroDivisionError call is commented out
+// and that null is the documented 1/0 crash. Raising here would turn two pinned
+// crashes into two ordinary errors - a language change, not a port.
+// ---------------------------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_objects_floatAlloc() -> *mut c_void;
+    fn alifRustC_objects_floatFreeExact(o: *mut c_void);
+    fn alifRustC_objects_isExactFloat(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_isFloat(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_floatValue(o: *mut c_void) -> f64;
+    fn alifRustC_objects_setFloatValue(o: *mut c_void, v: f64);
+    fn alifRustC_objects_typeFree(o: *mut c_void);
+    fn alifRustC_objects_isLong(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_longAsDouble(o: *mut c_void) -> f64;
+    fn alifRustC_objects_notImplementedNewRef() -> *mut c_void;
+    fn alifRustC_objects_errorOccurred() -> AlifIntT;
+}
+
+/// The freelist pop or a fresh allocation, then the value. A popped float keeps its
+/// type and its reference; only `val` is written.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatFromDouble(v: f64) -> *mut c_void {
+    let o = alifRustC_objects_floatAlloc();
+    if o.is_null() {
+        return o;
+    }
+    alifRustC_objects_setFloatValue(o, v);
+    o
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatExactDealloc(o: *mut c_void) {
+    alifRustC_objects_floatFreeExact(o);
+}
+
+/// Exact floats go to the freelist, subclasses to their own free. Mixing the two
+/// puts a subclass on the float freelist, and the next allocation hands out an object
+/// whose type is a subclass.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatDealloc(o: *mut c_void) {
+    if alifRustC_objects_isExactFloat(o) != 0 {
+        alifRustC_objects_floatFreeExact(o);
+    } else {
+        alifRustC_objects_typeFree(o);
+    }
+}
+
+/// Long to double, or NotImplemented. On failure `*v` is **replaced** by a new
+/// reference to NotImplemented, which is what the caller returns; returning null
+/// here would turn "unsupported operand" into a null dereference at the call site.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatConvertToDouble(
+    v: *mut *mut c_void,
+    out: *mut f64,
+) -> AlifIntT {
+    let obj = *v;
+    if alifRustC_objects_isLong(obj) != 0 {
+        let d = alifRustC_objects_longAsDouble(obj);
+        *out = d;
+        if d == -1.0 && alifRustC_objects_errorOccurred() != 0 {
+            *v = core::ptr::null_mut();
+            return -1;
+        }
+    } else {
+        *v = alifRustC_objects_notImplementedNewRef();
+        return -1;
+    }
+    0
+}
+
+/// `CONVERT_TO_DOUBLE`, the macro the arithmetic uses: a float is read in place, and
+/// anything else goes through convert_toDouble and, on failure, is returned as-is.
+unsafe fn floatOperand(o: *mut c_void, out: *mut f64) -> *mut c_void {
+    if alifRustC_objects_isFloat(o) != 0 {
+        *out = alifRustC_objects_floatValue(o);
+        return core::ptr::null_mut();
+    }
+    let mut replaced = o;
+    if alifRustObjects_floatConvertToDouble(&mut replaced, out) < 0 {
+        return replaced;
+    }
+    core::ptr::null_mut()
+}
+
+unsafe fn floatBinary(
+    v: *mut c_void,
+    w: *mut c_void,
+    op: fn(f64, f64) -> f64,
+) -> *mut c_void {
+    let mut a = 0.0;
+    let mut b = 0.0;
+    let failed = floatOperand(v, &mut a);
+    if !failed.is_null() {
+        return failed;
+    }
+    let failed = floatOperand(w, &mut b);
+    if !failed.is_null() {
+        return failed;
+    }
+    alifRustObjects_floatFromDouble(op(a, b))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatAdd(v: *mut c_void, w: *mut c_void) -> *mut c_void {
+    floatBinary(v, w, |a, b| a + b)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatSub(v: *mut c_void, w: *mut c_void) -> *mut c_void {
+    floatBinary(v, w, |a, b| a - b)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatMul(v: *mut c_void, w: *mut c_void) -> *mut c_void {
+    floatBinary(v, w, |a, b| a * b)
+}
+
+/// Division by zero returns null with no exception set. That is the reference, and the
+/// null is the documented crash. Do not "fix" it here.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatDiv(v: *mut c_void, w: *mut c_void) -> *mut c_void {
+    let mut a = 0.0;
+    let mut b = 0.0;
+    let failed = floatOperand(v, &mut a);
+    if !failed.is_null() {
+        return failed;
+    }
+    let failed = floatOperand(w, &mut b);
+    if !failed.is_null() {
+        return failed;
+    }
+    if b == 0.0 {
+        return core::ptr::null_mut();
+    }
+    alifRustObjects_floatFromDouble(a / b)
+}
+
+/// Same null on a zero divisor, then fmod with the sign correction and the
+/// copysign(0, w) case for an exact zero remainder.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatRem(v: *mut c_void, w: *mut c_void) -> *mut c_void {
+    let mut vx = 0.0;
+    let mut wx = 0.0;
+    let failed = floatOperand(v, &mut vx);
+    if !failed.is_null() {
+        return failed;
+    }
+    let failed = floatOperand(w, &mut wx);
+    if !failed.is_null() {
+        return failed;
+    }
+    if wx == 0.0 {
+        return core::ptr::null_mut();
+    }
+    let mut m = vx % wx;
+    if m != 0.0 {
+        if (wx < 0.0) != (m < 0.0) {
+            m += wx;
+        }
+    } else {
+        m = 0.0f64.copysign(wx);
+    }
+    alifRustObjects_floatFromDouble(m)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatNeg(o: *mut c_void) -> *mut c_void {
+    alifRustObjects_floatFromDouble(-alifRustC_objects_floatValue(o))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatBool(o: *mut c_void) -> AlifIntT {
+    if alifRustC_objects_floatValue(o) != 0.0 { 1 } else { 0 }
+}
