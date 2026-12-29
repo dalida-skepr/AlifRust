@@ -92,7 +92,11 @@ PROJECT_EXCLUDES = {
     # DynLoadShlib/DynLoadWin. Nothing else is excluded: the Linux link filters
     # apply to binaries Linux builds, and this one it never links, so borrowing
     # that filter here removes definitions the tool still calls (130 unresolved).
-    'freezemodule': ['source/AlifCore/Objects/Config.cpp'],
+    'freezemodule': ['source/AlifCore/Objects/Config.cpp',
+                     # types_switch.cpp re-implements the three *_port functions
+                     # TypeObject.cpp already defines. The tool calls TypeObject's
+                     # C++ ones, so the switch file is what leaves.
+                     'rust-port/types/types_switch.cpp'],
 }
 
 
