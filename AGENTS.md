@@ -668,3 +668,35 @@ object deletion, so the build can be continued after being interrupted. Then
 `cp build/alif build/alif-reference`, and publish the md5 with the commit and the
 build time - a hash without its commit is a label, not a record. `USE_RUST_USTR=1`
 is not optional: the C++ formatter body no longer exists.
+
+## The reference has two modes now, and every number must say which one produced it
+
+Until 3e369395 the reference was a rebuild: `scripts/build-reference.sh` produced a
+C++-only binary from the same tree the shipped build came from, and every divergence
+was measured against it. That commit deleted the C++ eval loop - 3,000 lines - so
+from that point a reference cannot be rebuilt from the tree at all. It is frozen:
+
+    commit d4d5688c
+    archived binary md5 c6b7d52a6776c41ccaffe8c3f204af7a
+    size 8,353,304 bytes, canonical recipe, two independent clean builds agreed
+
+Two modes therefore exist, and a number means nothing without its mode:
+
+- **rebuilt** - up to and including d4d5688c. The reference was built from the same
+  tree; the number can be reproduced by rebuilding that commit.
+- **archived** - after d4d5688c. The reference is the archived binary above; the
+  shipped build is compared against a file, not against a rebuild.
+
+The gate prints which mode it used (`scripts/conformance.sh` says "reference side:
+an archived binary, not a rebuild"). A reader comparing a 572 from a rebuilt
+reference with a 568 from a shipped build without knowing the modes will draw the
+wrong conclusion, and that mistake costs a night.
+
+Both guards are in place so nobody debugs a linker instead: `make` with
+`USE_RUST_EVAL` not set to 1 stops with one sentence naming the archived reference
+and its commit, and `scripts/build-reference.sh` exits the same way before it starts.
+
+A default-profile C++-only binary cannot be built any more either. The archived one
+from d4d5688c is md5 dce8dd511c14cfd808f8f1eb5af345d2, 8,706,368 bytes, recorded for
+the same reason: a class C divergence settled against a default-profile build is a
+different claim from one settled against the canonical reference.

@@ -94,9 +94,7 @@ ifeq ($(USE_RUST_EVAL), 1)
 	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
 	RUSTE_PREP = $(EVAL_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifEval.o $(RUSTE_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
-	RUSTE_FILTER =
-	RUSTE_LIBS =
-	RUSTE_PREP = true
+$(error the C++ eval loop was deleted at 3e369395, so a build without USE_RUST_EVAL=1 cannot link. The reference is frozen: commit d4d5688c, archived binary md5 c6b7d52a6776c41ccaffe8c3f204af7a, 8353304 bytes. Measure divergences against that archive; do not rebuild it)
 endif
 
 # USE_RUST_TYPES=1: the type object's creation and allocation surface, ported.

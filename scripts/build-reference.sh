@@ -32,6 +32,16 @@ USE_RUST_USTR=1"
 
 cd linuxBuild || exit 2
 
+# حلقة التقييم ++C حُذفت في 3e369395، فلا يوجد من هذه الشجرة مرجع يُبنى. الرسالة
+# هنا قبل أي فحص، لأن الفحص نفسه يفشل الآن بسبب انعدام الحلقة ويوهم بأن العيب
+# في الشجرة لا في أن المرجع صار مؤرشفًا.
+if ! grep -q 'alifEval_evalFrameDefault(AlifThread' ../source/AlifCore/Objects/AlifEval.cpp 2>/dev/null; then
+	echo "build-reference: the C++ eval loop was deleted at 3e369395; a reference cannot be rebuilt from this tree." >&2
+	echo "build-reference: the reference is frozen at commit d4d5688c - archived binary md5 c6b7d52a6776c41ccaffe8c3f204af7a, 8353304 bytes." >&2
+	echo "build-reference: measure divergences against that archive, not against a rebuild." >&2
+	exit 1
+fi
+
 # شجرة نظيفة ليس فيها build/ ولا حزمة نصوص مبنية. كان السكربت يفشل في أول
 # تشغيل من نسخة جديدة: `find build` بلا مجلد، ثم فحص سطر الربط يطلب حزمة لم
 # يبنها أحد بعد. وصفة لا تُتبع من الصفر ليست وصفة، فيُنشأ المجلد وتُبنى حزمة
