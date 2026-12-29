@@ -21,9 +21,9 @@ handle and do not move the position (objio17_no_seek) - so the readline callee b
 readline blocker, and the seek callee below is not contradicted by a working seek. Read every row
 here as "this code path is gone", then measure whether the surface survived by another route.
 
-## One pattern, two instances: a commented-out error message
+## One pattern, three instances: a commented-out error message
 
-Two separate rows below are the same defect. A callee that exists only to raise a specific error is
+Three separate cases below are the same defect. A callee that exists only to raise a specific error is
 commented out, so the call site returns with no error set and the user gets خطأ_نظام "قام بالإرجاع
 بدون ضبط خطأ" where a specific error was intended. Each is pinned by a program:
 
@@ -32,6 +32,10 @@ commented out, so the call site returns with no error set and the user gets خط
 - **Mode letters.** A mode string with none of x/ق/ك/ض (`"ث"` alone, `"+"` alone, `""`) should raise
   خطأ_قيمة and instead raises a bare خطأ_نظام, because FileIO's bad-mode message is commented out
   (FileIO.cpp:276). documents/mode-grammar.md, tests/conformance/objio21_mode_grammar.
+
+- **The exponent code on an integer.** `م"{1234567:هـ}"` and `م"{1234567:.2هـ}"` raise خطأ_نظام with no
+  message where a value error belongs - the same disabled-message shape, a third format case.
+  tests/conformance/objfmt11_arabic_spec_letters.
 
 The IOBase pair looked like a third instance and is not: the unsupported-operation error is
 unreachable because the methods it guards do not exist on the handle type at all, so the user gets

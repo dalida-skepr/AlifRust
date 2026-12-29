@@ -1,3 +1,8 @@
+# Latin spellings of the format-spec codes, and what the reference does with them.
+# This is a record of the LATIN spellings only - it is NOT a statement about the language's
+# capabilities. The Arabic letters do the same work and more: see objfmt11_arabic_spec_letters,
+# where س hex, م octal, ث binary, ز character, ف fixed, ر locale, % percentage and precision
+# (.2ف, .3ف, .1% ) all work. Read this file as "the reference rejects the Latin names", nothing wider.
 حاول:
 	اطبع("int فاصلة:", م"{1234:,}")
 خلل خطأ_قيمة ك خ:
