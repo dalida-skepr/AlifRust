@@ -32,6 +32,14 @@ import re
 import subprocess
 import sys
 
+
+# رسائل هذا السكربت قد تكون عربية، وطرفية ويندوز الافتراضية cp1252 فتُسقطه
+# بـ UnicodeEncodeError عند أول رسالة - أي عند الفشل، وهو أسوأ موضع للسقوط.
+# الإخراج UTF-8 مع بديل، مرة واحدة هنا لا عند كل طباعة.
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CORPUS = os.path.join(ROOT, "tests", "conformance")
 # المرجع هو البناء الذي استُبعدت منه كل الأجساد المنقولة (scripts/build-reference.sh),

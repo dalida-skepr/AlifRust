@@ -6,7 +6,16 @@ keys, exception groups, aliasing through multiplication, and a few probes whose
 only job is to pin what a name does or does not do.
 
 It also writes the two module files for the circular import pair, so the pair in
-107/108 resolves: the import system looks beside the program, and the two modules
+107/108 resolves: the import sys
+
+# رسائل هذا السكربت قد تكون عربية، وطرفية ويندوز الافتراضية cp1252 فتُسقطه
+# بـ UnicodeEncodeError عند أول رسالة - أي عند الفشل، وهو أسوأ موضع للسقوط.
+# الإخراج UTF-8 مع بديل، مرة واحدة هنا لا عند كل طباعة.
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
+tem looks beside the program, and the two modules
 sit beside it.
 """
 import os
