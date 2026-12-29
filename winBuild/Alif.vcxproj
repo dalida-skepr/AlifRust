@@ -107,7 +107,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;bcrypt.lib;// TODO: move them to AlifCore Project after convert it to dynamic library .dll project;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_modules.lib;alif_types.lib;alif_runtime.lib;alif_ustr.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;bcrypt.lib;// TODO: move them to AlifCore Project after convert it to dynamic library .dll project;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_ustr.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /Y /S "$(SolutionDir)$(Platform)\$(Configuration)\alif.exe" "$(SolutionDir)..\test\"</Command>
@@ -133,7 +133,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;bcrypt.lib;// TODO: move them to AlifCore Project after convert it to dynamic library .dll project;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_modules.lib;alif_types.lib;alif_runtime.lib;alif_ustr.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;bcrypt.lib;// TODO: move them to AlifCore Project after convert it to dynamic library .dll project;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_ustr.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>xcopy /Y /S "$(SolutionDir)$(Platform)\$(Configuration)\alif.exe" "$(SolutionDir)..\test\"</Command>
@@ -166,7 +166,7 @@
            after it are what rustc reports for this staticlib; kernel32 and the CRT
            come with the project defaults. AlifCore is a static library, so the crate
            has to be on the exe's link line, not on AlifCore's. -->
-      <AdditionalDependencies>pathcch.lib;bcrypt.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_modules.lib;alif_types.lib;alif_runtime.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;bcrypt.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
@@ -205,7 +205,7 @@
            after it are what rustc reports for this staticlib; kernel32 and the CRT
            come with the project defaults. AlifCore is a static library, so the crate
            has to be on the exe's link line, not on AlifCore's. -->
-      <AdditionalDependencies>pathcch.lib;bcrypt.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_modules.lib;alif_types.lib;alif_runtime.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;bcrypt.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>

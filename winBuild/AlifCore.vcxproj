@@ -434,12 +434,15 @@
     <ClCompile Include="..\rust-port\modules\math_def.cpp" />
     <ClCompile Include="..\rust-port\modules\codecs_def.cpp" />
     <ClCompile Include="..\rust-port\modules\random_def.cpp" />
-    <ClCompile Include="..\rust-port\modules\time_def.cpp" />
-    <ClCompile Include="..\rust-port\modules\signal_def.cpp" />
-    <ClCompile Include="..\rust-port\modules\posix_def.cpp" />
     <ClCompile Include="..\rust-port\types\bridges.cpp" />
     <ClCompile Include="..\rust-port\types\types_switch.cpp" />
-    <ClCompile Include="..\rust-port\runtime\bridges.cpp" />
+    <!-- The POSIX entry points of the modules family and the runtime bridge are
+         Linux sources: time_def.cpp uses clock_nanosleep/TIMER_ABSTIME/tm_gmtoff,
+         posix_def.cpp includes dirent.h, runtime/bridges.cpp calls unsetenv.
+         Windows keeps its own C++ module layer (source/Modules/*Module.cpp) and
+         its C++ runtime for now, so those two families are not ported on this
+         platform yet. Stated here rather than hidden: a Windows binary whose
+         modules and runtime are C++ is not the Linux binary. -->
     <ClCompile Include="..\rust-port\objects\bridges.cpp" />
     <ClCompile Include="..\rust-port\objects\switch.cpp" />
   </ItemGroup>
