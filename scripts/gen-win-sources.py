@@ -69,9 +69,11 @@ PROJECT_EXTRAS = {
     # filters it out of $^ and links GetPath.o in its place). The gp* C bridges the
     # runtime crate calls live in GetPath.cpp, so compiling the freeze variant here
     # instead left them undefined.
+    # No Frozen.cpp here: the tool defines its own bootstrap and alias tables and
+    # overwrites both pointers at run time, so linking the interpreter's copy only
+    # to have it overwritten is what produced the duplicate definition.
     'freezemodule': ['source/AlifCore/Objects/DynLoadWin.cpp',
                      'source/AlifCore/Objects/GetPath.cpp',
-                     'source/AlifCore/Objects/Frozen.cpp',
                      'source/FreezeModule/FreezeModule.cpp',
                      'source/Windows/ConfigMinimal.cpp'],
 }

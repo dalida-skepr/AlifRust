@@ -14,3 +14,13 @@
 # An entry is removed only when the gap is closed, never because it is inconvenient.
 
 windows-modules  windows  the C++ module layer (source/Modules/*.cpp) is what runs; the Rust modules crate is NOT linked  # rust-port/modules/posix_def.cpp includes dirent.h and its entry points (alifRustC_bytesAsString, alifRustC_bytesCheck, alifRustC_asTimeSpec and their siblings) have no Windows implementation, and the crate's own Rust calls them back. Excluded from the Windows link: rust-port/modules/bridges.cpp, math_def.cpp, codecs_def.cpp, random_def.cpp, time_def.cpp, signal_def.cpp, posix_def.cpp, and alif_modules.lib. Consequence: a Windows binary's modules are C++, so its gate counts and its corpus walk are a different population from Linux's - quote them with this entry's name, never as the Linux number. Owner: modules lane (give the posix entry points a Windows branch, then delete this entry).
+
+windows-freezemodule-binary
+  FreezeModule.exe has no Linux counterpart. The Linux Makefile compiles
+  source/FreezeModule/*.cpp and then filters FreezeModule.o out of every link
+  line, so the tool's main and its five frozen-table globals are compiled and
+  never linked there. Windows is the first place that code is linked at all, and
+  its truth is the tool's own definitions - its own _alifImportFrozenBootstrap_,
+  _alifImportFrozenAliases_ and its minimal init table - not anything the
+  reference says, because the reference never built this binary. Do not reason
+  about this target from the Linux link line: there is no Linux link line for it.
