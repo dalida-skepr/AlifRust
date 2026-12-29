@@ -88,13 +88,29 @@ endif
 # Right now the crate's entry point is a passthrough to that C++ function: the
 # wiring is real and gated, the handlers move across one at a time.
 EVAL_DIR = $(RUSTPORT_DIR)/eval
+
+# الحارس يسأل الشجرة لا الالتزام: ما دامت AlifEval.cpp تعرّف الحلقة فالبناء بلا
+# المفتاح مشروع (كل شجرة قبل 3e369395). وإن لم تكن، فلا شيء يُربط، والرسالة تقول
+# إن المرجع صار مؤرشفًا بدل أن تترك من يبني يطارد رابطًا لم يعد له وجود.
+# النمط في متغيّر: make يعدّ الأقواس في النص الخام، فقوسٌ داخل $(shell ...)
+# يقطع الاستدعاء عند أول ')'. المتغيّر يُوسَّع بعد التحليل فلا يعدّ.
+CPP_LOOP_PATTERN := alifEval_evalFrameDefault(AlifThread
+CPP_LOOP_PRESENT := $(shell grep -c '$(CPP_LOOP_PATTERN)' $(SOURCE_DIR)/AlifCore/Objects/AlifEval.cpp 2>/dev/null || echo 0)
+ifneq ($(USE_RUST_EVAL), 1)
+ifneq ($(filter 0,$(CPP_LOOP_PRESENT)),)
+$(error the C++ eval loop was deleted at 3e369395, so a build without USE_RUST_EVAL=1 cannot link. The reference is frozen: commit d4d5688c, archived binary md5 c6b7d52a6776c41ccaffe8c3f204af7a, 8353304 bytes. Measure divergences against that archive; do not rebuild it)
+endif
+endif
+
 ifeq ($(USE_RUST_EVAL), 1)
 	RUSTE_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifEval.o
 	RUSTE_OBJ = $(BUILD_DIR)/AlifEval_rustc.o
 	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
 	RUSTE_PREP = $(EVAL_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifEval.o $(RUSTE_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
-$(error the C++ eval loop was deleted at 3e369395, so a build without USE_RUST_EVAL=1 cannot link. The reference is frozen: commit d4d5688c, archived binary md5 c6b7d52a6776c41ccaffe8c3f204af7a, 8353304 bytes. Measure divergences against that archive; do not rebuild it)
+	RUSTE_FILTER =
+	RUSTE_LIBS =
+	RUSTE_PREP = true
 endif
 
 # USE_RUST_TYPES=1: the type object's creation and allocation surface, ported.
@@ -501,12 +517,20 @@ $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_A
 	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
-	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"
-	@$(shell) mv -f "GetPath.h" "../source/AlifCore/Include/Main/FrozenModules"
-	@$(shell) ./build/freezemodule "Importlib._bootstrap" "../library/مكتبة_الاستيراد/برنامج_الاقلاع.alif" "Importlib._bootstrap.h"
-	@$(shell) mv -f "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/FrozenModules"
-	@$(shell) ./build/freezemodule "Importlib._bootstrap_external" "../library/مكتبة_الاستيراد/برنامج_الاقلاع_الخارجي.alif" "Importlib._bootstrap_external.h"
-	@$(shell) mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/FrozenModules"
+# خطوات التجميد تُنفَّذ الآن وقت البناء لا وقت قراءة الملف: `@$(shell) ...` كان
+# ينفّذها عند التحليل ويبتلع فشلها، فبناءٌ سقط فيه التجميد يربط بلا كلمة. والمجلد
+# الهدف لم يكن ينشئه أحد، فشجرة نظيفة تموت هنا بـ«No such file or directory».
+# كل خطوة تفشل بصوت: التجميد ليس زينة، والحزمة التي لا تُكتب تعني ثنائيًا لا يطابق شجرته.
+	@mkdir -p "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
+	@./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h" \
+		&& mv -f "GetPath.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)" \
+		|| { echo "freeze failed: GetPath" >&2; exit 1; }
+	@./build/freezemodule "Importlib._bootstrap" "../library/مكتبة_الاستيراد/برنامج_الاقلاع.alif" "Importlib._bootstrap.h" \
+		&& mv -f "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)" \
+		|| { echo "freeze failed: Importlib._bootstrap" >&2; exit 1; }
+	@./build/freezemodule "Importlib._bootstrap_external" "../library/مكتبة_الاستيراد/برنامج_الاقلاع_الخارجي.alif" "Importlib._bootstrap_external.h" \
+		&& mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)" \
+		|| { echo "freeze failed: Importlib._bootstrap_external" >&2; exit 1; }
 
 
 # مُقارن حقول التكوين: نفس ملفات الكائنات، لكن مدخلًا بديلًا بدل alif.o.
