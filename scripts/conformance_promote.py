@@ -157,7 +157,13 @@ for f in programs:
             findings.append((name, cached[1] if len(cached) > 1 else "the two builds differ"))
             continue
         elif kind == "crash":
-            crashes.append(name)
+            # the cache path must classify the same way a fresh measurement does,
+            # or a documented difference is reported as an undocumented crash
+            if name in KNOWN_DIFFS:
+                findings.append((name, "the two builds differ (see scripts/conformance_known_diffs.txt)"))
+            else:
+                crashes.append(name if name in KNOWN_CRASHES
+                               else name + " (NOT in scripts/conformance_known_crashes.txt)")
             continue
         elif kind == "skip":
             skipped.append((name, cached[1] if len(cached) > 1 else "skip"))
