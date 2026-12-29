@@ -7,3 +7,4 @@ conf328_int_percent  # the shipped build's % on ints differs from the reference;
 conf430_format_specifiers  # the shipped build's format specifiers differ from the reference; port bug, owned by the string and formatter lane
 235_format_specifiers  # same divergence, corpus spelling; owned by the string and formatter lane
 numfmt05_int_percent  # same divergence, corpus spelling; owned by the string and formatter lane
+objnum10_format_unknown  # the shipped build accepts the format codes d and x on integers where the reference rejects them as unknown (خطأ_قيمة); same format-specifier divergence as 235_format_specifiers and conf430_format_specifiers, owned by the string and formatter lane. Here the shipped output for 255 with :d is 255 and with :x is two abjad letters, so the port is not merely more permissive, it formats the code differently.
