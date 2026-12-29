@@ -164,6 +164,19 @@ jobs:
             Write-Host ("  {0}: {1} objects" -f $_.Name, @(Get-ChildItem -Filter *.obj $_.FullName).Count)
           }
 
+      # MSBuild's PostBuildEvent swallows the child's stderr, so the fault handler
+      # in the freeze tool prints into nothing. This runs the same command by hand
+      # and keeps the output, which is the whole point of the handler.
+      - name: run the freeze tool and keep what it says
+        if: always()
+        shell: pwsh
+        run: |
+          $tool = "winBuild\x64\Release\FreezeModule.exe"
+          if (-not (Test-Path $tool)) { Write-Host "$tool not built, skipping"; exit 0 }
+          $out = & $tool GetPath "source\Modules\تحديد_المسارات.alif" GetPath.h 2>&1 | Out-String
+          Write-Host $out
+          Write-Host ("exit code: " + $LASTEXITCODE)
+
       # MSBuild never diagnoses a duplicate definition inside a static library -
       # the linker only sees members it pulls - so the whole class sits latent in
       # AlifCore.lib until something links it. This asks the library directly,
