@@ -89,6 +89,37 @@ FloatObject 14, TupleObject 8, BytesObject 8, SliceObject 31), six files measure
 exercised by the bootstrap" with the per-program map still unwritten. The corpus lane can start on the
 first six now; the second six need the counter before anyone claims they are covered.
 
+
+## Counter pass: the six, measured per program
+
+Same six files, same functions, instrumented with a call counter instead of a bomb: the count is
+printed at exit under a build flag (`-DALIF_OM_COUNT`, absent from every gate build), an empty program
+gives the startup baseline, and a program counts as reaching the function only when its count exceeds
+that baseline.
+
+| file | function | startup baseline (empty program) | programs above baseline |
+|---|---|---|---|
+| `TypeObject.cpp` | `alifType_fromMetaclass` | 18 | 8 |
+| `DictObject.cpp` | `alifDict_setItem` | 2,311 | 473 |
+| `UStrObject.cpp` | `alifUStr_richCompare` | 521 | 377 |
+| `SetObject.cpp` | `alifSet_discard` | 182 | 322 |
+| `AlifObject.cpp` | `alifObject_setAttr` | 265 | 132 |
+| `ModuleObject.cpp` | `alifModule_execDef` | 4 | 22 |
+
+The baseline column is the point of the table: the interpreter calls `alifDict_setItem` 2,311 times
+and `alifUStr_richCompare` 521 times before a test runs, which is why poisoning them said 474/474 and
+told us nothing. Subtracting that, the map separates: metaclass creation is exercised by 8 programs,
+module definition execution by 22, attribute writes by 132, set discards by 322.
+
+`alifDict_setItem` still reads 473 of 474 - every program that builds any dict at all adds to it - so
+for that file the counter confirms what the poison suggested: dict mutation is on nearly every
+program's path, and a slice touching it is gated by almost the whole corpus rather than by a handful.
+
+The full per-program lists are in the measurement run; the counts above are the summary the corpus
+lane needs, and the acceptance rule stays: a new program is accepted when it moves one of these
+counts, and it must be a program a person would write - a construct invented to trip one function
+closes a gap on paper and proves nothing about users.
+
 ## What this map is not
 
 It measures reachability from the corpus, not correctness. A file with 474 deaths has one kind of
