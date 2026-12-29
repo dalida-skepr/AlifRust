@@ -1964,6 +1964,18 @@ static AlifIntT long_formatBinary(AlifObject* _aa, AlifIntT _base,
 }
 
 
+#ifndef ALIF_RUST_RUNTIME
+/* مدخل النصّ في ++C للبناء المرجعي وحده. مسارا الكاتب والبايتات داخل
+   long_formatBinary يبقيان لـ_alifLong_formatWriter في البناءين. */
+static AlifIntT long_formatBinaryString(AlifObject* _aa, AlifIntT _base,
+	AlifIntT _alternate, AlifObject** _pOutput, AlifIntT _isAscii) {
+	return long_formatBinary(_aa, _base, _alternate, _pOutput, nullptr, nullptr,
+		nullptr, _isAscii);
+}
+#else
+extern "C" AlifObject* alifRustFormat_longFormatBinary(AlifObject*, int32_t, int32_t, int32_t);
+#endif
+
 AlifObject* _alifLong_format(AlifObject* _obj,
 	AlifIntT _base, AlifIntT _isAscii) { // 2477
 	AlifObject* str{};
@@ -1971,7 +1983,11 @@ AlifObject* _alifLong_format(AlifObject* _obj,
 	if (_base == 10)
 		err = long_toDecimalStringInternal(_obj, &str, nullptr, nullptr, nullptr);
 	else
-		err = long_formatBinary(_obj, _base, 1, &str, nullptr, nullptr, nullptr, _isAscii);
+#ifdef ALIF_RUST_RUNTIME
+		return alifRustFormat_longFormatBinary(_obj, (int32_t)_base, 1, (int32_t)_isAscii);
+#else
+		err = long_formatBinaryString(_obj, _base, 1, &str, _isAscii);
+#endif
 	if (err == -1)
 		return NULL;
 	return str;

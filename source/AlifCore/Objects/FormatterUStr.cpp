@@ -1534,3 +1534,26 @@ AlifIntT _alifFloat_formatAdvancedWriter(AlifUStrWriter* _writer,
 	/* no conversion, already a float.  do the formatting */
 	return format_floatInternal(_obj, &format, _writer);
 }
+
+/* جسور long_formatBinary: قراءة أرقام العدد الصحيح، وإنشاء النص من بايتاته. */
+extern "C" {
+int64_t alifRustC_fmtLongSizeA(AlifObject* _o) {
+	return (int64_t)_alifLong_digitCount((AlifLongObject*)_o);
+}
+
+int32_t alifRustC_fmtLongIsNegative(AlifObject* _o) {
+	return _alifLong_isNegative((AlifLongObject*)_o) ? 1 : 0;
+}
+
+uint32_t alifRustC_fmtLongDigitAt(AlifObject* _o, int64_t _i) {
+	return (uint32_t)((AlifLongObject*)_o)->longValue.digit[_i];
+}
+
+int32_t alifRustC_fmtLongShift(void) {
+	return (int32_t)ALIFLONG_SHIFT;
+}
+
+AlifObject* alifRustC_fmtUStrFromBytes(const uint8_t* _p, int64_t _n) {
+	return alifUStr_fromKindAndData(AlifUStrKind_::AlifUStr_1Byte_Kind, _p, (AlifSizeT)_n);
+}
+}
