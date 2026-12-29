@@ -11,7 +11,18 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#if defined(_WIN32)
+// MSVC has no unistd.h. This bridge's whole POSIX surface is the two calls below
+// and they both have an underscore twin; ssize_t is MSVC's SSIZE_T.
+#include <io.h>
+#include <BaseTsd.h>
+typedef SSIZE_T ssize_t;
+#define write _write
+#define isatty _isatty
+#define fileno _fileno
+#else
 #include <unistd.h>
+#endif
 
 #include "alif.h"
 #include "AlifCore_Call.h"
