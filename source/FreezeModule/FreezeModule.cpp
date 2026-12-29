@@ -250,7 +250,32 @@ int wmain(int argc, wchar_t* wargv[]) {
 	return r;
 }
 #else
+#ifdef _WINDOWS
+// أول فرصة: العطل 0xC0000005 لا يقول أين. هذا يطبع العنوان والوحدة قبل أن
+// يبتلع ويندوز الحدث، فيُقرأ الإزاحة من ملف .map بدل التخمين في العائلة.
+// CONTINUE_SEARCH: لا يُسكت العطل، العملية تسقط كما كانت.
+static LONG WINAPI _freezeFault(EXCEPTION_POINTERS* _info) {
+	fprintf(stderr, "freeze fault: code=0x%08lx address=%p\n",
+		(unsigned long)_info->ExceptionRecord->ExceptionCode,
+		(void*)_info->ExceptionRecord->ExceptionAddress);
+#ifdef _M_X64
+	fprintf(stderr, "freeze fault: rip=%p\n", (void*)_info->ContextRecord->Rip);
+#endif
+	HMODULE _module = nullptr;
+	if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+			GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+			(LPCSTR)_info->ExceptionRecord->ExceptionAddress, &_module)) {
+		fprintf(stderr, "freeze fault: module base=%p\n", (void*)_module);
+	}
+	fflush(stderr);
+	return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
 int main(int argc, char* argv[]) {
+#ifdef _WINDOWS
+	SetUnhandledExceptionFilter(_freezeFault);
+#endif
 	return freeze_main(argc, argv);
 }
 #endif
