@@ -9,6 +9,28 @@ LDFLAGS =
 # -w عدم طباعة التنبيهات
 
 SOURCE_DIR = ../source
+# RUST_TARGET is the one knob for a cross build: android passes
+# aarch64-linux-android and every crate builds for it. The per-crate variables
+# still work and default to it, so naming one crate cannot leave the rest building
+# for the host - which is how the android link died on libalif_objects.a, then on
+# libalif_eval.a the moment that one was fixed.
+RUST_TARGET ?=
+USTR_TARGET ?= $(RUST_TARGET)
+OBJECTS_TARGET ?= $(RUST_TARGET)
+RUNTIME_TARGET ?= $(RUST_TARGET)
+CRATE_TARGETDIR = $(if $(RUST_TARGET),$(RUST_TARGET)/)release
+
+# Every crate's archive lives under its own target dir, and a cross build moves
+# that dir. One shape, one line per crate, so no crate can be left on the host path
+# by accident.
+LEXER_LIBDIR = $(RUSTPORT_DIR)/abiport/target/$(CRATE_TARGETDIR)
+PARSER_LIBDIR = $(RUSTPORT_DIR)/parser/target/$(CRATE_TARGETDIR)
+COMPILER_LIBDIR = $(RUSTPORT_DIR)/compiler/target/$(CRATE_TARGETDIR)
+EVAL_LIBDIR = $(RUSTPORT_DIR)/eval/target/$(CRATE_TARGETDIR)
+CLI_LIBDIR = $(RUSTPORT_DIR)/cli/target/$(CRATE_TARGETDIR)
+MODULES_LIBDIR = $(RUSTPORT_DIR)/modules/target/$(CRATE_TARGETDIR)
+TYPES_LIBDIR = $(RUSTPORT_DIR)/types/target/$(CRATE_TARGETDIR)
+
 BUILD_DIR = build
 OBJ_DIR = $(BUILD_DIR)/obj
 TARGET_FREEZE =  $(BUILD_DIR)/freezemodule
@@ -45,7 +67,7 @@ RUSTLEX_DIR = $(RUSTPORT_DIR)/abiport
 ifeq ($(USE_RUST_LEXER), 1)
 	RUSTLEX_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o
 	RUSTLEX_OBJ = $(BUILD_DIR)/AlifLexer_rustlex.o
-	RUSTLEX_LIBS = $(RUSTLEX_DIR)/shim.o $(RUSTLEX_OBJ) $(RUSTLEX_DIR)/lexer_switch.o -Wl,--start-group $(RUSTLEX_DIR)/target/release/libalif_lexer_abi.a -Wl,--end-group
+	RUSTLEX_LIBS = $(RUSTLEX_DIR)/shim.o $(RUSTLEX_OBJ) $(RUSTLEX_DIR)/lexer_switch.o -Wl,--start-group $(LEXER_LIBDIR)/libalif_lexer_abi.a -Wl,--end-group
 	RUSTLEX_PREP = cp -f $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o $(RUSTLEX_OBJ) && objcopy --redefine-sym _Z17alifTokenizer_getP10TokenStateP9AlifToken=alifTokenizer_get_cpp $(RUSTLEX_OBJ) && $(CPP) $(CPPFLAGS) $(INCLUDES) -c $(RUSTLEX_DIR)/lexer_switch.cpp -o $(RUSTLEX_DIR)/lexer_switch.o
 else
 	RUSTLEX_FILTER =
@@ -58,7 +80,7 @@ endif
 PARSER_DIR = $(RUSTPORT_DIR)/parser
 ifeq ($(USE_RUST_PARSER), 1)
 	RUSTPARSE_DEF = -DALIF_RUST_PARSER=1
-	RUSTPARSE_LIBS = $(PARSER_DIR)/bridges.o -Wl,--start-group $(PARSER_DIR)/target/release/libalif_parser.a -Wl,--end-group
+	RUSTPARSE_LIBS = $(PARSER_DIR)/bridges.o -Wl,--start-group $(PARSER_LIBDIR)/libalif_parser.a -Wl,--end-group
 else
 	RUSTPARSE_DEF =
 	RUSTPARSE_LIBS =
@@ -73,7 +95,7 @@ COMPILER_DIR = $(RUSTPORT_DIR)/compiler
 ifeq ($(USE_RUST_COMPILER), 1)
 	RUSTC_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o
 	RUSTC_OBJ = $(BUILD_DIR)/AlifCompile_rustc.o
-	RUSTC_LIBS = -Wl,--allow-multiple-definition $(COMPILER_DIR)/bridges.o $(COMPILER_DIR)/bridges_extra.o $(COMPILER_DIR)/bridges_extra_gen.o $(RUSTC_OBJ) $(COMPILER_DIR)/compiler_switch.o -Wl,--start-group $(COMPILER_DIR)/target/release/libalif_compiler.a -Wl,--end-group
+	RUSTC_LIBS = -Wl,--allow-multiple-definition $(COMPILER_DIR)/bridges.o $(COMPILER_DIR)/bridges_extra.o $(COMPILER_DIR)/bridges_extra_gen.o $(RUSTC_OBJ) $(COMPILER_DIR)/compiler_switch.o -Wl,--start-group $(COMPILER_LIBDIR)/libalif_compiler.a -Wl,--end-group
 	RUSTC_PREP = $(COMPILER_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o $(RUSTC_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	RUSTC_FILTER =
@@ -108,7 +130,7 @@ endif
 ifeq ($(USE_RUST_EVAL), 1)
 	RUSTE_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifEval.o
 	RUSTE_OBJ = $(BUILD_DIR)/AlifEval_rustc.o
-	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
+	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_LIBDIR)/libalif_eval.a -Wl,--end-group
 	RUSTE_PREP = $(EVAL_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifEval.o $(RUSTE_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	RUSTE_FILTER =
@@ -123,8 +145,8 @@ TYPES_DIR = $(RUSTPORT_DIR)/types
 ifeq ($(USE_RUST_TYPES), 1)
 	TYPES_FILTER = $(OBJ_DIR)/AlifCore/Objects/TypeObject.o
 	TYPES_OBJ = $(BUILD_DIR)/TypeObject_rustc.o
-	TYPES_LIBS = -Wl,--allow-multiple-definition $(TYPES_OBJ) $(TYPES_DIR)/bridges.o $(TYPES_DIR)/types_switch.o -Wl,--start-group $(TYPES_DIR)/target/release/libalif_types.a -Wl,--end-group
-	TYPES_DEPS = $(TYPES_DIR)/bridges.o $(TYPES_DIR)/target/release/libalif_types.a
+	TYPES_LIBS = -Wl,--allow-multiple-definition $(TYPES_OBJ) $(TYPES_DIR)/bridges.o $(TYPES_DIR)/types_switch.o -Wl,--start-group $(TYPES_LIBDIR)/libalif_types.a -Wl,--end-group
+	TYPES_DEPS = $(TYPES_DIR)/bridges.o $(TYPES_LIBDIR)/libalif_types.a
 	TYPES_PREP = $(TYPES_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/TypeObject.o $(TYPES_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	TYPES_FILTER =
@@ -186,8 +208,8 @@ ifeq ($(OBJECTS_WIRED), 1)
 	OBJECTS_FILTER = $(OBJ_DIR)/AlifCore/Objects/SliceObject.o
 	OBJECTS_OBJ = $(BUILD_DIR)/SliceObject_rustc.o
 	OBJECTS_PREP = bash $(OBJECTS_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/SliceObject.o $(OBJECTS_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
-	OBJECTS_LIBS = -Wl,--allow-multiple-definition $(OBJECTS_OBJ) $(OBJECTS_DIR)/switch.o $(OBJECTS_DIR)/bridges.o -Wl,--start-group $(OBJECTS_DIR)/target/release/libalif_objects.a -Wl,--end-group
-	OBJECTS_DEPS = $(OBJECTS_DIR)/target/release/libalif_objects.a $(OBJECTS_DIR)/bridges.o $(OBJECTS_DIR)/switch.o
+	OBJECTS_LIBS = -Wl,--allow-multiple-definition $(OBJECTS_OBJ) $(OBJECTS_DIR)/switch.o $(OBJECTS_DIR)/bridges.o -Wl,--start-group $(OBJECTS_LIBDIR)/libalif_objects.a -Wl,--end-group
+	OBJECTS_DEPS = $(OBJECTS_LIBDIR)/libalif_objects.a $(OBJECTS_DIR)/bridges.o $(OBJECTS_DIR)/switch.o
 else
 	OBJECTS_FILTER =
 	OBJECTS_OBJ =
@@ -196,11 +218,21 @@ else
 	OBJECTS_DEPS =
 endif
 
+# OBJECTS_TARGET names the Rust target for a cross build, the same way
+# USTR_TARGET does. Without it the android link took the host archive and died on
+# "libalif_objects.a ... is incompatible with aarch64linux": a cross build that
+# links a host-built crate is not a cross build.
+ifneq ($(OBJECTS_TARGET),)
+	OBJECTS_LIBDIR = $(OBJECTS_DIR)/target/$(OBJECTS_TARGET)/release
+else
+	OBJECTS_LIBDIR = $(OBJECTS_DIR)/target/release
+endif
+
 # حزمة objects: تُبنى بالبناء نفسه، وفقدانها يُقال بجملة لا بأثر رابط.
-$(OBJECTS_DIR)/target/release/libalif_objects.a: $(wildcard $(OBJECTS_DIR)/src/*.rs) $(OBJECTS_DIR)/Cargo.toml
+$(OBJECTS_LIBDIR)/libalif_objects.a: $(wildcard $(OBJECTS_DIR)/src/*.rs) $(OBJECTS_DIR)/Cargo.toml
 	@if [ ! -f $(OBJECTS_DIR)/Cargo.toml ]; then \
 		echo "the objects crate is missing: $(OBJECTS_DIR)/Cargo.toml does not exist. Build with USE_RUST_OBJECTS=0 only if you mean the C++-only profile." >&2; exit 1; fi
-	@cd $(OBJECTS_DIR) && cargo build --release
+	@cd $(OBJECTS_DIR) && cargo build --release $(if $(OBJECTS_TARGET),--target $(OBJECTS_TARGET),)
 
 $(OBJECTS_DIR)/bridges.o: $(OBJECTS_DIR)/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
@@ -228,20 +260,20 @@ RUST_CRATES = parser compiler eval cli modules types ustr runtime
 # variable so a new crate is one line here rather than a prerequisite edited in
 # four places.
 RUST_ALL_DEPS = \
-	$(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a $(RUSTPORT_DIR)/abiport/shim.o \
-	$(RUSTPORT_DIR)/parser/target/release/libalif_parser.a $(RUSTPORT_DIR)/parser/bridges.o $(RUSTPORT_DIR)/parser/shim.o \
-	$(RUSTPORT_DIR)/compiler/target/release/libalif_compiler.a $(RUSTPORT_DIR)/compiler/bridges.o \
+	$(LEXER_LIBDIR)/libalif_lexer_abi.a $(RUSTPORT_DIR)/abiport/shim.o \
+	$(PARSER_LIBDIR)/libalif_parser.a $(RUSTPORT_DIR)/parser/bridges.o $(RUSTPORT_DIR)/parser/shim.o \
+	$(COMPILER_LIBDIR)/libalif_compiler.a $(RUSTPORT_DIR)/compiler/bridges.o \
 	$(RUSTPORT_DIR)/compiler/bridges_extra.o $(RUSTPORT_DIR)/compiler/bridges_extra_gen.o \
-	$(RUSTPORT_DIR)/eval/target/release/libalif_eval.a $(RUSTPORT_DIR)/eval/bridges.o \
+	$(EVAL_LIBDIR)/libalif_eval.a $(RUSTPORT_DIR)/eval/bridges.o \
 	$(RUSTPORT_DIR)/eval/eval_switch.o \
-	$(RUSTPORT_DIR)/cli/target/release/libalif_cli.a $(RUSTPORT_DIR)/cli/bridges.o \
-	$(RUSTPORT_DIR)/modules/target/release/libalif_modules.a $(RUSTPORT_DIR)/modules/bridges.o \
+	$(CLI_LIBDIR)/libalif_cli.a $(RUSTPORT_DIR)/cli/bridges.o \
+	$(MODULES_LIBDIR)/libalif_modules.a $(RUSTPORT_DIR)/modules/bridges.o \
 	$(RUSTPORT_DIR)/modules/math_def.o $(RUSTPORT_DIR)/modules/codecs_def.o \
 	$(RUSTPORT_DIR)/modules/random_def.o $(RUSTPORT_DIR)/modules/time_def.o \
 	$(RUSTPORT_DIR)/modules/signal_def.o $(RUSTPORT_DIR)/modules/posix_def.o \
-	$(RUSTPORT_DIR)/types/target/release/libalif_types.a $(RUSTPORT_DIR)/types/bridges.o \
+	$(TYPES_LIBDIR)/libalif_types.a $(RUSTPORT_DIR)/types/bridges.o \
 	$(USTR_LIBDIR)/libalif_ustr.a $(RUSTPORT_DIR)/ustr/bridges.o \
-	$(RUSTPORT_DIR)/runtime/target/release/libalif_runtime.a $(RUSTPORT_DIR)/runtime/bridges.o
+	$(RUNTIME_LIBDIR)/libalif_runtime.a $(RUSTPORT_DIR)/runtime/bridges.o
 
 # Explicit per-crate rules, not one pattern rule. A pattern rule with a '%' in both
 # the directory and the file part does not match in this Makefile even though the
@@ -249,9 +281,9 @@ RUST_ALL_DEPS = \
 # libalif_parser.a" on a clean checkout while working on any tree that already had
 # the archive. One rule per crate is boring and cannot do that.
 define rust_crate_rule
-$(RUSTPORT_DIR)/$(1)/target/release/libalif_$(2).a: $(wildcard $(RUSTPORT_DIR)/$(1)/src/*.rs) $(RUSTPORT_DIR)/$(1)/Cargo.toml
-	@echo "== cargo: $(1)"
-	@cd $(RUSTPORT_DIR)/$(1) && cargo build --release
+$(RUSTPORT_DIR)/$(1)/target/$(CRATE_TARGETDIR)/libalif_$(2).a: $(wildcard $(RUSTPORT_DIR)/$(1)/src/*.rs) $(RUSTPORT_DIR)/$(1)/Cargo.toml
+	@echo "== cargo: $(1) $(RUST_TARGET)"
+	@cd $(RUSTPORT_DIR)/$(1) && cargo build --release $(if $(RUST_TARGET),--target $(RUST_TARGET),)
 
 endef
 # ustr and types keep their own explicit rules above: the strings crate carries the
@@ -259,9 +291,9 @@ endef
 # would drop that.
 $(foreach _c,parser compiler eval cli modules,$(eval $(call rust_crate_rule,$(_c),$(_c))))
 
-$(RUSTPORT_DIR)/abiport/target/release/libalif_lexer_abi.a: $(wildcard $(RUSTPORT_DIR)/abiport/src/*.rs) $(RUSTPORT_DIR)/abiport/Cargo.toml
-	@echo "== cargo: abiport"
-	@cd $(RUSTPORT_DIR)/abiport && cargo build --release
+$(LEXER_LIBDIR)/libalif_lexer_abi.a: $(wildcard $(RUSTPORT_DIR)/abiport/src/*.rs) $(RUSTPORT_DIR)/abiport/Cargo.toml
+	@echo "== cargo: abiport $(RUST_TARGET)"
+	@cd $(RUSTPORT_DIR)/abiport && cargo build --release $(if $(RUST_TARGET),--target $(RUST_TARGET),)
 
 # A configuration change must rebuild the objects.
 #
@@ -324,8 +356,8 @@ $(RUNTIME_DIR)/bridges.o: CPPFLAGS += -DALIF_RUST_RUNTIME
 $(TYPES_DIR)/bridges.o: $(TYPES_DIR)/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
-$(TYPES_DIR)/target/release/libalif_types.a: $(wildcard $(TYPES_DIR)/src/*.rs) $(TYPES_DIR)/Cargo.toml
-	@cd $(TYPES_DIR) && cargo build --release
+$(TYPES_LIBDIR)/libalif_types.a: $(wildcard $(TYPES_DIR)/src/*.rs) $(TYPES_DIR)/Cargo.toml
+	@cd $(TYPES_DIR) && cargo build --release $(if $(RUST_TARGET),--target $(RUST_TARGET),)
 
 # Cross builds are the one exception: the strings crate is built for the host, so
 # the android job cross-builds the crate for aarch64 (USTR_TARGET) and passes the
@@ -353,7 +385,7 @@ ifeq ($(USE_RUST_MODULES), 1)
 	# الافتراضي، فحرسها بعلم آخر يجعل البناء الافتراضي ينادي رموزًا غير مربوطة.
 	CPPFLAGS += -DALIF_RUST_MODULES=1
 	MODULES_FILTER = $(OBJ_DIR)/Modules/MathModule.o $(OBJ_DIR)/Modules/_CodecsModule.o $(OBJ_DIR)/Modules/_RandomModule.o $(OBJ_DIR)/Modules/TimeModule.o $(OBJ_DIR)/Modules/SignalModule.o
-	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o $(MODULES_DIR)/codecs_def.o $(MODULES_DIR)/random_def.o $(MODULES_DIR)/time_def.o $(MODULES_DIR)/signal_def.o $(MODULES_DIR)/posix_def.o -Wl,--start-group $(MODULES_DIR)/target/release/libalif_modules.a -Wl,--end-group
+	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o $(MODULES_DIR)/codecs_def.o $(MODULES_DIR)/random_def.o $(MODULES_DIR)/time_def.o $(MODULES_DIR)/signal_def.o $(MODULES_DIR)/posix_def.o -Wl,--start-group $(MODULES_LIBDIR)/libalif_modules.a -Wl,--end-group
 else
 	MODULES_FILTER =
 	MODULES_LIBS =
@@ -421,7 +453,7 @@ endif
 CLI_DIR = $(RUSTPORT_DIR)/cli
 ifeq ($(USE_RUST_CLI), 1)
 	RUSTCLI_DEF = -DALIF_RUST_CLI=1
-	RUSTCLI_LIBS = $(CLI_DIR)/bridges.o -Wl,--start-group $(CLI_DIR)/target/release/libalif_cli.a -Wl,--end-group
+	RUSTCLI_LIBS = $(CLI_DIR)/bridges.o -Wl,--start-group $(CLI_LIBDIR)/libalif_cli.a -Wl,--end-group
 else
 	RUSTCLI_DEF =
 	RUSTCLI_LIBS =
