@@ -10,19 +10,37 @@ before any Rust.
 
 ## The order
 
-1. `TupleObject` - **done** (b605fb0 slice, 13 functions, 24 of 25 reached, 1 dead by compiler).
-2. `FloatObject` - next.
-3. `SetObject`
-4. `BytesObject`
+Ranked by risk-adjusted reach, not by percentage. The percentage is one input; the reason each entry
+sits where it does is written next to it, so the next person can disagree with the order and see what
+the disagreement is about.
+
+1. `TupleObject` - **done**. 24 of 25 functions reached, the one gap dead by compiler, and its hottest
+   functions sit on a zero baseline.
+2. `SetObject` - 36 of 46 reached (78%). Second, and the percentage is not why: its hot functions are
+   reached by nearly every program because the runtime builds sets at startup (`set_lookKey` 464 calls
+   on an empty program), so its reach says "the runtime touches these" more than "the language uses
+   these". It ranks here on the opposite ground from Float: it is the riskiest file in the remaining
+   list, and a probe loop with resize and cleanup is where a subtle port bug survives a green suite
+   and surfaces later as a wrong answer. Taking it while the instrument is sharp and the corpus is
+   large is worth more than taking it later.
+3. `FloatObject` - 25 of 34 reached (74%), every reached function at a zero baseline, so a program that
+   reached one meant to. The cleanest evidence per function in the list, and the smallest contract per
+   function: arithmetic, comparison, repr, conversion.
+4. `BytesObject` - not yet re-measured with the corrected instrument. Its earlier zero was one
+   function, not the file.
 5. `AlifObject`
 6. `ListObject`
 7. `DictObject`
 8. `LongObject`
 9. `TypeObject`
 10. `UStrObject`
-11. `ModuleObject`, `GenObject` (small, do them when a slice touches them)
+11. `ModuleObject`, `GenObject` - small; take them when a slice touches them.
 
-## Why Float before Set, when Set scores higher
+Entries 4 to 10 are ordered by size and by how much of each is already covered by an existing slice,
+not by a fresh measurement. They get their own measurement before they get taken, and this file gets
+corrected then.
+
+## Why the percentage is not the ranking
 
 Measured on 571 programs with the startup baseline subtracted, every function in the file, statics
 included - the instrument from `tuple-getitem-finding.md`, not the `alif*`-only census that missed
