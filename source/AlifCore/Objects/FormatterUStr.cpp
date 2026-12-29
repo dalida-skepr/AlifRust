@@ -1553,6 +1553,20 @@ int32_t alifRustC_fmtLongShift(void) {
 	return (int32_t)ALIFLONG_SHIFT;
 }
 
+int32_t alifRustC_fmtLongDecimalShift(void) {
+	return (int32_t)ALIFLONG_DECIMAL_SHIFT;
+}
+
+uint32_t alifRustC_fmtLongDecimalBase(void) {
+	return (uint32_t)ALIFLONG_DECIMAL_BASE;
+}
+
+int32_t alifRustC_fmtLongStrDigitsError(int32_t _max) {
+	alifErr_format(_alifExcValueError_,
+		"تحويل عدد صحيح إلى نص يتجاوز الحد المسموح (%d رقمًا)", (int)_max);
+	return -1;
+}
+
 AlifObject* alifRustC_fmtUStrFromBytes(const uint8_t* _p, int64_t _n) {
 	return alifUStr_fromKindAndData(AlifUStrKind_::AlifUStr_1Byte_Kind, _p, (AlifSizeT)_n);
 }
