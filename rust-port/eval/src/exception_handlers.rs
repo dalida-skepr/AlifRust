@@ -133,7 +133,7 @@ pub unsafe fn pop_except(st: &mut LoopState) -> Flow {
 
     let stack_pointer = st.stackPointer;
     let exception_ref = *stack_pointer.offset(-1);
-    let new_value = if exception_ref.bits == alifRustC_eval_noneBits() {
+    let new_value = if crate::evalLoop::sameObjectBits(exception_ref.bits, alifRustC_eval_noneBits()) {
         core::ptr::null_mut()
     } else {
         // This removes the stack slot's ownership and passes it to excInfoSwap,
