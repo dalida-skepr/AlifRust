@@ -24,7 +24,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.." || exit 2
 . "$(dirname "$0")/rust-env.sh"
 
-OUT=${1:-linuxBuild/build/alif-reference}
+CLEAN=0
+OUT=linuxBuild/build/alif-reference
+for arg in "$@"; do
+	case "$arg" in
+		--clean) CLEAN=1 ;;
+		-*) echo "build-reference: unknown option $arg" >&2; exit 2 ;;
+		*) OUT=$arg ;;
+	esac
+done
 
 FLAGS="USE_RUST_LEXER=0 USE_RUST_PARSER=0 USE_RUST_COMPILER=0 USE_RUST_EVAL=0 \
 USE_RUST_CLI=0 USE_RUST_TYPES=0 USE_RUST_MODULES=0 USE_RUST_RUNTIME=0 \
@@ -88,10 +96,19 @@ if ! printf '%s\n' "$linked" | grep -q -- 'libalif_ustr\.a'; then
 fi
 [ "$bad" -eq 0 ] || exit 1
 
-if [ -d build ]; then
-	find build -name '*.o' -delete
+# المسح صار اختياريًّا: كان يمسح كل كائن في كل تشغيل، فبناءٌ لا يكتمل في نافذة
+# أمر واحدة (نافذة الحارة ١١٨ ثانية، والبناء عشر دقائق) لا يكتمل أبدًا، ويُربط
+# في كل مرة شجرة نصف مبنية. مع --clean يبقى المسح الكامل هو الطريق إلى بصمة
+# موثوقة؛ وبدونه يُستأنف البناء، ومبدّل الإعدادات في Makefile يعيد تصريف ما تغيّر.
+if [ "$CLEAN" = 1 ]; then
+	echo "build-reference: --clean: every object is deleted before building"
+	if [ -d build ]; then
+		find build -name '*.o' -delete
+	fi
+	rm -f build/alif build/freezemodule "$(basename "$OUT")"
+elif [ -d build/obj ] && [ -n "$(find build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
+	echo "build-reference: resuming an existing build (pass --clean for a from-zero build)"
 fi
-rm -f build/alif build/freezemodule "$(basename "$OUT")"
 make release $FLAGS
 
 cp -f build/alif "../$OUT"

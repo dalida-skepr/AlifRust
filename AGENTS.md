@@ -700,3 +700,24 @@ A default-profile C++-only binary cannot be built any more either. The archived 
 from d4d5688c is md5 dce8dd511c14cfd808f8f1eb5af345d2, 8,706,368 bytes, recorded for
 the same reason: a class C divergence settled against a default-profile build is a
 different claim from one settled against the canonical reference.
+
+## A stamp must never read a variable that a target appends to
+
+`build/.config-stamp` is the dependency that makes a configuration change rebuild
+the objects. It was rewritten at least once per run, and every object depends on
+it, so every object rebuilt on every invocation: invisible to a build that
+finishes in one pass, fatal to a build chopped into command windows, which can
+never converge.
+
+The cause was one line: the stamp's content was `$(CPPFLAGS)`, and `CPPFLAGS`
+gains `$(RELEASE_FLAGS)` through target-specific assignments on `freeze_release`
+and `alif_release`. So the stamp's content depended on which target expanded it -
+the outer `make release` wrote one content, the inner `make -j freeze_release`
+wrote another, and they traded places forever. The stored file ended
+`...clinic   -O2 -w` while the recipe's expansion ended `...clinic   `.
+
+The rule: a stamp's content must be the configuration, and nothing that any
+target appends. Here it is `$(filter-out $(RELEASE_FLAGS),$(CPPFLAGS))` -
+`-O2 -w` is a compile flag that belongs to the rules, not a configuration. And
+the comparison runs where `CPPFLAGS` is already complete: at the end of the
+Makefile, not next to the variable's first assignment.

@@ -88,13 +88,29 @@ endif
 # Right now the crate's entry point is a passthrough to that C++ function: the
 # wiring is real and gated, the handlers move across one at a time.
 EVAL_DIR = $(RUSTPORT_DIR)/eval
+
+# الحارس يسأل الشجرة لا الالتزام: ما دامت AlifEval.cpp تعرّف الحلقة فالبناء بلا
+# المفتاح مشروع (كل شجرة قبل 3e369395). وإن لم تكن، فلا شيء يُربط، والرسالة تقول
+# إن المرجع صار مؤرشفًا بدل أن تترك من يبني يطارد رابطًا لم يعد له وجود.
+# النمط في متغيّر: make يعدّ الأقواس في النص الخام، فقوسٌ داخل $(shell ...)
+# يقطع الاستدعاء عند أول ')'. المتغيّر يُوسَّع بعد التحليل فلا يعدّ.
+CPP_LOOP_PATTERN := alifEval_evalFrameDefault(AlifThread
+CPP_LOOP_PRESENT := $(shell grep -c '$(CPP_LOOP_PATTERN)' $(SOURCE_DIR)/AlifCore/Objects/AlifEval.cpp 2>/dev/null || echo 0)
+ifneq ($(USE_RUST_EVAL), 1)
+ifneq ($(filter 0,$(CPP_LOOP_PRESENT)),)
+$(error the C++ eval loop was deleted at 3e369395, so a build without USE_RUST_EVAL=1 cannot link. The reference is frozen: commit d4d5688c, archived binary md5 c6b7d52a6776c41ccaffe8c3f204af7a, 8353304 bytes. Measure divergences against that archive; do not rebuild it)
+endif
+endif
+
 ifeq ($(USE_RUST_EVAL), 1)
 	RUSTE_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifEval.o
 	RUSTE_OBJ = $(BUILD_DIR)/AlifEval_rustc.o
 	RUSTE_LIBS = -Wl,--allow-multiple-definition $(RUSTE_OBJ) $(EVAL_DIR)/bridges.o $(EVAL_DIR)/eval_switch.o -Wl,--start-group $(EVAL_DIR)/target/release/libalif_eval.a -Wl,--end-group
 	RUSTE_PREP = $(EVAL_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifEval.o $(RUSTE_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
-$(error the C++ eval loop was deleted at 3e369395, so a build without USE_RUST_EVAL=1 cannot link. The reference is frozen: commit d4d5688c, archived binary md5 c6b7d52a6776c41ccaffe8c3f204af7a, 8353304 bytes. Measure divergences against that archive; do not rebuild it)
+	RUSTE_FILTER =
+	RUSTE_LIBS =
+	RUSTE_PREP = true
 endif
 
 # USE_RUST_TYPES=1: the type object's creation and allocation surface, ported.
@@ -153,6 +169,42 @@ $(USTR_DIR)/switch.o: $(USTR_DIR)/switch.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_DIR)/bridges.o $(USTR_DIR)/switch.o
+
+# USE_RUST_OBJECTS=1: عائلة الشريحة من نموذج الكائنات في رست. الحزمة تعيش في
+# rust-port/objects، والسويتش يملك ثلاثة رموز (alifSlice_new، alifSlice_unpack،
+# alifSlice_adjustIndices) وتُعاد تسميتها _cpp في SliceObject_rustc.o. البنية
+# و_alifSliceType_ والقائمة الحرة تبقى في ++C: التوزيع ليس عمل رست.
+# الافتراضي 1 لأن البناء المشحون هو ما يُقاس، والمرجع صار مؤرشفًا ولا يُبنى.
+USE_RUST_OBJECTS ?= 1
+OBJECTS_DIR = $(RUSTPORT_DIR)/objects
+# الشجرة قد تسبق الحزمة (كل ما قبل إدخالها): لا توصيل ولا شرط حين لا Cargo.toml.
+OBJECTS_WIRED := $(if $(and $(filter 1,$(USE_RUST_OBJECTS)),$(wildcard $(OBJECTS_DIR)/Cargo.toml)),1,)
+ifeq ($(OBJECTS_WIRED), 1)
+	OBJECTS_FILTER = $(OBJ_DIR)/AlifCore/Objects/SliceObject.o
+	OBJECTS_OBJ = $(BUILD_DIR)/SliceObject_rustc.o
+	OBJECTS_PREP = $(OBJECTS_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/SliceObject.o $(OBJECTS_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+	OBJECTS_LIBS = -Wl,--allow-multiple-definition $(OBJECTS_OBJ) $(OBJECTS_DIR)/switch.o $(OBJECTS_DIR)/bridges.o -Wl,--start-group $(OBJECTS_DIR)/target/release/libalif_objects.a -Wl,--end-group
+	OBJECTS_DEPS = $(OBJECTS_DIR)/target/release/libalif_objects.a $(OBJECTS_DIR)/bridges.o $(OBJECTS_DIR)/switch.o
+else
+	OBJECTS_FILTER =
+	OBJECTS_OBJ =
+	OBJECTS_PREP = true
+	OBJECTS_LIBS =
+	OBJECTS_DEPS =
+endif
+
+# حزمة objects: تُبنى بالبناء نفسه، وفقدانها يُقال بجملة لا بأثر رابط.
+$(OBJECTS_DIR)/target/release/libalif_objects.a: $(wildcard $(OBJECTS_DIR)/src/*.rs) $(OBJECTS_DIR)/Cargo.toml
+	@if [ ! -f $(OBJECTS_DIR)/Cargo.toml ]; then \
+		echo "the objects crate is missing: $(OBJECTS_DIR)/Cargo.toml does not exist. Build with USE_RUST_OBJECTS=0 only if you mean the C++-only profile." >&2; exit 1; fi
+	@cd $(OBJECTS_DIR) && cargo build --release
+
+$(OBJECTS_DIR)/bridges.o: $(OBJECTS_DIR)/bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(OBJECTS_DIR)/switch.o: $(OBJECTS_DIR)/switch.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
 
 # Every crate in rust-port, built by make. A crate that only rust-port/build.sh
 # can build is a crate no clean checkout can build: the all-rust configuration had
@@ -222,9 +274,7 @@ CFG_STAMP = $(BUILD_DIR)/.config-stamp
 .PHONY: FORCE
 FORCE:
 
-$(CFG_STAMP): FORCE | $(BUILD_DIR)
-	@printf '%s' '$(CPPFLAGS)' > $@.tmp
-	@if [ -f $@ ] && cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; echo "== configuration changed: objects will rebuild"; fi
+
 
 $(RUST_ALL_DEPS): $(CFG_STAMP)
 
@@ -279,6 +329,7 @@ USTR_PREP = true
 USTR_LIBS =
 USTR_DEPS =
 endif
+
 
 # USE_RUST_MODULES=1: وحدات ألف المنقولة إلى رست (الرياضيات، الترميزات، العشوائي، الوقت، الإشارة).
 # يُستبعد كائن ++C للوحدة من الربط، ويأتي alifInit_math من modules/math_def.o
@@ -489,24 +540,36 @@ $(BUILD_DIR)/crashtrace.o: ../tools/crashtrace/crashtrace.cpp | $(BUILD_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) -std=c++20 -O0 -g -c $< -o $@
 
-$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
+$(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
 	@$(USTR_PREP)
+	@$(OBJECTS_PREP)
 	@$(TYPES_PREP)
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
-	@$(shell) ./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h"
-	@$(shell) mv -f "GetPath.h" "../source/AlifCore/Include/Main/FrozenModules"
-	@$(shell) ./build/freezemodule "Importlib._bootstrap" "../library/مكتبة_الاستيراد/برنامج_الاقلاع.alif" "Importlib._bootstrap.h"
-	@$(shell) mv -f "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/FrozenModules"
-	@$(shell) ./build/freezemodule "Importlib._bootstrap_external" "../library/مكتبة_الاستيراد/برنامج_الاقلاع_الخارجي.alif" "Importlib._bootstrap_external.h"
-	@$(shell) mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/FrozenModules"
+# خطوات التجميد تُنفَّذ الآن وقت البناء لا وقت قراءة الملف: `@$(shell) ...` كان
+# ينفّذها عند التحليل ويبتلع فشلها، فبناءٌ سقط فيه التجميد يربط بلا كلمة. والمجلد
+# الهدف لم يكن ينشئه أحد، فشجرة نظيفة تموت هنا بـ«No such file or directory».
+# كل خطوة تفشل بصوت: التجميد ليس زينة، والحزمة التي لا تُكتب تعني ثنائيًا لا يطابق شجرته.
+	@mkdir -p "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
+	@./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h" \
+		|| { echo "freeze failed: GetPath" >&2; exit 1; }
+	@cmp -s "GetPath.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/GetPath.h" \
+		|| mv -f "GetPath.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
+	@./build/freezemodule "Importlib._bootstrap" "../library/مكتبة_الاستيراد/برنامج_الاقلاع.alif" "Importlib._bootstrap.h" \
+		|| { echo "freeze failed: Importlib._bootstrap" >&2; exit 1; }
+	@cmp -s "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/Importlib._bootstrap.h" \
+		|| mv -f "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
+	@./build/freezemodule "Importlib._bootstrap_external" "../library/مكتبة_الاستيراد/برنامج_الاقلاع_الخارجي.alif" "Importlib._bootstrap_external.h" \
+		|| { echo "freeze failed: Importlib._bootstrap_external" >&2; exit 1; }
+	@cmp -s "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/Importlib._bootstrap_external.h" \
+		|| mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
 
 
 # مُقارن حقول التكوين: نفس ملفات الكائنات، لكن مدخلًا بديلًا بدل alif.o.
@@ -529,12 +592,13 @@ $(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
 	@$(USTR_PREP)
+	@$(OBJECTS_PREP)
 	@$(TYPES_PREP)
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^)	\
-	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^)	\
+	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
 
@@ -596,3 +660,14 @@ parsebench: $(BUILD_DIR)/alif $(USTR_DEPS)
 		$(USTR_LIBS) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) \
 		-o $(BUILD_DIR)/parsebench
 	@echo "built $(BUILD_DIR)/parsebench"
+
+# الختم يحمل CPPFLAGS الأساسية فقط، بلا $(RELEASE_FLAGS): تلك تُضاف لكل هدف على
+# حدة (freeze_release وalif_release)، فقراءة CPPFLAGS داخل قاعدة الختم تجعل
+# محتواه يعتمد على أي هدف وسّعه - و-`O2 -w` ليست إعدادًا بل علم تصريف يخصّ
+# القواعد. النتيجة كانت تبادل محتوى بين make العليا والابن، وختمًا يُعاد كتابته
+# في كل تشغيل، وإعادة بناء كل الكائنات في كل مرة: بناءٌ في تمريرة واحدة لا يلاحظ،
+# وبناءٌ مقسوم على نوافذ لا ينتهي أبدًا.
+CFG_STAMP_CONTENT = $(filter-out $(RELEASE_FLAGS),$(CPPFLAGS))
+$(shell mkdir -p $(BUILD_DIR); printf '%s' '$(CFG_STAMP_CONTENT)' > $(CFG_STAMP).tmp; \
+	if [ -f $(CFG_STAMP) ] && cmp -s $(CFG_STAMP).tmp $(CFG_STAMP); then rm -f $(CFG_STAMP).tmp; \
+	else mv $(CFG_STAMP).tmp $(CFG_STAMP); echo "== configuration changed: objects will rebuild"; fi)
