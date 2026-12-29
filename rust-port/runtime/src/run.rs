@@ -291,3 +291,80 @@ pub unsafe extern "C" fn alifRustRun_file(
 
     ret
 }
+
+// --- مسار الطباعة ---------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_runThreadPtr() -> P;
+    fn alifRustC_runSysGetAttr(thread: P, name: P) -> P;
+    fn alifRustC_runFileFlush(f: P) -> c_int;
+    fn alifRustC_runErrGetRaised(thread: P) -> P;
+    fn alifRustC_runErrSetRaised(thread: P, exc: P);
+    fn alifRustC_runErrDisplay(file: P, value: P, tb: P);
+    fn alifRustC_runErrPrintEx(thread: P, flag: c_int);
+    fn alifRustC_idStderr() -> P;
+    fn alifRustC_strStdout() -> P;
+    fn alifRustC_runStderrWrite(m: *const std::ffi::c_char);
+    fn alifRustC_incref(o: P);
+    fn alifRustC_decref(o: P);
+    fn alifRustC_nonePtr() -> P;
+}
+
+/// رسالة المسار المفقود كما في المرجع بايتًا ببايت.
+const MSG_STDERR_MISSING: &[u8] = "النظام.إخراج_الخطأ مفقود\n\0".as_bytes();
+
+/// `_alifErr_print(thread)`
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_errPrint(thread: P) {
+    alifRustC_runErrPrintEx(thread, 1);
+}
+
+/// `alifErr_printEx(setSysLastVars)`
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_errPrintEx(flag: c_int) {
+    let thread = alifRustC_runThreadPtr();
+    alifRustC_runErrPrintEx(thread, flag);
+}
+
+/// `alifErr_print()`
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_errPrintNoArgs() {
+    alifRustRun_errPrintEx(1);
+}
+
+/// `alifErr_display(unused, value, tb)` — منقولة بحرفها.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_errDisplay(_unused: P, value: P, tb: P) {
+    let thread = alifRustC_runThreadPtr();
+    let file = alifRustC_runSysGetAttr(thread, alifRustC_idStderr());
+    if file.is_null() {
+        alifRustC_runStderrWrite(MSG_STDERR_MISSING.as_ptr() as *const _);
+        return;
+    }
+    if file == alifRustC_nonePtr() {
+        return;
+    }
+    alifRustC_incref(file);
+    alifRustC_runErrDisplay(file, value, tb);
+    alifRustC_decref(file);
+}
+
+/// `alifErr_displayException(exc)`
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_errDisplayException(exc: P) {
+    alifRustRun_errDisplay(std::ptr::null_mut(), exc, std::ptr::null_mut());
+}
+
+/// `flush_ioStream` ثم `flush_io`: تفريغ إخراج_الخطأ ثم الإخراج مع حفظ الاستثناء.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_flushIO() {
+    let thread = alifRustC_runThreadPtr();
+    let exc = alifRustC_runErrGetRaised(thread);
+    for name in [alifRustC_idStderr(), alifRustC_strStdout()] {
+        let f = alifRustC_runSysGetAttr(thread, name);
+        if !f.is_null() && alifRustC_runFileFlush(f) < 0 {
+            alifRustC_runErrClear();
+        }
+    }
+    alifRustC_runErrSetRaised(thread, exc);
+}
