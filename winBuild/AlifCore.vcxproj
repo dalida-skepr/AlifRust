@@ -270,10 +270,6 @@
     <ClInclude Include="..\source\Windows\errmap.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\source\AlifCore\Objects\DynLoadWin.cpp" />
-    <ClCompile Include="..\source\AlifCore\Objects\Frozen.cpp" />
-    <ClCompile Include="..\source\AlifCore\Objects\GetPath.cpp" />
-    <ClCompile Include="..\source\Windows\dl_nt.cpp" />
     <!-- the strings crate's C++ side: the bridges and the two forwarders -->
     <ClCompile Include="..\rust-port\ustr\bridges.cpp">
       <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
@@ -594,4 +590,5 @@
        Makefile uses. One file, so sources and renames cannot get out of
        step or be imported in the wrong order. -->
   <Import Project="gen\win.props" Condition="Exists('gen\win.props')" />
+  <Import Project="gen\alifcore-extras.props" Condition="Exists('gen\alifcore-extras.props')" />
 </Project>
