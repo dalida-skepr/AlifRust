@@ -20,15 +20,25 @@ and the deletion is partial.
 
 `benchmarks/eval/opcode-reachability.md` is that ledger, one row per handler:
 
+Re-measured after the evalFrame wiring fix (4bbfb8bd), with the baseline subtracted - the numbers this
+plan was first written against counted the interpreter's own startup as coverage. Full table in
+`opcode-reachability.md`, classes in `coverage-ledger.md`:
+
 | class | handlers | what it means for S7 |
 |---|---|---|
-| emitted and executed by the corpus | 45 | safe to delete: a program reaches it and its output is pinned |
-| emitted, not reached by any program here | 55 | **not safe under this rule.** Deleting these removes behaviour nothing in the tree exercises |
-| executed from frozen-module bytecode, no emitter in this tree | 1 (`INTERPRETER_EXIT`) | safe: the frozen modules reach it on every start |
+| A. dispatched, reached by a program | 13 | a program drives it and its output is pinned against the reference |
+| B. dispatched only by the startup baseline | 72 | these execute on every single start, and every program in the suite compares output, so a wrong startup is already caught by all 475 of them - not a gap |
+| C. dispatched by nothing | 53 | after deletion each has one implementation and no second opinion; the list is `class-c-untested.md` and it shrinks only by measurement |
 
-So the honest position is that 55 of 101 paths are uncovered, and the function cannot be half-deleted:
-it is one symbol, one link unit, and the fallback `ALIF_CPP_EVAL=1` needs it whole until the last
-handler is covered.
+Class B is not a coverage gap and needs no new work before deletion: those handlers run before every
+test, and the suite compares the output of all 475 programs, so a startup-path regression fails the
+suite immediately. That is why the deletion is authorised on this ledger rather than on 138/138
+coverage.
+
+The function still cannot be half-deleted: it is one symbol, one link unit, and the fallback
+`ALIF_CPP_EVAL=1` needs it whole until the last handler is covered. The difference from the first
+version of this plan is that the fallback is no longer what protects class C - the archived reference
+binary is, because a binary can outlive the code and a dead arm cannot.
 
 That splits S7 in two:
 
