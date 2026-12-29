@@ -186,8 +186,8 @@ ifeq ($(OBJECTS_WIRED), 1)
 	OBJECTS_FILTER = $(OBJ_DIR)/AlifCore/Objects/SliceObject.o
 	OBJECTS_OBJ = $(BUILD_DIR)/SliceObject_rustc.o
 	OBJECTS_PREP = bash $(OBJECTS_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/SliceObject.o $(OBJECTS_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
-	OBJECTS_LIBS = -Wl,--allow-multiple-definition $(OBJECTS_OBJ) $(OBJECTS_DIR)/switch.o $(OBJECTS_DIR)/bridges.o -Wl,--start-group $(OBJECTS_DIR)/target/release/libalif_objects.a -Wl,--end-group
-	OBJECTS_DEPS = $(OBJECTS_DIR)/target/release/libalif_objects.a $(OBJECTS_DIR)/bridges.o $(OBJECTS_DIR)/switch.o
+	OBJECTS_LIBS = -Wl,--allow-multiple-definition $(OBJECTS_OBJ) $(OBJECTS_DIR)/switch.o $(OBJECTS_DIR)/bridges.o -Wl,--start-group $(OBJECTS_LIBDIR)/libalif_objects.a -Wl,--end-group
+	OBJECTS_DEPS = $(OBJECTS_LIBDIR)/libalif_objects.a $(OBJECTS_DIR)/bridges.o $(OBJECTS_DIR)/switch.o
 else
 	OBJECTS_FILTER =
 	OBJECTS_OBJ =
@@ -196,11 +196,21 @@ else
 	OBJECTS_DEPS =
 endif
 
+# OBJECTS_TARGET names the Rust target for a cross build, the same way
+# USTR_TARGET does. Without it the android link took the host archive and died on
+# "libalif_objects.a ... is incompatible with aarch64linux": a cross build that
+# links a host-built crate is not a cross build.
+ifneq ($(OBJECTS_TARGET),)
+	OBJECTS_LIBDIR = $(OBJECTS_DIR)/target/$(OBJECTS_TARGET)/release
+else
+	OBJECTS_LIBDIR = $(OBJECTS_DIR)/target/release
+endif
+
 # حزمة objects: تُبنى بالبناء نفسه، وفقدانها يُقال بجملة لا بأثر رابط.
-$(OBJECTS_DIR)/target/release/libalif_objects.a: $(wildcard $(OBJECTS_DIR)/src/*.rs) $(OBJECTS_DIR)/Cargo.toml
+$(OBJECTS_LIBDIR)/libalif_objects.a: $(wildcard $(OBJECTS_DIR)/src/*.rs) $(OBJECTS_DIR)/Cargo.toml
 	@if [ ! -f $(OBJECTS_DIR)/Cargo.toml ]; then \
 		echo "the objects crate is missing: $(OBJECTS_DIR)/Cargo.toml does not exist. Build with USE_RUST_OBJECTS=0 only if you mean the C++-only profile." >&2; exit 1; fi
-	@cd $(OBJECTS_DIR) && cargo build --release
+	@cd $(OBJECTS_DIR) && cargo build --release $(if $(OBJECTS_TARGET),--target $(OBJECTS_TARGET),)
 
 $(OBJECTS_DIR)/bridges.o: $(OBJECTS_DIR)/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@

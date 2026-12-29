@@ -659,6 +659,10 @@ jobs:
           # after the build instead of assumed.
           rm -f ../rust-port/ustr/bridges.o ../rust-port/ustr/switch.o
           rm -rf ../rust-port/ustr/target/aarch64-linux-android ../rust-port/ustr/target/release
+          # Same argument for the objects crate: the slice family is Rust too, and a
+          # host-built archive cannot be linked into an aarch64 binary.
+          rm -f ../rust-port/objects/bridges.o ../rust-port/objects/switch.o
+          rm -rf ../rust-port/objects/target/aarch64-linux-android ../rust-port/objects/target/release
           # The runtime crate is in the default build now, so it needs the same
           # treatment: a host archive linked into an aarch64 binary produces
           # "incompatible" errors that name miniz_oxide and libc rather than the
@@ -673,6 +677,7 @@ jobs:
           # The switch renames symbols with objcopy, and the host objcopy cannot
           # read an aarch64 object; the NDK ships one that can.
           make -j"$(nproc)" alif_release CPP="${CXX_BIN}" USTR_TARGET=aarch64-linux-android \
+               OBJECTS_TARGET=aarch64-linux-android \
                RUNTIME_TARGET=aarch64-linux-android \
                OBJCOPY="$TOOLCHAIN/bin/llvm-objcopy"
 
@@ -682,7 +687,8 @@ jobs:
           set -eu
           NDK_DIR="${ANDROID_NDK_HOME:-$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n1)}"
           READELF="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
-          for o in rust-port/ustr/bridges.o rust-port/ustr/switch.o; do
+          for o in rust-port/ustr/bridges.o rust-port/ustr/switch.o \
+                   rust-port/objects/bridges.o rust-port/objects/switch.o; do
             test -f "$o" || { echo "::error ::$o was not rebuilt by the cross build"; exit 1; }
             "$READELF" -h "$o" | grep -q 'AArch64' || {
               echo "::error ::$o is not an aarch64 object - the clean step misses something"; exit 1; }
