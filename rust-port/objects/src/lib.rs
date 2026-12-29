@@ -912,3 +912,39 @@ pub unsafe extern "C" fn alifRustObjects_setAddEntry(
         }
     }
 }
+
+/// The rehash walk: find a null key slot in a raw table and place the entry there.
+/// The cluster walk is `LINEAR_PROBES` steps after the first check, which is one fewer
+/// than the search loop's do/while - the two agree, and the difference is deliberate.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setInsertClean(
+    table: *mut c_void,
+    mask: usize,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) {
+    let mut perturb = hash as usize;
+    let mut i = (hash as usize) & mask;
+    loop {
+        let mut entry = alifRustC_objects_setEntry(table, i);
+        if alifRustC_objects_setEntryKey(entry).is_null() {
+            alifRustC_objects_setEntrySetKey(entry, key);
+            alifRustC_objects_setEntrySetHash(entry, hash);
+            return;
+        }
+        if i + LINEAR_PROBES <= mask {
+            let mut j = 0;
+            while j < LINEAR_PROBES {
+                entry = alifRustC_objects_setEntryNext(entry);
+                if alifRustC_objects_setEntryKey(entry).is_null() {
+                    alifRustC_objects_setEntrySetKey(entry, key);
+                    alifRustC_objects_setEntrySetHash(entry, hash);
+                    return;
+                }
+                j += 1;
+            }
+        }
+        perturb >>= PERTURB_SHIFT;
+        i = (i * 5 + 1 + perturb) & mask;
+    }
+}

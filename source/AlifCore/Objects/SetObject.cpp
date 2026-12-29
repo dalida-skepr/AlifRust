@@ -27,6 +27,7 @@ extern "C" {
 	AlifIntT alifRustObjects_setDiscardKey(AlifSetObject*, AlifObject*);
 	AlifSizeT alifRustObjects_setLen(AlifObject*);
 	AlifIntT alifRustObjects_setAddEntry(AlifSetObject*, AlifObject*, AlifHashT);
+	void alifRustObjects_setInsertClean(SetEntry*, AlifUSizeT, AlifObject*, AlifHashT);
 	void alifRustObjects_setDealloc(AlifObject*);
 }
 
@@ -44,29 +45,9 @@ static AlifIntT set_addEntry(AlifSetObject* _so, AlifObject* _key, AlifHashT _ha
 }
 
 static void set_insertClean(SetEntry* _table, AlifUSizeT _mask,
-	AlifObject* _key, AlifHashT _hash) { // 218
-	SetEntry* entry{};
-	AlifUSizeT perturb = _hash;
-	AlifUSizeT i_ = (AlifUSizeT)_hash & _mask;
-	AlifUSizeT j_{};
-
-	while (1) {
-		entry = &_table[i_];
-		if (entry->key == nullptr)
-			goto foundNull;
-		if (i_ + LINEAR_PROBES <= _mask) {
-			for (j_ = 0; j_ < LINEAR_PROBES; j_++) {
-				entry++;
-				if (entry->key == nullptr)
-					goto foundNull;
-			}
-		}
-		perturb >>= PERTURB_SHIFT;
-		i_ = (i_ * 5 + 1 + perturb) & _mask;
-	}
-foundNull:
-	entry->key = _key;
-	entry->hash = _hash;
+	AlifObject* _key, AlifHashT _hash) {
+	// شوّاظ إلى alifRustObjects_setInsertClean (رست).
+	alifRustObjects_setInsertClean(_table, _mask, _key, _hash);
 }
 
 static AlifIntT set_tableResize(AlifSetObject* _so, AlifSizeT _minUsed) { // 253

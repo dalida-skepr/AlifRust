@@ -85,6 +85,16 @@ Two more sabotages were tried after `set_addEntry` moved, and both were invisibl
   comparison path catches the duplicate anyway. That fast path is an optimisation, not a
   correctness step, and its removal being invisible is the correct behaviour.
 
+String keys answer half the question. A string hash is computed, so the slot is not fixed, and
+`277_set_string_geometry` shows the repr prints in **slot order, not insertion order**: the same ten
+strings inserted in reverse print identically. That is a behaviour someone would have to maintain if
+the table ever changed.
+
+It does not give a geometry witness, though, which is the part I expected it to. Three sabotages that
+change placement - halving the resize target, and walking one fewer slot in the rehash - leave that
+repr identical, because these ten strings do not fill a probe window in either layout. So the repr
+reads the table but no program I can write distinguishes one table geometry from another.
+
 What is still not observable, and should be said rather than implied: the probe *window* size
 (`LINEAR_PROBES`). With a size-8 table the window can never be exhausted before the resize, and in a
 bigger table any perturbation walk finds the key anyway, so no program distinguishes 9 from 8. That
