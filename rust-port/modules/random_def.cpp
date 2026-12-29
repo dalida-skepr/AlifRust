@@ -69,7 +69,6 @@ static AlifModuleDef _alifRustRandomModule_ = {
 	.base = ALIFMODULEDEF_HEAD_INIT,
 	.name = "عشوائي",
 	.size = sizeof(RustRandomState),
-	.methods = _alifRustRandomMethods_,
 	.slots = _alifRustRandomSlots_,
 };
 
