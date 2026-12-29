@@ -55,11 +55,6 @@ EXCLUDE = {
     'source/Alif/alif.cpp',
     # Not part of the Windows build today (no dlopen counterpart wired here).
     'source/AlifCore/Objects/DynLoadShlib.cpp',
-    # BufferedIO.cpp calls alifRustBuf_closed from a definition that is not inside
-    # the ALIF_RUST_MODULES guard, and that family is not defined on Windows
-    # (known_platform_gaps.txt, entry windows-modules). One file, one reason: the
-    # rest of _io still compiles, and its init table entry is still defined.
-    'source/Modules/_io/BufferedIO.cpp',
 }
 
 # Each project's own files. Named here rather than in the project so the split is
