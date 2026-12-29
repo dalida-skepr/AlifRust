@@ -80,6 +80,18 @@ extern "C" {
     pub fn alifRustC_ioIdReadAll() -> P;
     pub fn alifRustC_bytesGetSize(o: P) -> i64;
     pub fn alifRustC_bytesConcat(dst: *mut P, src: P);
+    // _io: read1
+    pub fn alifRustC_bufBufferSize(o: P) -> i64;
+    pub fn alifRustC_bufIsClosed(o: P) -> i32;
+    pub fn alifRustC_bufWritable(o: P) -> i32;
+    pub fn alifRustC_bufEnter(o: P) -> i32;
+    pub fn alifRustC_bufLeave(o: P);
+    pub fn alifRustC_bufReadFast(o: P, n: i64) -> P;
+    pub fn alifRustC_bufFlushAndRewind(o: P) -> P;
+    pub fn alifRustC_bufResetBuf(o: P);
+    pub fn alifRustC_bufRawRead(o: P, buf: *mut std::ffi::c_void, n: i64) -> i64;
+    pub fn alifRustC_bytesAsStringBuf(o: P) -> *mut std::ffi::c_void;
+    pub fn alifRustC_bytesResize(res: *mut P, n: i64) -> i32;
 
     // ---- الأخطاء ----
     pub fn alifRustC_errSetString(exc: P, message: *const c_char);

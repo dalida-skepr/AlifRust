@@ -349,3 +349,67 @@ pub unsafe extern "C" fn alifRustBuf_readAll(self_: P) -> P {
     }
     res
 }
+
+/// نص الخطأ كما في المرجع (لاتيني).
+const MSG_READ_CLOSED: &[u8] = b"read of closed file\0";
+
+/// `_io_Buffered_read1Impl` — منقولة بحرفها. حيّة: الغلاف النصي ينادي `Read1`
+/// على المخزن حين `hasRead1`، فكل `اقرا(n)` على ملف نصي يمرّ بها.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBuf_read1(self_: P, mut n: i64) -> P {
+    if alifRustC_bufOk(self_) <= 0 {
+        if alifRustC_bufDetached(self_) != 0 {
+            alifRustC_ioSetValueError(MSG_DETACHED.as_ptr() as *const _);
+        } else {
+            alifRustC_ioSetValueError(MSG_NOT_INIT.as_ptr() as *const _);
+        }
+        return null_mut();
+    }
+    if n < 0 {
+        n = alifRustC_bufBufferSize(self_);
+    }
+    if alifRustC_bufIsClosed(self_) != 0 && alifRustC_bufReadahead(self_) == 0 {
+        alifRustC_ioSetValueError(MSG_READ_CLOSED.as_ptr() as *const _);
+        return null_mut();
+    }
+    if n == 0 {
+        return alifRustC_bytesFromStringAndSize(std::ptr::null(), 0);
+    }
+    let have: i64 = alifRustC_bufReadahead(self_);
+    if have > 0 {
+        let m = if have < n { have } else { n };
+        return alifRustC_bufReadFast(self_, m);
+    }
+    let mut res = alifRustC_bytesFromStringAndSize(std::ptr::null(), n);
+    if res.is_null() {
+        return null_mut();
+    }
+    if alifRustC_bufEnter(self_) == 0 {
+        alifRustC_decref(res);
+        return null_mut();
+    }
+    /* تفريغ مخزن الكتابة إن لزم */
+    if alifRustC_bufWritable(self_) != 0 {
+        let r = alifRustC_bufFlushAndRewind(self_);
+        if r.is_null() {
+            alifRustC_bufLeave(self_);
+            alifRustC_decref(res);
+            return null_mut();
+        }
+        alifRustC_decref(r);
+    }
+    alifRustC_bufResetBuf(self_);
+    let mut r = alifRustC_bufRawRead(self_, alifRustC_bytesAsStringBuf(res), n);
+    alifRustC_bufLeave(self_);
+    if r == -1 {
+        alifRustC_decref(res);
+        return null_mut();
+    }
+    if r == -2 {
+        r = 0;
+    }
+    if n > r {
+        alifRustC_bytesResize(&mut res, r);
+    }
+    res
+}

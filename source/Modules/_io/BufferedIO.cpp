@@ -77,6 +77,18 @@ AlifObject* alifRustBuf_fileno(void*);
 AlifObject* alifRustBuf_simpleFlush(void*);
 AlifObject* alifRustBuf_closedGet(void*);
 AlifObject* alifRustBuf_readAll(void*);
+AlifObject* alifRustBuf_read1(void*, int64_t);
+int64_t alifRustC_bufBufferSize(void*);
+int32_t alifRustC_bufIsClosed(void*);
+int32_t alifRustC_bufWritable(void*);
+int32_t alifRustC_bufEnter(void*);
+void alifRustC_bufLeave(void*);
+AlifObject* alifRustC_bufReadFast(void*, int64_t);
+AlifObject* alifRustC_bufFlushAndRewind(void*);
+void alifRustC_bufResetBuf(void*);
+int64_t alifRustC_bufRawRead(void*, void*, int64_t);
+void* alifRustC_bytesAsStringBuf(void*);
+int32_t alifRustC_bytesResize(void**, int64_t);
 AlifObject* alifRustBuf_deallocWarn(void*, void*);
 int32_t alifRustBuf_closed(void*);
 
@@ -404,6 +416,52 @@ static AlifObject* _bufferedReader_readAll(Buffered*); // 727
 static AlifObject* _bufferedReader_readFast(Buffered*, AlifSizeT); // 728
 static AlifSizeT _bufferedReader_rawRead(Buffered*, char*, AlifSizeT); // 732
 
+/* جسور read1Impl: كل ما تحتاجه دوالُّ باقية في ++C، فتُنادى ولا تُنسخ.
+   الماكروان ENTER_BUFFERED وLEAVE_BUFFERED يفكّان وسيطهما، فمتغيّر محلي أولًا. */
+static AlifObject* buffered_flushAndRewindUnlocked(Buffered*); // 892، معرَّفة بعد هذا الموضع
+extern "C" {
+int64_t alifRustC_bufBufferSize(void* _self) {
+	return (int64_t)((Buffered*)_self)->bufferSize;
+}
+/* IS_CLOSED كما هو معرَّف في هذا الملف */
+int32_t alifRustC_bufIsClosed(void* _self) {
+	Buffered* self = (Buffered*)_self;
+	if (!self->buffer)
+		return 1;
+	return self->fastClosedChecks ? (_alifFileIO_closed(self->raw) ? 1 : 0)
+		: alifRustBuf_closed(_self);
+}
+int32_t alifRustC_bufWritable(void* _self) {
+	return ((Buffered*)_self)->writable ? 1 : 0;
+}
+int32_t alifRustC_bufEnter(void* _self) {
+	Buffered* self = (Buffered*)_self;
+	return ENTER_BUFFERED(self) ? 1 : 0;
+}
+void alifRustC_bufLeave(void* _self) {
+	Buffered* self = (Buffered*)_self;
+	LEAVE_BUFFERED(self);
+}
+AlifObject* alifRustC_bufReadFast(void* _self, int64_t _n) {
+	return _bufferedReader_readFast((Buffered*)_self, (AlifSizeT)_n);
+}
+AlifObject* alifRustC_bufFlushAndRewind(void* _self) {
+	return buffered_flushAndRewindUnlocked((Buffered*)_self);
+}
+void alifRustC_bufResetBuf(void* _self) {
+	_bufferedReader_resetBuf((Buffered*)_self);
+}
+int64_t alifRustC_bufRawRead(void* _self, void* _buf, int64_t _n) {
+	return (int64_t)_bufferedReader_rawRead((Buffered*)_self, (char*)_buf, (AlifSizeT)_n);
+}
+void* alifRustC_bytesAsStringBuf(void* _o) {
+	return (void*)ALIFBYTES_AS_STRING((AlifObject*)_o);
+}
+int32_t alifRustC_bytesResize(void** _res, int64_t _n) {
+	return (int32_t)_alifBytes_resize((AlifObject**)_res, (AlifSizeT)_n);
+}
+}
+
 
 
 
@@ -542,6 +600,7 @@ static AlifObject* _io_Buffered_readImpl(Buffered* self, AlifSizeT n) { // 976
 }
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_read1Impl(Buffered* self, AlifSizeT n) { // 1018
 	AlifSizeT have{}, r{};
 	AlifObject* res = nullptr;
@@ -592,6 +651,11 @@ static AlifObject* _io_Buffered_read1Impl(Buffered* self, AlifSizeT n) { // 1018
 		_alifBytes_resize(&res, r);
 	return res;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_read1Impl(Buffered* self, AlifSizeT n) {
+	return alifRustBuf_read1((void*)self, (int64_t)n);
+}
+#endif /* ALIF_RUST_MODULES */
 
 static void _bufferedReader_resetBuf(Buffered* self) { // 1556
 	self->readEnd = -1;
