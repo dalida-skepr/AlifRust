@@ -11,9 +11,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#if defined(_WIN32)
 // MSVC has no unistd.h. This bridge's whole POSIX surface is the two calls below
 // and they both have an underscore twin; ssize_t is MSVC's SSIZE_T.
+#if defined(_WIN32) || defined(_WINDOWS)
 #include <io.h>
 #include <BaseTsd.h>
 typedef SSIZE_T ssize_t;
