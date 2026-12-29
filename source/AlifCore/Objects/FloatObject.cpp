@@ -40,6 +40,7 @@ extern "C" {
 	AlifObject* alifRustObjects_floatVectorCall(AlifObject*, AlifObject* const*, AlifUSizeT, AlifObject*);
 	AlifObject* alifRustObjects_floatTrunc(AlifObject*);
 	AlifObject* alifRustObjects_floatPow(AlifObject*, AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatRound(AlifObject*, AlifObject*);
 }
 
 static AlifTypeObject _floatInfoType_; // 42
@@ -490,39 +491,10 @@ exit:
 
 
 static AlifObject* float___round__Impl(AlifObject* _self,
-	AlifObject* _oNDigits) { // 1065
-	double x{}, rounded{};
-	AlifSizeT ndigits;
-
-	x = alifFloat_asDouble(_self);
-	if (_oNDigits == ALIF_NONE) {
-		rounded = round(x);
-		if (fabs(x - rounded) == 0.5)
-			rounded = 2.0 * round(x / 2.0);
-		return alifLong_fromDouble(rounded);
-	}
-
-	ndigits = alifNumber_asSizeT(_oNDigits, nullptr);
-	if (ndigits == -1 and alifErr_occurred())
-		return nullptr;
-
-	/* nans and infinities round to themselves */
-	if (!isfinite(x))
-		return alifFloat_fromDouble(x);
-
-#define NDIGITS_MAX ((int)((DBL_MANT_DIG-DBL_MIN_EXP) * 0.30103))
-#define NDIGITS_MIN (-(int)((DBL_MAX_EXP + 1) * 0.30103))
-	if (ndigits > NDIGITS_MAX)
-		/* return x */
-		return alifFloat_fromDouble(x);
-	else if (ndigits < NDIGITS_MIN)
-		/* return 0.0, but with sign of x */
-		return alifFloat_fromDouble(0.0 * x);
-	else
-		/* finite x, and ndigits is not unreasonably large */
-		return double_round(x, (int)ndigits);
-#undef NDIGITS_MAX
-#undef NDIGITS_MIN
+	AlifObject* _oNDigits) {
+	// شوّاظ إلى alifRustObjects_floatRound (رست): طبقة القرار. أما double_round فتبقى
+	// في ++C لأنها مسار dtoa المؤجَّل بالاسم في documents/port-gaps.md.
+	return alifRustObjects_floatRound(_self, _oNDigits);
 }
 
 static AlifObject* float_float(AlifObject* _v) { // 1079
@@ -911,4 +883,9 @@ double alifFloat_unpack8(const char* data, AlifIntT le) { // 2462
 // الجسر الوحيد إلى float_subTypeNew من رست: مسار الصنف الفرعي يبقى في ++C.
 extern "C" AlifObject* _alifFloat_subTypeNewForRust(AlifTypeObject* _type, AlifObject* _x) {
 	return float_subTypeNew(_type, _x);
+}
+
+// الجسر الوحيد إلى double_round من رست: مسار dtoa المؤجَّل.
+extern "C" AlifObject* _alifFloat_doubleRoundForRust(double _x, AlifIntT _ndigits) {
+	return double_round(_x, _ndigits);
 }

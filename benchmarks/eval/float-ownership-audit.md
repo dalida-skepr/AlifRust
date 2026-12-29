@@ -30,9 +30,13 @@ complex path is commented out, an infinite exponent reduces by comparing the bas
 and the sign of a negative base comes from `DOUBLE_IS_ODD_INTEGER`. libm's `pow` and the
 errno adjustment stay in a bridge because errno is a C object; the decisions are in Rust.
 
-Still in C++ after the third commit, with reasons: `float___round__Impl` and
-`double_round` (they depend on `_alif_dgDoubletoASCII`, `_alif_dgStrToDouble` and the
-53-bit precision macros, which are their own machinery), `float___format___impl` (the
+Fifth commit, done: the decision layer of `__round__`. The tie rule (`2.5` to `2`, `3.5` to
+`4`, `-2.5` to `-2`), the non-finite and out-of-range cases and the ndigits bounds are in
+Rust; `double_round` stays in C++ behind a one-line wrapper, because it is the dtoa path and
+that is the named deferral in `documents/port-gaps.md` - one bridge, not a second front.
+
+Still in C++ after the third commit, with reasons: `double_round` alone
+(the dtoa machinery, deferred by name), `float___format___impl` (the
 formatter lane owns format semantics), and `alifFloat_fromString` (the buffer protocol:
 ustr to ASCII, bytes, bytearray and the generic buffer, with a C callback into the
 string-to-number parser).
