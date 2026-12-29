@@ -383,6 +383,12 @@ So, for any script the pipeline invokes:
   anywhere in `source/` or `rust-port/`, and every thread allocation goes through `alloc_thread`
   during interpreter creation. Both facts belong in any claim that a GIL path is exercised.
 - Do not edit `/memory`. Each stream works on its own branch and pushes there; the eval stream works on `main` itself, and the other three are `modules/rust-port`, `io/rust-port` and `cli/rust-port`. Whoever holds the merge merges into `main` after the gates, so nobody pushes over another stream's work. The owner asked for straight-to-`main` pushes when one worker did everything; with four streams on four branches that rule would collide in `linuxBuild/Makefile` and in the test series every hour, which is why it changed shape. The push credential lives in the vault item "GitHub - alif-port push token v2" (read it into a file, never print it, never put it in a URL).
+- **`scripts/build-release.sh` calls `cargo` and does not export the toolchain PATH.** On a box where
+  cargo is not on the default `PATH` it dies at `rust-port/build.sh: line 27: cargo: command not found`
+  after printing two harmless lines. Export it first:
+  `export PATH=$HOME/.cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo`.
+  The script also deletes every object and runs a PGO pass, so a run that hits a wall-clock limit must be
+  resumed with the plain `make release` and the same eight flags - it does not restart cleanly.
 - `linuxBuild/Makefile` is generated: `configure` rewrites it from `linuxBuild/Makefile.in`, so a hand edit to `Makefile` alone disappears the next time anyone runs `./configure` (which the eval gate does). Add the change to `Makefile.in` and regenerate.
 - Switching a `USE_RUST_*` flag that changes `CPPFLAGS` (today `USE_RUST_CLI`, which adds `-DALIF_RUST_CLI=1`) needs `rm -f build/obj/Alif/alif.o`, not just `rm -f build/alif`: `make` does not rebuild an object because a `CPPFLAGS` define changed. Turn it on without the rm and the link dies on `undefined reference to alifRustCli_main`; turn it off without the rm and the stale object silently ships the C++ CLI, which looks like it worked. The workflow does the rm; the Makefile does not.
 - Latin-named methods cannot be written in Alif source at all, so a test for one can only reach it from inside the module; plan the test that way instead of assuming a spelling problem.

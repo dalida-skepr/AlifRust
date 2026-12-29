@@ -4773,3 +4773,20 @@ corpus fully green (561/0) and fails all of it in the all-rust build (563/563). 
 sabotage aimed at _io has to run against the all-rust profile, or it measures nothing.
 Two of my own "the gate does not reach this" conclusions came from running the
 experiment in the wrong profile.
+
+## IOBase.cpp: what is left is not reachable
+
+Everything still in C++ in IOBase.cpp is a base-class default that every real file
+object overrides, so porting it would add code nothing runs:
+
+| function | overridden by |
+|---|---|
+| closeImpl | Buffered/TextIO close |
+| readlineImpl | TextIO.cpp:1457 _ioTextIOWrapper_readlineImpl |
+| seekableImpl | BufferedIO.cpp:274, FileIO.cpp:482 |
+| readableImpl | BufferedIO.cpp:280, FileIO.cpp:470 |
+| writableImpl | BufferedIO.cpp:286, FileIO.cpp:476 |
+| ioBase_traverse | subclass GC slots |
+
+The live code is in BufferedIO.cpp, FileIO.cpp and TextIO.cpp. That is where the next
+slice belongs.
