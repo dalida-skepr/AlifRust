@@ -614,3 +614,57 @@ the run, not as a failure and not as a silent success.
 The `latest` tag is not moved by the pipeline any more, so anything that assumed
 `latest` tracks main is now wrong. Nothing in the tree reads it except the
 publish job itself, which is why this was safe to change.
+
+## The freeze steps run after the link, so a failure is silent and a change lands one build late
+
+`make release` links the binary first and only then runs `build/freezemodule`
+three times - `GetPath`, `Importlib._bootstrap`, `Importlib._bootstrap_external` -
+and moves each generated header into `source/AlifCore/Include/Main/FrozenModules`.
+Two consequences, both measured on 29 December:
+
+- The three steps go through `@$(shell)`, so a failure prints and is ignored. If
+  the freeze dies, the `mv` that follows has nothing to move, no error stops the
+  build, and the binary links against the header that was already in the tree.
+- The link happens before the freeze, so the objects in that link were compiled
+  from the previous header. A changed module source therefore reaches the binary
+  one build later, not in the build that regenerated it. A build killed before the
+  final stage never reaches the freeze at all, which is the shape in which a
+  sliced or interrupted build looks like "the step did not run".
+
+It was not stale on 29 December: all three frozen sources were unchanged since
+28 December and the committed headers matched them. The test that answers it at
+any time, without rebuilding:
+
+    ./linuxBuild/build/freezemodule "GetPath" "source/Modules/تحديد_المسارات.alif" /tmp/gp.h
+    cmp /tmp/gp.h source/AlifCore/Include/Main/FrozenModules/GetPath.h
+
+Identical means the header is current. Different means the binary you are holding
+was built from the old one - compare the header's mtime with the binary's build
+time to see which build it belongs to. Do this before believing any measurement
+that touches a frozen module, and after editing one of those three sources.
+
+## One canonical reference binary, and the recipe that produces it
+
+By 29 December there were two different binaries in circulation, both honestly
+called "reference", both built from the same commit: one from the merge gate and
+one from another lane's own rebuild. Same tree, different hash, so the recipe
+differed and the two numbers could never be reconciled after the fact.
+
+The rule: the merge gate's build is the canonical reference, every lane quotes
+that hash, and a lane's own rebuild is a cross-check. When the two disagree, the
+first thing to suspect is the recipe, not the tree.
+
+The canonical recipe, exactly:
+
+    cd linuxBuild
+    find build -name '*.o' -delete          # every object, every time
+    rm -f build/alif build/freezemodule build/alif-reference
+    make release USE_RUST_LEXER=0 USE_RUST_PARSER=0 USE_RUST_COMPILER=0 \
+                 USE_RUST_EVAL=0 USE_RUST_CLI=0 USE_RUST_TYPES=0 \
+                 USE_RUST_MODULES=0 USE_RUST_RUNTIME=0 USE_RUST_USTR=1
+
+That is `scripts/build-reference.sh`'s flag set run without the script's own
+object deletion, so the build can be continued after being interrupted. Then
+`cp build/alif build/alif-reference`, and publish the md5 with the commit and the
+build time - a hash without its commit is a label, not a record. `USE_RUST_USTR=1`
+is not optional: the C++ formatter body no longer exists.
