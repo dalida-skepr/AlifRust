@@ -37,6 +37,8 @@ extern "C" {
 	double alifRustObjects_floatAsDouble(AlifObject*);
 	AlifObject* alifRustObjects_floatRepr(AlifObject*);
 	AlifObject* alifRustObjects_floatNewImpl(AlifTypeObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatVectorCall(AlifObject*, AlifObject* const*, AlifUSizeT, AlifObject*);
+	AlifObject* alifRustObjects_floatTrunc(AlifObject*);
 }
 
 static AlifTypeObject _floatInfoType_; // 42
@@ -486,8 +488,9 @@ static AlifIntT float_bool(AlifFloatObject* _v) {
 
 
 
-static AlifObject* float___trunc__Impl(AlifObject* _self) { // 872
-	return alifLong_fromDouble(ALIFFLOAT_AS_DOUBLE(_self));
+static AlifObject* float___trunc__Impl(AlifObject* _self) {
+	// شوّاظ إلى alifRustObjects_floatTrunc (رست).
+	return alifRustObjects_floatTrunc(_self);
 }
 
 
@@ -626,18 +629,9 @@ static AlifObject* float_subTypeNew(AlifTypeObject* _type, AlifObject* _x) { // 
 }
 
 static AlifObject* float_vectorCall(AlifObject* _type, AlifObject* const* _args,
-	AlifUSizeT _nargsf, AlifObject* _kwnames) { // 1621
-	if (!_ALIFARG_NOKWNAMES("عشري", _kwnames)) {
-		return nullptr;
-	}
-
-	AlifSizeT nargs = ALIFVECTORCALL_NARGS(_nargsf);
-	if (!_ALIFARG_CHECKPOSITIONAL("عشري", nargs, 0, 1)) {
-		return nullptr;
-	}
-
-	AlifObject* x = nargs >= 1 ? _args[0] : nullptr;
-	return float_newImpl(ALIFTYPE_CAST(_type), x);
+	AlifUSizeT _nargsf, AlifObject* _kwnames) {
+	// شوّاظ إلى alifRustObjects_floatVectorCall (رست).
+	return alifRustObjects_floatVectorCall(_type, _args, _nargsf, _kwnames);
 }
 
 

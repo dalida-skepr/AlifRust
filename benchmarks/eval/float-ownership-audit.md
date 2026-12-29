@@ -19,7 +19,20 @@ Second commit, done, moves two more: `alifFloat_asDouble` and `float_repr`. Both
 runtime through slots - the number slot with its index fallback, and the double-to-string writer -
 which is why they are separate from the arithmetic.
 
-Still in C++ after the second commit, with reasons: `float_hash` is one call to `_alif_hashDouble`
+Third commit, done, moves two: `float_vectorCall` (the calling convention - no keyword
+names, zero or one positional argument - then the core) and `float___trunc__Impl` (the
+integer part through the long constructor).
+
+Still in C++ after the third commit, with reasons: `float_pow` (the arithmetic special
+cases: negative base with a fractional exponent, overflow, and the integer-exponent path -
+portable, and its own commit rather than a ride along), `float___round__Impl` and
+`double_round` (they depend on `_alif_dgDoubletoASCII`, `_alif_dgStrToDouble` and the
+53-bit precision macros, which are their own machinery), `float___format___impl` (the
+formatter lane owns format semantics), and `alifFloat_fromString` (the buffer protocol:
+ustr to ASCII, bytes, bytearray and the generic buffer, with a C callback into the
+string-to-number parser).
+
+Older note, kept for the record: `float_hash` is one call to `_alif_hashDouble`
 and porting it would add a bridge to change nothing; `alifFloat_fromString` goes through
 `_alifString_toNumberWithUnderscores` with a C callback, which is a shape the Rust side cannot
 express without an adapter nobody needs yet; `float_newImpl`/`float_vectorCall` are the constructor

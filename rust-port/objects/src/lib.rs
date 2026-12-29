@@ -578,6 +578,10 @@ extern "C" {
     fn alifRustC_objects_floatSubTypeNew(t: *mut c_void, x: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_floatFromString(x: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_numberFloat(x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_noKwNames(kwnames: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_vectorCallNargs(nargsf: usize) -> AlifSizeT;
+    fn alifRustC_objects_checkPositional(nargs: AlifSizeT, min: AlifSizeT, max: AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_longFromDouble(v: f64) -> *mut c_void;
 }
 
 /// The `as_number` slot. A float is read in place; anything else goes through the
@@ -973,4 +977,30 @@ pub unsafe extern "C" fn alifRustObjects_floatNewImpl(
         return alifRustC_objects_floatFromString(x);
     }
     alifRustC_objects_numberFloat(x)
+}
+
+/// The constructor's calling convention: no keyword names, zero or one positional
+/// argument, then the core. The argument checks set their own errors.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatVectorCall(
+    t: *mut c_void,
+    args: *const *mut c_void,
+    nargsf: usize,
+    kwnames: *mut c_void,
+) -> *mut c_void {
+    if alifRustC_objects_noKwNames(kwnames) == 0 {
+        return core::ptr::null_mut();
+    }
+    let nargs = alifRustC_objects_vectorCallNargs(nargsf);
+    if alifRustC_objects_checkPositional(nargs, 0, 1) == 0 {
+        return core::ptr::null_mut();
+    }
+    let x = if nargs >= 1 { *args } else { core::ptr::null_mut() };
+    alifRustObjects_floatNewImpl(t, x)
+}
+
+/// `__trunc__`: the integer part, through the long constructor.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatTrunc(o: *mut c_void) -> *mut c_void {
+    alifRustC_objects_longFromDouble(alifRustC_objects_floatValue(o))
 }
