@@ -8,9 +8,26 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
+CLEAN=0
+for arg in "$@"; do
+	case "$arg" in
+		--clean) CLEAN=1 ;;
+		*) echo "build-release: unknown option $arg" >&2; exit 2 ;;
+	esac
+done
+
 ALIF_PGO=1 bash rust-port/build.sh
-find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
-rm -f linuxBuild/build/alif
+# المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
+# يكتمل في نافذة أمر واحدة (نافذة الحارة ١١٨ ثانية) لا يكتمل أبدًا. مع --clean
+# يبقى المسح الكامل طريقًا إلى بصمة من الصفر؛ وبدونه يُستأنف، ومبدّل الإعدادات
+# في Makefile يعيد تصريف ما تغيّر.
+if [ "$CLEAN" = 1 ]; then
+	echo "build-release: --clean: every object is deleted before building"
+	find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
+	rm -f linuxBuild/build/alif
+elif [ -d linuxBuild/build/obj ] && [ -n "$(find linuxBuild/build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
+	echo "build-release: resuming an existing build (pass --clean for a from-zero build)"
+fi
 cd linuxBuild
 # USE_RUST_TYPES is on deliberately: the type-object ports cannot move a
 # benchmark, and code that measures the same is code we ship - the point is

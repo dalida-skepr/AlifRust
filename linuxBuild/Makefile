@@ -81,6 +81,9 @@ else
 	RUSTC_PREP = true
 endif
 
+# USE_RUST_EVAL افتراضه 1: حلقة ++C حُذفت، فلا بناء معنى له بدونها. الحارس أدناه
+# يبقى لما هو مستحيل فعلًا، لا ليعلّم أحدًا أن يمرّر علمًا.
+USE_RUST_EVAL ?= 1
 # USE_RUST_EVAL=1: run the interpreter loop ported to Rust (alif-eval crate).
 # eval_switch.cpp owns alifEval_evalFrameDefault and forwards to the crate; the
 # C++ loop stays in the binary as alifEval_evalFrameDefault_cpp, so the C++ path
