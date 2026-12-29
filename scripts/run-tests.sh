@@ -29,6 +29,26 @@ if [ ! -x "$BIN" ]; then
     echo "run-tests: no executable at $BIN" >&2
     exit 2
 fi
+
+# A program listed in known_crashes.txt that also carries an .expected is a
+# contradiction, and it is a silent one: the list is only consulted for programs
+# without .expected, so the entry is ignored and a documented crash counts as a
+# hard failure for every lane. One instance of this cost every lane for as long
+# as it lived. Refuse to run rather than let the state exist.
+if [ -f scripts/known_crashes.txt ]; then
+    contradiction=0
+    while IFS= read -r kc; do
+        case "$kc" in ''|'#'*) continue ;; esac
+        if [ -f "${kc%.alif}.expected" ]; then
+            echo "FAIL [$LABEL] $kc is in scripts/known_crashes.txt and also has an .expected" >&2
+            contradiction=$((contradiction + 1))
+        fi
+    done < scripts/known_crashes.txt
+    if [ "$contradiction" -gt 0 ]; then
+        echo "[$LABEL] known_crashes.txt contradicts the corpus in $contradiction place(s): the listing is ignored for a program that has an .expected, so either the entry or the .expected is wrong" >&2
+        exit 1
+    fi
+fi
 BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
