@@ -16,6 +16,15 @@ Second commit: the public wrappers (`alifSet_add`, `alifSet_contains`, `alifSet_
 Stays in C++: `set_iter` and the iterator type, `set_repr`, `set_popImpl`, `setMerge_lockHeld`,
 the update family, `set_ior`, the frozen-set family (4 unreached functions), and the type objects.
 
+## What changed after the first programs were written
+
+Three facts measured from the language, not the source: sets have no length (`طول(س)` raises), set
+difference is not implemented, and a user class cannot be a set member because instances are
+unhashable. The last one matters most: with no hashable user type, `set_lookKey`'s comparison can
+never run user code, so asymmetry 1 below has no reachable trigger today. It is kept in the port
+because it is correct and cheap, and it is recorded as dead by the language rather than defended with
+a sabotage the gate could not exercise. See `benchmarks/eval/eq-gap.md`.
+
 ## The six asymmetries
 
 1. **`set_lookKey` recurses when the table moves under it.** A key comparison calls
