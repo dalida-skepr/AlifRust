@@ -141,6 +141,14 @@ that writes `خلل خطأ_فهرس ك خ:` dies on the except line itself with 
 معرف`, so the error the user sees is not the error they made. Measured while generating
 objops01_matrix, which caught it the hard way and now catches `خطأ_مؤشر`.
 
+## A wrong argument type is reported as a wrong value
+
+`الرياضيات.جذر("نص")` and `الرياضيات.جذر(عدم)` answer `خطأ_قيمة: خطأ في النطاق الرياضي` - the same error
+and the same sentence as `جذر(-4)`. A beginner who passes text is told the number is out of range, which
+sends them looking at the value instead of the type. The arity errors are good: `جذر()` says
+`جذر() تستهلك فقط معامل واحد (تم تمرير 0)`, naming the function and the count it got
+(objmod13_math_call_errors, measured on both binaries).
+
 ## Semantics that are wrong rather than absent
 
 These are not gaps but defects, recorded so a reader does not mistake them for missing features:
