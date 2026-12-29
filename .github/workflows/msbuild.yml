@@ -53,15 +53,34 @@ jobs:
 
       # The strings crate is part of the build now, and this runner ships no Rust.
       # Built before msbuild so alif_ustr.lib exists when Alif.vcxproj links it.
+      # Pinned, and to the same version as the Linux build. A hash without its
+      # toolchain is a rumour, and this job used to build its strings library with
+      # 1.101.0 while Linux built with 1.83.0 - two compilers, one project.
       - name: install Rust (pinned)
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.101.0"
+          toolchain: "1.83.0"
           targets: x86_64-pc-windows-msvc
 
-      - name: build the strings crate for MSVC
-        working-directory: rust-port/ustr
-        run: cargo build --release --target x86_64-pc-windows-msvc
+      # Every crate, not just strings: the Windows solution links the Rust path the
+      # same way Linux does, so every family's archive has to exist before msbuild
+      # runs. A crate that fails here fails loudly, by name.
+      - name: build the Rust crates for MSVC
+        shell: pwsh
+        run: |
+          $crates = @('abiport','parser','compiler','eval','cli','modules','types','runtime','ustr','objects')
+          foreach ($c in $crates) {
+            Write-Host "== cargo: $c (x86_64-pc-windows-msvc)"
+            Push-Location "rust-port/$c"
+            cargo build --release --target x86_64-pc-windows-msvc
+            if ($LASTEXITCODE -ne 0) { throw "cargo build failed for $c" }
+            Pop-Location
+          }
+
+      # The MSVC counterpart of switch_prep.sh, derived from the switch sources so it
+      # cannot drift from what the crates took over.
+      - name: generate the per-file symbol renames
+        run: python scripts/gen-win-renames.py
 
       - name: Build
         working-directory: ${{env.GITHUB_WORKSPACE}}
@@ -99,6 +118,39 @@ jobs:
             throw "Alif.exe carries alifRustUStr symbols but not alifRustUStr_formatTo: the formatter in it is not the Rust engine"
           }
           Write-Host "OK: the formatter in Alif.exe is the Rust engine, read from the link map"
+
+      # A link is not a working build. This runs the interpreter on real programs
+      # and compares its output with the expected text the Linux gate uses, so a
+      # Windows binary that links but cannot evaluate a frame fails here.
+      - name: the Windows binary runs programs
+        shell: pwsh
+        run: |
+          $bin = "winBuild\x64\Release\Alif.exe"
+          if (-not (Test-Path $bin)) { throw "$bin is missing" }
+          $fails = 0
+          $ran = 0
+          # Arithmetic, floating point, the integer edges, bitwise and strings:
+          # the five families the Windows path has to evaluate to be an interpreter.
+          foreach ($prog in @('01_arith','02_float','03_int_edges','04_bitwise','09_strings')) {
+            $src = "tests\conformance\$prog.alif"
+            $exp = "tests\conformance\$prog.expected"
+            if (-not (Test-Path $src)) { continue }
+            if (-not (Test-Path $exp)) { continue }
+            $out = & $bin $src 2>&1 | Out-String
+            $ran++
+            $want = Get-Content $exp -Raw
+            if ($out.TrimEnd() -ne $want.TrimEnd()) {
+              Write-Host "FAIL $prog"
+              Write-Host "--- got ---"; Write-Host $out
+              Write-Host "--- want ---"; Write-Host $want
+              $fails++
+            } else {
+              Write-Host "ok $prog"
+            }
+          }
+          if ($ran -eq 0) { throw "no program ran: the check would pass by doing nothing" }
+          Write-Host "programs run: $ran, failed: $fails"
+          if ($fails -ne 0) { throw "$fails of $ran programs differ from their expected output" }
 
       # The asset is built and verified here and uploaded by the release
       # workflow's publish job, which is the single step that decides to publish.
