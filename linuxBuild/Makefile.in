@@ -233,6 +233,7 @@ RUST_ALL_DEPS = \
 	$(RUSTPORT_DIR)/compiler/target/release/libalif_compiler.a $(RUSTPORT_DIR)/compiler/bridges.o \
 	$(RUSTPORT_DIR)/compiler/bridges_extra.o $(RUSTPORT_DIR)/compiler/bridges_extra_gen.o \
 	$(RUSTPORT_DIR)/eval/target/release/libalif_eval.a $(RUSTPORT_DIR)/eval/bridges.o \
+	$(RUSTPORT_DIR)/eval/eval_switch.o \
 	$(RUSTPORT_DIR)/cli/target/release/libalif_cli.a $(RUSTPORT_DIR)/cli/bridges.o \
 	$(RUSTPORT_DIR)/modules/target/release/libalif_modules.a $(RUSTPORT_DIR)/modules/bridges.o \
 	$(RUSTPORT_DIR)/modules/math_def.o $(RUSTPORT_DIR)/modules/codecs_def.o \
@@ -285,6 +286,14 @@ $(RUSTPORT_DIR)/%/bridges.o: $(RUSTPORT_DIR)/%/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 # abiport and parser carry a shim.cpp instead of (or beside) bridges.cpp.
+# eval_switch.cpp is what installs the Rust evalFrame hook and forwards into the
+# crate. rust-port/build.sh compiles it, but make did not, so a clean runner that
+# ran make without the script died at the link: "cannot find
+# ../rust-port/eval/eval_switch.o". A build must not depend on someone having run
+# a script by hand first.
+$(RUSTPORT_DIR)/eval/eval_switch.o: $(RUSTPORT_DIR)/eval/eval_switch.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
 $(RUSTPORT_DIR)/%/shim.o: $(RUSTPORT_DIR)/%/shim.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
