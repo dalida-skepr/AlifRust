@@ -427,4 +427,22 @@ int32_t alifRustC_ioSetAttr(void* _o, void* _id, void* _v) {
 void* alifRustC_ioGetRaisedException(void) { return (void*)alifErr_getRaisedException(); }
 void alifRustC_ioChainExceptions1(void* _e) { _alifErr_chainExceptions1((AlifObject*)_e); }
 void alifRustC_ioSetValueError(const char* _m) { alifErr_setString(_alifExcValueError_, _m); }
+/* ---- نصوص: ما تحتاجه _textIOWrapper_readline ---------------------------- */
+/* DATA والطول وKIND على الكائن مباشرة، والباقي عبر دوال ++C نفسها. */
+const char* alifRustC_uStrData(void* _s) {
+	return (const char*)ALIFUSTR_DATA((AlifObject*)_s);
+}
+int64_t alifRustC_uStrLen(void* _s) { return (int64_t)ALIFUSTR_GET_LENGTH((AlifObject*)_s); }
+int32_t alifRustC_uStrKind(void* _s) { return (int32_t)ALIFUSTR_KIND((AlifObject*)_s); }
+void* alifRustC_uStrConcat(void* _a, void* _b) {
+	return (void*)alifUStr_concat((AlifObject*)_a, (AlifObject*)_b);
+}
+void* alifRustC_uStrSubString(void* _s, int64_t _start, int64_t _end) {
+	return (void*)alifUStr_subString((AlifObject*)_s, (AlifSizeT)_start, (AlifSizeT)_end);
+}
+void* alifRustC_uStrJoin(void* _sep, void* _seq) {
+	return (void*)alifUStr_join((AlifObject*)_sep, (AlifObject*)_seq);
+}
+/* النص الفارغ المشترك: مرجع مستعار، لا يُنقص */
+void* alifRustC_strEmpty(void) { return (void*)&ALIF_STR(Empty); }
 } /* extern "C" */

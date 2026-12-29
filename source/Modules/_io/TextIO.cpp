@@ -1600,3 +1600,31 @@ AlifTypeSpec _textIOWrapperSpec_ = { // 3394
 			  ALIF_TPFLAGS_IMMUTABLETYPE),
 	.slots = _textIOWrapperSlots_,
 };
+
+#ifdef ALIF_RUST_MODULES
+/* حقول الغلاف النصي التي تحتاجها readline المنقولة. الوصول إلى الحقول لا يُنقل:
+   البنية محلية لهذا الملف، فتبقى الجسور هنا. */
+extern "C" {
+void* alifRustC_textDecodedChars(void* _self) {
+	return (void*)((TextIO*)_self)->decodedChars;
+}
+int64_t alifRustC_textDecodedCharsUsed(void* _self) {
+	return (int64_t)((TextIO*)_self)->decodedCharsUsed;
+}
+void alifRustC_textSetDecodedCharsUsed(void* _self, int64_t _v) {
+	((TextIO*)_self)->decodedCharsUsed = (AlifSizeT)_v;
+}
+void alifRustC_textClearSnapshot(void* _self) {
+	((TextIO*)_self)->snapshot = nullptr;
+}
+/* الأعلام الثلاثة في نداء واحد: readtranslate وreaduniversal حرفان، وreadnl مرجع */
+void alifRustC_textReadFlags(void* _self, int32_t* _translate, int32_t* _universal,
+	void** _nl)
+{
+	TextIO* self = (TextIO*)_self;
+	*_translate = self->readtranslate ? 1 : 0;
+	*_universal = self->readuniversal ? 1 : 0;
+	*_nl = (void*)self->readnl;
+}
+}
+#endif /* ALIF_RUST_MODULES */
