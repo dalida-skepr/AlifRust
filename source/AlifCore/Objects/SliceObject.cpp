@@ -24,7 +24,7 @@ AlifObject _alifEllipsisObject_ = ALIFOBJECT_HEAD_INIT(&_alifEllipsisType_); // 
 
 
 
-static AlifSliceObject* _alifBuildSlice_consume2(AlifObject* _start,
+AlifSliceObject* _alifBuildSlice_consume2(AlifObject* _start,
 	AlifObject* _stop, AlifObject* _step) { // 117
 	AlifSliceObject* obj_ = ALIF_FREELIST_POP(AlifSliceObject, slices);
 	if (obj_ == nullptr) {
