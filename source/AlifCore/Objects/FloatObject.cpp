@@ -16,24 +16,35 @@
 
 
 
+
+// Bodies of this family now live in rust-port/objects/src/lib.rs. Each function below
+// is a forwarder: one call and a return, no logic. Read
+// benchmarks/eval/float-ownership-audit.md before changing any of them - division by
+// zero returns null with no exception set on purpose, because that null is the
+// documented reference crash.
+extern "C" {
+	AlifObject* alifRustObjects_floatFromDouble(double);
+	void alifRustObjects_floatExactDealloc(AlifObject*);
+	void alifRustObjects_floatDealloc(AlifObject*);
+	AlifIntT alifRustObjects_floatConvertToDouble(AlifObject**, double*);
+	AlifObject* alifRustObjects_floatAdd(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatSub(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatMul(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatDiv(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatRem(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatNeg(AlifObject*);
+	AlifIntT alifRustObjects_floatBool(AlifObject*);
+}
+
 static AlifTypeObject _floatInfoType_; // 42
 
 
 
 
 
-AlifObject* alifFloat_fromDouble(double _fVal) { // 123
-	AlifFloatObject* op_ = ALIF_FREELIST_POP(AlifFloatObject, floats);
-	if (op_ == nullptr) {
-		op_ = (AlifFloatObject*)alifMem_objAlloc(sizeof(AlifFloatObject));
-		if (!op_) {
-			//return alifErr_noMemory();
-			return nullptr; // temp
-		}
-		_alifObject_init((AlifObject*)op_, &_alifFloatType_);
-	}
-	op_->val = _fVal;
-	return (AlifObject*)op_;
+AlifObject* alifFloat_fromDouble(double _fVal) {
+	// شوّاظ إلى alifRustObjects_floatFromDouble (رست).
+	return alifRustObjects_floatFromDouble(_fVal);
 }
 
 AlifObject* _alifFloat_fromDoubleConsumeInputs(AlifStackRef _left,
@@ -125,15 +136,14 @@ AlifObject* alifFloat_fromString(AlifObject* v) { // 177
 }
 
 
-void _alifFloat_exactDealloc(AlifObject* _obj) { // 262
-	ALIF_FREELIST_FREE(floats, FLOATS, _obj, alifMem_objFree);
+void _alifFloat_exactDealloc(AlifObject* _obj) {
+	// شوّاظ إلى alifRustObjects_floatExactDealloc (رست).
+	alifRustObjects_floatExactDealloc(_obj);
 }
 
-static void float_dealloc(AlifObject* _op) { // 269
-	if (ALIFFLOAT_CHECKEXACT(_op))
-		_alifFloat_exactDealloc(_op);
-	else
-		ALIF_TYPE(_op)->free(_op);
+static void float_dealloc(AlifObject* _op) {
+	// شوّاظ إلى alifRustObjects_floatDealloc (رست).
+	alifRustObjects_floatDealloc(_op);
 }
 
 double alifFloat_asDouble(AlifObject* _op) { // 250
@@ -202,21 +212,9 @@ double alifFloat_asDouble(AlifObject* _op) { // 250
         return _obj;
 
 
-static AlifIntT convert_toDouble(AlifObject** _v, double* _dbl) { // 322
-	AlifObject* obj = *_v;
-
-	if (ALIFLONG_CHECK(obj)) {
-		*_dbl = alifLong_asDouble(obj);
-		if (*_dbl == -1.0 and alifErr_occurred()) {
-			*_v = nullptr;
-			return -1;
-		}
-	}
-	else {
-		*_v = ALIF_NEWREF(ALIF_NOTIMPLEMENTED);
-		return -1;
-	}
-	return 0;
+static AlifIntT convert_toDouble(AlifObject** _v, double* _dbl) {
+	// شوّاظ إلى alifRustObjects_floatConvertToDouble (رست).
+	return alifRustObjects_floatConvertToDouble(_v, _dbl);
 }
 
 static AlifObject* float_repr(AlifFloatObject* _v) { // 341
@@ -373,63 +371,30 @@ static AlifHashT float_hash(AlifFloatObject* _v) { // 549
 }
 
 
-static AlifObject* float_add(AlifObject* _v, AlifObject* _w) { // 555
-	double a{}, b{};
-	CONVERT_TO_DOUBLE(_v, a);
-	CONVERT_TO_DOUBLE(_w, b);
-	a = a + b;
-	return alifFloat_fromDouble(a);
+static AlifObject* float_add(AlifObject* _v, AlifObject* _w) {
+	// شوّاظ إلى alifRustObjects_floatAdd (رست).
+	return alifRustObjects_floatAdd(_v, _w);
 }
 
-static AlifObject* float_sub(AlifObject* _v, AlifObject* _w) { // 565
-	double a{}, b{};
-	CONVERT_TO_DOUBLE(_v, a);
-	CONVERT_TO_DOUBLE(_w, b);
-	a = a - b;
-	return alifFloat_fromDouble(a);
+static AlifObject* float_sub(AlifObject* _v, AlifObject* _w) {
+	// شوّاظ إلى alifRustObjects_floatSub (رست).
+	return alifRustObjects_floatSub(_v, _w);
 }
 
-static AlifObject* float_mul(AlifObject* _v, AlifObject* _w) { // 575
-	double a{}, b{};
-	CONVERT_TO_DOUBLE(_v, a);
-	CONVERT_TO_DOUBLE(_w, b);
-	a = a * b;
-	return alifFloat_fromDouble(a);
+static AlifObject* float_mul(AlifObject* _v, AlifObject* _w) {
+	// شوّاظ إلى alifRustObjects_floatMul (رست).
+	return alifRustObjects_floatMul(_v, _w);
 }
 
-static AlifObject* float_div(AlifObject* _v, AlifObject* _w) { // 585
-	double a{}, b{};
-	CONVERT_TO_DOUBLE(_v, a);
-	CONVERT_TO_DOUBLE(_w, b);
-	if (b == 0.0) {
-		//alifErr_setString(_alifExcZeroDivisionError_,
-		//	"division by zero");
-		return nullptr;
-	}
-	a = a / b;
-	return alifFloat_fromDouble(a);
+static AlifObject* float_div(AlifObject* _v, AlifObject* _w) {
+	// شوّاظ إلى alifRustObjects_floatDiv (رست): null على المقسوم عليه صفر بلا استثناء،
+	// وهذا هو انهيار 1/0 الموثّق لا خطأ يُصلح.
+	return alifRustObjects_floatDiv(_v, _w);
 }
 
-static AlifObject* float_rem(AlifObject* _v, AlifObject* _w) { // 601
-	double vx_{}, wx_{};
-	double mod_{};
-	CONVERT_TO_DOUBLE(_v, vx_);
-	CONVERT_TO_DOUBLE(_w, wx_);
-	if (wx_ == 0.0) {
-		//alifErr_setString(_alifExcZeroDivisionError_,
-			//"division by zero");
-		return nullptr;
-	}
-	mod_ = fmod(vx_, wx_);
-	if (mod_) {
-		if ((wx_ < 0) != (mod_ < 0)) {
-			mod_ += wx_;
-		}
-	}
-	else {
-		mod_ = copysign(0.0, wx_);
-	}
-	return alifFloat_fromDouble(mod_);
+static AlifObject* float_rem(AlifObject* _v, AlifObject* _w) {
+	// شوّاظ إلى alifRustObjects_floatRem (رست).
+	return alifRustObjects_floatRem(_v, _w);
 }
 
 static void _float_divMod(double _vx, double _wx, double* _floorDiv, double* _mod) { // 629
@@ -564,16 +529,18 @@ static AlifObject* float_pow(AlifObject* _v,
 
 #undef DOUBLE_IS_ODD_INTEGER // 819
 
-static AlifObject* float_neg(AlifFloatObject* _v) { // 821
-	return alifFloat_fromDouble(-_v->val);
+static AlifObject* float_neg(AlifFloatObject* _v) {
+	// شوّاظ إلى alifRustObjects_floatNeg (رست).
+	return alifRustObjects_floatNeg((AlifObject*)_v);
 }
 
 static AlifObject* float_abs(AlifFloatObject* _v) { // 827
 	return alifFloat_fromDouble(fabs(_v->val));
 }
 
-static AlifIntT float_bool(AlifFloatObject* _v) { // 833
-	return _v->val != 0.0;
+static AlifIntT float_bool(AlifFloatObject* _v) {
+	// شوّاظ إلى alifRustObjects_floatBool (رست).
+	return alifRustObjects_floatBool((AlifObject*)_v);
 }
 
 

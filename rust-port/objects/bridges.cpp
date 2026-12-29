@@ -8,6 +8,8 @@
 #include "AlifCore_Errors.h"
 #include "SliceObject.h"
 #include "TupleObject.h"
+#include "FloatObject.h"
+#include "LongObject.h"
 #include "AlifCore_FreeList.h"
 #include "AlifCore_GC.h"
 #include "AlifCore_StackRef.h"
@@ -161,4 +163,42 @@ extern "C" {
 	void alifRustC_objects_indexError() {
 		alifErr_setString(_alifExcIndexError_, "مؤشر المترابطة خارج النطاق");
 	}
+}
+
+// ---- float ------------------------------------------------------------------
+//
+// The freelist, the object allocator and the slot dispatch stay here. Rust asks for a
+// float and gets one with its type set; it never sees ALIF_FREELIST_POP or
+// _alifObject_init.
+
+extern "C" {
+	// Freelist pop, or a fresh allocation plus init. A popped float keeps its type and
+	// its reference: only val is written by the caller.
+	AlifObject* alifRustC_objects_floatAlloc() {
+		AlifFloatObject* op_ = ALIF_FREELIST_POP(AlifFloatObject, floats);
+		if (op_ == nullptr) {
+			op_ = (AlifFloatObject*)alifMem_objAlloc(sizeof(AlifFloatObject));
+			if (!op_) {
+				return nullptr;
+			}
+			_alifObject_init((AlifObject*)op_, &_alifFloatType_);
+		}
+		return (AlifObject*)op_;
+	}
+
+	void alifRustC_objects_floatFreeExact(AlifObject* _o) {
+		ALIF_FREELIST_FREE(floats, FLOATS, _o, alifMem_objFree);
+	}
+
+	AlifIntT alifRustC_objects_isExactFloat(AlifObject* _o) { return ALIFFLOAT_CHECKEXACT(_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_isFloat(AlifObject* _o) { return ALIFFLOAT_CHECK(_o) ? 1 : 0; }
+	double alifRustC_objects_floatValue(AlifObject* _o) { return ALIFFLOAT_AS_DOUBLE(_o); }
+	void alifRustC_objects_setFloatValue(AlifObject* _o, double _v) { ((AlifFloatObject*)_o)->val = _v; }
+	void alifRustC_objects_typeFree(AlifObject* _o) { ALIF_TYPE(_o)->free(_o); }
+
+	AlifIntT alifRustC_objects_isLong(AlifObject* _o) { return ALIFLONG_CHECK(_o) ? 1 : 0; }
+	double alifRustC_objects_longAsDouble(AlifObject* _o) { return alifLong_asDouble(_o); }
+
+	AlifObject* alifRustC_objects_notImplementedNewRef() { return ALIF_NEWREF(ALIF_NOTIMPLEMENTED); }
+	AlifIntT alifRustC_objects_errorOccurred() { return alifErr_occurred() ? 1 : 0; }
 }
