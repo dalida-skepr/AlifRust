@@ -41,6 +41,16 @@ turns into a SystemError with no text.
 Reachability is a judgement from the code, not a measurement: the parent asked for the list before
 any program is written for it. Where a surface has already been measured by another lane, that is said.
 
+## Cross-references: records that live elsewhere
+
+- **The uppercase format-spec path.** `//case 'X':` is commented out in the C++ format-spec dispatch
+  itself (`source/AlifCore/Objects/FormatterUStr.cpp:223` and `:1357`; the live `case 'X':` at `:811`
+  is the one the port took), which is why the uppercase path is unreachable from the language - the
+  Arabic letters all map to lowercase and the float map has no uppercase either. Found by the
+  formatter lane; its record is in `documents/port-gaps.md` under the Latin-format-names section.
+  Not copied here: one record, one pointer. Measured from the language side by
+  `tests/conformance/objfmt11_arabic_spec_letters`, where the lowercase Arabic letters all work.
+
 ## The ones that matter: reachable today
 
 | call | site | enclosing function | surface it disables | reachability |
