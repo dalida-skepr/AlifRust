@@ -1,0 +1,35 @@
+# The catch-all handler and the tuple form. الخطأ catches every builtin error and hands back the
+# exception object, whose نوع is the specific class and whose نص is the message; a tuple of classes
+# matches either, and the first matching handler wins; a nested handler keeps the error from the
+# outer one. Expected from the reference; the shipped build agrees.
+حاول:
+	اطلق خطأ_قيمة("س")
+خلل الخطأ ك خ:
+	اطبع("عام:", نوع(خ), نص(خ))
+حاول:
+	اطبع(1 + "نص")
+خلل الخطأ ك خ:
+	اطبع("نوع:", نوع(خ), نص(خ))
+حاول:
+	استورد لايوجد_اطلاقا
+خلل الخطأ ك خ:
+	اطبع("استيراد:", نوع(خ), نص(خ))
+حاول:
+	اطلق خطأ_نوع("ن")
+خلل (خطأ_قيمة, خطأ_نوع) ك خ:
+	اطبع("مجموعة:", نوع(خ), نص(خ))
+حاول:
+	اطلق خطأ_مفتاح("م")
+خلل (خطأ_قيمة, خطأ_نوع) ك خ:
+	اطبع("مجموعة خاطئة")
+خلل الخطأ ك خ:
+	اطبع("ثم العام:", نوع(خ))
+حاول:
+	حاول:
+		اطلق خطأ_قيمة("داخلي")
+	خلل خطأ_قيمة ك خ:
+		اطبع("داخلي التقط")
+	اطبع("بعد الداخلي")
+خلل الخطأ ك خ:
+	اطبع("الخارجي لا يرى")
+اطبع("انتهى")
