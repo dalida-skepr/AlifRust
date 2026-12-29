@@ -44,6 +44,17 @@ here", as opposed to `documents/disabled-calls.md`, which is about code that exi
   methods for union, intersection or difference (objset01_methods_and_ops).
 - **Dict merge.** `د | {...}` is خطأ_نوع "عملية غير مدعومة" (objerr01_classb_shortlist).
 
+## Modules that do not exist
+
+`استورد مارشال` raises خطأ_مكتبة_غير_موجودة, so Marshal cannot be reached from the language at all -
+the symbol audit counts it at 2,437 lines and no program can exercise one of them. سجل, رياضي and مجلد
+are absent too (measured while writing objmod07). Four modules import: عشوائي, التبادل, نظام_التشغيل,
+الترميزات.
+
+A file in the working directory does import as a module - a local `مساعد.alif` with a value and a
+function was imported and both were reachable - so user code can be split across files even though the
+standard library is four modules wide.
+
 ## Builtins that do not exist
 
 `مجموع`, `مطلق`, `دائري`, `منطقي`, `قائمة`, `مجموعة`, `مدخل` (objbuiltin01_surface). So there is no
