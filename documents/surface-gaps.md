@@ -1,0 +1,44 @@
+# What the language does not have
+
+Measured, with the program behind each line. This is the list a reader needs when asking "can I do X
+here", as opposed to `documents/disabled-calls.md`, which is about code that exists and is disabled.
+
+## Statements and control flow
+
+- **No `اخيرا`.** A `حاول` with `اخيرا` is a syntax error at the keyword, so there is no finally clause
+  and therefore no guaranteed cleanup on an exception. A user who opens a file inside a `حاول` and
+  hits an error leaks the handle: `objio28_closed_handle` shows that close is the only thing that
+  releases the buffer, and `objio24`/`objio26` show the buffer holds up to 4096 characters before it
+  flushes. Nothing in the corpus can close a file on the error path except a handler that chooses to.
+- **No `elif`.** Nested `اذا` is the only form.
+- **No keyword or default arguments**, so no function can be called in a named or partial way.
+- **No `ك` binding on a bare handler** - the `ك` form needs a specific exception class.
+- **No tuple unpacking** in assignment or in a `لكل` target.
+
+## Builtins that do not exist
+
+`مجموع`, `مطلق`, `دائري`, `منطقي`, `قائمة`, `مجموعة`, `مدخل` (objbuiltin01_surface). So there is no
+sum, no abs, no round, no bool, and no `list()` or `set()` constructor: a set literal works, but
+nothing can build one from a sequence.
+
+## Container and text methods that do not exist
+
+- list: `الحق`, `ازل`, `فرقع`, `فهرس`, `عد`, `اعكس`, `انسخ`, `مد`, `وسع` (objlist35_methods). A list
+  has three methods - `اضف`, `ادرج`, `رتب` - and no pop, remove, count or reverse.
+- dict: `احصل`, `حدث`, `ازل`, `فرقع`, `انسخ` (objdict03_methods). A dict has `مفاتيح`, `قيم`, `عناصر`,
+  `احضر` and item access.
+- text: `شريط`, `شريط_يسار`, `شريط_يمين`, `استبدال`, `انقسام`, `اعلى`, `ادنى`, `عد`, `بداية`, `انضم`
+  (objstr17_methods). Text has `اوجد`, `طول`, `نص` and operators - no strip, no replace, no split, no
+  case conversion.
+- set: only `اضف`; no length, no union, intersection or difference, and no method for any of them
+  (objset01_methods_and_ops).
+- tuple: no `*`, no slicing, no `عد`, `فهرس` or `انسخ` (objset01_methods_and_ops).
+- file: no `فلاش`, no `موضع`, no `ابحث`, and no `اقرا_كل` or `اقرا_سطور` (objio22_absent_methods).
+
+## Semantics that are wrong rather than absent
+
+These are not gaps but defects, recorded so a reader does not mistake them for missing features:
+`__eq__` is ignored and `in` is an identity scan (dunder02, dunder03); a set never equals itself
+(dunder07); a user object cannot be a dict key or a set member at all (dunder04, dunder06); write
+after close succeeds while read after close raises (objio28, and the defect entry in port-gaps); and
+every float arithmetic error path segfaults where the integer path raises (objnum13-18).
