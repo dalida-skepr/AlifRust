@@ -169,6 +169,29 @@ Nothing in half A is a port bug. The one thing worth carrying: `DELETE_NAME` sho
 needs to be *run* rather than read - the C++ does strictly more work than the port and the visible
 result is identical, so a reading-only audit would have called it a divergence.
 
+## S4 half B: imports, closures and function objects
+
+`IMPORT_NAME`, `IMPORT_FROM`, `MAKE_CELL`, `COPY_FREE_VARS`, `LOAD_DEREF`, `STORE_DEREF`, `LOAD_LOCALS`,
+`LOAD_BUILD_CLASS`, `MAKE_FUNCTION`, `SET_FUNCTION_ATTRIBUTE`, `LOAD_SPECIAL`, `LOAD_SUPER_ATTR`.
+
+| opcode | refcount question | verdict |
+|---|---|---|
+| `IMPORT_NAME` | two operands released, result stolen | found: closes `level` and `fromlist`, pushes the module as a steal, same depth change |
+| `IMPORT_FROM` | the module stays on the stack under the attribute | found: pushes the attribute and leaves the module in place, same as the C++ |
+| `MAKE_CELL` | the cell takes the local's reference | found: builds the cell from the local's borrowed object and stores it as a steal in the same slot |
+| `COPY_FREE_VARS` | every copied cell needs its own reference | found, and this is the one worth checking rather than reading: the Rust arm is five lines and does nothing visible, because the whole loop lives in `alifRustC_eval_copyFreeVars`, which is a line-for-line copy of the C++ block including `ALIFSTACKREF_FROMALIFOBJECTNEW` per cell. An audit that only read the arm would have concluded the increfs were missing |
+| `LOAD_DEREF`, `STORE_DEREF` | push a new reference, store by steal | found: `LOAD_DEREF` pushes a new reference; `STORE_DEREF` hands the value to `cellSetTakeRef` as a steal and shrinks one slot, as the C++ does |
+| `LOAD_LOCALS` | the frame's locals as a value | found: pushes `frame->locals` with a new reference |
+| `LOAD_BUILD_CLASS` | the builtin | found: pushes `__buildClass__` as a steal from the builtins lookup |
+| `MAKE_FUNCTION` | the code object is consumed | found: closes the code object, stores the function at `[-1]` |
+| `SET_FUNCTION_ATTRIBUTE` | the attribute is stolen | found: passes the attribute as a steal to the bridge, stores the function one slot down, depth `-1` |
+| `LOAD_SPECIAL` | the owner is stolen before the call | found at the level of refcounts and stack depth: the owner leaves the stack before the special method is looked up, as in the C++ |
+| `LOAD_SUPER_ATTR` | three operands, 94 lines of C++ | compared at the level of refcounts and stack depth only, not line by line. Both close the global `super`, consume `self` and `class`, and push one or two results depending on the flag |
+
+Half B adds no port bug. The `COPY_FREE_VARS` row is the useful one for the next reader: a five-line arm
+that delegates a refcount loop to a bridge is exactly where a reading-only audit goes wrong, in either
+direction.
+
 ## What this audit covers, and what it does not
 
 Covered: S2 (eleven handlers in half A, eight specialised forms in half B) and S3 (five build handlers,
