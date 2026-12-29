@@ -154,6 +154,22 @@ int alifRustC_ustrIsAscii(AlifObject* _o) {
 	return ALIFUSTR_IS_ASCII(_o) ? 1 : 0;
 }
 
+extern "C" void* alifRustC_excTypeError(void) {
+	return (void*)_alifExcTypeError_;
+}
+
+// The type's name, for the message the language already uses in the direction
+// that works (`5 + "ا"`). Read through the type slot so the port does not have
+// to know the layout.
+extern "C" const char* alifRustC_typeName(void* _o) {
+	AlifTypeObject* t = ALIF_TYPE((AlifObject*)_o);
+	return t and t->name ? t->name : "?";
+}
+
+extern "C" void* alifRustC_ustrNotImplemented(void) {
+	return (void*)ALIF_NOTIMPLEMENTED;
+}
+
 int alifRustC_ustrCheck(AlifObject* _o) {
 	return ALIFUSTR_CHECK(_o) ? 1 : 0;
 }

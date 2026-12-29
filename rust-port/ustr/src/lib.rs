@@ -35,6 +35,9 @@ extern "C" {
     fn alifRustC_ustrDataKind(o: P, kind: *mut i32) -> *const c_void;
     fn alifRustC_ustrIsAscii(o: P) -> i32;
     fn alifRustC_ustrCheck(o: P) -> i32;
+    fn alifRustC_ustrNotImplemented() -> P;
+    fn alifRustC_excTypeError() -> P;
+    fn alifRustC_typeName(o: P) -> *const c_char;
     fn alifRustC_ustrMaxChar(o: P) -> u32;
     fn alifRustC_none() -> P;
     fn alifRustC_stripArgTypeError(stripType: i32, sep: P);
@@ -187,6 +190,16 @@ pub unsafe extern "C" fn alifRustUStr_concat(left: P, right: P) -> P {
         return null_mut();
     }
     if alifRustC_ustrCheck(right) == 0 {
+        // `نص(5) + 5` used to return null here with no exception set, and the
+        // interpreter unwound with nothing to raise and died (defects/d19).
+        // Raise the same error the mirror case already raises, in the same words:
+        // the message, the type name and the exit code come from `5 + "ا"`.
+        let msg = format!(
+            "عملية غير مدعومة +: '{}' و '{}'\u{0}",
+            core::ffi::CStr::from_ptr(alifRustC_typeName(left)).to_string_lossy(),
+            core::ffi::CStr::from_ptr(alifRustC_typeName(right)).to_string_lossy(),
+        );
+        alifRustC_errSetString(alifRustC_excTypeError(), msg.as_ptr() as *const c_char);
         return null_mut();
     }
 

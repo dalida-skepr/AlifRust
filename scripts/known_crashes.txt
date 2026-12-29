@@ -19,4 +19,3 @@
 # خطأ_حسابي and can be caught. tests/conf160_div_zero_vars.alif holds that line.
 tests/conformance/195_exception_group_star.alif
 tests/conformance/210_dict_comprehension.alif
-tests/conformance/crash01_plus_types.alif
