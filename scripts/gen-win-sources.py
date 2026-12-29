@@ -55,10 +55,11 @@ EXCLUDE = {
     'source/Alif/alif.cpp',
     # Not part of the Windows build today (no dlopen counterpart wired here).
     'source/AlifCore/Objects/DynLoadShlib.cpp',
-    # The modules family is not ported on Windows (scripts/known_platform_gaps.txt,
-    # entry windows-modules), so its files are not compiled there: they carry
-    # Rust-facing definitions whose declarations sit under ALIF_RUST_MODULES, and
-    # compiling them without that family produces calls to symbols nothing defines.
+    # BufferedIO.cpp calls alifRustBuf_closed from a definition that is not inside
+    # the ALIF_RUST_MODULES guard, and that family is not defined on Windows
+    # (known_platform_gaps.txt, entry windows-modules). One file, one reason: the
+    # rest of _io still compiles, and its init table entry is still defined.
+    'source/Modules/_io/BufferedIO.cpp',
 }
 
 # Each project's own files. Named here rather than in the project so the split is
@@ -116,11 +117,7 @@ def collect(root):
             files.append(rel)
     # FreezeModule's tool files are its own, not the shared interpreter set.
     files = [f for f in files if not f.startswith('source/FreezeModule/')]
-    # The modules family is not ported on Windows (known_platform_gaps.txt, entry
-    # windows-modules). Its files carry Rust-facing definitions whose declarations
-    # sit under ALIF_RUST_MODULES, so compiling them without that family calls
-    # symbols nothing defines.
-    files = [f for f in files if not f.startswith('source/Modules/')]
+
     if not files:
         print('gen-win-sources: the interpreter set is empty, which cannot be right',
               file=sys.stderr)
