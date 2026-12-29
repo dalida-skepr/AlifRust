@@ -1281,3 +1281,133 @@ pub unsafe extern "C" fn alifRustFormat_longFormatBinaryWriter(
     alifRustC_fmtSetWriterPos(w, start + sz);
     0
 }
+
+// ---- long_toDecimalStringInternal ----
+//
+// المسار العشري: تحويل الأرقام الثنائية إلى شرائح 10^DECIMAL_SHIFT ثم كتابتها
+// من الخلف إلى الأمام، كما في ++C. الفرع الكبير (`sizeA > 1000`) غير موجود في
+// هذا البناء أصلاً: `WITH_ALIFLONG_MODULE` غير معرّف و`alifLong_intToDecimalString`
+// غير مصرَّح بها في أي رأس، فلا فرع يُحاكى ولا جسر يُترك.
+
+extern "C" {
+    fn alifRustC_fmtLongMaxStrDigits() -> i32;
+    fn alifRustC_fmtLongDecimalShift() -> i32;
+    fn alifRustC_fmtLongDecimalBase() -> u32;
+    fn alifRustC_fmtLongStrDigitsError(max: i32) -> i32;
+}
+
+const LONG_MAX_STR_DIGITS_THRESHOLD: i64 = 640;
+
+/// شرائح العشرية من الأقل دلالة، والطول `strLen`، كما يحسبهما ++C.
+/// `None` يعني أن حارساً رفع خطأً (أو أن الأساس غير متوقع).
+unsafe fn decimal_bytes(o: P) -> Option<(Vec<u8>, i64)> {
+    let shift = alifRustC_fmtLongShift() as i64;
+    let dshift = alifRustC_fmtLongDecimalShift() as i64;
+    let dbase = alifRustC_fmtLongDecimalBase() as u64;
+    let size_a = alifRustC_fmtLongSizeA(o);
+    let negative = alifRustC_fmtLongIsNegative(o) != 0;
+    let max_str = alifRustC_fmtLongMaxStrDigits() as i64;
+
+    // الحارس الأول: عدد الأرقام الداخلية مقابل حدّ النصّ.
+    if size_a >= 10 * LONG_MAX_STR_DIGITS_THRESHOLD / (3 * shift) + 2
+        && max_str > 0
+        && max_str / (3 * shift) <= (size_a - 11) / 10
+    {
+        alifRustC_fmtLongStrDigitsError(max_str as i32);
+        return None;
+    }
+
+    let mut digits: Vec<u32> = Vec::with_capacity(if size_a > 0 { size_a as usize } else { 0 });
+    for i in 0..size_a {
+        digits.push(alifRustC_fmtLongDigitAt(o, i));
+    }
+
+    let d = (33 * dshift) / (10 * shift - 33 * dshift);
+    let mut chunks: Vec<u32> = Vec::with_capacity((1 + size_a + size_a / d) as usize);
+    for i in (0..size_a).rev() {
+        let mut hi = digits[i as usize] as u64;
+        for j in 0..chunks.len() {
+            let z = ((chunks[j] as u64) << shift) | hi;
+            hi = z / dbase;
+            chunks[j] = (z - hi * dbase) as u32;
+        }
+        while hi != 0 {
+            chunks.push((hi % dbase) as u32);
+            hi /= dbase;
+        }
+    }
+    if chunks.is_empty() {
+        chunks.push(0);
+    }
+    let size = chunks.len() as i64;
+
+    let mut str_len = (if negative { 1 } else { 0 }) + 1 + (size - 1) * dshift;
+    let mut ten_pow: u64 = 10;
+    let mut rem = chunks[(size - 1) as usize] as u64;
+    while rem >= ten_pow {
+        ten_pow *= 10;
+        str_len += 1;
+    }
+    // الحارس الثاني: طول النصّ مقابل الحدّ نفسه.
+    if str_len > LONG_MAX_STR_DIGITS_THRESHOLD {
+        let no_sign = str_len - (if negative { 1 } else { 0 });
+        if max_str > 0 && no_sign > max_str {
+            alifRustC_fmtLongStrDigitsError(max_str as i32);
+            return None;
+        }
+    }
+
+    let mut out: Vec<u8> = Vec::with_capacity(str_len as usize);
+    if negative {
+        out.push(b'-');
+    }
+    let mut top = chunks[(size - 1) as usize] as u64;
+    let mut top_digits: Vec<u8> = Vec::new();
+    loop {
+        top_digits.push(b'0' + (top % 10) as u8);
+        top /= 10;
+        if top == 0 {
+            break;
+        }
+    }
+    for b in top_digits.iter().rev() {
+        out.push(*b);
+    }
+    for i in (0..(size - 1)).rev() {
+        let mut r = chunks[i as usize] as u64;
+        let mut buf = [0u8; 16];
+        for j in 0..dshift as usize {
+            buf[j] = b'0' + (r % 10) as u8;
+            r /= 10;
+        }
+        for j in (0..dshift as usize).rev() {
+            out.push(buf[j]);
+        }
+    }
+    Some((out, str_len))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longToDecimalString(o: P) -> P {
+    match decimal_bytes(o) {
+        Some((out, _)) => alifRustC_fmtUStrFromBytes(out.as_ptr(), out.len() as i64),
+        None => core::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longToDecimalStringWriter(w: P, o: P) -> i32 {
+    let (out, str_len) = match decimal_bytes(o) {
+        Some(v) => v,
+        None => return -1,
+    };
+    if alifRustC_fmtWriterPrepare(w, str_len, b'9' as u32) == -1 {
+        return -1;
+    }
+    let start = alifRustC_fmtWriterPos(w);
+    for (i, b) in out.iter().enumerate() {
+        alifRustC_fmtWriteAt(w, start + i as i64, *b as u32);
+    }
+    alifRustC_fmtSetWriterPos(w, start + str_len);
+    0
+}
