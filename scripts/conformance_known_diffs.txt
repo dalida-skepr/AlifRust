@@ -2,9 +2,16 @@
 # difference is a documented language defect rather than a port hole. Every line
 # names its record; anything not listed here that differs is a port hole and
 # fails the gate.
+#
+# عمود ثانٍ اختياري: الكلمة `deliberate` تعني افتراقًا مقصودًا عن المرجع، لا عيبًا
+# ينتظر الإصلاح. الفرق في المشحَن: البرنامج المقصود يطابق ملفه المتوقّع دائمًا
+# (لأن المتوقّع هو مخرج المنفذ المقصود)، فكان المِشْحَن يقول عنه MATCHES-REFERENCE
+# أي «السطر صار قديمًا فاحذفه» - وحذفه يحوّل افتراقًا مختارًا إلى فشل. الآن يقول
+# DELIBERATE-DIVERGENCE ويبقى السطر. أما MATCHES-REFERENCE فتبقى للأسطر التي
+# تعني فعلًا أن العيب انتهى.
 195_exception_group_star  # opcode 52 has no TARGET block: reference segfaults, port aborts. documents/opcode-gaps.md
 conf328_int_percent  # the shipped build's % on ints differs from the reference; port bug, owned by the string and formatter lane
 conf430_format_specifiers  # the shipped build's format specifiers differ from the reference; port bug, owned by the string and formatter lane
 235_format_specifiers  # same divergence, corpus spelling; owned by the string and formatter lane
 numfmt05_int_percent  # same divergence, corpus spelling; owned by the string and formatter lane
-261_slice_variable_step  # DELIBERATE DIVERGENCE, not a port bug: the reference builds the three-part slice with None where the variable step was and raises a type error; the port passes the value and produces the slice. The reference mishandles this, the port does not. The project's first deliberate divergence.
+261_slice_variable_step  deliberate  # DELIBERATE DIVERGENCE, not a port bug: the reference builds the three-part slice with None where the variable step was and raises a type error; the port passes the value and produces the slice. The reference mishandles this, the port does not. The project's first deliberate divergence.
