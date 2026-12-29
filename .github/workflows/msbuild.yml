@@ -142,6 +142,31 @@ jobs:
             Write-Host ("  {0}: {1} objects" -f $_.Name, @(Get-ChildItem -Filter *.obj $_.FullName).Count)
           }
 
+      # MSBuild never diagnoses a duplicate definition inside a static library -
+      # the linker only sees members it pulls - so the whole class sits latent in
+      # AlifCore.lib until something links it. This asks the library directly,
+      # and runs even when the build failed, because that is exactly when the
+      # duplicates are worth naming.
+      - name: static libraries define each symbol once
+        if: always()
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { Write-Host "vswhere missing, skipping"; exit 0 }
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dumpbin) { Write-Host "dumpbin missing, skipping"; exit 0 }
+          $env:DUMPBIN = $dumpbin.FullName
+          $lib = "winBuild\x64\Release\AlifCore.lib"
+          if (-not (Test-Path $lib)) {
+            # The job can fail before the library project runs; build just that
+            # project so the probe still has something to read.
+            msbuild winBuild\AlifCore.vcxproj /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} /p:Platform=x64 /nologo /verbosity:minimal
+          }
+          if (-not (Test-Path $lib)) { Write-Host "$lib still missing, skipping"; exit 0 }
+          python scripts/check-lib-duplicates.py $lib
+          if ($LASTEXITCODE -ne 0) { throw "AlifCore.lib defines the same symbol more than once" }
+
       # A green build proves the link succeeded, not that the Rust formatter is
       # what ended up inside the executable: the C++ body lived behind a guard,
       # and a wrong define would link either one. This asks the binaries.

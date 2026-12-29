@@ -139,15 +139,9 @@ void alifRustC_incref(AlifObject* _o) {
 	ALIF_INCREF(_o);
 }
 
-void alifRustC_decref(AlifObject* _o) {
-	ALIF_DECREF(_o);
-}
 
 /* ---- الأخطاء ---- */
 
-void alifRustC_errSetString(AlifObject* _exc, const char* _message) {
-	alifErr_setString(_exc, _message);
-}
 
 AlifObject* alifRustC_errOccurred(void) {
 	return alifErr_occurred();
@@ -161,9 +155,6 @@ int alifRustC_errExceptionMatches(AlifObject* _exc) {
 	return alifErr_exceptionMatches(_exc) ? 1 : 0;
 }
 
-AlifObject* alifRustC_excValueError(void) {
-	return _alifExcValueError_;
-}
 
 AlifObject* alifRustC_excOverflowError(void) {
 	return _alifExcOverflowError_;

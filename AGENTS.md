@@ -804,3 +804,56 @@ Two consequences, both binding:
   same sentence, never as "the gate is 574".
 - The entry is removed when the gap closes, not when it becomes inconvenient. Until
   then it is what stops a green build from being read as a finished port.
+
+## On Windows the bridge, not the switch, is where C linkage belongs
+
+Linux makes a ported C++ body reachable by `objcopy --redefine-sym`, and that
+rename is a linkage change as much as a name change: the mangled C++ symbol becomes
+the literal plain name, so a bridge that declares it `extern "C"` links. MSVC has
+no such rename - `/D` renames the identifier and the compiler still mangles it - so
+the same declaration names a symbol nothing defines, and the linker reports the
+renamed name as unresolved while the object table shows the definition sitting
+right there.
+
+The fix is in the bridge, not the switch: the declaration of the renamed body is
+C++ linkage on Windows and `extern "C"` elsewhere, guarded in one place with the
+reason next to it. Done that way it removes the need for a shim rather than adding
+one. The rule that follows: anything that relies on the Linux rename also relies on
+a linkage change, and needs its Windows counterpart stated where the declaration
+is.
+
+## قائمة ثانية تعني قائمة ستكذب
+
+تكرّر اليوم مرتين: مجموعة إعادة التسمية صيغت من قائمة يدوية بدل رموز الجسم
+المعرَّفة، وقائمة ملفات FreezeModule على ويندوز صيغت من فكرة عمّا يحتاجه
+المشروع بدل سطر ربط لينكس نفسه. المرة الأولى أسقطت رموزًا، والثانية ترجمت
+البديل المجمَّد بدل `GetPath.cpp` فبقيت تسع عشرة واجهة غير محلولة.
+
+القاعدة: كل قائمة على ويندوز تُشتق من القائمة التي تعمل على لينكس — سطر الربط،
+أو الرموز المعرَّفة في الجسم، أو wildcard الملفات — لا من قائمة ثانية تُكتب
+بجانبها. إذا احتاج ويندوز استثناءً، فالاستثناء يُكتب مرة واحدة بجانب المشتقة
+منه مع سببه، لا كقائمة موازية.
+
+## سطر ربط المنصة يُشتق من سطر ربط لينكس
+
+ثلاث مرات في يوم واحد كلّفت فيها قائمة ثانية نافذة عمل: مجموعة إعادة تسمية
+من قائمة يدوية، وقائمة ملفات FreezeModule من فكرة عمّا يحتاجه المشروع، ثم
+سطر ربط ويندوز الذي لم يطبّق استثناءات لينكس. القاعدة: كل ما يقرّر ما يدخل
+الرابط على ويندوز — الملفات، والاستثناءات، والأرشيفات — يُشتق من سطر ربط
+لينكس نفسه، لا من تصوّر لما يحتاجه المشروع.
+
+الفرق الذي يجعل هذا خطيرًا: لينكس يصل إليه كل جسر داخل أرشيف، والعضو لا
+يُسحب إلا إذا احتاجه شيء، فالتكرار يمرّ صامتًا. ويندوز يضع كل كائن مباشرة
+على سطر الربط، فالتكرار خطأ قاتل. ونتيجةً لذلك تظهر على ويندوز أخطاء كانت
+موجودة على لينكس كل الوقت.
+
+## لا /FORCE:MULTIPLE
+
+ممنوع، والسبب ليس أسلوبًا: هو يُسكت كل أصناف التكرار مرة واحدة، وتعريفان
+للواجهة نفسها يعني أن إحداهما فقط هي التي تعمل، وقد تكون الخطأ. إذا ظهر
+تكرار فالتعريف الزائد يُحذف من مكانه، أو يُطبَّق استثناء لينكس، أو يُدمج
+الملف المكرر. لا يُسكت.
+
+ولأن MSBuild لا يفحص التكرار داخل مكتبة ثابتة، فالتكرار يبقى كامنًا في
+AlifCore.lib حتى لحظة ربط أول برنامج. لذلك يوجد فحص رابط لبرنامج رمي
+(probe) في CI يربط ضد AlifCore.lib، ليكشف الصنف كله مبكرًا.

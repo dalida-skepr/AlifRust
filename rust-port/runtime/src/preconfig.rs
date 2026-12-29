@@ -12,7 +12,12 @@ pub const INIT_COMPAT: i32 = 1;
 pub const INIT_ALIF: i32 = 2;
 pub const INIT_ISOLATED: i32 = 3;
 
-/// معكوس `AlifPreConfig` على لينكس: تسعة حقول `AlifIntT`.
+/// معكوس `AlifPreConfig`: تسعة حقول `AlifIntT`، وعشرة على ويندوز.
+///
+/// الحقل العاشر `legacyWindowsFSEncoding` في ++C محاط بـ `#ifdef _WINDOWS` ويقع
+/// بين `coerceCLocaleWarn` و`utf8Mode`، فكل حقل بعده ينزاح أربعة بايت هناك.
+/// ترتيبه هنا هو ترتيبه في الصنف، والشرط في PreConfig.cpp يثبّت الإزاحة حقلًا حقلًا
+/// على المنصتين.
 #[repr(C)]
 pub struct PreConfig {
     pub config_init: i32,
@@ -22,6 +27,8 @@ pub struct PreConfig {
     pub configure_locale: i32,
     pub coerce_c_locale: i32,
     pub coerce_c_locale_warn: i32,
+    #[cfg(windows)]
+    pub legacy_windows_fs_encoding: i32,
     pub utf8_mode: i32,
     pub dev_mode: i32,
 }
@@ -40,7 +47,8 @@ extern "C" {
 #[no_mangle]
 pub unsafe extern "C" fn alifRustPreConfig_initCompatConfig(cfg: P) {
     let c = &mut *(cfg as *mut PreConfig);
-    *c = PreConfig {
+    #[allow(unused_mut)]
+    let mut p = PreConfig {
         config_init: INIT_COMPAT,
         parse_argv: 0,
         isolated: -1,
@@ -48,9 +56,12 @@ pub unsafe extern "C" fn alifRustPreConfig_initCompatConfig(cfg: P) {
         configure_locale: 1,
         coerce_c_locale: 0,
         coerce_c_locale_warn: 0,
+        #[cfg(windows)]
+        legacy_windows_fs_encoding: -1,
         utf8_mode: 0,
         dev_mode: -1,
     };
+    *c = p;
 }
 
 /// `alifPreConfig_initAlifConfig`: وضع ألف فوق قيم التوافق.
@@ -64,6 +75,10 @@ pub unsafe extern "C" fn alifRustPreConfig_initAlifConfig(cfg: P) {
     c.use_environment = 1;
     c.coerce_c_locale = -1;
     c.coerce_c_locale_warn = -1;
+    #[cfg(windows)]
+    {
+        c.legacy_windows_fs_encoding = 0;
+    }
     c.utf8_mode = -1;
 }
 
@@ -76,6 +91,10 @@ pub unsafe extern "C" fn alifRustPreConfig_initIsolatedConfig(cfg: P) {
     c.configure_locale = 0;
     c.isolated = 1;
     c.use_environment = 0;
+    #[cfg(windows)]
+    {
+        c.legacy_windows_fs_encoding = 0;
+    }
     c.utf8_mode = 0;
     c.dev_mode = 0;
 }
@@ -92,6 +111,10 @@ pub unsafe extern "C" fn alifRustPreConfig_copy(dst: P, src: *const c_void) {
     d.configure_locale = s.configure_locale;
     d.coerce_c_locale = s.coerce_c_locale;
     d.coerce_c_locale_warn = s.coerce_c_locale_warn;
+    #[cfg(windows)]
+    {
+        d.legacy_windows_fs_encoding = s.legacy_windows_fs_encoding;
+    }
     d.utf8_mode = s.utf8_mode;
     d.dev_mode = s.dev_mode;
 }

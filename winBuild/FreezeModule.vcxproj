@@ -19,7 +19,6 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="..\source\AlifCore\Objects\DynLoadWin.cpp" />
     <ClCompile Include="..\rust-port\ustr\bridges.cpp">
       <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
            they all default to the same bridges.obj in one IntDir: with /MP
@@ -71,13 +70,6 @@
            they collide and cl reports "Cannot open compiler generated file"
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_parser_bridges.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\rust-port\parser\shim.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_parser_shim.obj</ObjectFileName>
     </ClCompile>
     <ClCompile Include="..\rust-port\compiler\bridges.cpp">
       <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
@@ -149,9 +141,6 @@
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_objects_switch.obj</ObjectFileName>
     </ClCompile>
-    <ClCompile Include="..\source\FreezeModule\FreezeModule.cpp" />
-    <ClCompile Include="..\source\FreezeModule\GetPathFreeze.cpp" />
-    <ClCompile Include="..\source\Windows\ConfigMinimal.cpp" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
     <VCProjectVersion>17.0</VCProjectVersion>
@@ -231,7 +220,7 @@
       <SubSystem>Console</SubSystem>
       <GenerateMapFile>true</GenerateMapFile>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>AlifCore.lib;pathcch.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>"$(LocalDebuggerCommand)" GetPath "$(ProjectDir)..\source\Modules\تحديد_المسارات.alif" GetPath.h &amp;&amp; move GetPath.h "$(ProjectDir)..\source\AlifCore\Include\Main\FrozenModules"</Command>
@@ -270,7 +259,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>AlifCore.lib;pathcch.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent />
@@ -305,7 +294,7 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>AlifCore.lib;pathcch.lib;bcrypt.lib;alif_ustr.lib;alif_runtime.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_types.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent />
@@ -326,5 +315,5 @@
        scripts/gen-win-sources.py from the same wildcard rule the Linux
        Makefile uses. One file, so sources and renames cannot get out of
        step or be imported in the wrong order. -->
-  <Import Project="gen\win.props" Condition="Exists('gen\win.props')" />
+  <Import Project="gen\freezemodule-extras.props" Condition="Exists('gen\freezemodule-extras.props')" />
 </Project>

@@ -12,8 +12,36 @@
 #ifdef ALIF_RUST_RUNTIME
 // تخطيط AlifPreConfig يُعكس في rust-port/runtime/src/preconfig.rs؛ أي حقل جديد
 // هنا يجب أن يقابله حقل هناك، وإلا فشل البناء بهذا الشرط بدل أن ينحرف بصمت.
-static_assert(sizeof(AlifPreConfig) == 9 * sizeof(int32_t),
+// الصنف فيه حقل عاشر `legacyWindowsFSEncoding` محاط بـ _WINDOWS، فيقع بين
+// coerceCLocaleWarn و utf8Mode وينزاح ما بعده. العدد هنا يتبع المنصة، والإزاحات
+// تحته تثبّت الترتيب حقلًا حقلًا بدل أن تكتفي بالحجم.
+#ifdef _WINDOWS
+#	define ALIF_PRECONFIG_FIELDS 10
+#else
+#	define ALIF_PRECONFIG_FIELDS 9
+#endif
+
+static_assert(sizeof(AlifPreConfig) == ALIF_PRECONFIG_FIELDS * sizeof(int32_t),
 	"تخطيط AlifPreConfig تغيّر: حدّث PreConfig في rust-port/runtime/src/preconfig.rs");
+
+#define ALIF_PRECONFIG_AT(NAME, INDEX) \
+	static_assert(offsetof(AlifPreConfig, NAME) == (INDEX) * sizeof(int32_t), \
+		"إزاحة AlifPreConfig." #NAME " تغيّرت: حدّث PreConfig في rust-port/runtime/src/preconfig.rs")
+
+ALIF_PRECONFIG_AT(configInit, 0);
+ALIF_PRECONFIG_AT(parseArgv, 1);
+ALIF_PRECONFIG_AT(isolated, 2);
+ALIF_PRECONFIG_AT(useEnvironment, 3);
+ALIF_PRECONFIG_AT(configureLocale, 4);
+ALIF_PRECONFIG_AT(coerceCLocale, 5);
+ALIF_PRECONFIG_AT(coerceCLocaleWarn, 6);
+#ifdef _WINDOWS
+ALIF_PRECONFIG_AT(legacyWindowsFSEncoding, 7);
+#endif
+ALIF_PRECONFIG_AT(utf8Mode, ALIF_PRECONFIG_FIELDS - 2);
+ALIF_PRECONFIG_AT(devMode, ALIF_PRECONFIG_FIELDS - 1);
+
+#undef ALIF_PRECONFIG_AT
 typedef struct {
 	int32_t type;
 	const char* errMsg;
