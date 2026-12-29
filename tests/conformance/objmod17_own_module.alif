@@ -1,0 +1,9 @@
+# A program imports a module from its own directory: وحدة_عينة.aliflib sits beside this file. The
+# search path follows the program, not the directory it is run from - proved by running this from
+# /tmp, and by a module in tests/conformance/modules/ (a subdirectory) staying unreachable. No
+# path can be added: _ورد exposes no path list.
+من وحدة_عينة استورد تحية, قيمة
+اطبع("استوردت:", تحية("ب"), قيمة)
+استورد وحدة_عينة
+اطبع("من الوحدة:", وحدة_عينة.تحية("ج"), وحدة_عينة.قيمة + 1)
+اطبع("انتهى")

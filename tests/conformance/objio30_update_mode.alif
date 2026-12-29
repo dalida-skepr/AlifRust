@@ -1,0 +1,14 @@
+# The update mode: ك+ writes then reads on one handle, ق+ reads then writes. With no seek,
+# the position after a write is the end, so a read straight after a write has nothing left.
+د = "/tmp/alif_objio30.txt"
+م = افتح(د, "ك+")
+م.اكتب("ابج")
+اطبع("بعد الكتابة:", "[" + م.اقرا(10) + "]")
+م.اغلق()
+ن = افتح(د, "ق+")
+اطبع("قراءة:", "[" + ن.اقرا(2) + "]")
+اطبع("ثم كتابة:", نص(ن.اكتب("د")))
+ن.اغلق()
+ع = افتح(د, "ق")
+اطبع("المحتوى:", "[" + ع.اقرا(20) + "]")
+ع.اغلق()

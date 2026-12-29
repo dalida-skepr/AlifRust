@@ -1,0 +1,16 @@
+# What a failed import leaves behind. The reference raises خطأ_مكتبة_غير_موجودة for each miss and
+# carries on, whatever the order. The shipped build breaks on the SECOND failure, even with a
+# successful import in between: the traceback goes through Importlib._bootstrap_external and ends
+# in خطأ_صفة, the object عدم has no attribute اوجد_الخصائص. So a program that probes for several
+# optional modules dies at the second one it does not find.
+حاول:
+	استورد لايوجد_اول
+خلل خطأ_مكتبة_غير_موجودة ك خ:
+	اطبع("اول: غائب")
+استورد عشوائي
+اطبع("استيراد ناجح بينهما")
+حاول:
+	استورد لايوجد_ثاني
+خلل خطأ_مكتبة_غير_موجودة ك خ:
+	اطبع("ثاني: غائب")
+اطبع("انتهى")

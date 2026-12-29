@@ -1,0 +1,29 @@
+# Calling a module function with the wrong arguments. The arity errors name the function and the
+# count it got, which is what a user needs. The type errors do not: text, عدم and a negative number
+# all answer خطأ_قيمة "خطأ في النطاق الرياضي", so a beginner who passes text is told the number is
+# out of range. Pinned from the reference; the shipped build agrees.
+استورد الرياضيات
+حاول:
+	اطبع(الرياضيات.جذر())
+خلل خطأ_نوع ك خ:
+	اطبع("بلا وسائط: خطأ_نوع:", نص(خ))
+حاول:
+	اطبع(الرياضيات.جذر("نص"))
+خلل خطأ_قيمة ك خ:
+	اطبع("نص: خطأ_قيمة:", نص(خ))
+خلل خطأ_نوع ك خ:
+	اطبع("نص: خطأ_نوع:", نص(خ))
+حاول:
+	اطبع(الرياضيات.جذر(1, 2))
+خلل خطأ_نوع ك خ:
+	اطبع("وسيطان: خطأ_نوع:", نص(خ))
+حاول:
+	اطبع(الرياضيات.جذر(-4))
+خلل خطأ_قيمة ك خ:
+	اطبع("سالب: خطأ_قيمة:", نص(خ))
+حاول:
+	اطبع(الرياضيات.جذر(عدم))
+خلل خطأ_قيمة ك خ:
+	اطبع("عدم: خطأ_قيمة:", نص(خ))
+خلل خطأ_نوع ك خ:
+	اطبع("عدم: خطأ_نوع:", نص(خ))

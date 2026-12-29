@@ -1,0 +1,11 @@
+# Float printing and comparison at the edges that do not crash: binary representation error,
+# very large and very small values, and the arithmetic that produces them.
+اطبع("0.1+0.2:", 0.1 + 0.2)
+اطبع("يساوي 0.3:", (0.1 + 0.2) == 0.3)
+اطبع("ثلث:", 1.0 \ 3.0)
+اطبع("كبير:", 10.0 ^ 16)
+اطبع("صغير:", 10.0 ^ -7)
+اطبع("طرح:", 1.0 - 0.9)
+اطبع("ضرب:", 0.1 * 3.0)
+اطبع("مقارنة:", 0.1 < 0.2, 1.0 == 1.0, 2.0 > 1.9999999999)
+اطبع("تحويل:", صحيح(10.0 ^ 16))

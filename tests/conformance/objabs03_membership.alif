@@ -1,0 +1,21 @@
+# COVERAGE NOTE, measured: every list here is a literal, and membership against a literal list
+# never reaches the runtime contains slot - it is decided before the call. Breaking list_contains
+# in ++C leaves this whole program unchanged, while the same probe on a variable list flips from
+# خطأ to صح. So this program covers the compile-time path; objops01_matrix, which uses a variable,
+# covers the runtime one. Its text line pins the text membership defect (objstr19).
+# Membership and comparison edges: substring against the empty string, equality inside
+# containers, a dict searching keys and not values, range bounds, and which mixed
+# comparisons answer instead of raising.
+اطبع("نص:", "ا" في "بابا", "" في "بابا", "س" في "بابا", "س" ليس في "بابا")
+اطبع("قائمة:", 2 في [1, 2, 3], [1, 2] في [[1, 2]], 4 في [1, 2, 3])
+اطبع("زوج:", 2 في (1, 2), 3 في (1, 2))
+اطبع("قاموس:", "ا" في {"ا": 1}, 1 في {"ا": 1})
+اطبع("مدى:", 5 في مدى(10), 10 في مدى(10), 9 في مدى(0, 10, 2))
+اطبع("تساو:", 1 == 1.0, صح == 1, خطأ == 0, [1, 2] == (1, 2), "ا" == 1)
+اطبع("ترتيب نص:", "ا" < "ب", "اب" < "ب", "" < "ا")
+اطبع("ترتيب قائمة:", [1] < [1, 2], [2] < [1, 2])
+حاول:
+	اطبع(عدم < 1)
+خلل خطأ_نوع ك خ:
+	اطبع("عدم < 1: خطأ_نوع")
+اطبع("انتهى")

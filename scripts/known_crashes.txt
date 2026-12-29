@@ -49,3 +49,21 @@ tests/conformance/objlist02_concat_type.alif
 # assignment?) is a language decision, and pinning either reading now would be a
 # guess.
 tests/conformance/objscope01_free_write.alif
+
+# The float arithmetic family: every guard on the float path is missing, while the
+# integer path raises خطأ_حسابي "القسمة على صفر" for all three division forms
+# (objnum18_int_zero_division is the control that proves the guard exists there).
+tests/conformance/objnum14_float_mod_zero.alif
+tests/conformance/objnum15_float_floordiv_zero.alif
+tests/conformance/objnum16_float_pow_negative.alif
+tests/conformance/objnum17_float_pow_overflow.alif
+
+# Calling اكتب on a text READ handle segfaults in both builds. Attribute access alone returns
+# nothing harmful (objio29 prints the bound method and exits 0); the crash is in the call.
+# The binary read handle answers خطأ_صفة for the same attribute (objio20), so the two readers
+# do not share an implementation.
+tests/conformance/objio29_attr_write_on_reader.alif
+# تبادل.افتح على كائن ملف مفتوح: انهيار (SIGSEGV، ١٣٩) في المنصتين، بلا رسالة. الوحدة تعامل
+# الوسيط كمسار في الحالة النصية (خطأ_نظام_تشغيل) وتنهار على كائن ملف. عند توقف الانهيار يظهر
+# البرنامج كمتخطّى في البوابة، وهي لحظة كتابة التوقع.
+tests/conformance/objjson01_open_file_object.alif

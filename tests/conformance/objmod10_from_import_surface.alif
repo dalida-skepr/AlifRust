@@ -1,0 +1,13 @@
+# from ... import against a module with a real surface: an explicit name imports, star
+# import brings the same name in, and the same import inside a function behaves the
+# same way. The failure cases live in objmod11 and objmod12, one failed import each,
+# because a second failed import in one process is the port bug in objmod07.
+من نظام_التشغيل استورد اسم
+اطبع("اسم صريح:", نوع(اسم))
+من نظام_التشغيل استورد *
+اطبع("بعد النجمة:", نوع(اسم))
+دالة تحضر():
+	من نظام_التشغيل استورد اسم
+	ارجع نوع(اسم)
+اطبع("داخل دالة:", تحضر())
+اطبع("انتهى")

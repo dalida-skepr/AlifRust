@@ -1,0 +1,12 @@
+# Length and slicing on text that is not one byte per character: Arabic letters, a
+# combining mark, an emoji, and a mixed string.
+ا = "ابجد"
+اطبع("عربي:", طول(ا), ا[0], ا[-1])
+ب = "ا\u0301ب"
+اطبع("مشكول:", طول(ب), ب[0], ب[1])
+ج = "🙂ب"
+اطبع("ايموجي:", طول(ج), ج[0], ج[1])
+د = "aا1"
+اطبع("مختلط:", طول(د), د[0], د[1], د[2])
+اطبع("قطع:", ب[0:2])
+اطبع("نص:", نص(طول(ج)))
