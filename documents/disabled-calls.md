@@ -21,6 +21,23 @@ handle and do not move the position (objio17_no_seek) - so the readline callee b
 readline blocker, and the seek callee below is not contradicted by a working seek. Read every row
 here as "this code path is gone", then measure whether the surface survived by another route.
 
+## One pattern, two instances: a commented-out error message
+
+Two separate rows below are the same defect. A callee that exists only to raise a specific error is
+commented out, so the call site returns with no error set and the user gets خطأ_نظام "قام بالإرجاع
+بدون ضبط خطأ" where a specific error was intended. Each is pinned by a program:
+
+- **Format specs.** `م"{1234567:,_}"`, `:,n` and `:,s` should raise خطأ_قيمة and instead raise a bare
+  خطأ_نظام (`invalid_commaAndUnderscore`, `invalid_thousandsSeparatorType`). tests/conformance/objfmt07_spec_errors.
+- **Mode letters.** A mode string with none of x/ق/ك/ض (`"ث"` alone, `"+"` alone, `""`) should raise
+  خطأ_قيمة and instead raises a bare خطأ_نظام, because FileIO's bad-mode message is commented out
+  (FileIO.cpp:276). documents/mode-grammar.md, tests/conformance/objio21_mode_grammar.
+
+The IOBase pair looked like a third instance and is not: the unsupported-operation error is
+unreachable because the methods it guards do not exist on the handle type at all, so the user gets
+خطأ_صفة first. Two instances, same shape, same fix: a disabled error message does not fail loudly, it
+turns into a SystemError with no text.
+
 Reachability is a judgement from the code, not a measurement: the parent asked for the list before
 any program is written for it. Where a surface has already been measured by another lane, that is said.
 
@@ -31,16 +48,16 @@ any program is written for it. Where a surface has already been measured by anot
 | `_bufferedReader_readGeneric` | source/Modules/_io/BufferedIO.cpp:434 | ? | binary read(N) on a buffered stream returns عدم with no error | MEASURED, REACHABLE: a binary handle opens with mode "قث" and every اقرا(N) on a file that the text path reads as "abcde" returns عدم with no error, the first read included; اقرا_سطر on it raises خطأ_نظام_تشغيل. Pinned as tests/conformance/objio18_binary_handle |
 | `_buffered_rawSeek` | source/Modules/_io/BufferedIO.cpp:385 | ? | seeking a buffered stream | REACHABLE - seek() on a buffered handle |
 | `alifBytes_join` | source/Modules/_io/BufferedIO.cpp:644 | ? | joining a sequence of bytes inside BufferedIO | NOT a readline blocker: `اقرا_سطر` works on a text handle and returns the line with its newline (tests/conformance/objio14_readline_then_count). Whatever this dead callee fed, readline has another path today |
-| `ioBase_unsupported` | source/Modules/_io/IOBase.cpp:139 | _io_IOBase_closeImpl | the "unsupported operation" error for IOBase methods | REACHABLE - any unsupported stream method |
-| `iobase_unsupported` | source/Modules/_io/IOBase.cpp:167 | _io_IOBase_closeImpl | same, second spelling | REACHABLE - same |
+| `ioBase_unsupported` | source/Modules/_io/IOBase.cpp:139 | _io_IOBase_closeImpl | the "unsupported operation" error for IOBase methods | MEASURED, NOT REACHABLE: the methods it would guard are absent from the handle type, so a call is خطأ_صفة before an unsupported-operation error can be raised. Eleven names probed on a text handle and on a binary handle - اقرا_كل, اقرا_سطور, اكتب_سطور, فلاش, موضع, ابحث, ابحث_نسبي, موضع_نسبي, اقرا_الى, قراءة_عشوائية, قابل_للبحث - all خطأ_صفة. Pinned as tests/conformance/objio22_absent_methods |
+| `iobase_unsupported` | source/Modules/_io/IOBase.cpp:167 | _io_IOBase_closeImpl | same, second spelling | MEASURED, NOT REACHABLE, same reason as the row above |
 | `invalid_commaAndUnderscore` | source/AlifCore/Objects/FormatterUStr.cpp:149 | ? | the format-spec error for a comma combined with an underscore | MEASURED, REACHABLE: `م"{1234567:,_}"` raises خطأ_نظام "قام بالإرجاع بدون ضبط خطأ" - the callee returned without setting an error, so the caller sees a bare SystemError instead of خطأ_قيمة. Same for `:,n` and `:,s`. Pinned as tests/conformance/objfmt07_spec_errors |
 | `invalid_thousandsSeparatorType` | source/AlifCore/Objects/FormatterUStr.cpp:230 | ? | the format-spec error for a non-string thousands separator | MEASURED with the row above: `:,n` and `:,s` both end in the same bare خطأ_نظام. `:,` alone formats correctly (1,234,567) |
 | `posix_error` | source/Modules/PosixModule.cpp:1631 | path_objectError | building the OS error for a bad path | MEASURED, REACHABLE, and the message changes: a bad path raises خطأ_نظام_تشغيل whose text is the bare errno tuple `(2, 'No such file or directory')`, with no "[Errno 2] ...: '<path>'" and no filename. Opening a directory gives `(21, 'Is a directory')`. Pinned as tests/conformance/objio19_bad_path |
 | `alifModule_setDocString` | source/AlifCore/Objects/ModuleObject.cpp:371 | ? | module docstrings | REACHABLE - a module docstring cannot be set |
-| `alifObject_ascii` | source/AlifCore/Objects/UStrObject.cpp:1969 | make_bloomMask | the ascii() conversion | REACHABLE if ascii() is exposed; the corpus has no program that calls it |
+| `alifObject_ascii` | source/AlifCore/Objects/UStrObject.cpp:1969 | make_bloomMask | the ascii() conversion | CLOSED: not reachable. No declaration in any header under source/ and no name registration anywhere - the only two references in the tree are the commented-out calls (UStrObject.cpp:1969, BufferedIO.cpp:90). ascii() was never brought over |
 | `run_alifcFile` | source/AlifCore/Objects/AlifRun.cpp:139 | ? | running a precompiled .alifc file | REACHABLE from the CLI path if .alifc is accepted; not measured |
 | `maybe_alifcFile` | source/AlifCore/Objects/AlifRun.cpp:116 | ? | deciding whether a path is precompiled bytecode | REACHABLE with run_alifcFile |
-| `safe_lshift` | source/AlifCore/Objects/ASTOpt.cpp:452 | ? | overflow-checked left shift in the AST optimiser | REACHABLE - a shift that overflows |
+| `safe_lshift` | source/AlifCore/Objects/ASTOpt.cpp:452 | ? | overflow-checked left shift in the AST optimiser | CLOSED: not reachable through a literal shift. Integers are arbitrary precision, so 1 << 200 evaluates to the full bignum and nothing overflows |
 | `_set_BlockingIOError` | source/Modules/_io/BufferedIO.cpp:778 | ? | the non-blocking / EAGAIN error path on a buffered read | REACHABLE only when a handle is non-blocking; unreachable in ordinary file use |
 | `set_frozenError` | source/AlifCore/Objects/Import.cpp:1320 | _alifImport_getDLOpenFlags | the frozen-module error on import | REACHABLE only for a broken frozen module; not reachable from user code today |
 | `flush_std_files` | source/AlifCore/Objects/AlifLifeCycle.cpp:1115 | _coerce_defaultLocaleSettings | flushing stdio at exit | REACHABLE at exit only |

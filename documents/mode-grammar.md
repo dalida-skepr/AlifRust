@@ -40,8 +40,10 @@ Pinned by `tests/conformance/objio18_binary_handle.alif` and `objio20_binary_wri
 - Reading: every `اقرا(N)` on a binary handle returns عدم, the first read included, with no error,
   even though the same file read as text returns its content. `اقرا_سطر` on a binary handle raises
   خطأ_نظام_تشغيل ("اقرا() يجب أن تقوم بإرجاع كائن من نوع ثمانيات, وليس 'عدم'").
-- Writing: `افتح(path, "كث")` creates or truncates the file to zero bytes, then `اكتب` of a bytes
+- Writing: **data loss.** `افتح(path, "كث")` creates or truncates the file to zero bytes, then `اكتب` of a bytes
   object returns without writing anything and without raising. A fresh file and a file that already
-  held five bytes both end up empty. The truncation is the open, not the write.
+  held five bytes both end up empty. The truncation is the open, not the write. This is not an inert
+  missing feature: a user who opens a file to write, writes, and closes has lost its contents and got
+  no error at any point.
 - The object opened with `"قث"` is a `تبادل.قارئ_مخزن` and has no `اكتب` attribute at all, so a
   write attempt on it is خطأ_صفة, not a read-only error.
