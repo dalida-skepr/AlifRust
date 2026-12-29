@@ -43,6 +43,19 @@ jobs:
       - name: configure
         run: ./configure
 
+      # ./configure writes linuxBuild/Makefile from linuxBuild/Makefile.in, so the
+      # committed Makefile is the truth only until the next configure run. Fixes
+      # lived in Makefile and CI built the stale twin: the directory rules and the
+      # objects wiring were invisible to every job, and the build died at
+      # "No rule to make target 'build/obj'". Two files that must agree are one
+      # file with a copy, so the copy is checked here and cannot drift again.
+      - name: configure output matches the committed Makefile
+        run: |
+          if ! git diff --exit-code -- Makefile; then
+            echo "::error file=linuxBuild/Makefile.in::./configure produced a Makefile that differs from the committed one; Makefile.in is the source, edit it, re-run ./configure and commit both"
+            exit 1
+          fi
+
       # The C++ eval loop was deleted at 3e369395 and the reference is frozen at
       # d4d5688c, so there is no C++ path to build here and never will be again.
       # The reference arrives as an archived binary from its own release tag, and
