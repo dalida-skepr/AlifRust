@@ -291,7 +291,12 @@ jobs:
 
           # نوع المعمارية في كل ما يدخل الرابط: خليط x86/x64 أو أرشيف رست لهدف
           # آخر يعطي عطلًا مبكرًا في كود ملاصق للنظام، بنفس الشكل للمسارين.
-          $db = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          # vswhere هنا لا $vs: المتغيّر معرَّف في خطوات أخرى، فاستعماله أعطى
+          # فحصًا صامتًا يطبع لا شيء - وهو نفس درس «أداة لا تُبلّغ».
+          $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = if (Test-Path $vsWhere) { & $vsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath } else { $null }
+          $db = if ($vsPath) { Get-ChildItem "$vsPath\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 } else { $null }
+          if (-not $db) { Write-Host "dumpbin not found, machine types not checked" }
           if ($db) {
             Write-Host "== machine type of everything linked"
             $targets = @("winBuild\x64\Release\alif.exe", "winBuild\x64\Release\AlifCore.lib", "winBuild\x64\Release\FreezeModule.exe")
