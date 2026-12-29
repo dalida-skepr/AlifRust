@@ -1,11 +1,25 @@
 #!/bin/sh
-# Conformance runner: run every tests/conformance/*.alif through two builds and
-# compare stdout, stderr and exit code exactly. An optional third binary - the
-# published release, normally - is compared against the reference the same way
-# and reported on its own line, because a pipeline difference is not a port
-# difference and the two must never be added together.
+# Conformance runner: run every tests/conformance/*.alif AND every tests/*.alif
+# through two builds and compare stdout, stderr and exit code exactly. An
+# optional third binary - the published release, normally - is compared against
+# the reference the same way and reported on its own line, because a pipeline
+# difference is not a port difference and the two must never be added together.
 #
 # Usage: scripts/conformance.sh <reference> <candidate> [label] [third]
+#
+# THE SCOPE CHANGED ON 2026-12-29, deliberately, and the old number is kept here
+# so nobody reads the new one as a regression:
+#   before: tests/conformance only -> 470 programs, 466 same / 4 differ
+#   after:  tests/conformance + tests -> 560 programs, 554 same / 6 differ
+# The two extra differences are conf328_int_percent and conf430_format_specifiers,
+# the stale pins for the % / format-specifier divergence the string and formatter
+# lane owns; they are documented in scripts/conformance_known_diffs.txt. The
+# reason for the change: the 90 programs under tests/ were compared against their
+# own .expected by the gate, but nothing compared them BUILD AGAINST BUILD, so a
+# divergence there could only ever surface as a stale expectation on one build.
+# A coverage hole that depends on remembering a flag is the same hole with a
+# shorter fuse. ALIF_CONF_EXTRA=conf narrows the walk back to tests/conformance
+# for anyone reproducing an older number.
 #
 # Each program runs in a private directory that holds a copy of the corpus, so a
 # program that writes a file cannot touch the tree and a program that imports a
@@ -172,9 +186,9 @@ third_list=""
 # added - so a divergence there could only ever show up as a stale expectation
 # on one build, never as the two builds disagreeing. Opt-in, because it changes
 # the counts a baseline is read against.
-SETS="$ROOT/tests/conformance/*.alif"
+SETS="$ROOT/tests/conformance/*.alif $ROOT/tests/*.alif"
 case "${ALIF_CONF_EXTRA:-}" in
-	tests) SETS="$ROOT/tests/conformance/*.alif $ROOT/tests/*.alif" ;;
+	conf) SETS="$ROOT/tests/conformance/*.alif" ;;
 esac
 for prog in $SETS; do
 	[ -f "$prog" ] || continue
