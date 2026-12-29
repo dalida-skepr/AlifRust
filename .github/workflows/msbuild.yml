@@ -158,7 +158,12 @@ jobs:
           if (-not $dumpbin) { Write-Host "dumpbin missing, skipping"; exit 0 }
           $env:DUMPBIN = $dumpbin.FullName
           $lib = "winBuild\x64\Release\AlifCore.lib"
-          if (-not (Test-Path $lib)) { Write-Host "$lib not built yet, skipping"; exit 0 }
+          if (-not (Test-Path $lib)) {
+            # The job can fail before the library project runs; build just that
+            # project so the probe still has something to read.
+            msbuild winBuild\AlifCore.vcxproj /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} /p:Platform=x64 /nologo /verbosity:minimal
+          }
+          if (-not (Test-Path $lib)) { Write-Host "$lib still missing, skipping"; exit 0 }
           python scripts/check-lib-duplicates.py $lib
           if ($LASTEXITCODE -ne 0) { throw "AlifCore.lib defines the same symbol more than once" }
 

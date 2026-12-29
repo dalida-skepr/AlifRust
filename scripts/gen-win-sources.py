@@ -72,9 +72,11 @@ PROJECT_EXTRAS = {
     # No Frozen.cpp here: the tool defines its own bootstrap and alias tables and
     # overwrites both pointers at run time, so linking the interpreter's copy only
     # to have it overwritten is what produced the duplicate definition.
-    'freezemodule': ['source/AlifCore/Objects/DynLoadWin.cpp',
-                     'source/AlifCore/Objects/GetPath.cpp',
-                     'source/FreezeModule/FreezeModule.cpp',
+    # The tool compiles only its own files: everything it shares with the
+    # interpreter arrives through AlifCore.lib, so a member is pulled when
+    # something needs it - the same pull semantics the Linux link gets from its
+    # archives, and the reason its duplicates never became link errors there.
+    'freezemodule': ['source/FreezeModule/FreezeModule.cpp',
                      'source/Windows/ConfigMinimal.cpp'],
 }
 
@@ -84,9 +86,7 @@ PROJECT_FILES = {'alifcore': 'AlifCore.vcxproj', 'freezemodule': 'FreezeModule.v
 # A platform file that stands in for a shared one: the shared file is removed from
 # that project rather than guarded in the source. Same shape as DynLoadShlib, which
 # the shared set never contains, and the counterpart of PROJECT_EXTRAS.
-PROJECT_EXCLUDES = {
-    'freezemodule': ['source/AlifCore/Objects/Config.cpp'],
-}
+PROJECT_EXCLUDES = {}
 
 
 def collect(root):
