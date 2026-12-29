@@ -7,7 +7,7 @@ builds the reference, so the binary is reproducible from history rather than kep
 Both binaries were rebuilt from that commit on 2026-12-29 and measured; the sizes and hashes below are
 from those builds, not copied forward.
 
-| | reference build (canonical) | C++-only default build |
+| | reference build (canonical) - use this one | default-profile C++-only build (not the reference) |
 |---|---|---|
 | recipe | `scripts/build-reference.sh` flags: `USE_RUST_LEXER=0 USE_RUST_PARSER=0 USE_RUST_COMPILER=0 USE_RUST_EVAL=0 USE_RUST_CLI=0 USE_RUST_TYPES=0 USE_RUST_MODULES=0 USE_RUST_RUNTIME=0 USE_RUST_USTR=1` | `make release`, no `USE_RUST_EVAL` |
 | size | 7,443,600 bytes | 7,805,648 bytes |
@@ -16,7 +16,14 @@ from those builds, not copied forward.
 
 The canonical reference is the one the corpus expectations are recorded against, and it is the binary
 to run a class C disagreement through. The default build is the same C++ loop with the other lanes'
-Rust crates linked in; it is what the frame-counter measurements were taken on.
+Rust crates linked in; it is what the frame-counter measurements were taken on, and it is **not** the
+reference.
+
+A divergence settled against the default-profile build is not the same claim as one settled against
+the canonical reference. The two can disagree, because the flag set changes which lanes are C++ and
+which are Rust, and the two rows above are that difference made visible: same commit, same loop,
+different binary. When a class C question is settled, name the binary it was settled against, and
+prefer the canonical one unless the question is specifically about the default profile.
 
 Rebuild either from that commit:
 
