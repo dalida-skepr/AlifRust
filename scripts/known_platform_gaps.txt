@@ -24,3 +24,10 @@ windows-freezemodule-binary
   _alifImportFrozenAliases_ and its minimal init table - not anything the
   reference says, because the reference never built this binary. Do not reason
   about this target from the Linux link line: there is no Linux link line for it.
+
+  And it is a C++-linked tool, not a ported binary. It calls C++-mangled
+  definitions - alifUStr_asUTF8, alifUStr_findChar, _alifType_name,
+  _alifObject_lookUp, _alifAST_constant, _alifCompiler_dictAddObj,
+  _alifEval_vectorcall - which the Rust crates replace inside the interpreter and
+  do not provide here. A green FreezeModule.exe is not evidence that the port
+  works on Windows; it is the C++ interpreter's machinery driving a build tool.
