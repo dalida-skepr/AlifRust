@@ -18,8 +18,17 @@ extern "C" void* alifRustTypes_baseObjectType() {
 
 // ---- the creation chain --------------------------------------------------
 // The C++ alifType_ready, reachable after the switch takes the name over.
-// objcopy renamed the mangled symbol to this plain name, so it is extern "C".
+// On Linux objcopy renames the mangled symbol to this plain name, and a literal
+// rename changes the linkage too - which is why this is extern "C" there. MSVC has
+// no such rename: /D renames the identifier and the compiler still mangles it as
+// C++, so on Windows the declaration has to be C++ linkage or it names a symbol
+// nothing defines. Same source, same intent, two symbols - and the linker was
+// right about the difference.
+#if defined(_WIN32) || defined(_WINDOWS)
+AlifIntT alifStaticType_initBuiltin_cpp(AlifInterpreter*, AlifTypeObject*);
+#else
 extern "C" AlifIntT alifStaticType_initBuiltin_cpp(AlifInterpreter*, AlifTypeObject*);
+#endif
 
 extern "C" AlifIntT alifRustTypes_initBuiltinCpp(void* _interp, void* _t) {
 	return alifStaticType_initBuiltin_cpp((AlifInterpreter*)_interp, (AlifTypeObject*)_t);

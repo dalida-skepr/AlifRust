@@ -1,0 +1,16 @@
+# Where a platform's build differs from the Linux build on purpose, so a green
+# build on that platform is never read as parity.
+#
+# The known-diffs file next to this one records programs where the two builds
+# differ. This file records the other direction: places where one platform is not
+# the same build at all, so no gate number from it can be compared with Linux's.
+# A reader who sees a green Windows job must land here before concluding anything.
+#
+# Format: <entry-name>  <platform>  <what is different>  # <reason> <owner>
+#   entry-name   the name other files cite
+#   platform     windows | android | linux
+#   what         the concrete difference in that build
+#
+# An entry is removed only when the gap is closed, never because it is inconvenient.
+
+windows-modules  windows  the C++ module layer (source/Modules/*.cpp) is what runs; the Rust modules crate is NOT linked  # rust-port/modules/posix_def.cpp includes dirent.h and its entry points (alifRustC_bytesAsString, alifRustC_bytesCheck, alifRustC_asTimeSpec and their siblings) have no Windows implementation, and the crate's own Rust calls them back. Excluded from the Windows link: rust-port/modules/bridges.cpp, math_def.cpp, codecs_def.cpp, random_def.cpp, time_def.cpp, signal_def.cpp, posix_def.cpp, and alif_modules.lib. Consequence: a Windows binary's modules are C++, so its gate counts and its corpus walk are a different population from Linux's - quote them with this entry's name, never as the Linux number. Owner: modules lane (give the posix entry points a Windows branch, then delete this entry).

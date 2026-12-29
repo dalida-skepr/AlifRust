@@ -292,6 +292,9 @@
     <ClCompile Include="..\rust-port\runtime\bridges.cpp">
       <ObjectFileName>$(IntDir)rust_rust-port_runtime_bridges.obj</ObjectFileName>
     </ClCompile>
+    <!-- The modules family is NOT the Rust crate on Windows: see
+         scripts/known_platform_gaps.txt, entry windows-modules. The C++
+         module layer (source/Modules/*.cpp) is what runs there. -->
     <!-- The C++ side of every ported family: the bridges that carry the data
          across, the shims where a family needs one, and the switch that owns
          each original name so the crate is what a call site reaches. Linux
@@ -374,34 +377,6 @@
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_cli_bridges.obj</ObjectFileName>
     </ClCompile>
-    <ClCompile Include="..\rust-port\modules\bridges.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_modules_bridges.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\rust-port\modules\math_def.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_modules_math_def.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\rust-port\modules\codecs_def.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_modules_codecs_def.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\rust-port\modules\random_def.cpp">
-      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
-           they all default to the same bridges.obj in one IntDir: with /MP
-           they collide and cl reports "Cannot open compiler generated file"
-           or D8040. One object name per file, derived from its path. -->
-      <ObjectFileName>$(IntDir)rust_modules_random_def.obj</ObjectFileName>
-    </ClCompile>
     <ClCompile Include="..\rust-port\types\bridges.cpp">
       <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
            they all default to the same bridges.obj in one IntDir: with /MP
@@ -463,7 +438,7 @@
     <ConfigurationType>StaticLibrary</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
     <PlatformToolset>v143</PlatformToolset>
-    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
     <EnableASAN>false</EnableASAN>
   </PropertyGroup>
@@ -478,7 +453,7 @@
     <ConfigurationType>StaticLibrary</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
     <PlatformToolset>v145</PlatformToolset>
-    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <WholeProgramOptimization>false</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
     <EnableASAN>false</EnableASAN>
   </PropertyGroup>
@@ -517,14 +492,14 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <PreprocessorDefinitions>ALIF_ENABLE_SHARED;ALIF_BUILD_CORE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;ALIF_ENABLE_SHARED;ALIF_BUILD_CORE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <ProgramDataBaseFileName>$(IntDir)vc$(TargetName)$(PlatformToolsetVersion).pdb</ProgramDataBaseFileName>
       <AdditionalIncludeDirectories>..\source\Alif;..\source\AlifCore\Include\Core;..\source\AlifCore\Include\Main;..\source\AlifCore\Include\Main\Atomics;..\source\AlifCore\Include\Main\StringLib;..\source\AlifCore\Include\Main\mimalloc;..\source\AlifCore\Include\Main\mimalloc\mimalloc;..\source\AlifCore\Objects\mimalloc;..\source\Modules\_io;..\source\Modules\_io\clinic;..\source\Windows</AdditionalIncludeDirectories>
@@ -546,7 +521,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <ProgramDataBaseFileName>$(IntDir)vc$(TargetName)$(PlatformToolsetVersion).pdb</ProgramDataBaseFileName>
       <AdditionalIncludeDirectories>..\source\Alif;..\source\AlifCore\Include\Core;..\source\AlifCore\Include\Main;..\source\AlifCore\Include\Main\Atomics;..\source\AlifCore\Include\Main\StringLib;..\source\AlifCore\Include\Main\mimalloc;..\source\AlifCore\Include\Main\mimalloc\mimalloc;..\source\AlifCore\Objects\mimalloc;..\source\Modules\_io;..\source\Modules\_io\clinic;..\source\Windows</AdditionalIncludeDirectories>
@@ -569,7 +544,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
@@ -592,7 +567,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/utf-8 /Ob3 %(AdditionalOptions)</AdditionalOptions>
@@ -614,13 +589,9 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
-  <!-- Generated before msbuild by scripts/gen-win-renames.py: the MSVC
-       counterpart of switch_prep.sh, one -D<name>=<name>_cpp per symbol the
-       crate took over. Imported, never committed. -->
-  <Import Project="gen\renames.props" Condition="Exists('gen\renames.props')" />
-  <!-- The interpreter sources, generated from the same wildcard rule the
-       Linux Makefile uses (scripts/gen-win-sources.py). Adding a file under
-       those directories lands in both projects; nothing is listed by hand
-       here except the few files that are this project's own. -->
-  <Import Project="gen\interpreter.props" Condition="Exists('gen\interpreter.props')" />
+  <!-- The interpreter sources and their per-file renames, generated by
+       scripts/gen-win-sources.py from the same wildcard rule the Linux
+       Makefile uses. One file, so sources and renames cannot get out of
+       step or be imported in the wrong order. -->
+  <Import Project="gen\win.props" Condition="Exists('gen\win.props')" />
 </Project>

@@ -79,18 +79,68 @@ jobs:
 
       # The MSVC counterpart of switch_prep.sh, derived from the switch sources so it
       # cannot drift from what the crates took over.
-      - name: generate the per-file symbol renames
-        run: python scripts/gen-win-renames.py
-
-      # The interpreter sources, from the same wildcard rule the Linux Makefile
-      # uses. Both projects import the result, so a new file lands in both without
-      # anyone editing a project file.
-      - name: generate the interpreter source list
+      # One file, one generator: the interpreter sources (from the same wildcard
+      # rule the Linux Makefile uses) each carrying its own <name>=<name>_cpp
+      # renames. Two props files meant an import order that silently disabled the
+      # renames, and a rename set that lives apart from its file is a trap.
+      - name: generate the Windows source list and renames
         run: python scripts/gen-win-sources.py
 
       - name: Build
         working-directory: ${{env.GITHUB_WORKSPACE}}
         run: msbuild /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} ${{env.SOLUTION_FILE_PATH}}
+
+      # When the link names a symbol the objects should define, the answer is in
+      # the objects, not in a guess about guards. This prints, for each symbol the
+      # link reported missing, which .obj in the same IntDir defines or references
+      # it - so "in the object, link line wrong" and "not in the object, definition
+      # elsewhere" are told apart by evidence.
+      - name: which objects carry the symbols the link wants
+        if: always()
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { Write-Host "vswhere missing, skipping"; exit 0 }
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $dumpbin) { Write-Host "dumpbin missing, skipping"; exit 0 }
+          # /GL objects carry no COFF symbol table, so dumpbin /symbols reports
+          # nothing for them - 152 objects scanned, zero hits, which proves only
+          # that this is the wrong instrument. The link map is what survives
+          # whole-program optimisation, so it is read as well.
+          $names = @('alifHashTable_getEntryPtr', '_alifExcKeyError_', 'alifStaticType_initBuiltin')
+          $objs = @(Get-ChildItem -Recurse -Filter *.obj -Path "winBuild\x64\Release" -ErrorAction SilentlyContinue)
+          Write-Host "objects scanned: $($objs.Count)"
+          foreach ($map in @(Get-ChildItem -Recurse -Filter *.map -Path "winBuild\x64\Release" -ErrorAction SilentlyContinue)) {
+            Write-Host "map: $($map.Name)"
+            foreach ($n in $names) {
+              $hits = Select-String -Path $map.FullName -SimpleMatch $n
+              foreach ($h in ($hits | Select-Object -First 3)) { Write-Host ("  {0}: {1}" -f $n, $h.Line.Trim()) }
+            }
+          }
+          foreach ($n in $names) {
+            Write-Host "=== $n"
+            foreach ($o in $objs) {
+              $hits = & $dumpbin /symbols $o.FullName 2>$null | Select-String -SimpleMatch $n
+              if ($hits) {
+                foreach ($h in $hits) {
+                  Write-Host ("  {0}: {1}" -f $o.Name, $h.Line.Trim())
+                }
+              }
+            }
+          }
+          # The two explanations for "compiled but not defined" are an object the
+          # link never consumed and a definition compiled out. This separates them:
+          # the object that should define the renamed name, in both projects'
+          # intermediate directories, printed whole for that symbol.
+          foreach ($t in @(Get-ChildItem -Recurse -Filter TypeObject.obj -Path "winBuild\x64\Release" -ErrorAction SilentlyContinue)) {
+            Write-Host "TypeObject.obj at $($t.FullName)"
+            & $dumpbin /symbols $t.FullName 2>$null | Select-String -SimpleMatch 'initBuiltin' | ForEach-Object { Write-Host ("    " + $_.Line.Trim()) }
+          }
+          Write-Host "object directories:"
+          Get-ChildItem -Directory -Path "winBuild\x64\Release" -ErrorAction SilentlyContinue | ForEach-Object {
+            Write-Host ("  {0}: {1} objects" -f $_.Name, @(Get-ChildItem -Filter *.obj $_.FullName).Count)
+          }
 
       # A green build proves the link succeeded, not that the Rust formatter is
       # what ended up inside the executable: the C++ body lived behind a guard,
