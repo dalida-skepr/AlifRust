@@ -1,0 +1,17 @@
+# Text-mode round trip of characters that are not ASCII, and of values converted with نص: Arabic,
+# an emoji and a Latin accent come back character for character (23 characters, not the byte count),
+# and صح, عدم, 1.5 and 0.1 keep the spelling نص gave them. Pinned from the reference; the shipped
+# build agrees.
+س = "عربي 😀 é"
+م = افتح("/tmp/alif_objio31.txt", "ك")
+م.اكتب(س)
+م.اكتب("\n")
+م.اكتب(نص(صح) + " " + نص(عدم) + " " + نص(1.5) + " " + نص(0.1))
+م.اغلق()
+ق = افتح("/tmp/alif_objio31.txt", "ق")
+ن = ق.اقرا()
+ق.اغلق()
+اطبع("طول:", طول(ن))
+اطبع("محتوى:", ن)
+اطبع("يساوي:", ن == س + "\n" + نص(صح) + " " + نص(عدم) + " " + نص(1.5) + " " + نص(0.1))
+اطبع("انتهى")
