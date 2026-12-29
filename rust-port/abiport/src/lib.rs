@@ -785,21 +785,6 @@ unsafe fn number_token(s: &mut TokenState, t: &mut AlifToken, c0: i32, _p0: *con
             let pstart = s.start; let pend = s.cur;
             return setup_token(s, t, NUMBER, pstart, pend);
         }
-        // Zero without a base prefix: the C++ tokenizer ends the number after the
-        // leading zeros when a NONZERO digit follows, so `01` is two tokens ("0"
-        // then "1") and the parser reports two adjacent numbers. Measured with the
-        // tokenizer harness: `1` and `00` are 6 tokens, `01` and `010` are 7.
-        // Keeping them in one token made `01` a float here and accepted a program
-        // the reference refuses (2026-12-29). `_` is left alone: `0_1` already
-        // errors the same way in both builds, and `00.5`/`000` stay one token.
-        let mut z = tok_next_char(s);
-        while z == b'0' as i32 { z = tok_next_char(s); }
-        if z >= b'1' as i32 && z <= b'9' as i32 {
-            tok_backup(s, z);
-            let pstart = s.start; let pend = s.cur;
-            return setup_token(s, t, NUMBER, pstart, pend);
-        }
-        tok_backup(s, z);
     }
     // integer part
     loop {
