@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conformance/numbug02_leading_zero_two_digits.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/numbug02_leading_zero_two_digits.alif', 3, 8, 'اطبع(010)\n', 3, 9))
