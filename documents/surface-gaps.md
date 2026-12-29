@@ -141,3 +141,13 @@ These are not gaps but defects, recorded so a reader does not mistake them for m
 (dunder07); a user object cannot be a dict key or a set member at all (dunder04, dunder06); write
 after close succeeds while read after close raises (objio28, and the defect entry in port-gaps); and
 every float arithmetic error path segfaults where the integer path raises (objnum13-18).
+
+**Text membership is not a substring test.** `"خطأ" في "الخطأ هنا"` answers خطأ, and so does
+`"بابا" في "بابا"` - the full string is not found in itself. What answers صح is a single character that
+appears in the text (`"خ" في "الخطأ هنا"`), and the empty string answers خطأ. So `في` on text compares the
+needle against each character, which is what a null `contains` slot in the type table degrades to
+(UStrObject.cpp:6492 lists `0, // alifUStr_contains`). The working test is `اوجد`, which returns an index
+(`"الخطأ هنا".اوجد("خطأ")` is 2), and `ليس في` follows the same broken answer. Pinned in
+objstr19_text_membership, and in the C++ defects document. A user writing `if "error" in line:` gets a
+silent False for every needle longer than one character, which is the shape this document keeps finding:
+it resolves, it answers, and the answer is wrong.
