@@ -44,6 +44,32 @@ here", as opposed to `documents/disabled-calls.md`, which is about code that exi
   methods for union, intersection or difference (objset01_methods_and_ops).
 - **Dict merge.** `د | {...}` is خطأ_نوع "عملية غير مدعومة" (objerr01_classb_shortlist).
 
+## The math module exists under a name nobody guesses, and has no باي
+
+`رياضي` is not a module: `استورد رياضي` raises خطأ_مكتبة_غير_موجودة "لا يوجد وحدة باسم رياضي". The
+module is `الرياضيات`, and `رياضيات` and `الرياضيات`-style variants do not all work - `رياضيات` without
+the article is also absent. Probe:
+
+```
+دالة جرب(اسم):
+	حاول:
+		ع = __استورد__(اسم)
+		اطبع(اسم, "موجود", نوع(ع))
+	خلل خطأ_مكتبة_غير_موجودة ك خ:
+		اطبع(اسم, "غائب")
+جرب("رياضي")
+جرب("رياضيات")
+جرب("الرياضيات")
+جرب("math")
+```
+
+Measured on the reference (164af019) and the shipped build (57781a7c): only `الرياضيات` answers موجود.
+
+What it exposes is narrower than the module's C++ source suggests. `الرياضيات.جذر` is a
+`دالة_او_صفة_مضمنة` and computes (`جذر(16)` is 4.0, `جذر(2)` is 1.4142135623730951, `جذر(-1)` raises
+خطأ_قيمة), but `باي`, `اقصى`, `ادنى`, `مطلق`, `سقف` and `ارضية` are all خطأ_صفة under those spellings.
+A math module with a square root and no pi is a first-minute surprise for anyone porting code.
+
 ## Modules that do not exist
 
 `استورد مارشال` raises خطأ_مكتبة_غير_موجودة, so Marshal cannot be reached from the language at all -
