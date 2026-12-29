@@ -76,6 +76,7 @@ AlifObject* alifRustBuf_writable(void*);
 AlifObject* alifRustBuf_fileno(void*);
 AlifObject* alifRustBuf_simpleFlush(void*);
 AlifObject* alifRustBuf_closedGet(void*);
+AlifObject* alifRustBuf_readAll(void*);
 AlifObject* alifRustBuf_deallocWarn(void*, void*);
 int32_t alifRustBuf_closed(void*);
 
@@ -90,6 +91,34 @@ void* alifRustC_bufGetAttr(void* _o, void* _name) {
 void* alifRustC_ioIdDeallocWarn(void) { return (void*)&ALIF_ID(_deallocWarn); }
 void* alifRustC_callMethodOneArg(void* _o, void* _name, void* _arg) {
 	return (void*)alifObject_callMethodOneArg((AlifObject*)_o, (AlifObject*)_name, (AlifObject*)_arg);
+}
+/* حقول القراءة المخزَّنة، من الماكروين READAHEAD وADJUST_POSITION نفسيهما */
+int64_t alifRustC_bufReadahead(void* _self) {
+	Buffered* self = (Buffered*)_self;
+	if (self->readable and self->readEnd != -1)
+		return (int64_t)(self->readEnd - self->pos);
+	return 0;
+}
+const void* alifRustC_bufBufferAt(void* _self) {
+	Buffered* self = (Buffered*)_self;
+	return (const void*)(self->buffer + self->pos);
+}
+void alifRustC_bufAdvancePos(void* _self, int64_t _n) {
+	((Buffered*)_self)->pos += (AlifSizeT)_n;
+}
+void alifRustC_bufAbsPosAdd(void* _self, int64_t _n) {
+	Buffered* self = (Buffered*)_self;
+	if (self->absPos != -1)
+		self->absPos += (AlifOffT)_n;
+}
+void* alifRustC_ioIdRead(void) { return (void*)&ALIF_ID(Read); }
+void* alifRustC_ioIdReadAll(void) { return (void*)&ALIF_ID(ReadAll); }
+int64_t alifRustC_bytesGetSize(void* _o) {
+	return (int64_t)ALIFBYTES_GET_SIZE((AlifObject*)_o);
+}
+/* alifBytes_concat ترجع void في هذا المشروع، فتُترك نتيجتها كما تُركت في المرجع */
+void alifRustC_bytesConcat(void** _dst, void* _src) {
+	alifBytes_concat((AlifObject**)_dst, (AlifObject*)_src);
 }
 }
 #endif
@@ -644,6 +673,7 @@ static AlifSizeT _bufferedReader_rawRead(Buffered* self, char* start, AlifSizeT 
 }
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _bufferedReader_readAll(Buffered* self) { // 1667
 	AlifSizeT currentSize{};
 	AlifObject* res = nullptr, * data = nullptr, * tmp = nullptr, * chunks = nullptr, * readall{};
@@ -732,6 +762,11 @@ cleanup:
 	ALIF_XDECREF(chunks);
 	return res;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _bufferedReader_readAll(Buffered* self) {
+	return alifRustBuf_readAll((void*)self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 static AlifObject* _bufferedReader_readFast(Buffered* self, AlifSizeT n) { // 1759

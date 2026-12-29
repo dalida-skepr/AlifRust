@@ -231,3 +231,121 @@ pub unsafe extern "C" fn alifRustBuf_deallocWarn(self_: P, source: P) -> P {
     }
     alifRustC_ioNonePtr()
 }
+
+// --- وحدة القراءة المخزَّنة: readAll ---------------------------------------
+
+/// نصّا الخطأ كما في `BufferedIO.cpp` بايتًا ببايت (لاتينية، فتُكتب بايتات).
+const MSG_READ_BYTES: &[u8] = b"read() should return bytes\0";
+const MSG_READALL_BYTES: &[u8] = b"readall() should return bytes\0";
+
+/// `_bufferedReader_readAll` — منقولة بحرفها من `BufferedIO.cpp`.
+///
+/// الفرع الأول (الخام يعرّف `readall`) هو مسار كل برنامج في المدونة. الفرع
+/// الثاني (حلقة `chunks`) لا يبلغه شيء، وفيه `alifBytes_join` معلَّق في المرجع،
+/// فيُسنَد `res = tmp` و`tmp` هو nullptr: تُرجع nullptr بلا استثناء. محفوظ كما هو.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBuf_readAll(self_: P) -> P {
+    let mut res: P = null_mut();
+    let mut data: P = null_mut();
+    let mut tmp: P = null_mut();
+    let mut chunks: P = null_mut();
+    let mut readall: P = null_mut();
+    let mut current_size: i64 = alifRustC_bufReadahead(self_);
+
+    'cleanup: {
+        /* أولًا ننسخ ما في المخزن الحالي */
+        if current_size != 0 {
+            data = alifRustC_bytesFromStringAndSize(
+                alifRustC_bufBufferAt(self_) as *const std::ffi::c_char,
+                current_size,
+            );
+            if data.is_null() {
+                break 'cleanup;
+            }
+            alifRustC_bufAdvancePos(self_, current_size);
+        }
+        /* flushAndRewindUnlocked معلَّق في المرجع (self->writable) */
+        if alifRustC_ioGetOptionalAttr(
+            alifRustC_bufRaw(self_),
+            alifRustC_ioIdReadAll(),
+            &mut readall,
+        ) < 0
+        {
+            break 'cleanup;
+        }
+        if !readall.is_null() {
+            tmp = alifRustC_callNoArgs(readall);
+            alifRustC_decref(readall);
+            if tmp.is_null() {
+                break 'cleanup;
+            }
+            if tmp != alifRustC_ioNonePtr() && alifRustC_bytesCheck(tmp) == 0 {
+                alifRustC_errSetString(
+                    alifRustC_excTypeError(),
+                    MSG_READALL_BYTES.as_ptr() as *const _,
+                );
+                break 'cleanup;
+            }
+            if current_size == 0 {
+                res = tmp;
+            } else {
+                if tmp != alifRustC_ioNonePtr() {
+                    alifRustC_bytesConcat(&mut data, tmp);
+                }
+                res = data;
+            }
+            break 'cleanup;
+        }
+
+        chunks = alifRustC_listNew();
+        if chunks.is_null() {
+            break 'cleanup;
+        }
+        loop {
+            if !data.is_null() {
+                if alifRustC_listAppend(chunks, data) < 0 {
+                    break 'cleanup;
+                }
+                data = null_mut();
+            }
+            /* نقرأ حتى نهاية التدفق أو حتى ترجع القراءة صفرًا */
+            data = alifRustC_callMethodNoArgs(alifRustC_bufRaw(self_), alifRustC_ioIdRead());
+            if data.is_null() {
+                break 'cleanup;
+            }
+            if data != alifRustC_ioNonePtr() && alifRustC_bytesCheck(data) == 0 {
+                alifRustC_errSetString(
+                    alifRustC_excTypeError(),
+                    MSG_READ_BYTES.as_ptr() as *const _,
+                );
+                break 'cleanup;
+            }
+            if data == alifRustC_ioNonePtr() || alifRustC_bytesGetSize(data) == 0 {
+                if current_size == 0 {
+                    res = data;
+                } else {
+                    /* المرجع: alifBytes_join معلَّق، وtmp nullptr هنا */
+                    res = tmp;
+                }
+                break 'cleanup;
+            }
+            current_size += alifRustC_bytesGetSize(data);
+            alifRustC_bufAbsPosAdd(self_, alifRustC_bytesGetSize(data));
+        }
+    }
+
+    /* res إما nullptr أو مرجع مستعار، كما في تعليق المرجع */
+    if !res.is_null() {
+        alifRustC_incref(res);
+    }
+    if !data.is_null() {
+        alifRustC_decref(data);
+    }
+    if !tmp.is_null() {
+        alifRustC_decref(tmp);
+    }
+    if !chunks.is_null() {
+        alifRustC_decref(chunks);
+    }
+    res
+}

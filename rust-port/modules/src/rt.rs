@@ -71,6 +71,15 @@ extern "C" {
     pub fn alifRustC_ioIdDeallocWarn() -> P;
     pub fn alifRustC_callMethodOneArg(o: P, name: P, arg: P) -> P;
     pub fn alifRustC_errClear();
+    // _io: وحدة القراءة المخزَّنة
+    pub fn alifRustC_bufReadahead(o: P) -> i64;
+    pub fn alifRustC_bufBufferAt(o: P) -> *const std::ffi::c_void;
+    pub fn alifRustC_bufAdvancePos(o: P, n: i64);
+    pub fn alifRustC_bufAbsPosAdd(o: P, n: i64);
+    pub fn alifRustC_ioIdRead() -> P;
+    pub fn alifRustC_ioIdReadAll() -> P;
+    pub fn alifRustC_bytesGetSize(o: P) -> i64;
+    pub fn alifRustC_bytesConcat(dst: *mut P, src: P);
 
     // ---- الأخطاء ----
     pub fn alifRustC_errSetString(exc: P, message: *const c_char);
