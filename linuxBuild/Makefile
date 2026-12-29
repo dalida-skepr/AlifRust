@@ -272,9 +272,7 @@ CFG_STAMP = $(BUILD_DIR)/.config-stamp
 .PHONY: FORCE
 FORCE:
 
-$(CFG_STAMP): FORCE | $(BUILD_DIR)
-	@printf '%s' '$(CPPFLAGS)' > $@.tmp
-	@if [ -f $@ ] && cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; echo "== configuration changed: objects will rebuild"; fi
+
 
 $(RUST_ALL_DEPS): $(CFG_STAMP)
 
@@ -660,3 +658,14 @@ parsebench: $(BUILD_DIR)/alif $(USTR_DEPS)
 		$(USTR_LIBS) $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) \
 		-o $(BUILD_DIR)/parsebench
 	@echo "built $(BUILD_DIR)/parsebench"
+
+# الختم يحمل CPPFLAGS الأساسية فقط، بلا $(RELEASE_FLAGS): تلك تُضاف لكل هدف على
+# حدة (freeze_release وalif_release)، فقراءة CPPFLAGS داخل قاعدة الختم تجعل
+# محتواه يعتمد على أي هدف وسّعه - و-`O2 -w` ليست إعدادًا بل علم تصريف يخصّ
+# القواعد. النتيجة كانت تبادل محتوى بين make العليا والابن، وختمًا يُعاد كتابته
+# في كل تشغيل، وإعادة بناء كل الكائنات في كل مرة: بناءٌ في تمريرة واحدة لا يلاحظ،
+# وبناءٌ مقسوم على نوافذ لا ينتهي أبدًا.
+CFG_STAMP_CONTENT = $(filter-out $(RELEASE_FLAGS),$(CPPFLAGS))
+$(shell mkdir -p $(BUILD_DIR); printf '%s' '$(CFG_STAMP_CONTENT)' > $(CFG_STAMP).tmp; \
+	if [ -f $(CFG_STAMP) ] && cmp -s $(CFG_STAMP).tmp $(CFG_STAMP); then rm -f $(CFG_STAMP).tmp; \
+	else mv $(CFG_STAMP).tmp $(CFG_STAMP); echo "== configuration changed: objects will rebuild"; fi)
