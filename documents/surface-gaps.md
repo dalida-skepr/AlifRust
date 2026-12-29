@@ -134,6 +134,13 @@ nothing can build one from a sequence.
 - Length and indexing are byte-based (eight for a four-letter Arabic word, and indexing gives an
   integer byte value), slicing works, and `==` and `<` compare.
 
+## The exception name for a bad index is not the obvious one
+
+There is no `خطأ_فهرس`. Index errors are `خطأ_مؤشر` ("مؤشر النص خارج النطاق" for `""[0]`), and a program
+that writes `خلل خطأ_فهرس ك خ:` dies on the except line itself with `خطأ_اسم: الاسم 'خطأ_فهرس' غير
+معرف`, so the error the user sees is not the error they made. Measured while generating
+objops01_matrix, which caught it the hard way and now catches `خطأ_مؤشر`.
+
 ## Semantics that are wrong rather than absent
 
 These are not gaps but defects, recorded so a reader does not mistake them for missing features:
