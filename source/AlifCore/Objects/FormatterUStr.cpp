@@ -1464,6 +1464,39 @@ int32_t alifRustC_fmtLongInternal(AlifObject* _o, const InternalFormatSpec* _f, 
 	return (int32_t)format_longInternal(_o, _f, (AlifUStrWriter*)_w);
 }
 
+/* معلومات اللغة بأي رمز: LT_CURRENT_LOCALE أو رمز فواصل الآلاف. */
+int32_t alifRustC_fmtGetLocale(void* _locale, int32_t _which) {
+	return (int32_t)get_localeInfo((LocaleType)_which, (LocaleInfo*)_locale);
+}
+
+double alifRustC_fmtFloatAsDouble(AlifObject* _o) {
+	return alifFloat_asDouble(_o);
+}
+
+AlifObject* alifRustC_fmtNumberFloat(AlifObject* _o) {
+	return alifNumber_float(_o);
+}
+
+/* alifOS_doubleToString مؤجَّلة باسمها (dtoa): تبقى في ++C خلف هذين الجسرين. */
+char* alifRustC_fmtDoubleToString(double _v, int32_t _type, int32_t _precision,
+		int32_t _flags, int32_t* _floatType) {
+	return alifOS_doubleToString(_v, (char)_type, (AlifIntT)_precision,
+		(AlifIntT)_flags, _floatType);
+}
+
+void alifRustC_fmtDataFree(void* _p) {
+	alifMem_dataFree(_p);
+}
+
+int32_t alifRustC_fmtWriteAsciiString(void* _w, const char* _s, int64_t _n) {
+	return (int32_t)alifUStrWriter_writeASCIIString((AlifUStrWriter*)_w, _s,
+		(AlifSizeT)_n);
+}
+
+AlifObject* alifRustC_fmtUStrFromAscii(const char* _s, int64_t _n) {
+	return _alifUStr_fromASCII(_s, (AlifSizeT)_n);
+}
+
 int32_t alifRustC_fmtFloatInternalFromObj(AlifObject* _o, const InternalFormatSpec* _f, void* _w) {
 	AlifObject* tmp = alifNumber_float(_o);
 	if (tmp == nullptr) {
@@ -1483,6 +1516,10 @@ AlifIntT _alifLong_formatAdvancedWriter(AlifUStrWriter* _writer,
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+
+#ifdef ALIF_RUST_RUNTIME
+extern "C" int32_t alifRustFormat_formatFloatInternal(AlifObject*, const InternalFormatSpec*, void*);
+#endif
 
 AlifIntT _alifFloat_formatAdvancedWriter(AlifUStrWriter* _writer,
 	AlifObject* _obj, AlifObject* _formatSpec,
@@ -1532,7 +1569,11 @@ AlifIntT _alifFloat_formatAdvancedWriter(AlifUStrWriter* _writer,
 	}
 
 	/* no conversion, already a float.  do the formatting */
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustFormat_formatFloatInternal(_obj, &format, _writer);
+#else
 	return format_floatInternal(_obj, &format, _writer);
+#endif
 }
 
 /* جسور long_formatBinary: قراءة أرقام العدد الصحيح، وإنشاء النص من بايتاته. */
