@@ -88,17 +88,11 @@ PROJECT_FILES = {'alifcore': 'AlifCore.vcxproj', 'freezemodule': 'FreezeModule.v
 # that project rather than guarded in the source. Same shape as DynLoadShlib, which
 # the shared set never contains, and the counterpart of PROJECT_EXTRAS.
 PROJECT_EXCLUDES = {
-    # The files the Linux link line filters out of a binary because the Rust switch
-    # owns their content (RUSTLEX_FILTER, RUSTC_FILTER, RUSTE_FILTER, TYPES_FILTER,
-    # USTR_FILTER, OBJECTS_FILTER). Windows links loose objects, so the same
-    # exclusion has to be stated here or both definitions land in the image.
-    'freezemodule': ['source/AlifCore/Objects/AlifLexer.cpp',
-                     'source/AlifCore/Objects/AlifCompile.cpp',
-                     'source/AlifCore/Objects/AlifEval.cpp',
-                     'source/AlifCore/Objects/TypeObject.cpp',
-                     'source/AlifCore/Objects/UStrObject.cpp',
-                     'source/AlifCore/Objects/SliceObject.cpp',
-                     'source/AlifCore/Objects/Config.cpp'],
+    # ConfigMinimal.cpp is this project's Config.cpp, the same substitution as
+    # DynLoadShlib/DynLoadWin. Nothing else is excluded: the Linux link filters
+    # apply to binaries Linux builds, and this one it never links, so borrowing
+    # that filter here removes definitions the tool still calls (130 unresolved).
+    'freezemodule': ['source/AlifCore/Objects/Config.cpp'],
 }
 
 
