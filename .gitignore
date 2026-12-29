@@ -23,3 +23,11 @@ DerivedData
 ملف_مزدوج.الف
 ملف_ثنائي.الف
 tests/.promote_stage/
+
+# مخرجات التجميد في مجلد البناء: freezemodule يكتبها في linuxBuild/ ثم تُنقل إلى
+# source/AlifCore/Include/Main/FrozenModules. وحين يكون المحتوى مطابقًا لا تُنقل
+# (كي لا يبطل تغيير الطابع الزمني كائنات البناء)، فتبقى هنا وتُوسّخ الشجرة وتمنع
+# الدفع. ليست مصادر: المصدر هو library/ وsource/Modules/.
+/linuxBuild/GetPath.h
+/linuxBuild/Importlib._bootstrap.h
+/linuxBuild/Importlib._bootstrap_external.h
