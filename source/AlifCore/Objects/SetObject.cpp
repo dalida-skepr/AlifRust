@@ -28,6 +28,7 @@ extern "C" {
 	AlifSizeT alifRustObjects_setLen(AlifObject*);
 	AlifIntT alifRustObjects_setAddEntry(AlifSetObject*, AlifObject*, AlifHashT);
 	void alifRustObjects_setInsertClean(SetEntry*, AlifUSizeT, AlifObject*, AlifHashT);
+	AlifObject* alifRustObjects_setPop(AlifSetObject*);
 	void alifRustObjects_setDealloc(AlifObject*);
 }
 
@@ -289,26 +290,9 @@ static AlifIntT setMerge_lockHeld(AlifSetObject* _so, AlifObject* _otherSet) { /
 
 
 
-static AlifObject* set_popImpl(AlifSetObject* so) { // 660
-	SetEntry* entry = so->table + (so->finger & so->mask);
-	SetEntry* limit = so->table + so->mask;
-	AlifObject* key{};
-
-	if (so->used == 0) {
-		alifErr_setString(_alifExcKeyError_, "محاولة السحب من مميزة فارغة");
-		return nullptr;
-	}
-	while (entry->key == nullptr or entry->key == DUMMY) {
-		entry++;
-		if (entry > limit)
-			entry = so->table;
-	}
-	key = entry->key;
-	entry->key = DUMMY;
-	entry->hash = -1;
-	alifAtomic_storeSizeRelaxed(&so->used, so->used - 1);
-	so->finger = entry - so->table + 1;
-	return key;
+static AlifObject* set_popImpl(AlifSetObject* so) {
+	// شوّاظ إلى alifRustObjects_setPop (رست).
+	return alifRustObjects_setPop(so);
 }
 
 

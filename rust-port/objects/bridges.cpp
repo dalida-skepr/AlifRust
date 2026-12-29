@@ -408,3 +408,15 @@ extern "C" {
 		return _alifFloat_doubleRoundForRust(_x, _ndigits);
 	}
 }
+
+extern "C" {
+	AlifUSizeT alifRustC_objects_setFinger(AlifObject* _so) {
+		return (AlifUSizeT)((AlifSetObject*)_so)->finger;
+	}
+	void alifRustC_objects_setFingerSet(AlifObject* _so, AlifUSizeT _v) {
+		((AlifSetObject*)_so)->finger = _v;
+	}
+	void alifRustC_objects_setPopEmptyError() {
+		alifErr_setString(_alifExcKeyError_, "محاولة السحب من مميزة فارغة");
+	}
+}
