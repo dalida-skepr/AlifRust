@@ -68,9 +68,10 @@ walk is not proven".
   configuration builds and queries a set before any program runs, so every program died with
   `_alifConfig_initPathConfig: error evaluating path`. The whole corpus is downstream of set
   correctness.
-- **Not marking a discarded slot**: not caught, and it is **reachable after the second commit**: the
-  reason nothing notices today is that `set_popImpl` is still C++ and does its own removal. When pop
-  moves, the program that catches it is already written (`274_set_pop_reuse`).
+- **Not marking a discarded slot**: not caught while `set_popImpl` was C++. Pop has now moved and the
+  sabotage is caught by the program that was already written: with the marking removed, `274` reports
+  the popped element as still present (`صح` instead of `خطأ`) and its repr loses an element. The
+  prediction held, which is the useful part of writing it down when it was still untestable.
 - **Breaking the probe walk**: not caught by the old collision test, because a set resizes while it
   grows and the keys spread out. `276_set_colliding_cluster` fixes the test rather than the claim: the
   initial table is `ALIFSET_MINSIZE` = 8 and the resize trigger is `fill * 5 < mask * 3`, so four

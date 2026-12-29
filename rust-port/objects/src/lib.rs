@@ -588,6 +588,9 @@ extern "C" {
     fn alifRustC_objects_ndigitsMax() -> AlifSizeT;
     fn alifRustC_objects_ndigitsMin() -> AlifSizeT;
     fn alifRustC_objects_doubleRound(x: f64, ndigits: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_setFinger(so: *mut c_void) -> usize;
+    fn alifRustC_objects_setFingerSet(so: *mut c_void, v: usize);
+    fn alifRustC_objects_setPopEmptyError();
 }
 
 /// The `as_number` slot. A float is read in place; anything else goes through the
@@ -1140,4 +1143,35 @@ pub unsafe extern "C" fn alifRustObjects_floatRound(
         return alifRustObjects_floatFromDouble(0.0 * x);
     }
     alifRustC_objects_doubleRound(x, ndigits as AlifIntT)
+}
+
+/// Pop: start at the finger, walk forward past null and dummy slots, wrap at the end of
+/// the table, and remember the slot after the one taken. The removed key is returned with
+/// its reference, and the slot is marked before anything else can look at it.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setPop(so: *mut c_void) -> *mut c_void {
+    let mask = alifRustC_objects_setMask(so);
+    let table = alifRustC_objects_setTable(so);
+    let mut idx = alifRustC_objects_setFinger(so) & mask;
+
+    if alifRustC_objects_setUsed(so) == 0 {
+        alifRustC_objects_setPopEmptyError();
+        return core::ptr::null_mut();
+    }
+    let dummy = alifRustC_objects_setDummy();
+    loop {
+        let entry = alifRustC_objects_setEntry(table, idx);
+        let key = alifRustC_objects_setEntryKey(entry);
+        if !key.is_null() && key != dummy {
+            alifRustC_objects_setEntrySetKey(entry, dummy);
+            alifRustC_objects_setEntrySetHash(entry, -1);
+            alifRustC_objects_setUsedSub(so);
+            alifRustC_objects_setFingerSet(so, idx + 1);
+            return key;
+        }
+        idx += 1;
+        if idx > mask {
+            idx = 0;
+        }
+    }
 }
