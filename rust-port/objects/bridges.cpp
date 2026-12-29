@@ -376,3 +376,16 @@ extern "C" {
 	}
 	AlifObject* alifRustC_objects_longFromDouble(double _v) { return alifLong_fromDouble(_v); }
 }
+
+extern "C" {
+	// libm's pow plus the errno adjustment, because errno is a C object and Rust has no
+	// portable way to it here. The decisions stay in Rust; this is the arithmetic and the
+	// error channel.
+	double alifRustC_objects_powAdjusted(double _a, double _b) {
+		errno = 0;
+		double r = pow(_a, _b);
+		_alif_adjustErange1(r);
+		return r;
+	}
+	AlifIntT alifRustC_objects_errnoIsSet() { return errno != 0 ? 1 : 0; }
+}
