@@ -1,4 +1,23 @@
-# Disabled calls in the C++ reference, and what they make unmeasurable
+# Two classes of disabled code in the C++ reference
+
+This is the single list. Two defects live here, and they are different defects with different fixes:
+
+- **Class A - a commented-out CALL that removes a behaviour.** The callee does not exist anywhere in
+  the tree, so the surface it served is gone. 148 commented-out statements, 116 distinct missing
+  callees, 36 files; sixteen of them are reachable today. Enumerated below.
+- **Class B - a commented-out ERROR MESSAGE that turns a value error into a bare SystemError.** The
+  code still runs; the raise that should have produced خطأ_قيمة was commented out, so the call site
+  returns with no error set and the user sees خطأ_نظام "قام بالإرجاع بدون ضبط خطأ". 547 commented-out
+  error raises in live code across 67 files, measured 2026-12-29 by scanning every `alifErr_*` /
+  `ALIFERR*` line that is commented out, excluding the generated AST and parser layer
+  (AlifAST.cpp, AlifParser.cpp and the obj2ast_*/ast2obj_* bodies, dropped wholesale as its own
+  finding) and excluding anything inside a region the Rust build disables
+  (`#ifndef ALIF_RUST_RUNTIME`, `#if 0`), because those are the deleted C++ halves of a switched
+  path, not defects. The instances measured from the language so far are listed under Class B.
+
+The count is enumerated from the source by that rule, not from what a lane happened to notice. If a
+lane finds another instance, it belongs in the Class B table below and the number does not change -
+the number is the enumeration, and the table is what has been measured.
 
 Method: every `.cpp` under `source/` was scanned for a commented-out line that is a complete
 statement calling a function that does not exist anywhere in `source/**` in live code - not in a
@@ -21,25 +40,41 @@ handle and do not move the position (objio17_no_seek) - so the readline callee b
 readline blocker, and the seek callee below is not contradicted by a working seek. Read every row
 here as "this code path is gone", then measure whether the surface survived by another route.
 
-## One pattern, two instances: a commented-out error message
+## Class B: commented-out error messages, and the instances measured from the language
 
-Two separate rows below are the same defect. A callee that exists only to raise a specific error is
-commented out, so the call site returns with no error set and the user gets خطأ_نظام "قام بالإرجاع
-بدون ضبط خطأ" where a specific error was intended. Each is pinned by a program:
+547 commented-out error raises sit in live code. Six have been reached from the language and pinned;
+each one turns a value error into a bare خطأ_نظام with no text:
 
-- **Format specs.** `م"{1234567:,_}"`, `:,n` and `:,s` should raise خطأ_قيمة and instead raise a bare
-  خطأ_نظام (`invalid_commaAndUnderscore`, `invalid_thousandsSeparatorType`). tests/conformance/objfmt07_spec_errors.
-- **Mode letters.** A mode string with none of x/ق/ك/ض (`"ث"` alone, `"+"` alone, `""`) should raise
-  خطأ_قيمة and instead raises a bare خطأ_نظام, because FileIO's bad-mode message is commented out
-  (FileIO.cpp:276). documents/mode-grammar.md, tests/conformance/objio21_mode_grammar.
+| instance | site | what the user gets | program |
+|---|---|---|---|
+| comma together with underscore in a format spec | FormatterUStr.cpp:149 | خطأ_نظام, no message | objfmt07_spec_errors |
+| comma with the `n` code | FormatterUStr.cpp:230 | same | objfmt07_spec_errors |
+| comma with the `s` code | FormatterUStr.cpp:230 | same | objfmt07_spec_errors |
+| a type position holding more than one character (`{45:ff}`, `{45:هه}`, `{45:.2ff}`, `{45:سx}`) | the format-spec dispatch | same | objfmt12_multichar_spec_type |
+| `هـ` (exponent) on an integer | the format-spec dispatch | same | objfmt11_arabic_spec_letters |
+| a file mode with no action letter (`"ث"`, `"+"`, `""`) | FileIO.cpp:276 | same | objio21_mode_grammar |
 
-The IOBase pair looked like a third instance and is not: the unsupported-operation error is
-unreachable because the methods it guards do not exist on the handle type at all, so the user gets
-خطأ_صفة first. Two instances, same shape, same fix: a disabled error message does not fail loudly, it
-turns into a SystemError with no text.
+The multi-character case is the general one, and it is the one that matters in practice: any typo in a
+format spec that leaves two characters in the type position lands there, in either alphabet, with or
+without precision, on an integer or a float. The single-character control in the same program shows
+`{45:ف}`, `{45:س}` and `{45:.2ف}` all formatting normally, so the trigger is the length of the type
+position and nothing else.
+
+The eval lane keeps a commented-out-errors record of its own; when it lands, this section is its
+target and the other documents point here instead of keeping their own counts.
 
 Reachability is a judgement from the code, not a measurement: the parent asked for the list before
 any program is written for it. Where a surface has already been measured by another lane, that is said.
+
+## Cross-references: records that live elsewhere
+
+- **The uppercase format-spec path.** `//case 'X':` is commented out in the C++ format-spec dispatch
+  itself (`source/AlifCore/Objects/FormatterUStr.cpp:223` and `:1357`; the live `case 'X':` at `:811`
+  is the one the port took), which is why the uppercase path is unreachable from the language - the
+  Arabic letters all map to lowercase and the float map has no uppercase either. Found by the
+  formatter lane; its record is in `documents/port-gaps.md` under the Latin-format-names section.
+  Not copied here: one record, one pointer. Measured from the language side by
+  `tests/conformance/objfmt11_arabic_spec_letters`, where the lowercase Arabic letters all work.
 
 ## The ones that matter: reachable today
 

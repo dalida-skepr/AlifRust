@@ -1,0 +1,4 @@
+# The control: one character in the type position is accepted, two are not.
+اطبع(م"{45:ف}")
+اطبع(م"{45:س}")
+اطبع(م"{45:.2ف}")
