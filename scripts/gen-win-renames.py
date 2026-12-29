@@ -40,7 +40,23 @@ SWITCHES = {
 
 # A definition in the switch: a name the C++ object also defines. Declarations end
 # in ';', forwarders end in '{', and the crate's own alifRust* names are skipped.
-DEFINITION = re.compile(r'^[A-Za-z_][\w \t\*&:<>]*?\b(_?alif[A-Za-z0-9_]+)\s*\([^;{]*\)\s*\{')
+# 'extern "C"' is part of the prefix on some entry points, so the quote has to
+# be allowed in it or those definitions are invisible.
+DEFINITION = re.compile(r'^[A-Za-z_][\w \t\*&:<>"]*?\b(_?alif[A-Za-z0-9_]+)\s*\([^;{]*\)\s*\{')
+
+
+def definitions_in(root, path):
+    """Names this C++ file defines, by its own text."""
+    text = open(os.path.join(root, path), encoding='utf-8', errors='replace').read()
+    found = set()
+    for m in re.finditer(r'(?m)^[A-Za-z_][\w \t\*&:<>"]*?\b(_?alif[A-Za-z0-9_]+)\s*\([^;{]*\)\s*\{?',
+                         text):
+        # A declaration ends in ';' on the same line; a definition does not.
+        line_end = text.find('\n', m.end())
+        tail = text[m.end():line_end if line_end != -1 else len(text)]
+        if ';' not in tail:
+            found.add(m.group(1))
+    return found
 
 
 def taken_over(root, switch):
@@ -65,11 +81,27 @@ def main():
     total = 0
     for switch, src in sorted(SWITCHES.items()):
         names = taken_over(root, switch)
+        # Only names the C++ file actually DEFINES may be renamed. Renaming a name
+        # whose body was deleted (the crate owns it now) rewrites its internal call
+        # sites into references to <name>_cpp, and nothing defines those: that is
+        # exactly the 40 unresolved externals the Windows link reported. On Linux
+        # objcopy renames only symbols the object defines, so this is the same rule
+        # stated where a cross build can apply it.
+        defined = definitions_in(root, src)
+        dropped = sorted(names - defined)
+        if dropped:
+            print('gen-win-renames: %s does not define %d of its family names '
+                  '(bodies already deleted): %s'
+                  % (src, len(dropped), ', '.join(dropped[:4])), file=sys.stderr)
+        names &= defined
         if not names:
-            print('gen-win-renames: %s defines no C++ entry point, so nothing would '
-                  'be renamed and the C++ body would win the link' % switch,
-                  file=sys.stderr)
-            return 1
+            # eval_switch.cpp is the case: the C++ loop was deleted, so its switch
+            # owns no original name and only installs the Rust hook. Zero renames is
+            # the correct state there, and a C++ body that survived would be a
+            # duplicate definition at the link (LNK2005), not a silent winner.
+            print('gen-win-renames: %s owns no C++ entry point - nothing to rename '
+                  'for that family' % switch, file=sys.stderr)
+            continue
         total += len(names)
         per_file.setdefault(src, set()).update(names)
 
