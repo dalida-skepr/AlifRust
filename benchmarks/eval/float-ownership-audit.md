@@ -15,8 +15,16 @@ First commit moves (11): `alifFloat_fromDouble`, `_alifFloat_exactDealloc`, `flo
 `convert_toDouble`, `float_add`, `float_sub`, `float_mul`, `float_div`, `float_rem`, `float_neg`,
 `float_bool`.
 
-Second commit moves (5): `alifFloat_asDouble`, `float_repr`, `float_hash`, `float_fromStringInner`
-with `alifFloat_fromString`, `float_newImpl` and `float_vectorCall`.
+Second commit, done, moves two more: `alifFloat_asDouble` and `float_repr`. Both reach into the
+runtime through slots - the number slot with its index fallback, and the double-to-string writer -
+which is why they are separate from the arithmetic.
+
+Still in C++ after the second commit, with reasons: `float_hash` is one call to `_alif_hashDouble`
+and porting it would add a bridge to change nothing; `alifFloat_fromString` goes through
+`_alifString_toNumberWithUnderscores` with a C callback, which is a shape the Rust side cannot
+express without an adapter nobody needs yet; `float_newImpl`/`float_vectorCall` are the constructor
+path and belong with the type object; `float_pow`, `float___round__Impl`/`double_round` and
+`float___format___impl` are the third commit.
 
 Measured surface of the whole family (16, as audited below):
 

@@ -34,6 +34,8 @@ extern "C" {
 	AlifObject* alifRustObjects_floatRem(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_floatNeg(AlifObject*);
 	AlifIntT alifRustObjects_floatBool(AlifObject*);
+	double alifRustObjects_floatAsDouble(AlifObject*);
+	AlifObject* alifRustObjects_floatRepr(AlifObject*);
 }
 
 static AlifTypeObject _floatInfoType_; // 42
@@ -146,61 +148,9 @@ static void float_dealloc(AlifObject* _op) {
 	alifRustObjects_floatDealloc(_op);
 }
 
-double alifFloat_asDouble(AlifObject* _op) { // 250
-	AlifNumberMethods* nb_{};
-	AlifObject* res_{};
-	double val_{};
-
-	if (_op == nullptr) {
-		//alifErr_badArgument();
-		return -1;
-	}
-
-	if (ALIFFLOAT_CHECK(_op)) {
-		return ALIFFLOAT_AS_DOUBLE(_op);
-	}
-
-	nb_ = ALIF_TYPE(_op)->asNumber;
-	if (nb_ == nullptr or nb_->float_ == nullptr) {
-		if (nb_ and nb_->index) {
-			AlifObject* res = _alifNumber_index(_op);
-			if (!res) {
-				return -1;
-			}
-			double val_ = alifLong_asDouble(res);
-			ALIF_DECREF(res);
-			return val_;
-		}
-		//alifErr_format(_alifExcTypeError_, "must be real number, not %.50s",
-			//ALIF_TYPE(_op)->name);
-		return -1;
-	}
-
-	res_ = (*nb_->float_) (_op);
-	if (res_ == nullptr) {
-		return -1;
-	}
-	if (!ALIFFLOAT_CHECKEXACT(res_)) {
-		if (!ALIFFLOAT_CHECK(res_)) {
-			//alifErr_format(_alifExcTypeError_,
-				//"%.50s.__float__ returned non-float (type %.50s)",
-				//ALIF_TYPE(_op)->tp_name, ALIF_TYPE(res_)->tp_name);
-			ALIF_DECREF(res_);
-			return -1;
-		}
-		//if (alifErr_warnFormat(_alifExcDeprecationWarning_, 1,
-			//"%.50s.__float__ returned non-float (type %.50s).  "
-			//"The ability to return an instance of a strict subclass of float "
-			//"is deprecated, and may be removed in a future version of alif.",
-			//ALIF_TYPE(_op)->tp_name, ALIF_TYPE(res_)->tp_name)) {
-			//ALIF_DECREF(res_);
-			//return -1;
-		//}
-	}
-
-	val_ = ALIFFLOAT_AS_DOUBLE(res_);
-	ALIF_DECREF(res_);
-	return val_;
+double alifFloat_asDouble(AlifObject* _op) {
+	// شوّاظ إلى alifRustObjects_floatAsDouble (رست).
+	return alifRustObjects_floatAsDouble(_op);
 }
 
 
@@ -217,19 +167,9 @@ static AlifIntT convert_toDouble(AlifObject** _v, double* _dbl) {
 	return alifRustObjects_floatConvertToDouble(_v, _dbl);
 }
 
-static AlifObject* float_repr(AlifFloatObject* _v) { // 341
-	AlifObject* result{};
-	char* buf{};
-
-	buf = alifOS_doubleToString(ALIFFLOAT_AS_DOUBLE(_v),
-		'r', 0, ALIF_DTSF_ADD_DOT_0, nullptr);
-	if (!buf) {
-		//return alifErr_noMemory();
-		return nullptr; //* alif
-	}
-	result = _alifUStr_fromASCII(buf, strlen(buf));
-	alifMem_dataFree(buf);
-	return result;
+static AlifObject* float_repr(AlifFloatObject* _v) {
+	// شوّاظ إلى alifRustObjects_floatRepr (رست).
+	return alifRustObjects_floatRepr((AlifObject*)_v);
 }
 
 static AlifObject* float_richCompare(AlifObject* _v, AlifObject* _w, AlifIntT _op) { // 373

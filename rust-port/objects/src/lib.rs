@@ -560,3 +560,67 @@ pub unsafe extern "C" fn alifRustObjects_floatNeg(o: *mut c_void) -> *mut c_void
 pub unsafe extern "C" fn alifRustObjects_floatBool(o: *mut c_void) -> AlifIntT {
     if alifRustC_objects_floatValue(o) != 0.0 { 1 } else { 0 }
 }
+
+// ---- float, second commit: the number slot and the repr ---------------------
+
+extern "C" {
+    fn alifRustC_objects_hasFloatSlot(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_hasIndexSlot(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_callFloatSlot(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_indexOf(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_decref(o: *mut c_void);
+    fn alifRustC_objects_doubleToString(v: f64) -> *mut core::ffi::c_char;
+    fn alifRustC_objects_strlen(p: *const core::ffi::c_char) -> AlifSizeT;
+    fn alifRustC_objects_uStrFromASCII(p: *const core::ffi::c_char, n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_dataFree(p: *mut core::ffi::c_char);
+}
+
+/// The `as_number` slot. A float is read in place; anything else goes through the
+/// type's `float_` slot, with an index fallback, and every path that allocates a
+/// result releases it before returning.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatAsDouble(o: *mut c_void) -> f64 {
+    if o.is_null() {
+        return -1.0;
+    }
+    if alifRustC_objects_isFloat(o) != 0 {
+        return alifRustC_objects_floatValue(o);
+    }
+    if alifRustC_objects_hasFloatSlot(o) == 0 {
+        if alifRustC_objects_hasIndexSlot(o) != 0 {
+            let res = alifRustC_objects_indexOf(o);
+            if res.is_null() {
+                return -1.0;
+            }
+            let v = alifRustC_objects_longAsDouble(res);
+            alifRustC_objects_decref(res);
+            return v;
+        }
+        return -1.0;
+    }
+    let res = alifRustC_objects_callFloatSlot(o);
+    if res.is_null() {
+        return -1.0;
+    }
+    if alifRustC_objects_isExactFloat(res) == 0 && alifRustC_objects_isFloat(res) == 0 {
+        alifRustC_objects_decref(res);
+        return -1.0;
+    }
+    let v = alifRustC_objects_floatValue(res);
+    alifRustC_objects_decref(res);
+    v
+}
+
+/// The `repr` slot: shortest round-trip string with a forced `.0`, then a new string
+/// object. The buffer is freed on both paths.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatRepr(o: *mut c_void) -> *mut c_void {
+    let buf = alifRustC_objects_doubleToString(alifRustC_objects_floatValue(o));
+    if buf.is_null() {
+        return core::ptr::null_mut();
+    }
+    let len = alifRustC_objects_strlen(buf);
+    let res = alifRustC_objects_uStrFromASCII(buf, len);
+    alifRustC_objects_dataFree(buf);
+    res
+}
