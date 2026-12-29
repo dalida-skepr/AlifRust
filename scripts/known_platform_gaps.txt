@@ -39,3 +39,9 @@ windows-modules-posix-check
   FreezeModule project first, where it reported 49 of 49 missing on a tool that
   never carries the module, then into Alif.vcxproj, where the answer is the same
   for the same reason. It stays on Linux, where the module exists.
+
+  RE-ENABLE THIS IN THE SAME COMMIT that lands the windows-modules family. The
+  check is off on Windows by design, not by oversight, and a check that is off
+  when its subject arrives stays off and guards nothing. When the modules family
+  is ported, put the step back in .github/workflows/msbuild.yml and the target
+  back in the projects, and delete this entry.
