@@ -106,6 +106,20 @@ pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
     // The hook is on by default too: without it only the outermost frame runs in
     // Rust and every call drops back into C++, which is not what "the Rust
     // interpreter" means. `ALIF_RUST_HOOK=0` turns it off for a single frame.
+    // One line, once, saying which loop this process would use. It exists because
+    // a switch that silently does nothing looks exactly like a switch that works:
+    // the same fault at the same address under ALIF_CPP_EVAL=1 was read as
+    // "shared machinery" when it may have meant "the switch was never consulted".
+    {
+        use std::sync::atomic::{AtomicU8, Ordering};
+        static TRACED: AtomicU8 = AtomicU8::new(0);
+        if TRACED.load(Ordering::Relaxed) == 0
+            && std::env::var("ALIF_LOOP_TRACE").map(|v| v == "1").unwrap_or(false)
+        {
+            TRACED.store(1, Ordering::Relaxed);
+            eprintln!("alif eval loop: {}", if cppEvalRequested() { "cpp" } else { "rust" });
+        }
+    }
     let hookWanted = match std::env::var("ALIF_RUST_HOOK") {
         Ok(v) => v != "0",
         Err(_) => true,

@@ -373,6 +373,26 @@ jobs:
           }
 
 
+      # هل يبلغ التنفيذ مدخل حلقة رست أصلًا؟ سطر واحد عند المدخل يجيب: إن طُبع
+      # فالوصول وقع والعطل بعده، وإن لم يُطبع فالعطل قبله ولا معنى لأي مقارنة
+      # بين الحلقتين. على لينكس يعمل المتغيّر: rust ثم cpp.
+      - name: which loop does the Windows binary pick
+        if: always()
+        shell: pwsh
+        run: |
+          $bin = "winBuild\x64\Release\alif.exe"
+          if (-not (Test-Path $bin)) { Write-Host "$bin missing, skipping"; exit 0 }
+          $f = Join-Path $env:RUNNER_TEMP "loop.alif"
+          Set-Content -Path $f -Value 'اطبع("hello")' -Encoding utf8
+          foreach ($mode in @(@{n='default'; e=@{}}, @{n='cpp'; e=@{'ALIF_CPP_EVAL'='1'}})) {
+            $env:ALIF_LOOP_TRACE = "1"
+            foreach ($k in $mode.e.Keys) { Set-Item -Path "Env:\$k" -Value $mode.e[$k] }
+            $o = & $bin $f 2>&1 | Out-String
+            Write-Host ("[trace {0}] exit={1} out=<{2}>" -f $mode.n, $LASTEXITCODE, $o.TrimEnd())
+            foreach ($k in $mode.e.Keys) { Remove-Item "Env:\$k" -ErrorAction SilentlyContinue }
+            Remove-Item Env:\ALIF_LOOP_TRACE -ErrorAction SilentlyContinue
+          }
+
       - name: the Windows binary runs programs
         shell: pwsh
         run: |
