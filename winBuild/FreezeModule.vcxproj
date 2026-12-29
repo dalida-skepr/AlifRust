@@ -138,30 +138,144 @@
            the MSVC counterpart of ustr/switch_prep.sh on Linux. -->
       <PreprocessorDefinitions>ALIF_RUST_USTR=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
-    <ClCompile Include="..\rust-port\ustr\bridges.cpp" />
-    <ClCompile Include="..\rust-port\ustr\switch.cpp" />
+    <ClCompile Include="..\rust-port\ustr\bridges.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_ustr_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\ustr\switch.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_ustr_switch.obj</ObjectFileName>
+    </ClCompile>
     <!-- The C++ side of every ported family: the bridges that carry the data
          across, the shims where a family needs one, and the switch that owns
          each original name so the crate is what a call site reaches. Linux
          builds these from the Makefile; here they have to be files of the
          project, or the crate is in the link and nothing calls it. -->
-    <ClCompile Include="..\rust-port\abiport\shim.cpp" />
-    <ClCompile Include="..\rust-port\abiport\lexer_switch.cpp" />
-    <ClCompile Include="..\rust-port\parser\bridges.cpp" />
-    <ClCompile Include="..\rust-port\parser\shim.cpp" />
-    <ClCompile Include="..\rust-port\compiler\bridges.cpp" />
-    <ClCompile Include="..\rust-port\compiler\bridges_extra.cpp" />
-    <ClCompile Include="..\rust-port\compiler\bridges_extra_gen.cpp" />
-    <ClCompile Include="..\rust-port\compiler\compiler_switch.cpp" />
-    <ClCompile Include="..\rust-port\eval\bridges.cpp" />
-    <ClCompile Include="..\rust-port\eval\eval_switch.cpp" />
-    <ClCompile Include="..\rust-port\cli\bridges.cpp" />
-    <ClCompile Include="..\rust-port\modules\bridges.cpp" />
-    <ClCompile Include="..\rust-port\modules\math_def.cpp" />
-    <ClCompile Include="..\rust-port\modules\codecs_def.cpp" />
-    <ClCompile Include="..\rust-port\modules\random_def.cpp" />
-    <ClCompile Include="..\rust-port\types\bridges.cpp" />
-    <ClCompile Include="..\rust-port\types\types_switch.cpp" />
+    <ClCompile Include="..\rust-port\abiport\shim.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_abiport_shim.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\abiport\lexer_switch.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_abiport_lexer_switch.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\parser\bridges.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_parser_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\parser\shim.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_parser_shim.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\compiler\bridges.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_compiler_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\compiler\bridges_extra.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_compiler_bridges_extra.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\compiler\bridges_extra_gen.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_compiler_bridges_extra_gen.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\compiler\compiler_switch.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_compiler_compiler_switch.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\eval\bridges.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_eval_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\eval\eval_switch.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_eval_eval_switch.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\cli\bridges.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_cli_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\bridges.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_modules_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\math_def.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_modules_math_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\codecs_def.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_modules_codecs_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\random_def.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_modules_random_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\types\bridges.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_types_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\types\types_switch.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_types_types_switch.obj</ObjectFileName>
+    </ClCompile>
     <!-- The POSIX entry points of the modules family and the runtime bridge are
          Linux sources: time_def.cpp uses clock_nanosleep/TIMER_ABSTIME/tm_gmtoff,
          posix_def.cpp includes dirent.h, runtime/bridges.cpp calls unsetenv.
@@ -169,8 +283,20 @@
          its C++ runtime for now, so those two families are not ported on this
          platform yet. Stated here rather than hidden: a Windows binary whose
          modules and runtime are C++ is not the Linux binary. -->
-    <ClCompile Include="..\rust-port\objects\bridges.cpp" />
-    <ClCompile Include="..\rust-port\objects\switch.cpp" />
+    <ClCompile Include="..\rust-port\objects\bridges.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_objects_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\switch.cpp">
+      <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
+           they all default to the same bridges.obj in one IntDir: with /MP
+           they collide and cl reports "Cannot open compiler generated file"
+           or D8040. One object name per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_objects_switch.obj</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="..\source\AlifCore\Objects\UTF8Tokenizer.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\WeakRefObject.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\WinConsoleIO.cpp" />
