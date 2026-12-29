@@ -109,17 +109,25 @@ The names are the port's, not the C++ module's: `الوقت` exposes `الان`,
 C++ `TimeModule.cpp` names `نوم` and `تاريخ` are absent (objmod12_time_module_surface). A reader of the C++
 source gets خطأ_صفة on every name they try, which is what made this look like an empty module at first.
 
-## A program cannot import another file of its own
+## A program imports from its own directory, and from nowhere else
 
-There is no user module path. `استورد وحدة_مهارة` raises خطأ_مكتبة_غير_موجودة even when
-`tests/conformance/modules/وحدة_مهارة.alif` exists beside the program - the only importable names are the
-builtin modules and the packages bundled from `library/`. Four programs already pin the failure rather than
-a success: mod03_own_module, mod04_star, imp01_module and imp02_from_as all expect
-"لا يوجد وحدة باسم وحدة_مهارة".
+Corrected twice while probing it, so the measurement is spelled out:
 
-So a multi-file program is not possible today except by putting the second file into `library/`, which is a
-different thing: the library is loaded at startup as a bundle, so every program pays for it whether it
-imports it or not (see the startup measurement in rust-port/NOTES.md).
+- The search path follows the program, not the shell's directory. `objmod17_own_module.alif` imports
+  `وحدة_عينة.alif` that sits beside it, and still does when the program is run from `/tmp`; the same
+  import fails when the module is in `/tmp` and the program is not.
+- Subdirectories are not searched. `tests/conformance/modules/وحدة_مهارة.alif` is unreachable from a
+  program in `tests/conformance/`, which is why mod03_own_module, mod04_star, imp01_module and
+  imp02_from_as all expect "لا يوجد وحدة باسم وحدة_مهارة".
+- No path can be added: `_ورد` (the `_imp` module) exposes no `مسار_الوحدات`, `جدول_الوحدات` or
+  `ابحث_وحدة`, and the language has no path list.
+- A directory without `__تهيئة__` is not a namespace package: importing one raises the internal
+  `خطأ_اسم: الاسم '_مسار_مساحة_الاسماء' غير معرف` (objmod16_import_internal_name).
+
+So multi-file programs work while every file sits in one directory, and stop working the moment the program
+is organised into folders - which is the first thing anyone does with a real program. The narrow sabotage
+site this creates is real and was used: renaming a function in `وحدة_عينة.alif` makes objmod17 fail while
+four controls pass.
 
 ## Modules that do not exist
 
