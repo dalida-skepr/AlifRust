@@ -394,6 +394,14 @@ So, for any script the pipeline invokes:
   every other `USE_RUST_*` switch that is not on by default. Any figure quoted from a build names the
   binary path and its build time; for eval that means the Rust-loop binary, not `build/alif`. Two lanes
   have already produced counts from different binaries that looked comparable and were not.
+- **Two ways an implementation gets selected, and a port is only real when you can say which one is
+  running.** The lexer and eval loop use `switch_prep` + `objcopy` to rename the C++ symbol and keep
+  *both* implementations in one binary. The runtime, types, strings and modules crates use a
+  preprocessor guard instead (`#ifndef ALIF_RUST_<CRATE>`): the C++ body is compiled out and the call
+  site is an `extern "C"` reference to a `#[no_mangle]` symbol in the crate's static library, so only
+  one implementation is ever linked. That is why a bare `make release` silently runs the C++ `_io`
+  and `BufferedIO` code - `ALIF_RUST_MODULES` is defined only under `USE_RUST_MODULES=1` - and why a
+  sabotage aimed at a guarded function has to be run in the profile where its macro is on.
 - `linuxBuild/Makefile` is generated: `configure` rewrites it from `linuxBuild/Makefile.in`, so a hand edit to `Makefile` alone disappears the next time anyone runs `./configure` (which the eval gate does). Add the change to `Makefile.in` and regenerate.
 - Switching a `USE_RUST_*` flag that changes `CPPFLAGS` (today `USE_RUST_CLI`, which adds `-DALIF_RUST_CLI=1`) needs `rm -f build/obj/Alif/alif.o`, not just `rm -f build/alif`: `make` does not rebuild an object because a `CPPFLAGS` define changed. Turn it on without the rm and the link dies on `undefined reference to alifRustCli_main`; turn it off without the rm and the stale object silently ships the C++ CLI, which looks like it worked. The workflow does the rm; the Makefile does not.
 - Latin-named methods cannot be written in Alif source at all, so a test for one can only reach it from inside the module; plan the test that way instead of assuming a spelling problem.

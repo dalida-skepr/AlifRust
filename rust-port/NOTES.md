@@ -4790,3 +4790,18 @@ object overrides, so porting it would add code nothing runs:
 
 The live code is in BufferedIO.cpp, FileIO.cpp and TextIO.cpp. That is where the next
 slice belongs.
+
+## The buffered read unit, sized before it is written
+
+`_io_Buffered_readImpl` is 19 lines but dispatches into two statics that carry the read
+machine:
+
+| function | lines | distinct C++ APIs |
+|---|---|---|
+| `_bufferedReader_readAll` | 90 | 18, including `alifBytes_fromStringAndSize`, `alifBytes_concat`, `alifList_new/append`, `ALIF_SAFE_DOWNCAST(READAHEAD(...))` |
+| `_bufferedReader_readFast` | 64 | 13, including the buffer protocol (`alifBuffer_fillInfo`, `ALIFBUF_CONTIG_RO`) and type-identity checks against `alifBufferedWriterType` and `alifFileIOType` |
+
+So the unit is about 170 lines and roughly 25 bridges, and the halves are not separable:
+`readFast` falls through to the buffer fields `readAll` resets. That is two sittings at
+the pace the rest of this file has gone, and the first one should be `readAll` plus the
+buffer-field accessors, with `readFast` and `readImpl` after it.
