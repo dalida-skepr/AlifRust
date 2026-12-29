@@ -173,9 +173,22 @@ const AlifUSizeT _alifFunctionAttributeOffsets_[] = { // 396 //* alif
 
 static AlifIntT do_raise(AlifThread*, AlifObject*, AlifObject*); // 633
 
+// The Rust build installs its evalFrame hook from eval_switch.cpp; call it before
+// this file evaluates a frame, so a C++-side entry cannot run a frame in the C++
+// loop just because no frame had reached the Rust entry yet. Weak, so the C++-only
+// build links unchanged and the call disappears with the symbol.
+extern "C" void alifEvalRust_ensureHook(void) __attribute__((weak));
+
+static inline void alifEval_ensureRustHook(void) {
+	if (alifEvalRust_ensureHook != nullptr) {
+		alifEvalRust_ensureHook();
+	}
+}
+
 AlifObject* alifEval_evalCode(AlifObject* _co,
 	AlifObject* _globals, AlifObject* _locals) { // 592
 	AlifThread* thread = _alifThread_get();
+	alifEval_ensureRustHook();
 	if (_locals == nullptr) {
 		_locals = _globals;
 	}

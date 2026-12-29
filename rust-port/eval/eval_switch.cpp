@@ -18,3 +18,23 @@ extern "C" AlifObject* alifRustEval_alifEval_evalFrameDefault(AlifThread*, AlifI
 AlifObject* alifEval_evalFrameDefault(AlifThread* _thread, AlifInterpreterFrame* _frame, int _throwFlag) {
 	return alifRustEval_alifEval_evalFrameDefault(_thread, _frame, _throwFlag);
 }
+
+extern "C" int alifRustC_eval_installEvalFrame(void*);
+
+// Install the evalFrame hook as early as the first frame evaluation instead of
+// waiting for the Rust entry to install it. Without this, a frame entered from
+// C++ before the hook exists runs the whole frame in the C++ loop: the call goes
+// through alifEval_evalFrame, whose fallback is alifEval_evalFrameDefault, and in
+// this build that symbol resolves to the renamed C++ loop inside AlifEval_rustc.o.
+// Measured on an empty program before this: six frames entered the C++ loop, from
+// alifEval_evalCode (2), builtin___buildClass__ (3) and alifObject_callFunctionVa
+// (1), all with throwflag 0.
+extern "C" void alifEvalRust_ensureHook(void) {
+	static bool done = false;
+	if (done) {
+		return;
+	}
+	if (alifRustC_eval_installEvalFrame((void*)alifRustEval_alifEval_evalFrameDefault) == 0) {
+		done = true;
+	}
+}
