@@ -4808,3 +4808,32 @@ object overrides, so porting it would add code nothing runs:
 
 The live code is in BufferedIO.cpp, FileIO.cpp and TextIO.cpp. That is where the next
 slice belongs.
+
+## خطة long_toDecimalStringInternal (القصّة التالية)
+
+الموضع: `LongObject.cpp` 1528، 170 سطراً، ومناديها `_alifLong_format` (الأساس
+10) و`_alifLong_formatWriter`. لا تنسخ حساب الطول عن ظهر قلب: البنية كما هي.
+
+1. حارس أول: إن كان `sizeA >= 10*ALIF_LONG_MAX_STR_DIGITS_THRESHOLD/(3*SHIFT)+2`
+   يُقرأ `maxStrDigits` من حالة المفسّر ويُرفع `خطأ_قيمة` بالعربية. يحتاج جسراً
+   لقراءة `maxStrDigits` (أو يُترك الحارس في ++C).
+2. `#if WITH_ALIFLONG_MODULE` و`sizeA > 1000`: تُسلَّم إلى
+   `alifLong_intToDecimalString`، وهي دالة أخرى كاملة. اسأل قبل أن تلمسها؛ قد
+   تكون مؤجَّلة مثل `alifOS_doubleToString`.
+3. تحويل الأرقام الثنائية إلى شرائح عشرية: `scratch = _alifLong_new(size)` ثم
+   حلقة `z = pOut[j] << SHIFT | hi`، والقسمة على `ALIFLONG_DECIMAL_BASE`
+   (10^9). يحتاج جسرين جديدين: إنشاء عدد صحيح فارغ، والقراءة/الكتابة في
+   مصفوفة أرقامه.
+4. `strLen = negative + 1 + (size-1)*ALIFLONG_DECIMAL_SHIFT` ثم تُزاد بعدد
+   أرقام الشريحة العليا (حلقة `tenPow`).
+5. حارس ثانٍ على `strLen` مقابل `maxStrDigits`.
+6. تحضير الكاتب `ALIFUSTRWRITER_PREPARE(strLen, '9')` أو نص بحد أقصى '9'،
+   وهما جسران موجودان (`fmtWriterPrepare`، `fmtUStrFromBytes`).
+7. الكتابة: كل شريحة غير العليا تسعة أرقام بالضبط (بأصفار بادئة)، والعليا بلا
+   أصفار، ثم '-' في المقدمة. نفس نمط الكتابة من الخلف إلى الأمام الذي في
+   `long_formatBinary`، ونفس ترتيب الإشارة قبل كل شيء.
+8. ثلاثة مسارات إخراج: الكاتب، والبايتات (بلا منادٍ في اللغة)، والنص.
+
+الاختبارات قبل النقل: `.expected` من المرجع `164af019` لكل حدّ: صفر، 9، 10،
+999999999، 10^9، 10^9-1، 2^63، 2^64، 10^40، وعدد يتجاوز عتبة `sizeA > 1000`
+(حوالي 3000 رقم) لمعرفة أي مسار يسلك، ثم `{x:d}` مع عرض وإشارة وتجميع.
