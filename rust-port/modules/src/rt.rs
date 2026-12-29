@@ -68,11 +68,13 @@ extern "C" {
     pub fn alifRustC_ioIdFileno() -> P;
     pub fn alifRustC_ioStrFlush() -> P;
     pub fn alifRustC_bufGetAttr(o: P, name: P) -> P;
+    pub fn alifRustC_ioIdDeallocWarn() -> P;
+    pub fn alifRustC_callMethodOneArg(o: P, name: P, arg: P) -> P;
+    pub fn alifRustC_errClear();
 
     // ---- الأخطاء ----
     pub fn alifRustC_errSetString(exc: P, message: *const c_char);
     pub fn alifRustC_errOccurred() -> P;
-    pub fn alifRustC_errClear();
     pub fn alifRustC_errExceptionMatches(exc: P) -> i32;
     pub fn alifRustC_excValueError() -> P;
     pub fn alifRustC_excOverflowError() -> P;

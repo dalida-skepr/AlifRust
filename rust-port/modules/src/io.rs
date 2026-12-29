@@ -193,3 +193,41 @@ pub unsafe extern "C" fn alifRustBuf_closedGet(self_: P) -> P {
     }
     alifRustC_bufGetAttr(alifRustC_bufRaw(self_), alifRustC_ioIdClosed())
 }
+
+/// buffered_closed: 1 أو 0، أو -1 مع خطأ مرفوع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBuf_closed(self_: P) -> c_int {
+    if alifRustC_bufOk(self_) <= 0 {
+        if alifRustC_bufDetached(self_) != 0 {
+            alifRustC_ioSetValueError(MSG_DETACHED.as_ptr() as *const _);
+        } else {
+            alifRustC_ioSetValueError(MSG_NOT_INIT.as_ptr() as *const _);
+        }
+        return -1;
+    }
+    let res = alifRustC_bufGetAttr(alifRustC_bufRaw(self_), alifRustC_ioIdClosed());
+    if res.is_null() {
+        return -1;
+    }
+    let closed = alifRustC_ioIsTrue(res);
+    alifRustC_decref(res);
+    closed
+}
+
+/// _io_Buffered__deallocWarn
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBuf_deallocWarn(self_: P, source: P) -> P {
+    if alifRustC_bufOk(self_) != 0 && !alifRustC_bufRaw(self_).is_null() {
+        let r = alifRustC_callMethodOneArg(
+            alifRustC_bufRaw(self_),
+            alifRustC_ioIdDeallocWarn(),
+            source,
+        );
+        if !r.is_null() {
+            alifRustC_decref(r);
+        } else {
+            alifRustC_errClear();
+        }
+    }
+    alifRustC_ioNonePtr()
+}

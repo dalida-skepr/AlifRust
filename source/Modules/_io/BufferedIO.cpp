@@ -76,6 +76,8 @@ AlifObject* alifRustBuf_writable(void*);
 AlifObject* alifRustBuf_fileno(void*);
 AlifObject* alifRustBuf_simpleFlush(void*);
 AlifObject* alifRustBuf_closedGet(void*);
+AlifObject* alifRustBuf_deallocWarn(void*, void*);
+int32_t alifRustBuf_closed(void*);
 
 int32_t alifRustC_bufOk(void* _self) { return ((Buffered*)_self)->ok; }
 int32_t alifRustC_bufDetached(void* _self) { return ((Buffered*)_self)->detached; }
@@ -84,6 +86,10 @@ void* alifRustC_ioIdFileno(void) { return (void*)&ALIF_ID(Fileno); }
 void* alifRustC_ioStrFlush(void) { return (void*)&ALIF_STR(Flush); }
 void* alifRustC_bufGetAttr(void* _o, void* _name) {
 	return (void*)alifObject_getAttr((AlifObject*)_o, (AlifObject*)_name);
+}
+void* alifRustC_ioIdDeallocWarn(void) { return (void*)&ALIF_ID(_deallocWarn); }
+void* alifRustC_callMethodOneArg(void* _o, void* _name, void* _arg) {
+	return (void*)alifObject_callMethodOneArg((AlifObject*)_o, (AlifObject*)_name, (AlifObject*)_arg);
 }
 }
 #endif
@@ -196,6 +202,7 @@ static AlifIntT buffered_traverse(Buffered* self, VisitProc visit, void* arg) { 
 	return 0;
 }
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered__deallocWarn(Buffered* self, AlifObject* source) { // 470
 	if (self->ok and self->raw) {
 		AlifObject* r{};
@@ -207,6 +214,11 @@ static AlifObject* _io_Buffered__deallocWarn(Buffered* self, AlifObject* source)
 	}
 	return ALIF_NONE;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered__deallocWarn(Buffered* self, AlifObject* source) {
+	return alifRustBuf_deallocWarn((void*)self, (void*)source);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 #ifndef ALIF_RUST_MODULES
@@ -222,6 +234,7 @@ static AlifObject* _io_Buffered_simpleFlushImpl(Buffered* _self) {
 
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifIntT buffered_closed(Buffered* _self) { // 505
 	AlifIntT closed{};
 	AlifObject* res{};
@@ -233,6 +246,11 @@ static AlifIntT buffered_closed(Buffered* _self) { // 505
 	ALIF_DECREF(res);
 	return closed;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifIntT buffered_closed(Buffered* _self) {
+	return alifRustBuf_closed((void*)_self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 #ifndef ALIF_RUST_MODULES
