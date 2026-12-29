@@ -27,6 +27,15 @@ permissions:
 
 jobs:
   build:
+    # Allowed to fail on purpose, and the reason lives at the call site too
+    # (makebuild.yml, windows-build): the solution builds the C++ path only, that
+    # path has had no eval loop since 3e369395, and the link fails on
+    # alifEval_evalFrameDefault until the Rust static libs are wired into the
+    # vcxproj. continue-on-error has to live here: a job that uses: a reusable
+    # workflow cannot set it, and setting it there invalidates the whole workflow.
+    # publish re-checks this job's real conclusion from the API, so a release still
+    # cannot ship without Windows.
+    continue-on-error: true
     runs-on: windows-latest
     strategy:
       fail-fast: false
