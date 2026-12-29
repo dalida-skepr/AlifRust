@@ -59,6 +59,24 @@ a sabotage the gate could not exercise. See `benchmarks/eval/eq-gap.md`.
    entry->hash = -1; used--; ALIF_DECREF(oldKey);`. Releasing first and marking afterwards would let
    the key's destructor see itself still present in the set.
 
+## What the sabotages showed about the gate
+
+Three sabotages were tried against the ported table, and only one moved the gate:
+
+- Skipping the `fill`/probe advance so a colliding key is never found: **not caught**. The corpus
+  never puts two keys in the same slot of the table it looks them up in - the set resizes while it
+  grows, and by the time a lookup runs the keys have spread out. `275_set_collisions.alif` was written
+  for this and does not catch it either, for the same reason.
+- Not marking a discarded slot: **not caught**, because `set_popImpl` is still C++ and does its own
+  removal; nothing in the language reaches `set_discardEntry` from user code.
+- Membership always false: caught at startup - the runtime's own path configuration builds and queries
+  a set before any program runs, so every program died with
+  `_alifConfig_initPathConfig: error evaluating path`.
+
+The first two are a gate gap, not a port proof, and they are written down as a gap. Closing it needs a
+program whose keys collide in the final table, which with integer keys means two keys differing by the
+final mask - the corpus lane has the request.
+
 ## Bridges
 
 The table is a C array of `SetEntry` with `key`/`hash`, and Rust cannot walk it without the layout,

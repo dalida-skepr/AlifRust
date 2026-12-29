@@ -11,6 +11,12 @@
 #include "FloatObject.h"
 #include "LongObject.h"
 #include "AlifCore_Abstract.h"
+#include "SetObject.h"
+#include "StringLib/Equal.h"
+
+// The set dummy key. SetObject.cpp defines DUMMY as &_dummyStruct_ and the symbol is
+// global there, so the same pointer is reachable here without redefining the macro.
+extern AlifObject _dummyStruct_;
 #include "AlifCore_FreeList.h"
 #include "AlifCore_GC.h"
 #include "AlifCore_StackRef.h"
@@ -242,4 +248,87 @@ extern "C" {
 	}
 
 	void alifRustC_objects_dataFree(char* _p) { alifMem_dataFree(_p); }
+}
+
+// ---- set: the table ---------------------------------------------------------
+
+extern "C" {
+	// The table is a C array of SetEntry. Rust gets a pointer to it and asks for
+	// entries by index, so the layout stays in this file.
+	AlifObject* alifRustC_objects_setTable(AlifObject* _so) {
+		return (AlifObject*)((AlifSetObject*)_so)->table;
+	}
+	AlifUSizeT alifRustC_objects_setMask(AlifObject* _so) {
+		return (AlifUSizeT)((AlifSetObject*)_so)->mask;
+	}
+	AlifSizeT alifRustC_objects_setUsed(AlifObject* _so) {
+		return (AlifSizeT)((AlifSetObject*)_so)->used;
+	}
+	void alifRustC_objects_setUsedSub(AlifObject* _so) {
+		AlifSetObject* s = (AlifSetObject*)_so;
+		alifAtomic_storeSizeRelaxed(&s->used, s->used - 1);
+	}
+	void alifRustC_objects_setFreeTable(AlifObject* _so) {
+		AlifSetObject* s = (AlifSetObject*)_so;
+		if (s->table != s->smallTable) {
+			alifMem_dataFree(s->table);
+		}
+	}
+
+	AlifObject* alifRustC_objects_setEntry(AlifObject* _table, AlifUSizeT _i) {
+		return (AlifObject*)(((SetEntry*)_table) + _i);
+	}
+	AlifObject* alifRustC_objects_setEntryNext(AlifObject* _entry) {
+		return (AlifObject*)(((SetEntry*)_entry) + 1);
+	}
+	AlifObject* alifRustC_objects_setEntryKey(AlifObject* _entry) {
+		return ((SetEntry*)_entry)->key;
+	}
+	void alifRustC_objects_setEntrySetKey(AlifObject* _entry, AlifObject* _key) {
+		((SetEntry*)_entry)->key = _key;
+	}
+	AlifSizeT alifRustC_objects_setEntryHash(AlifObject* _entry) {
+		return (AlifSizeT)((SetEntry*)_entry)->hash;
+	}
+	void alifRustC_objects_setEntrySetHash(AlifObject* _entry, AlifHashT _hash) {
+		((SetEntry*)_entry)->hash = _hash;
+	}
+	AlifObject* alifRustC_objects_setDummy() { return &_dummyStruct_; }
+
+	AlifHashT alifRustC_objects_hashFast(AlifObject* _o) { return alifObject_hashFast(_o); }
+
+	AlifIntT alifRustC_objects_richCompareBool(AlifObject* _a, AlifObject* _b, AlifIntT _op) {
+		return alifObject_richCompareBool(_a, _b, _op);
+	}
+	AlifIntT alifRustC_objects_eqOp() { return ALIF_EQ; }
+
+	AlifIntT alifRustC_objects_isExactUStr(AlifObject* _o) { return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_uStrEq(AlifObject* _a, AlifObject* _b) { return uStr_eq(_a, _b) ? 1 : 0; }
+
+	void alifRustC_objects_incref(AlifObject* _o) { ALIF_INCREF(_o); }
+	void alifRustC_objects_gcUnTrack(AlifObject* _o) { alifObject_gcUnTrack(_o); }
+	AlifIntT alifRustC_objects_hasWeakRefs(AlifObject* _o) {
+		return ((AlifSetObject*)_o)->weakRefList != nullptr ? 1 : 0;
+	}
+	void alifRustC_objects_clearWeakRefs(AlifObject* _o) { alifObject_clearWeakRefs(_o); }
+
+	// Same split as the tuple trashcan: 0 means the object was deposited and the body
+	// must not run.
+	AlifIntT alifRustC_objects_setTrashBegin(AlifObject* _op) {
+		AlifThread* tstate = alifThread_get();
+		if (tstate->cppRecursionRemaining <= ALIF_TRASHCAN_HEADROOM
+			and ALIF_TYPE(_op)->dealloc == _alifSetType_.dealloc) {
+			_alifTrashThread_depositObject(tstate, _op);
+			return 0;
+		}
+		tstate->cppRecursionRemaining--;
+		return 1;
+	}
+	void alifRustC_objects_setTrashEnd() {
+		AlifThread* tstate = alifThread_get();
+		tstate->cppRecursionRemaining++;
+		if (tstate->deleteLater and tstate->cppRecursionRemaining > (ALIF_TRASHCAN_HEADROOM * 2)) {
+			_alifTrashThread_destroyChain(tstate);
+		}
+	}
 }

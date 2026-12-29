@@ -624,3 +624,195 @@ pub unsafe extern "C" fn alifRustObjects_floatRepr(o: *mut c_void) -> *mut c_voi
     alifRustC_objects_dataFree(buf);
     res
 }
+
+// ---------------------------------------------------------------------------
+// Set: the table.
+//
+// Read `benchmarks/eval/set-ownership-audit.md`. The probe loop runs LINEAR_PROBES+1
+// times because the C++ used a do/while, and `set_insertClean` walks the same cluster
+// with one fewer - the two agree, and "fixing" the difference moves keys to different
+// slots. `set_lookKey` restarts when the table moves under it; that path cannot run
+// user code today because user classes are unhashable (`benchmarks/eval/eq-gap.md`),
+// and it is kept because it is correct and cheap.
+// ---------------------------------------------------------------------------
+
+const LINEAR_PROBES: usize = 9;
+const PERTURB_SHIFT: usize = 5;
+
+extern "C" {
+    fn alifRustC_objects_setTable(so: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setMask(so: *mut c_void) -> usize;
+    fn alifRustC_objects_setUsed(so: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setUsedSub(so: *mut c_void);
+    fn alifRustC_objects_setFreeTable(so: *mut c_void);
+    fn alifRustC_objects_setEntry(table: *mut c_void, i: usize) -> *mut c_void;
+    fn alifRustC_objects_setEntryNext(e: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setEntryKey(e: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setEntrySetKey(e: *mut c_void, k: *mut c_void);
+    fn alifRustC_objects_setEntryHash(e: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setEntrySetHash(e: *mut c_void, h: AlifSizeT);
+    fn alifRustC_objects_setDummy() -> *mut c_void;
+    fn alifRustC_objects_hashFast(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_richCompareBool(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_eqOp() -> AlifIntT;
+    fn alifRustC_objects_isExactUStr(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_uStrEq(a: *mut c_void, b: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_incref(o: *mut c_void);
+    fn alifRustC_objects_gcUnTrack(o: *mut c_void);
+    fn alifRustC_objects_hasWeakRefs(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_clearWeakRefs(o: *mut c_void);
+    fn alifRustC_objects_setTrashBegin(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_setTrashEnd();
+}
+
+/// Returns the entry, or null when a comparison raised.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setLookKey(
+    so: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) -> *mut c_void {
+    let eqOp = alifRustC_objects_eqOp();
+    let mut perturb = hash as usize;
+    let mut mask = alifRustC_objects_setMask(so);
+    let mut i = (hash as usize) & mask;
+    loop {
+        let mut entry = alifRustC_objects_setEntry(alifRustC_objects_setTable(so), i);
+        // do/while(probes--): 9 runs ten probes, 0 runs one.
+        let mut probes: i32 = if i + LINEAR_PROBES <= mask { LINEAR_PROBES as i32 } else { 0 };
+        loop {
+            if alifRustC_objects_setEntryHash(entry) == 0
+                && alifRustC_objects_setEntryKey(entry).is_null()
+            {
+                return entry;
+            }
+            if alifRustC_objects_setEntryHash(entry) == hash {
+                let startKey = alifRustC_objects_setEntryKey(entry);
+                if startKey == key {
+                    return entry;
+                }
+                if alifRustC_objects_isExactUStr(startKey) != 0
+                    && alifRustC_objects_isExactUStr(key) != 0
+                    && alifRustC_objects_uStrEq(startKey, key) != 0
+                {
+                    return entry;
+                }
+                let table = alifRustC_objects_setTable(so);
+                alifRustC_objects_incref(startKey);
+                let cmp = alifRustC_objects_richCompareBool(startKey, key, eqOp);
+                alifRustC_objects_decref(startKey);
+                if cmp < 0 {
+                    return core::ptr::null_mut();
+                }
+                // The comparison ran user code, which may have moved the table.
+                if table != alifRustC_objects_setTable(so)
+                    || alifRustC_objects_setEntryKey(entry) != startKey
+                {
+                    return alifRustObjects_setLookKey(so, key, hash);
+                }
+                if cmp > 0 {
+                    return entry;
+                }
+                mask = alifRustC_objects_setMask(so);
+            }
+            entry = alifRustC_objects_setEntryNext(entry);
+            if probes == 0 {
+                break;
+            }
+            probes -= 1;
+        }
+        perturb >>= PERTURB_SHIFT;
+        i = (i * 5 + 1 + perturb) & mask;
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setContainsEntry(
+    so: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) -> AlifIntT {
+    let entry = alifRustObjects_setLookKey(so, key, hash);
+    if entry.is_null() {
+        return -1;
+    }
+    if !alifRustC_objects_setEntryKey(entry).is_null() { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setDiscardEntry(
+    so: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) -> AlifIntT {
+    let entry = alifRustObjects_setLookKey(so, key, hash);
+    if entry.is_null() {
+        return -1;
+    }
+    let oldKey = alifRustC_objects_setEntryKey(entry);
+    if oldKey.is_null() {
+        return 0;
+    }
+    // Mark before releasing: a destructor must not see itself still present.
+    alifRustC_objects_setEntrySetKey(entry, alifRustC_objects_setDummy());
+    alifRustC_objects_setEntrySetHash(entry, -1);
+    alifRustC_objects_setUsedSub(so);
+    alifRustC_objects_decref(oldKey);
+    1
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setContainsKey(
+    so: *mut c_void,
+    key: *mut c_void,
+) -> AlifIntT {
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        return -1;
+    }
+    alifRustObjects_setContainsEntry(so, key, hash)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setDiscardKey(
+    so: *mut c_void,
+    key: *mut c_void,
+) -> AlifIntT {
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        return -1;
+    }
+    alifRustObjects_setDiscardEntry(so, key, hash)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setLen(o: *mut c_void) -> AlifSizeT {
+    alifRustC_objects_setUsed(o)
+}
+
+/// Walks until `used` keys are released, not to the end of the table, frees the table
+/// unless it is the small inline one, then the object. Sets have no freelist.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setDealloc(o: *mut c_void) {
+    alifRustC_objects_gcUnTrack(o);
+    if alifRustC_objects_hasWeakRefs(o) != 0 {
+        alifRustC_objects_clearWeakRefs(o);
+    }
+    if alifRustC_objects_setTrashBegin(o) == 0 {
+        return;
+    }
+    let mut used = alifRustC_objects_setUsed(o);
+    let dummy = alifRustC_objects_setDummy();
+    let mut entry = alifRustC_objects_setTable(o);
+    while used > 0 {
+        let k = alifRustC_objects_setEntryKey(entry);
+        if !k.is_null() && k != dummy {
+            used -= 1;
+            alifRustC_objects_decref(k);
+        }
+        entry = alifRustC_objects_setEntryNext(entry);
+    }
+    alifRustC_objects_setFreeTable(o);
+    alifRustC_objects_typeFree(o);
+    alifRustC_objects_setTrashEnd();
+}
