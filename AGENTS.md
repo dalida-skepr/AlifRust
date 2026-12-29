@@ -821,3 +821,15 @@ reason next to it. Done that way it removes the need for a shim rather than addi
 one. The rule that follows: anything that relies on the Linux rename also relies on
 a linkage change, and needs its Windows counterpart stated where the declaration
 is.
+
+## قائمة ثانية تعني قائمة ستكذب
+
+تكرّر اليوم مرتين: مجموعة إعادة التسمية صيغت من قائمة يدوية بدل رموز الجسم
+المعرَّفة، وقائمة ملفات FreezeModule على ويندوز صيغت من فكرة عمّا يحتاجه
+المشروع بدل سطر ربط لينكس نفسه. المرة الأولى أسقطت رموزًا، والثانية ترجمت
+البديل المجمَّد بدل `GetPath.cpp` فبقيت تسع عشرة واجهة غير محلولة.
+
+القاعدة: كل قائمة على ويندوز تُشتق من القائمة التي تعمل على لينكس — سطر الربط،
+أو الرموز المعرَّفة في الجسم، أو wildcard الملفات — لا من قائمة ثانية تُكتب
+بجانبها. إذا احتاج ويندوز استثناءً، فالاستثناء يُكتب مرة واحدة بجانب المشتقة
+منه مع سببه، لا كقائمة موازية.
