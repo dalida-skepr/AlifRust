@@ -19,3 +19,12 @@
 # خطأ_حسابي and can be caught. tests/conf160_div_zero_vars.alif holds that line.
 tests/conformance/195_exception_group_star.alif
 tests/conformance/210_dict_comprehension.alif
+#
+# objnum13_float_div_zero: a float divided by zero, in any of the three division
+# forms and with either an int or a float zero, segfaults with no output at all
+# (rc 139) in BOTH builds. The integer path was fixed in LongObject.cpp and raises
+# خطأ_حسابي; the float path has no such check. The program has no .expected on
+# purpose: the right behaviour is not defined yet, and an expectation written now
+# would pin a guess. When it stops crashing the harness will show it as skipped,
+# and that is the moment to write one.
+tests/conformance/objnum13_float_div_zero.alif
