@@ -1043,3 +1043,10 @@ was a real defect: linux-build was failing because `linuxBuild/Makefile` had
 been hand-edited with a PATH block that `./configure` does not generate from
 Makefile.in. A red job that everyone has learned to scroll past is a check that
 cannot report.
+## قبل إضافة جسر: ابحث في الموضعين
+
+قبل تعريف جسر جديد باسم `alifRustC_...`، ابحث عن الاسم في **كتلة extern في
+رست** وفي **ملف الجسور ++C** معاً. تكرار التعريف تحذير، لكن الخطأ الأسوأ هو
+المحاولة الثانية: حذف التعريف الوحيد بدل المكرر، فيظهر الخطأ لاحقاً كمرجع
+غير معرَّف من دالة أخرى تماماً. تكرر ذلك ثلاث مرات في ليلة واحدة، والوقت
+الضائع كله كان في قراءة رسالة خطأ لا تشير إلى السبب.
