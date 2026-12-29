@@ -61,11 +61,65 @@ extern "C" {
     pub fn alifRustC_ioGetRaisedException() -> P;
     pub fn alifRustC_ioChainExceptions1(e: P);
     pub fn alifRustC_ioSetValueError(msg: *const std::ffi::c_char);
+    // تبادل مخزَّن
+    pub fn alifRustC_bufOk(o: P) -> i32;
+    pub fn alifRustC_bufDetached(o: P) -> i32;
+    pub fn alifRustC_bufRaw(o: P) -> P;
+    pub fn alifRustC_ioIdFileno() -> P;
+    pub fn alifRustC_ioStrFlush() -> P;
+    pub fn alifRustC_bufGetAttr(o: P, name: P) -> P;
+    pub fn alifRustC_ioIdDeallocWarn() -> P;
+    pub fn alifRustC_callMethodOneArg(o: P, name: P, arg: P) -> P;
+    pub fn alifRustC_errClear();
+    // _io: وحدة القراءة المخزَّنة
+    pub fn alifRustC_bufReadahead(o: P) -> i64;
+    pub fn alifRustC_bufBufferAt(o: P) -> *const std::ffi::c_void;
+    pub fn alifRustC_bufAdvancePos(o: P, n: i64);
+    pub fn alifRustC_bufAbsPosAdd(o: P, n: i64);
+    pub fn alifRustC_ioIdRead() -> P;
+    pub fn alifRustC_ioIdReadAll() -> P;
+    pub fn alifRustC_bytesGetSize(o: P) -> i64;
+    pub fn alifRustC_bytesConcat(dst: *mut P, src: P);
+    // _io: read1
+    pub fn alifRustC_bufBufferSize(o: P) -> i64;
+    pub fn alifRustC_bufIsClosed(o: P) -> i32;
+    pub fn alifRustC_bufWritable(o: P) -> i32;
+    pub fn alifRustC_bufEnter(o: P) -> i32;
+    pub fn alifRustC_bufLeave(o: P);
+    pub fn alifRustC_bufReadFast(o: P, n: i64) -> P;
+    pub fn alifRustC_bufFlushAndRewind(o: P) -> P;
+    pub fn alifRustC_bufResetBuf(o: P);
+    pub fn alifRustC_bufRawRead(o: P, buf: *mut std::ffi::c_void, n: i64) -> i64;
+    pub fn alifRustC_bytesAsStringBuf(o: P) -> *mut std::ffi::c_void;
+    pub fn alifRustC_bytesResize(res: *mut P, n: i64) -> i32;
+    // _io: readline — نصوص وحقول ودوال ساكنة
+    pub fn alifRustC_uStrData(o: P) -> *const std::ffi::c_char;
+    pub fn alifRustC_uStrLen(o: P) -> i64;
+    pub fn alifRustC_uStrKind(o: P) -> i32;
+    pub fn alifRustC_uStrConcat(a: P, b: P) -> P;
+    pub fn alifRustC_uStrSubString(o: P, start: i64, end: i64) -> P;
+    pub fn alifRustC_uStrJoin(sep: P, seq: P) -> P;
+    pub fn alifRustC_strEmpty() -> P;
+    pub fn alifRustC_textDecodedChars(o: P) -> P;
+    pub fn alifRustC_textDecodedCharsUsed(o: P) -> i64;
+    pub fn alifRustC_textSetDecodedCharsUsed(o: P, v: i64);
+    pub fn alifRustC_textClearSnapshot(o: P);
+    pub fn alifRustC_textReadFlags(o: P, translate: *mut i32, universal: *mut i32, nl: *mut P);
+    pub fn alifRustC_textWriteFlush(o: P) -> i32;
+    pub fn alifRustC_textReadChunk(o: P, hint: i64) -> i32;
+    pub fn alifRustC_textSetDecodedChars(o: P, chars: P);
+    pub fn alifRustC_findLineEnding(
+        translated: i32, universal: i32, readnl: P, kind: i32,
+        start: *const std::ffi::c_char, end: *const std::ffi::c_char,
+        consumed: *mut i64,
+    ) -> i64;
+    pub fn alifRustC_ioTrapEintr() -> i32;
+    pub fn alifRustC_textCheckClosed(o: P) -> P;
+    pub fn alifRustC_textCheckAttached(o: P) -> P;
 
     // ---- الأخطاء ----
     pub fn alifRustC_errSetString(exc: P, message: *const c_char);
     pub fn alifRustC_errOccurred() -> P;
-    pub fn alifRustC_errClear();
     pub fn alifRustC_errExceptionMatches(exc: P) -> i32;
     pub fn alifRustC_excValueError() -> P;
     pub fn alifRustC_excOverflowError() -> P;

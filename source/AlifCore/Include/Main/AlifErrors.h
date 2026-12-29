@@ -43,38 +43,47 @@ ALIFAPI_FUNC(void) alifException_setContext(AlifObject*, AlifObject*); // 52
 #define ALIFBASEEXCEPTIONGROUP_CHECK(x)                   \
     ALIFOBJECT_TYPECHECK((x), (AlifTypeObject*)_alifExcBaseExceptionGroup_)
 
-ALIFAPI_DATA(AlifObject*) _alifExcBaseException_; // 76
-ALIFAPI_DATA(AlifObject*) _alifExcException_; // 77
-ALIFAPI_DATA(AlifObject*) _alifExcBaseExceptionGroup_; // 77
+/* C linkage: رست تنادي هذه الأسماء كرموز C، وعلى لينكس لا يُشوَّه اسم متغير
+   ++C فيصلح كما هو، وأما MSVC فيشوّره فلا يجده الرابط. الربط يُصرَّح هنا مرة
+   واحدة لكل وحدة تراها، مع زخرفة ALIFAPI_DATA نفسها لا ضدها. */
+#ifdef __cplusplus
+#	define ALIFEXCAPI_DATA(RTYPE) extern "C" ALIF_EXPORTED_SYMBOL RTYPE
+#else
+#	define ALIFEXCAPI_DATA(RTYPE) ALIFAPI_DATA(RTYPE)
+#endif
 
-ALIFAPI_DATA(AlifObject*) _alifExcStopAsyncIteration_; // 80
+ALIFEXCAPI_DATA(AlifObject*) _alifExcBaseException_; // 76
+ALIFEXCAPI_DATA(AlifObject*) _alifExcException_; // 77
+ALIFEXCAPI_DATA(AlifObject*) _alifExcBaseExceptionGroup_; // 77
 
-ALIFAPI_DATA(AlifObject*) _alifExcStopIteration_; // 82
-ALIFAPI_DATA(AlifObject*) _alifExcAttributeError_; // 88
-ALIFAPI_DATA(AlifObject*) _alifExcOSError_; // 92
-ALIFAPI_DATA(AlifObject*) _alifExcImportError_; // 93
+ALIFEXCAPI_DATA(AlifObject*) _alifExcStopAsyncIteration_; // 80
 
-ALIFAPI_DATA(AlifObject*) _alifExcIndexError_; // 97
-ALIFAPI_DATA(AlifObject*) _alifExcKeyError_; // 98
+ALIFEXCAPI_DATA(AlifObject*) _alifExcStopIteration_; // 82
+ALIFEXCAPI_DATA(AlifObject*) _alifExcAttributeError_; // 88
+ALIFEXCAPI_DATA(AlifObject*) _alifExcOSError_; // 92
+ALIFEXCAPI_DATA(AlifObject*) _alifExcImportError_; // 93
+
+ALIFEXCAPI_DATA(AlifObject*) _alifExcIndexError_; // 97
+ALIFEXCAPI_DATA(AlifObject*) _alifExcKeyError_; // 98
 
 
 
-ALIFAPI_DATA(AlifObject*) _alifExcNameError_; // 101
-ALIFAPI_DATA(AlifObject*) _alifExcArithmeticError_; // the parent of the arithmetic errors
-ALIFAPI_DATA(AlifObject*) _alifExcOverflowError_; // 102
-ALIFAPI_DATA(AlifObject*) _alifExcRuntimeError_; // 103
-ALIFAPI_DATA(AlifObject*) _alifExcNotImplementedError; // 107
-ALIFAPI_DATA(AlifObject*) _alifExcSyntaxError_; // 108
-ALIFAPI_DATA(AlifObject*) _alifExcIndentationError_; // 109
-ALIFAPI_DATA(AlifObject*) _alifExcSystemError_; // 112
-ALIFAPI_DATA(AlifObject*) _alifExcSystemExit_; // 113
-ALIFAPI_DATA(AlifObject*) _alifExcTypeError_; // 114
+ALIFEXCAPI_DATA(AlifObject*) _alifExcNameError_; // 101
+ALIFEXCAPI_DATA(AlifObject*) _alifExcArithmeticError_; // the parent of the arithmetic errors
+ALIFEXCAPI_DATA(AlifObject*) _alifExcOverflowError_; // 102
+ALIFEXCAPI_DATA(AlifObject*) _alifExcRuntimeError_; // 103
+ALIFEXCAPI_DATA(AlifObject*) _alifExcNotImplementedError; // 107
+ALIFEXCAPI_DATA(AlifObject*) _alifExcSyntaxError_; // 108
+ALIFEXCAPI_DATA(AlifObject*) _alifExcIndentationError_; // 109
+ALIFEXCAPI_DATA(AlifObject*) _alifExcSystemError_; // 112
+ALIFEXCAPI_DATA(AlifObject*) _alifExcSystemExit_; // 113
+ALIFEXCAPI_DATA(AlifObject*) _alifExcTypeError_; // 114
 
-ALIFAPI_DATA(AlifObject*) _alifExcUnicodeEncodeError_; // 117
+ALIFEXCAPI_DATA(AlifObject*) _alifExcUnicodeEncodeError_; // 117
 
-ALIFAPI_DATA(AlifObject*) _alifExcValueError_; // 120
+ALIFEXCAPI_DATA(AlifObject*) _alifExcValueError_; // 120
 
-ALIFAPI_DATA(AlifObject*) _alifExcBlockingIOError_; // 124
+ALIFEXCAPI_DATA(AlifObject*) _alifExcBlockingIOError_; // 124
 
 
 ALIFAPI_FUNC(AlifObject*) alifErr_setFromErrnoWithFilenameObject(AlifObject*, AlifObject*);

@@ -11,10 +11,10 @@
 
 
 /* Compatibility aliases */
-AlifObject *_alifExcEnvironmentError_ = nullptr;  // borrowed ref
-AlifObject *_alifExcIOError_ = nullptr;  // borrowed ref
+extern "C" AlifObject *_alifExcEnvironmentError_ = nullptr;  // borrowed ref
+extern "C" AlifObject *_alifExcIOError_ = nullptr;  // borrowed ref
 #ifdef _WINDOWS
-AlifObject *_alifExcWindowsError_ = nullptr;  // borrowed ref
+extern "C" AlifObject *_alifExcWindowsError_ = nullptr;  // borrowed ref
 #endif
 
 static AlifExcState* get_excState(void) { // 28
@@ -236,7 +236,7 @@ AlifTypeObject _exc ## EXCNAME ## _ = { \
 #define MIDDLINGEXTENDSEXCEPTION(EXCBASE, EXCNAME, ALIFEXCNAME, EXCSTORE, EXCDOC) \
     static MIDDLINGEXTENDSEXCEPTIONEX( \
         EXCBASE, EXCNAME, ALIFEXCNAME, EXCSTORE, EXCDOC); \
-    AlifObject *_alifExc ## EXCNAME ## _ = (AlifObject *)&_exc ## EXCNAME ## _
+    extern "C" AlifObject *_alifExc ## EXCNAME ## _ = (AlifObject *)&_exc ## EXCNAME ## _
 
 
 
@@ -313,7 +313,7 @@ static AlifTypeObject _excBaseException_ = { // 483
 	.vectorCall = baseException_vectorCall,
 };
 
-AlifObject* _alifExcBaseException_ = (AlifObject*)&_excBaseException_; // 528
+extern "C" AlifObject* _alifExcBaseException_ = (AlifObject*)&_excBaseException_; // 528
 
 // 533
 #define SIMPLEEXTENDSEXCEPTION(EXCBASE, EXCNAME, ALIFNAME, EXCDOC) \
@@ -330,7 +330,7 @@ static AlifTypeObject _exc ## EXCNAME ## _ = { \
     .init = (InitProc)baseException_init,	\
 	.new_ = baseException_new,	\
 }; \
-AlifObject* _alifExc ## EXCNAME ## _ = (AlifObject *)&_exc ## EXCNAME ## _
+extern "C" AlifObject* _alifExc ## EXCNAME ## _ = (AlifObject *)&_exc ## EXCNAME ## _
 
 
  // 567
@@ -354,7 +354,7 @@ static AlifTypeObject _exc ## EXCNAME ## _ = { \
     .init = (InitProc)EXCSTORE ## _init,	\
 	.new_ = EXCNEW,	\
 }; \
-AlifObject* _alifExc ## EXCNAME ## _ = (AlifObject*)&_exc ## EXCNAME ## _
+extern "C" AlifObject* _alifExc ## EXCNAME ## _ = (AlifObject*)&_exc ## EXCNAME ## _
 
 
 

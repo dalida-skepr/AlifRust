@@ -1,0 +1,26 @@
+[package]
+name = "alif-all"
+version = "0.1.0"
+edition = "2021"
+
+# أرشيف واحد للمنفذ: كل الحزم كـ rlib داخل staticlib واحد، فيحمل نسخة std واحدة.
+# على لينكس لا يُستعمل (البناء هناك يربط أرشيفات كل حزمة كما هي)، وعلى ويندوز
+# هو ما يمنع تكرار rust_eh_personality عبر الأرشيفات.
+[lib]
+name = "alif_all"
+crate-type = ["staticlib"]
+
+[profile.release]
+opt-level = 3
+
+[dependencies]
+alif-ustr = { path = "../ustr" }
+alif-objects = { path = "../objects" }
+alif-types = { path = "../types" }
+alif-runtime = { path = "../runtime" }
+alif-lexer-abi = { path = "../abiport" }
+alif-parser = { path = "../parser" }
+alif-compiler = { path = "../compiler" }
+alif-eval = { path = "../eval" }
+alif-modules = { path = "../modules" }
+alif-cli = { path = "../cli" }

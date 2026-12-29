@@ -49,7 +49,10 @@ echo "== bridges (types)"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/types/bridges.cpp" -o "$HERE/types/bridges.o"
 echo "== cargo: types"
 ( cd "$HERE/types" && cargo build --release )
-$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/posix_def.cpp"   -o "$HERE/modules/posix_def.o"
+# التقسيم ثلاثة ملفات: posix_def.cpp مشترك، posix_def_posix.cpp لما يحتاج POSIX،
+# وposix_def_win.cpp لما يحتاج Win32 (يُصرَّف فارغًا خارج ويندوز).
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/posix_def.cpp"       -o "$HERE/modules/posix_def.o"
+$CXX -std=c++20 -O2 -w $INC -c "$HERE/modules/posix_def_posix.cpp" -o "$HERE/modules/posix_def_posix.o"
 echo "== bridges (runtime)"
 $CXX -std=c++20 -O2 -w $INC -DALIF_RUST_RUNTIME -c "$HERE/runtime/bridges.cpp" -o "$HERE/runtime/bridges.o"
 echo "== cargo: runtime"

@@ -1,7 +1,7 @@
-س = افتح("/tmp/alif_206_closed.alif", "ك")
+س = افتح("/tmp/alif_conformance_closed_ops.الف", "ك")
 س.اكتب("محتوى")
 س.اغلق()
-ص = افتح("/tmp/alif_206_closed.alif", "ق")
+ص = افتح("/tmp/alif_conformance_closed_ops.الف", "ق")
 ص.اغلق()
 حاول:
 	ص.اقرا()

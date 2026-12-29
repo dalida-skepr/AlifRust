@@ -112,6 +112,7 @@ def collect(root):
             files.append(rel)
     # FreezeModule's tool files are its own, not the shared interpreter set.
     files = [f for f in files if not f.startswith('source/FreezeModule/')]
+
     if not files:
         print('gen-win-sources: the interpreter set is empty, which cannot be right',
               file=sys.stderr)

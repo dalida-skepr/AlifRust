@@ -68,6 +68,73 @@ public:
 	AlifObject* weakRefList{};
 };
 
+#ifdef ALIF_RUST_MODULES
+extern "C" {
+AlifObject* alifRustBuf_seekable(void*);
+AlifObject* alifRustBuf_readable(void*);
+AlifObject* alifRustBuf_writable(void*);
+AlifObject* alifRustBuf_fileno(void*);
+AlifObject* alifRustBuf_simpleFlush(void*);
+AlifObject* alifRustBuf_closedGet(void*);
+AlifObject* alifRustBuf_readAll(void*);
+AlifObject* alifRustBuf_read1(void*, int64_t);
+int64_t alifRustC_bufBufferSize(void*);
+int32_t alifRustC_bufIsClosed(void*);
+int32_t alifRustC_bufWritable(void*);
+int32_t alifRustC_bufEnter(void*);
+void alifRustC_bufLeave(void*);
+AlifObject* alifRustC_bufReadFast(void*, int64_t);
+AlifObject* alifRustC_bufFlushAndRewind(void*);
+void alifRustC_bufResetBuf(void*);
+int64_t alifRustC_bufRawRead(void*, void*, int64_t);
+void* alifRustC_bytesAsStringBuf(void*);
+int32_t alifRustC_bytesResize(void**, int64_t);
+AlifObject* alifRustBuf_deallocWarn(void*, void*);
+int32_t alifRustBuf_closed(void*);
+
+int32_t alifRustC_bufOk(void* _self) { return ((Buffered*)_self)->ok; }
+int32_t alifRustC_bufDetached(void* _self) { return ((Buffered*)_self)->detached; }
+void* alifRustC_bufRaw(void* _self) { return (void*)((Buffered*)_self)->raw; }
+void* alifRustC_ioIdFileno(void) { return (void*)&ALIF_ID(Fileno); }
+void* alifRustC_ioStrFlush(void) { return (void*)&ALIF_STR(Flush); }
+void* alifRustC_bufGetAttr(void* _o, void* _name) {
+	return (void*)alifObject_getAttr((AlifObject*)_o, (AlifObject*)_name);
+}
+void* alifRustC_ioIdDeallocWarn(void) { return (void*)&ALIF_ID(_deallocWarn); }
+void* alifRustC_callMethodOneArg(void* _o, void* _name, void* _arg) {
+	return (void*)alifObject_callMethodOneArg((AlifObject*)_o, (AlifObject*)_name, (AlifObject*)_arg);
+}
+/* حقول القراءة المخزَّنة، من الماكروين READAHEAD وADJUST_POSITION نفسيهما */
+int64_t alifRustC_bufReadahead(void* _self) {
+	Buffered* self = (Buffered*)_self;
+	if (self->readable and self->readEnd != -1)
+		return (int64_t)(self->readEnd - self->pos);
+	return 0;
+}
+const void* alifRustC_bufBufferAt(void* _self) {
+	Buffered* self = (Buffered*)_self;
+	return (const void*)(self->buffer + self->pos);
+}
+void alifRustC_bufAdvancePos(void* _self, int64_t _n) {
+	((Buffered*)_self)->pos += (AlifSizeT)_n;
+}
+void alifRustC_bufAbsPosAdd(void* _self, int64_t _n) {
+	Buffered* self = (Buffered*)_self;
+	if (self->absPos != -1)
+		self->absPos += (AlifOffT)_n;
+}
+void* alifRustC_ioIdRead(void) { return (void*)&ALIF_ID(Read); }
+void* alifRustC_ioIdReadAll(void) { return (void*)&ALIF_ID(ReadAll); }
+int64_t alifRustC_bytesGetSize(void* _o) {
+	return (int64_t)ALIFBYTES_GET_SIZE((AlifObject*)_o);
+}
+/* alifBytes_concat ترجع void في هذا المشروع، فتُترك نتيجتها كما تُركت في المرجع */
+void alifRustC_bytesConcat(void** _dst, void* _src) {
+	alifBytes_concat((AlifObject**)_dst, (AlifObject*)_src);
+}
+}
+#endif
+
 //* todo
 static AlifIntT _enterBuffered_busy(Buffered *self) { // 289
 	AlifIntT relaxLocking{};
@@ -176,6 +243,7 @@ static AlifIntT buffered_traverse(Buffered* self, VisitProc visit, void* arg) { 
 	return 0;
 }
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered__deallocWarn(Buffered* self, AlifObject* source) { // 470
 	if (self->ok and self->raw) {
 		AlifObject* r{};
@@ -187,15 +255,27 @@ static AlifObject* _io_Buffered__deallocWarn(Buffered* self, AlifObject* source)
 	}
 	return ALIF_NONE;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered__deallocWarn(Buffered* self, AlifObject* source) {
+	return alifRustBuf_deallocWarn((void*)self, (void*)source);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_simpleFlushImpl(Buffered* _self) { // 497
 	CHECK_INITIALIZED(_self);
 	return alifObject_callMethodNoArgs(_self->raw, &ALIF_STR(Flush));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_simpleFlushImpl(Buffered* _self) {
+	return alifRustBuf_simpleFlush((void*)_self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifIntT buffered_closed(Buffered* _self) { // 505
 	AlifIntT closed{};
 	AlifObject* res{};
@@ -207,12 +287,23 @@ static AlifIntT buffered_closed(Buffered* _self) { // 505
 	ALIF_DECREF(res);
 	return closed;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifIntT buffered_closed(Buffered* _self) {
+	return alifRustBuf_closed((void*)_self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_closedGetImpl(Buffered* self) { // 525
 	CHECK_INITIALIZED(self)
 		return alifObject_getAttr(self->raw, &ALIF_ID(Closed));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_closedGetImpl(Buffered* self) {
+	return alifRustBuf_closedGet((void*)self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 static AlifObject* _io_Buffered_closeImpl(Buffered* self) { // 538
@@ -271,28 +362,52 @@ end:
 }
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_seekableImpl(Buffered* self) { // 624
 	CHECK_INITIALIZED(self);
 	return alifObject_callMethodNoArgs(self->raw, &ALIF_ID(Seekable));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_seekableImpl(Buffered* self) {
+	return alifRustBuf_seekable((void*)self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_readableImpl(Buffered* self) { // 637
 	CHECK_INITIALIZED(self);
 	return alifObject_callMethodNoArgs(self->raw, &ALIF_ID(Readable));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_readableImpl(Buffered* self) {
+	return alifRustBuf_readable((void*)self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_writableImpl(Buffered* _self) { // 650
 	CHECK_INITIALIZED(_self);
 	return alifObject_callMethodNoArgs(_self->raw, &ALIF_ID(Writable));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_writableImpl(Buffered* _self) {
+	return alifRustBuf_writable((void*)_self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_filenoImpl(Buffered* _self) { // 694
 	CHECK_INITIALIZED(_self);
 	return alifObject_callMethodNoArgs(_self->raw, &ALIF_ID(Fileno));
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_filenoImpl(Buffered* _self) {
+	return alifRustBuf_fileno((void*)_self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 static AlifObject* _bufferedWriter_flushUnlocked(Buffered*); // 717
@@ -300,6 +415,52 @@ static void _bufferedReader_resetBuf(Buffered*); // 720
 static AlifObject* _bufferedReader_readAll(Buffered*); // 727
 static AlifObject* _bufferedReader_readFast(Buffered*, AlifSizeT); // 728
 static AlifSizeT _bufferedReader_rawRead(Buffered*, char*, AlifSizeT); // 732
+
+/* جسور read1Impl: كل ما تحتاجه دوالُّ باقية في ++C، فتُنادى ولا تُنسخ.
+   الماكروان ENTER_BUFFERED وLEAVE_BUFFERED يفكّان وسيطهما، فمتغيّر محلي أولًا. */
+static AlifObject* buffered_flushAndRewindUnlocked(Buffered*); // 892، معرَّفة بعد هذا الموضع
+extern "C" {
+int64_t alifRustC_bufBufferSize(void* _self) {
+	return (int64_t)((Buffered*)_self)->bufferSize;
+}
+/* IS_CLOSED كما هو معرَّف في هذا الملف */
+int32_t alifRustC_bufIsClosed(void* _self) {
+	Buffered* self = (Buffered*)_self;
+	if (!self->buffer)
+		return 1;
+	return self->fastClosedChecks ? (_alifFileIO_closed(self->raw) ? 1 : 0)
+		: alifRustBuf_closed(_self);
+}
+int32_t alifRustC_bufWritable(void* _self) {
+	return ((Buffered*)_self)->writable ? 1 : 0;
+}
+int32_t alifRustC_bufEnter(void* _self) {
+	Buffered* self = (Buffered*)_self;
+	return ENTER_BUFFERED(self) ? 1 : 0;
+}
+void alifRustC_bufLeave(void* _self) {
+	Buffered* self = (Buffered*)_self;
+	LEAVE_BUFFERED(self);
+}
+AlifObject* alifRustC_bufReadFast(void* _self, int64_t _n) {
+	return _bufferedReader_readFast((Buffered*)_self, (AlifSizeT)_n);
+}
+AlifObject* alifRustC_bufFlushAndRewind(void* _self) {
+	return buffered_flushAndRewindUnlocked((Buffered*)_self);
+}
+void alifRustC_bufResetBuf(void* _self) {
+	_bufferedReader_resetBuf((Buffered*)_self);
+}
+int64_t alifRustC_bufRawRead(void* _self, void* _buf, int64_t _n) {
+	return (int64_t)_bufferedReader_rawRead((Buffered*)_self, (char*)_buf, (AlifSizeT)_n);
+}
+void* alifRustC_bytesAsStringBuf(void* _o) {
+	return (void*)ALIFBYTES_AS_STRING((AlifObject*)_o);
+}
+int32_t alifRustC_bytesResize(void** _res, int64_t _n) {
+	return (int32_t)_alifBytes_resize((AlifObject**)_res, (AlifSizeT)_n);
+}
+}
 
 
 
@@ -439,6 +600,7 @@ static AlifObject* _io_Buffered_readImpl(Buffered* self, AlifSizeT n) { // 976
 }
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _io_Buffered_read1Impl(Buffered* self, AlifSizeT n) { // 1018
 	AlifSizeT have{}, r{};
 	AlifObject* res = nullptr;
@@ -489,6 +651,11 @@ static AlifObject* _io_Buffered_read1Impl(Buffered* self, AlifSizeT n) { // 1018
 		_alifBytes_resize(&res, r);
 	return res;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _io_Buffered_read1Impl(Buffered* self, AlifSizeT n) {
+	return alifRustBuf_read1((void*)self, (int64_t)n);
+}
+#endif /* ALIF_RUST_MODULES */
 
 static void _bufferedReader_resetBuf(Buffered* self) { // 1556
 	self->readEnd = -1;
@@ -570,6 +737,7 @@ static AlifSizeT _bufferedReader_rawRead(Buffered* self, char* start, AlifSizeT 
 }
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _bufferedReader_readAll(Buffered* self) { // 1667
 	AlifSizeT currentSize{};
 	AlifObject* res = nullptr, * data = nullptr, * tmp = nullptr, * chunks = nullptr, * readall{};
@@ -658,6 +826,11 @@ cleanup:
 	ALIF_XDECREF(chunks);
 	return res;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _bufferedReader_readAll(Buffered* self) {
+	return alifRustBuf_readAll((void*)self);
+}
+#endif /* ALIF_RUST_MODULES */
 
 
 static AlifObject* _bufferedReader_readFast(Buffered* self, AlifSizeT n) { // 1759
