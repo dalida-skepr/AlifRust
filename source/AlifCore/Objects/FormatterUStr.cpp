@@ -989,15 +989,6 @@ void alifRustC_fmtFreeLocale(void* _locale) {
 	free_localeInfo((LocaleInfo*)_locale);
 }
 
-int64_t alifRustC_fmtInsertGrouping(int64_t _digits, int64_t _minWidth, const char* _grouping,
-		AlifObject* _sep, uint32_t* _maxchar) {
-	AlifUCS4 maxchar = (AlifUCS4)*_maxchar;
-	AlifSizeT r = _alifUStr_insertThousandsGrouping(nullptr, 0, nullptr, 0,
-		(AlifSizeT)_digits, (AlifSizeT)_minWidth, _grouping, _sep, &maxchar);
-	*_maxchar = (uint32_t)maxchar;
-	return (int64_t)r;
-}
-
 uint32_t alifRustC_fmtMaxCharOf(AlifObject* _o) {
 	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
 }
@@ -1042,13 +1033,6 @@ uint32_t alifRustC_fmtReadAt(void* _w, int64_t _pos) {
 
 uint32_t alifRustC_fmtToUpperChar(uint32_t _c) {
 	return (uint32_t)ALIF_TOUPPER((AlifUCS4)_c);
-}
-
-int64_t alifRustC_fmtGroupInto(void* _w, int64_t _nGrouped, AlifObject* _digits, int64_t _dPos,
-		int64_t _nDigits, int64_t _minWidth, const char* _grouping, AlifObject* _sep) {
-	return (int64_t)_alifUStr_insertThousandsGrouping((AlifUStrWriter*)_w, (AlifSizeT)_nGrouped,
-		_digits, (AlifSizeT)_dPos, (AlifSizeT)_nDigits, (AlifSizeT)_minWidth, _grouping, _sep,
-		nullptr);
 }
 
 int64_t alifRustC_fmtWriterPos(void* _w) { return (int64_t)((AlifUStrWriter*)_w)->pos; }

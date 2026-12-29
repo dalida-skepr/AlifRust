@@ -639,7 +639,11 @@ pub unsafe extern "C" fn alifRustFormat_calcNumberWidths(
         s.n_grouped_digits = 0;
     } else {
         let mut grouping_maxchar: u32 = 0;
-        s.n_grouped_digits = alifRustC_fmtInsertGrouping(
+        s.n_grouped_digits = alifRustFormat_insertGrouping(
+            core::ptr::null_mut(),
+            0,
+            core::ptr::null_mut(),
+            0,
             s.n_digits,
             s.n_min_width,
             li.grouping,
@@ -686,6 +690,137 @@ pub unsafe extern "C" fn alifRustFormat_calcNumberWidths(
         + s.n_decimal + s.n_remainder + s.n_r_padding
 }
 
+// ---- التجميع: insertThousandsGrouping ----
+//
+// الخوارزمية كاملة في رست: مولّد عروض التجميع (`GroupGenerator`)، وملء الأصفار
+// والفاصل والأرقام، وحساب الطول النهائي. الكتابة الأولية تبقى في ++C خلف
+// الجسور نفسها التي يستعملها `fill_number`. ودالة ++C
+// `_alifUStr_insertThousandsGrouping` تبقى كما هي للمرجع: هذه الشريحة لا تلمس
+// UStrObject.cpp، فمسار ++C لم يتغيّر.
+
+struct GroupGenerator {
+    grouping: *const u8,
+    previous: i64,
+    i: i64,
+}
+
+/// `groupGenerator_next`: العرض التالي، أو 0 عند النهاية.
+unsafe fn group_generator_next(g: &mut GroupGenerator) -> i64 {
+    let ch = *g.grouping.offset(g.i as isize) as i8 as i64;
+    if ch == 0 {
+        return g.previous;
+    }
+    if ch == 127 {
+        return 0;
+    }
+    g.previous = ch;
+    g.i += 1;
+    ch
+}
+
+unsafe fn grouping_fill(writer: P, buffer_pos: &mut i64, digits: P, digits_pos: &mut i64,
+                        n_chars: i64, n_zeros: i64, sep: P, sep_len: i64, maxchar: *mut u32) {
+    if writer.is_null() {
+        if *maxchar == 127 && !sep.is_null() {
+            let m = alifRustC_fmtMaxCharOf(sep);
+            if m > *maxchar {
+                *maxchar = m;
+            }
+        }
+        return;
+    }
+    if !sep.is_null() {
+        *buffer_pos -= sep_len;
+        alifRustC_fmtCopyAt(writer, *buffer_pos, sep, 0, sep_len);
+    }
+    *buffer_pos -= n_chars;
+    *digits_pos -= n_chars;
+    alifRustC_fmtCopyAt(writer, *buffer_pos, digits, *digits_pos, n_chars);
+    if n_zeros != 0 {
+        *buffer_pos -= n_zeros;
+        alifRustC_fmtFillAt(writer, *buffer_pos, n_zeros, '0' as u32);
+    }
+}
+
+/// `_alifUStr_insertThousandsGrouping`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_insertGrouping(
+    writer: P,
+    n_buffer: i64,
+    digits: P,
+    d_pos: i64,
+    n_digits: i64,
+    min_width: i64,
+    grouping: *const u8,
+    thousands_sep: P,
+    maxchar: *mut u32,
+) -> i64 {
+    let mut min_width = if min_width < 0 { 0 } else { min_width };
+    let mut count: i64 = 0;
+    let mut use_separator = false;
+    let mut remaining = n_digits;
+    let mut g = GroupGenerator { grouping, previous: 0, i: 0 };
+    let sep_len = if thousands_sep.is_null() { 0 } else { alifRustC_fmtLen(thousands_sep) };
+    let mut digits_pos = d_pos + n_digits;
+    let mut buffer_pos = if writer.is_null() {
+        n_buffer
+    } else {
+        alifRustC_fmtWriterPos(writer) + n_buffer
+    };
+
+    if writer.is_null() {
+        *maxchar = 127;
+    }
+
+    let mut loop_broken = false;
+    loop {
+        let raw = group_generator_next(&mut g);
+        if raw <= 0 {
+            break;
+        }
+        let cap = if remaining > min_width { remaining } else { min_width };
+        let cap = if cap > 1 { cap } else { 1 };
+        let len = if raw < cap { raw } else { cap };
+        let n_zeros = if len - remaining > 0 { len - remaining } else { 0 };
+        let n_chars = {
+            let m = if remaining < len { remaining } else { len };
+            if m > 0 { m } else { 0 }
+        };
+
+        count += (if use_separator { sep_len } else { 0 }) + n_zeros + n_chars;
+
+        let sep = if use_separator { thousands_sep } else { core::ptr::null_mut() };
+        grouping_fill(writer, &mut buffer_pos, digits, &mut digits_pos, n_chars, n_zeros, sep,
+                      sep_len, maxchar);
+
+        use_separator = true;
+        remaining -= n_chars;
+        min_width -= len;
+
+        if remaining <= 0 && min_width <= 0 {
+            loop_broken = true;
+            break;
+        }
+        min_width -= sep_len;
+    }
+
+    if !loop_broken {
+        let cap = if remaining > min_width { remaining } else { min_width };
+        let len = if cap > 1 { cap } else { 1 };
+        let n_zeros = if len - remaining > 0 { len - remaining } else { 0 };
+        let n_chars = {
+            let m = if remaining < len { remaining } else { len };
+            if m > 0 { m } else { 0 }
+        };
+        count += (if use_separator { sep_len } else { 0 }) + n_zeros + n_chars;
+        let sep = if use_separator { thousands_sep } else { core::ptr::null_mut() };
+        grouping_fill(writer, &mut buffer_pos, digits, &mut digits_pos, n_chars, n_zeros, sep,
+                      sep_len, maxchar);
+    }
+
+    count
+}
+
 // ---- الكتابة: fill_number ----
 //
 // الترتيب كله في رست: الحشو الأيسر، الإشارة، البادئة (ورفعها إلى كبير إن طُلب)،
@@ -699,8 +834,6 @@ extern "C" {
     fn alifRustC_fmtWriteAt(writer: P, pos: i64, c: u32);
     fn alifRustC_fmtReadAt(writer: P, pos: i64) -> u32;
     fn alifRustC_fmtToUpperChar(c: u32) -> u32;
-    fn alifRustC_fmtGroupInto(writer: P, nGrouped: i64, digits: P, dPos: i64, nDigits: i64,
-        minWidth: i64, grouping: *const u8, sep: P) -> i64;
     fn alifRustC_fmtWriterPos(writer: P) -> i64;
     fn alifRustC_fmtSetWriterPos(writer: P, pos: i64);
     fn alifRustC_fmtSetSystemError(msg: *const c_char);
@@ -752,8 +885,9 @@ pub unsafe extern "C" fn alifRustFormat_fillNumber(
     if s.n_digits != 0 {
         // التجميع يكتب عند موضع الكاتب لا عند موضع محلي، وهو يتقدّم بنفسه.
         alifRustC_fmtSetWriterPos(writer, pos);
-        let r = alifRustC_fmtGroupInto(writer, s.n_grouped_digits, digits, d_pos, s.n_digits,
-                                       s.n_min_width, li.grouping, li.thousands_sep);
+        let r = alifRustFormat_insertGrouping(writer, s.n_grouped_digits, digits, d_pos, s.n_digits,
+                                              s.n_min_width, li.grouping, li.thousands_sep,
+                                              core::ptr::null_mut());
         if r == -1 {
             return -1;
         }
@@ -806,8 +940,6 @@ extern "C" {
     fn alifRustC_fmtEmptyStr() -> P;
     fn alifRustC_fmtLocaleLayoutOffsets(out: *mut u64, n: i32) -> i32;
     fn alifRustC_fmtFreeLocale(locale: *mut c_void);
-    fn alifRustC_fmtInsertGrouping(digits: i64, minWidth: i64, grouping: *const u8,
-        sep: P, maxchar: *mut u32) -> i64;
     fn alifRustC_fmtMaxCharOf(o: P) -> u32;
     fn alifRustC_fmtNfwLayoutOffsets(out: *mut u64, n: i32) -> i32;
     fn alifRustC_fmtLongToBase(o: P, base: i32) -> P;
