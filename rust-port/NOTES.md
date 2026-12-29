@@ -4847,3 +4847,27 @@ buffer-field accessors, with `readFast` and `readImpl` after it.
   إلى 574 برنامجًا.
 - الدرس: «احذف مجلد البناء» تعني `linuxBuild/build` و`rust-port/*/target`، لا
   `linuxBuild` كلها — فيه ثلاثة ملفات متتبَّعة.
+
+## `_bufferedReader_readAll`: ما يجب أن يُنقل حرفيًا، وفَرْعٌ لا يُبلَغ (٢٩ ديسمبر)
+
+قُرئ الجسم كاملًا قبل الكتابة، وخرج منه شيء يجب أن يُقال قبل النقل:
+
+- **الفرع الأول** (الصفة `readall` موجودة على الخام) يُرجع بايتات الخام كما هي، وهو
+  المسار الذي يسلكه كل برنامج في المدونة: `FileIO` تعرّف `readall`، فـ`اقرا()` على
+  قارئ ملف مخزَّن تنتهي هنا.
+- **الفرع الثاني** (لا `readall`: حلقة `chunks` ثم `alifBytes_join`) **لا يُبلَغ** في
+  المدونة، وفيه عيب قائم: عند نهاية التدفق مع `currentSize != 0`، سطر
+  `alifBytes_join` معلَّق في ++C، فيُسنَد `res = tmp` و`tmp` هو nullptr. أي أن
+  الدالة تُرجع nullptr بلا استثناء مرفوع، وهذا ما يسمّيه المفسّر
+  «SystemError: returned NULL without setting an exception». **يُسجَّل ولا يُصلَح**،
+  ويُنقل حرفيًا عند النقل: إصلاحه أثناء نقل شريحة يعني تغيير سلوك لم يُطلب.
+- **قاعدة النقل** إذن: `_bufferedReader_readAll` تُنقل بحرفها، بما في ذلك الفرع
+  الميت، ويُقاس أثرها في البوابة بالبرامج الأربعة عشر التي تستدعي `اقرا()` بلا
+  وسيط. إن لم يسقط منها شيء عند التخريب، فالشريحة لم تكن حيّة وأُعيدت.
+
+الجسور المطلوبة (14، كلها في `BufferedIO.cpp` تحت `ALIF_RUST_MODULES`، على نمط
+`alifRustC_bufOk`): `readahead` (من `READAHEAD`)، `bufferAt`، `advancePos`،
+`bytesFromStringAndSize`، `callNoArgs`، `bytesCheck`، `bytesGetSize`، `bytesConcat`،
+`listNew`، `listAppend`، `setTypeError`، `xincref`، `decref`، و`nonePtr` (موجود).
+`alifRustC_ioGetOptionalAttr` موجود بالفعل، ولا حاجة إلى `alifBytes_join` لأنه
+معلَّق في المرجع نفسه.
