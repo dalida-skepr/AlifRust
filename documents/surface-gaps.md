@@ -1,5 +1,16 @@
 # What the language does not have
 
+**A user class is a bag of attributes and methods.** Nothing in the builtin layer dispatches to a
+user dunder: length, iteration, indexing, membership, equality, `نص`, dict key and set member are all
+answered by the builtin type of the object and never by the class. `__طول__`, `__تكرار__`, `__فهرس__`
+and `__احتواء__` on a class are never consulted (objabs01_protocol_gap); `__eq__` is ignored and
+`in` is an identity scan (dunder02, dunder03); `__نص__` is ignored and printing an instance yields an
+address; an instance cannot be a dict key or a set member at all (dunder04, dunder06). A class can
+therefore not be made sequence-like, sized, iterable, comparable or hashable in this language.
+
+That one sentence decides what in the Abstract layer is even reachable from the language, and it is
+the reason the object-model lane should read this page before porting that file.
+
 Measured, with the program behind each line. This is the list a reader needs when asking "can I do X
 here", as opposed to `documents/disabled-calls.md`, which is about code that exists and is disabled.
 
