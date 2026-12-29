@@ -24,6 +24,15 @@ typedef class TextIO TextIO;
 
 #include "clinic/TextIO.cpp.h" // 33
 
+#ifdef ALIF_RUST_MODULES
+/* الدالتان المنقولتان إلى رست: الإعلان هنا لأن مواقع الحارس في وسط الملف،
+   وتعريفات الجسور الأخرى في آخره. */
+extern "C" {
+AlifObject* alifRustText_readline(void*, int64_t);
+AlifObject* alifRustText_readlineImpl(void*, int64_t);
+}
+#endif
+
 
 
 
@@ -1305,6 +1314,7 @@ AlifSizeT _alifIO_findLineEnding(AlifIntT translated,
 }
 
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _textIOWrapper_readline(TextIO* self, AlifSizeT limit) { // 2184
 	AlifObject* line = nullptr, * chunks = nullptr, * remaining = nullptr;
 	AlifSizeT start{}, endpos{}, chunked{}, offset_to_buffer{};
@@ -1453,11 +1463,22 @@ error:
 	ALIF_XDECREF(line);
 	return nullptr;
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _textIOWrapper_readline(TextIO* self, AlifSizeT limit) {
+	return alifRustText_readline((void*)self, (int64_t)limit);
+}
+#endif /* ALIF_RUST_MODULES */
 
+#ifndef ALIF_RUST_MODULES
 static AlifObject* _ioTextIOWrapper_readlineImpl(TextIO* self, AlifSizeT size) { // 2350
 	CHECK_ATTACHED(self);
 	return _textIOWrapper_readline(self, size);
 }
+#else /* ALIF_RUST_MODULES */
+static AlifObject* _ioTextIOWrapper_readlineImpl(TextIO* self, AlifSizeT size) {
+	return alifRustText_readlineImpl((void*)self, (int64_t)size);
+}
+#endif /* ALIF_RUST_MODULES */
 
 static AlifObject* _ioTextIOWrapper_filenoImpl(TextIO* self) { // 3033
 	CHECK_ATTACHED(self);
@@ -1600,3 +1621,62 @@ AlifTypeSpec _textIOWrapperSpec_ = { // 3394
 			  ALIF_TPFLAGS_IMMUTABLETYPE),
 	.slots = _textIOWrapperSlots_,
 };
+
+#ifdef ALIF_RUST_MODULES
+/* حقول الغلاف النصي التي تحتاجها readline المنقولة. الوصول إلى الحقول لا يُنقل:
+   البنية محلية لهذا الملف، فتبقى الجسور هنا. */
+extern "C" {
+void* alifRustC_textDecodedChars(void* _self) {
+	return (void*)((TextIO*)_self)->decodedChars;
+}
+int64_t alifRustC_textDecodedCharsUsed(void* _self) {
+	return (int64_t)((TextIO*)_self)->decodedCharsUsed;
+}
+void alifRustC_textSetDecodedCharsUsed(void* _self, int64_t _v) {
+	((TextIO*)_self)->decodedCharsUsed = (AlifSizeT)_v;
+}
+void alifRustC_textClearSnapshot(void* _self) {
+	TextIO* self = (TextIO*)_self;
+	ALIF_CLEAR(self->snapshot);
+}
+/* الأعلام الثلاثة في نداء واحد: readtranslate وreaduniversal حرفان، وreadnl مرجع */
+void alifRustC_textReadFlags(void* _self, int32_t* _translate, int32_t* _universal,
+	void** _nl)
+{
+	TextIO* self = (TextIO*)_self;
+	*_translate = self->readtranslate ? 1 : 0;
+	*_universal = self->readuniversal ? 1 : 0;
+	*_nl = (void*)self->readnl;
+}
+/* ---- الدوال الساكنة التي تُنادى ولا تُنسخ، وحارسا الإغلاق والربط ----
+   الحارس يبقى ماكرو في ++C ويُغلَّف هنا: الماكرو يُرجع nullptr من الدالة المحيطة
+   عند الفشل، فالجسر يرجع ALIF_TRUE عند النجاح فقط. */
+int32_t alifRustC_textWriteFlush(void* _self) {
+	return (int32_t)_textIOWrapper_writeFlush((TextIO*)_self);
+}
+int32_t alifRustC_textReadChunk(void* _self, int64_t _hint) {
+	return (int32_t)textIOWrapper_readChunk((TextIO*)_self, (AlifSizeT)_hint);
+}
+void alifRustC_textSetDecodedChars(void* _self, void* _chars) {
+	textIOWrapper_setDecodedChars((TextIO*)_self, (AlifObject*)_chars);
+}
+/* سبعة وسائط: الأعلام الثلاثة تُمرَّر كما هي، والناتج الثاني عبر consumed */
+int64_t alifRustC_findLineEnding(int32_t _translated, int32_t _universal, void* _readnl,
+	int32_t _kind, const char* _start, const char* _end, int64_t* _consumed)
+{
+	return (int64_t)_alifIO_findLineEnding(_translated, _universal, (AlifObject*)_readnl,
+		_kind, _start, _end, (AlifSizeT*)_consumed);
+}
+int32_t alifRustC_ioTrapEintr(void) { return (int32_t)_alifIO_trapEintr(); }
+void* alifRustC_textCheckClosed(void* _self) {
+	TextIO* self = (TextIO*)_self;
+	CHECK_CLOSED(self);
+	return (void*)ALIF_TRUE;
+}
+void* alifRustC_textCheckAttached(void* _self) {
+	TextIO* self = (TextIO*)_self;
+	CHECK_ATTACHED(self);
+	return (void*)ALIF_TRUE;
+}
+}
+#endif /* ALIF_RUST_MODULES */

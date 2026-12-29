@@ -389,6 +389,19 @@ So, for any script the pipeline invokes:
   `export PATH=$HOME/.cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo`.
   The script also deletes every object and runs a PGO pass, so a run that hits a wall-clock limit must be
   resumed with the plain `make release` and the same eight flags - it does not restart cleanly.
+- **A number is only worth the binary it came from.** `linuxBuild/Makefile` has no default for
+  `USE_RUST_EVAL`, so a plain `make release` silently builds the C++ eval loop - and the same is true of
+  every other `USE_RUST_*` switch that is not on by default. Any figure quoted from a build names the
+  binary path and its build time; for eval that means the Rust-loop binary, not `build/alif`. Two lanes
+  have already produced counts from different binaries that looked comparable and were not.
+- **Two ways an implementation gets selected, and a port is only real when you can say which one is
+  running.** The lexer and eval loop use `switch_prep` + `objcopy` to rename the C++ symbol and keep
+  *both* implementations in one binary. The runtime, types, strings and modules crates use a
+  preprocessor guard instead (`#ifndef ALIF_RUST_<CRATE>`): the C++ body is compiled out and the call
+  site is an `extern "C"` reference to a `#[no_mangle]` symbol in the crate's static library, so only
+  one implementation is ever linked. That is why a bare `make release` silently runs the C++ `_io`
+  and `BufferedIO` code - `ALIF_RUST_MODULES` is defined only under `USE_RUST_MODULES=1` - and why a
+  sabotage aimed at a guarded function has to be run in the profile where its macro is on.
 - `linuxBuild/Makefile` is generated: `configure` rewrites it from `linuxBuild/Makefile.in`, so a hand edit to `Makefile` alone disappears the next time anyone runs `./configure` (which the eval gate does). Add the change to `Makefile.in` and regenerate.
 - Switching a `USE_RUST_*` flag that changes `CPPFLAGS` (today `USE_RUST_CLI`, which adds `-DALIF_RUST_CLI=1`) needs `rm -f build/obj/Alif/alif.o`, not just `rm -f build/alif`: `make` does not rebuild an object because a `CPPFLAGS` define changed. Turn it on without the rm and the link dies on `undefined reference to alifRustCli_main`; turn it off without the rm and the stale object silently ships the C++ CLI, which looks like it worked. The workflow does the rm; the Makefile does not.
 - Latin-named methods cannot be written in Alif source at all, so a test for one can only reach it from inside the module; plan the test that way instead of assuming a spelling problem.
@@ -397,6 +410,24 @@ So, for any script the pipeline invokes:
 - The repo contains earlier modified files that are not our work: add only your own paths to git, never `git add -A`.
 - Traps, measurements and working steps are kept in `rust-port/NOTES.md` (the Rust crates live in
   `rust-port/`; `rust-port/build.sh` builds the libraries the Rust make paths need).
+
+## دالة محروسة في `BufferedIO.cpp` تعني ثلاثة مواضع إدراج، لا موضعًا
+
+تخريب النقل في `_io` يمرّ بثلاث نقاط في الملف نفسه:
+
+1. **الإعلانات** في كتلة `extern "C"` العليا (`alifRustBuf_*` و`alifRustC_*`).
+2. **الجسور** التي تنادي دوالَّ ++C الباقية — وتوضع **بعد** تعريفات المقدَّمات
+   التي تناديها، لا داخل كتلة `extern "C"` قائمة.
+3. **الجسم**: `#ifndef ALIF_RUST_MODULES` حول الأصل، و`#else` مع مُحوِّل رست.
+
+كتبتُ الثلاثة في تصحيح واحد في شريحة `read1Impl` فكلّفت نافذة: كتلة `extern "C"`
+في غير موضعها تبتلع كل تعريف بعدها بروابط C، والخطأ يظهر بعيدًا عن سببه
+(`conflicting declaration ... with 'C' linkage` في كل جدول clinic). الترتيب الذي
+يعمل: الموضع أولًا ومعه تصريف الملف وحده، ثم الجسور، ثم الجسم.
+
+وتفصيل ثانٍ من العائلة نفسها: `ENTER_BUFFERED` و`LEAVE_BUFFERED` يفكّان وسيطهما،
+فـ`ENTER_BUFFERED((Buffered*)_self)` تصير `(Buffered*)(_self->lock)` على `void*`
+ولا تُصرَّف. اربط `Buffered* self = (Buffered*)_self;` أولًا.
 
 ## A prerequisite is not a link input
 
@@ -760,7 +791,13 @@ confident wrong hash is produced - the first pinned build here returned
 resumed objects built by the previous toolchain.
 
 So: after changing the pin, delete `linuxBuild/build` and every
-`rust-port/*/target` before building. With that, a clean build at `d4d5688c`
+`rust-port/*/target` before building. Delete those two paths and nothing more:
+`linuxBuild/` also holds three **tracked** files - `configure`, `Makefile.in`
+and the generated `Makefile` - so `rm -rf linuxBuild` leaves a tree that cannot
+be configured again (there is no top-level `configure` to regenerate from), and
+git only says so as three silent deletions. That cost one window on 29 Dec.
+
+With `linuxBuild/build` and the targets deleted, a clean build at `d4d5688c`
 produced `164af019` at 7,443,600 on a third box - the archive - which is the only
 evidence that the pin is right.
 

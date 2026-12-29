@@ -122,11 +122,21 @@
     </ClCompile>
     <!-- The POSIX entry points of the modules family and the runtime bridge are
          Linux sources: time_def.cpp uses clock_nanosleep/TIMER_ABSTIME/tm_gmtoff,
-         posix_def.cpp includes dirent.h, runtime/bridges.cpp calls unsetenv.
-         Windows keeps its own C++ module layer (source/Modules/*Module.cpp) and
-         its C++ runtime for now, so those two families are not ported on this
-         platform yet. Stated here rather than hidden: a Windows binary whose
-         modules and runtime are C++ is not the Linux binary. -->
+         runtime/bridges.cpp calls unsetenv, and posix_def_posix.cpp is POSIX by
+         construction. Windows keeps its own C++ module layer
+         (source/Modules/*Module.cpp) and its C++ runtime for now, so those two
+         families are not ported on this platform yet. Stated here rather than
+         hidden: a Windows binary whose modules and runtime are C++ is not the
+         Linux binary.
+
+         posix_def.cpp is now SPLIT, and that matters the day Windows starts
+         linking the modules crate (it does not today: no alif_modules on this
+         project's link line). At that moment this file must include
+         posix_def.cpp (the 30 shared entry points) and posix_def_win.cpp, and
+         exclude posix_def_posix.cpp. Including posix_def.cpp before that day
+         fails on alifRustPosix_* and on alifInit_posix clashing with the C++
+         module. scripts/check-posix-entrypoints.py names every entry point the
+         link is missing, so the day is not a guess. -->
     <ClCompile Include="..\rust-port\objects\bridges.cpp">
       <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
            they all default to the same bridges.obj in one IntDir: with /MP
@@ -308,6 +318,12 @@
 "$(LocalDebuggerCommand)" Importlib._bootstrap_external "$(ProjectDir)..\library\مكتبة_الاستيراد\برنامج_الاقلاع_الخارجي.alif" Importlib._bootstrap_external.h &amp;&amp; move Importlib._bootstrap_external.h "$(ProjectDir)..\source\AlifCore\Include\Main\FrozenModules"</Command>
     </PostBuildEvent>
   </ItemDefinitionGroup>
+  <!-- فحص رموز وحدة نظام_التشغيل بعد الربط: كل اسم تناديه posix.rs يجب أن
+       يُحلّ. القائمة مشتقّة من posix.rs، فالرمز الناقص يفشل البناء هنا بدل أن
+       يفشل في وقت التشغيل. الفحص يثبت الحلّ لا أن جسم رست هو المنفَّذ. -->
+  <Target Name="CheckPosixEntrypoints" AfterTargets="Link">
+    <Exec Command="python &quot;$(ProjectDir)..\scripts\check-posix-entrypoints.py&quot; &quot;$(TargetPath)&quot;" />
+  </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
