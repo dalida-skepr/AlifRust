@@ -140,6 +140,34 @@
     </ClCompile>
     <ClCompile Include="..\rust-port\ustr\bridges.cpp" />
     <ClCompile Include="..\rust-port\ustr\switch.cpp" />
+    <!-- The C++ side of every ported family: the bridges that carry the data
+         across, the shims where a family needs one, and the switch that owns
+         each original name so the crate is what a call site reaches. Linux
+         builds these from the Makefile; here they have to be files of the
+         project, or the crate is in the link and nothing calls it. -->
+    <ClCompile Include="..\rust-port\abiport\shim.cpp" />
+    <ClCompile Include="..\rust-port\abiport\lexer_switch.cpp" />
+    <ClCompile Include="..\rust-port\parser\bridges.cpp" />
+    <ClCompile Include="..\rust-port\parser\shim.cpp" />
+    <ClCompile Include="..\rust-port\compiler\bridges.cpp" />
+    <ClCompile Include="..\rust-port\compiler\bridges_extra.cpp" />
+    <ClCompile Include="..\rust-port\compiler\bridges_extra_gen.cpp" />
+    <ClCompile Include="..\rust-port\compiler\compiler_switch.cpp" />
+    <ClCompile Include="..\rust-port\eval\bridges.cpp" />
+    <ClCompile Include="..\rust-port\eval\eval_switch.cpp" />
+    <ClCompile Include="..\rust-port\cli\bridges.cpp" />
+    <ClCompile Include="..\rust-port\modules\bridges.cpp" />
+    <ClCompile Include="..\rust-port\modules\math_def.cpp" />
+    <ClCompile Include="..\rust-port\modules\codecs_def.cpp" />
+    <ClCompile Include="..\rust-port\modules\random_def.cpp" />
+    <ClCompile Include="..\rust-port\modules\time_def.cpp" />
+    <ClCompile Include="..\rust-port\modules\signal_def.cpp" />
+    <ClCompile Include="..\rust-port\modules\posix_def.cpp" />
+    <ClCompile Include="..\rust-port\types\bridges.cpp" />
+    <ClCompile Include="..\rust-port\types\types_switch.cpp" />
+    <ClCompile Include="..\rust-port\runtime\bridges.cpp" />
+    <ClCompile Include="..\rust-port\objects\bridges.cpp" />
+    <ClCompile Include="..\rust-port\objects\switch.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\UTF8Tokenizer.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\WeakRefObject.cpp" />
     <ClCompile Include="..\source\AlifCore\Objects\WinConsoleIO.cpp" />
@@ -232,7 +260,7 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>pathcch.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_modules.lib;alif_types.lib;alif_runtime.lib;alif_ustr.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
     <PostBuildEvent>
       <Command>"$(LocalDebuggerCommand)" GetPath "$(ProjectDir)..\source\Modules\تحديد_المسارات.alif" GetPath.h &amp;&amp; move GetPath.h "$(ProjectDir)..\source\AlifCore\Include\Main\FrozenModules"</Command>
@@ -271,8 +299,8 @@
     <Link>
       <SubSystem>Console</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>pathcch.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_modules.lib;alif_types.lib;alif_runtime.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent />
     <CustomBuildStep>
@@ -306,8 +334,8 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>pathcch.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>pathcch.lib;alif_ustr.lib;userenv.lib;ws2_32.lib;dbghelp.lib;synchronization.lib;ntdll.lib;alif_lexer_abi.lib;alif_parser.lib;alif_compiler.lib;alif_eval.lib;alif_cli.lib;alif_modules.lib;alif_types.lib;alif_runtime.lib;alif_objects.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalLibraryDirectories>$(SolutionDir)..\rust-port\ustr\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\abiport\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\parser\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\compiler\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\eval\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\cli\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\modules\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\types\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\runtime\target\x86_64-pc-windows-msvc\release;$(SolutionDir)..\rust-port\objects\target\x86_64-pc-windows-msvc\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent />
     <CustomBuildStep>
@@ -323,4 +351,8 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <!-- Generated before msbuild by scripts/gen-win-renames.py: the MSVC
+       counterpart of switch_prep.sh, one -D<name>=<name>_cpp per symbol the
+       crate took over. Imported, never committed. -->
+  <Import Project="gen\renames.props" Condition="Exists('gen\renames.props')" />
 </Project>
