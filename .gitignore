@@ -37,3 +37,4 @@ winBuild/gen/
 
 # generated at build time by scripts/gen-win-sources.py
 winBuild/gen/
+__pycache__/
