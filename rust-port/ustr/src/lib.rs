@@ -68,7 +68,7 @@ extern "C" {
     fn alifRustC_ustrCheckExact(o: P) -> i32;
     fn alifRustC_ustrFromOrdinal(ordinal: i32) -> P;
     fn alifRustC_incref(o: P);
-    fn alifRustC_decref(o: P);
+    fn alifRustC_xdecref(o: P);
     fn alifRustC_joinBegin(seq: P, len: *mut i64, items: *mut *const P) -> *mut c_void;
     fn alifRustC_joinEnd(token: *mut c_void);
     fn alifRustC_joinSepTypeError(sep: P);
@@ -1186,7 +1186,7 @@ pub unsafe extern "C" fn alifRustUStr_joinArray(sep_: P, items: *const P, seqLen
         let item = *items.offset(i as isize);
         if alifRustC_ustrCheck(item) == 0 {
             alifRustC_joinItemTypeError(i, item);
-            alifRustC_decref(sep);
+            alifRustC_xdecref(sep);
             return null_mut();
         }
         let mut add = alifRustC_ustrLen(item) as u64;
@@ -1199,7 +1199,7 @@ pub unsafe extern "C" fn alifRustUStr_joinArray(sep_: P, items: *const P, seqLen
                 alifRustC_excOverflowError(),
                 c"نتائج ضم() طويلة جداً ولا يمكن تخزينها في نوع نصوص ألف",
             );
-            alifRustC_decref(sep);
+            alifRustC_xdecref(sep);
             return null_mut();
         }
         total += add as i64;
@@ -1213,7 +1213,7 @@ pub unsafe extern "C" fn alifRustUStr_joinArray(sep_: P, items: *const P, seqLen
 
     let res = alifRustC_ustrNew(total, max_char);
     if res.is_null() {
-        alifRustC_decref(sep);
+        alifRustC_xdecref(sep);
         return null_mut();
     }
 
@@ -1255,7 +1255,7 @@ pub unsafe extern "C" fn alifRustUStr_joinArray(sep_: P, items: *const P, seqLen
         }
     }
 
-    alifRustC_decref(sep);
+    alifRustC_xdecref(sep);
     res
 }
 
@@ -1492,19 +1492,19 @@ unsafe fn partition_impl(s: P, sep: P, reverse: bool) -> P {
 
     let head = alifRustUStr_subString(s, 0, found);
     if head.is_null() {
-        alifRustC_decref(empty);
+        alifRustC_xdecref(empty);
         return null_mut();
     }
     alifRustC_incref(sep);
     let tail = alifRustUStr_subString(s, found + len2, len1);
     if tail.is_null() {
-        alifRustC_decref(head);
-        alifRustC_decref(sep);
-        alifRustC_decref(empty);
+        alifRustC_xdecref(head);
+        alifRustC_xdecref(sep);
+        alifRustC_xdecref(empty);
         return null_mut();
     }
     // الفارغ المحجوز لا يُستعمل في هذا المسار.
-    alifRustC_decref(empty);
+    alifRustC_xdecref(empty);
     alifRustC_tuple3Steal(head, sep, tail)
 }
 
@@ -2020,7 +2020,7 @@ unsafe fn split_impl(s: P, sep: P, maxCount: i64, reverse: bool) -> P {
 /// تحرير ما جُمع عند الفشل: لا قائمة بعد، فالمراجع تُحرَّر واحدة واحدة.
 unsafe fn free_parts(parts: Vec<P>) -> P {
     for p in parts {
-        alifRustC_decref(p);
+        alifRustC_xdecref(p);
     }
     null_mut()
 }

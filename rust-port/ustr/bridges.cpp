@@ -366,10 +366,11 @@ void alifRustC_incref(AlifObject* _o) {
 	ALIF_INCREF(_o);
 }
 
-/* XDECREF لا DECREF: رست يحرّر الفاصل في نهاية الضم وقد يكون nullptr حين
-   يكون الفاصل ضمنيًا (عنصر واحد، أو خطأ قبل اختياره). */
+/* DECREF لا XDECREF: هذا هو الاسم الذي يعني التحرير غير الآمن في المرجع،
+   ومن يحتاج احتمال nullptr ينادي alifRustC_xdecref صراحةً. كان هنا XDECREF
+   فصار الاسم يخالف معناه. */
 void alifRustC_decref(AlifObject* _o) {
-	ALIF_XDECREF(_o);
+	ALIF_DECREF(_o);
 }
 
 /* نفس المعنى بالاسمين الذين تناديهما حزم أخرى: XDECREF صريحًا، وINCREF وحده
