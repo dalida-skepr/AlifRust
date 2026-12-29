@@ -907,3 +907,30 @@ UnicodeEncodeError عند أول رسالة عربية، فبدا الفحص م�
 مرة واحدة وانظر الرسالة بعينك، واجعل مخرجاتها تُحفظ (ملف أو خطوة CI تطبعها)
 لا أن تُترك لمستهلك قد يبتلعها. الأداة التي لا تُبلغ تُطيل التشخيص بدل أن
 تقصّره.
+
+## A hash names a path and a tree, not a commit
+
+The gate's md5 identifies the binary that was measured, and it is only
+comparable with another hash taken from the same build path and the same tree
+state. Rebuilding the same tree in the same directory reproduces the hash
+exactly (checked twice on 2026-12-29); a hash from another clone, or from a
+different commit, is a different binary even when the source is identical.
+
+So every number quoted from a gate run carries the hash and the directory that
+produced it, and two hashes are compared only when both of those match. A hash
+that has lost its path is evidence of nothing.
+
+## A width change can hide in padding, so an offset is not enough
+
+An offset-only layout check cannot see a field whose width changes but whose
+neighbours do not move: `i32 -> i64` in front of an 8-byte pointer shifts
+nothing, grows nothing, and passes every offset assertion. That is the same
+`long` / `unsigned long` class of bug wearing a disguise.
+
+So the generated header asserts each field's own `sizeof` beside its offset,
+per platform, and the generator proves it can fail before anyone trusts it:
+`--self-test` perturbs one offset and requires the compile to break on that
+assertion and on nothing else. `tools/dump-layout.cpp` is the only source of
+those numbers, and `layout_dumps/<platform>.txt` is the recorded dump - a
+platform whose dump is missing asserts another platform's numbers, and the
+header says so rather than implying the layout was verified.
