@@ -98,9 +98,6 @@ pub unsafe extern "C" fn alifRustEval_alifEval_evalFrameDefault(
     _frame: *mut c_void,
     _throwFlag: AlifIntT,
 ) -> *mut AlifObject {
-    if _throwFlag != 0 || !rustLoopEnabled() {
-        return alifEval_evalFrameDefault_cpp(_thread, _frame, _throwFlag);
-    }
     // Take over the interpreter's own frame evaluator, so calls made from inside
     // AlifEval.cpp come here too instead of running the C++ loop directly.
     // Separate flag: with the hook installed the loop runs real program frames,
