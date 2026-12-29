@@ -267,6 +267,21 @@ static LONG WINAPI _freezeFault(EXCEPTION_POINTERS* _info) {
 			(LPCSTR)_info->ExceptionRecord->ExceptionAddress, &_module)) {
 		fprintf(stderr, "freeze fault: module base=%p\n", (void*)_module);
 	}
+	/* العنوان يقول أي دالة ماتت، والمكدّس يقول أي طريق أوصلها. ست حلقات
+	   بإزاحتها من قاعدة وحدتها تكفي لتسمية المسار من ملف .map. */
+	void* _frames[8] = {nullptr};
+	USHORT _count = CaptureStackBackTrace(0, 8, _frames, nullptr);
+	for (USHORT _i = 0; _i < _count; _i++) {
+		HMODULE _frameModule = nullptr;
+		if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+				GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+				(LPCSTR)_frames[_i], &_frameModule)) {
+			fprintf(stderr, "freeze fault:   frame %u %p +0x%llx\n", (unsigned)_i,
+				_frames[_i], (unsigned long long)((const char*)_frames[_i] - (const char*)_frameModule));
+		} else {
+			fprintf(stderr, "freeze fault:   frame %u %p\n", (unsigned)_i, _frames[_i]);
+		}
+	}
 	fflush(stderr);
 	return EXCEPTION_CONTINUE_SEARCH;
 }
