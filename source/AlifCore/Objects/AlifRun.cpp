@@ -547,6 +547,7 @@ error:
 }
 
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT printException_message(ExceptionPrintContext* ctx, AlifObject* type,
 	AlifObject* value) { // 821
 	AlifObject* f = ctx->file;
@@ -624,6 +625,15 @@ static AlifIntT printException_message(ExceptionPrintContext* ctx, AlifObject* t
 
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" int32_t alifRustRun_printExceptionMessage(void*, void*, void*);
+
+static AlifIntT printException_message(ExceptionPrintContext* ctx, AlifObject* type,
+	AlifObject* value) { // 821
+	return (AlifIntT)alifRustRun_printExceptionMessage((void*)ctx, (void*)type,
+		(void*)value);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 static AlifIntT print_exception(ExceptionPrintContext* ctx, AlifObject* value) { // 908
@@ -1294,6 +1304,28 @@ int32_t alifRustC_runExcSuppressContext(void* _exc) {
 }
 int32_t alifRustC_runFileWriteString(void* _f, const char* _s) {
 	return (int32_t)alifFile_writeString(_s, (AlifObject*)_f);
+}
+void* alifRustC_runStrModule(void) { return (void*)&ALIF_STR(__module__); }
+void* alifRustC_runStrBuiltins(void) { return (void*)&ALIF_STR(Builtins); }
+void* alifRustC_runStrMain(void) { return (void*)&ALIF_STR(__main__); }
+int32_t alifRustC_runUStrCheck(void* _v) {
+	return (int32_t)ALIFUSTR_CHECK((AlifObject*)_v);
+}
+int32_t alifRustC_runUStrEqual(void* _a, void* _b) {
+	return (int32_t)_alifUStr_equal((AlifObject*)_a, (AlifObject*)_b);
+}
+void* alifRustC_runObjGetAttr(void* _o, void* _name) {
+	return (void*)alifObject_getAttr((AlifObject*)_o, (AlifObject*)_name);
+}
+void* alifRustC_runTypeQualName(void* _t) {
+	return (void*)alifType_getQualName((AlifTypeObject*)_t);
+}
+void* alifRustC_runObjStr(void* _o) { return (void*)alifObject_str((AlifObject*)_o); }
+int64_t alifRustC_runUStrLength(void* _o) {
+	return (int64_t)alifUStr_getLength((AlifObject*)_o);
+}
+int32_t alifRustC_runFileWriteRaw(void* _o, void* _f) {
+	return (int32_t)alifFile_writeObject((AlifObject*)_o, (AlifObject*)_f, ALIF_PRINT_RAW);
 }
 int32_t alifRustC_runPrintException(void* _ctx, void* _value) {
 	return (int32_t)print_exception((ExceptionPrintContext*)_ctx, (AlifObject*)_value);

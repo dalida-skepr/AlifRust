@@ -334,6 +334,16 @@ extern "C" {
     fn alifRustC_runExcGetContext(exc: P) -> P;
     fn alifRustC_runExcSuppressContext(exc: P) -> c_int;
     fn alifRustC_runFileWriteString(f: P, s: *const std::ffi::c_char) -> c_int;
+    fn alifRustC_runStrModule() -> P;
+    fn alifRustC_runStrBuiltins() -> P;
+    fn alifRustC_runStrMain() -> P;
+    fn alifRustC_runUStrCheck(v: P) -> c_int;
+    fn alifRustC_runUStrEqual(a: P, b: P) -> c_int;
+    fn alifRustC_runObjGetAttr(o: P, name: P) -> P;
+    fn alifRustC_runTypeQualName(t: P) -> P;
+    fn alifRustC_runObjStr(o: P) -> P;
+    fn alifRustC_runUStrLength(o: P) -> i64;
+    fn alifRustC_runFileWriteRaw(o: P, f: P) -> c_int;
     fn alifRustC_runPrintException(ctx: P, value: P) -> c_int;
     fn alifRustC_idStderr() -> P;
     fn alifRustC_strStdout() -> P;
@@ -348,6 +358,12 @@ const MSG_PRINT_CHAINED: &[u8] = " في print_chained ".as_bytes();
 const MSG_PRINT_RECURSIVE: &[u8] = " في دالة printException_recursive ".as_bytes();
 const MSG_NEWLINE: &[u8] = "
  ".as_bytes();
+
+const MSG_UNKNOWN_MODULE: &[u8] = "<غير معروف>.\0".as_bytes();
+const MSG_UNKNOWN_NAME: &[u8] = "<غير معروف>\0".as_bytes();
+const MSG_STR_FAILED: &[u8] = ": <فشل الخلل نص()>\0".as_bytes();
+const MSG_COLON: &[u8] = ": \0".as_bytes();
+const MSG_DOT: &[u8] = ".\0".as_bytes();
 
 /// رسالة المسار المفقود كما في المرجع بايتًا ببايت.
 const MSG_STDERR_MISSING: &[u8] = "النظام.إخراج_الخطأ مفقود\n\0".as_bytes();
@@ -421,6 +437,79 @@ pub unsafe extern "C" fn alifRustRun_printExceptionTraceback(ctx: P, value: P) -
     }
     alifRustC_runXDecRef(tb);
     err
+}
+
+/// `printException_message(ctx, type, value)` — السطر الذي يراه المستخدم:
+/// «اسم الوحدة.اسم الصنف: نص الاستثناء». منقولة بحرفها، بما فيها مسح الخطأ عند
+/// فشل قراءة `__module__` أو الاسم المؤهل، والنصان الاحتياطيان، وتوقف `عدم`
+/// عند اسم الصنف وحده.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_printExceptionMessage(ctx: P, type_: P, value: P) -> c_int {
+    let f = alifRustC_runCtxFile(ctx);
+
+    let modulename = alifRustC_runObjGetAttr(type_, alifRustC_runStrModule());
+    if modulename.is_null() || alifRustC_runUStrCheck(modulename) == 0 {
+        alifRustC_runXDecRef(modulename);
+        alifRustC_runErrClear();
+        if alifRustC_runFileWriteString(f, MSG_UNKNOWN_MODULE.as_ptr() as *const _) < 0 {
+            return -1;
+        }
+    } else {
+        let isBuiltins = alifRustC_runUStrEqual(modulename, alifRustC_runStrBuiltins()) != 0;
+        let isMain = alifRustC_runUStrEqual(modulename, alifRustC_runStrMain()) != 0;
+        if !isBuiltins && !isMain {
+            let res = alifRustC_runFileWriteRaw(modulename, f);
+            alifRustC_runDecRef(modulename);
+            if res < 0 {
+                return -1;
+            }
+            if alifRustC_runFileWriteString(f, MSG_DOT.as_ptr() as *const _) < 0 {
+                return -1;
+            }
+        } else {
+            alifRustC_runDecRef(modulename);
+        }
+    }
+
+    let qualname = alifRustC_runTypeQualName(type_);
+    if qualname.is_null() || alifRustC_runUStrCheck(qualname) == 0 {
+        alifRustC_runXDecRef(qualname);
+        alifRustC_runErrClear();
+        if alifRustC_runFileWriteString(f, MSG_UNKNOWN_NAME.as_ptr() as *const _) < 0 {
+            return -1;
+        }
+    } else {
+        let res = alifRustC_runFileWriteRaw(qualname, f);
+        alifRustC_runDecRef(qualname);
+        if res < 0 {
+            return -1;
+        }
+    }
+
+    if alifRustC_objIsNone(value) != 0 {
+        return 0;
+    }
+
+    let st = alifRustC_runObjStr(value);
+    if st.is_null() {
+        alifRustC_runErrClear();
+        if alifRustC_runFileWriteString(f, MSG_STR_FAILED.as_ptr() as *const _) < 0 {
+            return -1;
+        }
+    } else {
+        if alifRustC_runUStrCheck(st) == 0 || alifRustC_runUStrLength(st) != 0 {
+            if alifRustC_runFileWriteString(f, MSG_COLON.as_ptr() as *const _) < 0 {
+                alifRustC_runDecRef(st);
+                return -1;
+            }
+        }
+        let res = alifRustC_runFileWriteRaw(st, f);
+        alifRustC_runDecRef(st);
+        if res < 0 {
+            return -1;
+        }
+    }
+    0
 }
 
 /// `_alifErr_print(thread)`
