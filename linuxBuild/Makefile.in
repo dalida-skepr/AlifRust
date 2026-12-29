@@ -281,6 +281,7 @@ RUST_ALL_DEPS = \
 	$(RUSTPORT_DIR)/modules/math_def.o $(RUSTPORT_DIR)/modules/codecs_def.o \
 	$(RUSTPORT_DIR)/modules/random_def.o $(RUSTPORT_DIR)/modules/time_def.o \
 	$(RUSTPORT_DIR)/modules/signal_def.o $(RUSTPORT_DIR)/modules/posix_def.o \
+	$(RUSTPORT_DIR)/modules/posix_def_posix.o \
 	$(TYPES_LIBDIR)/libalif_types.a $(RUSTPORT_DIR)/types/bridges.o \
 	$(USTR_LIBDIR)/libalif_ustr.a $(RUSTPORT_DIR)/ustr/bridges.o \
 	$(RUNTIME_LIBDIR)/libalif_runtime.a $(RUSTPORT_DIR)/runtime/bridges.o
@@ -395,7 +396,7 @@ ifeq ($(USE_RUST_MODULES), 1)
 	# الافتراضي، فحرسها بعلم آخر يجعل البناء الافتراضي ينادي رموزًا غير مربوطة.
 	CPPFLAGS += -DALIF_RUST_MODULES=1
 	MODULES_FILTER = $(OBJ_DIR)/Modules/MathModule.o $(OBJ_DIR)/Modules/_CodecsModule.o $(OBJ_DIR)/Modules/_RandomModule.o $(OBJ_DIR)/Modules/TimeModule.o $(OBJ_DIR)/Modules/SignalModule.o
-	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o $(MODULES_DIR)/codecs_def.o $(MODULES_DIR)/random_def.o $(MODULES_DIR)/time_def.o $(MODULES_DIR)/signal_def.o $(MODULES_DIR)/posix_def.o -Wl,--start-group $(MODULES_LIBDIR)/libalif_modules.a -Wl,--end-group
+	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o $(MODULES_DIR)/codecs_def.o $(MODULES_DIR)/random_def.o $(MODULES_DIR)/time_def.o $(MODULES_DIR)/signal_def.o $(MODULES_DIR)/posix_def.o $(MODULES_DIR)/posix_def_posix.o -Wl,--start-group $(MODULES_LIBDIR)/libalif_modules.a -Wl,--end-group
 else
 	MODULES_FILTER =
 	MODULES_LIBS =
