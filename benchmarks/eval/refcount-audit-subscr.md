@@ -230,6 +230,25 @@ slice that reads only `evalLoop.rs` will report them missing when they are imple
 same shape as `COPY_FREE_VARS` in S4, one layer up; and `RETURN_GENERATOR` is the third handler in the
 file carrying the "refcount and stack depth only" label.
 
+## S6: the exception family
+
+`PUSH_EXC_INFO`, `POP_EXCEPT`, `RAISE_VARARGS`, `RERAISE`, `CHECK_EXC_MATCH`, `CLEANUP_THROW`,
+`WITH_EXCEPT_START`, `END_ASYNC_FOR`, all in `exception_handlers.rs`, plus `CHECK_EG_MATCH`, which is
+inline in `evalLoop.rs:1053`, and the shared unwind tail.
+
+| opcode | refcount question | verdict |
+|---|---|---|
+| `PUSH_EXC_INFO` | the thread state and the stack must each own a reference to the same exception | found, and this is the subtle one: the C++ sets `excInfo->excValue` to a **new** reference before moving the stack slot, and the Rust duplicates the stack's reference with an incref before `excInfoSwap` (which steals what it is given). Both end with the thread state owning one and the stack owning one. Get the order wrong and the exception is freed under the handler |
+| `POP_EXCEPT` | the swap returns the previous value, and somebody has to release it | found: `excInfoSwap` returns the previous value without decrefing it, the arm decrefs it, and the depth drops one. Same as the C++ `ALIF_XSETREF` followed by the stack shrink |
+| `RAISE_VARARGS`, `RERAISE` | operand consumption and the two unwind entries | compared at the level of refcounts and stack depth, not line by line: both consume their operands and distinguish the direct unwind from the ordinary error path |
+| `CHECK_EXC_MATCH`, `WITH_EXCEPT_START`, `CLEANUP_THROW`, `END_ASYNC_FOR` | operand windows and closes | compared at the level of refcounts and stack depth, not line by line |
+| `CHECK_EG_MATCH` | lives outside the handler file | implemented inline in `evalLoop.rs:1053`. Its `opcode 52` neighbour has no `TARGET` block in the C++ at all - recorded in `scripts/conformance_known_diffs.txt` as `195_exception_group_star` - so that path is not comparable, not unaudited |
+| the unwind tail | `exception_unwind`: cut the stack to `stackBase + level`, push `lasti`, push the exception | found, and one deliberate difference: the Rust has a branch the C++ does not - if no exception is set at the handler it continues unwinding instead of pushing a null. It is defensive, it fires only when the port has already lost the exception, and it is why the double-close in S2 surfaced as a wrong value rather than as a null push |
+
+The family is where tonight's one real defect lived, in the error path of `BINARY_SUBSCR`, not in the
+handlers themselves. The handlers hold no port bug that this pass can see, and four of the nine are
+labelled at the lower standard rather than claimed line by line.
+
 ## What this audit covers, and what it does not
 
 Covered: S2 (eleven handlers in half A, eight specialised forms in half B) and S3 (five build handlers,
