@@ -302,6 +302,16 @@ extern "C" {
     fn alifRustC_runErrSetRaised(thread: P, exc: P);
     fn alifRustC_runErrDisplay(file: P, value: P, tb: P);
     fn alifRustC_runErrPrintEx(thread: P, flag: c_int);
+    fn alifRustC_runExcTypeRef(exc: P) -> P;
+    fn alifRustC_runExcTraceback(exc: P) -> P;
+    fn alifRustC_runSysSetAttr(name: P, value: P) -> c_int;
+    fn alifRustC_idLastExc() -> P;
+    fn alifRustC_idLastType() -> P;
+    fn alifRustC_idLastValue() -> P;
+    fn alifRustC_idLastTraceback() -> P;
+    fn alifRustC_strExcepthook() -> P;
+    fn alifRustC_runVectorCall3(f: P, a: P, b: P, c: P) -> P;
+    fn alifRustC_runXDecRef(o: P);
     fn alifRustC_idStderr() -> P;
     fn alifRustC_strStdout() -> P;
     fn alifRustC_runStderrWrite(m: *const std::ffi::c_char);
@@ -313,17 +323,74 @@ extern "C" {
 /// رسالة المسار المفقود كما في المرجع بايتًا ببايت.
 const MSG_STDERR_MISSING: &[u8] = "النظام.إخراج_الخطأ مفقود\n\0".as_bytes();
 
+/// `_alifErr_printEx(thread, setSysLastVars)` - الجسم منقول من ++C حرفًا بحرف:
+/// يحفظ `النظام.اخر_استثناء` وأخواته حين يُطلب، ثم ينادي `خطاف_الخلل` إن وُجد،
+/// وإلا يعرض الاستثناء مباشرة. الخطاف مرجع مستعار من قاموس النظام، فلا يُخفَّض
+/// (كما في ++C الذي لا يخفّضه أيضًا).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_errPrintExInner(thread: P, setSysLastVars: c_int) {
+    let mut typ: P = std::ptr::null_mut();
+    let mut tb: P = std::ptr::null_mut();
+    alifRustRun_handleSystemExitAndExit();
+
+    let exc = alifRustC_runErrGetRaised(thread);
+    if exc.is_null() {
+        return;
+    }
+    typ = alifRustC_runExcTypeRef(exc);
+    tb = alifRustC_runExcTraceback(exc);
+    if tb.is_null() {
+        alifRustC_runIncref(alifRustC_nonePtr());
+        tb = alifRustC_nonePtr();
+    }
+
+    if setSysLastVars != 0 {
+        if alifRustC_runSysSetAttr(alifRustC_idLastExc(), exc) < 0 {
+            alifRustC_runErrClear();
+        }
+        if alifRustC_runSysSetAttr(alifRustC_idLastType(), typ) < 0 {
+            alifRustC_runErrClear();
+        }
+        if alifRustC_runSysSetAttr(alifRustC_idLastValue(), exc) < 0 {
+            alifRustC_runErrClear();
+        }
+        if alifRustC_runSysSetAttr(alifRustC_idLastTraceback(), tb) < 0 {
+            alifRustC_runErrClear();
+        }
+    }
+
+    let hook = alifRustC_runSysGetAttr(thread, alifRustC_strExcepthook());
+    if !hook.is_null() {
+        let result = alifRustC_runVectorCall3(hook, typ, exc, tb);
+        if result.is_null() {
+            let exc2 = alifRustC_runErrGetRaised(thread);
+            alifRustC_runFflushStdout();
+            alifRustRun_errDisplayException(exc2);
+            alifRustRun_errDisplayException(exc);
+            alifRustC_runDecRef(exc2);
+        } else {
+            alifRustC_runDecRef(result);
+        }
+    } else {
+        alifRustRun_errDisplayException(exc);
+    }
+
+    alifRustC_runXDecRef(typ);
+    alifRustC_runXDecRef(exc);
+    alifRustC_runXDecRef(tb);
+}
+
 /// `_alifErr_print(thread)`
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_errPrint(thread: P) {
-    alifRustC_runErrPrintEx(thread, 1);
+    alifRustRun_errPrintExInner(thread, 1);
 }
 
 /// `alifErr_printEx(setSysLastVars)`
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_errPrintEx(flag: c_int) {
     let thread = alifRustC_runThreadPtr();
-    alifRustC_runErrPrintEx(thread, flag);
+    alifRustRun_errPrintExInner(thread, flag);
 }
 
 /// `alifErr_print()`

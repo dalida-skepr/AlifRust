@@ -363,6 +363,7 @@ static void handle_systemExit(void) { // 630
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 static void _alifErr_printEx(AlifThread* _thread, AlifIntT _setSysLastVars) { // 640
 	AlifObject* typ{}, * tb{};
 	handle_systemExit();
@@ -430,6 +431,14 @@ done:
 	ALIF_XDECREF(exc);
 	ALIF_XDECREF(tb);
 }
+#else /* ALIF_RUST_RUNTIME */
+/* نُقل الجسم إلى رست: rust-port/runtime/src/run.rs، alifRustRun_errPrintExInner. */
+extern "C" void alifRustRun_errPrintExInner(void*, int32_t);
+
+static void _alifErr_printEx(AlifThread* _thread, AlifIntT _setSysLastVars) {
+	alifRustRun_errPrintExInner((void*)_thread, (int32_t)_setSysLastVars);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 #ifndef ALIF_RUST_RUNTIME
@@ -1219,5 +1228,26 @@ void* alifRustC_idStderr(void) { return (void*)&ALIF_ID(Stderr); }
 void* alifRustC_strStdout(void) { return (void*)&ALIF_STR(Stdout); }
 void alifRustC_runStderrWrite(const char* _m) { fputs(_m, stderr); }
 void* alifRustC_nonePtr(void) { return (void*)ALIF_NONE; }
+/* جسور _alifErr_printEx بعد نقلها إلى رست. */
+void* alifRustC_runExcTypeRef(void* _exc) {
+	return (void*)ALIF_NEWREF(ALIF_TYPE((AlifObject*)_exc));
+}
+void* alifRustC_runExcTraceback(void* _exc) {
+	return (void*)alifException_getTraceback((AlifObject*)_exc);
+}
+void* alifRustC_runIncref(void* _o) { return (void*)ALIF_NEWREF((AlifObject*)_o); }
+void alifRustC_runXDecRef(void* _o) { ALIF_XDECREF((AlifObject*)_o); }
+int32_t alifRustC_runSysSetAttr(void* _name, void* _value) {
+	return (int32_t)_alifSys_setAttr((AlifObject*)_name, (AlifObject*)_value);
+}
+void* alifRustC_idLastExc(void) { return (void*)&ALIF_ID(LastExc); }
+void* alifRustC_idLastType(void) { return (void*)&ALIF_ID(LastType); }
+void* alifRustC_idLastValue(void) { return (void*)&ALIF_ID(LastValue); }
+void* alifRustC_idLastTraceback(void) { return (void*)&ALIF_ID(LastTraceback); }
+void* alifRustC_strExcepthook(void) { return (void*)&ALIF_STR(Excepthook); }
+void* alifRustC_runVectorCall3(void* _f, void* _a, void* _b, void* _c) {
+	AlifObject* args[3] = { (AlifObject*)_a, (AlifObject*)_b, (AlifObject*)_c };
+	return (void*)alifObject_vectorCall((AlifObject*)_f, args, 3, nullptr);
+}
 }
 #endif /* ALIF_RUST_RUNTIME */
