@@ -5330,3 +5330,25 @@ GetArgs، Import، Marshal، BltinModule، FileUtils، InitConfig، dtoa)، ثم
 ما يظهر)، ثم `printException_message` و`fileAndLine`، ثم `print_exception`، ثم
 `printException_recursive`، ثم `_alifErr_display` أخيرًا. ولا يُنقل `_alifErr_printEx`
 أكثر من ذلك: نُقلت بالفعل وهي مرتبطة، لكن إسقاط البوابة لم يُثبتها بعد.
+
+## تصحيح: `_alifErr_printEx` حيّة، والقياس الأول كان خطأ بناء لا نتيجة
+
+الخلاصة السابقة — أن `_alifErr_printEx` منقولة ومرتبطة لكنها ليست على المسار —
+**خطأ**، وأصحّحها هنا صريحة. السبب أن بناء التخريب الأول لم يُعِد الربط، فلم يصل
+التخريب إلى الثنائي، فقرأت «لا شيء تغيّر» على أنه «ليست على المسار».
+
+الدليل الجديد، في بناء واحد: علامة على `stderr` في أول
+`alifRustRun_errPrintExInner` مع إرجاع بعدها مباشرة. ظهرت `MARKER-INNER`
+**واختفى التتبع العكسي كله**. فالدالة تُستدعى وهي التي تطبع. وبعد إزالة التخريب
+وإعادة البناء رجع التتبع والبوابة 777/0/0.
+
+وعلامة في `alifRustRun_errPrintNoArgs` لم تظهر أبدًا، فمسار
+`alifRustC_cli_errPrint` ← `alifErr_print()` ليس هو المسار. السلسلة الحقيقية:
+
+`_alifErr_print(thread)` في ++C ← `alifRustRun_errPrint(thread)` ←
+`alifRustRun_errPrintExInner` ← `alifErr_displayException` ← `_alifErr_display`
+← `printException_recursive` ← `print_exception` ← `printException_traceback`.
+
+**القاعدة التي خرجت من هذا**: كل تخريب يُلحق به علامة في البناء نفسه. بناء صامت
+لم يُعِد الربط أعطى نتيجة سالبة كاذبة مرتين، وكانت ستُبقي printEx في خانة «ميتة»
+بلا سبب. والعلامة هي الفرق بين «لم يتغيّر السلوك» و«لم يصل التغيير».
