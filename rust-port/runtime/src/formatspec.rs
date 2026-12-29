@@ -686,6 +686,111 @@ pub unsafe extern "C" fn alifRustFormat_calcNumberWidths(
         + s.n_decimal + s.n_remainder + s.n_r_padding
 }
 
+// ---- الكتابة: fill_number ----
+//
+// الترتيب كله في رست: الحشو الأيسر، الإشارة، البادئة (ورفعها إلى كبير إن طُلب)،
+// حشو الإشارة، الأرقام مع التجميع، ثم الفاصلة والباقي والحشو الأيمن. الكتابة
+// نفسها - `fastFill` و`fastCopyCharacters` وقراءة وحدة وكتابتها - تبقى في ++C
+// خلف جسور، لأنها تعمل على بنية الكاتب ومخزنه لا على حساب التنسيق.
+
+extern "C" {
+    fn alifRustC_fmtFillAt(writer: P, pos: i64, n: i64, fill: u32);
+    fn alifRustC_fmtCopyAt(writer: P, pos: i64, src: P, srcStart: i64, n: i64);
+    fn alifRustC_fmtWriteAt(writer: P, pos: i64, c: u32);
+    fn alifRustC_fmtReadAt(writer: P, pos: i64) -> u32;
+    fn alifRustC_fmtToUpperChar(c: u32) -> u32;
+    fn alifRustC_fmtGroupInto(writer: P, nGrouped: i64, digits: P, dPos: i64, nDigits: i64,
+        minWidth: i64, grouping: *const u8, sep: P) -> i64;
+    fn alifRustC_fmtWriterPos(writer: P) -> i64;
+    fn alifRustC_fmtSetWriterPos(writer: P, pos: i64);
+    fn alifRustC_fmtSetSystemError(msg: *const c_char);
+}
+
+/// `fill_number`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_fillNumber(
+    writer: P,
+    spec: *const c_void,
+    digits: P,
+    d_start: i64,
+    prefix: P,
+    p_start: i64,
+    fill_char: u32,
+    locale: *mut c_void,
+    toupper: i32,
+) -> i32 {
+    let s = &*(spec as *const NumberFieldWidths);
+    let li = &*(locale as *const LocaleInfo);
+    let mut d_pos = d_start;
+    let mut pos = alifRustC_fmtWriterPos(writer);
+
+    if s.n_l_padding != 0 {
+        alifRustC_fmtFillAt(writer, pos, s.n_l_padding, fill_char);
+        pos += s.n_l_padding;
+    }
+    if s.n_sign == 1 {
+        alifRustC_fmtWriteAt(writer, pos, s.sign as u8 as u32);
+        pos += 1;
+    }
+    if s.n_prefix != 0 {
+        alifRustC_fmtCopyAt(writer, pos, prefix, p_start, s.n_prefix);
+        if toupper != 0 {
+            let mut t = 0;
+            while t < s.n_prefix {
+                let c = alifRustC_fmtToUpperChar(alifRustC_fmtReadAt(writer, pos + t));
+                alifRustC_fmtWriteAt(writer, pos + t, c);
+                t += 1;
+            }
+        }
+        pos += s.n_prefix;
+    }
+    if s.n_s_padding != 0 {
+        alifRustC_fmtFillAt(writer, pos, s.n_s_padding, fill_char);
+        pos += s.n_s_padding;
+    }
+
+    if s.n_digits != 0 {
+        // التجميع يكتب عند موضع الكاتب لا عند موضع محلي، وهو يتقدّم بنفسه.
+        alifRustC_fmtSetWriterPos(writer, pos);
+        let r = alifRustC_fmtGroupInto(writer, s.n_grouped_digits, digits, d_pos, s.n_digits,
+                                       s.n_min_width, li.grouping, li.thousands_sep);
+        if r == -1 {
+            return -1;
+        }
+        pos = alifRustC_fmtWriterPos(writer);
+        d_pos += s.n_digits;
+    }
+    if toupper != 0 {
+        let mut t = 0;
+        while t < s.n_grouped_digits {
+            let c = alifRustC_fmtToUpperChar(alifRustC_fmtReadAt(writer, pos + t));
+            if c > 127 {
+                alifRustC_fmtSetSystemError(c"non-ascii grouped digit".as_ptr());
+                return -1;
+            }
+            alifRustC_fmtWriteAt(writer, pos + t, c);
+            t += 1;
+        }
+    }
+    pos += s.n_grouped_digits;
+
+    if s.n_decimal != 0 {
+        alifRustC_fmtCopyAt(writer, pos, li.decimal_point, 0, s.n_decimal);
+        pos += s.n_decimal;
+        d_pos += 1;
+    }
+    if s.n_remainder != 0 {
+        alifRustC_fmtCopyAt(writer, pos, digits, d_pos, s.n_remainder);
+        pos += s.n_remainder;
+    }
+    if s.n_r_padding != 0 {
+        alifRustC_fmtFillAt(writer, pos, s.n_r_padding, fill_char);
+        pos += s.n_r_padding;
+    }
+    alifRustC_fmtSetWriterPos(writer, pos);
+    0
+}
+
 // ---- المسار الصحيح: format_longInternal ----
 //
 // الدالة كلها في رست، وما تحتها يبقى في ++C ويُنادَى بجسر: معلومات اللغة
@@ -705,8 +810,6 @@ extern "C" {
         sep: P, maxchar: *mut u32) -> i64;
     fn alifRustC_fmtMaxCharOf(o: P) -> u32;
     fn alifRustC_fmtNfwLayoutOffsets(out: *mut u64, n: i32) -> i32;
-    fn alifRustC_fmtFillNumber(writer: P, spec: *mut c_void, value: P, start: i64,
-        digits: P, prefix: i64, fill: u32, locale: *mut c_void, upper: i32) -> i32;
     fn alifRustC_fmtLongToBase(o: P, base: i32) -> P;
     fn alifRustC_fmtLongAsLong(o: P) -> i64;
     fn alifRustC_fmtErrOccurred() -> i32;
@@ -845,9 +948,9 @@ pub unsafe extern "C" fn alifRustFormat_longInternal(
                                                       locale_ptr, format, &mut maxchar);
         if n_total != -1 {
             if alifRustC_fmtWriterPrepare(writer, n_total, maxchar) != -1 {
-                result = alifRustC_fmtFillNumber(writer, nfw_ptr, tmp, inumeric_chars, tmp, prefix,
-                                                 f.fill_char, locale_ptr,
-                                                 (char::from_u32(f.type_) == Some('X')) as i32);
+                result = alifRustFormat_fillNumber(writer, nfw_ptr, tmp, inumeric_chars, tmp, prefix,
+                                                   f.fill_char, locale_ptr,
+                                                   (char::from_u32(f.type_) == Some('X')) as i32);
             }
         }
     }
