@@ -414,10 +414,42 @@
     <!-- the strings crate's C++ side: the bridges and the two forwarders -->
     <ClCompile Include="..\rust-port\ustr\bridges.cpp" />
     <ClCompile Include="..\rust-port\ustr\switch.cpp" />
+    <!-- The C++ side of every ported family: the bridges that carry the data
+         across, the shims where a family needs one, and the switch that owns
+         each original name so the crate is what a call site reaches. Linux
+         builds these from the Makefile; here they have to be files of the
+         project, or the crate is in the link and nothing calls it. -->
+    <ClCompile Include="..\rust-port\abiport\shim.cpp" />
+    <ClCompile Include="..\rust-port\abiport\lexer_switch.cpp" />
+    <ClCompile Include="..\rust-port\parser\bridges.cpp" />
+    <ClCompile Include="..\rust-port\parser\shim.cpp" />
+    <ClCompile Include="..\rust-port\compiler\bridges.cpp" />
+    <ClCompile Include="..\rust-port\compiler\bridges_extra.cpp" />
+    <ClCompile Include="..\rust-port\compiler\bridges_extra_gen.cpp" />
+    <ClCompile Include="..\rust-port\compiler\compiler_switch.cpp" />
+    <ClCompile Include="..\rust-port\eval\bridges.cpp" />
+    <ClCompile Include="..\rust-port\eval\eval_switch.cpp" />
+    <ClCompile Include="..\rust-port\cli\bridges.cpp" />
+    <ClCompile Include="..\rust-port\modules\bridges.cpp" />
+    <ClCompile Include="..\rust-port\modules\math_def.cpp" />
+    <ClCompile Include="..\rust-port\modules\codecs_def.cpp" />
+    <ClCompile Include="..\rust-port\modules\random_def.cpp" />
+    <ClCompile Include="..\rust-port\modules\time_def.cpp" />
+    <ClCompile Include="..\rust-port\modules\signal_def.cpp" />
+    <ClCompile Include="..\rust-port\modules\posix_def.cpp" />
+    <ClCompile Include="..\rust-port\types\bridges.cpp" />
+    <ClCompile Include="..\rust-port\types\types_switch.cpp" />
+    <ClCompile Include="..\rust-port\runtime\bridges.cpp" />
+    <ClCompile Include="..\rust-port\objects\bridges.cpp" />
+    <ClCompile Include="..\rust-port\objects\switch.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="FreezeModule.vcxproj">
-      <Project>{cae31879-3181-4178-8581-fef6a839652d}</Project>
+      <Project>{cae31879-3181-4178-8581-fef6a839652d}  <!-- Generated before msbuild by scripts/gen-win-renames.py: the MSVC
+       counterpart of switch_prep.sh, one -D<name>=<name>_cpp per symbol the
+       crate took over. Imported, never committed. -->
+  <Import Project="gen\renames.props" Condition="Exists('gen\renames.props')" />
+</Project>
     </ProjectReference>
   </ItemGroup>
   <PropertyGroup Label="Globals">
