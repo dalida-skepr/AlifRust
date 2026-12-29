@@ -30,6 +30,20 @@ reproduce `164af019`. That is the test that closes the question.
 **A hash without its toolchain version is not a record.** That is the rule this file exists to carry:
 the same tree, the same flags and two rustc versions gave two hashes and a morning of confusion.
 
+## Where the archive actually lives
+
+The binary is published, so a reader who is not on one of our boxes can still measure a divergence
+against it:
+
+- release: https://github.com/dalida-skepr/AlifRust/releases/tag/reference-d4d5688c
+  (tag `reference-d4d5688c`, asset `alif-reference-d4d5688c`, 7,443,600 bytes,
+  md5 `164af019a7da7f60fb72d0c2d63d8c30`, published 2026-12-29 10:58 UTC, marked pre-release because
+  it is not a product release)
+- rebuild check: `.github/workflows/reference-archive.yml` runs on demand, checks out `d4d5688c`,
+  applies the current build recipe to that frozen tree, installs the pinned toolchain, builds from
+  zero and asserts the hash. A hash that only exists on someone's disk is not an archive; a workflow
+  that reproduces it is what makes the claim checkable by a third party.
+
 ## What went wrong here, kept as the rule
 
 This file first named `13748e94`, a pre-rebase head that never reached origin. It then carried the
