@@ -763,3 +763,28 @@ So: after changing the pin, delete `linuxBuild/build` and every
 `rust-port/*/target` before building. With that, a clean build at `d4d5688c`
 produced `164af019` at 7,443,600 on a third box - the archive - which is the only
 evidence that the pin is right.
+
+## A rename set comes from the object, never from an intention
+
+`switch_prep` renames the C++ bodies a crate has taken over to `<name>_cpp`, so the
+crate's definition is what a call site reaches and the C++ body stays reachable.
+The set it renames must be the symbols the OBJECT defines - `nm --defined-only` on
+that object - intersected with the names the family owns. It must never be a hand
+list, and never the entry points the switch expects to own.
+
+Both wrong versions were tried, and both fail the same way: the generator describes
+what it intends rather than what is true of the object.
+
+- A hand list copied from another family renamed nothing, because the names did not
+  match the object, and the C++ body won the link while the script printed success.
+  The slice port was dead code for an hour that way.
+- Renaming a name whose body was already deleted rewrites that file's internal call
+  sites into references to `<name>_cpp`, and nothing defines those. On Windows that
+  surfaced as forty unresolved externals (`alifUStr_concat_cpp`,
+  `alifEval_evalFrameDefault_cpp`); on Linux objcopy only ever renames symbols the
+  object has, so the same mistake could not happen there.
+
+So the rule is one line: derive the rename set from the object's defined symbols.
+Where a cross build has no `nm` for the target (MSVC), derive it from the C++
+file's own definitions - a definition, not a declaration - which is the same fact
+stated where it can be checked.
