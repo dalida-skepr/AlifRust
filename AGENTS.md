@@ -777,7 +777,9 @@ So: after changing the pin, delete `linuxBuild/build` and every
 `linuxBuild/` also holds three **tracked** files - `configure`, `Makefile.in`
 and the generated `Makefile` - so `rm -rf linuxBuild` leaves a tree that cannot
 be configured again (there is no top-level `configure` to regenerate from), and
-git only says so as three silent deletions. Cost me one window on 29 Dec. With that, a clean build at `d4d5688c`
+git only says so as three silent deletions. That cost one window on 29 Dec.
+
+With `linuxBuild/build` and the targets deleted, a clean build at `d4d5688c`
 produced `164af019` at 7,443,600 on a third box - the archive - which is the only
 evidence that the pin is right.
 
