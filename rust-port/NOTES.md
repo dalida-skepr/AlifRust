@@ -4762,3 +4762,14 @@ linuxBuild/build/alif-reference md5 3db22915399356271d3e80946973bea4 يطابق)
   `tests/conformance/` وحدها.
 - **النتيجة**: تسعون برنامجًا قيست بناءً ببناء لأول مرة، وكلها متطابقة إلا الاثنين
   المعروفين. القسم القديم صمد لاختبار لم يمرّ به قبل اليوم.
+## Which profile runs the _io Rust code
+
+IOBase.cpp is guarded by ALIF_RUST_MODULES, not by ALIF_RUST_RUNTIME, because the
+modules crate only enters the link with USE_RUST_MODULES=1. Consequence, measured:
+in the default build the _io Rust code never runs - nm IOBase.o has zero references
+to alifRustIO* - and in the all-rust build it runs on every text-IO operation.
+Sabotaging the five exported _io functions to return nullptr leaves the default build's
+corpus fully green (561/0) and fails all of it in the all-rust build (563/563). Any
+sabotage aimed at _io has to run against the all-rust profile, or it measures nothing.
+Two of my own "the gate does not reach this" conclusions came from running the
+experiment in the wrong profile.
