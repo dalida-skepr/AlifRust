@@ -33,6 +33,13 @@ BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
 
+# قبل المجموعة لا بعدها: تأكيد سلبي لا يمكن أن يفشل يجعل كل ما بعده أقل صدقًا،
+# وتكلفة الفحص تنفيذ سكربت واحد. يقرأ tests/conformance/*.alif بنفسه.
+if ! python3 "$ROOT/scripts/check-negative-assertions.py"; then
+    echo "run-tests: a negative assertion cannot fail - see the lines above" >&2
+    exit 1
+fi
+
 recorded=0
 pass=0
 fail=0
