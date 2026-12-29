@@ -248,11 +248,38 @@ const OBJ_THREAD_ID: usize = 0;
 const OBJ_REF_LOCAL: usize = 12;
 const IMMORTAL_REFCNT_LOCAL: u32 = u32::MAX;
 
+/// The current thread's pointer, read the way the C++ reads it: `fs:0` on x86_64,
+/// `tpidr_el0` on aarch64. It has to be the same value the C++ stored in the
+/// object header, or the fast path compares two different identities.
+///
+/// Not runtime-tested on aarch64 here: the Android job is compile-and-link only,
+/// and no emulator run exercises this. What breaks if the value is wrong is quiet
+/// rather than loud: the comparison in `increfFast`/`decrefFast` fails for an
+/// object this thread does own, every local increment goes through the bridge's
+/// slow path instead, and the cost is a function call per stack push and pop -
+/// correct, but the reason the fast path exists is gone. Worse, if the value
+/// collided with another thread's, the fast path would take an object it does not
+/// own, which is a refcount corruption rather than a slowdown.
 #[inline(always)]
 unsafe fn currentThreadId() -> usize {
-    let v: usize;
-    core::arch::asm!("mov {}, fs:0", out(reg) v, options(nostack, preserves_flags));
-    v
+    #[cfg(target_arch = "x86_64")]
+    {
+        let v: usize;
+        core::arch::asm!("mov {}, fs:0", out(reg) v, options(nostack, preserves_flags));
+        v
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        let v: usize;
+        core::arch::asm!("mrs {}, tpidr_el0", out(reg) v, options(nostack, preserves_flags));
+        v
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    {
+        compile_error!(
+            "currentThreadId: no thread-pointer read for this target. x86_64 reads fs:0 and              aarch64 reads tpidr_el0; add this target's form and check it against the value the              C++ stores in the object header before trusting the refcount fast path."
+        );
+    }
 }
 
 #[inline(always)]
