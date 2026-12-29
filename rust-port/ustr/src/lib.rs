@@ -2533,3 +2533,110 @@ pub unsafe extern "C" fn alifRustUStr_copyCharactersRaw(
     }
     0
 }
+
+// ---- كاتب النص ----
+//
+// بنية الكاتب تُقرأ وتُكتب بالإزاحات التي يرسلها ++C، كما في LocaleInfo: لا
+// حقل بنية يُنمذج هنا. تُتحقَّق الإزاحات مرة واحدة قبل أول استعمال.
+
+extern "C" {
+    fn alifRustC_ustrWriterLayout(out: *mut u64, n: i32) -> i32;
+    fn alifRustC_ustrWriterPrepare(w: *mut c_void, len: i64, max_char: u32) -> i32;
+}
+
+struct WriterOffsets {
+    buffer: u64,
+    data: u64,
+    kind: u64,
+    max_char: u64,
+    size: u64,
+    pos: u64,
+    min_length: u64,
+    min_char: u64,
+    overalloc: u64,
+    readonly: u64,
+    sizeof: u64,
+}
+
+static mut WRITER_OFFSETS: Option<WriterOffsets> = None;
+
+unsafe fn writer_offsets() -> &'static WriterOffsets {
+    if WRITER_OFFSETS.is_none() {
+        let mut a = [0u64; 11];
+        assert!(alifRustC_ustrWriterLayout(a.as_mut_ptr(), 11) == 0);
+        WRITER_OFFSETS = Some(WriterOffsets {
+            buffer: a[0], data: a[1], kind: a[2], max_char: a[3], size: a[4],
+            pos: a[5], min_length: a[6], min_char: a[7], overalloc: a[8],
+            readonly: a[9], sizeof: a[10],
+        });
+    }
+    WRITER_OFFSETS.as_ref().unwrap()
+}
+
+#[inline]
+unsafe fn wp<T>(w: *mut u8, off: u64) -> *mut T { w.add(off as usize) as *mut T }
+
+/// `alifUStrWriter_writeCharInline`: تحضير وحدة واحدة ثم كتابتها وتقديم الموضع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_writerWriteChar(w: *mut c_void, ch: u32) -> i32 {
+    let o = writer_offsets();
+    let p = w as *mut u8;
+    if alifRustC_ustrWriterPrepare(w, 1, ch) < 0 {
+        return -1;
+    }
+    let kind = *wp::<i32>(p, o.kind);
+    let data = *wp::<*mut u8>(p, o.data);
+    let pos = *wp::<i64>(p, o.pos);
+    write_unit(data, kind, pos, ch);
+    *wp::<i64>(p, o.pos) = pos + 1;
+    0
+}
+
+/// `alifUStrWriter_writeASCIIString`: حين لا مخزن بعد وغير مرشَّح، يأخذ النص
+/// جاهزاً للقراءة فقط؛ وإلا يُحضَّر ثم تُنسخ البايتات وحدةً وحدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_writerWriteAsciiString(w: *mut c_void, s: *const c_char, len: i64) -> i32 {
+    let o = writer_offsets();
+    let p = w as *mut u8;
+    let mut n = len;
+    if n == -1 {
+        n = core::ffi::CStr::from_ptr(s).to_bytes().len() as i64;
+    }
+    let buffer = *wp::<P>(p, o.buffer);
+    let overalloc = *wp::<u8>(p, o.overalloc);
+    if buffer.is_null() && overalloc == 0 {
+        let str_ = alifRustC_ustrFromAscii(s, n);
+        if str_.is_null() {
+            return -1;
+        }
+        *wp::<u8>(p, o.readonly) = 1;
+        *wp::<P>(p, o.buffer) = str_;
+        writer_update(p, o);
+        *wp::<i64>(p, o.pos) += n;
+        return 0;
+    }
+    if alifRustC_ustrWriterPrepare(w, n, 127) < 0 {
+        return -1;
+    }
+    let kind = *wp::<i32>(p, o.kind);
+    let data = *wp::<*mut u8>(p, o.data);
+    let mut pos = *wp::<i64>(p, o.pos);
+    let bytes = core::slice::from_raw_parts(s as *const u8, n as usize);
+    for b in bytes {
+        write_unit(data, kind, pos, *b as u32);
+        pos += 1;
+    }
+    *wp::<i64>(p, o.pos) = pos;
+    0
+}
+
+/// `alifUStrWriter_update` الداخلية: الحقول تُشتق من المخزن.
+unsafe fn writer_update(w: *mut u8, o: &WriterOffsets) {
+    let buffer = *wp::<P>(w, o.buffer);
+    *wp::<u32>(w, o.max_char) = alifRustC_ustrMaxChar(buffer);
+    *wp::<*mut u8>(w, o.data) = alifRustC_ustrData(buffer) as *mut u8;
+    if *wp::<u8>(w, o.readonly) == 0 {
+        *wp::<i32>(w, o.kind) = alifRustC_ustrKind(buffer);
+        *wp::<i64>(w, o.size) = alifRustC_ustrLen(buffer);
+    }
+}
