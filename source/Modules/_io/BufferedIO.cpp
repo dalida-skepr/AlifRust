@@ -417,7 +417,10 @@ static AlifObject* _bufferedReader_readFast(Buffered*, AlifSizeT); // 728
 static AlifSizeT _bufferedReader_rawRead(Buffered*, char*, AlifSizeT); // 732
 
 /* جسور read1Impl: كل ما تحتاجه دوالُّ باقية في ++C، فتُنادى ولا تُنسخ.
-   الماكروان ENTER_BUFFERED وLEAVE_BUFFERED يفكّان وسيطهما، فمتغيّر محلي أولًا. */
+   الماكروان ENTER_BUFFERED وLEAVE_BUFFERED يفكّان وسيطهما، فمتغيّر محلي أولًا.
+   والحارس لازم: إعلان alifRustBuf_closed داخل ALIF_RUST_MODULES وحده، فبلا
+   الحارس هنا يفشل بناء ويندوز بـC3861 (الموديولات غير منقولة هناك). */
+#ifdef ALIF_RUST_MODULES
 static AlifObject* buffered_flushAndRewindUnlocked(Buffered*); // 892، معرَّفة بعد هذا الموضع
 extern "C" {
 int64_t alifRustC_bufBufferSize(void* _self) {
@@ -461,6 +464,7 @@ int32_t alifRustC_bytesResize(void** _res, int64_t _n) {
 	return (int32_t)_alifBytes_resize((AlifObject**)_res, (AlifSizeT)_n);
 }
 }
+#endif /* ALIF_RUST_MODULES */
 
 
 

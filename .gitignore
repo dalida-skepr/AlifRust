@@ -41,3 +41,7 @@ winBuild/gen/
 # generated at build time by scripts/gen-win-sources.py
 winBuild/gen/
 __pycache__/
+
+# يُولَّد عند كل بناء من FreezeModule. GetPath.h يبقى متعقَّبًا: GetPath.cpp
+# يُترجم داخل أداة التجميد نفسها، فالأداة تحتاجه قبل أن تولّده.
+source/AlifCore/Include/Main/FrozenModules/Importlib.*.h

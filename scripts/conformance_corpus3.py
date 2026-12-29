@@ -1,6 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Third conformance batch: the import system including its failing paths, the
+"""Third conformance batch: the import sys
+
+# رسائل هذا السكربت قد تكون عربية، وطرفية ويندوز الافتراضية cp1252 فتُسقطه
+# بـ UnicodeEncodeError عند أول رسالة - أي عند الفشل، وهو أسوأ موضع للسقوط.
+# الإخراج UTF-8 مع بديل، مرة واحدة هنا لا عند كل طباعة.
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
+tem including its failing paths, the
 circular pair, sorting with a key and with incomparable types, slicing with a
 step, nested comprehensions, class protocol probes, formatting edges, aliasing.
 

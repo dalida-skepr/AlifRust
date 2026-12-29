@@ -5073,3 +5073,44 @@ math/codecs/random/time/signal/posix/io في رست. **ولا تُنقل بلا 
 **الخيط الطبيعي إن أُريد التقسيم:** لا يوجد داخل الجسم — الحالة تنتقل بين دورات
 الحلقة. التقسيم الوحيد الممكن هو بالتبعية: تبقى الدوال الثلاث الساكنة في ++C
 خلف جسور، وهذا ما يجعل الشريحة 147 سطرًا لا 400.
+
+## `_io` مغلقة: جدول التغطية النهائي (٢٩ ديسمبر)
+
+| الدالة | الحالة | الدليل |
+|---|---|---|
+| `_bufferedReader_readAll` | **منقولة، مُبرهنة** | تخريب: 0/575 (الإقلاع نفسه يسقط) |
+| `_io_Buffered_read1Impl` | **منقولة، مُبرهنة** | تخريب قراءة قصيرة: 573/2 |
+| `_textIOWrapper_readline` + `readlineImpl` | **منقولة، مُبرهنة** | تخريب: 501/78، والمجموعة تُقلع |
+| `_bufferedReader_readFast` | غير قابلة للبلوغ | `readGeneric` معلَّقة في المرجع؛ بقيت في ++C |
+| `_io_Buffered_readImpl` (n >= 0) | غير قابلة للبلوغ | لا شيء يعبّئ المخزن |
+| `_io_IOBase_readlineImpl` | مغطّاة | `TextIO` تعرّفها؛ و`اقرا_سطر` يبلغ نسخة النص |
+| `_io_Buffered_seekable/readable/writable/fileno`، `simpleFlush`، `closedGet`، `closed`، `__deallocWarn` | منقولة | شرائح سابقة، كل واحدة بتخريبها |
+
+**الخلاصة: لا سطح حيّ غير منقول في `_io`.**
+
+## الحارة التالية: CLI ثم مسار الطباعة في AlifRun (٢٩ ديسمبر)
+
+**CLI مغلقة أصلًا.** `source/Alif/alif.cpp` (492 سطرًا) منقولة: `main` يوجّه إلى
+`alifRustCli_main` عند `ALIF_RUST_CLI`، ويبقى مسار ++C مرجعًا يُختار بـ`ALIF_CPP_CLI`
+(الطريقتان موثَّقتان في AGENTS). وحزمة `rust-port/cli` = 488 سطرًا.
+
+**الباقي في عائلة التشغيل:** `AlifRun.cpp` = 1130 سطرًا، منها سبع دوالّ منقولة
+(`fileObject`، `simpleFileObject`، `parseExitCode`، `handleSystemExit`،
+`handleSystemExitAndExit`، `file`، `runMod`) — أي مسار التشغيل نفسه. والباقي
+++C هو **مسار طباعة الاستثناء والتتبّع**، نحو 590 سطرًا (٣٤١–٩٣٢):
+
+| الدالة | سطور | ملاحظة |
+|---|---|---|
+| `_alifErr_printEx` | 67 | يطبع التتبّع |
+| `_alifErr_print`، `alifErr_printEx`، `alifErr_print` | 3+4+3 | أغلفة |
+| `print_exception` وأخواتها | نحو 200 | قلب الطباعة |
+| `alifErr_display`، `alifErr_displayException` | 15+3 | |
+| `flush_ioStream`، `flush_io` | 8+7 | |
+
+**هل السطح حيّ؟** نعم: كل برنامج يرفع خطأً يطبع تتبّعًا، والبوابة تقارن نص الخطأ
+(برامج `conf16x` والانهيارات المعروفة). فالتخريب هنا يجب أن يُسقط برامج لا أن
+يقتل الإقلاع.
+
+**الشريحة الأولى المقترحة:** الأغلفة الثلاثة + `alifErr_display` +
+`alifErr_displayException` + `flush_io`/`flush_ioStream` (نحو 45 سطرًا) — سطح حيّ
+ومقيس، وقبل الجسم الكبير (`print_exception`) كما فُعل في readline.

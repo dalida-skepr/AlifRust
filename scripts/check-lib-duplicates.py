@@ -19,6 +19,14 @@ import subprocess
 import sys
 from collections import defaultdict
 
+
+# رسائل هذا السكربت قد تكون عربية، وطرفية ويندوز الافتراضية cp1252 فتُسقطه
+# بـ UnicodeEncodeError عند أول رسالة - أي عند الفشل، وهو أسوأ موضع للسقوط.
+# الإخراج UTF-8 مع بديل، مرة واحدة هنا لا عند كل طباعة.
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except Exception:
+    pass
 # سطر تعريف خارجي: عمود المقطع SECT<n> ثم External ثم الاسم بعد |
 DEFINED = re.compile(r'\bSECT\d+\b.*\bExternal\b.*\|\s*(\S+)')
 # رأس عضو داخل المكتبة: يبدأ باسم الملف وينتهي بـ : أو يظهر بعد "Dump of file"

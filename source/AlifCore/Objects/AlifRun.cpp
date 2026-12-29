@@ -19,6 +19,31 @@
 #endif
 
 static void flush_io(void); // 41
+
+#ifdef ALIF_RUST_RUNTIME
+/* مسار الطباعة المنقول إلى رست (rust-port/runtime/src/run.rs). الإعلانات هنا
+   لأن مواقع الحارس في وسط الملف وتعريفات الجسور في آخره. */
+extern "C" {
+void alifRustRun_errPrint(void*);
+void alifRustRun_errPrintEx(int32_t);
+void alifRustRun_errPrintNoArgs(void);
+void alifRustRun_errDisplay(void*, void*, void*);
+void alifRustRun_errDisplayException(void*);
+void alifRustRun_flushIO(void);
+void alifRustC_runThreadGet(void);
+void* alifRustC_runThreadPtr(void);
+void* alifRustC_runSysGetAttr(void*, void*);
+int32_t alifRustC_runFileFlush(void*);
+void alifRustC_runErrClear(void);
+void* alifRustC_runErrGetRaised(void*);
+void alifRustC_runErrSetRaised(void*, void*);
+void alifRustC_runErrDisplay(void*, void*, void*);
+void alifRustC_runErrPrintEx(void*, int32_t);
+void* alifRustC_idStderr(void);
+void* alifRustC_strStdout(void);
+void alifRustC_runStderrWrite(const char*);
+}
+#endif /* ALIF_RUST_RUNTIME */
 static AlifObject* run_mod(ModuleTy, AlifObject*, AlifObject*,
 	AlifObject*, AlifCompilerFlags*, AlifASTMem*, AlifObject*, AlifIntT); // 42
 static AlifObject* alifRun_file(FILE*, AlifObject*, AlifIntT,
@@ -407,6 +432,7 @@ done:
 }
 
 
+#ifndef ALIF_RUST_RUNTIME
 void _alifErr_print(AlifThread* _thread) { // 711
 	_alifErr_printEx(_thread, 1);
 }
@@ -419,6 +445,19 @@ void alifErr_printEx(AlifIntT _setSysLastVars) { // 717
 void alifErr_print(void) { // 724
 	alifErr_printEx(1);
 }
+#else /* ALIF_RUST_RUNTIME */
+void _alifErr_print(AlifThread* _thread) {
+	alifRustRun_errPrint((void*)_thread);
+}
+
+void alifErr_printEx(AlifIntT _setSysLastVars) {
+	alifRustRun_errPrintEx((int32_t)_setSysLastVars);
+}
+
+void alifErr_print(void) {
+	alifRustRun_errPrintNoArgs();
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 class ExceptionPrintContext { // 730
 public:
@@ -781,6 +820,7 @@ void _alifErr_display(AlifObject* file, AlifObject* unused,
 	}
 }
 
+#ifndef ALIF_RUST_RUNTIME
 void alifErr_display(AlifObject* unused, AlifObject* value, AlifObject* tb) { // 1151
 	AlifThread* tstate = _alifThread_get();
 	AlifObject* file = _alifSys_getAttr(tstate, &ALIF_ID(Stderr));
@@ -801,6 +841,15 @@ void alifErr_display(AlifObject* unused, AlifObject* value, AlifObject* tb) { //
 void alifErr_displayException(AlifObject* _exc) { // 1174
 	alifErr_display(nullptr, _exc, nullptr);
 }
+#else /* ALIF_RUST_RUNTIME */
+void alifErr_display(AlifObject* unused, AlifObject* value, AlifObject* tb) {
+	alifRustRun_errDisplay((void*)unused, (void*)value, (void*)tb);
+}
+
+void alifErr_displayException(AlifObject* _exc) {
+	alifRustRun_errDisplayException((void*)_exc);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 static AlifObject* _alifRun_stringFlagsWithName(const char* _str, AlifObject* _name,
@@ -914,6 +963,7 @@ static AlifObject* runEval_codeObj(AlifThread* _thread, AlifCodeObject* _co,
 	return v;
 }
 
+#ifndef ALIF_RUST_RUNTIME
 static void flush_ioStream(AlifThread* _thread, AlifObject* _name) { // 1268
 	AlifObject* f = _alifSys_getAttr(_thread, _name);
 	if (f != nullptr) {
@@ -930,6 +980,20 @@ static void flush_io(void) { // 1279
 	flush_ioStream(thread, &ALIF_STR(Stdout));
 	_alifErr_setRaisedException(thread, exc);
 }
+#else /* ALIF_RUST_RUNTIME */
+static void flush_ioStream(AlifThread* _thread, AlifObject* _name) {
+	void* f = alifRustC_runSysGetAttr((void*)_thread, (void*)_name);
+	if (f != nullptr) {
+		if (alifRustC_runFileFlush(f) < 0) {
+			alifRustC_runErrClear();
+		}
+	}
+}
+
+static void flush_io(void) {
+	alifRustRun_flushIO();
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 #ifndef ALIF_RUST_RUNTIME
 static AlifObject* run_mod(ModuleTy _mod, AlifObject* _filename,
@@ -1128,3 +1192,32 @@ const char* _alif_sourceAsString(AlifObject* _cmd, const char* _funcName,
 	}
 	return str;
 }
+
+#ifdef ALIF_RUST_RUNTIME
+/* جسور مسار الطباعة: كل ما يبقى في ++C يُنادى ولا يُنسخ. */
+extern "C" {
+void* alifRustC_runThreadPtr(void) { return (void*)_alifThread_get(); }
+void* alifRustC_runSysGetAttr(void* _thread, void* _name) {
+	return (void*)_alifSys_getAttr((AlifThread*)_thread, (AlifObject*)_name);
+}
+int32_t alifRustC_runFileFlush(void* _f) { return (int32_t)_alifFile_flush((AlifObject*)_f); }
+// alifRustC_runErrClear يُعرَّف في rust-port/runtime/bridges.cpp وحده؛ كان
+// هنا تعريف ثانٍ بالجسم نفسه، فيصطدم الاثنان في رابط يضع الكائنات مباشرة.
+void* alifRustC_runErrGetRaised(void* _thread) {
+	return (void*)_alifErr_getRaisedException((AlifThread*)_thread);
+}
+void alifRustC_runErrSetRaised(void* _thread, void* _exc) {
+	_alifErr_setRaisedException((AlifThread*)_thread, (AlifObject*)_exc);
+}
+void alifRustC_runErrDisplay(void* _file, void* _value, void* _tb) {
+	_alifErr_display((AlifObject*)_file, nullptr, (AlifObject*)_value, (AlifObject*)_tb);
+}
+void alifRustC_runErrPrintEx(void* _thread, int32_t _flag) {
+	_alifErr_printEx((AlifThread*)_thread, (AlifIntT)_flag);
+}
+void* alifRustC_idStderr(void) { return (void*)&ALIF_ID(Stderr); }
+void* alifRustC_strStdout(void) { return (void*)&ALIF_STR(Stdout); }
+void alifRustC_runStderrWrite(const char* _m) { fputs(_m, stderr); }
+void* alifRustC_nonePtr(void) { return (void*)ALIF_NONE; }
+}
+#endif /* ALIF_RUST_RUNTIME */
