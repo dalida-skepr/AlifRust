@@ -178,12 +178,22 @@ static AlifIntT do_raise(AlifThread*, AlifObject*, AlifObject*); // 633
 // this file evaluates a frame, so a C++-side entry cannot run a frame in the C++
 // loop just because no frame had reached the Rust entry yet. Weak, so the C++-only
 // build links unchanged and the call disappears with the symbol.
+// MSVC has no weak symbols: on Windows the hook is compiled out entirely, so the
+// C++-only solution still links. __attribute__ is not MSVC syntax and the Windows
+// job failed on this line alone (C3646/C2059).
+#if defined(_MSC_VER)
+#define ALIF_EVAL_RUST_HOOK 0
+#else
+#define ALIF_EVAL_RUST_HOOK 1
 extern "C" void alifEvalRust_ensureHook(void) __attribute__((weak));
+#endif
 
 static inline void alifEval_ensureRustHook(void) {
+#if ALIF_EVAL_RUST_HOOK
 	if (alifEvalRust_ensureHook != nullptr) {
 		alifEvalRust_ensureHook();
 	}
+#endif
 }
 
 AlifObject* alifEval_evalCode(AlifObject* _co,
