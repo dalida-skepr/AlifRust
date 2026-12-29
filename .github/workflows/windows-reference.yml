@@ -27,7 +27,7 @@ jobs:
       - name: checkout the reference commit
         uses: actions/checkout@v4
         with:
-          ref: 492e92e582781ea9fdb5e4779cf936fb990dca60
+          ref: ff3353e82f9452171f2eed623027b17e783ad31d
           fetch-depth: 0
 
       - name: Add MSBuild to PATH
