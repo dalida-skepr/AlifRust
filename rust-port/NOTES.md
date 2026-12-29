@@ -4901,3 +4901,16 @@ buffer-field accessors, with `readFast` and `readImpl` after it.
 `alifBufferedWriterType` و`alifFileIOType`)، ثم `_io_Buffered_readImpl` (المُوزِّع،
 وفيه `CHECK_INITIALIZED` و`CHECK_CLOSED`)، ثم `read1Impl`، ثم `flushImpl` و
 `buffered_flushAndRewindUnlocked`.
+
+### البناء الافتراضي كاملًا، لا كائنًا واحدًا (٢٩ ديسمبر)
+
+طلب من حارة البناء: «كائن يُصرَّف ليس ثنائيًّا يُربَط». نُفِّذ على `0943372d`:
+
+- `make release` بلا أي علم: بُني ورُبط، الثنائي 9,125,056 بايت.
+- البوابة على الثنائي الافتراضي: **574 ناجحًا، 0 فاشل، 0 متخطّى**، نفس 4 فروق و2 انهيارات.
+- `nm build/obj/Modules/_io/BufferedIO.o` في هذا البناء: **صفر** إشارات إلى
+  `alifRustBuf_readAll`، أي أن الحارس أخذ جسم ++C كما يجب.
+- ثم أُعيد بناء الأعلام الثمانية (والثنائي فيه إشارة واحدة إلى الدالة)، فالشجرة
+  تركت في حالة الشحن.
+
+هذا هو الفحص الكامل للوجهين: البناء الافتراضي يربط ويعمل، والمُشحون ينفّذ رست.
