@@ -584,6 +584,10 @@ extern "C" {
     fn alifRustC_objects_longFromDouble(v: f64) -> *mut c_void;
     fn alifRustC_objects_powAdjusted(a: f64, b: f64) -> f64;
     fn alifRustC_objects_errnoIsSet() -> AlifIntT;
+    fn alifRustC_objects_asSizeT(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_ndigitsMax() -> AlifSizeT;
+    fn alifRustC_objects_ndigitsMin() -> AlifSizeT;
+    fn alifRustC_objects_doubleRound(x: f64, ndigits: AlifIntT) -> *mut c_void;
 }
 
 /// The `as_number` slot. A float is read in place; anything else goes through the
@@ -1096,4 +1100,44 @@ pub unsafe extern "C" fn alifRustObjects_floatPow(
         return core::ptr::null_mut();
     }
     alifRustObjects_floatFromDouble(ix)
+}
+
+/// `round()` for a float. The decision layer only: with no ndigits it rounds to an even
+/// integer through the `.5` tie rule and returns a long; with ndigits it handles the
+/// non-finite and out-of-range cases and otherwise hands off to the dtoa-based
+/// `double_round`, which stays in C++ (see the named deferral in
+/// documents/port-gaps.md - the dtoa machinery is its own project).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatRound(
+    o: *mut c_void,
+    ndigitsObj: *mut c_void,
+) -> *mut c_void {
+    let x = alifRustC_objects_floatValue(o);
+    if ndigitsObj == alifRustC_objects_none() {
+        let mut rounded = x.round();
+        if (x - rounded).abs() == 0.5 {
+            rounded = 2.0 * (x / 2.0).round();
+        }
+        return alifRustC_objects_longFromDouble(rounded);
+    }
+
+    let ndigits = alifRustC_objects_asSizeT(ndigitsObj);
+    if ndigits == -1 && alifRustC_objects_errorOccurred() != 0 {
+        return core::ptr::null_mut();
+    }
+
+    // NaN and the infinities round to themselves.
+    if !x.is_finite() {
+        return alifRustObjects_floatFromDouble(x);
+    }
+
+    let max = alifRustC_objects_ndigitsMax();
+    let min = alifRustC_objects_ndigitsMin();
+    if ndigits > max {
+        return alifRustObjects_floatFromDouble(x);
+    } else if ndigits < min {
+        // Zero, but carrying the sign of x.
+        return alifRustObjects_floatFromDouble(0.0 * x);
+    }
+    alifRustC_objects_doubleRound(x, ndigits as AlifIntT)
 }

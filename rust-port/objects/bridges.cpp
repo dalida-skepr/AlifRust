@@ -12,6 +12,7 @@
 #include "LongObject.h"
 #include "AlifCore_Long.h"
 #include "AlifCore_ModSupport.h"
+#include <cfloat>
 #include "AlifCore_Abstract.h"
 #include "SetObject.h"
 #include "StringLib/Equal.h"
@@ -388,4 +389,22 @@ extern "C" {
 		return r;
 	}
 	AlifIntT alifRustC_objects_errnoIsSet() { return errno != 0 ? 1 : 0; }
+}
+
+extern "C" {
+	AlifSizeT alifRustC_objects_asSizeT(AlifObject* _o) { return alifNumber_asSizeT(_o, nullptr); }
+
+	// The bounds come from the same macros the C++ used, so they are computed in one place.
+	AlifSizeT alifRustC_objects_ndigitsMax() {
+		return (AlifSizeT)((DBL_MANT_DIG - DBL_MIN_EXP) * 0.30103);
+	}
+	AlifSizeT alifRustC_objects_ndigitsMin() {
+		return -(AlifSizeT)((DBL_MAX_EXP + 1) * 0.30103);
+	}
+
+	// double_round is the dtoa path and stays in C++.
+	AlifObject* _alifFloat_doubleRoundForRust(double, AlifIntT);
+	AlifObject* alifRustC_objects_doubleRound(double _x, AlifIntT _ndigits) {
+		return _alifFloat_doubleRoundForRust(_x, _ndigits);
+	}
 }
