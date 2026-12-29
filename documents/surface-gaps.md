@@ -11,6 +11,12 @@ therefore not be made sequence-like, sized, iterable, comparable or hashable in 
 That one sentence decides what in the Abstract layer is even reachable from the language, and it is
 the reason the object-model lane should read this page before porting that file.
 
+**Arabic-Indic digits are refused.** `صحيح("١٢٣")` raises خطأ_قيمة: the language declines its own
+script's numerals. For an Arabic-first language whose users type Arabic numerals, that is met on a
+first program rather than in a corner - a user cannot parse a number written the way they write
+numbers (objnum20_int_boundaries). Between this and the sentence above, the two say what a user
+cannot do without being taught.
+
 Measured, with the program behind each line. This is the list a reader needs when asking "can I do X
 here", as opposed to `documents/disabled-calls.md`, which is about code that exists and is disabled.
 
