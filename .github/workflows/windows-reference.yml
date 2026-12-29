@@ -12,6 +12,11 @@ name: Alif Windows Reference Build
 
 on:
   workflow_dispatch:
+  # A dispatch needs a token permission this repo's token does not carry, so the
+  # manual trigger is an edit to this file: touching it runs the job once.
+  push:
+    paths:
+      - '.github/workflows/windows-reference.yml'
 
 jobs:
   reference:
