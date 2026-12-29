@@ -376,6 +376,22 @@ jobs:
       # هل يبلغ التنفيذ مدخل حلقة رست أصلًا؟ سطر واحد عند المدخل يجيب: إن طُبع
       # فالوصول وقع والعطل بعده، وإن لم يُطبع فالعطل قبله ولا معنى لأي مقارنة
       # بين الحلقتين. على لينكس يعمل المتغيّر: rust ثم cpp.
+      # هل عمل ألف على ويندوز قبل المنفذ؟ الثنائي المنشور قبل نقل رست هو الشاهد:
+      # إن طبع فهو مرجع كان يعمل وسقوطنا انحدار، وإن سقط أيضًا فدعم ويندوز لم
+      # يكن قائمًا أصلًا. التحميل قراءة فقط، لا يُمَس الإصدار.
+      - name: does the released Windows binary run
+        if: always()
+        shell: pwsh
+        run: |
+          $url = "https://github.com/dalida-skepr/AlifRust/releases/download/latest/alif-0.1.0-windows-x86_64.exe"
+          $old = Join-Path $env:RUNNER_TEMP "alif-released.exe"
+          try { Invoke-WebRequest -Uri $url -OutFile $old -UseBasicParsing } catch {
+            Write-Host "release download failed: $($_.Exception.Message)"; exit 0 }
+          $f = Join-Path $env:RUNNER_TEMP "released.alif"
+          Set-Content -Path $f -Value 'اطبع("hello")' -Encoding utf8
+          $o = & $old $f 2>&1 | Out-String
+          Write-Host ("[released exe] exit={0} out=<{1}>" -f $LASTEXITCODE, $o.TrimEnd())
+
       - name: which loop does the Windows binary pick
         if: always()
         shell: pwsh
