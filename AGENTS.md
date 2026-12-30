@@ -1235,3 +1235,26 @@ word (`small`, `near`, `far`, `interface`, `min`, `max`, `byte`) is a portabilit
 hazard, and a Windows compile failure at a line that looks perfectly ordinary is
 often a macro from a system header rather than a syntax error.
 لم يتحرك بعد تخريب هو سؤال عن موضع التخريب، لا دليل على أن الميزة غير مستخدمة.
+
+## A branch is not safe to delete until its commits are merged
+
+`formatter/writestr` was deleted twice tonight. The first time it was correct - the
+branch was fully contained in `dict/checks`, proved by comparing file contents at
+both refs rather than by reading the graph. The second time it carried an unmerged
+commit (`d0ebce4e`, seven duplicate definitions removed from the ustr bridges) and
+deleting the branch left that commit reachable only as an object and as a workflow
+run head. `git fetch origin <sha>` refuses, no ref points at it, and the work was
+recovered only because the API still served its patch.
+
+Two rules follow.
+
+- Never delete a branch whose head is not an ancestor of `main`. The containment
+  test is content, not the compare endpoint's `ahead_by`: fetch both refs' copies
+  of the files the branch touches and compare them. If they differ, the branch has
+  work.
+- Every commit names its branch in the message. A commit message that says
+  "on io/readline" survives the deletion of `io/readline`; a hash on its own does
+  not, and a hash nobody can resolve is not a record.
+
+The same applies to a lane that rebases: a force-push replaces commits, and the
+old ones become unreachable the moment the reflog expires. Say what moved.
