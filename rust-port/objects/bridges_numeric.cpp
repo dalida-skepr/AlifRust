@@ -4,6 +4,18 @@
 // `bridges.cpp` يتوقف عن استقبال الإضافات: لا تعارض في الذيل ولا فخّ القوس المشترك.
 // كل كتلة هنا تقفل نفسها بقوسها، ولا تعتمد على قوس في ملف آخر.
 
+// The lane file is included at the end of bridges.cpp, so it must carry the headers its
+// blocks need instead of relying on the includer: `LongIntRepr.h` is only valid after
+// `AlifPort.h` has defined ALIFLONG_BITS_IN_DIGIT.
+#include "alif.h"
+#include "AlifPort.h"
+#include "AlifCore_Eval.h"
+#include "AlifCore_Errors.h"
+#include "LongObject.h"
+#include "AlifCore_Long.h"
+#include "AlifCore_ModSupport.h"
+#include "AlifCore_Abstract.h"
+
 // LongObject.cpp: the digit readers. The tag that packs sign and digit count stays in
 // `LongIntRepr.h`, so Rust asks for the fields instead of decoding them a second time.
 #include "LongIntRepr.h"
