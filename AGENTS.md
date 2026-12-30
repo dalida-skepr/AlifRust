@@ -1634,3 +1634,26 @@ Verify a link filter by reading the link command: `make -n <target>` and count t
 filtered object's name. It must appear once, in the `filter-out` list, and never in
 the object list. A filter whose object appears nowhere in the command is not applied,
 and a build that succeeds with it proves nothing.
+## A patch that applies is not a patch that lands where you meant
+
+Two more of the build-lies family, both from wiring a new crate into the link, and
+both failed loudly only by luck.
+
+**A multi-line link recipe and an appended variable.** The link command is one
+recipe spread over several physical lines with backslash continuations. Appending
+`$(NEW_LIBS)` to the *first* physical line put it after a `\` followed by a space,
+which the shell reads as an escaped space rather than a continuation: the rest of
+the object list became separate shell commands. It was caught because one of those
+"commands" was `alloc-counter.o`, which produced a duplicate `main`. Without that
+stray object the link would have quietly used a shorter object list.
+
+**A dependency list whose last line has no continuation.** `RUST_ALL_DEPS` ended
+with a line carrying no trailing backslash. Appending an entry after it did not
+extend the variable at all - it created a recipe line with no target, and make
+reported `recipe commences before first target` several screens away from the
+edit.
+
+Both are the same shape as everything else here: the change appears to apply and
+does something else. The habit that catches them is to read the *generated*
+Makefile's link line after `./configure`, not the template you edited, and to
+confirm the new thing appears exactly once and in the right place.
