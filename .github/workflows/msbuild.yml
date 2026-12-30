@@ -487,6 +487,10 @@ jobs:
       # صباح اليوم بلبوس آخر. فالتوسيع قرار يُلتزم، والتقهقر بناء أحمر.
       - name: Windows conformance report
         shell: pwsh
+        # سقف زمني للخطوة: خطوة بلا سقف على عدّاء بلا مهلة تعلّق ست ساعات (تشغيلات
+        # build/ci من 8f33d677 عُلّقت في هذه الخطوة أكثر من ٣٠ دقيقة بلا نهاية).
+        # المهلة تُفشل التشغيل ولا تُحسب صفرًا، وتقرير التقدّم يسمّي البرنامج المعلّق.
+        timeout-minutes: 15
         run: |
           $bin = "winBuild\x64\Release\Alif.exe"
           if (-not (Test-Path $bin)) { throw "$bin is missing: there is nothing to run" }
@@ -538,6 +542,10 @@ jobs:
             # فكانت رسائل الخطأ تظهر سطرًا متأخرًا عن المتوقع في ~130 سطرًا.
             $outFile = [System.IO.Path]::GetTempFileName()
             $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $f.FullName, $outFile
+            # علامة تقدّم على القرص: خطوة تُقتل بمهلة لا تطبع آخر سطر لها في السجل،
+            # فملف التقدّم هو ما يسمّي البرنامج الذي علّق بعد فوات الوقت.
+            Set-Content -Path (Join-Path $env:RUNNER_TEMP 'windows_report_progress.txt') `
+                        -Value ("{0} | {1}" -f $name, $f.FullName) -Encoding utf8
             & cmd /c $cmdLine | Out-Null
             # `-Raw` يعيد نصًا، لكن ملفًا فارغًا أو مقروءًا بايتًا بايتًا قد يعيد
             # مصفوفة أو $null: `$outN.TrimEnd()` حينها يفشل بـ«[System.Object[]]
@@ -602,8 +610,17 @@ jobs:
                   if ($c -lt 32 -or $c -gt 126) { 'U+{0:X4}' -f $c } else { [string][char]$c }
                 }) -join ' ')
               }
+              # المقارنة على قطع ٤٠٩٦ حرفًا أولًا: حلقة حرف بحرف على مخرَج ١٠٠ كيلو
+              # = ١٠٠ ألف تكرار لكل فشل، وهذا سكربت تقرير لا أداة قياس.
               $d = 0
               $minL = [Math]::Min($outN.Length, $wantN.Length)
+              $chunk = 4096
+              while ($d + $chunk -le $minL) {
+                $a = $outN.Substring($d, $chunk)
+                $b = $wantN.Substring($d, $chunk)
+                if (-not [string]::Equals($a, $b, [StringComparison]::Ordinal)) { break }
+                $d += $chunk
+              }
               while ($d -lt $minL -and $outN[$d] -ceq $wantN[$d]) { $d++ }
               Write-Host ("  ordinal first difference at char {0} of {1} (want {2})" -f $d, $outN.Length, $wantN.Length)
               $cs = [Math]::Max(0, $d - 12)
@@ -699,6 +716,16 @@ jobs:
       # workflow's publish job, which is the single step that decides to publish.
       # A platform that publishes on its own can leave a release holding one
       # platform's binary and not the other's.
+      # يُرفع دائمًا: خطوة تُقتل بمهلة لا تطبع آخر سطر لها، فالملف هو ما يسمّي
+      # البرنامج الذي علّق - وإلا فالمعلومة الوحيدة «علّقنا» بلا اسم.
+      - name: keep the report progress marker
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-report-progress
+          path: ${{ runner.temp }}/windows_report_progress.txt
+          if-no-files-found: warn
+
       - name: keep the debug symbols
         if: always()
         uses: actions/upload-artifact@v4
