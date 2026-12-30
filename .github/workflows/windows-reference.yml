@@ -68,7 +68,7 @@ jobs:
       - name: Build the reference
         shell: pwsh
         run: |
-          msbuild /m:1 /p:Configuration=Release winBuild\Alif.sln
+          msbuild /m /p:Configuration=Release winBuild\Alif.sln
           if ($LASTEXITCODE -ne 0) { Write-Host "reference build failed with $LASTEXITCODE" }
 
       - name: run the reference binary on a program
