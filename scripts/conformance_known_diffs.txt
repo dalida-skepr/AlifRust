@@ -18,3 +18,4 @@ objargs05_sixteen_keywords  deliberate  # نفس السبب من جهة الند
 210_dict_comprehension  deliberate  # MAP_ADD ينفّذه البورت ولا ينفّذه المرجع، فالفهم يعمل هنا ويسقط المرجع بـSIGSEGV. خرج من known_crashes.txt يوم نُقل MAP_ADD. documents/opcode-gaps.md
 objscope04_global_delete  deliberate  # البورت ينفّذ DELETE_GLOBAL (62) والمرجع لا: المتغير العام يبقى بعد الحذف، وحذف الغائب لا يرفع شيئًا. documents/opcode-gaps.md
 objlist46_starred_unpack  deliberate  # البورت ينفّذ UNPACK_EX (113) والمرجع لا: يطبع <nullptr> أو يسقط. التوقّع هو الخرج الصحيح. documents/opcode-gaps.md
+objargs06_seventy_keywords  deliberate  # ٧٠ كلمة مفتاحية: المرجع لا يملك MAP_ADD فلا يبلغ الربط، والبورت يربطها كلها. documents/opcode-gaps.md
