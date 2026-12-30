@@ -1208,6 +1208,35 @@ public:
 	AlifIntT(*TupleElemCompare)(AlifObject*, AlifObject*, MergeState*);
 };
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void alifRustRun_listMergeInit(void*, int64_t, int32_t, const void*);
+}
+
+/* تخطيط `MergeState` لرست: الحجم وإزاحة كل حقل من مترجم ++C نفسه لا من تقدير.
+   رست يتحقق منها عند أول استعمال ويُجهض إن اختلفت. */
+extern "C" int32_t alifRustC_listMergeStateLayout(uint64_t* _out, int32_t _n) {
+	if (_n < 14) {
+		return -1;
+	}
+	_out[0] = (uint64_t)sizeof(MergeState);
+	_out[1] = (uint64_t)offsetof(MergeState, minGallop);
+	_out[2] = (uint64_t)offsetof(MergeState, listLen);
+	_out[3] = (uint64_t)offsetof(MergeState, baseKeys);
+	_out[4] = (uint64_t)offsetof(MergeState, a_);
+	_out[5] = (uint64_t)offsetof(SortSlice, values);
+	_out[6] = (uint64_t)offsetof(MergeState, alloced);
+	_out[7] = (uint64_t)offsetof(MergeState, n_);
+	_out[8] = (uint64_t)offsetof(MergeState, pending);
+	_out[9] = (uint64_t)offsetof(MergeState, temparray);
+	_out[10] = (uint64_t)offsetof(MergeState, KeyCompare);
+	_out[11] = (uint64_t)offsetof(MergeState, KeyRichcompare);
+	_out[12] = (uint64_t)offsetof(MergeState, TupleElemCompare);
+	_out[13] = (uint64_t)sizeof(SortSlice);
+	return 0;
+}
+#endif /* ALIF_RUST_RUNTIME */
+
 static AlifIntT binarySort(MergeState* _ms, const SortSlice* _ss, AlifSizeT _n, AlifSizeT _ok) { // 1681
 	AlifSizeT k_{};
 	AlifObject** const a_ = _ss->keys;
@@ -1464,6 +1493,7 @@ fail:
 return -1;
 }
 
+#ifndef ALIF_RUST_RUNTIME
 static void merge_init(MergeState* _ms, AlifSizeT _listSize, AlifIntT _hasKeyFunc,
 	SortSlice* _lo) { // 2099
 	if (_hasKeyFunc) {
@@ -1484,6 +1514,15 @@ static void merge_init(MergeState* _ms, AlifSizeT _listSize, AlifIntT _hasKeyFun
 	_ms->listLen = _listSize;
 	_ms->baseKeys = _lo->keys;
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `merge_init` منقولة إلى رست (rust-port/runtime/src/run.rs). البنية تُقلَّد
+   هناك بتأكيد إزاحة لكل حقل، والتخصيص يبقى في ++C. */
+static void merge_init(MergeState* _ms, AlifSizeT _listSize, AlifIntT _hasKeyFunc,
+	SortSlice* _lo) { // 2099
+	alifRustRun_listMergeInit((void*)_ms, (int64_t)_listSize, (int32_t)_hasKeyFunc,
+		(const void*)_lo);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static void merge_freeMem(MergeState* _ms) { // 2135
 	if (_ms->a_.keys != _ms->temparray) {

@@ -5,6 +5,7 @@
 
 use std::ffi::{c_char, c_int, c_void};
 use std::ptr::null_mut;
+use std::sync::atomic::{AtomicU32, Ordering};
 
 pub type P = *mut c_void;
 
@@ -1005,4 +1006,112 @@ pub unsafe extern "C" fn alifRustRun_moduleExecDef(module: P, def: P) -> c_int {
         i += 1;
     }
     0
+}
+
+// ---------------------------------------------------------------------------
+// `ListObject`: آلة الفرز. مرآة `MergeState` ثم `merge_init`
+// ---------------------------------------------------------------------------
+//
+// `MergeState` كلها مؤشرات وحدود: مصفوفة مؤقتة، ومصفوفة حالات، ومؤشرات دوال
+// مقارنة. لا شيء فيها لا يُقلَّد، فتُقلَّد بحرفها، ويُتحقق من كل إزاحة مقابل
+// مترجم ++C عند أول استعمال (نفس نمط `Spec` في formatspec.rs).
+
+const MERGESTATE_TEMP_SIZE: usize = 256;
+const MAX_MERGE_PENDING: usize = 64;
+const MIN_GALLOP: i64 = 7;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct SortSlice {
+    pub keys: *mut P,
+    pub values: *mut P,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct SSlice {
+    pub base: SortSlice,
+    pub len_: i64,
+    pub power: c_int,
+}
+
+#[repr(C)]
+pub struct MergeState {
+    pub min_gallop: i64,
+    pub list_len: i64,
+    pub base_keys: *mut P,
+    pub a_: SortSlice,
+    pub alloced: i64,
+    pub n_: c_int,
+    pub pending: [SSlice; MAX_MERGE_PENDING],
+    pub temparray: [P; MERGESTATE_TEMP_SIZE],
+    pub key_compare: *mut c_void,
+    pub key_richcompare: *mut c_void,
+    pub tuple_elem_compare: *mut c_void,
+}
+
+extern "C" {
+    fn alifRustC_listMergeStateLayout(out: *mut u64, n: c_int) -> c_int;
+}
+
+static MERGE_LAYOUT_OK: AtomicU32 = AtomicU32::new(0);
+
+unsafe fn ensure_merge_layout() {
+    if MERGE_LAYOUT_OK.load(Ordering::Relaxed) == 1 {
+        return;
+    }
+    let mut c = [0u64; 14];
+    if alifRustC_listMergeStateLayout(c.as_mut_ptr(), 14) != 0 {
+        eprintln!("[list] فشل قراءة تخطيط MergeState من ++C");
+        std::process::abort();
+    }
+    let mine: [u64; 14] = [
+        core::mem::size_of::<MergeState>() as u64,
+        core::mem::offset_of!(MergeState, min_gallop) as u64,
+        core::mem::offset_of!(MergeState, list_len) as u64,
+        core::mem::offset_of!(MergeState, base_keys) as u64,
+        core::mem::offset_of!(MergeState, a_) as u64,
+        core::mem::offset_of!(SortSlice, values) as u64,
+        core::mem::offset_of!(MergeState, alloced) as u64,
+        core::mem::offset_of!(MergeState, n_) as u64,
+        core::mem::offset_of!(MergeState, pending) as u64,
+        core::mem::offset_of!(MergeState, temparray) as u64,
+        core::mem::offset_of!(MergeState, key_compare) as u64,
+        core::mem::offset_of!(MergeState, key_richcompare) as u64,
+        core::mem::offset_of!(MergeState, tuple_elem_compare) as u64,
+        core::mem::size_of::<SortSlice>() as u64,
+    ];
+    for i in 0..14 {
+        if c[i] != mine[i] {
+            eprintln!("[list] تخطيط MergeState مختلف عند {i}: ++C {} ورست {}", c[i], mine[i]);
+            std::process::abort();
+        }
+    }
+    MERGE_LAYOUT_OK.store(1, Ordering::Relaxed);
+}
+
+/// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listMergeInit(
+    ms: *mut MergeState,
+    list_size: i64,
+    has_key_func: c_int,
+    lo: *const SortSlice,
+) {
+    ensure_merge_layout();
+    if has_key_func != 0 {
+        (*ms).alloced = (list_size + 1) / 2;
+        if ((MERGESTATE_TEMP_SIZE / 2) as i64) < (*ms).alloced {
+            (*ms).alloced = (MERGESTATE_TEMP_SIZE / 2) as i64;
+        }
+        (*ms).a_.values = (*ms).temparray.as_mut_ptr().add((*ms).alloced as usize);
+    } else {
+        (*ms).alloced = MERGESTATE_TEMP_SIZE as i64;
+        (*ms).a_.values = null_mut();
+    }
+    (*ms).a_.keys = (*ms).temparray.as_mut_ptr();
+    (*ms).n_ = 0;
+    (*ms).min_gallop = MIN_GALLOP;
+    (*ms).list_len = list_size;
+    (*ms).base_keys = (*lo).keys;
 }
