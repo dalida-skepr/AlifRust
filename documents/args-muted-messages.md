@@ -97,3 +97,30 @@ message inside an Arabic language. These are ours, not the reference's:
 Recorded here so a later reviewer knows the wording is the port's, not the
 reference's, and can change it without hunting for a source line that does not
 exist.
+
+## Update, 30 December: the eleven are live, and they needed two new setters
+
+`alifErr_noMemory()` and `alifErr_badInternalCall()` did not exist, so the eleven
+branches could not be restored by uncommenting them. Both now exist
+(`source/AlifCore/Include/Main/AlifErrors.h`, `Errors.cpp`) and all eleven call
+sites are live.
+
+There is **no memory exception type** in this tree: the `_alifExc*` set has no
+`MemoryError`. So `alifErr_noMemory()` raises `خطأ_نظام` with the wording the
+tree already uses for the same state (`لا يوجد ذاكرة كافية`,
+`AlifMemory.cpp:41`). Registering a separate `خطأ_ذاكرة` type is a language
+addition, not a port, and stays a decision.
+
+`alifErr_badInternalCall()` has no wording anywhere in the reference; the port
+raises `خطأ_نظام` with `نداء داخلي غير صالح`. That text is the port's, not the
+reference's, like the five in the section above.
+
+Reachability: out of memory is not reachable from the language in a way this
+suite can drive, so the eleven are live but unpinned by a program. Gate with them
+live: 888 passed, 0 failed, 899 programs; binary md5
+`54157cd21e1ce001577e496546b61ae6`.
+
+`خطأ_ذاكرة` as a separate exception type **may** become a future addition to the
+language, but it is out of scope here: adding an exception type is a decision for
+the project owner, not a port step. Until then the memory setter raises
+`خطأ_نظام` with the tree's own wording.

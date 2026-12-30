@@ -485,36 +485,23 @@ static AlifIntT check_setSpecialTypeAttr(AlifTypeObject *type,
 }
 
 
+extern "C" {
+	const char* alifRustType_nameOf(AlifTypeObject*);
+	AlifObject* alifRustType_name(AlifTypeObject*);
+	AlifObject* alifRustType_qualname(AlifTypeObject*);
+}
+
 const char* _alifType_name(AlifTypeObject* _type) { // 1308
-	const char* s = strrchr(_type->name, '.');
-	if (s == nullptr) {
-		s = _type->name;
-	}
-	else {
-		s++;
-	}
-	return s;
+	// نُقلت إلى رست: آخر نقطة في الاسم، بلا حجز.
+	return alifRustType_nameOf(_type);
 }
 
 static AlifObject* type_name(AlifTypeObject* type, void* context) { // 1322
-	if (type->flags & ALIF_TPFLAGS_HEAPTYPE) {
-		AlifHeapTypeObject* et = (AlifHeapTypeObject*)type;
-
-		return ALIF_NEWREF(et->name);
-	}
-	else {
-		return alifUStr_fromString(_alifType_name(type));
-	}
+	return alifRustType_name(type);
 }
 
 static AlifObject* type_qualname(AlifTypeObject* type, void* context) { // 1335
-	if (type->flags & ALIF_TPFLAGS_HEAPTYPE) {
-		AlifHeapTypeObject* et = (AlifHeapTypeObject*)type;
-		return ALIF_NEWREF(et->qualname);
-	}
-	else {
-		return alifUStr_fromString(_alifType_name(type));
-	}
+	return alifRustType_qualname(type);
 }
 
 static AlifIntT type_setName(AlifTypeObject* type,
@@ -5347,3 +5334,15 @@ AlifTypeObject _alifSuperType_ = { // 11652
 	.free = alifObject_gcDel,
 	.vectorCall = (VectorCallFunc)super_vectorCall,
 };
+
+extern "C" {
+	// الإزاحات تُنتَج هنا بـoffsetof وتُقرأ في رست مرة واحدة عند الإقلاع: لا مرآة تُنسخ،
+	// فالرقم من المترجم الذي يخطّط البنية نفسها.
+	void alifRustC_objects_typeOffsets(AlifUSizeT* _out) {
+		_out[0] = offsetof(AlifTypeObject, name);
+		_out[1] = offsetof(AlifTypeObject, flags);
+		_out[2] = offsetof(AlifHeapTypeObject, name);
+		_out[3] = offsetof(AlifHeapTypeObject, qualname);
+		_out[4] = (AlifUSizeT)ALIF_TPFLAGS_HEAPTYPE;
+	}
+}

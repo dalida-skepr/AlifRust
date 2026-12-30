@@ -262,3 +262,26 @@ SetK, SliceK, StarK, SubScriptK, TupleK, UnaryOpK).
 فالسؤال الذي يجيب عنه هذا التسعير: هل الباب يُفتح؟ المرحلة ١ تجيب نعم/لا بتكلفة
 ساعة، قبل بناء 39 نوعًا. وإن فُتح، فالـ33 ألف سطر المتبقية في الواجهة الأمامية ليست
 جدارًا بل امتدادًا للمرآة نفسها.
+
+## تسعير المرحلة ٣ (الزائرتان) بعتبة الثمانية: ٤٢٤ سطرًا / ٢٢ جسرًا = ١٩٫٣
+
+الزائرتان `symtable_visitStmt` (`SymTable.cpp:1342-1631`) و`symtable_visitExpr`
+(`:1632-1765`) = **٤٢٤** سطرًا. عدّ النداءات داخل الجسم يعطي ٣٥ اسمًا، منها ٩ ماكرو
+(`VISIT`, `VISIT_SEQ`, `ALIF_DECREF`, `ALIF_ID`, `ALIF_STR`, `LOCATION`,
+`SET_ERROR_LOCATION`, `ENTER_RECURSIVE`, `LEAVE_RECURSIVE`) لا تُعدّ جسورًا، و٤
+دوال مساعدة صغيرة يمكن نقلها معها (`check_name`, `check_keywords`,
+`check_importFrom`, `has_kwOnlyDefaults`). فالجسور الحقيقية إلى نواة SymTable
+**٢٢**: `symtable_addDef`, `symtable_addDefCtx`, `symtable_enterBlock`,
+`symtable_enterExistingBlock`, `symtable_enterTypeParamBlock`, `symtable_exitBlock`,
+`symtable_lookup`, `symtable_raiseIfAnnotationBlock`,
+`symtable_raiseIfComprehensionBlock`, `symtable_recordDirective`,
+`symtable_visitAnnotations`, `symtable_visitDictComp`, `symtable_visitGenExpr`,
+`symtable_visitListComp`, `symtable_visitSetComp`, `alifST_isFunctionLike`,
+`alifAST_getDocString`, `ste_new`, وأربعة مساعدة.
+
+**النسبة ٤٢٤ / ٢٢ = ١٩٫٣**، أي فوق العتبة بأكثر من الضعف، فالشريحة تستحق النقل.
+الإثبات المطلوب للمرحلة: تخريب يغيّر **مخرج برنامج** لا مجرد إقلاع.
+
+**الحاجز المتبقي**: المرآة تغطي ٤٩ نوعًا و١٨٥ إزاحة، والزائرتان تقرآن ١٠٦ مسارات حقل.
+قبل النقل لازم تتأكد أن كل مسار تقرأه الزائرتان موجود كـaccessor في المرآة؛ الناقص
+يُضاف أولًا، وإلا صار النقل كتابةً بلا فحص.

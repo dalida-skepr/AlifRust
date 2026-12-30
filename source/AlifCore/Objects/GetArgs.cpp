@@ -181,7 +181,7 @@ static AlifIntT vGetArgs1_impl(AlifObject* _compatArgs,
 		freelist.entries = ((AlifUSizeT)max > ALIF_SIZET_MAX / sizeof(FreeListEntryT)) ? nullptr : \
 			(FreeListEntryT*)alifMem_dataAlloc(max * sizeof(FreeListEntryT)); //* alif //* todo
 		if (freelist.entries == nullptr) {
-			//alifErr_noMemory();
+			alifErr_noMemory();
 			return 0;
 		}
 		freelist.entries_malloced = 1;
@@ -814,7 +814,7 @@ static const char* convert_simple(AlifObject* _arg, const char** _pFormat, va_li
 					((char*)alifMem_dataAlloc((size + 1) * sizeof(char)))); //* alif
 				if (*buffer == nullptr) {
 					ALIF_DECREF(s);
-					//alifErr_noMemory();
+					alifErr_noMemory();
 					RETURN_ERR_OCCURRED;
 				}
 				if (add_cleanup(buffer, _freeList, cleanup_ptr)) {
@@ -848,7 +848,7 @@ static const char* convert_simple(AlifObject* _arg, const char** _pFormat, va_li
 				((char*)alifMem_dataAlloc((size + 1) * sizeof(char)))); //* alif
 			if (*buffer == nullptr) {
 				ALIF_DECREF(s);
-				//alifErr_noMemory();
+				alifErr_noMemory();
 				RETURN_ERR_OCCURRED;
 			}
 			if (add_cleanup(buffer, _freeList, cleanup_ptr)) {
@@ -1005,7 +1005,7 @@ AlifIntT alifArg_parseTupleAndKeywords(AlifObject* args,
 		format == nullptr or
 		kwlist == nullptr)
 	{
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return 0;
 	}
 
@@ -1077,7 +1077,7 @@ static AlifIntT vGet_argsKeywords(AlifObject* args, AlifObject* kwargs,
 		freelist.entries = ((AlifUSizeT)len > ALIF_SIZET_MAX / sizeof(FreeListEntryT)) ? nullptr : \
 			(FreeListEntryT*)alifMem_dataAlloc(len * sizeof(FreeListEntryT)); //* alif
 		if (freelist.entries == nullptr) {
-			//alifErr_noMemory();
+			alifErr_noMemory();
 			return 0;
 		}
 		freelist.entries_malloced = 1;
@@ -1556,12 +1556,12 @@ static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nar
 	freelist.entries_malloced = 0;
 
 	if (parser == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return 0;
 	}
 
 	if (kwnames != nullptr and !ALIFTUPLE_CHECK(kwnames)) {
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return 0;
 	}
 
@@ -1577,7 +1577,7 @@ static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nar
 		freelist.entries = (AlifUSizeT)(len) > ALIF_SIZET_MAX / sizeof(FreeListEntryT)
 			? nullptr : (FreeListEntryT*)alifMem_dataAlloc(len * sizeof(FreeListEntryT)); //* alif
 		if (freelist.entries == nullptr) {
-			//alifErr_noMemory();
+			alifErr_noMemory();
 			return 0;
 		}
 		freelist.entries_malloced = 1;
@@ -1789,12 +1789,12 @@ AlifObject* const* _alifArg_unpackKeywords(AlifObject* const* args, AlifSizeT na
 	AlifObject* const* kwstack = nullptr;
 
 	if (parser == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return nullptr;
 	}
 
 	if (kwnames != nullptr and !ALIFTUPLE_CHECK(kwnames)) {
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return nullptr;
 	}
 
@@ -2184,7 +2184,7 @@ AlifIntT _alifArg_noKeywords(const char* funcname, AlifObject* kwargs) { // 2885
 		return 1;
 	}
 	if (!ALIFDICT_CHECKEXACT(kwargs)) {
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return 0;
 	}
 	if (ALIFDICT_GET_SIZE(kwargs) == 0) {

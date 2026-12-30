@@ -4,6 +4,8 @@
 
 ALIFAPI_FUNC(void) alifErr_setObject(AlifObject*, AlifObject*); // 10
 ALIFAPI_FUNC(void) alifErr_setString(AlifObject*, const char*); // 11
+ALIFAPI_FUNC(void) alifErr_noMemory(void);
+ALIFAPI_FUNC(void) alifErr_badInternalCall(void);
 
 
 ALIFAPI_FUNC(AlifObject*) alifErr_occurred(void); // 15
