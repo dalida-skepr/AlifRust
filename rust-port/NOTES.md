@@ -7373,3 +7373,21 @@ TOTAL فرق **0.4%** بين الثنائي ونفسه؛ ووسيط كل برن�
 `11_fstring`، `55_int_to_float`، `130_math_abs`، `134_math_trig`،
 `205_arith_edges`، `233_random_seed`، `243_exception_flow`،
 `270_float_alloc_loop`.
+
+## سطح الترميز في FileUtils: موزِّع لا منطق (2026-12-30)
+
+قبل نقل «سطح اللغة» في `FileUtils.cpp` قُرئ مساره: `alif_decodeLocale`
+→ `alif_decodeLocaleEx`، وهذه **تفوّض** في كل فرع تقريبًا:
+
+- `ALIF_FORCE_UTF8_LOCALE` ← `alif_decodeUTF8Ex`
+- `ALIF_FORCE_UTF8_FS_ENCODING` ← `alif_decodeUTF8Ex`
+- `utf8Mode >= 1` ← `alif_decodeUTF8Ex`
+- والباقي (فرع ويندوز، و`FORCE_ASCII`) ينتهي أيضًا إلى `alif_decodeUTF8Ex`
+
+أي أن **المنطق الحقيقي في مُرمِّز UTF-8 لا هنا**، وما في FileUtils توزيع
+و`surrogateescape` وحدود. وهذا يغيّر خطة النقل: نقل `FileUtils` وحده ينقل
+الموزِّع ويترك العمل الفعلي في مكانه، فلا مكسب في الأسطر ولا في المخاطرة.
+
+**الخطوة الصحيحة**: إحصاء `alif_decodeUTF8Ex`/`encode` أولًا (أين تعيش، كم سطرًا،
+ومن يبلغها)، ثم قرار: تُنقل مع الموزِّع معًا، أو يُترك الاثنان حتى تأتي عائلة
+الترميز. نقل الموزِّع وحده جسر جديد بلا فائدة - وهو عكس درس جسر العائم.
