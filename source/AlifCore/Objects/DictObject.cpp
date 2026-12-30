@@ -2,6 +2,7 @@
 #define ALIFDICT_LOG_MINSIZE 3 // 115
 #define ALIFDICT_MINSIZE 8 // 116
 
+#include <cstddef>
 #include "alif.h"
 
 #include "AlifCore_BitUtils.h"
@@ -215,8 +216,24 @@ static inline AlifIntT getIndex_fromOrder(AlifDictObject* _mp, AlifSizeT _i) { /
 	return array[_i];
 }
 
+#if defined(ALIF_RUST_RUNTIME)
+/* مرآة رست: تُرجع إزاحات الحقول كما يراها ++C، وترست تقارنها بإزاحاتها.
+   `mutex` بايت واحد اليوم؛ لو تغيّر حجمه انزاحت كل الحقول بعده، والمقارنة
+   تكشفه بدل أن يقرأ رست حقلًا في مكان آخر. */
+extern "C" void alifRustObjects_checkDictLayout(void);
+#endif
+
 static AlifDictKeysObject* new_keysObject(AlifInterpreter* _interp,
 	uint8_t _log2Size, bool _uStr) { // 748
+#if defined(ALIF_RUST_RUNTIME)
+	{ /* مرة واحدة: أول مفاتيح تُنشأ تُثبت أن مرآة رست تطابق التخطيط. */
+		static bool checked_ = false;
+		if (not checked_) {
+			checked_ = true;
+			alifRustObjects_checkDictLayout();
+		}
+	}
+#endif
 	AlifSizeT usable{};
 	AlifIntT log2Bytes{};
 	AlifUSizeT entrySize = _uStr ? sizeof(AlifDictUStrEntry) : sizeof(AlifDictKeyEntry);
@@ -890,6 +907,20 @@ AlifSizeT alifDict_dkIndexAt(AlifDictKeysObject* _dk, AlifSizeT _i) {
 
 uint64_t alifDict_dkMask(AlifDictKeysObject* _dk) {
 	return (uint64_t)DK_MASK(_dk);
+}
+
+extern "C" int64_t alifRustC_objects_dkOffsets(int64_t* _out) {
+	_out[0] = (int64_t)offsetof(DictKeysObject, refCnt);
+	_out[1] = (int64_t)offsetof(DictKeysObject, log2Size);
+	_out[2] = (int64_t)offsetof(DictKeysObject, log2IndexBytes);
+	_out[3] = (int64_t)offsetof(DictKeysObject, kind);
+	_out[4] = (int64_t)offsetof(DictKeysObject, mutex);
+	_out[5] = (int64_t)offsetof(DictKeysObject, version);
+	_out[6] = (int64_t)offsetof(DictKeysObject, usable);
+	_out[7] = (int64_t)offsetof(DictKeysObject, nentries);
+	_out[8] = (int64_t)offsetof(DictKeysObject, indices);
+	_out[9] = (int64_t)sizeof(DictKeysObject);
+	return 10;
 }
 
 /* ربط C: تعريف داخل جسم الدالة يورث ربط ++C فيُمانجَل، ولا يجده الرابط. */

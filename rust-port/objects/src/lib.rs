@@ -172,3 +172,62 @@ pub unsafe extern "C" fn alifRustObjects_findEmptySlot(dk: *mut c_void, hash: u6
     }
     i
 }
+
+// ---- مرآة `DictKeysObject` (تخطيط ++C، لا ملكية) ----
+//
+// الحقول حتى `mutex` ثابتة الإزاحة على كل منصّة (8/1/1/1/1). أما `version`
+// وما بعده فإزاحتها تعتمد على حجم `AlifMutex` - اليوم بايت واحد، فـ`version`
+// عند 12. هذه الحقول **PLATFORM-DIVERGENT**: لا يُفترض رقمها، بل تُقاس عند
+// أول إنشاء مفاتيح وتُقارن بإزاحات ++C؛ أي فرق يُجهض العملية بدل أن يُقرأ
+// حقل في مكانه الخطأ.
+#[repr(C)]
+pub struct DictKeysObject {
+    pub ref_cnt: isize,          // 0   ثابت
+    pub log2_size: u8,           // 8   ثابت
+    pub log2_index_bytes: u8,    // 9   ثابت
+    pub kind: u8,                // 10  ثابت
+    pub mutex: u8,               // 11  PLATFORM-DIVERGENT (حجم AlifMutex)
+    pub version: u32,            // 12  PLATFORM-DIVERGENT
+    pub usable: isize,           // 16  PLATFORM-DIVERGENT
+    pub nentries: isize,         // 24  PLATFORM-DIVERGENT
+    pub indices: [i8; 8],        // 32  PLATFORM-DIVERGENT
+}
+
+extern "C" {
+    fn alifRustC_objects_dkOffsets(out: *mut i64) -> i64;
+}
+
+/// يقارن إزاحات رست بإزاحات ++C لكل حقل ولكل الحجم. يُنادى مرة واحدة عند أول
+/// إنشاء مفاتيح. يجهض عند أي فرق: قراءة حقل في إزاحة خاطئة أسوأ من التوقف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_checkDictLayout() {
+    let mut cpp = [0i64; 10];
+    alifRustC_objects_dkOffsets(cpp.as_mut_ptr());
+    let rust: [i64; 10] = [
+        core::mem::offset_of!(DictKeysObject, ref_cnt) as i64,
+        core::mem::offset_of!(DictKeysObject, log2_size) as i64,
+        core::mem::offset_of!(DictKeysObject, log2_index_bytes) as i64,
+        core::mem::offset_of!(DictKeysObject, kind) as i64,
+        core::mem::offset_of!(DictKeysObject, mutex) as i64,
+        core::mem::offset_of!(DictKeysObject, version) as i64,
+        core::mem::offset_of!(DictKeysObject, usable) as i64,
+        core::mem::offset_of!(DictKeysObject, nentries) as i64,
+        core::mem::offset_of!(DictKeysObject, indices) as i64,
+        core::mem::size_of::<DictKeysObject>() as i64,
+    ];
+    const NAMES: [&str; 10] = [
+        "refCnt", "log2Size", "log2IndexBytes", "kind", "mutex",
+        "version", "usable", "nentries", "indices", "sizeof",
+    ];
+    let mut i = 0;
+    while i < 10 {
+        if cpp[i] != rust[i] {
+            eprintln!(
+                "[DICT-LAYOUT] {} cpp={} rust={}",
+                NAMES[i], cpp[i], rust[i]
+            );
+            std::process::abort();
+        }
+        i += 1;
+    }
+}
