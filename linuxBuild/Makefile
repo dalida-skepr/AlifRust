@@ -221,6 +221,11 @@ USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_OBJDEPS)
 # alifSlice_adjustIndices) وتُعاد تسميتها _cpp في SliceObject_rustc.o. البنية
 # و_alifSliceType_ والقائمة الحرة تبقى في ++C: التوزيع ليس عمل رست.
 # الافتراضي 1 لأن البناء المشحون هو ما يُقاس، والمرجع صار مؤرشفًا ولا يُبنى.
+# USE_RUST_OBJECTS=0 is NOT supported: every forwarder in TupleObject.cpp and
+# SetObject.cpp calls into the rust objects crate, so that route would fail to
+# link, not to compile. No workflow or script sets it to 0 today; if you add such
+# a job, gate it first - the failure will be an undefined reference, and this
+# comment is the reason.
 USE_RUST_OBJECTS ?= 1
 OBJECTS_DIR = $(RUSTPORT_DIR)/objects
 # الشجرة قد تسبق الحزمة (كل ما قبل إدخالها): لا توصيل ولا شرط حين لا Cargo.toml.

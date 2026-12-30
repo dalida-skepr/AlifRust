@@ -47,3 +47,33 @@ extern "C" {
 	AlifIntT alifRustC_objects_longIsNegative(AlifObject* _o) { return _alifLong_isNegative((AlifLongObject*)_o) ? 1 : 0; }
 	AlifIntT alifRustC_objects_bitLength(uint64_t _x) { return alifBit_length((unsigned long)_x); }
 }
+
+// LongObject.cpp, fourth slice: comparison and hashing. Two readers of the packed tag and
+// the two hash constants, which are exported here so Rust can compare them at startup.
+extern "C" {
+	AlifIntT alifRustC_objects_longBothAreCompact(AlifObject* _a, AlifObject* _b) {
+		return _alifLong_bothAreCompact((AlifLongObject*)_a, (AlifLongObject*)_b) ? 1 : 0;
+	}
+	AlifSizeT alifRustC_objects_longSignedDigitCount(AlifObject* _o) {
+		return _alifLong_signedDigitCount((AlifLongObject*)_o);
+	}
+	AlifIntT alifRustC_objects_hashBits() { return ALIFHASH_BITS; }
+	uint64_t alifRustC_objects_hashModulus() { return (uint64_t)ALIFHASH_MODULUS; }
+}
+
+// LongObject.cpp, fifth slice: the byte-array writer stays in C++ (108 lines of two's-complement
+// shifting), so the two long-long doors cross it as one bridge each.
+extern "C" {
+	AlifIntT alifRustC_objects_longAsByteArray(AlifObject* _o, unsigned char* _bytes, AlifUSizeT _n,
+			AlifIntT _littleEndian, AlifIntT _isSigned, AlifIntT _withExceptions) {
+		return _alifLong_asByteArray((AlifLongObject*)_o, _bytes, _n, _littleEndian, _isSigned, _withExceptions);
+	}
+}
+
+// LongObject.cpp, sixth slice: the digit array base pointer. `frexp` walks it directly because
+// the alternative is one bridge call per digit.
+extern "C" {
+	const uint32_t* alifRustC_objects_longDigitPtr(AlifObject* _o) {
+		return (const uint32_t*)((AlifLongObject*)_o)->longValue.digit;
+	}
+}
