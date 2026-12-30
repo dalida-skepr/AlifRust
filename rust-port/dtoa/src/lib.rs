@@ -2221,3 +2221,68 @@ pub const FIXED: &[(f64, i32, i32, &str, i32)] = &[
         assert!(bad.is_empty(), "mismatches:\n{}", bad.join("\n"));
     }
 }
+
+// ===== السطح الخارجي لـ++C =====
+// الجسر في bridges.cpp ينادي هذه، وهي تحمل عقد ++C نفسه: النص يُعاد بحجز
+// يملكه رست، وتحريره يعيده إلى رست عبر `alifRustDtoa_free` - فلا يُحرَّر
+// مؤشّر رست بـfree في ++C، ولا العكس.
+
+/// رأس الحجز: 8 بايت تحمل الطول الكلي، ثم الأرقام، ثم صفر.
+const HDR: usize = 8;
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDtoa_strtod(
+    s: *const u8,
+    len: usize,
+    consumed: *mut usize,
+) -> f64 {
+    let slice = core::slice::from_raw_parts(s, len);
+    let (v, used) = strtod(slice);
+    if !consumed.is_null() {
+        *consumed = used;
+    }
+    v
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDtoa_dtoa(
+    dd: f64,
+    mode: i32,
+    ndigits: i32,
+    decpt: *mut i32,
+    sign: *mut i32,
+    rve: *mut *mut u8,
+) -> *mut u8 {
+    let out = dtoa(dd, mode, ndigits);
+    if !decpt.is_null() {
+        *decpt = out.decpt;
+    }
+    if !sign.is_null() {
+        *sign = out.sign;
+    }
+    let total = out.digits.len() + 1;
+    let mut buf: Vec<u8> = Vec::with_capacity(total + HDR);
+    buf.extend_from_slice(&(total as u64).to_le_bytes());
+    buf.extend_from_slice(&out.digits);
+    buf.push(0);
+    let boxed = buf.into_boxed_slice();
+    let raw = Box::into_raw(boxed) as *mut u8;
+    let text = raw.add(HDR);
+    if !rve.is_null() {
+        *rve = text.add(out.digits.len());
+    }
+    text
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDtoa_free(text: *mut u8) {
+    if text.is_null() {
+        return;
+    }
+    let raw = text.sub(HDR);
+    let mut len_bytes = [0u8; HDR];
+    core::ptr::copy_nonoverlapping(raw, len_bytes.as_mut_ptr(), HDR);
+    let total = u64::from_le_bytes(len_bytes) as usize;
+    let slice = core::slice::from_raw_parts_mut(raw, total + HDR);
+    drop(Box::from_raw(slice as *mut [u8]));
+}
