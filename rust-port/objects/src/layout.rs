@@ -76,3 +76,31 @@ pub struct AlifObjectMirror {
     pub refShared: AlifSizeT,
     pub tp: *mut c_void,
 }
+
+/// `AlifCellObject` (`CellObject.h:10`): the object header plus the single reference a
+/// closure's free variable lives in. One field, so the check is size and that one offset.
+#[repr(C)]
+pub struct AlifCellMirror {
+    pub objBase: AlifObjectMirror,
+    pub refValue: *mut c_void,
+}
+
+/// `Opaque` (`Code.h:175`) inside `AlifCodeAddressRange`: the cursor over the line table.
+/// The field order is `computedLine` first, then the two pointers, and the padding after
+/// `computedLine` is part of the layout.
+#[repr(C)]
+pub struct AlifOpaqueMirror {
+    pub computedLine: i32,
+    pub loNext: *const u8,
+    pub limit: *const u8,
+}
+
+/// `AlifCodeAddressRange` (`Code.h:182`): three counters then the cursor. The reader writes
+/// every field of it, so a wrong offset here is a wrong line number in every traceback.
+#[repr(C)]
+pub struct AlifCodeAddressRangeMirror {
+    pub start: i32,
+    pub end: i32,
+    pub line: i32,
+    pub opaque: AlifOpaqueMirror,
+}

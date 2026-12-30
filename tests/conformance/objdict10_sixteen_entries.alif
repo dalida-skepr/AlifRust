@@ -1,0 +1,15 @@
+# A dict literal with sixteen entries: one past the point where the compiler stops emitting
+# BUILD_MAP n and starts emitting BUILD_MAP 0 followed by MAP_ADD per item (Codegen.cpp 3391,
+# big = n * 2 > STACK_USE_GUIDELINE, and the guideline is 30). MAP_ADD has no case in the
+# reference evaluator at all, so the dict is never built and the name binds to a leftover value.
+# Fifteen entries work; sixteen do not.
+# What should fail: a dict that is not a dict, a length that is not the number of entries, and the
+# message the user gets - which talks about an integer's length, never about the dict they wrote.
+# The expected output is the CORRECT one, not the reference's: MAP_ADD is implemented in the port and
+# absent from the reference, so this program passes here and differs there. That divergence is
+# deliberate and recorded in documents/opcode-gaps.md, and listed as `deliberate` in
+# scripts/conformance_known_diffs.txt. The reference prints «النوع: <صنف 'صحيح'>» and then raises
+# «ليس للكائن من النوع 'صحيح' طول». The call side of the same boundary is objargs05_sixteen_keywords.
+ق = {"ك0": 0, "ك1": 1, "ك2": 2, "ك3": 3, "ك4": 4, "ك5": 5, "ك6": 6, "ك7": 7, "ك8": 8, "ك9": 9, "ك10": 10, "ك11": 11, "ك12": 12, "ك13": 13, "ك14": 14, "ك15": 15}
+اطبع("النوع:", نوع(ق))
+اطبع("الطول:", طول(ق))

@@ -7,16 +7,15 @@
 
 #define ALIFCELL_CAST(_op) ALIF_CAST(AlifCellObject*, _op)
 
+extern "C" {
+	AlifObject* alifRustCell_new(AlifObject*);
+	AlifIntT alifRustCell_set(AlifObject*, AlifObject*);
+	AlifIntT alifRustCell_traverse(AlifObject*, VisitProc, void*);
+}
+
 AlifObject* alifCell_new(AlifObject* _obj) { // 10
-	AlifCellObject* op{};
-
-	op = (AlifCellObject*)ALIFOBJECT_GC_NEW(AlifCellObject, &_alifCellType_);
-	if (op == nullptr)
-		return nullptr;
-	op->ref = ALIF_XNEWREF(_obj);
-
-	ALIFOBJECT_GC_TRACK(op);
-	return (AlifObject*)op;
+	// نُقلت إلى رست: الحجز عبر جسر، وكتابة الحقل الوحيد، ثم التتبّع.
+	return alifRustCell_new(_obj);
 }
 
 
@@ -40,23 +39,14 @@ exit:
 
 
 AlifIntT alifCell_set(AlifObject* _op, AlifObject* _value) { // 63
-	if (!ALIFCELL_CHECK(_op)) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-	alifCell_setTakeRef((AlifCellObject*)_op, ALIF_XNEWREF(_value));
-	return 0;
+	// نُقلت إلى رست: فحص النوع ثم التبديل مع المرجع الجديد.
+	return alifRustCell_set(_op, _value);
 }
 
 
 
 
-static AlifIntT cell_traverse(AlifObject* _self,
-	VisitProc visit, void* arg) { // 118
-	AlifCellObject* op = ALIFCELL_CAST(_self);
-	ALIF_VISIT(op->ref);
-	return 0;
-}
+
 
 
 
@@ -69,6 +59,31 @@ AlifTypeObject _alifCellType_ = { // 151
 	//.repr = (ReprFunc)cell_repr,
 	.getAttro = alifObject_genericGetAttr,
 	.flags = ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_HAVE_GC,
-	.traverse = cell_traverse,
+	.traverse = alifRustCell_traverse,
 	.new_ = cell_new
 };
+
+extern "C" {
+	// الحجز يبقى في ++C بقرار مسجَّل (NOTES.md: «الموزِّع: مؤجَّل لا ملغى»)، فرست تطلبه
+	// بنداء واحد وتكتب حقولها بنفسها عبر المرآة.
+	void* alifRustC_cell_alloc() {
+		return (void*)ALIFOBJECT_GC_NEW(AlifCellObject, &_alifCellType_);
+	}
+
+	void alifRustC_cell_track(void* _o) {
+		ALIFOBJECT_GC_TRACK((AlifObject*)_o);
+	}
+
+	void* alifRustC_cell_type() {
+		return (void*)&_alifCellType_;
+	}
+
+	void alifRustC_cell_setTakeRef(void* _cell, void* _value) {
+		alifCell_setTakeRef((AlifCellObject*)_cell, (AlifObject*)_value);
+	}
+
+	void alifRustC_cell_layout(AlifUSizeT* _out) {
+		_out[0] = sizeof(AlifCellObject);
+		_out[1] = offsetof(AlifCellObject, ref);
+	}
+}

@@ -1,0 +1,27 @@
+# Deleting a global from inside a function, with `عام` to reach the global namespace.
+# What should fail: a delete that leaves the name in place, a delete of a global that is not there
+# that raises nothing, and a message that does not name the missing global. The reference has no
+# arm for DELETE_GLOBAL at all, so it does nothing here: the global survives and a missing one is
+# ignored. The expected output below is the CORRECT behaviour - a deliberate divergence, recorded
+# in documents/opcode-gaps.md and listed as `deliberate` in scripts/conformance_known_diffs.txt.
+ع = 7
+دالة حذف_عام():
+	عام ع
+	احذف ع
+	حاول:
+		ارجع "بقي: " + نص(ع)
+	خلل خطأ_اسم ك خ:
+		ارجع "بعد الحذف: " + نص(خ)
+اطبع(حذف_عام())
+حاول:
+	اطبع("من الخارج:", ع)
+خلل خطأ_اسم ك خ:
+	اطبع("من الخارج:", نص(خ))
+دالة حذف_غائب():
+	عام غائب
+	احذف غائب
+حاول:
+	حذف_غائب()
+	اطبع("لا خطأ")
+خلل خطأ_اسم ك خ:
+	اطبع("غائب:", نص(خ))

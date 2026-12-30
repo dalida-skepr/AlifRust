@@ -1,0 +1,6 @@
+# Deleting a name that does not exist: the language raises خطأ_اسم whose message names the missing
+# name, exactly as reading it does. The name here is never bound, so the delete cannot succeed.
+# What should fail: a delete that silently succeeds, an error of the wrong class (the mapping's
+# own خطأ_مفتاح), a message that does not carry the name, and - the case this program was written
+# for - a crash with no output at all where the reference prints a clean NameError.
+احذف غائب

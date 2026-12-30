@@ -3,6 +3,8 @@
 #define ALIFDICT_MINSIZE 8 // 116
 
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include "alif.h"
 
 #include "AlifCore_BitUtils.h"
@@ -83,6 +85,22 @@ static AlifIntT setItem_lockHeld(AlifDictObject*, AlifObject*, AlifObject*); // 
 
 
 #include "clinic/DictObject.cpp.h"
+
+// مسار قراءة القاموس: الدلالة في رست والبحث (بأقفاله) في ++C خلف جسر واحد.
+extern "C" {
+	AlifIntT alifRustDict_equal(AlifObject*, AlifObject*);
+	AlifObject* alifRustDict_richCompare(AlifObject*, AlifObject*, AlifIntT);
+	AlifIntT alifRustDict_contains(AlifObject*, AlifObject*);
+	AlifIntT alifRustDict_containsString(AlifObject*, const char*);
+	AlifIntT alifRustDict_containsKnownHash(AlifObject*, AlifObject*, AlifHashT);
+	AlifObject* alifRustDict_getItemWithError(AlifObject*, AlifObject*);
+	AlifObject* alifRustDict_getItemByTypeHash(AlifObject*, AlifObject*);
+	AlifObject* alifRustDict_getItemKnownHash(AlifObject*, AlifObject*, AlifHashT);
+	AlifIntT alifRustDict_getItemRefKnownHash(AlifObject*, AlifObject*, AlifHashT, AlifObject**);
+	AlifIntT alifRustDict_getItemRef(AlifObject*, AlifObject*, AlifObject**);
+	AlifIntT alifRustDict_getItemStringRef(AlifObject*, const char*, AlifObject**);
+	AlifObject* alifRustDict_loadGlobal(AlifObject*, AlifObject*, AlifObject*);
+}
 
 
 /* رموز رست التي تحلّ محلّ دوال ++C في هذا الملف (مرآة DictKeysObject). */
@@ -1218,11 +1236,27 @@ static void build_indicesUStr(AlifDictKeysObject* _keys,
 #endif
 }
 
+// عدّاد إعادة تحجيم القاموس: أداة قياس لا سلوكًا. مغلق ما لم يُضبط ALIF_DICT_RESIZE،
+// ويُطبع سطر لكل إعادة تحجيم على الخطأ القياسي، فيُعدّ البرنامج بلا أي تغيير في خرجه.
+// وُضع هنا لأن إعادة التحجيم دالة داخل القاموس لا أمرًا في حلقة التقييم، فعدّاد الأوامر لا يراها.
+static int dictResizeTrace = -1;
+
+static inline int dictResizeTraceOn() {
+	if (dictResizeTrace < 0) {
+		dictResizeTrace = (getenv("ALIF_DICT_RESIZE") != nullptr) ? 1 : 0;
+	}
+	return dictResizeTrace;
+}
+
 static AlifIntT dict_resize(AlifInterpreter* _interp, AlifDictObject* _mp,
 	uint8_t _log2NewSize, AlifIntT _uStr) { // 1892
 	AlifDictKeysObject* oldkeys{}, * newkeys{};
 	AlifDictValues* oldValues{};
 
+	if (dictResizeTraceOn()) {
+		fprintf(stderr, "[dictresize] dict=%p used=%lld log2=%u ustr=%d\n",
+			(void*)_mp, (long long)_mp->used, (unsigned)_log2NewSize, (int)_uStr);
+	}
 	if (_log2NewSize >= SIZEOF_SIZE_T * 8) {
 		//alifErr_noMemory();
 		return -1;
@@ -1451,104 +1485,32 @@ AlifObject* alifDict_getItem(AlifObject* _op, AlifObject* _key) { // 2171
 
 
 AlifObject* _alifDict_getItemKnownHash(AlifObject* _op,
-	AlifObject* _key, AlifHashT _hash) { // 2200
-	AlifSizeT ix{}; (void)ix;
-	AlifDictObject* mp = (AlifDictObject*)_op;
-	AlifObject* value;
-
-	if (!ALIFDICT_CHECK(_op)) {
-		//ALIFERR_BADINTERNALCALL();
-		return nullptr;
-	}
-
-	ix = alifDict_lookupThreadSafe(mp, _key, _hash, &value);
-	ALIF_XDECREF(value);
-	return value;  // borrowed reference
+	AlifObject* _key, AlifHashT _hash) {
+	return alifRustDict_getItemKnownHash(_op, _key, _hash);
 }
 
 
 AlifIntT alifDict_getItemRefKnownHash(AlifDictObject* _op, AlifObject* _key,
-	AlifHashT _hash, AlifObject** _result) { // 2249
-	AlifObject* value{};
-	AlifSizeT ix_ = alifDict_lookupThreadSafe(_op, _key, _hash, &value);
-	if (ix_ == DKIX_ERROR) {
-		*_result = nullptr;
-		return -1;
-	}
-	if (value == nullptr) {
-		*_result = nullptr;
-		return 0;  // missing key
-	}
-	*_result = value;
-	return 1;  // key is present
+	AlifHashT _hash, AlifObject** _result) {
+	return alifRustDict_getItemRefKnownHash((AlifObject*)_op, _key, _hash, _result);
 }
 
 AlifIntT alifDict_getItemRef(AlifObject* _op,
-	AlifObject* _key, AlifObject** _result) { // 2275
-	if (!ALIFDICT_CHECK(_op)) {
-		//ALIFERR_BADINTERNALCALL();
-		*_result = nullptr;
-		return -1;
-	}
-
-	AlifHashT hash = alifObject_hashFast(_key);
-	if (hash == -1) {
-		*_result = nullptr;
-		return -1;
-	}
-
-	return alifDict_getItemRefKnownHash((AlifDictObject*)_op, _key, hash, _result);
+	AlifObject* _key, AlifObject** _result) {
+	return alifRustDict_getItemRef(_op, _key, _result);
 }
 
-AlifObject* alifDict_getItemWithError(AlifObject* _op, AlifObject* _key) { // 2323
-	AlifSizeT ix{}; (void)ix;
-	AlifHashT hash{};
-	AlifDictObject* mp = (AlifDictObject*)_op;
-	AlifObject* value;
-
-	if (!ALIFDICT_CHECK(_op)) {
-		//ALIFERR_BADINTERNALCALL();
-		return nullptr;
-	}
-	hash = alifObject_hashFast(_key);
-	if (hash == -1) {
-		return nullptr;
-	}
-
-	ix = alifDict_lookupThreadSafe(mp, _key, hash, &value);
-	ALIF_XDECREF(value);
-	return value;  // borrowed reference
+AlifObject* alifDict_getItemWithError(AlifObject* _op, AlifObject* _key) {
+	return alifRustDict_getItemWithError(_op, _key);
 }
 
-AlifObject* _alifDict_getItemWithError(AlifObject* _dp, AlifObject* _kv) { // 2350
-	AlifHashT hash = ALIF_TYPE(_kv)->hash(_kv);
-	if (hash == -1) {
-		return nullptr;
-	}
-	return _alifDict_getItemKnownHash(_dp, _kv, hash);  // borrowed reference
+AlifObject* _alifDict_getItemWithError(AlifObject* _dp, AlifObject* _kv) {
+	return alifRustDict_getItemByTypeHash(_dp, _kv);
 }
 
 AlifObject* _alifDict_loadGlobal(AlifDictObject* _globals,
-	AlifDictObject* _builtins, AlifObject* _key) { // 2398
-	AlifSizeT ix{};
-	AlifHashT hash{};
-	AlifObject* value{};
-
-	hash = alifObject_hashFast(_key);
-	if (hash == -1) {
-		return nullptr;
-	}
-
-	/* namespace 1: globals */
-	ix = alifDict_lookupThreadSafe(_globals, _key, hash, &value);
-	if (ix == DKIX_ERROR)
-		return nullptr;
-	if (ix != DKIX_EMPTY and value != nullptr)
-		return value;
-
-	/* namespace 2: builtins */
-	ix = alifDict_lookupThreadSafe(_builtins, _key, hash, &value);
-	return value;
+	AlifDictObject* _builtins, AlifObject* _key) {
+	return alifRustDict_loadGlobal((AlifObject*)_globals, (AlifObject*)_builtins, _key);
 }
 
 AlifObject* _alifDict_loadBuiltinsFromGlobals(AlifObject* _globals) { // 2514
@@ -2616,40 +2578,17 @@ static AlifMethodDef _dictMethods_[] = { // 4570
 };
 
 
-AlifIntT alifDict_contains(AlifObject* _op, AlifObject* _key) { // 4593
-	AlifHashT hash = alifObject_hashFast(_key);
-
-	if (hash == -1) {
-		return -1;
-	}
-
-	return alifDict_containsKnownHash(_op, _key, hash);
+AlifIntT alifDict_contains(AlifObject* _op, AlifObject* _key) {
+	return alifRustDict_contains(_op, _key);
 }
 
-AlifIntT alifDict_containsString(AlifObject* _op, const char* _key) { // 4605
-	AlifObject* keyObj = alifUStr_fromString(_key);
-	if (keyObj == nullptr) {
-		return -1;
-	}
-	AlifIntT res = alifDict_contains(_op, keyObj);
-	ALIF_DECREF(keyObj);
-	return res;
+AlifIntT alifDict_containsString(AlifObject* _op, const char* _key) {
+	return alifRustDict_containsString(_op, _key);
 }
 
 AlifIntT alifDict_containsKnownHash(AlifObject* _op,
-	AlifObject* _key, AlifHashT _hash) { // 4618
-	AlifDictObject* mp = (AlifDictObject*)_op;
-	AlifObject* value{};
-	AlifSizeT ix_{};
-
-	ix_ = alifDict_lookupThreadSafe(mp, _key, _hash, &value);
-	if (ix_ == DKIX_ERROR)
-		return -1;
-	if (ix_ != DKIX_EMPTY and value != nullptr) {
-		ALIF_DECREF(value);
-		return 1;
-	}
-	return 0;
+	AlifObject* _key, AlifHashT _hash) {
+	return alifRustDict_containsKnownHash(_op, _key, _hash);
 }
 
 
@@ -2681,10 +2620,7 @@ static AlifObject* dict_iter(AlifObject* _self) { // 4742
 //* alif: مقارنة الفهرس عنصراً بعنصر (كانت == تقارن الهوية فقط)
 // `dict_equal` و`dict_richCompare` نُقلتا إلى رست (alifRustDict_equal/richCompare):
 // منطق المقارنة بلا أقفال ولا تخصيص، والبحث نفسه يبقى هنا خلف جسر.
-extern "C" {
-	AlifIntT alifRustDict_equal(AlifObject*, AlifObject*);
-	AlifObject* alifRustDict_richCompare(AlifObject*, AlifObject*, AlifIntT);
-}
+
 
 AlifTypeObject _alifDictType_ = { // 4760
 	.objBase = ALIFVAROBJECT_HEAD_INIT(&_alifTypeType_, 0),
@@ -2710,15 +2646,8 @@ AlifTypeObject _alifDictType_ = { // 4760
 
 
 AlifIntT alifDict_getItemStringRef(AlifObject* _v,
-	const char* _key, AlifObject** _result) { // 4826
-	AlifObject* keyObj = alifUStr_fromString(_key);
-	if (keyObj == nullptr) {
-		*_result = nullptr;
-		return -1;
-	}
-	AlifIntT res = alifDict_getItemRef(_v, keyObj, _result);
-	ALIF_DECREF(keyObj);
-	return res;
+	const char* _key, AlifObject** _result) {
+	return alifRustDict_getItemStringRef(_v, _key, _result);
 }
 
 AlifIntT alifDict_delItemString(AlifObject* _v, const char* _key) { // 4873

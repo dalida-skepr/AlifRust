@@ -28,6 +28,10 @@ if [ "$CLEAN" = 1 ]; then
 elif [ -d linuxBuild/build/obj ] && [ -n "$(find linuxBuild/build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
 	echo "build-release: resuming an existing build (pass --clean for a from-zero build)"
 fi
+# الربط لا يعتمد على أرشيفات رست: تغيير الأرشيف وحده يترك الثنائي القديم ويُبلَّغ «نجاح».
+# قيس فعلًا: الأرشيف فيه رموز جديدة بتاريخ 16:17 والثنائي على 16:12. الحذف رخيص (ربط
+# فقط) وواجب في كل بناء، لا مع --clean وحده.
+rm -f linuxBuild/build/alif
 cd linuxBuild
 # USE_RUST_TYPES is on deliberately: the type-object ports cannot move a
 # benchmark, and code that measures the same is code we ship - the point is

@@ -350,76 +350,14 @@ AlifObject* alifLong_fromDouble(double _dVal) { // 382
 #define ALIF_ABS_SIZET_MIN      (0-(AlifUSizeT)ALIF_SIZET_MIN)
 
 
+// Bodies of the conversion door live in rust-port/objects/src/long.rs. This is a
+// forwarder: one call and a return, no logic. The arithmetic and the builders stay here
+// because they allocate (see NOTES.md, the allocator slice is parked).
+extern "C" long alifRustLong_asLongAndOverflow(AlifObject*, AlifIntT*);
+
 long alifLong_asLongAndOverflow(AlifObject* _vv, AlifIntT* _overflow) { // 460
-	AlifLongObject* v_{};
-	unsigned long x_{}, prev{};
-	long res_{};
-	AlifSizeT i_{};
-	AlifIntT sign{};
-	AlifIntT doDecref = 0;
-
-	*_overflow = 0;
-	if (_vv == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-
-	if (ALIFLONG_CHECK(_vv)) {
-		v_ = (AlifLongObject*)_vv;
-	}
-	else {
-		v_ = (AlifLongObject*)_alifNumber_index(_vv);
-		if (v_ == nullptr)
-			return -1;
-		doDecref = 1;
-	}
-	if (alifLong_isCompact(v_)) {
-	#if SIZEOF_LONG < SIZEOF_SIZE_T
-		AlifSizeT tmp = alifLong_compactValue(v_);
-		if (tmp < LONG_MIN) {
-			*_overflow = -1;
-			res_ = -1;
-		}
-		else if (tmp > LONG_MAX) {
-			*_overflow = 1;
-			res_ = -1;
-		}
-		else {
-			res_ = (long)tmp;
-		}
-	#else
-		res_ = alifLong_compactValue(v_);
-	#endif
-	}
-	else {
-		res_ = -1;
-		i_ = _alifLong_digitCount(v_);
-		sign = alifLong_nonCompactSign(v_);
-		x_ = 0;
-		while (--i_ >= 0) {
-			prev = x_;
-			x_ = (x_ << ALIFLONG_SHIFT) | v_->longValue.digit[i_];
-			if ((x_ >> ALIFLONG_SHIFT) != prev) {
-				*_overflow = sign;
-				goto exit;
-			}
-		}
-
-		if (x_ <= (unsigned long)LONG_MAX) {
-			res_ = (long)x_ * sign;
-		}
-		else if (sign < 0 and x_ == ALIF_ABS_LONG_MIN) {
-			res_ = LONG_MIN;
-		}
-		else {
-			*_overflow = sign;
-		}
-	}
-exit:
-	if (doDecref) {
-		ALIF_DECREF(v_);
-	}
-	return res_;
+	// شوّاظ إلى alifRustLong_asLongAndOverflow (رست).
+	return alifRustLong_asLongAndOverflow(_vv, _overflow);
 }
 
 long alifLong_asLong(AlifObject* _obj) { // 540
@@ -446,145 +384,34 @@ AlifIntT alifLong_asInt(AlifObject* _obj) { // 557
 }
 
 
+extern "C" AlifSizeT alifRustLong_asSizeT(AlifObject*);
+
 AlifSizeT alifLong_asSizeT(AlifObject* _vv) { // 575
-	AlifLongObject* v_{};
-	AlifUSizeT x_{}, prev{};
-	AlifSizeT i_;
-	AlifIntT sign{};
-
-	if (_vv == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-	if (!ALIFLONG_CHECK(_vv)) {
-		alifErr_setString(_alifExcTypeError_, "يتطلب وجود عدد صحيح");
-		return -1;
-	}
-
-	v_ = (AlifLongObject*)_vv;
-	if (alifLong_isCompact(v_)) {
-		return alifLong_compactValue(v_);
-	}
-	i_ = _alifLong_digitCount(v_);
-	sign = alifLong_nonCompactSign(v_);
-	x_ = 0;
-	while (--i_ >= 0) {
-		prev = x_;
-		x_ = (x_ << ALIFLONG_SHIFT) | v_->longValue.digit[i_];
-		if ((x_ >> ALIFLONG_SHIFT) != prev)
-			goto overflow;
-	}
-	if (x_ <= (AlifUSizeT)ALIF_SIZET_MAX) {
-		return (AlifSizeT)x_ * sign;
-	}
-	else if (sign < 0 and x_ == ALIF_ABS_SIZET_MIN) {
-		return ALIF_SIZET_MIN;
-	}
-	/* else overflow */
-
-overflow:
-	alifErr_setString(_alifExcOverflowError_,
-		"نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp ssize_t");
-	return -1;
+	// شوّاظ إلى alifRustLong_asSizeT (رست).
+	return alifRustLong_asSizeT(_vv);
 }
 
+
+extern "C" unsigned long alifRustLong_asUnsignedLong(AlifObject*);
 
 unsigned long alifLong_asUnsignedLong(AlifObject* vv) { // 639
-	AlifLongObject* v{};
-	unsigned long x{}, prev{};
-	AlifSizeT i{};
-
-	if (vv == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return (unsigned long)-1;
-	}
-	if (!ALIFLONG_CHECK(vv)) {
-		alifErr_setString(_alifExcTypeError_, "يتطلب وجود عدد صحيح");
-		return (unsigned long)-1;
-	}
-
-	v = (AlifLongObject*)vv;
-	if (_alifLong_isNonNegativeCompact(v)) {
-	#if SIZEOF_LONG < SIZEOF_SIZE_T
-		AlifUSizeT tmp = (AlifUSizeT)alifLong_compactValue(v);
-		unsigned long res = (unsigned long)tmp;
-		if (res != tmp) {
-			goto overflow;
-		}
-		return res;
-	#else
-		return (unsigned long)(AlifUSizeT)alifLong_compactValue(v);
-	#endif
-	}
-	if (_alifLong_isNegative(v)) {
-		alifErr_setString(_alifExcOverflowError_,
-			"لا يمكن تحويل قيمة سالبة لعدد صحيح بدون إشارة");
-		return (unsigned long)-1;
-	}
-	i = _alifLong_digitCount(v);
-	x = 0;
-	while (--i >= 0) {
-		prev = x;
-		x = (x << ALIFLONG_SHIFT) | v->longValue.digit[i];
-		if ((x >> ALIFLONG_SHIFT) != prev) {
-			goto overflow;
-		}
-	}
-	return x;
-overflow:
-	alifErr_setString(_alifExcOverflowError_,
-		"نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله "
-		"لـ cpp unsigned long");
-	return (unsigned long)-1;
+	// شوّاظ إلى alifRustLong_asUnsignedLong (رست).
+	return alifRustLong_asUnsignedLong(vv);
 }
 
+
+extern "C" unsigned long alifRustLong_unsignedLongMaskOf(AlifObject*);
 
 static unsigned long _alifLong_asUnsignedLongMask(AlifObject* _vv) { // 721
-	AlifLongObject* v_{};
-	unsigned long x_{};
-	AlifSizeT i_{};
-
-	if (_vv == nullptr or !ALIFLONG_CHECK(_vv)) {
-		//ALIFERR_BADINTERNALCALL();
-		return (unsigned long)-1;
-	}
-	v_ = (AlifLongObject*)_vv;
-	if (alifLong_isCompact(v_)) {
-	#if SIZEOF_LONG < SIZEOF_SIZE_T
-		return (unsigned long)(AlifUSizeT)alifLong_compactValue(v_);
-	#else
-		return (unsigned long)(long)alifLong_compactValue(v_);
-	#endif
-	}
-	i_ = _alifLong_digitCount(v_);
-	AlifIntT sign = alifLong_nonCompactSign(v_);
-	x_ = 0;
-	while (--i_ >= 0) {
-		x_ = (x_ << ALIFLONG_SHIFT) | v_->longValue.digit[i_];
-	}
-	return x_ * sign;
+	// شوّاظ إلى alifRustLong_unsignedLongMaskOf (رست).
+	return alifRustLong_unsignedLongMaskOf(_vv);
 }
 
+extern "C" unsigned long alifRustLong_asUnsignedLongMask(AlifObject*);
+
 unsigned long alifLong_asUnsignedLongMask(AlifObject* _op) { // 748
-	AlifLongObject* lo{};
-	unsigned long val{};
-
-	if (_op == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return (unsigned long)-1;
-	}
-
-	if (ALIFLONG_CHECK(_op)) {
-		return _alifLong_asUnsignedLongMask(_op);
-	}
-
-	lo = (AlifLongObject*)_alifNumber_index(_op);
-	if (lo == nullptr)
-		return (unsigned long)-1;
-
-	val = _alifLong_asUnsignedLongMask((AlifObject*)lo);
-	ALIF_DECREF(lo);
-	return val;
+	// شوّاظ إلى alifRustLong_asUnsignedLongMask (رست).
+	return alifRustLong_asUnsignedLongMask(_op);
 }
 
 
@@ -604,20 +431,11 @@ static AlifIntT bit_lengthDigit(digit _x) { // 813
 	return alifBit_length((unsigned long)_x);
 }
 
-int64_t _alifLong_numBits(AlifObject* _vv) { // 823
-	AlifLongObject* v = (AlifLongObject*)_vv;
-	int64_t result = 0;
-	AlifSizeT ndigits{};
-	AlifIntT msdBits{};
+extern "C" int64_t alifRustLong_numBits(AlifObject*);
 
-	ndigits = _alifLong_digitCount(v);
-	if (ndigits > 0) {
-		digit msd = v->longValue.digit[ndigits - 1];
-		result = (int64_t)(ndigits - 1) * ALIFLONG_SHIFT;
-		msdBits = bit_lengthDigit(msd);
-		result += msdBits;
-	}
-	return result;
+int64_t _alifLong_numBits(AlifObject* _vv) { // 823
+	// شوّاظ إلى alifRustLong_numBits (رست).
+	return alifRustLong_numBits(_vv);
 }
 
 AlifObject* _alifLong_fromByteArray(const unsigned char* _bytes, AlifUSizeT _n,

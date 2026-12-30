@@ -1,0 +1,29 @@
+# The four argument cases that the 28 GetArgs messages exist for: too few, too many, a duplicate
+# keyword, and a keyword the function does not take. Each is run against a user function, a builtin
+# and a method, because the three do not answer the same way.
+# Measured: user functions answer well and name the parameter - "ع() مفقود 1 معامل مكاني: 'أ'",
+# "ع() تحتاج من 1 إلى 2 معامل مكانيات ولكن تم تمرير 3", "ع() تم تمرير معامل مفتاحي غير صحيح 'ج'.
+# هل تقصد 'أ'?" - while a builtin and a method answer the internal خطأ_نظام "قام بالإرجاع بدون ضبط
+# خطأ" (defect ٣٣). The duplicate-keyword case is not here: it exits silently, so it has its own
+# program, objargs03_duplicate_keyword.
+دالة ع(أ, ب=2):
+	ارجع [أ, ب]
+دالة جرب(اسم, ع2):
+	حاول:
+		اطبع(اسم, "=>", ع2())
+	خلل خطأ_نوع ك خ:
+		اطبع(اسم, "|نوع|", خ)
+	خلل خطأ_نظام ك خ:
+		اطبع(اسم, "|نظام|", خ)
+	خلل الخطأ ك خ:
+		اطبع(اسم, "|اخر|", نوع(خ))
+جرب("دالة ناقص", خطية: ع())
+جرب("دالة زائد", خطية: ع(1, 2, 3))
+جرب("دالة كلمة غريبة", خطية: ع(1, ج=3))
+جرب("دالة صحيحة", خطية: ع(1))
+جرب("ضمنية ناقصة", خطية: طول())
+جرب("ضمنية زائدة", خطية: طول(1, 2))
+جرب("ضمنية كلمة غريبة", خطية: مرتب([1], زائد=1))
+جرب("طريقة ناقصة", خطية: [1].اضف())
+جرب("طريقة زائدة", خطية: [1].اضف(1, 2))
+جرب("طريقة صحيحة", خطية: طول([1, 2]))

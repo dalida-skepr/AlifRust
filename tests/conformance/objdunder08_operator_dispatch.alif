@@ -1,25 +1,24 @@
 # The operator dunders, each probed by the operator that must reach it. Rule: the probe is the
-# operator or the syntax, never a direct call to the method - a direct call proves the method is
-# callable and says nothing about dispatch, and dispatch is what a port breaks.
+# operator or the syntax, never a direct call to the method.
+# The names come from the source's own map (AlifCore_GlobalString.h): __اجمع__ is __add__,
+# __اجمع_ع__ is __radd__ - the REFLECTED add, not an in-place one. So `ا += 1` calling __اجمع__ is
+# the protocol working, and __اجمع_ع__ is reached only when the left operand cannot add, as in
+# `1 + كائن`. An earlier version of this program read the "_ع" suffix as "in place" and reported a
+# dead family; the map says otherwise and the probe below proves the reflected path is live.
 # What should fail: an operator that stops calling its dunder, or one that calls a different dunder.
-# DEFECT-PIN: `ا += 1` does not call __اجمع_ع__. It calls __اجمع__ and rebinds the name to that
-# return value - here the text "اجمع" - so the in-place dunder is never dispatched to and the object
-# is replaced by whatever the binary operator returned. Re-derive if in-place operators are fixed.
-# Also pinned: __مطلق__ exists in the source's name table but there is no مطلق() builtin to reach
-# it, so the name is unreachable from a program (خطأ_اسم).
 صنف ع:
 	دالة __تهيئة__(ذاتي, قيمة):
 		ذاتي.ق = قيمة
 	دالة __اجمع__(ذاتي, اخر):
 		ارجع "اجمع"
+	دالة __اجمع_ع__(ذاتي, اخر):
+		ارجع "اجمع_ع"
 	دالة __اطرح__(ذاتي, اخر):
 		ارجع "اطرح"
 	دالة __اضرب__(ذاتي, اخر):
 		ارجع "اضرب"
 	دالة __سالب__(ذاتي):
 		ارجع "سالب"
-	دالة __اجمع_ع__(ذاتي, اخر):
-		ارجع "اجمع_ع"
 	دالة __عرض__(ذاتي):
 		ارجع "عرض(" + نص(ذاتي.ق) + ")"
 ا = ع(3)
@@ -30,9 +29,6 @@
 اطبع(-ا)
 اطبع(ا)
 اطبع(نص(ا))
+اطبع(1 + ب)
 ا += 1
 اطبع("بعد += :", ا)
-حاول:
-	مطلق(ب)
-خلل خطأ_اسم ك خ:
-	اطبع("مطلق:", خ)

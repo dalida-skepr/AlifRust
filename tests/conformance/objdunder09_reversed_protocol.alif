@@ -1,0 +1,16 @@
+# __معكوس__ is reachable: معكوس() calls it and uses its return value as the answer. The probe is the
+# builtin, not a direct call to the method - a direct call would prove the method is callable and
+# say nothing about whether معكوس() dispatches to it.
+# What should fail: معكوس() on a user object that ignores its __معكوس__, or a builtin that reverses
+# the dunder's return value a second time.
+صنف ع:
+	دالة __تهيئة__(ذاتي):
+		ذاتي.ق = 1
+	دالة __معكوس__(ذاتي):
+		ارجع [3, 2, 1]
+ا = ع()
+لكل س في معكوس(ا):
+	اطبع("س:", س)
+لكل س في معكوس([1, 2]):
+	اطبع("عادي:", س)
+اطبع("طول:", طول(معكوس(ا)))
