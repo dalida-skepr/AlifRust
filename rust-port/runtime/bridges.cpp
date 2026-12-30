@@ -75,7 +75,7 @@ void alifRustC_runtimeStateFini(void* _runtime) {
 	}
 }
 
-} /* extern "C" */
+} /* extern "C" */ // end extern "C" - anything below declares its own linkage
 
 #ifdef ALIF_RUST_RUNTIME
 /* الواجهة التي تناديها النواة: نفس أسماء ++C، والمنطق في رست */

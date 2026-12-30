@@ -439,7 +439,7 @@ void alifRustC_bytesLower(char* _dst, const char* _src, int64_t _len) {
 	_alifBytes_lower(_dst, _src, (AlifSizeT)_len);
 }
 
-}
+} // end extern "C" - anything below declares its own linkage
 
 extern "C" {
 

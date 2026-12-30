@@ -18,7 +18,7 @@ extern "C" {
 	char* alifRustDtoa_dtoa(double dd, int mode, int ndigits,
 		int* decpt, int* sign, char** rve);
 	void alifRustDtoa_free(char* text);
-}
+} // end extern "C" - anything below declares its own linkage
 
 // طول النص حتى الصفر، لأن رست لا يرى مؤشّر ++C كسلسلة.
 static size_t dtoa_strlen(const char* s) {

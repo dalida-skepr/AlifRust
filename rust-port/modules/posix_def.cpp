@@ -30,7 +30,7 @@ AlifObject* alifRustPosix_listdir(AlifObject*, AlifObject* const*, int64_t, Alif
 AlifObject* alifRustPosix_fsPath(AlifObject*);
 AlifIntT alifRustPosix_exec(AlifObject*);
 
-}
+} // end extern "C" - anything below declares its own linkage
 
 class RustPosixState {
 public:

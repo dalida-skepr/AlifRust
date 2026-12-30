@@ -20,7 +20,7 @@ AlifObject* alifRustTime_localtime(AlifObject*, AlifObject*);
 AlifObject* alifRustTime_asctime(AlifObject*, AlifObject*);
 AlifIntT alifRustTime_exec(AlifObject*);
 
-}
+} // end extern "C" - anything below declares its own linkage
 
 class RustTimeState {
 public:

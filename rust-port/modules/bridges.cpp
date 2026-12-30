@@ -383,7 +383,7 @@ int alifRustC_threadCanHandleSignals(void* _interp) {
 	return (int)alif_threadCanHandleSignals((AlifInterpreter*)_interp);
 }
 
-} /* extern "C" */
+} /* extern "C" */ // end extern "C" - anything below declares its own linkage
 
 // --- _io: أغلفة فحص القدرة -----------------------------------------------
 extern "C" {

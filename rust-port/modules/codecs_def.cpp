@@ -8,7 +8,7 @@
 
 extern "C" {
 AlifObject* alifRustCodecs_register(AlifObject*, AlifObject*);
-}
+} // end extern "C" - anything below declares its own linkage
 
 static AlifMethodDef _alifRustCodecsFunctions_[] = {
 	{"سجل", ALIF_CPPFUNCTION_CAST(alifRustCodecs_register), METHOD_O},
