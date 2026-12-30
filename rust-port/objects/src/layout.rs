@@ -197,3 +197,38 @@ pub struct AlifCPPMethodMirror {
     pub func: AlifCPPFunctionMirror,
     pub class_: *mut c_void,
 }
+
+/// `AlifDescrObject` (`DescrObject.h:102`): the head every descriptor shares - the type it
+/// applies to, its name, and its qualified name.
+#[repr(C)]
+pub struct AlifDescrMirror {
+    pub objBase: AlifObjectMirror,
+    pub type_: *mut c_void,
+    pub name: *mut c_void,
+    pub qualname: *mut c_void,
+}
+
+/// `AlifMethodDescrObject` (`DescrObject.h:116`): a builtin method of a type, plus the
+/// vector-call entry point its flags chose.
+#[repr(C)]
+pub struct AlifMethodDescrMirror {
+    pub common: AlifDescrMirror,
+    pub method: *mut c_void,
+    pub vectorCall: *mut c_void,
+}
+
+/// `AlifBaseExceptionObject` (`AlifErrors.h:141`, the `ALIFEXCEPTION_HEAD` macro): the object
+/// header, then dict, args, notes, traceback, context, cause, and one `char` flag. The three
+/// getters in `exceptions.rs` read three of those fields directly, so every offset here is
+/// checked at startup.
+#[repr(C)]
+pub struct AlifBaseExceptionMirror {
+    pub objBase: AlifObjectMirror,
+    pub dict: *mut c_void,
+    pub args: *mut c_void,
+    pub notes: *mut c_void,
+    pub traceback: *mut c_void,
+    pub context: *mut c_void,
+    pub cause: *mut c_void,
+    pub suppressContext: i8,
+}

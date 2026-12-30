@@ -431,3 +431,50 @@ pub unsafe extern "C" fn alifRustLong_asDouble(v: *mut c_void) -> f64 {
     }
     ldexp2(x, exponent)
 }
+
+/// `_alifLong_asUnsignedLongLongMask`: the same truncating walk as the `unsigned long` mask, one
+/// word wider. No overflow test on purpose - a mask that refuses to truncate is not a mask.
+unsafe fn unsignedLongLongMask(vv: *mut c_void) -> u64 {
+    if vv.is_null() || alifRustC_objects_isLong(vv) == 0 {
+        return u64::MAX;
+    }
+    if alifRustC_objects_longIsCompact(vv) != 0 {
+        return alifRustC_objects_longCompactValue(vv) as u64;
+    }
+    let sign = alifRustC_objects_longNonCompactSign(vv);
+    let mut i = alifRustC_objects_longDigitCount(vv);
+    let mut x: u64 = 0;
+    while {
+        i -= 1;
+        i >= 0
+    } {
+        x = (x << 30) | alifRustC_objects_longDigit(vv, i) as u64;
+    }
+    x.wrapping_mul(sign as u64)
+}
+
+/// The C++ entry point for the static helper, reachable by name because `LongObject.cpp` calls
+/// it directly.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_unsignedLongLongMaskOf(vv: *mut c_void) -> u64 {
+    unsignedLongLongMask(vv)
+}
+
+/// `alifLong_asUnsignedLongLongMask`: a non-long goes through `_alifNumber_index` and that
+/// temporary is closed here, the same shape as the `unsigned long` mask.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_asUnsignedLongLongMask(op: *mut c_void) -> u64 {
+    if op.is_null() {
+        return u64::MAX;
+    }
+    if alifRustC_objects_isLong(op) != 0 {
+        return unsignedLongLongMask(op);
+    }
+    let lo = alifRustC_objects_numberIndex(op);
+    if lo.is_null() {
+        return u64::MAX;
+    }
+    let val = unsignedLongLongMask(lo);
+    alifRustC_objects_decref(lo);
+    val
+}

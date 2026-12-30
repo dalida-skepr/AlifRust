@@ -205,3 +205,49 @@
 `_alifCode_checkLineNumber`، `init_code`، `_alifCode_validate`. الباقي: `intern_constants`
 (٩٨ سطرًا، ~١٢ جسرًا = ٨.٢)، `_alifCode_constantKey` (١٤٠/١٦ = ٨.٨)، `alifCode_new`،
 وتحرير الكائن (`code_dealloc`/`code_traverse`).
+
+## شريحة ٧: `MethodObject.cpp` / `alifCPPMethod_new` (٣٠ ديسمبر) - مُثبتة
+
+- منقول: `alifCPPMethod_new` (٦٨ سطرًا) إلى `objects/src/method.rs`. **٣ جسور فقط**
+  (`meth_gcNew` برقم، `meth_vectorCall` برقم، `meth_systemError` برقم) مقابل ٦٨ سطرًا =
+  **٢٢.٧**، أعلى نسبة في الحارة. المرايا: `AlifMethodDefMirror`، `AlifCPPFunctionMirror`،
+  `AlifCPPMirror` (١٧ مدخل فحص).
+- **خطأان في الطريق، والثاني درس:**
+  1. قيم أعلام `METHOD_*` في هذا الشجرة **مختلفة عن بايثون**: `KEYWORDS` = 0x0002 (لا 0x0010)،
+     `FASTCALL` = 0x0080 (لا 0x0002)، `METHOD` = 0x0200 (لا 0x0020). النسخة الأولى خمّنت ترتيب
+     بايثون، فكل دالة مضمَّنة سقطت في ذراع الخطأ → `freeze failed: GetPath` (انفصال في تجميد
+     المكتبة القياسية). **الدرس: قيم الأعلام تُقرأ من الترويسة، لا تُستنتج من لغة أخرى.**
+  2. مرآة `AlifCPPFunctionObject` احتاجت `sizeof(AlifObject)` و`offsetof(AlifObject, type)`
+     في نفس الفحص، لأن المرآة تُضمِّن ترويسة الكائن.
+- **الدورة:** نظيف **٩١٥ / ٠ / ١٠** (`c9269a2c`) → تخريب (إسقاط `self_`):
+  **٠ ناجح / ٩١٥ فاشل** (`f4466255`) → إرجاع `c9269a2c` (نفس البصمة، فالبوابة سارية).
+- **الجسور المشتركة المستخدمة:** `objects_newref`، `objects_incref`، `cell_track`
+  (المخصِّص والتتبّع، من قائمة البنية التحتية).
+
+## شريحة ٨: `DescrObject.cpp` / بناء واصف الدالة (٣٠ ديسمبر) - مُثبتة
+
+- منقول: `alifDescr_newMethod` (٤٢ سطرًا) + `descr_new` (١٣) + `descr_name` (٥) = **٦٠ سطرًا**
+  مقابل **٥ جسور** (`genericAlloc` برقم، `setDeferredRefcount`، `internFromString`،
+  `methodVectorCall` برقم، `badFlagsError`) + جسران صغيران (`isUStr`، `release`) = **٧**
+  → **٨.٦**. المرايا: `AlifDescrMirror`، `AlifMethodDescrMirror` (٩ مداخل فحص).
+- **تفصيل دلالي محفوظ:** `descr_new` عند فشل تدويل الاسم يعمل `ALIF_SETREF(descr, nullptr)`،
+  أي **يحرّر الواصف** ثم يرجّع null - وليس مجرد تخزين null. الجسر `descr_release` يفعل
+  `ALIF_DECREF`، وبدونه كان كل واصف فاشل يسرّب كائنًا.
+- **الدورة:** نظيف **٩١٥ / ٠ / ١٠** (`43acd27f`) → تخريب (كل واصف يأخذ `VC_VARARGS`):
+  **٠ ناجح / ٩١٢ فاشل** (`a84ee678`) → إرجاع `43acd27f` (نفس البصمة، فالبوابة سارية).
+
+## حالة الملفات الستة في نهاية اليوم
+
+| الملف | منقول | الباقي |
+|---|---|---|
+| `CellObject.cpp` | كل الدوال (عدا `cell_new` = تحليل وسائط) | `cell_new` (مؤجَّلة بالاسم) |
+| `CodeObject.cpp` | `compare_constants`، قارئ الأسطر، `_alifCode_checkLineNumber`، `init_code`، `_alifCode_validate` | `intern_constants` (٩٨/١٣ ≈ ٧.٥ - **تحت العتبة، مسجَّلة**)، `_alifCode_constantKey` (١٤٠/١٦ = ٨.٨)، `alifCode_new`، تحرير الكائن |
+| `MethodObject.cpp` | `alifCPPMethod_new` | `meth_get_qualname__`، `cfunction_checkKWArgs`، نقاط الاستدعاء |
+| `DescrObject.cpp` | `alifDescr_newMethod`، `descr_new`، `descr_name` | `member_get`/`getset_get` (٣.٦ و٥.٧ - **تحت العتبة**)، `property_*`، `classMethod_get` (٨.٠) |
+| `FuncObject.cpp` | - | `alifFunction_newWithQualName` (**٥.٩ - تحت العتبة، مسجَّلة**) |
+| `ModuleObject.cpp` | - | `getAttroImpl` و`execDef` **منقولتان من حارة أخرى**؛ الباقي `alifCode_new`-المكافئ وتحرير الوحدة |
+
+**قاعدة اليوم المستخلَصة:** عائلة الاستدعاء تُسعَّر دالةً دالة. الكبيرة (`CodeObject`) فوق العتبة،
+والصغيرة في `FuncObject`/`DescrObject` تحتها لأن عملها الحقيقي في مساعدات خارج الملف. والعتبة
+بعد فصل جسور البنية التحتية أعطت: `CellObject` ٩.٥، `compare_constants` ٨.٩، `init_code` ٨.٢،
+`_alifCode_validate` ١٢.٢، `alifCPPMethod_new` ٢٢.٧، واصفات ٨.٦.

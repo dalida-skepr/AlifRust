@@ -185,35 +185,45 @@ static AlifIntT baseException_setTB(AlifBaseExceptionObject* self,
 }
 
 
+extern "C" AlifObject* alifRustException_getTraceback(AlifObject*);
+
 AlifObject* alifException_getTraceback(AlifObject* _self) { // 411
-	AlifBaseExceptionObject* baseSelf = _alifBaseExceptionObject_cast(_self);
-	return ALIF_XNEWREF(baseSelf->traceback);
+	// شوّاظ إلى alifRustException_getTraceback (رست).
+	return alifRustException_getTraceback(_self);
 }
 
 AlifIntT alifException_setTraceback(AlifObject* self, AlifObject* tb) { // 419
 	return baseException_setTB(_alifBaseExceptionObject_cast(self), tb, nullptr);
 }
 
+extern "C" AlifObject* alifRustException_getCause(AlifObject*);
+
 AlifObject* alifException_getCause(AlifObject* _self) { // 425
-	AlifObject* cause = _alifBaseExceptionObject_cast(_self)->cause;
-	return ALIF_XNEWREF(cause);
+	// شوّاظ إلى alifRustException_getCause (رست).
+	return alifRustException_getCause(_self);
 }
 
 /* Steals a reference to cause */
+extern "C" void alifRustException_setCause(AlifObject*, AlifObject*);
+
 void alifException_setCause(AlifObject* _self, AlifObject* _cause) { // 433
-	AlifBaseExceptionObject* base_self = _alifBaseExceptionObject_cast(_self);
-	base_self->suppressContext = 1;
-	ALIF_XSETREF(base_self->cause, _cause);
+	// شوّاظ إلى alifRustException_setCause (رست).
+	alifRustException_setCause(_self, _cause);
 }
+
+extern "C" AlifObject* alifRustException_getContext(AlifObject*);
 
 AlifObject* alifException_getContext(AlifObject* _self) { // 441
-	AlifObject* context = _alifBaseExceptionObject_cast(_self)->context;
-	return ALIF_XNEWREF(context);
+	// شوّاظ إلى alifRustException_getContext (رست).
+	return alifRustException_getContext(_self);
 }
 
 
+extern "C" void alifRustException_setContext(AlifObject*, AlifObject*);
+
 void alifException_setContext(AlifObject* _self, AlifObject* _context) { // 449
-	ALIF_XSETREF(_alifBaseExceptionObject_cast(_self)->context, _context);
+	// شوّاظ إلى alifRustException_setContext (رست).
+	alifRustException_setContext(_self, _context);
 }
 
 

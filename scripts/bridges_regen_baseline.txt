@@ -1,15 +1,19 @@
 # فروق معروفة بين مولِّد الجسور (rust-port/compiler/tools/gen_extra.py)
 # والملفين المرتكبين. الرقم سقّاطة: يجوز أن ينقص، ولا يجوز أن يزيد.
 #
-# 8 = 6 في bridges_extra_gen.cpp + 2 في extramap.rs، والسبب واحد:
+# 0 (٣٠ ديسمبر) - كان 8، وسقط بالبادئة لا بالاستثناء.
 #
-#   في الترويسات دالتان باسمين متشابهين:
-#     _alifDict_next(AlifObject*, AlifSizeT*, AlifObject**, AlifObject**, AlifHashT*)  - خمسة
-#     alifDict_next (AlifObject*, AlifSizeT*, AlifObject**, AlifObject**)              - أربعة
-#   والاسم المولَّد alifRustC_alifDict_next صار يشير إلى الاثنين: الجسر المرتكب
-#   يسمّي الخمسة (وهو ما يناديه compiler/src/rules.rs:665 و:727 بخمس وسائط)،
-#   والمولِّد يسمّي الأربعة. فالانحراف ليس حذفًا ولا خطأ عدّ، بل **تضارب ملكية
-#   اسم** - ويُحلّ بتسمية صريحة في المولِّد، لا بتوليد أعمى.
+# الثمانية كانت كلها تعارض ملكية اسم: دالتان في الترويسات اسماهما يفترقان بشرطة
+# سفلية واحدة، فيشتق لهما المولِّد رمزًا واحدًا. والجرد كشف أن التعارضات الثمانية
+# كلها بنفس الشكل: واجهة عامة في Main/ ونظيرها الذي يأخذ الخيط في Core/
+# (alifErr_clear() مقابل _alifErr_clear(thread)، alifDict_next بأربع مقابل
+# _alifDict_next بخمس، وكذلك err_format وerr_exceptionMatches وerr_getRaisedException
+# وerr_print وdict_getItemWithError وuStr_asUTF8String).
 #
-# وحتى يُحلّ: المرتكب هو المرجع، ولا تُرتكب إعادة توليد تغيّره.
-8
+# فالإصلاح بادئة طبقة من مسار الترويسة: alifRustC_Main_alifDict_next مقابل
+# alifRustC_Core__alifDict_next. رمزان يفترقان بطبقة، لا بحرف. وفحص التعارض صار
+# على الرمز المولَّد نفسه لا على شكل الاسم - فدالتان في طبقتين ليستا تعارضًا.
+#
+# والوضع الصارم (GEN_EXTRA_STRICT) صار الافتراضي في نفس التغيير: الدين الذي
+# سُجِّل في winBuild/PROVIDERS.md سُدِّد، فلم يبقَ ما يبرر تأجيله.
+0
