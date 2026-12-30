@@ -1,0 +1,34 @@
+# The syntax-location chain: a syntax error carries its file name, line, column and the source line
+# itself, and the four shapes below produce different messages through the same chain. ترجم and نفذ
+# are the two language surfaces that reach it - a program cannot contain a syntax error and still
+# run, so compiling a string is the only way in.
+# What should fail: a location that names the wrong line or column, a source line that comes back
+# empty or truncated, and an unclosed bracket that reports a different message than the parser's own.
+استورد التبادل
+دالة جرب(نص, اسم):
+	حاول:
+		ترجم(نص, اسم, "نفذ")
+		اطبع(اسم, "=> نجح")
+	خلل خطأ_نسق ك خ:
+		اطبع(اسم, "|نسق|", خ)
+	خلل الخطأ ك خ:
+		اطبع(اسم, "|اخر|", نوع(خ))
+جرب("اذا :", "<أ>")
+جرب("س = ", "<ب>")
+جرب("دالة (:", "<ج>")
+جرب("اطبع(1", "<د>")
+جرب("س = 1", "<ه>")
+# الخطأ في وقت التشغيل داخل نص منفَّذ: موقع آخر في السلسلة نفسها
+حاول:
+	نفذ("س = 1 \\ 0")
+خلل خطأ_حسابي ك خ:
+	اطبع("تنفيذ|حسابي|", خ)
+# رفع داخل معالج: الخطأ الثاني يظهر والماسك الخارجي يلتقطه
+حاول:
+	حاول:
+		اطلق خطأ_قيمة("اول")
+	خلل خطأ_قيمة:
+		اطلق خطأ_نوع("ثان")
+خلل خطأ_نوع ك خ:
+	اطبع("سلسلة:", خ)
+اطبع("انتهى")
