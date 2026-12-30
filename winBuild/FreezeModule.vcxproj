@@ -179,6 +179,12 @@
     </ClCompile>
     <!-- وحدات رست كما في AlifCore.vcxproj: هذا الهدف يربط alif_all.lib التي تحمل
          الحزمة، فتحتاج جسورها هي أيضًا. -->
+    <ClCompile Include="..\rust-port\modules\time_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_time_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\signal_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_signal_def.obj</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="..\rust-port\modules\bridges.cpp">
       <ObjectFileName>$(IntDir)rust_modules_bridges.obj</ObjectFileName>
     </ClCompile>
