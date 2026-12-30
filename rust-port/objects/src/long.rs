@@ -226,3 +226,46 @@ pub unsafe extern "C" fn alifRustLong_asUnsignedLongMask(op: *mut c_void) -> c_u
     val
 }
 
+/// `alifLong_asLong`: the `long` conversion, with the overflow turned into the error the
+/// C++ raises. The message is the C++ one, byte for byte: the traceback prints it.
+const AS_LONG_OVERFLOW: &[u8] = "نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp long\0".as_bytes();
+const AS_INT_OVERFLOW: &[u8] = "نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp int\0".as_bytes();
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_asLong(obj: *mut c_void) -> c_long {
+    let mut overflow: AlifIntT = 0;
+    let result = alifRustLong_asLongAndOverflow(obj, &mut overflow);
+    if overflow != 0 {
+        alifRustC_objects_errSetString(
+            alifRustC_objects_overflowError(),
+            AS_LONG_OVERFLOW.as_ptr() as *const core::ffi::c_char,
+        );
+    }
+    result
+}
+
+/// `alifLong_asInt`: the same conversion, narrowed to `AlifIntT`; a value outside `int`
+/// raises too, and then the answer is -1.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_asInt(obj: *mut c_void) -> AlifIntT {
+    let mut overflow: AlifIntT = 0;
+    let result = alifRustLong_asLongAndOverflow(obj, &mut overflow);
+    if overflow != 0 || result > i32::MAX as c_long || result < i32::MIN as c_long {
+        alifRustC_objects_errSetString(
+            alifRustC_objects_overflowError(),
+            AS_INT_OVERFLOW.as_ptr() as *const core::ffi::c_char,
+        );
+        return -1;
+    }
+    result as AlifIntT
+}
+
+/// `_alifLong_sign`: +1 or -1 for a compact value (zero counts as +1, as the C++ does),
+/// and the tag's sign for a non-compact one. It allocates nothing and reads only the tag.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_sign(vv: *mut c_void) -> AlifIntT {
+    if alifRustC_objects_longIsCompact(vv) != 0 {
+        return if alifRustC_objects_longIsNegative(vv) != 0 { -1 } else { 1 };
+    }
+    alifRustC_objects_longNonCompactSign(vv)
+}
