@@ -478,6 +478,16 @@ jobs:
             $out = & $bin $src 2>&1 | Out-String
             $ran++
             $want = Get-Content $exp -Raw
+            # نفس تطبيع البوابة على لينكس (scripts/run-tests.sh:68): مسار المستودع
+            # يصير <repo> والعناوين <addr>. وبدونه أي برنامج يطبع مسارًا يفشل هنا
+            # وحده: المتوقَّع مكتوب <repo>/tests/... والثنائي يطبع D:\a\...، وهو
+            # فرق في المقارنة لا في المفسّر. وعلى ويندوز يظهر المسار داخل رسالة
+            # خطأ مهروبًا (شرطتان مائلتان) فالتطبيع يغطي الشكلين.
+            $root = $env:GITHUB_WORKSPACE
+            $escaped = $root.Replace('\', '\\')
+            $norm = { param($t) $t.Replace($escaped, '<repo>').Replace($root, '<repo>') -replace '0x[0-9a-fA-F]{6,}', '<addr>' }
+            $out = & $norm $out
+            $want = & $norm $want
             if ($out.TrimEnd() -ne $want.TrimEnd()) {
               Write-Host "FAIL $prog"
               Write-Host "--- got ---"; Write-Host $out
