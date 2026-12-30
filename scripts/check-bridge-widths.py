@@ -11,6 +11,20 @@
 عُرف لا ضمانة معيار: الجسور الجديدة تُكتب بـ`int64_t` من أول مرة. `long`/`unsigned long`
 مرفوضة.
 
+`c_long`/`c_ulong` في الجانب الآخر: الحارس كان يمسح `.cpp` وحده، و`rust-port` فيه
+٥٣ موضعًا بـ`c_long`/`c_ulong` (objects/src/long.rs ٢٦، long_numeric.rs ٩، range.rs ٨،
+cli/src/bridges.rs ٥، cli/src/lib.rs ٤، eval/src/evalLoop.rs ١) لم يمسحها شيء. `c_ulong`
+في رست هو `unsigned long` بعينه: ٦٤ بت على لينكس و٣٢ على MSVC. فالحارس كان يحرس جانبًا
+واحدًا من الجسر - والاقتطاع (`mod01_math`: ٢٠! رجع 2192834560 = ٢٠! بقيّة ٢^٣٢) جاء من
+الجانب الذي لا يُفحص.
+
+الجانب الآخر يُفحص هنا: كل `c_long`/`c_ulong` في توقيع داخل `extern "C"` أو في دالة
+`#[no_mangle]` مخالفة، لأن التوقيع هو ما يعبر الحدّ. `c_longlong`/`u64`/`i64`/`usize`
+مقبولة (`c_longlong` ٦٤ بت على المنصتين). المواضع القائمة مسجّلة في
+`scripts/rust_long_baseline.txt` بعددها وسبب بقائها: العدد لا يزيد، وأي ملف جديد فيه
+مخالفة يُسقط الفحص. `--selftest` يشغّل الكاشف على نموذج معروف: لو لم يمسك `c_ulong`
+فالحارس أعمى ويفشل الفحص نفسه.
+
 الخروج: 0 نظيف، 1 مخالفة، 2 تعذّر الفحص.
 """
 import os
@@ -38,6 +52,83 @@ def is_bridge(n):
     return n.endswith('.cpp')
 
 
+# الجانب الرست: `c_long`/`c_ulong` هو `long`/`unsigned long` بعينه. يُفحص التوقيع
+# الذي يعبر الحدّ: داخل `extern "C"` وفي دوال `#[no_mangle]`.
+RUST_BAD = re.compile(r'\bc_ulong\b|\bc_long\b')
+EXTERN_BLOCK = re.compile(r'extern\s+"C"\s*\{(.*?)\}', re.S)
+EXTERN_FN = re.compile(r'\bfn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*([^;{]+?))?\s*;', re.S)
+NO_MANGLE_FN = re.compile(r'#\[no_mangle\][^;{]*?\bfn\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)\s*(?:->\s*([^;{]+?))?\s*\{', re.S)
+
+
+def rust_hits_in(text):
+    """(name, offending_type) لكل موضع في نصّ رست."""
+    out = []
+    for m in EXTERN_BLOCK.finditer(text):
+        body = m.group(1)
+        for f in EXTERN_FN.finditer(body):
+            name, params, ret = f.group(1), f.group(2), f.group(3) or ''
+            for t in RUST_BAD.finditer(params + ' ' + ret):
+                out.append((name, t.group(0)))
+    for f in NO_MANGLE_FN.finditer(text):
+        name, params, ret = f.group(1), f.group(2), f.group(3) or ''
+        for t in RUST_BAD.finditer(params + ' ' + ret):
+            out.append((name, t.group(0)))
+    return out
+
+
+def scan_rust():
+    per_file = {}
+    for dirpath, _, names in os.walk(RUST):
+        if 'target' in dirpath.split(os.sep):
+            continue
+        for n in sorted(names):
+            if not n.endswith('.rs'):
+                continue
+            path = os.path.join(dirpath, n)
+            hits = rust_hits_in(open(path, encoding='utf-8', errors='replace').read())
+            if hits:
+                per_file[os.path.relpath(path, ROOT)] = hits
+    return per_file
+
+
+BASELINE = os.path.join(ROOT, 'scripts', 'rust_long_baseline.txt')
+
+
+def read_baseline():
+    """relpath -> العدد المسموح. سطر: `path  count  reason`."""
+    allowed = {}
+    if not os.path.exists(BASELINE):
+        return allowed
+    for line in open(BASELINE, encoding='utf-8'):
+        line = line.strip()
+        if not line or line.startswith('#'):
+            continue
+        parts = line.split(None, 2)
+        if len(parts) >= 2:
+            allowed[parts[0]] = int(parts[1])
+    return allowed
+
+
+def selftest():
+    sample = """
+extern "C" {
+    pub fn alifRustC_good(v: u64, n: usize) -> i64;
+    pub fn alifRustC_bad(v: c_ulong) -> P;
+    pub fn alifRustC_ok2(v: c_longlong) -> u64;
+}
+#[no_mangle]
+pub unsafe extern "C" fn alifRustC_bad2(x: i64) -> c_long { 0 }
+"""
+    hits = rust_hits_in(sample)
+    names = sorted(n for n, _ in hits)
+    if names != ['alifRustC_bad', 'alifRustC_bad2']:
+        print('FATAL: selftest - الكاشف لم يمسك c_ulong/c_long في نموذج معروف: %r' % (names,),
+              file=sys.stderr)
+        return 1
+    print('check-bridge-widths --selftest: caught %s, left c_longlong/u64/usize alone' % (names,))
+    return 0
+
+
 def main():
     hits = []
     files = 0
@@ -62,6 +153,24 @@ def main():
                     params += 1
                     if BAD.search(normalise(p)):
                         hits.append('%s: %s(%s)' % (os.path.relpath(path, ROOT), name, p))
+    # الجانب الرست: نفس السؤال على التوقيعات التي تعبر الحدّ من الجهة الأخرى.
+    rust = scan_rust()
+    allowed = read_baseline()
+    rust_new = []
+    for path, rhits in sorted(rust.items()):
+        cap = allowed.get(path)
+        if cap is None:
+            rust_new.append('%s: %d site(s) not in scripts/rust_long_baseline.txt: %s'
+                            % (path, len(rhits), ', '.join('%s(%s)' % h for h in rhits[:4])))
+        elif len(rhits) > cap:
+            rust_new.append('%s: %d site(s), baseline allows %d: %s'
+                            % (path, len(rhits), cap, ', '.join('%s(%s)' % h for h in rhits[:4])))
+    if rust:
+        total = sum(len(v) for v in rust.values())
+        print('check-bridge-widths: %d c_long/c_ulong site(s) in rust bridge signatures across %d '
+              'file(s) (baseline in scripts/rust_long_baseline.txt)' % (total, len(rust)))
+        for path, rhits in sorted(rust.items()):
+            print('  %s: %d (%s)' % (path, len(rhits), ', '.join(sorted({t for _, t in rhits}))))
     if hits:
         print('FATAL: %d bridge parameter(s) use a width that differs between LP64 and MSVC:'
               % len(hits), file=sys.stderr)
@@ -71,10 +180,20 @@ def main():
               '64 bits on Linux and 32 on MSVC: the bytes are written at one width and read at '
               'another, silently.', file=sys.stderr)
         return 1
+    if rust_new:
+        print('FATAL: %d rust file(s) carry c_long/c_ulong in a bridge signature beyond the '
+              'committed baseline:' % len(rust_new), file=sys.stderr)
+        for h in rust_new:
+            print('  %s' % h, file=sys.stderr)
+        print('  c_ulong is unsigned long: 64 bits on Linux, 32 on MSVC. Use u64/i64 (or '
+              'c_longlong) in the signature and convert at the boundary.', file=sys.stderr)
+        return 1
     print('check-bridge-widths: %d parameters in %d bridge files, none of platform-dependent width'
           % (params, files))
     return 0
 
 
 if __name__ == '__main__':
+    if '--selftest' in sys.argv[1:]:
+        sys.exit(selftest())
     sys.exit(main())

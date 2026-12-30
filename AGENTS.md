@@ -1804,3 +1804,9 @@ The Windows conformance report failed 83 programs on 920 (run 52827506018, `buil
 - **Every failing comparison prints the first position that differs under a literal (`-ceq` / `CompareOrdinal`) comparison, with the code points around it.** Length alone (`outLen` vs `wantLen`) is not a position.
 - **Print how many failures found no line-level difference.** A count of unnamed failures is the measure of how much the report cannot tell you.
 - **`long` on MSVC is 32 bits.** `mod01_math` expected `2432902008176640000` and got `2192834560` (20! mod 2^32): an integer multiply on the Windows path goes through 32-bit `long`. `check-bridge-widths.py` rejects `long` in bridges, and this path is not a bridge, so the guard does not see it. Integer arithmetic in code MSVC compiles uses `int64_t`/`long long` explicitly, and the check is one program that prints 20!.
+
+## A guard in the original code is part of the port, and the width guard covers both sides
+
+- **When a body is ported, its guards come with it.** `source/Modules/MathModule.cpp` guards the factorial table with `#if SIZEOF_LONG >= 8`; the Rust port kept the table whole (`[u64; 21]`) and dropped the guard, so 20! printed `2192834560` (20! mod 2^32) on Windows while staying right on Linux. A dropped guard is a silent defect, not a simplification.
+- **`SIZEOF_LONG` appears 38 times in 11 files under `source/`.** Each site is a question when its file is ported: what is the Rust counterpart of this condition?
+- **`c_long`/`c_ulong` in Rust is `long`/`unsigned long`:** 64 bits on Linux, 32 on MSVC. It is rejected in any signature inside `extern "C"` or on a `#[no_mangle]` function; `u64`/`i64`/`usize`/`c_longlong` are accepted. Existing sites are counted in `scripts/rust_long_baseline.txt` and may not grow. `check-bridge-widths.py --selftest` runs in the gate first: a guard that does not fail on a known bad input is not a guard.
