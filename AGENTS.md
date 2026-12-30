@@ -376,6 +376,16 @@ So, for any script the pipeline invokes:
   because the tree only calls it before init on a null gil; removing the clear from
   `alifRustGIL_fini` turns the gate red with `GIL INVARIANT: after fini`. A gate that only proves the
   program ran is not a gate.
+- **A sabotage proves liveness only when the sabotaged behaviour is observable in the output.**
+  `count_run` returns the length of a natural run; making it return 1 always makes the sort slower, not
+  wrong, so every sort test stayed green and the "proof" proved nothing. Where the contract is
+  efficiency, the proof is a call count or a counter you can read, or an explicit statement that the
+  gate cannot prove this function and it is trusted by review alone. A non-discriminating sabotage
+  reported as liveness is worse than no proof: it stops the next person looking.
+- **A stale claim is superseded in the record, not deleted.** "Not one test sorts a list" was true when
+  written and false an hour later, because the corpus lane added `tests/conformance/109..112`. The
+  record keeps the sentence, names the date it stopped being true and why. A lane that quietly drops
+  its own stale claims makes its other claims hard to trust.
 - **The GIL is disabled in this tree, by a commented-out line, and nothing ever contends for it.**
   `init_ownGIL` has `_gil->enabled = ...` commented out (`AlifEvalGIL.cpp:336`) and nothing else
   writes `enabled`, so `take_gil` and `drop_gil` both return on their first check and no thread ever
