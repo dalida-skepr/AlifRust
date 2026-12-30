@@ -89,34 +89,20 @@ fi
 [ "$bad" -eq 0 ]
 
 # ---------------------------------------------------------------------------
-# Call-site census: a symbol that exists and is never called is not a port.
+# Reachability census: called, address-taken, or neither.
 #
-# `nm` showing `T alifRustPosix_listdir` says the function is in the binary and
-# nothing about whether anything reaches it. The posix family was exactly that:
-# seven Rust implementations present, zero call sites, and the C++ bodies winning
-# on link order. So count calls, not definitions, and report every family whose
-# exported Rust symbols have no caller at all.
+# A call-site count alone is the wrong instrument: a method table
+# (`{"name", (AlifCPPFunction)alifRustRandom_getRandBits, ...}`) takes the
+# function's address and never emits a call or a jmp, so Random, Time and Codecs
+# all read as dead while a sabotage proof showed all three live.
 #
-# Direct calls only. A function reached through a function pointer has no `call`
-# to find, so a zero here is a question to answer, not a verdict - but a family
-# where *every* symbol is zero is a family that is not wired.
-DIS=$(mktemp)
-objdump -d "$BIN" > "$DIS" 2>/dev/null || true
-nm "$BIN" | awk '$2=="T"{print $3}' | grep -E '^alifRust[A-Za-z0-9]*_' | sort -u > "$NM.calls"
-if [ -s "$NM.calls" ]; then
-    printf '%-14s %6s %6s\n' family symbols called >&2
-    sed -E 's/^alifRust([A-Za-z0-9]*?)_.*/\1/' "$NM.calls" | sort -u | while read -r fam; do
-        total=0; called=0
-        for sym in $(grep -E "^alifRust${fam}_" "$NM.calls"); do
-            total=$((total + 1))
-            # jmp also counts: a switch wrapper tail-calls into the crate, and
-            # counting only `call` reported the live type ports as unreachable.
-            if grep -qE "(call|jmp).*<$sym>" "$DIS"; then called=$((called + 1)); fi
-        done
-        printf '%-14s %6d %6d\n' "${fam:-?}" "$total" "$called" >&2
-        if [ "$called" -eq 0 ] && [ "$total" -gt 0 ]; then
-            echo "UNREACHABLE FAMILY: alifRust${fam}_ - $total symbol(s), no call site in the binary" >&2
-        fi
-    done
+# Counting address-taken as reachable fixes those three and then over-corrects:
+# with that rule nothing is flagged at all (0 of 34 families), including Posix,
+# which a sabotage proved dead - because the dead table holding the posix
+# pointers is itself in the binary. So this census is a screen for symbols that
+# are neither called nor referenced anywhere, and nothing more. The test that
+# decides a family is sabotage: break one Rust function and see whether a program
+# that should use it changes its output. Dead code does not change output.
+if [ -x scripts/port_callsites.py ] || [ -f scripts/port_callsites.py ]; then
+    python3 scripts/port_callsites.py "$BIN" || true
 fi
-rm -f "$DIS" "$NM.calls"
