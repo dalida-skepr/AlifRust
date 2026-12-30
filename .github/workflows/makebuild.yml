@@ -71,10 +71,11 @@ jobs:
 
       - name: build Rust port libraries
         working-directory: .
-        # ALIF_PGO=1 compiles the eval loop with the committed profile. The
-        # published binary must still carry no profile counters - the check
-        # further down fails the build if it does.
-        run: ALIF_PGO=1 bash rust-port/build.sh
+        # ALIF_PGO=0 صريح: البروفايل المرتكب مرفوض من toolchain 1.83
+        # (`unsupported instrumentation profile format version`) في كل مكان، وطلبه
+        # بـ1 كان يجعل الحارس في rust-port/build.sh يفشل — وهو ما حدث في CI.
+        # الثنائي المشحون غير PGO، ومكتوب كذلك. يعود 1 بعد توليد البروفايل بـtoolchain نفسه.
+        run: ALIF_PGO=0 bash rust-port/build.sh
 
       - name: build Rust lexer path
         run: |
