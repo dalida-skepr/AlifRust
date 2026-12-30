@@ -299,3 +299,7 @@
 انقسام `rust-port/objects/bridges.cpp` إلى سبعة ملفات **نقل** التعريفات وترك الأصل كما هو. لينكس يمرّر التعريفين بـ`--allow-multiple-definition`، وويندوز يعطي `LNK2005` (١٨ خطأ). نفس الشيء مع `source/**/*.cpp`: `alifRustC_objects_indexCheck`/`asSizeTIndex` في `BytesObject.cpp` و`bridges_abstract.cpp` معًا، و`alifRustC_eval_exceptionHandler` في `AlifEval.cpp` و`eval/bridges.cpp` معًا — والنسخة الثانية كانت تنادي نفسها بالحسّانة، أي حلقة لا تنتهي لو اختار الرابط تلك النسخة.
 
 **القاعدة:** بعد أي انقسام، امسح التعريف من الأصل واترك `extern` أو احذفه. و**تعريف جسر في `source/` مشروع بذاته** (ملفات `*_switch.cpp`، ٤٢٨ تعريفًا) — العيب هو **التقاطع** بين `source/` و`rust-port/**/bridges*.cpp`، وهو ما يفحصه `check-bridge-signatures.sh` الآن.
+
+## `patch --dry-run` يكذب كما يكذب `git apply`
+
+إذا كان الهنج يشبه هنجًا مطبَّقًا، يرد `patch` بـ«Reversed (or previously applied)» ويسقط **كل** الهنجانات، حتى لو الرمز غير موجود في الملف. الحكم العدّ على الرمز (`grep -c`) بعد التطبيق أو قبله، لا على رسالة الأداة: الرسالة تصف ما ظنّه `patch` عن الملف، لا ما فيه.

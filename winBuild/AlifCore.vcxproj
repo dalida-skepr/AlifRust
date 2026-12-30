@@ -444,6 +444,9 @@
     <ClCompile Include="..\rust-port\modules\signal_def.cpp">
       <ObjectFileName>$(IntDir)rust_modules_signal_def.obj</ObjectFileName>
     </ClCompile>
+    <ClCompile Include="..\rust-port\modules\time_def_win.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_time_def_win.obj</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="..\rust-port\modules\bridges.cpp">
       <ObjectFileName>$(IntDir)rust_modules_bridges.obj</ObjectFileName>
     </ClCompile>
