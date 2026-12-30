@@ -676,6 +676,29 @@ $(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_
 	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
+# مدقّق عدّاد المخصّص: سائق صغير يُربط بنفس كائنات وحزم $(TARGET_ALIF) لكن بعنوان
+# برنامجه بدل alif.o، فيقيس سلوك objAlloc/objFree/dataFree على البناء الحقيقي.
+# إعادة كتابة قائمة الكائنات خارج هذا الملف هي القائمة الثانية التي تعلّم هذا
+# المستودع ألا يكتبها، فالسائق يعتمد على ما يعتمد عليه alif نفسه.
+ALLOC_DRIVER = $(RUSTPORT_DIR)/objects/alloc-counter.cpp
+
+.PHONY: alloccheck
+alloccheck: $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) | $(BUILD_DIR) frozen
+	@echo "ترجمة.. $(ALLOC_DRIVER)"
+	@$(CPP) $(CPPFLAGS) -c $(ALLOC_DRIVER) -o $(OBJ_DIR)/alloc_counter.o
+	@$(RUSTLEX_PREP)
+	@$(RUSTC_PREP)
+	@$(USTR_PREP)
+	@$(OBJECTS_PREP)
+	@$(TYPES_PREP)
+	@$(RUSTE_PREP)
+	@$(RUNTIME_PREP)
+	@$(RUNTIME_REBUILD)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) \
+	 $(OBJ_DIR)/alloc_counter.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS) -o $(BUILD_DIR)/alloccheck
+	@out=$$($(BUILD_DIR)/alloccheck); echo "$$out"; \
+	 case "$$out" in *"ALLOC: OK"*) ;; *) echo "alloccheck: FAIL - the allocator counter does not behave as the mirror says" >&2; exit 1 ;; esac
+
 
 # إنشاء الملفات المطلوبة
 # قواعد إنشاء المجلدات معرَّفة دائمًا، لا فقط حين لا يكون build موجودًا. الحارس
