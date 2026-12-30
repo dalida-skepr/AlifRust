@@ -473,8 +473,17 @@ static AlifObject* list_item(AlifObject* _aa, AlifSizeT _i) { // 613
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_listSliceLockHeld(void*, int64_t, int64_t);
+}
+#endif
+
 static AlifObject* list_sliceLockHeld(AlifListObject* _a,
 	AlifSizeT _iLow, AlifSizeT _iHigh) { // 635
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_listSliceLockHeld((void*)_a, (int64_t)_iLow, (int64_t)_iHigh);
+#else
 	AlifListObject* np_{};
 	AlifObject** src_{}, ** dest{};
 	AlifSizeT i_{}, len_{};
@@ -494,9 +503,20 @@ static AlifObject* list_sliceLockHeld(AlifListObject* _a,
 	}
 	ALIF_SET_SIZE(np_, len_);
 	return (AlifObject*)np_;
+#endif
 }
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_listConcatLockHeld(void*, void*);
+void* alifRustRun_listSliceLockHeld(void*, int64_t, int64_t);
+}
+#endif
+
 static AlifObject* listConcat_lockHeld(AlifListObject* _a, AlifListObject* _b) { // 685
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_listConcatLockHeld((void*)_a, (void*)_b);
+#else
 	AlifSizeT size{};
 	AlifSizeT i_{};
 	AlifObject** src_{}, ** dest{};
@@ -523,6 +543,7 @@ static AlifObject* listConcat_lockHeld(AlifListObject* _a, AlifListObject* _b) {
 	}
 	ALIF_SET_SIZE(np_, size);
 	return (AlifObject*)np_;
+#endif
 }
 
 static AlifObject* list_concat(AlifObject* aa, AlifObject* bb) { // 716

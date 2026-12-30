@@ -1386,6 +1386,74 @@ pub unsafe extern "C" fn alifRustRun_listInplaceRepeatLockHeld(
     0
 }
 
+/// `list_sliceLockHeld(a, iLow, iHigh)` — `أ[لو:عالي]` قراءةً. صفر جسور جديدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listSliceLockHeld(
+    a: *mut c_void,
+    i_low: i64,
+    i_high: i64,
+) -> *mut c_void {
+    ensure_list_layout();
+    let len_ = i_high - i_low;
+    if len_ <= 0 {
+        return alifRustC_lsNew0();
+    }
+    let np = alifRustC_lsNewPrealloc(len_);
+    if np.is_null() {
+        return null_mut();
+    }
+    let src = list_items(a).offset(i_low as isize);
+    let dest = list_items(np);
+    let mut i: i64 = 0;
+    while i < len_ {
+        let v = *src.add(i as usize);
+        *dest.add(i as usize) = v;
+        alifRustC_lsRefcntAddN(v, 1);
+        i += 1;
+    }
+    alifRustC_lsSizeSet(np, len_);
+    np
+}
+
+/// `listConcat_lockHeld(a, b)` — `أ + ب`. صفر جسور جديدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listConcatLockHeld(
+    a: *mut c_void,
+    b: *mut c_void,
+) -> *mut c_void {
+    ensure_list_layout();
+    let sa = alifRustC_lsSizeGet(a);
+    let sb = alifRustC_lsSizeGet(b);
+    let size = sa + sb;
+    if size == 0 {
+        return alifRustC_lsNew0();
+    }
+    let np = alifRustC_lsNewPrealloc(size);
+    if np.is_null() {
+        return null_mut();
+    }
+    let src_a = list_items(a);
+    let dest = list_items(np);
+    let mut i: i64 = 0;
+    while i < sa {
+        let v = *src_a.add(i as usize);
+        *dest.add(i as usize) = v;
+        alifRustC_lsRefcntAddN(v, 1);
+        i += 1;
+    }
+    let src_b = list_items(b);
+    let dest_b = list_items(np).add(sa as usize);
+    let mut j: i64 = 0;
+    while j < sb {
+        let v = *src_b.add(j as usize);
+        *dest_b.add(j as usize) = v;
+        alifRustC_lsRefcntAddN(v, 1);
+        j += 1;
+    }
+    alifRustC_lsSizeSet(np, size);
+    np
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(
