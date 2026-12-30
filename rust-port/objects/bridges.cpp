@@ -40,12 +40,3 @@ extern "C" {
 	}
 }
 
-// القاموس: قناع الجدول وقراءة فتحة، بلا كشف تخطيط `DictKeysObject`.
-AlifSizeT alifDict_dkIndexAt(AlifDictKeysObject*, AlifSizeT);
-uint64_t alifDict_dkMask(AlifDictKeysObject*);
-extern "C" {
-	uint64_t alifRustC_objects_dkMask(AlifDictKeysObject* _dk) { return alifDict_dkMask(_dk); }
-	int64_t alifRustC_objects_dkIndex(AlifDictKeysObject* _dk, uint64_t _i) {
-		return (int64_t)alifDict_dkIndexAt(_dk, (AlifSizeT)_i);
-	}
-}

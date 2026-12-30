@@ -900,14 +900,6 @@ static inline AlifIntT is_unusableSlot(AlifSizeT _ix) { // 1585
 	return _ix >= 0 or _ix == DKIX_DUMMY;
 }
 
-/* للجسور: `dictKeys_getIndex` و`DK_SIZE` ساكنتان/ماكرو هنا، والجسر لا يصل إليهما. */
-AlifSizeT alifDict_dkIndexAt(AlifDictKeysObject* _dk, AlifSizeT _i) {
-	return dictKeys_getIndex(_dk, _i);
-}
-
-uint64_t alifDict_dkMask(AlifDictKeysObject* _dk) {
-	return (uint64_t)DK_MASK(_dk);
-}
 
 extern "C" int64_t alifRustC_objects_dkOffsets(int64_t* _out) {
 	_out[0] = (int64_t)offsetof(DictKeysObject, refCnt);
@@ -924,11 +916,15 @@ extern "C" int64_t alifRustC_objects_dkOffsets(int64_t* _out) {
 }
 
 /* ربط C: تعريف داخل جسم الدالة يورث ربط ++C فيُمانجَل، ولا يجده الرابط. */
-#if defined(ALIF_RUST_DICT_ALONGSIDE)
+#if defined(ALIF_RUST_RUNTIME)
 extern "C" int64_t alifRustObjects_findEmptySlot(void*, uint64_t);
 #endif
 
 static AlifSizeT find_emptySlot(AlifDictKeysObject* _keys, AlifHashT _hash) { // 1598
+#if defined(ALIF_RUST_RUNTIME)
+	/* المنقول: رست تقرأ الحقول من مرآتها (إزاحات مؤكَّدة عند أول إنشاء مفاتيح). */
+	return (AlifSizeT)alifRustObjects_findEmptySlot((void*)_keys, (uint64_t)_hash);
+#else
 	const AlifUSizeT mask = DK_MASK(_keys);
 	AlifUSizeT i_ = _hash & mask;
 	AlifSizeT ix_ = dictKeys_getIndex(_keys, i_);
@@ -949,6 +945,7 @@ static AlifSizeT find_emptySlot(AlifDictKeysObject* _keys, AlifHashT _hash) { //
 	}
 #endif
 	return i_;
+#endif
 }
 
 static AlifIntT insertion_resize(AlifInterpreter* _interp,

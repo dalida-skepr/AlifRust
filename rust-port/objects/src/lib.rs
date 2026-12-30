@@ -147,9 +147,27 @@ pub unsafe extern "C" fn alifRustObjects_sliceAdjustIndices(
     0
 }
 
-extern "C" {
-    fn alifRustC_objects_dkMask(dk: *mut c_void) -> u64;
-    fn alifRustC_objects_dkIndex(dk: *mut c_void, i: u64) -> AlifSizeT;
+/// قناع الفتحات: `(1 << log2Size) - 1`، من المرآة لا من جسر.
+#[inline]
+unsafe fn dk_mask(dk: *const DictKeysObject) -> u64 {
+    ((1u64) << (*dk).log2_size) - 1
+}
+
+/// `dictKeys_getIndex` بعرض المؤشر حسب `log2Size`: 8/16/32/64 بتًا. الجداول
+/// تبدأ عند `indices` وتمتد بعد البنية في نفس التخصيص، فالقاعدة مؤشّر `indices`.
+#[inline]
+unsafe fn dk_index(dk: *const DictKeysObject, i: u64) -> AlifSizeT {
+    let log2 = (*dk).log2_size;
+    let base = (*dk).indices.as_ptr();
+    if log2 < 8 {
+        *(base.add(i as usize) as *const i8) as AlifSizeT
+    } else if log2 < 16 {
+        *(base.add((i as usize) * 2) as *const i16) as AlifSizeT
+    } else if log2 >= 32 {
+        *(base.add((i as usize) * 8) as *const i64) as AlifSizeT
+    } else {
+        *(base.add((i as usize) * 4) as *const i32) as AlifSizeT
+    }
 }
 
 const DKIX_DUMMY: AlifSizeT = -2;
@@ -161,14 +179,15 @@ fn isUnusableSlot(ix: AlifSizeT) -> bool {
 
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_findEmptySlot(dk: *mut c_void, hash: u64) -> u64 {
-    let mask = alifRustC_objects_dkMask(dk);
+    let keys = dk as *const DictKeysObject;
+    let mask = dk_mask(keys);
     let mut i = hash & mask;
-    let mut ix = alifRustC_objects_dkIndex(dk, i);
+    let mut ix = dk_index(keys, i);
     let mut perturb = hash;
     while isUnusableSlot(ix) {
         perturb >>= 5;
         i = (i.wrapping_mul(5).wrapping_add(perturb).wrapping_add(1)) & mask;
-        ix = alifRustC_objects_dkIndex(dk, i);
+        ix = dk_index(keys, i);
     }
     i
 }
