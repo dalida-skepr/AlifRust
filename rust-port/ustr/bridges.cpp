@@ -232,9 +232,7 @@ int alifRustC_isTuple(AlifObject* _o) {
 	return ALIFTUPLE_CHECK(_o) ? 1 : 0;
 }
 
-int64_t alifRustC_tupleSize(AlifObject* _o) {
-	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
-}
+// [removed duplicate: alifRustC_tupleSize lives in modules/bridges.cpp or UStrObject.cpp]
 
 // [removed duplicate: alifRustC_tupleItem lives in modules/bridges.cpp or UStrObject.cpp]
 
