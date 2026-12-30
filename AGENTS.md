@@ -1500,3 +1500,10 @@ Verify a link filter by reading the link command: `make -n <target>` and count t
 filtered object's name. It must appear once, in the `filter-out` list, and never in
 the object list. A filter whose object appears nowhere in the command is not applied,
 and a build that succeeds with it proves nothing.
+
+## البصمة والقياس
+
+- رقم البوابة صالح فقط إذا كان `linuxBuild/build/alif` أحدث من كل أرشيفات رست
+  التي يربطها. تحقق بـ`stat`؛ ولا تفترض أن `make` مخطئ في كل الحالات.
+- قبل أي قياس بعد تغيير في رست: `rm -f linuxBuild/build/alif` (احتياط رخيص).
+- البصمة تُقارن قبل/بعد داخل الصندوق نفسه، لا بين صناديق.
