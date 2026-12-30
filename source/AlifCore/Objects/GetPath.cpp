@@ -1,5 +1,8 @@
 #include "alif.h"
 
+#include <stdio.h>
+#include <stdlib.h>
+
 #include "AlifCore_FileUtils.h"
 #include "AlifCore_InitConfig.h"
 #include "AlifCore_PathConfig.h"
@@ -962,6 +965,17 @@ void alifRustC_gpConsts(AlifRustGpConsts* o) {
 #endif
 	o->major = ALIF_MAJOR_VERSION;
 	o->minor = ALIF_MINOR_VERSION;
+	if (getenv("ALIF_CODECS_PROBE") != nullptr) {
+		fprintf(stderr, "PROBE[gp-consts] system=<%s> hex=", o->system ? o->system : "<null>");
+		for (const unsigned char* p = (const unsigned char*)o->system; p and *p; ++p) {
+			fprintf(stderr, "%02x", (unsigned int)*p);
+		}
+		fprintf(stderr, " prefix=<%s> exec_prefix=<%s> vpath=<%s> platlibdir=<%s>\n",
+			o->prefix ? o->prefix : "<null>",
+			o->execPrefix ? o->execPrefix : "<null>",
+			o->vpath ? o->vpath : "<null>",
+			o->platlibdir ? o->platlibdir : "<null>");
+	}
 }
 
 int alifRustC_gpPathConfigReadGlobal(void* _cfg, AlifRustGpStatus* _out) {

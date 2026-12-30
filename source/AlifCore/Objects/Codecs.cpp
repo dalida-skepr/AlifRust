@@ -409,6 +409,78 @@ static AlifObject* surrogateEscape_errors(AlifObject* _self, AlifObject* _exc) {
 	return nullptr; //* alif
 }
 
+/* ------------------------------------------------------------------------- */
+/* تشخيص ويندوز: أي جذر حسبه الثنائي، وأي مسارات بحث يراها الاستيراد.
+   لا يعمل إلا عند ALIF_CODECS_PROBE=1، وبلا المتغيّر لا يُطبع سطر واحد ولا
+   يُقرأ ملف، فلا يتغير سلوك لينكس ولا ماك. الأسماء العربية هنا مكتوبة برموز
+   \u لأن ترميز المصدر عند MSVC ليس UTF-8 بالضرورة، ومسار مخمّن بترميز خطأ
+   يعطي «غير موجود» كاذبة. */
+#include <stdio.h>
+#include <stdlib.h>
+#include "AlifCore_Run.h"
+
+#ifdef _WINDOWS
+#include <io.h>
+#define ALIF_PROBE_EXISTS(_p) (_waccess((_p), 0) == 0)
+#else
+#define ALIF_PROBE_EXISTS(_p) 0
+#endif
+
+static void codecsProbe_utf8(FILE* _out, const wchar_t* _s) {
+	if (_s == nullptr) { fputs("<null>", _out); return; }
+	for (const wchar_t* p = _s; *p; ++p) {
+		unsigned int c = (unsigned int)*p;
+		if (c >= 0xD800 and c <= 0xDBFF and p[1] >= 0xDC00 and p[1] <= 0xDFFF) {
+			c = 0x10000 + ((c - 0xD800) << 10) + ((unsigned int)p[1] - 0xDC00);
+			++p;
+		}
+		if (c < 0x80) { fputc((int)c, _out); }
+		else if (c < 0x800) {
+			fputc(0xC0 | (c >> 6), _out); fputc(0x80 | (c & 0x3F), _out);
+		}
+		else if (c < 0x10000) {
+			fputc(0xE0 | (c >> 12), _out);
+			fputc(0x80 | ((c >> 6) & 0x3F), _out);
+			fputc(0x80 | (c & 0x3F), _out);
+		}
+		else {
+			fputc(0xF0 | (c >> 18), _out);
+			fputc(0x80 | ((c >> 12) & 0x3F), _out);
+			fputc(0x80 | ((c >> 6) & 0x3F), _out);
+			fputc(0x80 | (c & 0x3F), _out);
+		}
+	}
+}
+
+static void codecsProbe(const char* _stage, AlifConfig* _cfg) {
+	if (getenv("ALIF_CODECS_PROBE") == nullptr) {
+		return;
+	}
+	fprintf(stderr, "PROBE[%s] prefix=", _stage);
+	codecsProbe_utf8(stderr, _cfg->prefix);
+	fprintf(stderr, " exec_prefix=");
+	codecsProbe_utf8(stderr, _cfg->execPrefix);
+	fprintf(stderr, " stdlib=");
+	codecsProbe_utf8(stderr, _cfg->stdLibDir);
+	fprintf(stderr, " platlibdir=");
+	codecsProbe_utf8(stderr, _cfg->platLibDir);
+	fprintf(stderr, " isBuild=%d pathsSet=%d searchPaths=%d\n",
+		(int)_cfg->isAlifBuild, (int)_cfg->moduleSearchPathsSet,
+		(int)_cfg->moduleSearchPaths.length);
+	for (AlifSizeT i = 0; i < _cfg->moduleSearchPaths.length; ++i) {
+		const wchar_t* entry = _cfg->moduleSearchPaths.items[i];
+		wchar_t candidate[2048];
+		int hit = 0;
+		if (entry != nullptr and
+			swprintf(candidate, 2048, L"%ls\\\u0627\u0644\u062A\u0631\u0645\u064A\u0632\u0627\u062A\\__\u062A\u0647\u064A\u0626\u0629__.aliflib", entry) > 0) {
+			hit = ALIF_PROBE_EXISTS(candidate);
+		}
+		fprintf(stderr, "PROBE[%s] path[%d]=", _stage, (int)i);
+		codecsProbe_utf8(stderr, entry);
+		fprintf(stderr, " encodings=%d\n", hit);
+	}
+}
+
 AlifStatus _alifCodec_initRegistry(AlifInterpreter* _interp) { // 1405
 	static struct {
 		const char* name;
@@ -524,8 +596,15 @@ AlifStatus _alifCodec_initRegistry(AlifInterpreter* _interp) { // 1405
 
 	_interp->codecs.initialized = 1;
 
+	codecsProbe("before-import", &_interp->config);
 	AlifObject* mod = alifImport_importModule("الترميزات");
 	if (mod == nullptr) {
+		if (getenv("ALIF_CODECS_PROBE") != nullptr) {
+			codecsProbe("import-failed", &_interp->config);
+			fprintf(stderr, "PROBE[import-failed] pending error:\n");
+			alifErr_print();
+			fflush(stderr);
+		}
 		return alifStatus_error("فشل استيراد مكتبة الترميزات");
 	}
 	ALIF_DECREF(mod);

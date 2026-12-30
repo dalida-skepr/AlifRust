@@ -290,6 +290,23 @@ jobs:
       # قبل المصفوفة: هل يطبع الثنائي شيئًا أصلًا؟ برنامجان صغيران - حرفي
       # ASCII وحساب في متغيّر - يفصلان «لم يبدأ التقييم» عن «قيّم والمخرَج
       # يضيع»، وهما سببان مختلفان تمامًا.
+      # ما الجذر الذي حسبه الثنائي، وأي مدخل في مسار البحث لا يجد له موجدًا،
+      # وأي مسار فشل عليه os.stat. السطور في Codecs.cpp وGetPath.cpp
+      # وبرنامج_الاقلاع_الخارجي.alif لا تطبع إلا عند ALIF_CODECS_PROBE=1.
+      - name: what root does the Windows binary compute
+        if: always()
+        shell: pwsh
+        run: |
+          $bin = "winBuild\x64\Release\Alif.exe"
+          if (-not (Test-Path $bin)) { throw "$bin is missing: there is nothing to run, and a skip here is a green light over no binary" }
+          $f = Join-Path $env:RUNNER_TEMP "codecs.alif"
+          Set-Content -Path $f -Value 'اطبع("hello")' -Encoding utf8
+          $env:ALIF_CODECS_PROBE = "1"
+          $o = & $bin $f 2>&1 | Out-String
+          Write-Host ("[codecs probe] exit={0}" -f $LASTEXITCODE)
+          Write-Host $o
+          Remove-Item Env:\ALIF_CODECS_PROBE -ErrorAction SilentlyContinue
+
       - name: does it print at all
         if: always()
         shell: pwsh

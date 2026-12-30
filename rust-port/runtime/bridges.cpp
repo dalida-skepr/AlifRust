@@ -406,9 +406,9 @@ void* alifRustC_runThreadGet(void) {
 	return (void*)_alifThread_get();
 }
 
-void alifRustC_runIncref(void* _obj) {
-	ALIF_INCREF((AlifObject*)_obj);
-}
+// لا تعريف هنا: AlifRun.cpp يعرّف alifRustC_runIncref. لينكس يربط كائنات ++C
+// قبل جسور رست، فتعريف AlifRun.cpp هو الذي يعمل دائمًا وهذا كان يُرمى بـ
+// -Wl,--allow-multiple-definition. MSVC لا يمرّر التكرار: LNK2005 ثم LNK1169.
 
 void* alifRustC_runASTMemNew(void) {
 	return (void*)alifASTMem_new();
