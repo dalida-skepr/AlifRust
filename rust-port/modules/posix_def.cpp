@@ -30,7 +30,7 @@ AlifObject* alifRustPosix_listdir(AlifObject*, AlifObject* const*, int64_t, Alif
 AlifObject* alifRustPosix_fsPath(AlifObject*);
 AlifIntT alifRustPosix_exec(AlifObject*);
 
-}
+} // end extern "C" - anything below declares its own linkage
 
 class RustPosixState {
 public:
@@ -125,6 +125,8 @@ void* alifRustC_posixState(AlifObject* _module) {
 AlifObject* alifRustC_posixStatResultType(void) {
 	/* النسب كما في المرجع: النوع يُعرض `نظام_التشغيل.نتيجة_الحالة` حتى لو كان
 	   اسم الوحدة `واجهة_نظام_يونكس`. المقارنة في objmod14 تقيس هذا النص. */
+	/* الاسم المرئي هو اسم الوحدة كما يراه المستخدم، لا اسم الترويسة: المرجع يعرض
+	   نظام_التشغيل.نتيجة_الحالة، وهذا ما يقيسه objmod14_os_calls. */
 	_alifRustStatResultDesc_.name = "نظام_التشغيل.نتيجة_الحالة";
 	_alifRustStatResultDesc_.fields[7].name = _alifStructSequenceUnnamedField_;
 	_alifRustStatResultDesc_.fields[8].name = _alifStructSequenceUnnamedField_;
@@ -274,9 +276,14 @@ int alifRustC_listAppend(AlifObject* _list, AlifObject* _item) {
 
 /* alifOS_fsPath بترابط ++C: تصلها بقية النواة (_IOModule.cpp:34 وUStrObject.cpp:2766) */
 #ifndef POSIX_DEF_DUMMY
+/* على ويندوز يعرّف PosixModule.cpp (وحدة واجهة_نظام_ويندوز) الاسم نفسه،
+   والاسم هناك هو الفائز بالتفويض: وحدة NT تبقى ++C. فالتعريف هنا للينكس وحده،
+   وإلا رفض MSVC التكرار بـLNK2005 (run 52756949656). */
+#ifndef _WINDOWS
 AlifObject* alifOS_fsPath(AlifObject* _path) {
 	return alifRustPosix_fsPath(_path);
 }
+#endif
 #endif
 
 #ifdef POSIX_DEF_DUMMY

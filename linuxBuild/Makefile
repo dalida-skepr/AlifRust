@@ -794,10 +794,14 @@ parsebench: $(BUILD_DIR)/alif $(USTR_DEPS)
 # القواعد. النتيجة كانت تبادل محتوى بين make العليا والابن، وختمًا يُعاد كتابته
 # في كل تشغيل، وإعادة بناء كل الكائنات في كل مرة: بناءٌ في تمريرة واحدة لا يلاحظ،
 # وبناءٌ مقسوم على نوافذ لا ينتهي أبدًا.
-CFG_STAMP_CONTENT = $(filter-out $(RELEASE_FLAGS),$(CPPFLAGS))
+# و USE_RUST_* جزء من الختم لا من CPPFLAGS وحدها: تغيير المفتاح يغيّر أي كائنات
+# تُصرَّف وأي أرشيفات تُربط، وقد لا يغيّر تعريفًا واحدًا. بلا إضافتها تُشارَك
+# كائنات بين مسارين، فيطلب ربطُ مسارٍ رموزًا صرّفها مسار آخر (قيس ٣٠ ديسمبر:
+# سطر freezemodule في مسار المحلل حمل eval/bridges.o المصرَّف بالمسار الكامل).
+CFG_STAMP_CONTENT = $(filter-out $(RELEASE_FLAGS),$(CPPFLAGS)) | $(USE_RUST_LEXER) $(USE_RUST_PARSER) $(USE_RUST_COMPILER) $(USE_RUST_EVAL) $(USE_RUST_CLI) $(USE_RUST_USTR) $(USE_RUST_TYPES) $(USE_RUST_MODULES) $(USE_RUST_OBJECTS) $(USE_RUST_DICT) $(USE_RUST_RUNTIME)
 $(shell mkdir -p $(BUILD_DIR); printf '%s' '$(CFG_STAMP_CONTENT)' > $(CFG_STAMP).tmp; \
 	if [ -f $(CFG_STAMP) ] && cmp -s $(CFG_STAMP).tmp $(CFG_STAMP); then rm -f $(CFG_STAMP).tmp; \
-	else mv $(CFG_STAMP).tmp $(CFG_STAMP); echo "== configuration changed: objects will rebuild"; fi)
+	else mv $(CFG_STAMP).tmp $(CFG_STAMP); echo "== configuration changed: objects will rebuild" >&2; fi)
 
 # تبعيات الترويسات. كان make لا يعرفها: تعديل ترويسة لا يعيد بناء من يضمّها،
 # فتبقى الأرقام تقيس ثنائيًا سابقًا. -MMD يكتب ملف .d بجانب كل كائن، و-MP يجعل

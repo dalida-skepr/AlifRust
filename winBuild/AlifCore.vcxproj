@@ -411,6 +411,36 @@
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_objects_switch.obj</ObjectFileName>
     </ClCompile>
+    <!-- اليوم الذي ذُكر في التعليق أعلاه: وحدة نظام_التشغيل وغيرها صارت رست على
+         ويندوز أيضًا. كائنات ++C للوحدات الست مستبعدة في gen-win-sources.py،
+         وهذه الجسور تحلّ مكانها. posix_def_posix.cpp غير مذكور: جسمه كله داخل
+         #ifndef _WINDOWS، فلا يُترجم منه شيء هنا. -->
+    <ClCompile Include="..\rust-port\modules\bridges.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\math_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_math_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\codecs_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_codecs_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\random_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_random_def.obj</ObjectFileName>
+    </ClCompile>
+    <!-- time_def.cpp لا يُترجم على ويندوز بعد: جسوره تفترض POSIX (clock_nanosleep
+         وCLOCK_MONOTONIC وTIMER_ABSTIME وtimegm وtm_zone وtm_gmtoff و
+         _alifTime_asTimeSpec المحجوب خلف HAVE_CLOCK_GETTIME). بنية ويندوز
+         موجودة في TimeModule.cpp (مؤقت قابل للانتظار، بدقة عالية) وتُنقل لاحقًا.
+         استبعاده هنا يجعل الرابط يسمّي كل جسر ناقص بدل أن يخفيها خطأ ترجمة. -->
+    <!-- signal_def.cpp ليس هنا: SignalModule.cpp يبقى مترجمًا على ويندوز
+         (يعرّف _alifOS_sigintEvent التي تناديها ParkingLot وAlifReadline)،
+         ويعرّف alifInit_signal، فترجمة الجسر معه تكرارًا يرفضه MSVC. -->
+    <ClCompile Include="..\rust-port\modules\posix_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_posix_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\posix_def_win.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_posix_def_win.obj</ObjectFileName>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="FreezeModule.vcxproj">

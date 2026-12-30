@@ -55,7 +55,7 @@ extern "C" {
 	void alifRustC_objects_setStepZeroError() {
 		alifErr_setString(_alifExcValueError_, "خطوة القطعة لا يمكن أن تكون صفر");
 	}
-}
+} // end extern "C" - anything below declares its own linkage
 
 
 // ---- tuple ------------------------------------------------------------------

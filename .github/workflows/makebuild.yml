@@ -86,6 +86,12 @@ jobs:
       # dirty and every later diff lies about what changed. Cheap to check, and
       # the check is what keeps "the tree is clean after a build" true. It runs
       # after the first build that produces build/freezemodule.
+      # إغلاق الربط لمسار المحلل وحده: هو المسار الذي كسر `alifRustC_tupleSize`
+      # لأن modules/bridges.cpp لا يُصرَّف فيه. الفحص يقرأ كائنات هذا المسار
+      # لأنه بُني للتو، ويرفض إن كان الختم لمسار آخر.
+      - name: link closure of the lexer-only profile
+        run: bash ../scripts/check-link-closure.sh --profile lexer
+
       - name: frozen headers match their sources
         run: bash ../scripts/check-frozen.sh
 
@@ -868,3 +874,29 @@ jobs:
   # windows were green. The probe that proves it is .github/workflows/macos-probe.yml;
   # when a macOS runner finally shows up there, the job comes back here and a
   # macOS asset is added to the release.
+
+  # USE_RUST_DICT is a compile path no other job covers: the flag adds
+  # -DALIF_RUST_DICT=1 and the objects archive to the freeze link. Measured on
+  # 30 December: it builds, and the binary is byte-identical to the eight-flag
+  # build (md5 858212cf23d0646640cbb854453e5682), so this job is build-only on
+  # purpose - a gate here would double the time for no new information. Its only
+  # job is to keep a dormant path from becoming a dormant-and-broken one, which
+  # is what happened to USE_RUST_LEXER: dormant, then broken, and nobody knew.
+  dict-path:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: ./linuxBuild
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: configure
+        run: ./configure
+
+      - name: build USE_RUST_DICT path
+        run: make release USE_RUST_DICT=1
