@@ -30,7 +30,7 @@ and an allocation and leaves the semantics behind. `_alifObject_init` is:
 | line | if the port gets it wrong | caught by |
 |---|---|---|
 | type pointer written | every isinstance and every slot lookup | the gate, immediately and loudly |
-| type refcount incremented | a heap type freed while its instances live: crash or corruption later, and only for programs that create classes | **not the gate on its own.** Needs a program that creates a class, makes instances, and keeps using the class; or a leak counter; or an ASAN build. Treat as unproven until one of those exists |
+| type refcount incremented | a heap type freed while its instances live: crash or corruption later, and only for programs that create classes | **measured: nothing catches it.** See below |
 | `refLocal = 1` | the object is freed on its first decref: double free | the gate, usually as a crash |
 | `threadID` / ownership | refcounts land in the wrong owner's counter; a decref from another thread queues to the trash instead of freeing | **not the gate.** This tree has no second thread (`no pthread_create` anywhere), so the gate cannot see it at all |
 | `gcBits = 0` | a fresh object inherits tracking bits: collected while reachable | the gate, as a crash, but only for GC-tracked types |
@@ -40,10 +40,40 @@ and an allocation and leaves the semantics behind. `_alifObject_init` is:
 | allocation failure returns null with no exception | a null dereference at the caller instead of a MemoryError | nothing: the reference does the same, and `alifErr_noMemory` is commented out. Kept identical on purpose |
 
 Two of those - the type refcount and the thread ID - are the ones the gate cannot see, and they are the
-two that decide whether this port is real. So the first commit ships with the gate plus one new
-program: a class created in Alif, instances made in a loop, the class used afterwards, and the
-instance count printed. If that program does not move under a sabotage of the type-refcount line, the
-line is unproven and the commit says so.
+two that decide whether this port is real.
+
+## The type-refcount line was tested, and nothing catches it
+
+Predicted above: a program that creates a class, makes instances and keeps using the class would catch
+a dropped `_alif_incRefType`. That program is now `tests/conformance/289_type_refcount_witness.alif` -
+1000 instances, the class printed and used afterwards, type-of, attribute read, instance out of a list,
+type check - and the prediction is **wrong**.
+
+With the increment commented out of `_alifObject_init` and the binary rebuilt from scratch (hash
+`d062ebdb`, confirmed by the hash moving and the symbol being in the object, because a header edit does
+not rebuild anything on its own - see below), the whole corpus still reads 852 passed / 0 failed, and
+289 prints exactly what it printed before.
+
+So the line is not observable in this tree at all: the class object stays alive because something else
+holds it - the module dict - and no program here deletes a class while its instances live. What that
+means for the port, and it is the reason this section exists:
+
+- the line must be carried **verbatim**, with a comment saying that no program in the corpus can tell
+  whether it is there, so a later reader does not delete it as dead code;
+- the port's commit says this function is **unproven** on this line, rather than claiming a green gate
+  as evidence for it;
+- if someone wants it proven, the missing piece is not a bytes-style pin but a lifetime test: a class
+  deleted while its instances are alive, which needs a language surface for dropping a class binding -
+  and that is a question about the language, not about the port.
+
+## A header edit does not rebuild the tree
+
+Found while running the test above: `make` does not track the headers. Editing
+`AlifCore_Object.h`, the build finished in 24 seconds and produced the **same binary hash** - the
+marker had not reached the binary at all, and the first result of the experiment was a false negative
+that read as "the sabotage changes nothing". Deleting `build/obj/**/*.o` and rebuilding produced the new
+hash. Any experiment that edits a header and does not delete the objects is measuring the previous
+binary.
 
 ## Why the increment side is a separate window
 
