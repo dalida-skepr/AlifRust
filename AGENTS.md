@@ -1738,3 +1738,9 @@ object before adding a definition: the fix is often `extern "C"`, not new code.
 ## A green Linux gate does not prove the Windows build
 
 Three times in one day a real problem surfaced only because the Windows link refused what Linux accepted: a bridge whose C++ symbol lived outside the `extern "C"` block (one of six resolved, five did not), a signature collision where the bridge declared `void alifRustC_runIncref` while the definition returned `ALIF_NEWREF`, and a duplicate that MSVC refuses and GNU ld tolerates. The Windows build is not a portability chore; it is the second opinion that finds these. A green gate on Linux says nothing about them, because it never compiles the `#ifdef _WINDOWS` half and never links the fixed bridge list.
+
+## تعديل المصدر أثناء rebase لا يعيد بناء الكائن، والحكم nm لا make
+
+تعديل ملف مصدر على فرع أُعيد تركيبه (rebase) لا يضمن أن الكائن القديم أُعيد بناؤه: الطابع الزمني للملف قد يبقى أقدم من الكائن، فيقول `make` "نجح" وهو يربط كائنًا من قبل التعديل. حدث هذا اليوم: كائن `AlifObject.o` كان بتاريخ 13:31، أي قبل الـrebase، فلم يكن يحتوي رموزًا نُقلت إلى المصدر، والربط على فرع آخر فشل بـ`undefined reference` لرموز تعريفها موجود في المصدر. الحل: `touch` للمصدر أو حذف الكائن، ثم البناء.
+
+القاعدة: **نجاح `make` لا يثبت أن الكائن بُني من المصدر الحالي، والحكم هو `nm` على الكائن** - هل يعرّف الرمز الذي تقول إنك نقلته؟ هذا نفس عائلة الفالس جرين التي أزلناها: بناء "ناجح" على حالة قديمة. والفرق أنه أخطر هنا، لأن الكائن القديم قد يعمل تمامًا ويخفي أن التعديل لم يصل.
