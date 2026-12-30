@@ -478,3 +478,36 @@ int32_t alifRustC_ustrWriterPrepare(void* _w, int64_t _len, uint32_t _maxChar) {
 }
 
 }
+
+// ---- ويندوز: الستة التي حُذفت هنا لا يعرّفها شيء هناك ----
+//
+// حُذفت هذه الستة من هذا الملف لأن لينكس يربط نسخ modules/bridges.o و
+// UStrObject.cpp، والبوابة أثبتت أن الحذف لا يغيّر سلوكًا. لكن بناء ويندوز
+// يفشل بعد الحذف بـLNK1120: ستة رموز خارجية غير محلولة، وهذه الستة نفسها -
+// لأن مشروع Visual Studio لا يربط الكائن الذي يوفّرها هناك.
+//
+// فالحذف كان صحيحًا للينكس وخاطئًا لويندوز، والحارس هنا يعيدها للمنصة التي
+// تحتاجها وحدها. الدرس: «البوابة خضراء» تثبت المنصة التي شغّلتها لا غيرها.
+#ifdef _WINDOWS
+AlifObject* alifRustC_excOverflowError(void) {
+	return _alifExcOverflowError_;
+}
+
+extern "C" void* alifRustC_excTypeError(void) {
+	return (void*)_alifExcTypeError_;
+}
+
+void alifRustC_incref(AlifObject* _o) {
+	ALIF_INCREF(_o);
+}
+
+void* alifRustC_none(void) { return (void*)ALIF_NONE; }
+
+AlifObject* alifRustC_tupleItem(AlifObject* _o, int64_t _i) {
+	return ALIFTUPLE_GET_ITEM(_o, (AlifSizeT)_i);
+}
+
+int64_t alifRustC_tupleSize(AlifObject* _o) {
+	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
+}
+#endif
