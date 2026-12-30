@@ -2816,3 +2816,17 @@ pub unsafe extern "C" fn alifRustUStr_writerWriteReprStr(w: *mut c_void, obj: P)
     alifRustC_xdecref(repr);
     res
 }
+
+/// `alifUStrWriter_writeStr` (نسخة الكائن): `str(obj)` ثم الكتابة ثم التخفيض.
+/// حالة `AlifLong` تبقى في ++C للسبب نفسه المذكور في writeRepr: كاتب الأعداد
+/// في حزمة runtime.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_writerWriteObjStr(w: *mut c_void, obj: P) -> i32 {
+    let s = alifRustC_objectStr(obj);
+    if s.is_null() {
+        return -1;
+    }
+    let res = alifRustUStr_writerWriteStr(w, s);
+    alifRustC_xdecref(s);
+    res
+}

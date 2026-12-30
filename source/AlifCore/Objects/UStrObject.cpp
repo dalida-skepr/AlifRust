@@ -6160,6 +6160,7 @@ extern "C" int32_t alifRustUStr_writerWriteChar(void*, uint32_t);
 extern "C" int32_t alifRustUStr_writerWriteStr(void*, void*);
 extern "C" int32_t alifRustUStr_writerWriteString(void*, const char*, int64_t);
 extern "C" int32_t alifRustUStr_writerWriteReprStr(void*, void*);
+extern "C" int32_t alifRustUStr_writerWriteObjStr(void*, void*);
 #endif
 
 /* صار دالة حقيقية لا `static inline`: الجسور لا تصل إلى الدوال الساكنة، وهذه
@@ -6215,6 +6216,9 @@ AlifIntT alifUStrWriter_writeStr(AlifUStrWriter* _writer, AlifObject* _obj) { //
 		return _alifLong_formatWriter((AlifUStrWriter*)_writer, _obj, 10, 0);
 	}
 
+#if defined(ALIF_RUST_USTR)
+	return (AlifIntT)alifRustUStr_writerWriteObjStr((void*)_writer, (void*)_obj);
+#else
 	AlifObject* str = alifObject_str(_obj);
 	if (str == nullptr) {
 		return -1;
@@ -6223,6 +6227,7 @@ AlifIntT alifUStrWriter_writeStr(AlifUStrWriter* _writer, AlifObject* _obj) { //
 	AlifIntT res = _alifUStrWriter_writeStr((AlifUStrWriter*)_writer, str);
 	ALIF_DECREF(str);
 	return res;
+#endif
 }
 
 AlifIntT alifUStrWriter_writeRepr(AlifUStrWriter* _writer, AlifObject* _obj) { // 13658
