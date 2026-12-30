@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""فارق تفاضلي: يولّد برامج عمليات على أعداد كبيرة، ويشغّلها على بنائنا وعلى المرجع ++C، ويقارن.
+
+الاستعمال: diff_fuzz.py <seed> <ops> [outdir]
+يخرج 0 لو لا فرق، و1 لو فيه فرق (ويطبع العملية والمدخلين والمخرجين).
+"""
+import random, subprocess, sys, os
+
+_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# مسارات قابلة للتجاوز: الشجرة مش واحدة، والمسار المثبَّت يكسر الأداة في أي شجرة تانية.
+OURS = os.environ.get('ALIF_OURS', os.path.join(_HERE, 'linuxBuild', 'build', 'alif'))
+REF = os.environ.get('ALIF_REF', os.path.join(_HERE, 'alif-release-baseline'))
+
+OPS = ['+', '-', '*', '%', '<', '>', '==', '!=']
+
+def big(rng):
+    nd = rng.randint(10, 40)
+    s = str(rng.randint(1, 9)) + ''.join(str(rng.randint(0, 9)) for _ in range(nd - 1))
+    return ('-' if rng.random() < 0.4 else '') + s
+
+def program(seed, ops):
+    rng = random.Random(seed)
+    lines = [f'# فارق تفاضلي، البذرة {seed}']
+    for _ in range(ops):
+        a, b = big(rng), big(rng)
+        op = rng.choice(OPS)
+        if op == '%' and b.lstrip('-') == '0':
+            b = '7'
+        lines.append(f'اطبع({a} {op} {b})')
+    return '\n'.join(lines) + '\n'
+
+def main():
+    seed = int(sys.argv[1]); ops = int(sys.argv[2])
+    outdir = sys.argv[3] if len(sys.argv) > 3 else '/tmp/difffuzz'
+    os.makedirs(outdir, exist_ok=True)
+    prog = os.path.join(outdir, f'fuzz_{seed}.alif')
+    open(prog, 'w').write(program(seed, ops))
+    ours = subprocess.run([OURS, prog], capture_output=True, text=True)
+    ref = subprocess.run([REF, prog], capture_output=True, text=True)
+    if ours.stdout == ref.stdout and ours.returncode == ref.returncode:
+        print(f'seed {seed}: identical ({ops} ops)')
+        return 0
+    print(f'seed {seed}: DIFFERENT')
+    ol, rl = ours.stdout.split('\n'), ref.stdout.split('\n')
+    for i, (o, r) in enumerate(zip(ol, rl), 1):
+        if o != r:
+            print(f'  line {i}: ours={o!r} ref={r!r}')
+            break
+    if ours.returncode != ref.returncode:
+        print(f'  rc: ours={ours.returncode} ref={ref.returncode}')
+    print(f'  program kept at {prog}')
+    return 1
+
+if __name__ == '__main__':
+    sys.exit(main())
