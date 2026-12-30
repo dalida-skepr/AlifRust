@@ -595,13 +595,30 @@ jobs:
             $exp = "tests\conformance\$prog.expected"
             if (-not (Test-Path $src)) { continue }
             if (-not (Test-Path $exp)) { continue }
-            $out = & $bin $src 2>&1 | Out-String
+            # نفس تطبيع خطوة الكوربس (scripts/run-tests.sh:86) - هذا المسار
+            # كان يقارن الخرج الخام، فكان 02_float يفشل لأن الملف المتوقع يحمل
+            # <repo> والخرج يحمل مسار ويندوز مُهرَّبًا داخل تمثيل الصفّ.
+            $outFile = [System.IO.Path]::GetTempFileName()
+            $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $src, $outFile
+            & cmd /c $cmdLine | Out-Null
+            $out = Get-Content $outFile -Raw
+            Remove-Item $outFile -Force -ErrorAction SilentlyContinue
             $ran++
             $want = Get-Content $exp -Raw
-            if ($out.TrimEnd() -ne $want.TrimEnd()) {
+            $root = (Get-Location).Path
+            $rootFwd = $root -replace '\\', '/'
+            $outN = ($out -replace '\\\\', '/' -replace '\\', '/')
+            $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
+            $outN = $outN -replace [regex]::Escape($root), '<repo>'
+            $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            $wantN = ($want -replace '\\\\', '/' -replace '\\', '/')
+            $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
+            $wantN = $wantN -replace [regex]::Escape($root), '<repo>'
+            $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            if ($outN.TrimEnd() -ne $wantN.TrimEnd()) {
               Write-Host "FAIL $prog"
-              Write-Host "--- got ---"; Write-Host $out
-              Write-Host "--- want ---"; Write-Host $want
+              Write-Host "--- got ---"; Write-Host $outN
+              Write-Host "--- want ---"; Write-Host $wantN
               $fails++
             } else {
               Write-Host "ok $prog"
