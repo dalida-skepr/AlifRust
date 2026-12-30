@@ -29,6 +29,7 @@ extern "C" {
 	AlifObject* alifRustObjects_tupleSlice(AlifObject*, AlifSizeT, AlifSizeT);
 	AlifObject* alifRustObjects_tupleGetSlice(AlifObject*, AlifSizeT, AlifSizeT);
 	AlifSizeT alifRustObjects_tupleSize(AlifObject*);
+	AlifObject* alifRustObjects_tupleRepr(AlifObject*);
 }
 
 static inline AlifIntT maybe_freeListPush(AlifTupleObject*); // 21
@@ -77,8 +78,11 @@ AlifObject* alifTuple_pack(AlifSizeT _n, ...) {
 	if (_n == 0) {
 		return alifRustObjects_tupleEmpty();
 	}
-	AlifObject* small[16];
-	AlifObject** items = (_n <= 16) ? small : (AlifObject**)alifMem_dataAlloc(sizeof(AlifObject*) * (AlifUSizeT)_n);
+	/* `small` اسم ماكرو في ترويسات ويندوز (rpcndr.h: #define small char)، فـMSVC
+	   يقرأ `AlifObject* small[16]` كـ`AlifObject* char[16]` ويسقط بـC2062.
+	   الاسم هنا محلي ولا يُصدَّر، فتغييره لا يمسّ شيئًا خارج هذا الملف. */
+	AlifObject* localItems[16];
+	AlifObject** items = (_n <= 16) ? localItems : (AlifObject**)alifMem_dataAlloc(sizeof(AlifObject*) * (AlifUSizeT)_n);
 	if (items == nullptr) {
 		return nullptr;
 	}
@@ -89,7 +93,7 @@ AlifObject* alifTuple_pack(AlifSizeT _n, ...) {
 	}
 	va_end(vArgs);
 	AlifObject* result = alifRustObjects_tuplePack(_n, items);
-	if (items != small) {
+	if (items != localItems) {
 		alifMem_dataFree(items);
 	}
 	return result;
@@ -105,71 +109,8 @@ static void tuple_dealloc(AlifObject** _self) {
 
 
 static AlifObject* tuple_repr(AlifObject* _self) { // 216
-	AlifTupleObject* v = ALIFTUPLE_CAST(_self);
-	AlifSizeT n = ALIFTUPLE_GET_SIZE(v);
-	if (n == 0) {
-		return alifUStr_fromString("()");
-	}
-
-	/* While not mutable, it is still possible to end up with a cycle in a
-	   tuple through an object that stores itself within a tuple (and thus
-	   infinitely asks for the repr of itself). This should only be
-	   possible within a type. */
-	int res = alif_reprEnter((AlifObject*)v);
-	if (res != 0) {
-		return res > 0 ? alifUStr_fromString("(...)") : nullptr;
-	}
-
-	AlifSizeT prealloc{};
-	if (n > 1) {
-		// "(" + "1" + ", 2" * (len - 1) + ")"
-		prealloc = 1 + 1 + (2 + 1) * (n - 1) + 1;
-	}
-	else {
-		// "(1,)"
-		prealloc = 4;
-	}
-	AlifUStrWriter* writer = alifUStrWriter_create(prealloc);
-	if (writer == nullptr) {
-		goto error;
-	}
-
-	if (alifUStrWriter_writeChar(writer, '(') < 0) {
-		goto error;
-	}
-
-	/* Do repr() on each element. */
-	for (AlifSizeT i = 0; i < n; ++i) {
-		if (i > 0) {
-			if (alifUStrWriter_writeChar(writer, ',') < 0) {
-				goto error;
-			}
-			if (alifUStrWriter_writeChar(writer, ' ') < 0) {
-				goto error;
-			}
-		}
-
-		if (alifUStrWriter_writeRepr(writer, v->item[i]) < 0) {
-			goto error;
-		}
-	}
-
-	if (n == 1) {
-		if (alifUStrWriter_writeChar(writer, ',') < 0) {
-			goto error;
-		}
-	}
-	if (alifUStrWriter_writeChar(writer, ')') < 0) {
-		goto error;
-	}
-
-	alif_reprLeave((AlifObject*)v);
-	return alifUStrWriter_finish(writer);
-
-error:
-	alifUStrWriter_discard(writer);
-	alif_reprLeave((AlifObject*)v);
-	return nullptr;
+	// شوّاظ إلى alifRustObjects_tupleRepr (رست): الكاتب وحارس إعادة الدخول.
+	return alifRustObjects_tupleRepr(_self);
 }
 
 

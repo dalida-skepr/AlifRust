@@ -164,13 +164,18 @@ def apply():
             print('anchor missing in %s' % rel)
             return 1
         open(path(rel), 'w', encoding='utf-8').write(text.replace(old, new, 1))
-    text = open(path(EVAL), encoding='utf-8').read()
-    if EVAL_ANCHOR not in text:
-        print('anchor missing in %s' % EVAL)
-        return 1
-    open(path(EVAL), 'w', encoding='utf-8').write(
-        text.replace(EVAL_ANCHOR, EVAL_DEFS + EVAL_ANCHOR, 1))
-    print('applied')
+    # الخطاف في المترجم وحده: ALIF_OPCODE_DUMP في CodeObject.cpp. أما حقن عدّاد
+    # داخل حلقة التقييم ++C فقد مات مع الحلقة نفسها (3e369395)، وطلبه كان يجعل
+    # الفحص يفشل بـ«anchor missing» على ملف لم يبق فيه ما يُحقن. حلقة رست تُقارن
+    # من المصدر (أذرع evalLoop.rs) لا تُحقن.
+    if not evalLoopGone():
+        text = open(path(EVAL), encoding='utf-8').read()
+        if EVAL_ANCHOR not in text:
+            print('anchor missing in %s' % EVAL)
+            return 1
+        open(path(EVAL), 'w', encoding='utf-8').write(
+            text.replace(EVAL_ANCHOR, EVAL_DEFS + EVAL_ANCHOR, 1))
+    print('applied (compiler dump hook only: the C++ eval loop is gone)' if evalLoopGone() else 'applied')
     return 0
 
 

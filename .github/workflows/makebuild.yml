@@ -321,6 +321,114 @@ jobs:
   #
   # Three configurations, no tests, one runner. It is the cheapest thing in this
   # workflow and it is the one that would have caught the whole afternoon.
+  gate:
+    # لا بوابة على بناء أحمر: تشغيل 52714961005 أعطى بوابة خضراء 882/0/0 وجانب
+    # لينكس أحمر في الشجرة نفسها، لأن كل واحد منهما يبني نسخته. البوابة تُبنى
+    # الآن بسكربت الإصدار نفسه (build-release.sh) وبعد نجاح linux-build، فلا
+    # تُقاس إلا الشجرة التي تُشحن ولا تعلن أخضر فوق بناء ساقط.
+    needs: linux-build
+    # البوابة على main، لا في تقرير كل حارة. الليلة أظهرت أربعة أ greens كاذبة:
+    # نسخة دافئة، وبناء استأنف كائنات قديمة، ووظيفة continue-on-error تعلن النجاح
+    # وهي لا تنتج ثنائيًا، وعدّاءان بديلان بأخطائهما. كلها كان سيكشفها فحص واحد
+    # يعمل في المستودع نفسه.
+    #
+    # المرجع يُنزَّل من أصل الإصدار ويُتحقق ببصمته قبل أي استخدام: مرجع خطأ يجعل
+    # كل مقارنة بلا معنى. وإن تعذّر التنزيل تفشل الوظيفة - البوابة المتخطّاة هي
+    # أصل ما سبق.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: fetch the archived reference and verify its digest
+        run: |
+          set -eu
+          mkdir -p linuxBuild/build
+          curl -sSL --retry 5 --retry-connrefused -o linuxBuild/build/alif_cpp \
+            "https://github.com/dalida-skepr/AlifRust/releases/download/reference-d4d5688c/alif-reference-d4d5688c"
+          want=5437c8948e4e4dbb3c49eaa8e4f39493c767cbb9fab044714d965d8c20e17332
+          got=$(sha256sum linuxBuild/build/alif_cpp | cut -d' ' -f1)
+          if [ "$got" != "$want" ]; then
+            echo "::error ::the reference digest is $got, expected $want - a wrong reference makes every comparison meaningless"
+            exit 1
+          fi
+          chmod +x linuxBuild/build/alif_cpp
+          echo "reference verified: $got, $(stat -c%s linuxBuild/build/alif_cpp) bytes"
+
+      - name: build the shipped profile
+        # السكربت نفسه الذي يبني المُصدَر (scripts/build-release.sh)، لا أمر make
+        # شبيه به: بوابة تبني بناءً مختلفًا تقيس ثنائيًا لا يُشحن. و--clean لأن
+        # البوابة على عدّاء جديد: الاستئناف هنا لا معنى له.
+        run: |
+          set -eu
+          cd linuxBuild && ./configure
+          cd ..
+          bash scripts/build-release.sh --clean
+
+      - name: the corpus, in two shards
+        run: |
+          set -eu
+          total_pass=0; total_fail=0; total_regress=0
+          # زمن البوابة رقم يُتتبَّع لا أثر جانبي: مسار ساخن زاد عبورات جسور صار
+          # زمن البوابة ضعفه مرة ولم يقرأه أحد. الرقم يُطبع بجانب عدد الناجح،
+          # والانحراف عن الأساس بأكثر من ٥٪ يُنبّه. تنبيه لا إسقاط: عدّاء مشترك
+          # يتذبذب، لكن الرقم يُقرأ قبل أن يُبحث عن السبب في مكان آخر.
+          gate_start=$(date +%s%N)
+          # أول تشغيل على عدّاء بارد أعطى صفر ناجح ومهلة مرة، ثم ٢٢٢ في ٢٥ ثانية
+          # عند الإعادة: بطء إقلاع لا عيب. تشغيل برنامج واحد قبل الشرائح يسخّن
+          # الصفحات، وشريحة تعود بصفر تُعاد مرة واحدة قبل أن تُحسب فشلًا - بوابة
+          # حمراء كاذبة تعلّم الناس تجاهل البوابة.
+          printf 'اطبع(1)\n' > "$RUNNER_TEMP/warm.alif"
+          linuxBuild/build/alif "$RUNNER_TEMP/warm.alif" >/dev/null 2>&1 || true
+          for shard in 0 1; do
+            out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$?
+            case "$out" in
+              *"passed: 0 "*) echo "shard $shard returned zero passes - retrying once (cold start)" >&2
+                              out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$? ;;
+            esac
+            printf '%s\n' "$out" | tail -5
+            p=$(printf '%s\n' "$out" | sed -n 's/.*passed: \([0-9]*\).*/\1/p' | tail -1)
+            f=$(printf '%s\n' "$out" | sed -n 's/.*failed: \([0-9]*\).*/\1/p' | tail -1)
+            r=$(printf '%s\n' "$out" | sed -n 's/.*PORT REGRESSIONS: \([0-9]*\).*/\1/p' | tail -1)
+            total_pass=$((total_pass + ${p:-0}))
+            total_fail=$((total_fail + ${f:-0}))
+            total_regress=$((total_regress + ${r:-0}))
+          done
+          gate_end=$(date +%s%N)
+          gate_ms=$(( (gate_end - gate_start) / 1000000 ))
+          gate_s=$(awk -v ms="$gate_ms" 'BEGIN{printf "%.1f", ms/1000}')
+          # الأساس ٢٤١٠٠ مللي: 0e64b1ae على ubuntu-22.04، من خطوة الشرائح نفسها.
+          # يُحدَّث بقصد في التزام يذكر السبب، لا تلقائيًا: أساس يتحرك وحده لا
+          # يكشف انحرافًا.
+          # ١٥٠٠٠ مللي: أول تشغيل أخضر على بناء الإصدار - التشغيل 52719985532،
+          # الوظيفة 163169965031، 08073821، خطوة "the corpus, in two shards"،
+          # 09:34:38-09:34:53Z. الأساس السابق ٢٤١٠٠ كان لبناء make لا لبناء
+          # الإصدار، والفرق بينهما ٩ ثوانٍ في المجموعة نفسها: مقارنة بناءين
+          # مختلفين أسوأ من عدم المقارنة.
+          gate_base_ms=15000
+          echo "gate: $total_pass passed, $total_fail failed, $total_regress port regressions"
+          if [ "$gate_base_ms" -gt 0 ]; then
+            gate_dev=$(awk -v a="$gate_ms" -v b="$gate_base_ms" 'BEGIN{printf "%+.1f", (a-b)*100/b}')
+            echo "gate wall: ${gate_s}s against baseline $(awk -v b="$gate_base_ms" 'BEGIN{printf "%.1f", b/1000}')s (${gate_dev}%)"
+            if awk -v d="$gate_dev" 'BEGIN{exit !((d+0>5)||(d+0<-5))}'; then
+              echo "::warning ::gate wall time moved ${gate_dev}% against the ${gate_base_ms}ms baseline - a slowdown on a hot path shows here first"
+            fi
+          else
+            echo "gate wall: ${gate_s}s (no baseline recorded yet - this run's number becomes it)"
+          fi
+          if [ "$total_fail" -ne 0 ]; then
+            echo "::error ::the corpus has $total_fail failure(s)"
+            exit 1
+          fi
+          if [ "$total_regress" -ne 0 ]; then
+            echo "::error ::$total_regress port regression(s): our build is wrong and the reference is right"
+            exit 1
+          fi
+
   compile-matrix:
     runs-on: ubuntu-22.04
     defaults:
@@ -429,7 +537,7 @@ jobs:
     # android-build is here on the same argument: it was green on the five runs
     # before this line went in, so it can hold a release without holding it
     # hostage.
-    needs: [linux-build, opcode-emission, windows-build, android-build]
+    needs: [linux-build, gate, opcode-emission, windows-build, android-build]
     # القاعدة من المالك: لا إصدار حتى يصير المجموع أسرع من ++C. ودفعة خضراء إلى
     # main ليست إصدارًا: الشرط القديم كان `refs/heads/main`، فكل دفعة خضراء كانت
     # تعيد كتابة إصدار `latest` بأصوله ونصّه المسمّى لذلك الالتزام. أي أن البوابة

@@ -15,10 +15,10 @@ static inline int alifTraceSetObject(void) { return getenv("ALIF_RUST_TRACE") !=
 
 
 
+// إلى رست: alifRustErr_setRaisedException (rust-port/objects/src/lib.rs).
+extern "C" void alifRustErr_setRaisedException(AlifThread*, AlifObject*);
 void _alifErr_setRaisedException(AlifThread* _thread, AlifObject* _exc) { // 24
-	AlifObject* old_exc = _thread->currentException;
-	_thread->currentException = _exc;
-	ALIF_XDECREF(old_exc);
+	alifRustErr_setRaisedException(_thread, _exc);
 }
 
 
@@ -304,10 +304,10 @@ AlifIntT alifErr_exceptionMatches(AlifObject* _exc) { // 354
 }
 
 
+// إلى رست: alifRustErr_getRaisedException.
+extern "C" AlifObject* alifRustErr_getRaisedException(AlifThread*);
 AlifObject* _alifErr_getRaisedException(AlifThread* _thread) { // 483
-	AlifObject* exc = _thread->currentException;
-	_thread->currentException = nullptr;
-	return exc;
+	return alifRustErr_getRaisedException(_thread);
 }
 
 AlifObject* alifErr_getRaisedException(void) { // 490

@@ -18,6 +18,7 @@
 #include "AlifCore_TypeObject.h"
 #include "AlifCore_UStrObject.h"
 #include "AlifCore_Errors.h" //* delete
+#include "AlifCore_AST.h"
 
 
 
@@ -1381,6 +1382,31 @@ extern "C" {
 	AlifIntT alifRustC_objects_isExactUStr(AlifObject* _o) { return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0; }
 	AlifIntT alifRustC_objects_isUStr(AlifObject* _o) { return ALIFUSTR_CHECK(_o) ? 1 : 0; }
 	void alifRustC_objects_decref(AlifObject* _o) { ALIF_DECREF(_o); }
+	/* حالة الخطأ: خانة واحدة على الخيط. تُعرَّف هنا لأن AlifObject.cpp في كل رابط -
+	   أداة التجميد ولغة ألف - وحزمة رست للأخطاء تطلبها في كليهما. */
+	AlifObject* alifRustC_err_currentException(AlifThread* _thread) { return _thread->currentException; }
+	void alifRustC_err_setCurrentException(AlifThread* _thread, AlifObject* _exc) {
+		_thread->currentException = _exc;
+	}
+	/* إزاحات شجرة الصياغة: تُقارن بمرآة رست عند الإقلاع. القائمة مولَّدة من الترويسة
+	   بـscripts/ast_mirror_gen.py، لا مكتوبة بيد: قائمة مكتوبة تنحرف أول تعديل. */
+	void alifRustC_astLayout(uintptr_t* _out) {
+#include "AlifASTLayout.inc"
+	}
+
+	/* الخمسة التالية يحتاجها أي رابط يشمل حزم رست، ومنها أداة التجميد: حزمة
+	   ustr وحدها تطلب alifRustC_none وalifRustC_tupleItem وalifRustC_incref
+	   واثنين من الأخطاء. كانت في rust-port/modules/bridges.cpp، وذلك الملف لم
+	   يبق في رابط أداة التجميد (الوحدات مُصفّاة عمدًا)، فصارت غير معرَّفة هناك.
+	   مكانها هنا لأن AlifObject.cpp في كل رابط: أداة التجميد ولغة ألف معًا. */
+	void alifRustC_incref(AlifObject* _o) { ALIF_INCREF(_o); }
+	AlifObject* alifRustC_none(void) { return ALIF_NONE; }
+	AlifObject* alifRustC_tupleItem(AlifObject* _o, int64_t _index) {
+		return ALIFTUPLE_GET_ITEM(_o, (AlifSizeT)_index);
+	}
+	AlifObject* alifRustC_excOverflowError(void) { return _alifExcOverflowError_; }
+	AlifObject* alifRustC_excTypeError(void) { return _alifExcTypeError_; }
+
 	void alifRustC_objects_reprResultTypeError(AlifObject* _res) {
 		_alifErr_format(_alifThread_get(), _alifExcTypeError_,
 			"__عرض__ يجب أن ترجع نوع نص (النوع %.200s)", ALIF_TYPE(_res)->name);
@@ -1388,5 +1414,25 @@ extern "C" {
 	void alifRustC_objects_strResultTypeError(AlifObject* _res) {
 		_alifErr_format(_alifThread_get(), _alifExcTypeError_,
 			"__نص__ يجب أن يرجع نوع نص (النوع %.200s)", ALIF_TYPE(_res)->name);
+	}
+}
+
+extern "C" {
+	// The object header's offsets, in the Rust mirror's order, from offsetof so the two
+	// cannot drift. Checked at startup with the allocator's check, one call.
+	void alifRustC_objects_objectLayout(AlifUSizeT* _out) {
+		_out[0] = sizeof(AlifObject);
+		_out[1] = offsetof(AlifObject, threadID);
+		_out[2] = offsetof(AlifObject, padding);
+		_out[3] = offsetof(AlifObject, mutex);
+		_out[4] = offsetof(AlifObject, gcBits);
+		_out[5] = offsetof(AlifObject, refLocal);
+		_out[6] = offsetof(AlifObject, refShared);
+		_out[7] = offsetof(AlifObject, type);
+	}
+	// Read once at init; nothing in this tree installs a tracer, so this is null and the
+	// per-call check stays a compare.
+	const void* alifRustC_objects_refTracerFunc() {
+		return (const void*)_alifRuntime_.refTracer.tracerFunc;
 	}
 }

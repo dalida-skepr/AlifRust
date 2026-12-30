@@ -1,0 +1,38 @@
+# alifMem_strDup is the one allocator entry point whose breakage shows as a wrong VALUE rather than
+# a crash: it duplicates text into C-owned storage, and a wrong copy shows as a corrupted name. It is
+# reached from a handful of programs today, and this program reaches it on purpose from four
+# different callers so that a broken copy changes output here.
+# What should fail: a duplicated name that comes back truncated, shifted or shared, which shows as a
+# key that cannot be found, an attribute that answers the wrong value, or two keys that collide.
+# Sabotage strDup to copy one byte short and this must fail while the rest of the corpus passes.
+# 1. two hundred distinct text keys, each duplicated into the dict's key table
+د = {}
+لكل ع في مدى(200):
+	د["مفتاح" + نص(ع)] = ع
+اطبع("طول القاموس:", طول(د))
+مفقود = 0
+لكل ع في مدى(200):
+	اذا د.احضر("مفتاح" + نص(ع), -1) != ع:
+		مفقود = مفقود + 1
+اطبع("مفقود:", مفقود)
+اطبع("اول:", د["مفتاح0"], "اوسط:", د["مفتاح100"], "اخر:", د["مفتاح199"])
+# 2. أسماء صفات تُبنى في وقت التشغيل ثم تُقرأ بالاسم
+صنف س:
+	دالة __تهيئة__(ذاتي):
+		ذاتي.أ = 1
+		ذاتي.ب = 2
+		ذاتي.ج = 3
+ش = س()
+اطبع("صفات بالاسم:", احضر_صفة(ش, "أ"), احضر_صفة(ش, "ب"), احضر_صفة(ش, "ج"))
+اطبع("يملك:", يملك_صفة(ش, "أ"), يملك_صفة(ش, "د"))
+# 3. أسماء وحدات: كل استيراد ينسخ الاسم إلى مخزن الاستيراد
+استورد الرياضيات
+استورد الوقت
+استورد نظام_التشغيل
+اطبع("وحدات:", الرياضيات.جذر(9.0), نوع(الوقت.الان()), نوع(نظام_التشغيل.محتويات_المجلد("/tmp")))
+# 4. مفاتيح بأسماء من الوحدة نفسها، للتأكد أن النسختين لا تتشاركان
+ص = {}
+ص["الرياضيات"] = 1
+ص["الوقت"] = 2
+اطبع("وحدات كمفاتيح:", طول(ص), ص["الرياضيات"], ص["الوقت"])
+اطبع("انتهى")

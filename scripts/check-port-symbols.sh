@@ -3,6 +3,11 @@
 #   * <name>_cpp exists      - the C++ original was renamed, so the switch owns the name
 #   * <name> exists          - something defines it (demangled: the switch may be C++)
 #   * the two are not the same address
+# What this census cannot see: a function reached through a function pointer has no
+# `call` or `jmp` to find (the C bridges: 6 counted against 1,118 exported), and a
+# crate whose symbols are used inside itself shows one external entry point (AST,
+# Parser). Read it as "every symbol in this family is zero", never per symbol.
+#
 # A port that links and passes the tests can still be dead code (the rename follows
 # internal references), so this runs next to the stale-object and opcode-emission
 # checks: the family where the build succeeds and nothing was actually ported.
@@ -82,3 +87,22 @@ else
     echo "port symbols: $n checked, $bad bad"
 fi
 [ "$bad" -eq 0 ]
+
+# ---------------------------------------------------------------------------
+# Reachability census: called, address-taken, or neither.
+#
+# A call-site count alone is the wrong instrument: a method table
+# (`{"name", (AlifCPPFunction)alifRustRandom_getRandBits, ...}`) takes the
+# function's address and never emits a call or a jmp, so Random, Time and Codecs
+# all read as dead while a sabotage proof showed all three live.
+#
+# Counting address-taken as reachable fixes those three and then over-corrects:
+# with that rule nothing is flagged at all (0 of 34 families), including Posix,
+# which a sabotage proved dead - because the dead table holding the posix
+# pointers is itself in the binary. So this census is a screen for symbols that
+# are neither called nor referenced anywhere, and nothing more. The test that
+# decides a family is sabotage: break one Rust function and see whether a program
+# that should use it changes its output. Dead code does not change output.
+if [ -x scripts/port_callsites.py ] || [ -f scripts/port_callsites.py ]; then
+    python3 scripts/port_callsites.py "$BIN" || true
+fi

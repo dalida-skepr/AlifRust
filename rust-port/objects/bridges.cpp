@@ -7,6 +7,7 @@
 #include "AlifCore_Eval.h"
 #include "AlifCore_Errors.h"
 #include "SliceObject.h"
+#include "DictObject.h"
 #include "TupleObject.h"
 #include "FloatObject.h"
 #include "LongObject.h"
@@ -239,7 +240,9 @@ extern "C" {
 	// alifNumber_index also copies a non-exact long, which would change the value
 	// this slot returns.
 	AlifObject* alifRustC_objects_indexOf(AlifObject* _o) { return _alifNumber_index(_o); }
-	void alifRustC_objects_decref(AlifObject* _o) { ALIF_DECREF(_o); }
+	// لا تعريف هنا: AlifObject.cpp يعرّف alifRustC_objects_decref بنفس الجسم.
+	// لينكس كان يمرّره بـ-Wl,--allow-multiple-definition (أول تعريف يفوز)، وMSVC
+	// لا يمرّره: LNK2005. التعريف الواحد يبقى في نواة ++C، وهذا الملف يعلن فقط.
 
 	char* alifRustC_objects_doubleToString(double _v) {
 		return alifOS_doubleToString(_v, 'r', 0, ALIF_DTSF_ADD_DOT_0, nullptr);
@@ -306,7 +309,6 @@ extern "C" {
 	}
 	AlifIntT alifRustC_objects_eqOp() { return ALIF_EQ; }
 
-	AlifIntT alifRustC_objects_isExactUStr(AlifObject* _o) { return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0; }
 	AlifIntT alifRustC_objects_uStrEq(AlifObject* _a, AlifObject* _b) { return uStr_eq(_a, _b) ? 1 : 0; }
 
 	void alifRustC_objects_incref(AlifObject* _o) { ALIF_INCREF(_o); }
@@ -419,5 +421,87 @@ extern "C" {
 	}
 	void alifRustC_objects_setPopEmptyError() {
 		alifErr_setString(_alifExcKeyError_, "محاولة السحب من مميزة فارغة");
+	}
+}
+// ---- repr: the writer, the re-entry guard, and the format strings -------------
+//
+// `alifUStr_fromFormat` is variadic and cannot be called from Rust, so the set repr
+// asks for one of its three shapes by number. Everything else here is one call.
+
+extern "C" {
+	AlifObject* alifRustC_objects_uStrFromString(const char* _p) {
+		return alifUStr_fromString(_p);
+	}
+
+	AlifIntT alifRustC_objects_reprEnter(AlifObject* _o) { return alif_reprEnter(_o); }
+	void alifRustC_objects_reprLeave(AlifObject* _o) { alif_reprLeave(_o); }
+
+	AlifUStrWriter* alifRustC_objects_uStrWriterCreate(AlifSizeT _n) {
+		return alifUStrWriter_create(_n);
+	}
+	AlifIntT alifRustC_objects_uStrWriterWriteChar(AlifUStrWriter* _w, AlifUCS4 _ch) {
+		return alifUStrWriter_writeChar(_w, _ch);
+	}
+	AlifIntT alifRustC_objects_uStrWriterWriteRepr(AlifUStrWriter* _w, AlifObject* _o) {
+		return alifUStrWriter_writeRepr(_w, _o);
+	}
+	AlifObject* alifRustC_objects_uStrWriterFinish(AlifUStrWriter* _w) {
+		return alifUStrWriter_finish(_w);
+	}
+	void alifRustC_objects_uStrWriterDiscard(AlifUStrWriter* _w) {
+		alifUStrWriter_discard(_w);
+	}
+
+	AlifObject* alifRustC_objects_sequenceList(AlifObject* _o) { return alifSequence_list(_o); }
+	AlifObject* alifRustC_objects_objectRepr(AlifObject* _o) { return alifObject_repr(_o); }
+	AlifObject* alifRustC_objects_uStrSubString(AlifObject* _s, AlifSizeT _a, AlifSizeT _b) {
+		return alifUStr_subString(_s, _a, _b);
+	}
+	AlifSizeT alifRustC_objects_uStrLength(AlifObject* _s) { return ALIFUSTR_GET_LENGTH(_s); }
+
+	// 0 = "%s(...)", 1 = "%s()", 2 = "{%U}" for an exact set and "%s({%U})" otherwise.
+	AlifObject* alifRustC_objects_setReprFormat(AlifObject* _so, AlifObject* _inner, AlifIntT _kind) {
+		switch (_kind) {
+			case 0: return alifUStr_fromFormat("%s(...)", ALIF_TYPE(_so)->name);
+			case 1: return alifUStr_fromFormat("%s()", ALIF_TYPE(_so)->name);
+			default:
+				if (!ALIFSET_CHECKEXACT(_so)) {
+					return alifUStr_fromFormat("%s({%U})", ALIF_TYPE(_so)->name, _inner);
+				}
+				return alifUStr_fromFormat("{%U}", _inner);
+		}
+	}
+}
+
+// ---- القاموس: المقارنة -------------------------------------------------------
+//
+// البحث (`alifDict_lookupThreadSafe`) يبقى على هذا الجانب: فيه أقفال مفاتيح وفحص
+// `version`، والبوابة تقيس المخرج لا السباق. المنقول هو منطق المقارنة فقط.
+extern "C" {
+	AlifIntT alifRustC_dict_isDict(AlifObject* _o) { return ALIFDICT_CHECK(_o) ? 1 : 0; }
+	AlifSizeT alifRustC_dict_size(AlifObject* _o) { return alifDict_size(_o); }
+
+	AlifIntT alifRustC_dict_next(AlifObject* _o, AlifSizeT* _pos,
+		AlifObject** _key, AlifObject** _value) {
+		return alifDict_next(_o, _pos, _key, _value);
+	}
+
+	AlifObject* alifRustC_dict_getItemWithError(AlifObject* _o, AlifObject* _key) {
+		return alifDict_getItemWithError(_o, _key);
+	}
+
+	// مستعار: ++C كان يُعيد ALIF_NOTIMPLEMENTED بلا مرجع جديد، والمفرد خالد.
+	AlifObject* alifRustC_objects_notImplementedBorrowed() { return ALIF_NOTIMPLEMENTED; }
+}
+
+// RangeObject.cpp: the length arithmetic reads two things and allocates nothing, so these
+// are readers, not builders. `alifLong_asLongAndOverflow` sets the error itself; the bridge
+// only reports it, so the Rust side never has to know which exception was raised.
+extern "C" {
+	long alifRustC_objects_longAsLongAndOverflow(AlifObject* _o, AlifIntT* _overflow) {
+		return alifLong_asLongAndOverflow(_o, _overflow);
+	}
+	AlifIntT alifRustC_objects_errOccurred() {
+		return alifErr_occurred() != 0 ? 1 : 0;
 	}
 }

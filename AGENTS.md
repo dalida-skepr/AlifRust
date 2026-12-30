@@ -1235,3 +1235,261 @@ word (`small`, `near`, `far`, `interface`, `min`, `max`, `byte`) is a portabilit
 hazard, and a Windows compile failure at a line that looks perfectly ordinary is
 often a macro from a system header rather than a syntax error.
 لم يتحرك بعد تخريب هو سؤال عن موضع التخريب، لا دليل على أن الميزة غير مستخدمة.
+
+## A branch is not safe to delete until its commits are merged
+
+`formatter/writestr` was deleted twice tonight. The first time it was correct - the
+branch was fully contained in `dict/checks`, proved by comparing file contents at
+both refs rather than by reading the graph. The second time it carried an unmerged
+commit (`d0ebce4e`, seven duplicate definitions removed from the ustr bridges) and
+deleting the branch left that commit reachable only as an object and as a workflow
+run head. `git fetch origin <sha>` refuses, no ref points at it, and the work was
+recovered only because the API still served its patch.
+
+Two rules follow.
+
+- Never delete a branch whose head is not an ancestor of `main`. The containment
+  test is content, not the compare endpoint's `ahead_by`: fetch both refs' copies
+  of the files the branch touches and compare them. If they differ, the branch has
+  work.
+- A branch whose head is newer than the merge you verified is still in use. Before
+  deleting, compare the head's commit date with the time it was merged: a lane can
+  work in long stretches on a branch whose last merged commit is old, and
+  containment in the graph says nothing about whether someone is still pushing to
+  it. `eval/s4-bytes` was merged at 6ded6cd9 and deleted as contained; the lane's
+  next push was rejected as stale while it had new allocator work committed.
+- Every commit names its branch in the message. A commit message that says
+  "on io/readline" survives the deletion of `io/readline`; a hash on its own does
+  not, and a hash nobody can resolve is not a record.
+
+The same applies to a lane that rebases: a force-push replaces commits, and the
+old ones become unreachable the moment the reflog expires. Say what moved.
+
+## The gate's wall time is a tracked number, not a side effect
+
+A port that put eight FFI crossings on `new_reference` - about 600,000 calls per
+corpus - made the gate's own wall time climb, and nobody was reading it. The pass
+count stayed green through every one of those pushes, because a slower correct
+answer is still a correct answer to a pass/fail check.
+
+So the gate prints its wall time next to the pass count on every run, and compares
+it with a baseline kept in the workflow:
+
+    gate: 882 passed, 0 failed, 0 port regressions
+    gate wall: 24.1s against baseline 24.1s (+0.0%)
+
+- A move of more than 5% either way raises a `::warning` naming the percentage.
+  Warning, not failure: a shared runner wobbles, and a gate that goes red on
+  noise teaches people to ignore it.
+- The baseline is updated deliberately, in a commit that says why the new time is
+  the right one. A baseline that drifts by itself detects nothing.
+- Any change that touches a hot path quotes the gate's wall time before and
+  after, the same way it quotes the benchmark. A benchmark measures seven
+  programs; the gate runs the whole corpus, and it is the cheaper of the two
+  signals to collect.
+- The gate builds with `scripts/build-release.sh --clean`, the same script that
+  produces the shipped artifact, and it runs only after `linux-build` succeeds.
+  A gate that builds a different binary tests something nobody ships: run
+  52714961005 was green in the gate at 882/0/0 while `linux-build` was red in the
+  same tree, because the two built differently, and the freeze-module link was
+  broken in the one that ships.
+- A baseline recorded against a different build is not a baseline. When the
+  build itself changes, the constant goes back to zero (unset), the next green
+  run's number becomes the new one, and a commit says so.
+
+## "Faster than C++" means the whole spread is below the reference
+
+The owner's rule is that nothing is released until the total is faster than C++.
+With a noise floor of 1% on a TOTAL median, that cannot mean "the point estimate
+is under 1.0". A tree measured 0.989 with a spread of 0.977-1.001 contains 1.0:
+one round in it was not faster, so the tree is at parity, and rounding that to
+"faster" is the kind of claim this repository has spent the night disproving.
+
+- The bar is the spread: every round's ratio below 1.0, so the slowest round is
+  still faster than the reference. Quote the spread with the total, always.
+- A total under 1.0 whose spread crosses 1.0 is parity. Report it as parity, say
+  which rounds crossed, and say what the gap would have to be to clear it.
+- The same measurement rules apply: shipped profile, quiet box, archived
+  reference named with its digest, five rounds minimum, and the binary's own hash
+  quoted beside the number.
+
+## A sabotaged Rust port needs the freeze step bypassed, not the proof skipped
+
+`build/freezemodule` links the same Rust objects as the language binary, and the
+`frozen` target runs it before the final link. So a sabotage that makes object
+creation crash (`refLocal = 2`) crashes the freeze tool first, the build stops at
+`freeze failed: GetPath`, and no sabotaged binary is ever linked - the port stays
+unproven by the one proof this repository relies on.
+
+The obvious workarounds do not work: the rule for `build/freezemodule` starts
+with `@rm -f $@`, so it is relinked on every run, and `-o build/freezemodule` on
+`release` does not reach the sub-make that does it.
+
+What works, and was run at `ca395ed9`:
+
+1. Build clean, and keep the tool: `cp -p build/freezemodule /tmp/freezemodule.real`.
+2. Sabotage `rust-port/objects/src/lib.rs`, `touch` it (cargo does not notice an
+   edit that leaves the mtime alone), and rebuild - the build fails at the freeze
+   step, which is expected.
+3. `cp -p /tmp/freezemodule.real build/freezemodule`, then
+   `make -o build/freezemodule alif_release <the eight flags>`. The frozen step
+   runs the clean tool and the final link uses the sabotaged archive.
+4. Run the gate: 0 passed, 884 failed, every program crashing.
+5. Restore the source, `rm -f build/freezemodule`, rebuild, and require the
+   binary's md5 to come back exactly (`9532986298608dbd96c6caa31b8ef630`).
+
+## A merge that changes `rust-port/objects/src/lib.rs` needs the crate rebuilt first
+
+Seen at `af5441f9` (merging `eval/s4-bytes` into `main`): the merge itself was
+clean, and the build then failed at the freeze step with `undefined reference` to
+functions that are defined in the merged `lib.rs` (`alifRustBool_fromLong`,
+`alifRustObjects_tupleRepr`). The cause was not the merge. Cargo had not rebuilt
+the archive, so the frozen step linked a stale one, and the missing symbols read
+exactly like a conflict between the two branches.
+
+Fix, and the check before blaming the other branch: `touch
+rust-port/objects/src/lib.rs`, `cargo build --release` inside
+`rust-port/objects`, confirm the symbol with `nm target/release/libalif_objects.a
+| grep <sym>`, then `make`. At `af5441f9` that linked and gated green
+(887 passed, 0 failed, 898 programs).
+
+## Open question: cargo does not track `lib.rs` as an input
+
+`touch` before `cargo build` fixes the symptom and is not a fix. Three times in
+one day the build reported success while linking a stale archive; the clearest
+case is `af5441f9`, where the freeze step failed with `undefined reference` to
+functions that were already in the merged `lib.rs`. Manual `touch` will not
+hold. One of two permanent answers is needed:
+
+1. a `build.rs` per Rust crate that declares the dependency
+   (`cargo:rerun-if-changed=src/lib.rs`), or
+2. the Makefile running `cargo build` after touching the files that change
+   (`lib.rs` and every module it declares).
+
+Not decided yet. Until it is, every merge that touches `lib.rs` rebuilds the
+crate by hand, and the check is `nm .../libalif_objects.a | grep <sym>` before
+blaming the other branch.
+
+## Before blaming the entry point, check that the arguments reached it
+
+The file/string split is a good first cut: when the same source raises the right
+error as a file and the internal "returned without setting an error" message as
+a string, look at where the two paths diverge. But the divergence is not always
+in the parser.
+
+Measured on `ترجم` (t19, 30 December): `/tmp/bad19.alif` raised `خطأ_نسق` with
+the seven-part payload while `ترجم("...")` raised the internal message, and the
+two paths do split (`alifParser_astFromFile` takes an `_error` callback,
+`_alifParserEngine_runParserFromString` passes `nullptr`). The split was not the
+cause. `ترجم` takes three arguments (source, filename, mode); the test passed
+one, so the call died in the argument check, and the raise there was muted. With
+three arguments the reference itself raises `خطأ_نسق` with the payload, so there
+was never a parser gap.
+
+The rule: when a call raises the internal message, prove the arguments were
+accepted before reading the body. A missing-argument raise that is commented out
+looks exactly like a parser that returns nothing.
+## The port-or-leave threshold: 8 C++ lines deleted per new bridge
+
+A function is worth porting when the port deletes at least eight lines of C++ for
+every new bridge it needs. Below that the bridge adds more crossing than it
+removes. Report the ratio for each slice, not the size and not an impression:
+88 lines were ported in the lists family and 40 were left, so size does not
+decide.
+
+| function | C++ lines / bridges | ratio | decision |
+| --- | --- | --- | --- |
+| `list_extendFast` | 27 / 2 | 13.5 | ported |
+| `listAssSlice` | 88 / 7 | 12.6 | ported |
+| `listExtendIter` | 74 / 8 | 9.3 | ported |
+| `listRepeat` | 38 / 5 | 7.6 | ported, close to the line, a judgement call |
+| `list_reprImpl` | 40 / 7 | 5.7 | left: a wrapper around the UStr writer |
+| `list_clearImpl` | 14 / 3 | 4.7 | left: deallocation and GC protocol |
+| `list_resize` | - | - | left: raw memory management |
+| `list_popImpl` | - | - | dead code: defined, called nowhere in the repository |
+
+The threshold is evidence, not law. A function under it that sits on a startup
+path, or that is the only door to something larger, can still be ported, and the
+report says the reason out loud.
+
+## va_list is a wall, and the hot error check is an inline that stays inline
+
+The errors/args family looks like the biggest remaining port target and is not.
+Two of its entry points in Errors.cpp are C-variadic (`_alifErr_format`,
+`alifErr_format`) and five in GetArgs.cpp are too (`alifArg_parseTuple`,
+`alifArg_parseTupleAndKeywords`, `_alifArg_parseStackAndKeywords`,
+`alifArg_unpackTuple`, `_alifArg_unpackStack`). Rust 1.83 cannot define a
+C-variadic function or consume a `va_list`, so those stay C++ - the owner's rule
+applied honestly, not a preference. Write the reason next to the function when it
+is left behind, or the next reader will port it and find out at the linker.
+
+The second wall is the opposite one: `_alifErr_occurred` is a `static inline` in
+AlifCore_Errors.h that every translation unit inlines, two loads and a compare,
+called on every error test in the interpreter. Porting it to Rust would put a
+call there - the same mistake as the eight crossings on `new_reference`, which
+cost 11% of the corpus. A function that is already inlined in a header is not a
+port target; it is the thing ports must not slow down.
+
+What is worth moving is the out-of-line remainder, and it is cold: the raise and
+read pair (18 and 16 call sites), the syntax-location chain (2 to 6), import
+errors (6), errno (8). Port those with a sabotage each and expect the gate's wall
+time to stay flat, which is the point - cold code moving to Rust is about the
+language owning its behaviour, not about the number.
+
+## One variadic wall is a doorway, the other is a wall
+
+Both families in errors/args are blocked by C varargs, and they are not blocked
+equally. Say which is which when you write it down, because the difference decides
+whether a workaround exists.
+
+- **errors: a thin shell around one call.** `_alifErr_formatV(thread, exception,
+  format, va_list)` is three statements - clear the thread's error, build the
+  string with `alifUStr_fromFormatV(format, vargs)`, set the exception object.
+  Only the middle statement touches the `va_list`. `alifUStr_fromFormatV`
+  (UStrObject.h:34) is the wall, and it is one call: a Rust caller holding an
+  already-built string loses nothing, and that is why the raise/read pair could
+  move at b8afd609.
+- **args: the loop itself.** `convert_simple` (GetArgs.cpp:383) calls
+  `va_arg(*_pVa, ...)` inside the per-format-character loop and then writes the
+  converted value through the pointer it just fetched, interleaved with the
+  conversion decisions - overflow checks, type checks, raising. Capture and
+  conversion are the same loop, so there is no already-built argument list to hand
+  a Rust caller. No rearrangement of the entry points gets past this; the only
+  thing that would is a non-variadic twin for each format the callers use, and that
+  is a new API, not a port.
+
+The doorway is worth walking through; the wall is worth marking so nobody spends a
+day on a workaround that cannot exist.
+
+## Filtering the entry object is not porting the family
+
+A family was counted as ported when its C++ object left the link. That test is not
+sufficient, and the front-end experiment on 2026-12-30 is the proof: `AlifCompile.o`
+is filtered out of the link and the compiler family reads as Rust, but
+`nm -u rust-port/compiler/target/release/libalif_compiler.a` lists undefined
+references to `_alifCodegen_body`, `alifAST_optimize`, `alifAssemble_makeCodeObject`,
+`alifST_isFunctionLike` and `alifSymtable_build`. The Rust compiler is a driver that
+calls C++ for symtable, codegen, AST, CFG and assembly.
+
+So a family is ported when both hold:
+
+1. its C++ objects are filtered out of the link, **and**
+2. the Rust side implements the behaviour instead of calling back into C++ for it.
+
+The measurable column is `nm -u` on the crate against the global symbols defined in
+`build/obj` alone (not the crate's own bridges). Current reading, in
+`documents/implemented-or-driving.md`: runtime 249 callbacks, objects 73, modules 44,
+parser 19, ustr 13, compiler 4, eval 2, lexer 1, types 0, cli 0. Three families
+implement; the rest drive C++ to some degree, and the number says how much.
+
+## A filter that changes nothing is not a filter that worked
+
+The first front-end deletion attempt reported a successful build, a byte-identical
+binary (md5 027ddb26) and no undefined references - because `FRONTEND_FILTER` had
+been defined inside the `USE_RUST_MODULES` else-branch, so it expanded to nothing and
+the filter removed nothing. The build passing was the symptom, not the evidence.
+
+Verify a link filter by reading the link command: `make -n <target>` and count the
+filtered object's name. It must appear once, in the `filter-out` list, and never in
+the object list. A filter whose object appears nowhere in the command is not applied,
+and a build that succeeds with it proves nothing.

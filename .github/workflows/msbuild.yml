@@ -27,15 +27,15 @@ permissions:
 
 jobs:
   build:
-    # Allowed to fail on purpose, and the reason lives at the call site too
-    # (makebuild.yml, windows-build): the solution builds the C++ path only, that
-    # path has had no eval loop since 3e369395, and the link fails on
-    # alifEval_evalFrameDefault until the Rust static libs are wired into the
-    # vcxproj. continue-on-error has to live here: a job that uses: a reusable
-    # workflow cannot set it, and setting it there invalidates the whole workflow.
-    # publish re-checks this job's real conclusion from the API, so a release still
-    # cannot ship without Windows.
-    continue-on-error: true
+    # Not allowed to fail. It was, for the reason that lives at the call site too
+    # (makebuild.yml, windows-build): the solution built the C++ path only and the
+    # link failed on alifEval_evalFrameDefault. continue-on-error was the wrong
+    # answer to that: the job reported success while failing inside, so the whole
+    # tree read as green while there was no Windows binary at all - and the steps
+    # that exist to run it printed "missing, skipping" into that green. A red
+    # Windows job is a true statement about the tree; a green one over a failed
+    # build is the one thing CI must never say. publish still re-checks this job's
+    # real conclusion from the API, which is now the same answer needs already got.
     runs-on: windows-latest
     strategy:
       fail-fast: false
@@ -295,7 +295,8 @@ jobs:
         shell: pwsh
         run: |
           $bin = "winBuild\x64\Release\alif.exe"
-          if (-not (Test-Path $bin)) { Write-Host "$bin missing, skipping"; exit 0 }
+          # لا "تخطٍّ" هنا: الخطوة غرضها تشغيل الثنائي، وغيابه نتيجة لا استثناء.
+          if (-not (Test-Path $bin)) { throw "$bin is missing: there is nothing to run, and a skip here is a green light over no binary" }
           $cases = @{ 'literal' = 'اطبع("hello")'; 'computed' = "س = 2 + 3`nاطبع(س)" }
           foreach ($k in $cases.Keys) {
             $f = Join-Path $env:RUNNER_TEMP "$k.alif"
@@ -416,7 +417,8 @@ jobs:
         shell: pwsh
         run: |
           $bin = "winBuild\x64\Release\alif.exe"
-          if (-not (Test-Path $bin)) { Write-Host "$bin missing, skipping"; exit 0 }
+          # لا "تخطٍّ" هنا: الخطوة غرضها تشغيل الثنائي، وغيابه نتيجة لا استثناء.
+          if (-not (Test-Path $bin)) { throw "$bin is missing: there is nothing to run, and a skip here is a green light over no binary" }
           $f = Join-Path $env:RUNNER_TEMP "probe.alif"
           Set-Content -Path $f -Value 'اطبع("hello")' -Encoding utf8
           $env:ALIF_EVAL_PROBE = "1"
@@ -429,7 +431,8 @@ jobs:
         shell: pwsh
         run: |
           $bin = "winBuild\x64\Release\alif.exe"
-          if (-not (Test-Path $bin)) { Write-Host "$bin missing, skipping"; exit 0 }
+          # لا "تخطٍّ" هنا: الخطوة غرضها تشغيل الثنائي، وغيابه نتيجة لا استثناء.
+          if (-not (Test-Path $bin)) { throw "$bin is missing: there is nothing to run, and a skip here is a green light over no binary" }
           $f = Join-Path $env:RUNNER_TEMP "loop.alif"
           Set-Content -Path $f -Value 'اطبع("hello")' -Encoding utf8
           foreach ($mode in @(@{n='default'; e=@{}}, @{n='cpp'; e=@{'ALIF_CPP_EVAL'='1'}})) {
