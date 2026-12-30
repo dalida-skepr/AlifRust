@@ -53,3 +53,47 @@ Not restored, and no wording invented for them.
 with the text lifted verbatim from `GetArgs.cpp:1304`, and
 `tests/t18_arg_unexpected_keyword` pins it. Gate on that commit: 887 passed,
 0 failed, 898 programs.
+
+## Update, 30 December: the 12 lifts landed, the 11 macros have no macro to lift
+
+The twelve sites whose text already existed are now live, lifted verbatim from
+the slow path (`GetArgs.cpp` 225, 1143, 1149, 1225, 1200, 1256). Nothing was
+written by hand for them. Gate on this commit: 887 passed, 0 failed, 898
+programs; binary md5 `3067077dd7cac4ce1c85bb0b975696db`.
+
+The eleven "internal macro" sites turned out not to be a lift at all. The names
+the comments use do not exist in this tree:
+
+- `alifErr_noMemory` is not declared. The nearest thing is
+  `alifStatus_noMemory()` (`source/AlifCore/Include/Main/InitConfig.h:23`),
+  which **returns** an `AlifStatus` and does not set a thread exception, so it
+  cannot stand in for a raise.
+- `ALIFERR_BADINTERNALCALL` is not defined anywhere in `source/`.
+
+They are back to being commented, and they need a decision: either a real
+setter (a `alifErr_noMemory()` that sets `خطأ_ذاكرة`-style exception, and a
+bad-internal-call setter), or they stay muted. Restoring them by inventing a
+macro name is not an option, because the build rejects it (measured: the build
+fails at `GetArgs.cpp:184` with "not declared in this scope").
+
+Three commented raises remain in `_alifArg_unpackKeywords` (1846, 1858, 1909),
+the same three messages as the lifts but with a different indentation and one
+different guard; they are next.
+
+## New texts, not from the reference (written 30 December 2026)
+
+Five branches have no wording anywhere in the reference. The owner decided the
+port writes them rather than leave a user staring at an internal English
+message inside an Arabic language. These are ours, not the reference's:
+
+| call site | reference text | what the port now raises |
+| --- | --- | --- |
+| 647 | `embedded null byte` | `بايت صفري داخل النص` |
+| 727 | `embedded null character` | `محرف صفري داخل النص` |
+| 830 | `encoded string too long (%zd, maximum length %zd)` | `النص المُرمَّز أطول من الحد (%zd، والحد الأقصى %zd)` |
+| 2199 | `%.200s() takes no keyword arguments` | `%.200s() لا تقبل معاملات بالكلمة المفتاحية` |
+| 2214 | `%s() takes no keyword arguments` | `%s() لا تقبل معاملات بالكلمة المفتاحية` |
+
+Recorded here so a later reviewer knows the wording is the port's, not the
+reference's, and can change it without hunting for a source line that does not
+exist.
