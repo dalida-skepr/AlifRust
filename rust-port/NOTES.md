@@ -5873,3 +5873,14 @@ build/freezemodule`، ثم بناء - فأعاد `0c6a3b73` نفسه بالضب�
 
 **الخلاصة**: مسارات الفهرس الساخنة (findEmptySlot, getIndex, setIndex,
 build_indicesGeneric/UStr) منقولة ومُثبتة. `dict_resize` ينتظر مرآة الكائن.
+
+### معطيات مرآة الكائن (جُمعت قبل الشريحة القادمة)
+`AlifDictObject` في `Include/Main/DictObject.h:70`:
+`ALIFOBJECT_HEAD` (يُحسب من `AlifObject`، لا يُفترض)، ثم `used` (AlifSizeT)،
+`watcherTag` (uint64_t)، `keys` (مؤشّر)، `values` (مؤشّر).
+`DictValues` (لا `AlifDictValues`) في `Include/Core/AlifCore_Dict.h:102`:
+`capacity/size/embedded/valid` (أربعة uint8_t)، ثم `values[1]` (مرن فعليًا).
+
+**الطريق**: توكيد إزاحات `used`/`watcherTag`/`keys`/`values` عبر `offsetof` كما
+فُعل مع المفاتيح، و`ALIFOBJECT_HEAD` يُقاس لا يُنسخ. و`DictValues.values` مؤشّر
+مرن: الطول الحقيقي في `capacity`، والقاعدة بعد البايتات الأربعة.
