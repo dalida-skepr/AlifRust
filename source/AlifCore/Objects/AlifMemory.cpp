@@ -23,6 +23,9 @@
 
 AlifMemory _alifMem_{};
 
+// يُعرَّف أسفل الملف مع بقية جسور رست؛ الإعلان هنا لأن فحص المرآة في الإقلاع.
+extern "C" AlifIntT alifRustObjects_memoryLayoutCheck();
+
 /* forward decleration */
 static void* freeSeg_alloc();
 //static inline AlifUSizeT size_alignUp(AlifUSizeT);
@@ -165,6 +168,12 @@ void FreeSegments::freeSeg_dealloc(Frag* _seg) {
 
 /* --- ذاكرة المفسر الرئيسي --- */
 AlifIntT alif_mainMemoryInit() {
+	// مرآة رست لبنية AlifMemory تُفحص هنا مرة واحدة: اختلاف إزاحة يعني أن الموزِّع سيقرأ
+	// أو يكتب خانة خطأ، وهو أسوأ من فشل في الإقلاع.
+	if (AlifIntT bad = alifRustObjects_memoryLayoutCheck()) {
+		std::cout << "مرآة ذاكرة رست لا تطابق بنية ++C: أول خانة مختلفة رقم " << bad << std::endl;
+		return -1;
+	}
 	/* --- تهيئة ذاكرة الشظايا --- */
 	ALIFMEM_FRAGMEM = FragsBlock();
 	char* fSegs = alif_new<char>(FSEGS_SIZE);
@@ -481,6 +490,24 @@ static inline void* alifMem_alloc(AlifUSizeT _size) {
 /* --------------------------------- ذاكرة ألف --------------------------------------- */
 void* alifMem_dataAlloc(AlifUSizeT _size) {
 	return alifMem_alloc(_size);
+}
+
+extern "C" {
+	AlifIntT alifRustObjects_memoryLayoutCheck();
+	// The C++ side of the mirror: sizeof, then one offset per field, in the Rust struct's
+	// order. Filled from offsetof, so it cannot drift from the class it describes.
+	void alifRustC_objects_memoryLayout(AlifUSizeT* _out) {
+		_out[0] = sizeof(AlifMemory);
+		_out[1] = offsetof(AlifMemory, fragIdx);
+		_out[2] = offsetof(AlifMemory, fragMem);
+		_out[3] = offsetof(AlifMemory, curSegIdx);
+		_out[4] = offsetof(AlifMemory, freedSegms);
+		_out[5] = offsetof(AlifMemory, freeBlocksNum);
+		_out[6] = offsetof(AlifMemory, headBlock);
+		_out[7] = offsetof(AlifMemory, currentBlock);
+		_out[8] = offsetof(AlifMemory, rawAllocSize);
+		_out[9] = offsetof(AlifMemory, objNums);
+	}
 }
 
 void* alifMem_objAlloc(AlifUSizeT _size) {

@@ -146,3 +146,1850 @@ pub unsafe extern "C" fn alifRustObjects_sliceAdjustIndices(
     }
     0
 }
+
+// ---------------------------------------------------------------------------
+// Tuple: construction, destruction, and the access slots.
+//
+// The C++ in TupleObject.cpp that used to hold this is now one line per function,
+// forwarding here. Read `benchmarks/eval/tuple-ownership-audit.md` before changing
+// anything below: the empty singleton comes back borrowed from four of these, and
+// `tuple_alloc` hands out an untracked object with stale slots.
+// ---------------------------------------------------------------------------
+
+/// `ALIFTUPLE_MAXSAVESIZE`: the largest tuple the freelist keeps.
+const TUPLE_MAXSAVESIZE: AlifSizeT = 20;
+
+/// Opaque to Rust: only ever passed back to C++ as a pointer.
+#[repr(C)]
+pub struct AlifStackRef {
+    _bits: usize,
+}
+
+extern "C" {
+    fn alifRustC_objects_tupleAlloc(n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_tupleEmpty() -> *mut c_void;
+    fn alifRustC_objects_tupleNullSlots(t: *mut c_void, n: AlifSizeT);
+    fn alifRustC_objects_tupleFillSlots(t: *mut c_void, src: *const *mut c_void, n: AlifSizeT);
+    fn alifRustC_objects_tupleSlot(t: *mut c_void, i: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_tupleSetSlot(t: *mut c_void, i: AlifSizeT, v: *mut c_void);
+    fn alifRustC_objects_tupleItems(t: *mut c_void, low: AlifSizeT) -> *const *mut c_void;
+    fn alifRustC_objects_tupleTrack(t: *mut c_void);
+    fn alifRustC_objects_tupleUntrack(t: *mut c_void);
+    fn alifRustC_objects_tupleSize(t: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_isExactTuple(t: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_isExactTupleOrSub(t: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_isEmptyTupleSingleton(t: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_tupleTrashBegin(t: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_tupleTrashEnd();
+    fn alifRustC_objects_tupleFreeListPush(t: *mut c_void, index: AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_tupleFree(t: *mut c_void);
+    fn alifRustC_objects_stackRefSteal(src: *const AlifStackRef, i: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_stackRefCloseAll(src: *const AlifStackRef, n: AlifSizeT);
+    fn alifRustC_objects_xdecref(o: *mut c_void);
+    fn alifRustC_objects_indexError();
+}
+
+/// The freelist pop and the GC allocation, minus the negative-size check, which
+/// is this function's own. Returns an untracked tuple whose slots are whatever the
+/// freelist left there: the caller must fill every slot before tracking.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleAlloc(n: AlifSizeT) -> *mut c_void {
+    if n < 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_tupleAlloc(n)
+}
+
+/// The empty singleton, **borrowed**. Never incref this on the way out; see the
+/// audit's asymmetry 1.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleEmpty() -> *mut c_void {
+    alifRustC_objects_tupleEmpty()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleNew(n: AlifSizeT) -> *mut c_void {
+    if n == 0 {
+        // Borrowed, deliberately: the C++ returned the singleton without a reference.
+        return alifRustC_objects_tupleEmpty();
+    }
+    let t = alifRustObjects_tupleAlloc(n);
+    if t.is_null() {
+        return t;
+    }
+    alifRustC_objects_tupleNullSlots(t, n);
+    // Fill, then track. Never the other way round.
+    alifRustC_objects_tupleTrack(t);
+    t
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tuplePack(
+    n: AlifSizeT,
+    items: *const *mut c_void,
+) -> *mut c_void {
+    if n == 0 {
+        return alifRustC_objects_tupleEmpty();
+    }
+    let t = alifRustObjects_tupleAlloc(n);
+    if t.is_null() {
+        return t;
+    }
+    alifRustC_objects_tupleFillSlots(t, items, n);
+    alifRustC_objects_tupleTrack(t);
+    t
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleFromArray(
+    src: *const *mut c_void,
+    n: AlifSizeT,
+) -> *mut c_void {
+    if n == 0 {
+        return alifRustC_objects_tupleEmpty();
+    }
+    let t = alifRustObjects_tupleAlloc(n);
+    if t.is_null() {
+        return t;
+    }
+    alifRustC_objects_tupleFillSlots(t, src, n);
+    alifRustC_objects_tupleTrack(t);
+    t
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleFromStackRefSteal(
+    src: *const AlifStackRef,
+    n: AlifSizeT,
+) -> *mut c_void {
+    if n == 0 {
+        return alifRustC_objects_tupleEmpty();
+    }
+    let t = alifRustObjects_tupleAlloc(n);
+    if t.is_null() {
+        // Asymmetry 4: the inputs are closed on failure, not left open.
+        alifRustC_objects_stackRefCloseAll(src, n);
+        return t;
+    }
+    let mut i = 0;
+    while i < n {
+        let v = alifRustC_objects_stackRefSteal(src, i);
+        alifRustC_objects_tupleSetSlot(t, i, v);
+        i += 1;
+    }
+    alifRustC_objects_tupleTrack(t);
+    t
+}
+
+/// The destructor slot. The trashcan frame stays in C++: it is a `do { ... } while`
+/// block with a `break`, and splitting it is only sound because the bridge turns
+/// that break into a return value.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleDealloc(t: *mut c_void) {
+    let n = alifRustC_objects_tupleSize(t);
+    if n == 0 && alifRustC_objects_isEmptyTupleSingleton(t) != 0 {
+        return;
+    }
+    alifRustC_objects_tupleUntrack(t);
+    if alifRustC_objects_tupleTrashBegin(t) == 0 {
+        return;
+    }
+    let mut i = n;
+    while i > 0 {
+        i -= 1;
+        alifRustC_objects_xdecref(alifRustC_objects_tupleSlot(t, i));
+    }
+    if alifRustObjects_tupleFreeListPush(t) == 0 {
+        alifRustC_objects_tupleFree(t);
+    }
+    alifRustC_objects_tupleTrashEnd();
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleFreeListPush(t: *mut c_void) -> AlifIntT {
+    if alifRustC_objects_isExactTuple(t) == 0 {
+        return 0;
+    }
+    let index = alifRustC_objects_tupleSize(t) - 1;
+    if index < TUPLE_MAXSAVESIZE {
+        return alifRustC_objects_tupleFreeListPush(t, index);
+    }
+    0
+}
+
+/// The sequence `item` slot. No type check: the C++ cast and read the size, and
+/// the slot is only ever reached for a tuple.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleItem(t: *mut c_void, i: AlifSizeT) -> *mut c_void {
+    if i < 0 || i >= alifRustC_objects_tupleSize(t) {
+        alifRustC_objects_indexError();
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_newref(alifRustC_objects_tupleSlot(t, i))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleLength(t: *mut c_void) -> AlifSizeT {
+    alifRustC_objects_tupleSize(t)
+}
+
+/// Asymmetry 5: a full slice of an exact tuple is the same object with one more
+/// reference, not a copy.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleSlice(
+    a: *mut c_void,
+    ilow: AlifSizeT,
+    ihigh: AlifSizeT,
+) -> *mut c_void {
+    let n = alifRustC_objects_tupleSize(a);
+    let mut low = ilow;
+    let mut high = ihigh;
+    if low < 0 {
+        low = 0;
+    }
+    if high > n {
+        high = n;
+    }
+    if high < low {
+        high = low;
+    }
+    if low == 0 && high == n && alifRustC_objects_isExactTuple(a) != 0 {
+        return alifRustC_objects_newref(a);
+    }
+    let src = alifRustC_objects_tupleItems(a, low);
+    alifRustObjects_tupleFromArray(src, high - low)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleGetSlice(
+    op: *mut c_void,
+    i: AlifSizeT,
+    j: AlifSizeT,
+) -> *mut c_void {
+    if op.is_null() || alifRustC_objects_isExactTupleOrSub(op) == 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustObjects_tupleSlice(op, i, j)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleSize(op: *mut c_void) -> AlifSizeT {
+    if alifRustC_objects_isExactTupleOrSub(op) == 0 {
+        return -1;
+    }
+    alifRustC_objects_tupleSize(op)
+}
+
+// ---------------------------------------------------------------------------
+// Float: the value and its arithmetic.
+//
+// Read `benchmarks/eval/float-ownership-audit.md` first. Two things there are not
+// cleanup targets: `float_div` and `float_rem` return null with no exception set on
+// division by zero, because the reference's ZeroDivisionError call is commented out
+// and that null is the documented 1/0 crash. Raising here would turn two pinned
+// crashes into two ordinary errors - a language change, not a port.
+// ---------------------------------------------------------------------------
+
+extern "C" {
+    fn alifRustC_objects_floatAlloc() -> *mut c_void;
+    fn alifRustC_objects_floatFreeExact(o: *mut c_void);
+    fn alifRustC_objects_isExactFloat(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_isFloat(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_floatValue(o: *mut c_void) -> f64;
+    fn alifRustC_objects_setFloatValue(o: *mut c_void, v: f64);
+    fn alifRustC_objects_typeFree(o: *mut c_void);
+    fn alifRustC_objects_isLong(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_longAsDouble(o: *mut c_void) -> f64;
+    fn alifRustC_objects_notImplementedNewRef() -> *mut c_void;
+    fn alifRustC_objects_errorOccurred() -> AlifIntT;
+}
+
+/// The freelist pop or a fresh allocation, then the value. A popped float keeps its
+/// type and its reference; only `val` is written.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatFromDouble(v: f64) -> *mut c_void {
+    let o = alifRustC_objects_floatAlloc();
+    if o.is_null() {
+        return o;
+    }
+    alifRustC_objects_setFloatValue(o, v);
+    o
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatExactDealloc(o: *mut c_void) {
+    alifRustC_objects_floatFreeExact(o);
+}
+
+/// Exact floats go to the freelist, subclasses to their own free. Mixing the two
+/// puts a subclass on the float freelist, and the next allocation hands out an object
+/// whose type is a subclass.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatDealloc(o: *mut c_void) {
+    if alifRustC_objects_isExactFloat(o) != 0 {
+        alifRustC_objects_floatFreeExact(o);
+    } else {
+        alifRustC_objects_typeFree(o);
+    }
+}
+
+/// Long to double, or NotImplemented. On failure `*v` is **replaced** by a new
+/// reference to NotImplemented, which is what the caller returns; returning null
+/// here would turn "unsupported operand" into a null dereference at the call site.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatConvertToDouble(
+    v: *mut *mut c_void,
+    out: *mut f64,
+) -> AlifIntT {
+    let obj = *v;
+    if alifRustC_objects_isLong(obj) != 0 {
+        let d = alifRustC_objects_longAsDouble(obj);
+        *out = d;
+        if d == -1.0 && alifRustC_objects_errorOccurred() != 0 {
+            *v = core::ptr::null_mut();
+            return -1;
+        }
+    } else {
+        *v = alifRustC_objects_notImplementedNewRef();
+        return -1;
+    }
+    0
+}
+
+/// `CONVERT_TO_DOUBLE`, the macro the arithmetic uses: a float is read in place, and
+/// anything else goes through convert_toDouble and, on failure, is returned as-is.
+unsafe fn floatOperand(o: *mut c_void, out: *mut f64) -> *mut c_void {
+    if alifRustC_objects_isFloat(o) != 0 {
+        *out = alifRustC_objects_floatValue(o);
+        return core::ptr::null_mut();
+    }
+    let mut replaced = o;
+    if alifRustObjects_floatConvertToDouble(&mut replaced, out) < 0 {
+        return replaced;
+    }
+    core::ptr::null_mut()
+}
+
+unsafe fn floatBinary(
+    v: *mut c_void,
+    w: *mut c_void,
+    op: fn(f64, f64) -> f64,
+) -> *mut c_void {
+    let mut a = 0.0;
+    let mut b = 0.0;
+    let failed = floatOperand(v, &mut a);
+    if !failed.is_null() {
+        return failed;
+    }
+    let failed = floatOperand(w, &mut b);
+    if !failed.is_null() {
+        return failed;
+    }
+    alifRustObjects_floatFromDouble(op(a, b))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatAdd(v: *mut c_void, w: *mut c_void) -> *mut c_void {
+    floatBinary(v, w, |a, b| a + b)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatSub(v: *mut c_void, w: *mut c_void) -> *mut c_void {
+    floatBinary(v, w, |a, b| a - b)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatMul(v: *mut c_void, w: *mut c_void) -> *mut c_void {
+    floatBinary(v, w, |a, b| a * b)
+}
+
+/// Division by zero returns null with no exception set. That is the reference, and the
+/// null is the documented crash. Do not "fix" it here.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatDiv(v: *mut c_void, w: *mut c_void) -> *mut c_void {
+    let mut a = 0.0;
+    let mut b = 0.0;
+    let failed = floatOperand(v, &mut a);
+    if !failed.is_null() {
+        return failed;
+    }
+    let failed = floatOperand(w, &mut b);
+    if !failed.is_null() {
+        return failed;
+    }
+    if b == 0.0 {
+        return core::ptr::null_mut();
+    }
+    alifRustObjects_floatFromDouble(a / b)
+}
+
+/// Same null on a zero divisor, then fmod with the sign correction and the
+/// copysign(0, w) case for an exact zero remainder.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatRem(v: *mut c_void, w: *mut c_void) -> *mut c_void {
+    let mut vx = 0.0;
+    let mut wx = 0.0;
+    let failed = floatOperand(v, &mut vx);
+    if !failed.is_null() {
+        return failed;
+    }
+    let failed = floatOperand(w, &mut wx);
+    if !failed.is_null() {
+        return failed;
+    }
+    if wx == 0.0 {
+        return core::ptr::null_mut();
+    }
+    let mut m = vx % wx;
+    if m != 0.0 {
+        if (wx < 0.0) != (m < 0.0) {
+            m += wx;
+        }
+    } else {
+        m = 0.0f64.copysign(wx);
+    }
+    alifRustObjects_floatFromDouble(m)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatNeg(o: *mut c_void) -> *mut c_void {
+    alifRustObjects_floatFromDouble(-alifRustC_objects_floatValue(o))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatBool(o: *mut c_void) -> AlifIntT {
+    if alifRustC_objects_floatValue(o) != 0.0 { 1 } else { 0 }
+}
+
+// ---- float, second commit: the number slot and the repr ---------------------
+
+extern "C" {
+    fn alifRustC_objects_hasFloatSlot(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_hasIndexSlot(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_callFloatSlot(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_indexOf(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_decref(o: *mut c_void);
+    fn alifRustC_objects_doubleToString(v: f64) -> *mut core::ffi::c_char;
+    fn alifRustC_objects_strlen(p: *const core::ffi::c_char) -> AlifSizeT;
+    fn alifRustC_objects_uStrFromASCII(p: *const core::ffi::c_char, n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_dataFree(p: *mut core::ffi::c_char);
+    fn alifRustC_objects_floatType() -> *mut c_void;
+    fn alifRustC_objects_longZero() -> *mut c_void;
+    fn alifRustC_objects_floatSubTypeNew(t: *mut c_void, x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_floatFromString(x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_numberFloat(x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_noKwNames(kwnames: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_vectorCallNargs(nargsf: usize) -> AlifSizeT;
+    fn alifRustC_objects_checkPositional(nargs: AlifSizeT, min: AlifSizeT, max: AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_longFromDouble(v: f64) -> *mut c_void;
+    fn alifRustC_objects_powAdjusted(a: f64, b: f64) -> f64;
+    fn alifRustC_objects_errnoIsSet() -> AlifIntT;
+    fn alifRustC_objects_asSizeT(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_ndigitsMax() -> AlifSizeT;
+    fn alifRustC_objects_ndigitsMin() -> AlifSizeT;
+    fn alifRustC_objects_doubleRound(x: f64, ndigits: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_setFinger(so: *mut c_void) -> usize;
+    fn alifRustC_objects_setFingerSet(so: *mut c_void, v: usize);
+    fn alifRustC_objects_setPopEmptyError();
+}
+
+/// The `as_number` slot. A float is read in place; anything else goes through the
+/// type's `float_` slot, with an index fallback, and every path that allocates a
+/// result releases it before returning.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatAsDouble(o: *mut c_void) -> f64 {
+    if o.is_null() {
+        return -1.0;
+    }
+    if alifRustC_objects_isFloat(o) != 0 {
+        return alifRustC_objects_floatValue(o);
+    }
+    if alifRustC_objects_hasFloatSlot(o) == 0 {
+        if alifRustC_objects_hasIndexSlot(o) != 0 {
+            let res = alifRustC_objects_indexOf(o);
+            if res.is_null() {
+                return -1.0;
+            }
+            let v = alifRustC_objects_longAsDouble(res);
+            alifRustC_objects_decref(res);
+            return v;
+        }
+        return -1.0;
+    }
+    let res = alifRustC_objects_callFloatSlot(o);
+    if res.is_null() {
+        return -1.0;
+    }
+    if alifRustC_objects_isExactFloat(res) == 0 && alifRustC_objects_isFloat(res) == 0 {
+        alifRustC_objects_decref(res);
+        return -1.0;
+    }
+    let v = alifRustC_objects_floatValue(res);
+    alifRustC_objects_decref(res);
+    v
+}
+
+/// The `repr` slot: shortest round-trip string with a forced `.0`, then a new string
+/// object. The buffer is freed on both paths.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatRepr(o: *mut c_void) -> *mut c_void {
+    let buf = alifRustC_objects_doubleToString(alifRustC_objects_floatValue(o));
+    if buf.is_null() {
+        return core::ptr::null_mut();
+    }
+    let len = alifRustC_objects_strlen(buf);
+    let res = alifRustC_objects_uStrFromASCII(buf, len);
+    alifRustC_objects_dataFree(buf);
+    res
+}
+
+// ---------------------------------------------------------------------------
+// Set: the table.
+//
+// Read `benchmarks/eval/set-ownership-audit.md`. The probe loop runs LINEAR_PROBES+1
+// times because the C++ used a do/while, and `set_insertClean` walks the same cluster
+// with one fewer - the two agree, and "fixing" the difference moves keys to different
+// slots. `set_lookKey` restarts when the table moves under it; that path cannot run
+// user code today because user classes are unhashable (`benchmarks/eval/eq-gap.md`),
+// and it is kept because it is correct and cheap.
+// ---------------------------------------------------------------------------
+
+const LINEAR_PROBES: usize = 9;
+const PERTURB_SHIFT: usize = 5;
+
+extern "C" {
+    fn alifRustC_objects_setTable(so: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setMask(so: *mut c_void) -> usize;
+    fn alifRustC_objects_setUsed(so: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setUsedSub(so: *mut c_void);
+    fn alifRustC_objects_setFreeTable(so: *mut c_void);
+    fn alifRustC_objects_setEntry(table: *mut c_void, i: usize) -> *mut c_void;
+    fn alifRustC_objects_setEntryNext(e: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setEntryKey(e: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setEntrySetKey(e: *mut c_void, k: *mut c_void);
+    fn alifRustC_objects_setEntryHash(e: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setEntrySetHash(e: *mut c_void, h: AlifSizeT);
+    fn alifRustC_objects_setDummy() -> *mut c_void;
+    fn alifRustC_objects_hashFast(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_richCompareBool(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_eqOp() -> AlifIntT;
+    fn alifRustC_objects_isExactUStr(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_uStrEq(a: *mut c_void, b: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_incref(o: *mut c_void);
+    fn alifRustC_objects_gcUnTrack(o: *mut c_void);
+    fn alifRustC_objects_hasWeakRefs(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_clearWeakRefs(o: *mut c_void);
+    fn alifRustC_objects_setTrashBegin(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_setTrashEnd();
+}
+
+/// Returns the entry, or null when a comparison raised.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setLookKey(
+    so: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) -> *mut c_void {
+    let eqOp = alifRustC_objects_eqOp();
+    let mut perturb = hash as usize;
+    let mut mask = alifRustC_objects_setMask(so);
+    let mut i = (hash as usize) & mask;
+    loop {
+        let mut entry = alifRustC_objects_setEntry(alifRustC_objects_setTable(so), i);
+        // do/while(probes--): 9 runs ten probes, 0 runs one.
+        let mut probes: i32 = if i + LINEAR_PROBES <= mask { LINEAR_PROBES as i32 } else { 0 };
+        loop {
+            if alifRustC_objects_setEntryHash(entry) == 0
+                && alifRustC_objects_setEntryKey(entry).is_null()
+            {
+                return entry;
+            }
+            if alifRustC_objects_setEntryHash(entry) == hash {
+                let startKey = alifRustC_objects_setEntryKey(entry);
+                if startKey == key {
+                    return entry;
+                }
+                if alifRustC_objects_isExactUStr(startKey) != 0
+                    && alifRustC_objects_isExactUStr(key) != 0
+                    && alifRustC_objects_uStrEq(startKey, key) != 0
+                {
+                    return entry;
+                }
+                let table = alifRustC_objects_setTable(so);
+                alifRustC_objects_incref(startKey);
+                let cmp = alifRustC_objects_richCompareBool(startKey, key, eqOp);
+                alifRustC_objects_decref(startKey);
+                if cmp < 0 {
+                    return core::ptr::null_mut();
+                }
+                // The comparison ran user code, which may have moved the table.
+                if table != alifRustC_objects_setTable(so)
+                    || alifRustC_objects_setEntryKey(entry) != startKey
+                {
+                    return alifRustObjects_setLookKey(so, key, hash);
+                }
+                if cmp > 0 {
+                    return entry;
+                }
+                mask = alifRustC_objects_setMask(so);
+            }
+            entry = alifRustC_objects_setEntryNext(entry);
+            if probes == 0 {
+                break;
+            }
+            probes -= 1;
+        }
+        perturb >>= PERTURB_SHIFT;
+        i = (i * 5 + 1 + perturb) & mask;
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setContainsEntry(
+    so: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) -> AlifIntT {
+    let entry = alifRustObjects_setLookKey(so, key, hash);
+    if entry.is_null() {
+        return -1;
+    }
+    if !alifRustC_objects_setEntryKey(entry).is_null() { 1 } else { 0 }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setDiscardEntry(
+    so: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) -> AlifIntT {
+    let entry = alifRustObjects_setLookKey(so, key, hash);
+    if entry.is_null() {
+        return -1;
+    }
+    let oldKey = alifRustC_objects_setEntryKey(entry);
+    if oldKey.is_null() {
+        return 0;
+    }
+    // Mark before releasing: a destructor must not see itself still present.
+    alifRustC_objects_setEntrySetKey(entry, alifRustC_objects_setDummy());
+    alifRustC_objects_setEntrySetHash(entry, -1);
+    alifRustC_objects_setUsedSub(so);
+    alifRustC_objects_decref(oldKey);
+    1
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setContainsKey(
+    so: *mut c_void,
+    key: *mut c_void,
+) -> AlifIntT {
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        return -1;
+    }
+    alifRustObjects_setContainsEntry(so, key, hash)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setDiscardKey(
+    so: *mut c_void,
+    key: *mut c_void,
+) -> AlifIntT {
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        return -1;
+    }
+    alifRustObjects_setDiscardEntry(so, key, hash)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setLen(o: *mut c_void) -> AlifSizeT {
+    alifRustC_objects_setUsed(o)
+}
+
+/// Walks until `used` keys are released, not to the end of the table, frees the table
+/// unless it is the small inline one, then the object. Sets have no freelist.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setDealloc(o: *mut c_void) {
+    alifRustC_objects_gcUnTrack(o);
+    if alifRustC_objects_hasWeakRefs(o) != 0 {
+        alifRustC_objects_clearWeakRefs(o);
+    }
+    if alifRustC_objects_setTrashBegin(o) == 0 {
+        return;
+    }
+    let mut used = alifRustC_objects_setUsed(o);
+    let dummy = alifRustC_objects_setDummy();
+    let mut entry = alifRustC_objects_setTable(o);
+    while used > 0 {
+        let k = alifRustC_objects_setEntryKey(entry);
+        if !k.is_null() && k != dummy {
+            used -= 1;
+            alifRustC_objects_decref(k);
+        }
+        entry = alifRustC_objects_setEntryNext(entry);
+    }
+    alifRustC_objects_setFreeTable(o);
+    alifRustC_objects_typeFree(o);
+    alifRustC_objects_setTrashEnd();
+}
+
+// ---- set: the insert path ---------------------------------------------------
+
+extern "C" {
+    fn alifRustC_objects_setFill(so: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setFillAdd(so: *mut c_void);
+    fn alifRustC_objects_setUsedAdd(so: *mut c_void);
+    fn alifRustC_objects_setResize(so: *mut c_void, minUsed: AlifSizeT) -> AlifIntT;
+}
+
+/// The insert path, including the `goto restart` the C++ used when a comparison moved
+/// the table. A reference is taken on the key before the outcome is known and the three
+/// exits differ: found-active and comparison-error release it, found-unused transfers it
+/// into the table. Reusing a dummy slot does not increment `fill`, which is what decides
+/// when the table resizes and therefore the iteration order.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setAddEntry(
+    so: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) -> AlifIntT {
+    alifRustC_objects_incref(key);
+    let eqOp = alifRustC_objects_eqOp();
+    'restart: loop {
+        let mut mask = alifRustC_objects_setMask(so);
+        let mut i = (hash as usize) & mask;
+        let mut freesLot: *mut c_void = core::ptr::null_mut();
+        let mut perturb = hash as usize;
+        loop {
+            let mut entry = alifRustC_objects_setEntry(alifRustC_objects_setTable(so), i);
+            let mut probes: i32 = if i + LINEAR_PROBES <= mask { LINEAR_PROBES as i32 } else { 0 };
+            loop {
+                let eh = alifRustC_objects_setEntryHash(entry);
+                if eh == 0 && alifRustC_objects_setEntryKey(entry).is_null() {
+                    if !freesLot.is_null() {
+                        alifRustC_objects_setUsedAdd(so);
+                        alifRustC_objects_setEntrySetKey(freesLot, key);
+                        alifRustC_objects_setEntrySetHash(freesLot, hash);
+                        return 0;
+                    }
+                    alifRustC_objects_setFillAdd(so);
+                    alifRustC_objects_setUsedAdd(so);
+                    alifRustC_objects_setEntrySetKey(entry, key);
+                    alifRustC_objects_setEntrySetHash(entry, hash);
+                    if (alifRustC_objects_setFill(so) as usize) * 5 < mask * 3 {
+                        return 0;
+                    }
+                    let used = alifRustC_objects_setUsed(so);
+                    let target = if used > 50000 { used * 2 } else { used * 4 };
+                    return alifRustC_objects_setResize(so, target);
+                }
+                if eh == hash {
+                    let startKey = alifRustC_objects_setEntryKey(entry);
+                    if startKey == key {
+                        alifRustC_objects_decref(key);
+                        return 0;
+                    }
+                    if alifRustC_objects_isExactUStr(startKey) != 0
+                        && alifRustC_objects_isExactUStr(key) != 0
+                        && alifRustC_objects_uStrEq(startKey, key) != 0
+                    {
+                        alifRustC_objects_decref(key);
+                        return 0;
+                    }
+                    let table = alifRustC_objects_setTable(so);
+                    alifRustC_objects_incref(startKey);
+                    let cmp = alifRustC_objects_richCompareBool(startKey, key, eqOp);
+                    alifRustC_objects_decref(startKey);
+                    if cmp > 0 {
+                        alifRustC_objects_decref(key);
+                        return 0;
+                    }
+                    if cmp < 0 {
+                        alifRustC_objects_decref(key);
+                        return -1;
+                    }
+                    if table != alifRustC_objects_setTable(so)
+                        || alifRustC_objects_setEntryKey(entry) != startKey
+                    {
+                        continue 'restart;
+                    }
+                    mask = alifRustC_objects_setMask(so);
+                } else if eh == -1 {
+                    freesLot = entry;
+                }
+                entry = alifRustC_objects_setEntryNext(entry);
+                if probes == 0 {
+                    break;
+                }
+                probes -= 1;
+            }
+            perturb >>= PERTURB_SHIFT;
+            i = (i * 5 + 1 + perturb) & mask;
+        }
+    }
+}
+
+/// The rehash walk: find a null key slot in a raw table and place the entry there.
+/// The cluster walk is `LINEAR_PROBES` steps after the first check, which is one fewer
+/// than the search loop's do/while - the two agree, and the difference is deliberate.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setInsertClean(
+    table: *mut c_void,
+    mask: usize,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) {
+    let mut perturb = hash as usize;
+    let mut i = (hash as usize) & mask;
+    loop {
+        let mut entry = alifRustC_objects_setEntry(table, i);
+        if alifRustC_objects_setEntryKey(entry).is_null() {
+            alifRustC_objects_setEntrySetKey(entry, key);
+            alifRustC_objects_setEntrySetHash(entry, hash);
+            return;
+        }
+        if i + LINEAR_PROBES <= mask {
+            let mut j = 0;
+            while j < LINEAR_PROBES {
+                entry = alifRustC_objects_setEntryNext(entry);
+                if alifRustC_objects_setEntryKey(entry).is_null() {
+                    alifRustC_objects_setEntrySetKey(entry, key);
+                    alifRustC_objects_setEntrySetHash(entry, hash);
+                    return;
+                }
+                j += 1;
+            }
+        }
+        perturb >>= PERTURB_SHIFT;
+        i = (i * 5 + 1 + perturb) & mask;
+    }
+}
+
+/// The float constructor's core. A subclass goes to `float_subTypeNew` (still C++); the
+/// exact type takes an empty call as 0.0, a string through the string-to-double path, and
+/// anything else through the number protocol.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatNewImpl(
+    t: *mut c_void,
+    x: *mut c_void,
+) -> *mut c_void {
+    if t != alifRustC_objects_floatType() {
+        let arg = if x.is_null() { alifRustC_objects_longZero() } else { x };
+        return alifRustC_objects_floatSubTypeNew(t, arg);
+    }
+    if x.is_null() {
+        return alifRustObjects_floatFromDouble(0.0);
+    }
+    if alifRustC_objects_isExactUStr(x) != 0 {
+        return alifRustC_objects_floatFromString(x);
+    }
+    alifRustC_objects_numberFloat(x)
+}
+
+/// The constructor's calling convention: no keyword names, zero or one positional
+/// argument, then the core. The argument checks set their own errors.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatVectorCall(
+    t: *mut c_void,
+    args: *const *mut c_void,
+    nargsf: usize,
+    kwnames: *mut c_void,
+) -> *mut c_void {
+    if alifRustC_objects_noKwNames(kwnames) == 0 {
+        return core::ptr::null_mut();
+    }
+    let nargs = alifRustC_objects_vectorCallNargs(nargsf);
+    if alifRustC_objects_checkPositional(nargs, 0, 1) == 0 {
+        return core::ptr::null_mut();
+    }
+    let x = if nargs >= 1 { *args } else { core::ptr::null_mut() };
+    alifRustObjects_floatNewImpl(t, x)
+}
+
+/// `__trunc__`: the integer part, through the long constructor.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatTrunc(o: *mut c_void) -> *mut c_void {
+    alifRustC_objects_longFromDouble(alifRustC_objects_floatValue(o))
+}
+
+/// `DOUBLE_IS_ODD_INTEGER`: an integer whose magnitude is odd. Used by the power path
+/// to decide the sign of a negative base and the sign of a zero result.
+unsafe fn floatIsOddInteger(x: f64) -> bool {
+    x.abs() % 2.0 == 1.0
+}
+
+/// The power operator. Every special case is a decision, and each one is a place a
+/// plausible wrong answer can come from: zero to a negative power is a null with no
+/// exception (the reference's ZeroDivisionError is commented out), a negative base with
+/// a fractional exponent falls through to the positive path because the complex path is
+/// commented out, and an infinite exponent reduces by comparing the base with 1.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatPow(
+    v: *mut c_void,
+    w: *mut c_void,
+    z: *mut c_void,
+) -> *mut c_void {
+    if z != alifRustC_objects_none() {
+        return core::ptr::null_mut();
+    }
+    let mut iv = 0.0;
+    let mut iw = 0.0;
+    let failed = floatOperand(v, &mut iv);
+    if !failed.is_null() {
+        return failed;
+    }
+    let failed = floatOperand(w, &mut iw);
+    if !failed.is_null() {
+        return failed;
+    }
+    if iw == 0.0 {
+        return alifRustObjects_floatFromDouble(1.0);
+    }
+    if iv.is_nan() {
+        return alifRustObjects_floatFromDouble(iv);
+    }
+    if iw.is_nan() {
+        return alifRustObjects_floatFromDouble(if iv == 1.0 { 1.0 } else { iw });
+    }
+    if iw.is_infinite() {
+        iv = iv.abs();
+        if iv == 1.0 {
+            return alifRustObjects_floatFromDouble(1.0);
+        } else if (iw > 0.0) == (iv > 1.0) {
+            return alifRustObjects_floatFromDouble(iw.abs());
+        } else {
+            return alifRustObjects_floatFromDouble(0.0);
+        }
+    }
+    if iv.is_infinite() {
+        let odd = floatIsOddInteger(iw);
+        if iw > 0.0 {
+            return alifRustObjects_floatFromDouble(if odd { iv } else { iv.abs() });
+        } else {
+            return alifRustObjects_floatFromDouble(if odd {
+                0.0f64.copysign(iv)
+            } else {
+                0.0
+            });
+        }
+    }
+    if iv == 0.0 {
+        let odd = floatIsOddInteger(iw);
+        if iw < 0.0 {
+            // Zero to a negative power: null with no exception, as in the reference.
+            return core::ptr::null_mut();
+        }
+        return alifRustObjects_floatFromDouble(if odd { iv } else { 0.0 });
+    }
+
+    let mut negateResult = false;
+    if iv < 0.0 {
+        // The reference's complex path is commented out, so a fractional exponent on a
+        // negative base continues here with the magnitude.
+        iv = -iv;
+        negateResult = floatIsOddInteger(iw);
+    }
+    if iv == 1.0 {
+        return alifRustObjects_floatFromDouble(if negateResult { -1.0 } else { 1.0 });
+    }
+
+    let mut ix = alifRustC_objects_powAdjusted(iv, iw);
+    if negateResult {
+        ix = -ix;
+    }
+    if alifRustC_objects_errnoIsSet() != 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustObjects_floatFromDouble(ix)
+}
+
+/// `round()` for a float. The decision layer only: with no ndigits it rounds to an even
+/// integer through the `.5` tie rule and returns a long; with ndigits it handles the
+/// non-finite and out-of-range cases and otherwise hands off to the dtoa-based
+/// `double_round`, which stays in C++ (see the named deferral in
+/// documents/port-gaps.md - the dtoa machinery is its own project).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_floatRound(
+    o: *mut c_void,
+    ndigitsObj: *mut c_void,
+) -> *mut c_void {
+    let x = alifRustC_objects_floatValue(o);
+    if ndigitsObj == alifRustC_objects_none() {
+        let mut rounded = x.round();
+        if (x - rounded).abs() == 0.5 {
+            rounded = 2.0 * (x / 2.0).round();
+        }
+        return alifRustC_objects_longFromDouble(rounded);
+    }
+
+    let ndigits = alifRustC_objects_asSizeT(ndigitsObj);
+    if ndigits == -1 && alifRustC_objects_errorOccurred() != 0 {
+        return core::ptr::null_mut();
+    }
+
+    // NaN and the infinities round to themselves.
+    if !x.is_finite() {
+        return alifRustObjects_floatFromDouble(x);
+    }
+
+    let max = alifRustC_objects_ndigitsMax();
+    let min = alifRustC_objects_ndigitsMin();
+    if ndigits > max {
+        return alifRustObjects_floatFromDouble(x);
+    } else if ndigits < min {
+        // Zero, but carrying the sign of x.
+        return alifRustObjects_floatFromDouble(0.0 * x);
+    }
+    alifRustC_objects_doubleRound(x, ndigits as AlifIntT)
+}
+
+/// Pop: start at the finger, walk forward past null and dummy slots, wrap at the end of
+/// the table, and remember the slot after the one taken. The removed key is returned with
+/// its reference, and the slot is marked before anything else can look at it.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setPop(so: *mut c_void) -> *mut c_void {
+    let mask = alifRustC_objects_setMask(so);
+    let table = alifRustC_objects_setTable(so);
+    let mut idx = alifRustC_objects_setFinger(so) & mask;
+
+    if alifRustC_objects_setUsed(so) == 0 {
+        alifRustC_objects_setPopEmptyError();
+        return core::ptr::null_mut();
+    }
+    let dummy = alifRustC_objects_setDummy();
+    loop {
+        let entry = alifRustC_objects_setEntry(table, idx);
+        let key = alifRustC_objects_setEntryKey(entry);
+        if !key.is_null() && key != dummy {
+            alifRustC_objects_setEntrySetKey(entry, dummy);
+            alifRustC_objects_setEntrySetHash(entry, -1);
+            alifRustC_objects_setUsedSub(so);
+            alifRustC_objects_setFingerSet(so, idx + 1);
+            return key;
+        }
+        idx += 1;
+        if idx > mask {
+            idx = 0;
+        }
+    }
+}
+
+// ---------------------------------------------------------------- bytes
+//
+// Fourth family. `benchmarks/eval/bytes-writer-checklist.md` is the reference for
+// every line here: one line per field set, allocation, reference count and branch
+// that can decline. The writer struct itself stays in C++ (C++ callers hold it on
+// their stack frames) and Rust receives a pointer; the mirror below is `#[repr(C)]`
+// with the same field order, and the layout is checked by the bridge at first use.
+
+#[repr(C)]
+pub struct AlifBytesWriter {
+    pub buffer: *mut c_void,
+    pub allocated: AlifSizeT,
+    pub minSize: AlifSizeT,
+    pub useByteArray: AlifIntT,
+    pub overAllocate: AlifIntT,
+    pub useSmallBuffer: AlifIntT,
+    pub smallBuffer: [u8; 512],
+}
+
+/// `sizeof(writer->smallBuffer)`. The C++ sets `allocated` to this in `alloc`, and the
+/// 512 boundary is where the storage shape changes, so it is one constant in one place.
+const SMALL_BUFFER_LEN: AlifSizeT = 512;
+
+extern "C" {
+    fn alifRustC_objects_bytesEmpty() -> *mut c_void;
+    fn alifRustC_objects_bytesCharSingleton(c: u8) -> *mut c_void;
+    fn alifRustC_objects_bytesObjectSize() -> AlifSizeT;
+    fn alifRustC_objects_bytesAllocObject(size: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_bytesNullTerminate(o: *mut c_void, size: AlifSizeT);
+    fn alifRustC_objects_bytesAsStringRaw(o: *mut c_void) -> *mut u8;
+    fn alifRustC_objects_byteArrayAsStringRaw(o: *mut c_void) -> *mut u8;
+    fn alifRustC_objects_byteArrayFromStringAndSize(s: *const u8, size: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_byteArrayResize(o: *mut c_void, n: AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_bytesResize(o: *mut *mut c_void, n: AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_bytesClear(o: *mut *mut c_void);
+    fn alifRustC_objects_bytesCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_bytesLen(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_bytesTypeError(o: *mut c_void);
+    fn alifRustC_objects_bytesEmbeddedNullError();
+    fn alifRustC_objects_bytesOverflowError(kind: AlifIntT);
+    fn alifRustC_objects_bytesNegativeSizeError();
+    fn alifRustC_objects_overAllocateFactor() -> AlifSizeT;
+    fn alifRustC_objects_bytesHashField(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_bytesSetHashField(o: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_hashBuffer(p: *const u8, len: AlifSizeT) -> AlifSizeT;
+    fn alifRustC_objects_uStrNew(size: AlifSizeT, maxchar: u32) -> *mut c_void;
+    fn alifRustC_objects_uStr1ByteData(o: *mut c_void) -> *mut u8;
+    fn alifRustC_objects_hexDigit(n: AlifIntT) -> u8;
+    fn alifRustC_objects_bytesReprOverflowError();
+    fn alifRustC_objects_indexCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_asSizeTIndex(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_errOccurred() -> AlifIntT;
+    fn alifRustC_objects_longFromUnsignedChar(c: u8) -> *mut c_void;
+    fn alifRustC_objects_sliceCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_emptyBytesConstant() -> *mut c_void;
+    fn alifRustC_objects_bytesCheckExact(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_bytesIndexOutOfRangeError();
+    fn alifRustC_objects_bytesSubscriptTypeError(item: *mut c_void);
+}
+
+unsafe fn resizeFailed(w: *mut AlifBytesWriter) -> *mut c_void {
+    alifRustObjects_bytesWriterDealloc(w);
+    core::ptr::null_mut()
+}
+
+/// The current storage, whichever shape the writer is in.
+unsafe fn writerAsString(w: *mut AlifBytesWriter) -> *mut u8 {
+    if (*w).useSmallBuffer != 0 {
+        (*w).smallBuffer.as_mut_ptr()
+    } else if (*w).useByteArray != 0 {
+        alifRustC_objects_byteArrayAsStringRaw((*w).buffer)
+    } else {
+        alifRustC_objects_bytesAsStringRaw((*w).buffer)
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterInit(w: *mut AlifBytesWriter) {
+    // The header only. `smallBuffer` is deliberately not zeroed: the C++ memsets up to
+    // offsetof(smallBuffer), nothing reads it before writing it, and zeroing 512 bytes
+    // per writer would be a cost the reference does not pay.
+    core::ptr::write_bytes(
+        w as *mut u8,
+        0,
+        core::mem::offset_of!(AlifBytesWriter, smallBuffer),
+    );
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterDealloc(w: *mut AlifBytesWriter) {
+    alifRustC_objects_bytesClear(core::ptr::addr_of_mut!((*w).buffer));
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterAlloc(
+    w: *mut AlifBytesWriter,
+    size: AlifSizeT,
+) -> *mut c_void {
+    (*w).useSmallBuffer = 1;
+    (*w).allocated = SMALL_BUFFER_LEN;
+    alifRustObjects_bytesWriterPrepare(w, (*w).smallBuffer.as_mut_ptr() as *mut c_void, size)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterPrepare(
+    w: *mut AlifBytesWriter,
+    str_: *mut c_void,
+    size: AlifSizeT,
+) -> *mut c_void {
+    if size == 0 {
+        // No state change at all, so a zero-size write cannot cross the boundary.
+        return str_;
+    }
+    if (*w).minSize > SIZET_MAX - size {
+        alifRustObjects_bytesWriterDealloc(w);
+        return core::ptr::null_mut();
+    }
+    let newMinSize = (*w).minSize + size;
+    let mut s = str_;
+    if newMinSize > (*w).allocated {
+        s = alifRustObjects_bytesWriterResize(w, s, newMinSize);
+    }
+    // Assigned even when resize failed and returned null: the writer is already
+    // deallocated there and the write is dead, but the reference assigns it and this
+    // is not a cleanup target.
+    (*w).minSize = newMinSize;
+    s
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterResize(
+    w: *mut AlifBytesWriter,
+    str_: *mut c_void,
+    size: AlifSizeT,
+) -> *mut c_void {
+    let mut allocated = size;
+    let factor = alifRustC_objects_overAllocateFactor();
+    if (*w).overAllocate != 0 && allocated <= SIZET_MAX - allocated / factor {
+        allocated += allocated / factor;
+    }
+
+    // Taken before the shape changes: it is the offset inside the old storage.
+    let start = writerAsString(w);
+    let pos = (str_ as *mut u8).offset_from(start) as AlifSizeT;
+
+    if (*w).useSmallBuffer == 0 {
+        if (*w).useByteArray != 0 {
+            if alifRustC_objects_byteArrayResize((*w).buffer, allocated) != 0 {
+                return resizeFailed(w);
+            }
+        } else if alifRustC_objects_bytesResize(core::ptr::addr_of_mut!((*w).buffer), allocated) != 0 {
+            return resizeFailed(w);
+        }
+    } else {
+        // The boundary crossing: inline buffer -> object. The new object is owned by
+        // `buffer` and carries no extra reference; the inline buffer is not freed.
+        let obj = if (*w).useByteArray != 0 {
+            alifRustC_objects_byteArrayFromStringAndSize(core::ptr::null(), allocated)
+        } else {
+            alifRustObjects_bytesFromStringAndSize(core::ptr::null(), allocated)
+        };
+        if obj.is_null() {
+            return resizeFailed(w);
+        }
+        (*w).buffer = obj;
+        if pos != 0 {
+            let dest = if (*w).useByteArray != 0 {
+                alifRustC_objects_byteArrayAsStringRaw(obj)
+            } else {
+                alifRustC_objects_bytesAsStringRaw(obj)
+            };
+            core::ptr::copy_nonoverlapping((*w).smallBuffer.as_ptr(), dest, pos as usize);
+        }
+        (*w).useSmallBuffer = 0;
+    }
+    (*w).allocated = allocated;
+    writerAsString(w).offset(pos as isize) as *mut c_void
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterFinish(
+    w: *mut AlifBytesWriter,
+    str_: *mut c_void,
+) -> *mut c_void {
+    let start = writerAsString(w);
+    let size = (str_ as *mut u8).offset_from(start) as AlifSizeT;
+
+    if size == 0 && (*w).useByteArray == 0 {
+        alifRustC_objects_bytesClear(core::ptr::addr_of_mut!((*w).buffer));
+        // Borrowed, not a new reference - the only return from `finish` that is.
+        return alifRustC_objects_bytesEmpty();
+    }
+    if (*w).useSmallBuffer != 0 {
+        return if (*w).useByteArray != 0 {
+            alifRustC_objects_byteArrayFromStringAndSize((*w).smallBuffer.as_ptr(), size)
+        } else {
+            alifRustObjects_bytesFromStringAndSize((*w).smallBuffer.as_ptr(), size)
+        };
+    }
+
+    let mut result = (*w).buffer;
+    (*w).buffer = core::ptr::null_mut(); // ownership transfer
+    if size != (*w).allocated {
+        if (*w).useByteArray != 0 {
+            if alifRustC_objects_byteArrayResize(result, size) != 0 {
+                alifRustC_objects_bytesClear(&mut result);
+                return core::ptr::null_mut();
+            }
+        } else if alifRustC_objects_bytesResize(&mut result, size) != 0 {
+            return core::ptr::null_mut();
+        }
+    }
+    result
+}
+
+/// `_alifBytes_fromSize`: the allocation every bytes value goes through.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromSize(
+    size: AlifSizeT,
+    useCalloc: AlifIntT,
+) -> *mut c_void {
+    if size == 0 {
+        return alifRustC_objects_bytesEmpty();
+    }
+    if size > SIZET_MAX - alifRustC_objects_bytesObjectSize() {
+        alifRustC_objects_bytesOverflowError(0);
+        return core::ptr::null_mut();
+    }
+    // Both `useCalloc` branches take the same allocation: the calloc is a "need
+    // review" comment in the reference. The only difference is the terminating NUL.
+    let op = alifRustC_objects_bytesAllocObject(size);
+    if op.is_null() {
+        return core::ptr::null_mut(); // no exception set, as in the reference
+    }
+    if useCalloc == 0 {
+        alifRustC_objects_bytesNullTerminate(op, size);
+    }
+    op
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromStringAndSize(
+    s: *const u8,
+    size: AlifSizeT,
+) -> *mut c_void {
+    if size < 0 {
+        alifRustC_objects_bytesNegativeSizeError();
+        return core::ptr::null_mut();
+    }
+    if size == 1 && !s.is_null() {
+        return alifRustC_objects_bytesCharSingleton(*s);
+    }
+    if size == 0 {
+        return alifRustC_objects_bytesEmpty();
+    }
+    let op = alifRustObjects_bytesFromSize(size, 0);
+    if op.is_null() || s.is_null() {
+        return op;
+    }
+    core::ptr::copy_nonoverlapping(s, alifRustC_objects_bytesAsStringRaw(op), size as usize);
+    op
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromString(s: *const u8) -> *mut c_void {
+    let size = core::ffi::CStr::from_ptr(s as *const core::ffi::c_char)
+        .to_bytes()
+        .len() as AlifSizeT;
+    if size > SIZET_MAX - alifRustC_objects_bytesObjectSize() {
+        alifRustC_objects_bytesOverflowError(1);
+        return core::ptr::null_mut();
+    }
+    if size == 0 {
+        return alifRustC_objects_bytesEmpty();
+    }
+    if size == 1 {
+        return alifRustC_objects_bytesCharSingleton(*s);
+    }
+    // Allocates directly, not through fromSize, and copies size + 1: the terminator
+    // comes from the source string.
+    let op = alifRustC_objects_bytesAllocObject(size);
+    if op.is_null() {
+        return core::ptr::null_mut();
+    }
+    core::ptr::copy_nonoverlapping(s, alifRustC_objects_bytesAsStringRaw(op), size as usize + 1);
+    op
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesAsStringAndSize(
+    o: *mut c_void,
+    strOut: *mut *mut u8,
+    lenOut: *mut AlifSizeT,
+) -> AlifIntT {
+    if strOut.is_null() {
+        return -1; // no exception set, as in the reference
+    }
+    if alifRustC_objects_bytesCheck(o) == 0 {
+        alifRustC_objects_bytesTypeError(o);
+        return -1;
+    }
+    let s = alifRustC_objects_bytesAsStringRaw(o);
+    *strOut = s;
+    if !lenOut.is_null() {
+        *lenOut = alifRustC_objects_bytesLen(o);
+    } else {
+        // The caller is about to treat the buffer as a C string, so an embedded null
+        // is refused here and only here.
+        let n = core::ffi::CStr::from_ptr(s as *const core::ffi::c_char)
+            .to_bytes()
+            .len() as AlifSizeT;
+        if n != alifRustC_objects_bytesLen(o) {
+            alifRustC_objects_bytesEmbeddedNullError();
+            return -1;
+        }
+    }
+    0
+}
+
+/// `bytes_length`. No reference count, no allocation: the size in the object header.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesLength(o: *mut c_void) -> AlifSizeT {
+    alifRustC_objects_bytesLen(o)
+}
+
+/// `bytes_compareEq`: 1 when the two are byte-identical, 0 otherwise.
+///
+/// The reference compares `val[0]` first and then `memcmp`s the whole range. On equal
+/// lengths that first byte is inside the range `memcmp` reads anyway, so this is the
+/// byte loop alone - and the loop covers the empty case, where `val[0]` is the
+/// terminator on both sides.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesCompareEq(
+    a: *mut c_void,
+    b: *mut c_void,
+) -> AlifIntT {
+    let len = alifRustC_objects_bytesLen(a);
+    if alifRustC_objects_bytesLen(b) != len {
+        return 0;
+    }
+    let pa = alifRustC_objects_bytesAsStringRaw(a);
+    let pb = alifRustC_objects_bytesAsStringRaw(b);
+    let mut i: AlifSizeT = 0;
+    while i < len {
+        if *pa.offset(i as isize) != *pb.offset(i as isize) {
+            return 0;
+        }
+        i += 1;
+    }
+    1
+}
+
+/// `bytes_hash`: the cached hash, computed once and written back.
+///
+/// The cache field starts at -1 and is the object's own storage, so a second call
+/// reads it instead of rehashing. The write-back is the whole point of the function.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesHash(o: *mut c_void) -> AlifSizeT {
+    let mut h = alifRustC_objects_bytesHashField(o);
+    if h == -1 {
+        h = alifRustC_objects_hashBuffer(
+            alifRustC_objects_bytesAsStringRaw(o),
+            alifRustC_objects_bytesLen(o),
+        );
+        alifRustC_objects_bytesSetHashField(o, h);
+    }
+    h
+}
+
+/// `alifBytes_repr`: `b'...'` with the quoting rules the reference uses.
+///
+/// Two passes over the value, exactly as the reference: the first counts the output
+/// size (quotes are escaped only when the quote character is the one chosen), the
+/// second writes it. The quote is `'` unless smart quotes are on, there is a single
+/// quote in the value and no double quote - then it flips to `"`, which is why the
+/// first pass has to count single quotes twice in the escape term.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesRepr(
+    o: *mut c_void,
+    smartquotes: AlifIntT,
+) -> *mut c_void {
+    let length = alifRustC_objects_bytesLen(o);
+    let s = alifRustC_objects_bytesAsStringRaw(o);
+
+    let mut newsize: AlifSizeT = 3; // b''
+    let mut squotes: AlifSizeT = 0;
+    let mut dquotes: AlifSizeT = 0;
+    let mut i: AlifSizeT = 0;
+    while i < length {
+        let c = *s.offset(i as isize);
+        let incr: AlifSizeT = match c {
+            b'\'' => {
+                squotes += 1;
+                1
+            }
+            b'"' => {
+                dquotes += 1;
+                1
+            }
+            b'\\' | b'\t' | b'\n' | b'\r' => 2,
+            _ => {
+                if c < b' ' || c >= 0x7f {
+                    4
+                } else {
+                    1
+                }
+            }
+        };
+        if newsize > SIZET_MAX - incr {
+            alifRustC_objects_bytesReprOverflowError();
+            return core::ptr::null_mut();
+        }
+        newsize += incr;
+        i += 1;
+    }
+
+    let mut quote: u8 = b'\'';
+    if smartquotes != 0 && squotes != 0 && dquotes == 0 {
+        quote = b'"';
+    }
+    if squotes != 0 && quote == b'\'' {
+        if newsize > SIZET_MAX - squotes {
+            alifRustC_objects_bytesReprOverflowError();
+            return core::ptr::null_mut();
+        }
+        newsize += squotes;
+    }
+
+    let v = alifRustC_objects_uStrNew(newsize, 127);
+    if v.is_null() {
+        return core::ptr::null_mut();
+    }
+    let mut p = alifRustC_objects_uStr1ByteData(v);
+    *p = b'b';
+    *p.add(1) = quote;
+    p = p.add(2);
+
+    i = 0;
+    while i < length {
+        let c = *s.offset(i as isize);
+        if c == quote || c == b'\\' {
+            *p = b'\\';
+            *p.add(1) = c;
+            p = p.add(2);
+        } else if c == b'\t' {
+            *p = b'\\';
+            *p.add(1) = b't';
+            p = p.add(2);
+        } else if c == b'\n' {
+            *p = b'\\';
+            *p.add(1) = b'n';
+            p = p.add(2);
+        } else if c == b'\r' {
+            *p = b'\\';
+            *p.add(1) = b'r';
+            p = p.add(2);
+        } else if c < b' ' || c >= 0x7f {
+            *p = b'\\';
+            *p.add(1) = b'x';
+            *p.add(2) = alifRustC_objects_hexDigit(((c & 0xf0) >> 4) as AlifIntT);
+            *p.add(3) = alifRustC_objects_hexDigit((c & 0x0f) as AlifIntT);
+            p = p.add(4);
+        } else {
+            *p = c;
+            p = p.add(1);
+        }
+        i += 1;
+    }
+    *p = quote;
+    v
+}
+
+/// `bytes_subscript`: one index, or a slice.
+///
+/// The index path returns a fresh int for one byte; the slice path has three shapes,
+/// and the two shortcuts in it are the reference's: an empty slice returns the empty
+/// singleton **borrowed**, and a whole-value slice of an exact bytes returns `self`
+/// with a new reference. The stepped path allocates the result first and fills it
+/// byte by byte, because the indices are not contiguous.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesSubscript(
+    op: *mut c_void,
+    item: *mut c_void,
+) -> *mut c_void {
+    let len = alifRustC_objects_bytesLen(op);
+
+    if alifRustC_objects_indexCheck(item) != 0 {
+        let mut i = alifRustC_objects_asSizeTIndex(item);
+        if i == -1 && alifRustC_objects_errOccurred() != 0 {
+            return core::ptr::null_mut();
+        }
+        if i < 0 {
+            i += len;
+        }
+        if i < 0 || i >= len {
+            alifRustC_objects_bytesIndexOutOfRangeError();
+            return core::ptr::null_mut();
+        }
+        let c = *alifRustC_objects_bytesAsStringRaw(op).offset(i as isize);
+        return alifRustC_objects_longFromUnsignedChar(c);
+    }
+
+    if alifRustC_objects_sliceCheck(item) == 0 {
+        alifRustC_objects_bytesSubscriptTypeError(item);
+        return core::ptr::null_mut();
+    }
+
+    let mut start: AlifSizeT = 0;
+    let mut stop: AlifSizeT = 0;
+    let mut step: AlifSizeT = 0;
+    if alifRustObjects_sliceUnpack(item, &mut start, &mut stop, &mut step) < 0 {
+        return core::ptr::null_mut();
+    }
+    let slicelength = alifRustObjects_sliceAdjustIndices(len, &mut start, &mut stop, step);
+
+    if slicelength <= 0 {
+        return alifRustC_objects_emptyBytesConstant();
+    }
+    if start == 0 && step == 1 && slicelength == len && alifRustC_objects_bytesCheckExact(op) != 0 {
+        return alifRustC_objects_newref(op);
+    }
+    if step == 1 {
+        return alifRustObjects_bytesFromStringAndSize(
+            alifRustC_objects_bytesAsStringRaw(op).offset(start as isize),
+            slicelength,
+        );
+    }
+
+    let source = alifRustC_objects_bytesAsStringRaw(op);
+    let result = alifRustObjects_bytesFromStringAndSize(core::ptr::null(), slicelength);
+    if result.is_null() {
+        return core::ptr::null_mut();
+    }
+    let dest = alifRustC_objects_bytesAsStringRaw(result);
+    let mut cur = start;
+    let mut i: AlifSizeT = 0;
+    while i < slicelength {
+        *dest.offset(i as isize) = *source.offset(cur as isize);
+        cur += step;
+        i += 1;
+    }
+    result
+}
+
+// ---------------------------------------------------------------- AlifObject
+//
+// The first set of the refcount family, and the only one that touches no refcount
+// decision: initialisation. `benchmarks/eval/alifobject-init-checklist.md` is the
+// contract, including the line it records as unobservable in this tree - the type's
+// own reference count, which is carried here verbatim because no program in the
+// corpus can tell whether it is there, and deleting it as dead code would be wrong.
+
+extern "C" {
+    fn alifRustC_objects_setType(op: *mut c_void, tp: *mut c_void);
+    fn alifRustC_objects_incRefType(tp: *mut c_void);
+    fn alifRustC_objects_newReference(op: *mut c_void);
+    fn alifRustC_objects_setSize(op: *mut c_void, size: AlifSizeT);
+    fn alifRustC_objects_objectSize(tp: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_objAlloc(size: AlifSizeT) -> *mut c_void;
+}
+
+/// `alifObject_init`: a null object comes back null with **no exception set** - the
+/// reference's `alifErr_noMemory` is commented out - so the caller sees a null, not a
+/// MemoryError. Kept identical on purpose.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectInit(
+    op: *mut c_void,
+    tp: *mut c_void,
+) -> *mut c_void {
+    if op.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_setType(op, tp);
+    // The type's own reference count. Only heap types move here, and no program in the
+    // corpus can observe the difference (see the checklist) - so this line is carried
+    // verbatim and is not provable by the gate.
+    alifRustC_objects_incRefType(tp);
+    alifRustC_objects_newReference(op);
+    op
+}
+
+/// `alifObject_initVar`: the same, then the var-object size, which is written after the
+/// reference count is already 1.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectInitVar(
+    op: *mut c_void,
+    tp: *mut c_void,
+    size: AlifSizeT,
+) -> *mut c_void {
+    if op.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustObjects_objectInit(op, tp);
+    alifRustC_objects_setSize(op, size);
+    op
+}
+
+/// `alifObject_new`: allocate, then the same initialisation. Allocation failure returns
+/// null with no exception, as in the reference.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectNew(tp: *mut c_void) -> *mut c_void {
+    let op = alifRustC_objects_objAlloc(alifRustC_objects_objectSize(tp));
+    if op.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustObjects_objectInit(op, tp)
+}
+
+// The increment side: `new_reference` and its two public aliases.
+//
+// Six field writes and a tracer hook, and about 600,000 calls per corpus. There is no
+// branch to hide in and no output to compare, so the evidence for this function is not
+// the gate alone - it is the gate plus a call-count instrument run before and after,
+// and a sabotage that makes a fresh object look alive or dead.
+//
+// `refLocal = 1` is the reference the caller now owns: a port that leaves it at zero
+// frees the object on its first decref, and a port that writes it twice leaks.
+
+extern "C" {
+    fn alifRustC_objects_threadID() -> usize;
+    fn alifRustC_objects_setThreadID(op: *mut c_void, id: usize);
+    fn alifRustC_objects_setPadding(op: *mut c_void);
+    fn alifRustC_objects_setMutexZero(op: *mut c_void);
+    fn alifRustC_objects_setGCBitsZero(op: *mut c_void);
+    fn alifRustC_objects_setRefLocal(op: *mut c_void, v: u32);
+    fn alifRustC_objects_setRefShared(op: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_refTraceCreate(op: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_newReference(op: *mut c_void) {
+    alifRustC_objects_setThreadID(op, alifRustC_objects_threadID());
+    alifRustC_objects_setPadding(op);
+    alifRustC_objects_setMutexZero(op);
+    alifRustC_objects_setGCBitsZero(op);
+    alifRustC_objects_setRefLocal(op, 1);
+    alifRustC_objects_setRefShared(op, 0);
+    // The tracer is a no-op unless one is installed, and none is in this tree. It is
+    // still called: the hook is part of the contract, not of the current build.
+    alifRustC_objects_refTraceCreate(op);
+}
+
+// The hash dispatcher. The work is in each type's own `hash` slot; what moves here is
+// the order the reference asks in: slot if present, else ready the type and ask again,
+// else the not-implemented error. 823 programs reach it and the call count is 230,000,
+// so this is a dispatcher on a hot path rather than a leaf.
+extern "C" {
+    fn alifRustC_objects_typeOf(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_typeHashSlot(tp: *mut c_void) -> *const c_void;
+    fn alifRustC_objects_callHash(tp: *mut c_void, o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_typeIsReady(tp: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_typeReady(tp: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_hashNotImplemented(o: *mut c_void) -> AlifSizeT;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectHash(v: *mut c_void) -> AlifSizeT {
+    let tp = alifRustC_objects_typeOf(v);
+    if !alifRustC_objects_typeHashSlot(tp).is_null() {
+        return alifRustC_objects_callHash(tp, v);
+    }
+    // Not ready yet: ready it and ask once more. A type that is readied here can gain a
+    // hash slot, and a type that cannot be readied reports its own failure as -1.
+    if alifRustC_objects_typeIsReady(tp) == 0 {
+        if alifRustC_objects_typeReady(tp) < 0 {
+            return -1;
+        }
+        if !alifRustC_objects_typeHashSlot(tp).is_null() {
+            return alifRustC_objects_callHash(tp, v);
+        }
+    }
+    alifRustC_objects_hashNotImplemented(v)
+}
+
+// repr and str: two dispatchers that look alike and are not.
+//
+// benchmarks/eval/alifobject-repr-checklist.md is the contract. The three differences that
+// are behaviour, not style: an exact text returns itself with a new reference before any
+// slot is consulted; a missing str slot falls back to repr, not to a placeholder; and the
+// recursion guard must be left on every path out, including the one that returns null.
+
+extern "C" {
+    fn alifRustC_objects_uStrFromCStr(s: *const u8) -> *mut c_void;
+    fn alifRustC_objects_uStrFromObjectAddress(tp: *mut c_void, v: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_enterRecursive(kind: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_leaveRecursive();
+    fn alifRustC_objects_typeReprSlot(tp: *mut c_void) -> *const c_void;
+    fn alifRustC_objects_callRepr(tp: *mut c_void, v: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_typeStrSlot(tp: *mut c_void) -> *const c_void;
+    fn alifRustC_objects_callStr(tp: *mut c_void, v: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_isUStr(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_reprResultTypeError(res: *mut c_void);
+    fn alifRustC_objects_strResultTypeError(res: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectRepr(v: *mut c_void) -> *mut c_void {
+    if v.is_null() {
+        return alifRustC_objects_uStrFromCStr(b"<nullptr>\0".as_ptr());
+    }
+    let tp = alifRustC_objects_typeOf(v);
+    if alifRustC_objects_typeReprSlot(tp).is_null() {
+        // The placeholder carries the object's address, so its text differs per run. It is
+        // kept in C++ so the format string is not duplicated across two languages.
+        return alifRustC_objects_uStrFromObjectAddress(tp, v);
+    }
+    if alifRustC_objects_enterRecursive(0) != 0 {
+        return core::ptr::null_mut();
+    }
+    let res = alifRustC_objects_callRepr(tp, v);
+    // Left before any return: a raised depth counter makes every later call in this thread
+    // fail, which looks like an unrelated bug much later.
+    alifRustC_objects_leaveRecursive();
+    if res.is_null() {
+        return core::ptr::null_mut();
+    }
+    if alifRustC_objects_isUStr(res) == 0 {
+        alifRustC_objects_reprResultTypeError(res);
+        alifRustC_objects_decref(res);
+        return core::ptr::null_mut();
+    }
+    res
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectStr(v: *mut c_void) -> *mut c_void {
+    if v.is_null() {
+        return alifRustC_objects_uStrFromCStr(b"<nullptr>\0".as_ptr());
+    }
+    if alifRustC_objects_isExactUStr(v) != 0 {
+        // An exact text is its own string: a new reference, no slot, no copy.
+        return alifRustC_objects_newref(v);
+    }
+    let tp = alifRustC_objects_typeOf(v);
+    if alifRustC_objects_typeStrSlot(tp).is_null() {
+        return alifRustObjects_objectRepr(v);
+    }
+    if alifRustC_objects_enterRecursive(1) != 0 {
+        return core::ptr::null_mut();
+    }
+    let res = alifRustC_objects_callStr(tp, v);
+    alifRustC_objects_leaveRecursive();
+    if res.is_null() {
+        return core::ptr::null_mut();
+    }
+    if alifRustC_objects_isUStr(res) == 0 {
+        alifRustC_objects_strResultTypeError(res);
+        alifRustC_objects_decref(res);
+        return core::ptr::null_mut();
+    }
+    res
+}
+
+// ---------------------------------------------------------------- the AlifMemory mirror
+//
+// The allocator's state is a C++ class (`AlifMemory _alifMem_`) that every allocation reads
+// and writes: frag index, the fragment block, the free-segment list, the block pointers and
+// the two counters. Rust cannot reach it field by field through bridges at the rate the
+// allocator is called, so it gets a mirror here - and a mirror is only safe if its offsets
+// are checked against the C++ ones at startup, which is what `memoryLayoutCheck` does.
+//
+// An assertion that has never fired has not been checked: it was broken deliberately once
+// (see benchmarks/eval/alifmemory-mirror.md) and the failure was the expected one.
+
+#[repr(C)]
+pub struct AlifFragsBlock {
+    pub freeSize: usize,
+    pub fSegs: *mut u8,
+}
+
+#[repr(C)]
+pub struct AlifMemoryMirror {
+    pub fragIdx: usize,
+    pub fragMem: AlifFragsBlock,
+    pub curSegIdx: usize,
+    pub freedSegms: *mut u8,
+    pub freeBlocksNum: usize,
+    pub headBlock: *mut u8,
+    pub currentBlock: *mut u8,
+    pub rawAllocSize: usize,
+    pub objNums: usize,
+}
+
+extern "C" {
+    fn alifRustC_objects_memoryLayout(out: *mut usize);
+}
+
+/// Returns 0 when the mirror matches the C++ layout, or the 1-based index of the first field
+/// that does not. Called once at memory init, so a mismatch stops every program at startup
+/// rather than corrupting the heap later.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
+    let mut got = [0usize; 10];
+    alifRustC_objects_memoryLayout(got.as_mut_ptr());
+
+    let want: [usize; 10] = [
+        core::mem::size_of::<AlifMemoryMirror>(),
+        core::mem::offset_of!(AlifMemoryMirror, fragIdx),
+        core::mem::offset_of!(AlifMemoryMirror, fragMem),
+        core::mem::offset_of!(AlifMemoryMirror, curSegIdx),
+        core::mem::offset_of!(AlifMemoryMirror, freedSegms),
+        core::mem::offset_of!(AlifMemoryMirror, freeBlocksNum),
+        core::mem::offset_of!(AlifMemoryMirror, headBlock),
+        core::mem::offset_of!(AlifMemoryMirror, currentBlock),
+        core::mem::offset_of!(AlifMemoryMirror, rawAllocSize),
+        core::mem::offset_of!(AlifMemoryMirror, objNums),
+    ];
+
+    let mut i = 0;
+    while i < 10 {
+        if got[i] != want[i] {
+            return (i as AlifIntT) + 1;
+        }
+        i += 1;
+    }
+    0
+}

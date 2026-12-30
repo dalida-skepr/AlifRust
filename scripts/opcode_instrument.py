@@ -120,15 +120,42 @@ def path(rel):
     return os.path.join(ROOT, rel)
 
 
+def evalLoopGone():
+    """True when the C++ frame-default loop is no longer in the tree.
+
+    The loop was replaced by the Rust one; the file is still here, the function is
+    not. The DISPATCH tick and the OPTICK histogram were hooks into that loop, so
+    with no loop they measure nothing, and patching them fails on a missing anchor
+    rather than on anything real."""
+    text = open(path(EVAL), encoding='utf-8').read()
+    return EVAL_ANCHOR not in text
+
+
 def applied():
-    macros = open(path(MACROS), encoding='utf-8').read()
     code = open(path(CODE), encoding='utf-8').read()
-    return '_alifOpcodeTick' in macros and 'ALIF_OPCODE_DUMP' in code
+    if 'ALIF_OPCODE_DUMP' not in code:
+        return False
+    if evalLoopGone():
+        return True
+    macros = open(path(MACROS), encoding='utf-8').read()
+    return '_alifOpcodeTick' in macros
 
 
 def apply():
     if applied():
         print('already applied')
+        return 0
+    if evalLoopGone():
+        # Only the dump hook. It lives in the code-object constructor, which is
+        # compiler side and still C++, so the emitted set is still measurable; the
+        # count hook measured the loop that is gone.
+        text = open(path(CODE), encoding='utf-8').read()
+        if CODE_OLD not in text:
+            print('anchor missing in %s' % CODE)
+            return 1
+        open(path(CODE), 'w', encoding='utf-8').write(text.replace(CODE_OLD, CODE_NEW, 1))
+        print('applied (dump only: the C++ eval loop is gone, so the count hook has '
+              'nothing to count)')
         return 0
     for rel, old, new in ((MACROS, MACROS_OLD, MACROS_NEW), (MACROS, SAME_OLD, SAME_NEW),
                           (CODE, CODE_OLD, CODE_NEW)):
@@ -164,7 +191,10 @@ def main():
         return apply()
     if args.revert:
         return revert()
-    print('applied' if applied() else 'clean')
+    state = 'applied' if applied() else 'clean'
+    if evalLoopGone():
+        state += ' (dump hook only: the C++ eval loop is gone)'
+    print(state)
     return 0
 
 

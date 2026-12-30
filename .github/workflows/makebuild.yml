@@ -367,15 +367,20 @@ jobs:
           test -x build/alif
 
   opcode-emission:
-    # continue-on-error: this job measures a C++ loop that no longer exists. Its
-    # script instruments AlifEval.cpp and builds a C++ counting binary, and both
-    # went with the loop at 3e369395, so it cannot run at all. Its target moved:
-    # the Rust compiler has to emit the same ALIF_OPCODE_DUMP the instrumented C++
-    # build produced, and that is a work item in the compiler lane, not a CI tweak.
-    # Kept, red and visible, so the gap is not forgotten; the coverage check that
-    # still means something (Rust arms against the frozen C++ set) runs in
-    # linux-build and fails the build on a real hole.
-    continue-on-error: true
+    # Fails when the compiler emits an opcode the pinned map does not list, or one the
+    # Rust dispatch has no arm for.
+    #
+    # It used to build a C++ counting binary and compare the switch's TARGET blocks.
+    # The loop is gone (the frame-default function was replaced by the Rust one), so
+    # the check was red on every run for days and the job said continue-on-error. It
+    # now measures what the compiler itself emits - the code-object constructor's
+    # ALIF_OPCODE_DUMP hook, which is compiler side and still C++ - and compares that
+    # set against rust-port/eval/src/evalLoop.rs. No C++ loop, no counting binary.
+    #
+    # Two emitted opcodes have no Rust arm and do not fail: CALL_INTRINSIC_2 and
+    # MAP_ADD are language defects recorded in documents/opcode-gaps.md, where the
+    # reference segfaults on the same programs. They are listed in the check's
+    # EXCEPTIONS table with their record, so a third one fails the build.
     runs-on: ubuntu-22.04
     defaults:
       run:
