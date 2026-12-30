@@ -7,6 +7,7 @@
 
 mod cell;
 mod code;
+mod descr;
 mod layout;
 mod method;
 pub use layout::*;
@@ -2739,6 +2740,12 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     let methBad = method::layoutMismatch();
     if methBad != 0 {
         return methBad + 200;
+    }
+
+    // The descriptor shapes.
+    let descrBad = descr::layoutMismatch();
+    if descrBad != 0 {
+        return descrBad + 220;
     }
     0
 }

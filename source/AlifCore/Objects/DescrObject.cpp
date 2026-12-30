@@ -19,10 +19,14 @@
 
 
 
+extern "C" {
+	AlifObject* alifRustDescr_name(void*);
+	AlifObject* alifRustDescr_new(AlifIntT, void*, const char*);
+	AlifObject* alifRustDescr_newMethod(void*, void*);
+}
+
 static AlifObject* descr_name(AlifDescrObject *descr) { // 32
-	if (descr->name != nullptr and ALIFUSTR_CHECK(descr->name))
-		return descr->name;
-	return nullptr;
+	return alifRustDescr_name((void*)descr);
 }
 
 
@@ -456,65 +460,20 @@ AlifTypeObject _alifWrapperDescrType_ = { // 867
 
 static AlifDescrObject* descr_new(AlifTypeObject* descrtype,
 	AlifTypeObject* type, const char* name) { // 905
-	AlifDescrObject* descr{};
-
-	descr = (AlifDescrObject*)alifType_genericAlloc(descrtype, 0);
-	if (descr != nullptr) {
-		alifObject_setDeferredRefcount((AlifObject*)descr);
-		descr->type = (AlifTypeObject*)ALIF_XNEWREF(type);
-		descr->name = alifUStr_internFromString(name);
-		if (descr->name == nullptr) {
-			ALIF_SETREF(descr, nullptr);
-		}
-		else {
-			descr->qualname = nullptr;
-		}
-	}
-	return descr;
+	// النوع يُمرَّر برقم لأن لكل نوع عنوانًا واحدًا يبقى في ++C.
+	AlifIntT which = 0;
+	if (descrtype == &_alifMethodDescrType_) which = 1;
+	else if (descrtype == &_alifClassMethodDescrType_) which = 2;
+	else if (descrtype == &_alifMemberDescrType_) which = 3;
+	else if (descrtype == &_alifGetSetDescrType_) which = 4;
+	else if (descrtype == &_alifWrapperDescrType_) which = 5;
+	return (AlifDescrObject*)alifRustDescr_new(which, (void*)type, name);
 }
 
 
 AlifObject* alifDescr_newMethod(AlifTypeObject* type, AlifMethodDef* method) { // 925
-	VectorCallFunc vectorcall{};
-	switch (method->flags & (METHOD_VARARGS | METHOD_FASTCALL | METHOD_NOARGS |
-		METHOD_O | METHOD_KEYWORDS | METHOD_METHOD))
-	{
-	case METHOD_VARARGS:
-		vectorcall = method_vectorCallVarArgs;
-		break;
-	case METHOD_VARARGS | METHOD_KEYWORDS:
-		vectorcall = method_vectorCallVarArgsKeywords;
-		break;
-	case METHOD_FASTCALL:
-		vectorcall = method_vectorCallFastCall;
-		break;
-	case METHOD_FASTCALL | METHOD_KEYWORDS:
-		vectorcall = method_vectorCallFastCallKeywords;
-		break;
-	case METHOD_NOARGS:
-		vectorcall = method_vectorCallNoArgs;
-		break;
-	case METHOD_O:
-		vectorcall = method_vectorCallO;
-		break;
-	case METHOD_METHOD | METHOD_FASTCALL | METHOD_KEYWORDS:
-		vectorcall = method_vectorCallFastCallKeywordsMethod;
-		break;
-	default:
-		alifErr_format(_alifExcSystemError_,
-			"الدالة %s(): استدعاء أعلام غير صحيحة", method->name);
-		return nullptr;
-	}
-
-	AlifMethodDescrObject* descr{};
-
-	descr = (AlifMethodDescrObject*)descr_new(&_alifMethodDescrType_,
-		type, method->name);
-	if (descr != nullptr) {
-		descr->method = method;
-		descr->vectorCall = vectorcall;
-	}
-	return (AlifObject*)descr;
+	// نُقلت إلى رست: اختيار نقطة الاستدعاء من الأعلام، ثم بناء الواصف.
+	return alifRustDescr_newMethod((void*)type, (void*)method);
 }
 
 
@@ -803,3 +762,64 @@ AlifTypeObject _alifPropertyType_ = { // 2038
 
 
 
+
+extern "C" {
+	AlifObject* alifRustC_descr_genericAlloc(AlifIntT _which) {
+		AlifTypeObject* tp = nullptr;
+		switch (_which) {
+		case 0: return nullptr;
+		case 1: tp = &_alifMethodDescrType_; break;
+		case 2: tp = &_alifClassMethodDescrType_; break;
+		case 3: tp = &_alifMemberDescrType_; break;
+		case 4: tp = &_alifGetSetDescrType_; break;
+		case 5: tp = &_alifWrapperDescrType_; break;
+		}
+		return (AlifObject*)alifType_genericAlloc(tp, 0);
+	}
+
+	void alifRustC_descr_setDeferredRefcount(void* _o) {
+		alifObject_setDeferredRefcount((AlifObject*)_o);
+	}
+
+	AlifObject* alifRustC_descr_internFromString(const char* _s) {
+		return alifUStr_internFromString(_s);
+	}
+
+	void* alifRustC_descr_methodVectorCall(AlifIntT _which) {
+		switch (_which) {
+		case 0: return (void*)method_vectorCallVarArgs;
+		case 1: return (void*)method_vectorCallVarArgsKeywords;
+		case 2: return (void*)method_vectorCallFastCall;
+		case 3: return (void*)method_vectorCallFastCallKeywords;
+		case 4: return (void*)method_vectorCallNoArgs;
+		case 5: return (void*)method_vectorCallO;
+		case 6: return (void*)method_vectorCallFastCallKeywordsMethod;
+		}
+		return nullptr;
+	}
+
+	void alifRustC_descr_badFlagsError(const char* _name) {
+		alifErr_format(_alifExcSystemError_,
+			"الدالة %s(): استدعاء أعلام غير صحيحة", _name);
+	}
+
+	AlifIntT alifRustC_descr_isUStr(void* _o) {
+		return ALIFUSTR_CHECK((AlifObject*)_o) ? 1 : 0;
+	}
+
+	void alifRustC_descr_release(void* _o) {
+		ALIF_DECREF((AlifObject*)_o);
+	}
+
+	void alifRustC_descr_layout(AlifUSizeT* _out) {
+		_out[0] = sizeof(AlifDescrObject);
+		_out[1] = offsetof(AlifDescrObject, type);
+		_out[2] = offsetof(AlifDescrObject, name);
+		_out[3] = offsetof(AlifDescrObject, qualname);
+		_out[4] = sizeof(AlifMethodDescrObject);
+		_out[5] = offsetof(AlifMethodDescrObject, method);
+		_out[6] = offsetof(AlifMethodDescrObject, vectorCall);
+		_out[7] = sizeof(AlifObject);
+		_out[8] = offsetof(AlifObject, type);
+	}
+}
