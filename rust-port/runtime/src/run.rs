@@ -1881,3 +1881,64 @@ pub unsafe extern "C" fn alifRustRun_listMergeAt(ms: *mut MergeState, i_in: i64)
         )
     }
 }
+
+/// `powerLoop` — رتبة الدمج لنقطتين في مخطّط القوى (powersort).
+unsafe fn power_loop(s1: i64, n1: i64, n2: i64, n: i64) -> c_int {
+    let mut result: c_int = 0;
+    let mut a = 2 * s1 + n1;
+    let mut b = a + n1 + n2;
+    loop {
+        result += 1;
+        if a >= n {
+            a -= n;
+            b -= n;
+        } else if b >= n {
+            break;
+        }
+        a <<= 1;
+        b <<= 1;
+    }
+    result
+}
+
+/// `found_newRun(ms, n2)` — يحسب رتبة المقطع الجديد ويُدمج ما يجب قبل دفعه.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listFoundNewRun(ms: *mut MergeState, n2: i64) -> c_int {
+    ensure_merge_layout();
+    if (*ms).n_ != 0 {
+        let idx = ((*ms).n_ - 1) as usize;
+        let s1 = (*ms).pending[idx]
+            .base
+            .keys
+            .offset_from((*ms).base_keys) as i64;
+        let n1 = (*ms).pending[idx].len_;
+        let power = power_loop(s1, n1, n2, (*ms).list_len);
+        while (*ms).n_ > 1
+            && (*ms).pending[((*ms).n_ - 2) as usize].power > power
+        {
+            if alifRustRun_listMergeAt(ms, (*ms).n_ as i64 - 2) < 0 {
+                return -1;
+            }
+        }
+        (*ms).pending[((*ms).n_ - 1) as usize].power = power;
+    }
+    0
+}
+
+/// `merge_forceCollapse(ms)` — يدمج ما تبقّى من مقاطع حتى يبقى واحد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listMergeForceCollapse(ms: *mut MergeState) -> c_int {
+    ensure_merge_layout();
+    while (*ms).n_ > 1 {
+        let mut n = (*ms).n_ - 2;
+        if n > 0
+            && (*ms).pending[(n - 1) as usize].len_ < (*ms).pending[(n + 1) as usize].len_
+        {
+            n -= 1;
+        }
+        if alifRustRun_listMergeAt(ms, n as i64) < 0 {
+            return -1;
+        }
+    }
+    0
+}

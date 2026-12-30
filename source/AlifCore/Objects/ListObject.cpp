@@ -1938,6 +1938,7 @@ static AlifIntT powerLoop(AlifSizeT _s1, AlifSizeT _n1, AlifSizeT _n2, AlifSizeT
 	return result;
 }
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT found_newRun(MergeState* _ms, AlifSizeT _n2) { // 2565
 	if (_ms->n_) {
 		SSlice* p_ = _ms->pending;
@@ -1952,8 +1953,16 @@ static AlifIntT found_newRun(MergeState* _ms, AlifSizeT _n2) { // 2565
 	}
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int32_t alifRustRun_listFoundNewRun(void*, int64_t);
+}
+static AlifIntT found_newRun(MergeState* _ms, AlifSizeT _n2) { // 2565
+	return (AlifIntT)alifRustRun_listFoundNewRun((void*)_ms, (int64_t)_n2);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
-
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT merge_forceCollapse(MergeState* _ms) { // 2590
 	SSlice* p_ = _ms->pending;
 	while (_ms->n_ > 1) {
@@ -1965,6 +1974,14 @@ static AlifIntT merge_forceCollapse(MergeState* _ms) { // 2590
 	}
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int32_t alifRustRun_listMergeForceCollapse(void*);
+}
+static AlifIntT merge_forceCollapse(MergeState* _ms) { // 2590
+	return (AlifIntT)alifRustRun_listMergeForceCollapse((void*)_ms);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static AlifSizeT merge_computeMinRun(AlifSizeT _n) { // 2616
 	AlifSizeT r_ = 0;
