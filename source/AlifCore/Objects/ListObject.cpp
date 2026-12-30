@@ -911,7 +911,16 @@ static AlifIntT list_extendFast(AlifListObject* _self, AlifObject* _iterable) { 
 
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listExtendIterLockHeld(void*, void*);
+}
+#endif
+
 static AlifIntT listExtendIter_lockHeld(AlifListObject* _self, AlifObject* _iterable) { // 1157
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listExtendIterLockHeld((void*)_self, (void*)_iterable);
+#else
 	AlifObject* it = alifObject_getIter(_iterable);
 	if (it == nullptr) {
 		return -1;
@@ -982,6 +991,7 @@ static AlifIntT listExtendIter_lockHeld(AlifListObject* _self, AlifObject* _iter
 error:
 	ALIF_DECREF(it);
 	return -1;
+#endif
 }
 
 
@@ -1326,6 +1336,38 @@ extern "C" void* alifRustC_lsNewPrealloc(AlifSizeT _n) {
 
 extern "C" void alifRustC_lsRefcntAddN(void* _o, AlifSizeT _n) {
 	ALIF_REFCNTADD((AlifObject*)_o, _n);
+}
+
+extern "C" void* alifRustC_lsGetIter(void* _o) {
+	return (void*)alifObject_getIter((AlifObject*)_o);
+}
+
+extern "C" void* alifRustC_lsIterNextFn(void* _it) {
+	return (void*)(*ALIF_TYPE((AlifObject*)_it)->iterNext);
+}
+
+extern "C" AlifSizeT alifRustC_lsLengthHint(void* _o, AlifSizeT _d) {
+	return alifObject_lengthHint((AlifObject*)_o, _d);
+}
+
+extern "C" void alifRustC_lsAtomicStoreTakeRef(void** _slot, void* _o) {
+	alifAtomic_storePtrRelease((AlifObject**)_slot, (AlifObject*)_o);
+}
+
+extern "C" AlifIntT alifRustC_lsAppendTakeRef(void* _l, void* _o) {
+	return alifList_appendTakeRef((AlifListObject*)_l, (AlifObject*)_o);
+}
+
+extern "C" AlifIntT alifRustC_lsErrOccurred(void) {
+	return alifErr_occurred() != nullptr ? 1 : 0;
+}
+
+extern "C" AlifIntT alifRustC_lsErrMatchesStopIteration(void) {
+	return alifErr_exceptionMatches(_alifExcStopIteration_);
+}
+
+extern "C" void alifRustC_lsErrClear(void) {
+	alifErr_clear();
 }
 
 extern "C" AlifIntT alifRustC_lsPreallocateExact(void* _a, AlifSizeT _n) {

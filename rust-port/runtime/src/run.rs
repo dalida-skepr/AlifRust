@@ -1468,6 +1468,89 @@ pub unsafe extern "C" fn alifRustRun_reverseSlice(lo: *mut P, hi: *mut P) {
     }
 }
 
+extern "C" {
+    fn alifRustC_lsGetIter(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_lsIterNextFn(it: *mut c_void) -> *mut c_void;
+    fn alifRustC_lsLengthHint(o: *mut c_void, d: i64) -> i64;
+    fn alifRustC_lsAtomicStoreTakeRef(slot: *mut P, o: *mut c_void);
+    fn alifRustC_lsAppendTakeRef(l: *mut c_void, o: *mut c_void) -> c_int;
+    fn alifRustC_lsErrOccurred() -> c_int;
+    fn alifRustC_lsErrMatchesStopIteration() -> c_int;
+    fn alifRustC_lsErrClear();
+}
+
+unsafe fn list_allocated(a: *mut c_void) -> i64 {
+    *((a as *mut u8).add(LIST_ITEM_OFF + core::mem::size_of::<P>()) as *mut i64)
+}
+
+/// `listExtendIter_lockHeld(self, iterable)` — مدّ القائمة من مكرّر حتى نهايته.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listExtendIterLockHeld(
+    self_: *mut c_void,
+    iterable: *mut c_void,
+) -> c_int {
+    ensure_list_layout();
+    let it = alifRustC_lsGetIter(iterable);
+    if it.is_null() {
+        return -1;
+    }
+    let next_fn: unsafe extern "C" fn(*mut c_void) -> *mut c_void =
+        core::mem::transmute(alifRustC_lsIterNextFn(it));
+
+    let n = alifRustC_lsLengthHint(iterable, 8);
+    if n < 0 {
+        alifRustC_lsDecRef(it);
+        return -1;
+    }
+    let m = alifRustC_lsSizeGet(self_);
+    if m > i64::MAX - n {
+        // m + n فاض، نتجاهل التقدير
+    } else if list_items(self_).is_null() {
+        if n != 0 && alifRustC_lsPreallocateExact(self_, n) < 0 {
+            alifRustC_lsDecRef(it);
+            return -1;
+        }
+    } else {
+        if alifRustC_lsListResize(self_, m + n) < 0 {
+            alifRustC_lsDecRef(it);
+            return -1;
+        }
+        alifRustC_lsSizeSet(self_, m);
+    }
+
+    loop {
+        let item = next_fn(it);
+        if item.is_null() {
+            if alifRustC_lsErrOccurred() != 0 {
+                if alifRustC_lsErrMatchesStopIteration() != 0 {
+                    alifRustC_lsErrClear();
+                } else {
+                    alifRustC_lsDecRef(it);
+                    return -1;
+                }
+            }
+            break;
+        }
+        let size = alifRustC_lsSizeGet(self_);
+        if size < list_allocated(self_) {
+            let items = list_items(self_);
+            alifRustC_lsAtomicStoreTakeRef(items.add(size as usize), item);
+            alifRustC_lsSizeSet(self_, size + 1);
+        } else if alifRustC_lsAppendTakeRef(self_, item) < 0 {
+            alifRustC_lsDecRef(it);
+            return -1;
+        }
+    }
+
+    let size = alifRustC_lsSizeGet(self_);
+    if size < list_allocated(self_) && alifRustC_lsListResize(self_, size) < 0 {
+        alifRustC_lsDecRef(it);
+        return -1;
+    }
+    alifRustC_lsDecRef(it);
+    0
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(
