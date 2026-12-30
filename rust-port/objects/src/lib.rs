@@ -2817,3 +2817,5 @@ pub unsafe extern "C" fn alifRustAST_layoutCheck() -> AlifIntT {
 }
 
 mod dict;
+
+mod abstractObj;

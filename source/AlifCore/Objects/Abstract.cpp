@@ -9,6 +9,13 @@
 #include "AlifCore_State.h"
 #include "AlifCore_UnionObject.h"
 
+// توزيع العمليات نُقل إلى رست (abstractObj.rs): قراءة خانة ونداؤها وتحرير
+// `NotImplemented`. الإزاحات من offsetof عند الإقلاع، والترتيب محفوظ كما هو.
+extern "C" {
+	AlifObject* alifRustAbstract_binaryOp1(AlifObject*, AlifObject*, AlifIntT);
+	AlifObject* alifRustAbstract_ternaryOp(AlifObject*, AlifObject*, AlifObject*, AlifIntT, const char*);
+}
+
 
 
 /* Shorthands to return certain errors */
@@ -483,49 +490,8 @@ AlifIntT alifNumber_check(AlifObject* _o) { // 899
 
 
 
-static AlifObject* binary_op1(AlifObject* _v, AlifObject* _w, const AlifIntT _opSlot) { // 926
-	BinaryFunc slotV{};
-	if (ALIF_TYPE(_v)->asNumber != nullptr) {
-		slotV = NB_BINOP(ALIF_TYPE(_v)->asNumber, _opSlot);
-	}
-	else {
-		slotV = nullptr;
-	}
-
-	BinaryFunc slotW{};
-	if (!ALIF_IS_TYPE(_w, ALIF_TYPE(_v)) and ALIF_TYPE(_w)->asNumber != nullptr) {
-		slotW = NB_BINOP(ALIF_TYPE(_w)->asNumber, _opSlot);
-		if (slotW == slotV) {
-			slotW = nullptr;
-		}
-	}
-	else {
-		slotW = nullptr;
-	}
-
-	if (slotV) {
-		AlifObject* x{};
-		if (slotW and alifType_isSubType(ALIF_TYPE(_w), ALIF_TYPE(_v))) {
-			x = slotW(_v, _w);
-			if (x != ALIF_NOTIMPLEMENTED)
-				return x;
-			ALIF_DECREF(x); /* can't do it */
-			slotW = nullptr;
-		}
-		x = slotV(_v, _w);
-		if (x != ALIF_NOTIMPLEMENTED) {
-			return x;
-		}
-		ALIF_DECREF(x); /* can't do it */
-	}
-	if (slotW) {
-		AlifObject* x = slotW(_v, _w);
-		if (x != ALIF_NOTIMPLEMENTED) {
-			return x;
-		}
-		ALIF_DECREF(x); /* can't do it */
-	}
-	return ALIF_NOTIMPLEMENTED;
+static AlifObject* binary_op1(AlifObject* _v, AlifObject* _w, const AlifIntT _opSlot) {
+	return alifRustAbstract_binaryOp1(_v, _w, _opSlot);
 }
 
 #define BINARY_OP1(_v, _w, _opSlot) binary_op1(_v, _w, _opSlot) // 980
@@ -553,88 +519,8 @@ static AlifObject* binary_op(AlifObject* _v, AlifObject* _w,
 
 
 static AlifObject* ternary_op(AlifObject* _v, AlifObject* _w, AlifObject* _z,
-	const AlifIntT _opSlot, const char* _opName) { // 1016
-	AlifNumberMethods* mv = ALIF_TYPE(_v)->asNumber;
-	AlifNumberMethods* mw = ALIF_TYPE(_w)->asNumber;
-
-	TernaryFunc slotV{};
-	if (mv != nullptr) {
-		slotV = NB_TERNOP(mv, _opSlot);
-	}
-	else {
-		slotV = nullptr;
-	}
-
-	TernaryFunc slotW{};
-	if (!ALIF_IS_TYPE(_w, ALIF_TYPE(_v)) and mw != nullptr) {
-		slotW = NB_TERNOP(mw, _opSlot);
-		if (slotW == slotV) {
-			slotW = nullptr;
-		}
-	}
-	else {
-		slotW = nullptr;
-	}
-
-	if (slotV) {
-		AlifObject* x{};
-		if (slotW and alifType_isSubType(ALIF_TYPE(_w), ALIF_TYPE(_v))) {
-			x = slotW(_v, _w, _z);
-			if (x != ALIF_NOTIMPLEMENTED) {
-				return x;
-			}
-			ALIF_DECREF(x); /* can't do it */
-			slotW = nullptr;
-		}
-		x = slotV(_v, _w, _z);
-		if (x != ALIF_NOTIMPLEMENTED) {
-			return x;
-		}
-		ALIF_DECREF(x); /* can't do it */
-	}
-	if (slotW) {
-		AlifObject* x = slotW(_v, _w, _z);
-		if (x != ALIF_NOTIMPLEMENTED) {
-			return x;
-		}
-		ALIF_DECREF(x); /* can't do it */
-	}
-
-	AlifNumberMethods* mz = ALIF_TYPE(_z)->asNumber;
-	if (mz != nullptr) {
-		TernaryFunc slotz = NB_TERNOP(mz, _opSlot);
-		if (slotz == slotV or slotz == slotW) {
-			slotz = nullptr;
-		}
-		if (slotz) {
-			AlifObject* x = slotz(_v, _w, _z);
-			if (x != ALIF_NOTIMPLEMENTED) {
-				return x;
-			}
-			ALIF_DECREF(x); /* can't do it */
-		}
-	}
-
-	if (_z == ALIF_NONE) {
-		alifErr_format(
-			_alifExcTypeError_,
-			"عملية غير مدعومة %.100s: "
-			"'%.100s' و '%.100s'",
-			_opName,
-			ALIF_TYPE(_v)->name,
-			ALIF_TYPE(_w)->name);
-	}
-	else {
-		alifErr_format(
-			_alifExcTypeError_,
-			"عمليات غير مدعومة %.100s: "
-			"'%.100s', '%.100s', '%.100s'",
-			_opName,
-			ALIF_TYPE(_v)->name,
-			ALIF_TYPE(_w)->name,
-			ALIF_TYPE(_z)->name);
-	}
-	return nullptr;
+	const AlifIntT _opSlot, const char* _opName) {
+	return alifRustAbstract_ternaryOp(_v, _w, _z, _opSlot, _opName);
 }
 
 
