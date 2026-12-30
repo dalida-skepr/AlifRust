@@ -1416,3 +1416,23 @@ extern "C" {
 			"__نص__ يجب أن يرجع نوع نص (النوع %.200s)", ALIF_TYPE(_res)->name);
 	}
 }
+
+extern "C" {
+	// The object header's offsets, in the Rust mirror's order, from offsetof so the two
+	// cannot drift. Checked at startup with the allocator's check, one call.
+	void alifRustC_objects_objectLayout(AlifUSizeT* _out) {
+		_out[0] = sizeof(AlifObject);
+		_out[1] = offsetof(AlifObject, threadID);
+		_out[2] = offsetof(AlifObject, padding);
+		_out[3] = offsetof(AlifObject, mutex);
+		_out[4] = offsetof(AlifObject, gcBits);
+		_out[5] = offsetof(AlifObject, refLocal);
+		_out[6] = offsetof(AlifObject, refShared);
+		_out[7] = offsetof(AlifObject, type);
+	}
+	// Read once at init; nothing in this tree installs a tracer, so this is null and the
+	// per-call check stays a compare.
+	const void* alifRustC_objects_refTracerFunc() {
+		return (const void*)_alifRuntime_.refTracer.tracerFunc;
+	}
+}

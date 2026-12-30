@@ -2163,17 +2163,37 @@ extern "C" {
     fn alifRustC_objects_refTraceCreate(op: *mut c_void);
 }
 
+/// The OS thread pointer, read the way the reference reads it: fs:0 on x86_64 Linux.
+/// Everywhere else it falls back to the bridge, which is one call and the same value.
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[inline(always)]
+unsafe fn threadID() -> usize {
+    let r: usize;
+    core::arch::asm!("mov {}, qword ptr fs:[0]", out(reg) r, options(nostack, readonly, preserves_flags));
+    r
+}
+
+#[cfg(not(all(target_arch = "x86_64", target_os = "linux")))]
+#[inline(always)]
+unsafe fn threadID() -> usize {
+    alifRustC_objects_threadID()
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_newReference(op: *mut c_void) {
-    alifRustC_objects_setThreadID(op, alifRustC_objects_threadID());
-    alifRustC_objects_setPadding(op);
-    alifRustC_objects_setMutexZero(op);
-    alifRustC_objects_setGCBitsZero(op);
-    alifRustC_objects_setRefLocal(op, 1);
-    alifRustC_objects_setRefShared(op, 0);
-    // The tracer is a no-op unless one is installed, and none is in this tree. It is
-    // still called: the hook is part of the contract, not of the current build.
-    alifRustC_objects_refTraceCreate(op);
+    let o = op as *mut AlifObjectMirror;
+    (*o).threadID = threadID();
+    (*o).padding = 0;
+    (*o).mutexBits = 0;
+    (*o).gcBits = 0;
+    (*o).refLocal = 1;
+    (*o).refShared = 0;
+    if !REF_TRACER
+        .load(core::sync::atomic::Ordering::Relaxed)
+        .is_null()
+    {
+        alifRustC_objects_refTraceCreate(op);
+    }
 }
 
 // The hash dispatcher. The work is in each type's own `hash` slot; what moves here is
@@ -2324,6 +2344,39 @@ extern "C" {
 /// Returns 0 when the mirror matches the C++ layout, or the 1-based index of the first field
 /// that does not. Called once at memory init, so a mismatch stops every program at startup
 /// rather than corrupting the heap later.
+/// The object header, mirrored. Same rule as the allocator's: repr(C) over exactly the
+/// C++ field order, offsets asserted at startup, direct writes afterwards. Eight crossings
+/// per reference increment became none, which is what the 11% regression was.
+#[repr(C)]
+pub struct AlifObjectMirror {
+    pub threadID: usize,
+    pub padding: u16,
+    pub mutexBits: u8,
+    pub gcBits: u8,
+    pub refLocal: u32,
+    pub refShared: AlifSizeT,
+    pub tp: *mut c_void,
+}
+
+extern "C" {
+    fn alifRustC_objects_objectLayout(out: *mut usize);
+    fn alifRustC_objects_refTracerFunc() -> *const c_void;
+}
+
+/// The tracer is read once, at init: nothing in this tree installs one, so the per-call
+/// check is a null compare and the hook stays in the contract without sitting on the hot path.
+static REF_TRACER: core::sync::atomic::AtomicPtr<c_void> =
+    core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_refTracerInit() -> AlifIntT {
+    REF_TRACER.store(
+        alifRustC_objects_refTracerFunc() as *mut c_void,
+        core::sync::atomic::Ordering::Relaxed,
+    );
+    0
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     let mut got = [0usize; 10];
@@ -2348,6 +2401,27 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
             return (i as AlifIntT) + 1;
         }
         i += 1;
+    }
+
+    // The object header, same mechanism, its own index range so the message says which.
+    let mut ogot = [0usize; 8];
+    alifRustC_objects_objectLayout(ogot.as_mut_ptr());
+    let owant: [usize; 8] = [
+        core::mem::size_of::<AlifObjectMirror>(),
+        core::mem::offset_of!(AlifObjectMirror, threadID),
+        core::mem::offset_of!(AlifObjectMirror, padding),
+        core::mem::offset_of!(AlifObjectMirror, mutexBits),
+        core::mem::offset_of!(AlifObjectMirror, gcBits),
+        core::mem::offset_of!(AlifObjectMirror, refLocal),
+        core::mem::offset_of!(AlifObjectMirror, refShared),
+        core::mem::offset_of!(AlifObjectMirror, tp),
+    ];
+    let mut j = 0;
+    while j < 8 {
+        if ogot[j] != owant[j] {
+            return (j as AlifIntT) + 11;
+        }
+        j += 1;
     }
     0
 }
