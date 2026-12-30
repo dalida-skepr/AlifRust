@@ -46,3 +46,43 @@
 - `source/Modules/_io/`
 - `source/FreezeModule/`
 
+
+## قائمة العمل من الرابط، لا من التخمين (تشغيل 52748812401، 2026-12-30)
+
+بعد ربط حزمة الموديولات على ويندوز، سمّى الرابط **14 رمزًا غير محلول** في ثلاثة أهداف.
+هذه هي القائمة الكاملة، كما أعطاها MSVC، بلا اختصار:
+
+من الوحدة المنقولة (`rust-port/modules/src/posix.rs` تنادي جسورًا POSIX في
+`posix_def_posix.cpp`، وكل جسمه داخل `#ifndef _WINDOWS`، فلا نظير لها على ويندوز بعد):
+
+| الجسر | من يناديه |
+|---|---|
+| `alifRustC_statCall` | `alifRustPosix_stat` - يحتاج ترجمة Win32 إلى `st_mode` (المرجع: `PosixModule.cpp:897` وما بعدها) |
+| `alifRustC_pathToNarrow` | `alifRustPosix_stat` - المسار في ويندوز عريض؛ التحويل UTF-8 ← UTF-16 داخل الجسر |
+| `alifRustC_dirFdConverter` | `alifRustPosix_stat` |
+| `alifRustC_opendir` | `alifRustPosix_listdir` |
+| `alifRustC_readdir` | `alifRustPosix_listdir` |
+| `alifRustC_closedir` | `alifRustPosix_listdir` |
+| `alifRustC_getcwd` | `alifRustPosix_getcwd` |
+| `alifRustC_freeCwd` | `alifRustPosix_getcwd` |
+| `alifRustC_mkdir` | `alifRustPosix_mkdir` |
+| `alifRustC_sysconfCpuCount` | `alifRustPosix_cpuCount` |
+| `alifRustC_posixModuleAddConstants` | `alifRustPosix_exec` |
+
+ومن كائنات ++C التي استُبعدت من الترجمة (`PosixModule.cpp` و`SignalModule.cpp`)،
+فلا يبقى من يعرّفها:
+
+- `_alifOS_getFullPathName` (كانت في `PosixModule.cpp`)
+- `_alifOS_sigintEvent` (كانت في `SignalModule.cpp`)
+- `alifInit_nt` (وحدة nt؛ لا نظير رست لها)
+
+وتكرارات `LNK2005` التي كشفها الربط في الوقت نفسه: `alifRustC_excOverflowError`
+و`alifRustC_excTypeError` و`alifRustC_incref` و`alifRustC_none` و
+`alifRustC_tupleItem` و`alifRustC_tupleSize` معرّفة في `modules/bridges.cpp` وأيضًا
+في `ustr/bridges.cpp`. على لينكس يحلّها `--allow-multiple-definition`؛ وMSVC يرفضها،
+فيلزم أن يملك الاسمَ ملفٌ واحد - وهو نفس درس `runIncref` في وقت سابق.
+
+`time_def.cpp` مستبعد من الترجمة على ويندوز (سبعة تراكيب POSIX: `clock_nanosleep`
+و`CLOCK_MONOTONIC` و`TIMER_ABSTIME` و`timegm` و`tm_zone` و`tm_gmtoff` و
+`_alifTime_asTimeSpec` المحجوب خلف `HAVE_CLOCK_GETTIME`). بنية ويندوز المرجعية في
+`TimeModule.cpp` (مؤقت قابل للانتظار بدقة عالية) وتُنقل بعد جسور posix.
