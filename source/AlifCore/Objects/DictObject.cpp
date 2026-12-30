@@ -91,10 +91,17 @@ extern "C" int64_t alifRustObjects_findEmptySlot(void*, uint64_t);
 extern "C" void alifRustObjects_dkSetIndex(void*, uint64_t, AlifSizeT);
 extern "C" AlifSizeT alifRustObjects_dkGetIndex(void*, uint64_t);
 extern "C" void alifRustObjects_buildIndicesGeneric(void*, void*, AlifSizeT);
+extern "C" void alifRustObjects_buildIndicesUStr(void*, void*, AlifSizeT);
 #endif
 
 static inline AlifUSizeT uStr_getHash(AlifObject* _o) { // 399
 	return alifAtomic_loadSizeRelaxed(&ALIFASCIIOBJECT_CAST(_o)->hash);
+}
+
+/* جسر ضيق: هاش كائن نص لبناء جدول الفتحات عند إعادة الحجم فقط (نادر)، فلا
+   يستحق نسخ تخطيط `AlifASCIIObject` كاملًا إلى رست. */
+extern "C" uint64_t alifRustC_dictUStrHash(void* _o) {
+	return (uint64_t)uStr_getHash((AlifObject*)_o);
 }
 
 #define DK_MASK(_dk) (DK_SIZE(_dk)-1) // 417
@@ -935,7 +942,10 @@ extern "C" int64_t alifRustC_objects_dkOffsets(int64_t* _out) {
 	_out[11] = (int64_t)offsetof(AlifDictKeyEntry, key);
 	_out[12] = (int64_t)offsetof(AlifDictKeyEntry, value);
 	_out[13] = (int64_t)sizeof(AlifDictKeyEntry);
-	return 14;
+	_out[14] = (int64_t)offsetof(AlifDictUStrEntry, key);
+	_out[15] = (int64_t)offsetof(AlifDictUStrEntry, value);
+	_out[16] = (int64_t)sizeof(AlifDictUStrEntry);
+	return 17;
 }
 
 /* ربط C: تعريف داخل جسم الدالة يورث ربط ++C فيُمانجَل، ولا يجده الرابط. */
@@ -1171,6 +1181,9 @@ static void build_indicesGeneric(AlifDictKeysObject* _keys,
 
 static void build_indicesUStr(AlifDictKeysObject* _keys,
 	AlifDictUStrEntry* ep_, AlifSizeT _n) { // 1862
+#if defined(ALIF_RUST_RUNTIME)
+	alifRustObjects_buildIndicesUStr((void*)_keys, (void*)ep_, _n);
+#else
 	AlifUSizeT mask = DK_MASK(_keys);
 	for (AlifSizeT ix_ = 0; ix_ != _n; ix_++, ep_++) {
 		AlifHashT hash = uStr_getHash(ep_->key);
@@ -1181,6 +1194,7 @@ static void build_indicesUStr(AlifDictKeysObject* _keys,
 		}
 		dictKeys_setIndex(_keys, i, ix_);
 	}
+#endif
 }
 
 static AlifIntT dict_resize(AlifInterpreter* _interp, AlifDictObject* _mp,

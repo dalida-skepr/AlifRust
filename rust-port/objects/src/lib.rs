@@ -208,6 +208,14 @@ pub struct DictKeyEntry {
     pub value: *mut c_void,
 }
 
+/// مدخل جدول نصي: `AlifDictUStrEntry` في ++C - مفتاح وقيمة بلا هاش مخزَّن،
+/// والهاش يُقرأ من الكائن نفسه.
+#[repr(C)]
+pub struct DictUStrEntry {
+    pub key: *mut c_void,
+    pub value: *mut c_void,
+}
+
 #[repr(C)]
 pub struct DictKeysObject {
     pub ref_cnt: isize,          // 0   ثابت
@@ -229,9 +237,9 @@ extern "C" {
 /// إنشاء مفاتيح. يجهض عند أي فرق: قراءة حقل في إزاحة خاطئة أسوأ من التوقف.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_checkDictLayout() {
-    let mut cpp = [0i64; 14];
+    let mut cpp = [0i64; 17];
     alifRustC_objects_dkOffsets(cpp.as_mut_ptr());
-    let rust: [i64; 14] = [
+    let rust: [i64; 17] = [
         core::mem::offset_of!(DictKeysObject, ref_cnt) as i64,
         core::mem::offset_of!(DictKeysObject, log2_size) as i64,
         core::mem::offset_of!(DictKeysObject, log2_index_bytes) as i64,
@@ -246,14 +254,18 @@ pub unsafe extern "C" fn alifRustObjects_checkDictLayout() {
         core::mem::offset_of!(DictKeyEntry, key) as i64,
         core::mem::offset_of!(DictKeyEntry, value) as i64,
         core::mem::size_of::<DictKeyEntry>() as i64,
+        core::mem::offset_of!(DictUStrEntry, key) as i64,
+        core::mem::offset_of!(DictUStrEntry, value) as i64,
+        core::mem::size_of::<DictUStrEntry>() as i64,
     ];
-    const NAMES: [&str; 14] = [
+    const NAMES: [&str; 17] = [
         "refCnt", "log2Size", "log2IndexBytes", "kind", "mutex",
         "version", "usable", "nentries", "indices", "sizeof",
         "entry.hash", "entry.key", "entry.value", "entry.sizeof",
+        "ustr.key", "ustr.value", "ustr.sizeof",
     ];
     let mut i = 0;
-    while i < 14 {
+    while i < 17 {
         if cpp[i] != rust[i] {
             eprintln!(
                 "[DICT-LAYOUT] {} cpp={} rust={}",
@@ -307,6 +319,36 @@ pub unsafe extern "C" fn alifRustObjects_buildIndicesGeneric(
     while ix != n {
         let e = (ep as *const u8).add((ix as usize) * stride) as *const DictKeyEntry;
         let hash = (*e).hash;
+        let mut i = hash & mask;
+        let mut perturb = hash;
+        while dk_index(keys, i) != DKIX_EMPTY {
+            perturb >>= 5;
+            i = mask & (i.wrapping_mul(5).wrapping_add(perturb).wrapping_add(1));
+        }
+        alifRustObjects_dkSetIndex(dk, i, ix);
+        ix += 1;
+    }
+}
+
+
+extern "C" {
+    fn alifRustC_dictUStrHash(o: *mut c_void) -> u64;
+}
+
+/// `build_indicesUStr`: بناء جدول الفتحات من مدخلات نصية، والهاش من الكائن.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_buildIndicesUStr(
+    dk: *mut c_void,
+    ep: *mut c_void,
+    n: AlifSizeT,
+) {
+    let keys = dk as *mut DictKeysObject;
+    let mask = dk_mask(keys);
+    let stride = core::mem::size_of::<DictUStrEntry>();
+    let mut ix: AlifSizeT = 0;
+    while ix != n {
+        let e = (ep as *const u8).add((ix as usize) * stride) as *const DictUStrEntry;
+        let hash = alifRustC_dictUStrHash((*e).key);
         let mut i = hash & mask;
         let mut perturb = hash;
         while dk_index(keys, i) != DKIX_EMPTY {
