@@ -1181,7 +1181,16 @@ static AlifObject* list_popImpl(AlifListObject* self,
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void alifRustRun_reverseSlice(void**, void**);
+}
+#endif
+
 static void reverse_slice(AlifObject** _lo, AlifObject** _hi) { // 1491
+#ifdef ALIF_RUST_RUNTIME
+	alifRustRun_reverseSlice((void**)_lo, (void**)_hi);
+#else
 	--_hi;
 	while (_lo < _hi) {
 		AlifObject* t_ = *_lo;
@@ -1190,6 +1199,7 @@ static void reverse_slice(AlifObject** _lo, AlifObject** _hi) { // 1491
 		++_lo;
 		--_hi;
 	}
+#endif
 }
 
 class SortSlice { // 1518

@@ -1454,6 +1454,20 @@ pub unsafe extern "C" fn alifRustRun_listConcatLockHeld(
     np
 }
 
+/// `reverse_slice(lo, hi)` — قلب مقطع في مكانه. صفر جسور.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_reverseSlice(lo: *mut P, hi: *mut P) {
+    let mut lo = lo;
+    let mut hi = hi.sub(1);
+    while lo < hi {
+        let t = *lo;
+        *lo = *hi;
+        *hi = t;
+        lo = lo.add(1);
+        hi = hi.sub(1);
+    }
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(
