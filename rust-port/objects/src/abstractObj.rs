@@ -39,6 +39,11 @@ extern "C" {
     fn alifRustC_objects_tupleSetItem(t: *mut c_void, i: crate::AlifSizeT, v: *mut c_void);
     fn alifRustC_objects_iterNext(it: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_newref(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_seqContainsSlot(seq: *mut c_void, ob: *mut c_void, out: *mut AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_richCompareBool(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_exceptionMatchesTypeError() -> AlifIntT;
+    fn alifRustC_objects_errSetStringKind(kind: AlifIntT, msg: *const u8);
+    fn alifRustC_objects_eqOp() -> AlifIntT;
     fn alifRustC_objects_callOneArg(f: *mut c_void, a: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_typeNotAliasError(o: *mut c_void);
 }
@@ -583,4 +588,116 @@ pub unsafe extern "C" fn alifRustAbstract_sequenceTuple(v: *mut c_void) -> *mut 
 
     alifRustC_objects_decref(it);
     result
+}
+
+const ITERSEARCH_COUNT: AlifIntT = 1;
+const ITERSEARCH_INDEX: AlifIntT = 2;
+const ITERSEARCH_CONTAINS: AlifIntT = 3;
+
+const OVERFLOW_MSG: &[u8] = "العد تجاوز حجم الرقم الصحيح في c++\0".as_bytes();
+const NOT_FOUND_MSG: &[u8] = "سلسلة.مؤشر(س): س ليست في السلسلة\0".as_bytes();
+
+/// بحث في متتالية: عدّ، فهرس أول تطابق، أو «موجود». يعيد -1 عند خطأ مرفوع.
+/// مسار `س في ص` لما لا يكون للنوع خانة `contains`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_iterSearch(
+    seq: *mut c_void,
+    obj: *mut c_void,
+    operation: AlifIntT,
+) -> crate::AlifSizeT {
+    use crate::AlifSizeT;
+
+    if seq.is_null() || obj.is_null() {
+        alifRustC_objects_nullError();
+        return -1;
+    }
+
+    let it = alifRustC_objects_getIter(seq);
+    if it.is_null() {
+        if alifRustC_objects_exceptionMatchesTypeError() != 0 {
+            if operation == ITERSEARCH_CONTAINS {
+                alifRustC_objects_typeError1(8, seq);
+            } else {
+                alifRustC_objects_typeError1(9, seq);
+            }
+        }
+        return -1;
+    }
+
+    let eq = alifRustC_objects_eqOp();
+    let mut n: AlifSizeT = 0;
+    let mut wrapped: AlifIntT = 0;
+    let mut done = false;
+    let mut failed = false;
+
+    loop {
+        let item = alifRustC_objects_iterNext(it);
+        if item.is_null() {
+            if alifRustC_objects_errOccurred() != 0 {
+                failed = true;
+            }
+            break;
+        }
+
+        let cmp = alifRustC_objects_richCompareBool(item, obj, eq);
+        alifRustC_objects_decref(item);
+        if cmp < 0 {
+            failed = true;
+            break;
+        }
+        if cmp > 0 {
+            if operation == ITERSEARCH_COUNT {
+                if n == AlifSizeT::MAX {
+                    alifRustC_objects_errSetStringKind(0, OVERFLOW_MSG.as_ptr().cast());
+                    failed = true;
+                    break;
+                }
+                n += 1;
+            } else if operation == ITERSEARCH_INDEX {
+                if wrapped != 0 {
+                    alifRustC_objects_errSetStringKind(0, OVERFLOW_MSG.as_ptr().cast());
+                    failed = true;
+                    break;
+                }
+                done = true;
+                break;
+            } else {
+                // ALIF_ITERSEARCH_CONTAINS
+                n = 1;
+                done = true;
+                break;
+            }
+        }
+
+        if operation == ITERSEARCH_INDEX {
+            if n == AlifSizeT::MAX {
+                wrapped = 1;
+            }
+            n += 1;
+        }
+    }
+
+    if !done && !failed && operation == ITERSEARCH_INDEX {
+        alifRustC_objects_errSetStringKind(1, NOT_FOUND_MSG.as_ptr().cast());
+        failed = true;
+    }
+    if failed {
+        n = -1;
+    }
+
+    alifRustC_objects_decref(it);
+    n
+}
+
+/// `س في ص`: خانة `contains` للنوع أولًا، ثم بحث بالمكرِّر.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_sequenceContains(
+    seq: *mut c_void,
+    obj: *mut c_void,
+) -> AlifIntT {
+    let mut res: AlifIntT = 0;
+    if alifRustC_objects_seqContainsSlot(seq, obj, &mut res) != 0 {
+        return res;
+    }
+    alifRustAbstract_iterSearch(seq, obj, ITERSEARCH_CONTAINS) as AlifIntT
 }

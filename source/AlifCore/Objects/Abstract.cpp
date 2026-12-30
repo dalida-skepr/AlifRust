@@ -849,6 +849,8 @@ AlifIntT alifSequence_delItem(AlifObject* _s, AlifSizeT _i) {
 
 
 extern "C" AlifObject* alifRustAbstract_sequenceTuple(AlifObject*);
+extern "C" AlifSizeT alifRustAbstract_iterSearch(AlifObject*, AlifObject*, AlifIntT);
+extern "C" AlifIntT alifRustAbstract_sequenceContains(AlifObject*, AlifObject*);
 
 AlifObject* alifSequence_tuple(AlifObject* _v) { // 1992
 	// شوّاظ إلى alifRustAbstract_sequenceTuple (رست).
@@ -903,106 +905,14 @@ AlifObject* alifSequence_fast(AlifObject* _v, const char* _m) { // 2098
 }
 
 
-AlifIntT _alifSequence_iterSearch(AlifObject* seq,
-	AlifObject* obj, AlifIntT operation) { // 2132
-	AlifSizeT n{};
-	AlifIntT wrapped{};
-	AlifObject* it{};  /* iter(seq) */
-
-	if (seq == nullptr or obj == nullptr) {
-		_alifAbstract_nullError();
-		return -1;
-	}
-
-	it = alifObject_getIter(seq);
-	if (it == nullptr) {
-		if (alifErr_exceptionMatches(_alifExcTypeError_)) {
-			if (operation == ALIF_ITERSEARCH_CONTAINS) {
-				_alifAbstract_typeError(
-					"نوع المعامل '%.200s' ليس حاوية او تكرار",
-					seq
-				);
-			}
-			else {
-				_alifAbstract_typeError("نوع المعامل '%.200s' ليس تكرار", seq);
-			}
-		}
-		return -1;
-	}
-
-	n = wrapped = 0;
-	for (;;) {
-		int cmp;
-		AlifObject* item = alifIter_next(it);
-		if (item == nullptr) {
-			if (alifErr_occurred())
-				goto Fail;
-			break;
-		}
-
-		cmp = alifObject_richCompareBool(item, obj, ALIF_EQ);
-		ALIF_DECREF(item);
-		if (cmp < 0)
-			goto Fail;
-		if (cmp > 0) {
-			switch (operation) {
-			case ALIF_ITERSEARCH_COUNT:
-				if (n == ALIF_SIZET_MAX) {
-					alifErr_setString(_alifExcOverflowError_,
-						"العد تجاوز حجم الرقم الصحيح في c++");
-					goto Fail;
-				}
-				++n;
-				break;
-
-			case ALIF_ITERSEARCH_INDEX:
-				if (wrapped) {
-					alifErr_setString(_alifExcOverflowError_,
-						"العد تجاوز حجم الرقم الصحيح في c++");
-					goto Fail;
-				}
-				goto Done;
-
-			case ALIF_ITERSEARCH_CONTAINS:
-				n = 1;
-				goto Done;
-
-			default:
-				ALIF_UNREACHABLE();
-			}
-		}
-
-		if (operation == ALIF_ITERSEARCH_INDEX) {
-			if (n == ALIF_SIZET_MAX)
-				wrapped = 1;
-			++n;
-		}
-	}
-
-	if (operation != ALIF_ITERSEARCH_INDEX)
-		goto Done;
-
-	alifErr_setString(_alifExcValueError_,
-		"سلسلة.مؤشر(س): س ليست في السلسلة");
-	/* fall into failure code */
-Fail:
-	n = -1;
-	/* fall through */
-Done:
-	ALIF_DECREF(it);
-	return n;
-
+AlifIntT _alifSequence_iterSearch(AlifObject* _seq,
+	AlifObject* _obj, AlifIntT _operation) { // 2132
+	return alifRustAbstract_iterSearch(_seq, _obj, _operation);
 }
 
 
 AlifIntT alifSequence_contains(AlifObject* _seq, AlifObject* _ob) { // 2234
-	AlifSequenceMethods* sqm = ALIF_TYPE(_seq)->asSequence;
-	if (sqm != nullptr and sqm->contains != nullptr) {
-		AlifIntT res = (*sqm->contains)(_seq, _ob);
-		return res;
-	}
-	AlifSizeT result = _alifSequence_iterSearch(_seq, _ob, ALIF_ITERSEARCH_CONTAINS);
-	return ALIF_SAFE_DOWNCAST(result, AlifSizeT, AlifIntT);
+	return alifRustAbstract_sequenceContains(_seq, _ob);
 }
 
 
