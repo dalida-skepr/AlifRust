@@ -554,7 +554,7 @@ CPPFLAGS += $(DICT_DEF)
 # تحت هذا المفتاح، وإلا انتقل الفشل من "غير معرَّف في البرنامج" إلى "غير معرَّف
 # في freezemodule" - وهو ما حدث فعلًا.
 # لا مسافة بادئة في هذه الأسطر: المسافة البادئة تجعلها أوامر وصفة لا إسنادات.
-USE_RUST_DICT ?= 1
+USE_RUST_DICT ?= 0
 ifeq ($(USE_RUST_DICT), 1)
 DICT_DEF = -DALIF_RUST_DICT=1
 DICT_LIBS = $(OBJECTS_LIBDIR)/libalif_objects.a
