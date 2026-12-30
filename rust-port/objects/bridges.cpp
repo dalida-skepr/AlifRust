@@ -505,3 +505,9 @@ extern "C" {
 		return alifErr_occurred() != 0 ? 1 : 0;
 	}
 }
+
+// Bridges for each lane live in their own file: `bridges_objects.cpp` (this lane),
+// `bridges_container.cpp`, `bridges_dict.cpp`, `bridges_numeric.cpp`, `bridges_lists.cpp`.
+// The build compiles every `.cpp` in this directory on its own (Makefile OBJECTS_CXX), so a
+// lane file needs its own includes and must close every block it opens. Nothing is added to
+// the end of this file any more.
