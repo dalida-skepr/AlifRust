@@ -391,11 +391,21 @@ jobs:
           printf 'اطبع(1)\n' > "$RUNNER_TEMP/warm.alif"
           linuxBuild/build/alif "$RUNNER_TEMP/warm.alif" >/dev/null 2>&1 || true
           for shard in 0 1; do
-            out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$?
-            case "$out" in
-              *"passed: 0 "*) echo "shard $shard returned zero passes - retrying once (cold start)" >&2
-                              out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$? ;;
-            esac
+            # إعادة واحدة لم تكفِ: بعد بناء طازج، شريحة ترجع بصفر لأن الصفحات لم تُسخَّن
+            # بعد، والبوابة تُقرأ حمراء على بطء إقلاع. ثلاث محاولات بفاصل قصير: الأولى
+            # تسخّن، والثانية تكفي عادة، والثالثة سقف. أي محاولة ترجع بصفر تُطبع بسببها.
+            attempt=1
+            while [ "$attempt" -le 3 ]; do
+              out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$?
+              case "$out" in
+                *"passed: 0 "*)
+                  echo "shard $shard returned zero passes - attempt $attempt of 3 (cold start)" >&2
+                  attempt=$((attempt + 1))
+                  [ "$attempt" -le 3 ] && sleep 10
+                  ;;
+                *) break ;;
+              esac
+            done
             printf '%s\n' "$out" | tail -5
             p=$(printf '%s\n' "$out" | sed -n 's/.*passed: \([0-9]*\).*/\1/p' | tail -1)
             f=$(printf '%s\n' "$out" | sed -n 's/.*failed: \([0-9]*\).*/\1/p' | tail -1)
