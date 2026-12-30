@@ -1675,3 +1675,19 @@ Which means every port claim must say which branch and which gate:
 The failure this prevents is the one the moved-hash rule prevents, in a different
 costume: a claim stronger than the evidence behind it. "Ported" without the branch
 and the gate reads as done on both platforms when it is done on one.
+
+## The binary hash is not an identity check across rebuilds
+
+This tree does not build byte-reproducibly across build sequences: the freeze step
+regenerates headers, so the same clean tree can produce a different binary. It was
+measured today - a tree at e32bbe70 rebuilt, clean, to bc907a03.
+
+So the hash is evidence of exactly one thing: **whether a build changed within one
+sequence**. That is what the sabotage rule needs - "did my edit reach the binary" -
+and it stays useful for it.
+
+It is not evidence that a tree is unchanged, that a restore worked, or that two
+sessions built the same code. Behaviour is proved by the gate; a restored tree is
+proved by the gate, not by an md5 that happens to match. A future reader who
+compares hashes across sessions will otherwise conclude a tree is dirty when it is
+not, or clean when nobody checked.
