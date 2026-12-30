@@ -25,12 +25,19 @@ ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 CLEAN=0
+# مرحلة: البناء الكامل يتجاوز نافذة الأمر، وتشغيل يُقتل في نصفه ثم يعاد من أوله
+# لا يكمل أبدًا. ALIF_BUILD_STAGE=1 بناء الكريتات، 2 freeze، 3 الربط والفحوص،
+# all (الافتراضي) الثلاثة. كل مرحلة تستأنف من حيث انتهت لأن make تزايدي.
+STAGE="${ALIF_BUILD_STAGE:-all}"
 for arg in "$@"; do
 	case "$arg" in
 		--clean) CLEAN=1 ;;
+		--stage) shift; STAGE="${1:-}" ;;
+		--stage=*) STAGE="${arg#--stage=}" ;;
 		*) echo "build-release: unknown option $arg" >&2; exit 2 ;;
 	esac
 done
+case "$STAGE" in 1|2|3|all) ;; *) echo "build-release: --stage يقبل 1 أو 2 أو 3 أو all" >&2; exit 2 ;; esac
 
 # كل ملف جسور يُصرَّف لوحده قبل البناء: الكتلة المنقولة من ذيل مشترك تصل بلا ترويساتها،
 # والخطأ يظهر في ملف لم يلمسه أحد. الفحص syntax فقط، كلفته ثوانٍ.
@@ -54,7 +61,9 @@ done
 # version`، والبناء كان بيكمّل بغير PGO ويقول PGO. الحارس في rust-port/build.sh بقى
 # يفشل لو اتعمل ALIF_PGO=1 والبروفايل مرفوض، فالثنائي المشحون هنا **غير PGO** ومكتوب
 # كذلك في التقرير. يتغيّر لـ1 بعد ما يتولّد eval.profdata بنفس toolchain الـCI.
-ALIF_PGO="${ALIF_PGO:-0}" bash rust-port/build.sh
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "1" ]; then
+	ALIF_PGO="${ALIF_PGO:-0}" bash rust-port/build.sh
+fi
 # المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
 # يكتمل في نافذة أمر واحدة (نافذة الحارة ١١٨ ثانية) لا يكتمل أبدًا. مع --clean
 # يبقى المسح الكامل طريقًا إلى بصمة من الصفر؛ وبدونه يُستأنف، ومبدّل الإعدادات
@@ -87,8 +96,18 @@ cd linuxBuild
 # benchmark, and code that measures the same is code we ship - the point is
 # deleting C++, not only deleting slow C++. If this ever moves a benchmark the
 # wrong way, it goes back off with the number attached.
-make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 \
-             USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1
+MAKE_FLAGS="USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1"
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "2" ]; then
+	echo "build-release: stage 2 - freeze"
+	make -j"$(nproc)" freeze_release $MAKE_FLAGS
+fi
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
+	echo "build-release: stage 3 - link"
+	# الحذف هنا لا في أول السكربت: الربط لا يعتمد على أرشيفات رست، فحذف الثنائي
+	# يجبر إعادة ربط. ووضعه في الأول كان يجعل كل إعادة تشغيل تبدأ من الصفر.
+	rm -f build/alif
+	make alif_release $MAKE_FLAGS
+fi
 
 # إغلاق الربط: كل رمز تطلبه أرشيفات رست يجب أن يكون معرَّفًا داخل ربط هدفه.
 # موضعه بعد make لا قبله لأن الفحص يقرأ ملفات .o من القرص: قبل البناء تكون

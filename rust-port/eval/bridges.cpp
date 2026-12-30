@@ -554,11 +554,10 @@ extern "C" void* alifRustC_eval_format(void* _o) {
 
 // --- exception unwind --------------------------------------------------------
 
-#ifdef ALIF_RUST_EVAL
-extern "C" int alifRustC_eval_exceptionHandler(void* _code, int _index, int* _level, int* _handler, int* _lasti) {
-	return (int)alifRustC_eval_exceptionHandler((AlifCodeObject*)_code, _index, _level, _handler, _lasti);
-}
-#endif
+/* alifRustC_eval_exceptionHandler معرَّف في source/AlifCore/Objects/AlifEval.cpp:
+   غلاف حول get_exceptionHandler الثابتة هناك. النسخة التي كانت هنا كانت **تعريفًا
+   ثانيًا لنفس رمز C** ينادي نفسه بالحسّانة (void* ← AlifCodeObject*) - أي LNK2005 على
+   ويندوز، وحلقة لا تنتهي على لينكس لو اختار الرابط هذه النسخة. التعريف واحد. */
 
 extern "C" void* alifRustC_eval_frameCode(AlifInterpreterFrame* _frame) {
 	return (void*)_alifFrame_getCode(_frame);

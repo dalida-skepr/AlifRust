@@ -441,11 +441,8 @@
          ويندوز أيضًا. كائنات ++C للوحدات الست مستبعدة في gen-win-sources.py،
          وهذه الجسور تحلّ مكانها. posix_def_posix.cpp غير مذكور: جسمه كله داخل
          #ifndef _WINDOWS، فلا يُترجم منه شيء هنا. -->
-    <ClCompile Include="..\rust-port\modules\time_def.cpp">
-      <ObjectFileName>$(IntDir)rust_modules_time_def.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="..\rust-port\modules\signal_def.cpp">
-      <ObjectFileName>$(IntDir)rust_modules_signal_def.obj</ObjectFileName>
+    <ClCompile Include="..\rust-port\modules\time_def_win.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_time_def_win.obj</ObjectFileName>
     </ClCompile>
     <ClCompile Include="..\rust-port\modules\bridges.cpp">
       <ObjectFileName>$(IntDir)rust_modules_bridges.obj</ObjectFileName>
