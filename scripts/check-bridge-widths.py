@@ -6,8 +6,10 @@
 `unsigned long` ٦٤ بت فما ظهر شيء. هذا تلف ذاكرة صامت، لا انفجار: القيم تُقرأ وتُكتب في
 غير موضعها ويظهر العطل في مكان آخر تمامًا.
 
-القاعدة: المعامل لا يكون نوعًا عرضه يختلف بين LP64 وMSVC. `size_t` مقبول لأنه نظير
-`usize` بالتعريف. `uint64_t`/`int64_t` مقبولة. `long`/`unsigned long` مرفوضة.
+القاعدة: المعامل لا يكون نوعًا عرضه يختلف بين LP64 وMSVC. `int64_t`/`uint64_t`/`size_t`
+هي الشكل المفضّل (ضمانة معيار). `long long` مقبولة لأنها ٦٤ بت على المنصتين، لكنها اتفاق
+عُرف لا ضمانة معيار: الجسور الجديدة تُكتب بـ`int64_t` من أول مرة. `long`/`unsigned long`
+مرفوضة.
 
 الخروج: 0 نظيف، 1 مخالفة، 2 تعذّر الفحص.
 """
@@ -30,7 +32,10 @@ def normalise(p):
 
 
 def is_bridge(n):
-    return n.endswith('.cpp') and (n.startswith('bridges') or n.startswith('switch') or '_def' in n)
+    # كل `.cpp` تحت rust-port، لا الأسماء المعروفة وحدها: `shim.cpp`، `layoutcheck.cpp`،
+    # `formatcases.cpp`، `gil-lockpath.cpp`، `gil-teardown.cpp` كلها جسور `extern "C"`
+    # بأسماء لا تشبه `bridges*`. الفحص على الدوال `alifRustC_*`/`_alif*` لا على اسم الملف.
+    return n.endswith('.cpp')
 
 
 def main():
