@@ -18,3 +18,6 @@
 # does not delete, `{**أ}` shares the source dict - are recorded in
 # عيوب-الـ-C++-الأصلية.md and in defects/d10 and d11; those are the language's
 # defects, not ours.
+# objargs05: the reference raises a spurious خطأ_نوع at 16 keyword arguments; our build aborts
+# on opcode 93 before reaching it. Not a crash we tolerate - a divergence, counted on its own line.
+tests/conformance/objargs05_sixteen_keywords.alif

@@ -12,6 +12,12 @@
 # reference itself crashes, not one where our build is wrong. A program where our build
 # is wrong belongs in scripts/known_port_regressions.txt and is never excused here.
 #
+# Every entry here is also a possible hidden port gap: the reference crashes, so the gate never
+# compares the two builds on that input, and a port that fails differently - or not at all -
+# looks the same as one that matches. Opcodes 93 and 113 are exactly that: reached from programs
+# below, unported in Rust, invisible to the gate because the reference dies first. When an entry
+# here is fixed on the reference side, run it against our build before calling it closed.
+#
 # An entry still means a defect, never a permission, and the count is printed on every run.
 #
 # Every entry is a defect, not a permission: the harness prints the count on every
