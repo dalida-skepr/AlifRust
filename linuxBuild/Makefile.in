@@ -625,7 +625,12 @@ $(BUILD_DIR)/crashtrace.o: ../tools/crashtrace/crashtrace.cpp | $(BUILD_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) -std=c++20 -O0 -g -c $< -o $@
 
+# أداة التجميد تُحذف قبل إعادة بنائها: بناء فاشل يترك freezemodule قديمًا
+# صالحًا من الشيفرة المعطوبة، فيفشل البناء التالي بنفس خطأ التجميد بعد إصلاح
+# المصدر، ويشير التشخيص إلى آخر ملف عُدّل - وهو المكان الخطأ. الأداة ليست
+# ناتجًا يحتفظ به أحد، فتُبنى من جديد كل مرة.
 $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
+	@rm -f $@
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
