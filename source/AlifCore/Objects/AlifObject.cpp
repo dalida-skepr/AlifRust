@@ -1381,6 +1381,19 @@ extern "C" {
 	AlifIntT alifRustC_objects_isExactUStr(AlifObject* _o) { return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0; }
 	AlifIntT alifRustC_objects_isUStr(AlifObject* _o) { return ALIFUSTR_CHECK(_o) ? 1 : 0; }
 	void alifRustC_objects_decref(AlifObject* _o) { ALIF_DECREF(_o); }
+	/* الخمسة التالية يحتاجها أي رابط يشمل حزم رست، ومنها أداة التجميد: حزمة
+	   ustr وحدها تطلب alifRustC_none وalifRustC_tupleItem وalifRustC_incref
+	   واثنين من الأخطاء. كانت في rust-port/modules/bridges.cpp، وذلك الملف لم
+	   يبق في رابط أداة التجميد (الوحدات مُصفّاة عمدًا)، فصارت غير معرَّفة هناك.
+	   مكانها هنا لأن AlifObject.cpp في كل رابط: أداة التجميد ولغة ألف معًا. */
+	void alifRustC_incref(AlifObject* _o) { ALIF_INCREF(_o); }
+	AlifObject* alifRustC_none(void) { return ALIF_NONE; }
+	AlifObject* alifRustC_tupleItem(AlifObject* _o, int64_t _index) {
+		return ALIFTUPLE_GET_ITEM(_o, (AlifSizeT)_index);
+	}
+	AlifObject* alifRustC_excOverflowError(void) { return _alifExcOverflowError_; }
+	AlifObject* alifRustC_excTypeError(void) { return _alifExcTypeError_; }
+
 	void alifRustC_objects_reprResultTypeError(AlifObject* _res) {
 		_alifErr_format(_alifThread_get(), _alifExcTypeError_,
 			"__عرض__ يجب أن ترجع نوع نص (النوع %.200s)", ALIF_TYPE(_res)->name);

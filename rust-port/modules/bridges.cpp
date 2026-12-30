@@ -135,9 +135,6 @@ AlifObject* alifRustC_numberTrueDivide(AlifObject* _a, AlifObject* _b) {
 	return alifNumber_trueDivide(_a, _b);
 }
 
-void alifRustC_incref(AlifObject* _o) {
-	ALIF_INCREF(_o);
-}
 
 
 /* ---- الأخطاء ---- */
@@ -156,9 +153,6 @@ int alifRustC_errExceptionMatches(AlifObject* _exc) {
 }
 
 
-AlifObject* alifRustC_excOverflowError(void) {
-	return _alifExcOverflowError_;
-}
 
 /* ---- الوسائط ---- */
 
@@ -190,9 +184,6 @@ int64_t alifRustC_tupleSize(AlifObject* _o) {
 	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
 }
 
-AlifObject* alifRustC_tupleItem(AlifObject* _o, int64_t _index) {
-	return ALIFTUPLE_GET_ITEM(_o, (AlifSizeT)_index);
-}
 
 AlifObject* alifRustC_sequenceTuple(AlifObject* _o) {
 	return alifSequence_tuple(_o);
@@ -214,9 +205,6 @@ int alifRustC_codecRegister(AlifObject* _searchFunction) {
 	return (int)alifCodec_register(_searchFunction);
 }
 
-AlifObject* alifRustC_none(void) {
-	return ALIF_NONE;
-}
 
 /* ---- عشوائي ---- */
 
@@ -281,9 +269,6 @@ int alifRustC_longAsInt(AlifObject* _o) {
 	return (int)alifLong_asInt(_o);
 }
 
-AlifObject* alifRustC_excTypeError(void) {
-	return _alifExcTypeError_;
-}
 
 int alifRustC_noKeywords(const char* _name, AlifObject* _kwds) {
 	return _ALIFARG_NOKEYWORDS(_name, _kwds) ? 1 : 0;
