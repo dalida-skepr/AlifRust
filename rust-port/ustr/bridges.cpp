@@ -136,9 +136,7 @@ int alifRustC_ustrIsAscii(AlifObject* _o) {
 	return ALIFUSTR_IS_ASCII(_o) ? 1 : 0;
 }
 
-extern "C" void* alifRustC_excTypeError(void) {
-	return (void*)_alifExcTypeError_;
-}
+// [removed duplicate: alifRustC_excTypeError lives in modules/bridges.cpp or UStrObject.cpp]
 
 // The type's name, for the message the language already uses in the direction
 // that works (`5 + "ا"`). Read through the type slot so the port does not have
@@ -175,9 +173,7 @@ AlifObject* alifRustC_ustrFromObject(AlifObject* _o) {
 	return alifUStr_fromObject(_o);
 }
 
-AlifObject* alifRustC_ustrEmpty(void) {
-	return (AlifObject*)&ALIF_SINGLETON(strings).literals.alifEmpty.ascii.objBase;
-}
+// [removed duplicate: alifRustC_ustrEmpty lives in modules/bridges.cpp or UStrObject.cpp]
 
 AlifObject* alifRustC_ustrResultUnchanged(AlifObject* _o) {
 	return (AlifObject*)ALIF_NEWREF(_o);
@@ -217,9 +213,7 @@ AlifObject* alifRustC_excIndexError(void) {
 	return _alifExcIndexError_;
 }
 
-AlifObject* alifRustC_excOverflowError(void) {
-	return _alifExcOverflowError_;
-}
+// [removed duplicate: alifRustC_excOverflowError lives in modules/bridges.cpp or UStrObject.cpp]
 
 void alifRustC_errSetString(AlifObject* _exc, const char* _message) {
 	alifErr_setString(_exc, _message);
@@ -242,9 +236,7 @@ int64_t alifRustC_tupleSize(AlifObject* _o) {
 	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
 }
 
-AlifObject* alifRustC_tupleItem(AlifObject* _o, int64_t _i) {
-	return ALIFTUPLE_GET_ITEM(_o, (AlifSizeT)_i);
-}
+// [removed duplicate: alifRustC_tupleItem lives in modules/bridges.cpp or UStrObject.cpp]
 
 /* رسائل ++C نفسها: النوع غير النصي في المعامل أو في المترابطة. */
 void alifRustC_affixTypeError(AlifObject* _o, int _isTuple, int _isStart) {
@@ -341,9 +333,7 @@ AlifObject* alifRustC_ustrFromOrdinal(int32_t _ordinal) {
 	return alifUStr_fromOrdinal((AlifIntT)_ordinal);
 }
 
-void alifRustC_incref(AlifObject* _o) {
-	ALIF_INCREF(_o);
-}
+// [removed duplicate: alifRustC_incref lives in modules/bridges.cpp or UStrObject.cpp]
 
 /* DECREF لا XDECREF: هذا هو الاسم الذي يعني التحرير غير الآمن في المرجع،
    ومن يحتاج احتمال nullptr ينادي alifRustC_xdecref صراحةً. كان هنا XDECREF
@@ -422,7 +412,7 @@ void alifRustC_stripArgTypeError(int32_t _stripType, AlifObject* _sep) {
 	(void)_sep;
 }
 
-void* alifRustC_none(void) { return (void*)ALIF_NONE; }
+// [removed duplicate: alifRustC_none lives in modules/bridges.cpp or UStrObject.cpp]
 
 void alifRustC_joinItemTypeError(int64_t _i, AlifObject* _item) {
 	alifErr_format(_alifExcTypeError_, "عنصر المتسلسلة %zd: متوقع نص، وُجد %.80s",

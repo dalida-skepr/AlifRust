@@ -389,6 +389,12 @@ So, for any script the pipeline invokes:
   it produced `4096 5000 511 7047` against the expected `4096 0 2047 7047`, and the same trick in
   `gallop_left` produced `4096 0 6023 2047`. Choose a value the data cannot produce, not the value
   that looks obviously broken.
+- **A symbol with no call site can still be live: method tables hold addresses.** Random, Time and
+  Codecs showed "5 symbols, 0 called" in a call-site census while sabotaging one Rust function in each
+  changed `mod02`/`mod03`/`mod04` output. Their functions are registered by address in `AlifMethodDef`
+  and `AlifModuleDefSlot`, so no `call` instruction ever targets them. A census that counts calls only
+  must also count addresses taken in data, or it declares live families dead - and a family declared
+  dead gets "fixed" twice.
 - **A test shape can look like two runs and be one.** `objlist43_gallop_runs` concatenated 0..2047
   and 5000..7047 and called it two runs; to `count_run` that is a single ascending run, so no merge
   ever happens and instrumenting `merge_lo` recorded zero calls while the program passed. The shape
@@ -1266,3 +1272,26 @@ count/trace/stat في مجلدات المنفذ، واقرأ متغيرات ال
 وحده - يمرّ كحقيقة إلى تقرير، فيصل إلى من يقرأ التقرير ويظل يسافر. والملاحظة نفسها تنطبق على أي
 جدول تسمية في المشروع: جدول الكلمات في `AlifParser.cpp`، وجدول الضمنيات في `clinic/BltinModule.cpp.h`،
 وخريطة الأسماء أعلاه - هذه ثلاثة ملفات تُقرأ قبل أي ادّعاء عن اسم.
+
+## A branch is not safe to delete until its commits are merged
+
+`formatter/writestr` was deleted twice tonight. The first time it was correct - the
+branch was fully contained in `dict/checks`, proved by comparing file contents at
+both refs rather than by reading the graph. The second time it carried an unmerged
+commit (`d0ebce4e`, seven duplicate definitions removed from the ustr bridges) and
+deleting the branch left that commit reachable only as an object and as a workflow
+run head. `git fetch origin <sha>` refuses, no ref points at it, and the work was
+recovered only because the API still served its patch.
+
+Two rules follow.
+
+- Never delete a branch whose head is not an ancestor of `main`. The containment
+  test is content, not the compare endpoint's `ahead_by`: fetch both refs' copies
+  of the files the branch touches and compare them. If they differ, the branch has
+  work.
+- Every commit names its branch in the message. A commit message that says
+  "on io/readline" survives the deletion of `io/readline`; a hash on its own does
+  not, and a hash nobody can resolve is not a record.
+
+The same applies to a lane that rebases: a force-push replaces commits, and the
+old ones become unreachable the moment the reflog expires. Say what moved.
