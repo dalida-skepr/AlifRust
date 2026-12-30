@@ -279,8 +279,17 @@ end:;
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listIns1(void*, int64_t, void*);
+}
+#endif
+
 static AlifIntT ins1(AlifListObject* _self,
 	AlifSizeT _where, AlifObject* _v) { // 424
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listIns1((void*)_self, (int64_t)_where, (void*)_v);
+#else
 	AlifSizeT i{}, n = ALIF_SIZE(_self);
 	AlifObject** items{};
 	if (_v == nullptr) {
@@ -303,6 +312,7 @@ static AlifIntT ins1(AlifListObject* _self,
 		items[i + 1] = items[i];
 	items[_where] = ALIF_NEWREF(_v);
 	return 0;
+#endif
 }
 
 

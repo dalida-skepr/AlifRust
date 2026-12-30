@@ -1311,6 +1311,45 @@ pub unsafe extern "C" fn alifRustRun_listExtendFast(
     0
 }
 
+/// `ins1(self, where, v)` — إدراج عنصر واحد في موضع. صفر جسور جديدة:
+/// المرآة و`lsSizeGet`/`lsListResize`/`lsRefcntAddN` من الشرائح السابقة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listIns1(
+    self_: *mut c_void,
+    mut where_: i64,
+    v: *mut c_void,
+) -> c_int {
+    ensure_list_layout();
+    let n = alifRustC_lsSizeGet(self_);
+    if v.is_null() {
+        return -1;
+    }
+    if alifRustC_lsListResize(self_, n + 1) < 0 {
+        return -1;
+    }
+    if where_ < 0 {
+        where_ += n;
+        if where_ < 0 {
+            where_ = 0;
+        }
+    }
+    if where_ > n {
+        where_ = n;
+    }
+    let items = list_items(self_);
+    let mut i = n;
+    loop {
+        i -= 1;
+        if i < where_ {
+            break;
+        }
+        *items.add((i + 1) as usize) = *items.add(i as usize);
+    }
+    *items.add(where_ as usize) = v;
+    alifRustC_lsRefcntAddN(v, 1);
+    0
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(
