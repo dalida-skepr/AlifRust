@@ -2866,3 +2866,33 @@ pub unsafe extern "C" fn alifRustUStr_writerFinish(w: *mut c_void) -> P {
     }
     alifRustC_ustrResult(s)
 }
+
+extern "C" {
+    fn alifRustC_ustrDataAlloc(n: u64) -> *mut c_void;
+    fn alifRustC_ustrWriterBadLength() -> *mut c_void;
+    fn alifRustC_ustrWriterDiscard(w: *mut c_void);
+}
+
+/// `alifUStrWriter_create`: التحقق، ثم صفر البنية مع `minChar = 127`، ثم تحضير
+/// أولي، ثم `overAllocate = 1`. كل الحقول من إزاحات ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_writerCreate(length: i64) -> *mut c_void {
+    if length < 0 {
+        return alifRustC_ustrWriterBadLength();
+    }
+    let o = writer_offsets();
+    let w = alifRustC_ustrDataAlloc(o.sizeof);
+    if w.is_null() {
+        return std::ptr::null_mut();
+    }
+    // `_alifUStrWriter_init`: صفر كل شيء، والحد الأدنى 127 (أسكي).
+    let p = w as *mut u8;
+    std::ptr::write_bytes(p, 0, o.sizeof as usize);
+    *wp::<u32>(p, o.min_char) = 127;
+    if alifRustC_ustrWriterPrepare(w, length, 127) < 0 {
+        alifRustC_ustrWriterDiscard(w);
+        return std::ptr::null_mut();
+    }
+    *wp::<u8>(p, o.overalloc) = 1;
+    w
+}

@@ -6033,7 +6033,28 @@ void _alifUStrWriter_init(AlifUStrWriter* _writer) { // 13414
 }
 
 
+/* جسرا إنشاء الكاتب: التخصيص ورسالة الطول السالب. الباقي في رست. */
+extern "C" void* alifRustC_ustrDataAlloc(uint64_t _n) {
+	return alifMem_dataAlloc((AlifUSizeT)_n);
+}
+
+extern "C" void* alifRustC_ustrWriterBadLength(void) {
+	alifErr_setString(_alifExcValueError_, "متغير length يجب أن يكون موجب");
+	return nullptr;
+}
+
+extern "C" void alifRustC_ustrWriterDiscard(AlifUStrWriter* _w) {
+	alifUStrWriter_discard(_w);
+}
+
+#if defined(ALIF_RUST_USTR)
+extern "C" void* alifRustUStr_writerCreate(int64_t);
+#endif
+
 AlifUStrWriter* alifUStrWriter_create(AlifSizeT _length) { // 13429
+#if defined(ALIF_RUST_USTR)
+	return (AlifUStrWriter*)alifRustUStr_writerCreate((int64_t)_length);
+#else
 	if (_length < 0) {
 		alifErr_setString(_alifExcValueError_,
 			"متغير length يجب أن يكون موجب");
@@ -6055,6 +6076,7 @@ AlifUStrWriter* alifUStrWriter_create(AlifSizeT _length) { // 13429
 	writer->overAllocate = 1;
 
 	return pub_writer;
+#endif
 }
 
 
