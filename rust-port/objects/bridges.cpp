@@ -469,8 +469,6 @@ extern "C" {
 	}
 
 	AlifObject* alifRustC_objects_objectGetIter(AlifObject* _o) { return alifObject_getIter(_o); }
-	AlifObject* alifRustC_objects_iterNext(AlifObject* _it) { return alifIter_next(_it); }
-
 	AlifSizeT alifRustC_objects_setFillSet(AlifObject* _so, AlifSizeT _v) {
 		((AlifSetObject*)_so)->fill = _v;
 		return _v;
