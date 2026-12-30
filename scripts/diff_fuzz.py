@@ -4,14 +4,13 @@
 الاستعمال: diff_fuzz.py <seed> <ops> [outdir]
 يخرج 0 لو لا فرق، و1 لو فيه فرق (ويطبع العملية والمدخلين والمخرجين).
 """
-import random, subprocess, sys, os
+import random, subprocess, sys, os, os
 
 _HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# مسارات قابلة للتجاوز: الشجرة مش واحدة، والمسار المثبَّت يكسر الأداة في أي شجرة تانية.
 OURS = os.environ.get('ALIF_OURS', os.path.join(_HERE, 'linuxBuild', 'build', 'alif'))
 REF = os.environ.get('ALIF_REF', os.path.join(_HERE, 'alif-release-baseline'))
 
-OPS = ['+', '-', '*', '%', '<', '>', '==', '!=']
+OPS = ['+', '-', '*', '<', '>', '==', '!=']  # '%' مش عامل في ألف: اتحقق منه وأُخرج
 
 def big(rng):
     nd = rng.randint(10, 40)
@@ -24,8 +23,6 @@ def program(seed, ops):
     for _ in range(ops):
         a, b = big(rng), big(rng)
         op = rng.choice(OPS)
-        if op == '%' and b.lstrip('-') == '0':
-            b = '7'
         lines.append(f'اطبع({a} {op} {b})')
     return '\n'.join(lines) + '\n'
 
@@ -37,9 +34,15 @@ def main():
     open(prog, 'w').write(program(seed, ops))
     ours = subprocess.run([OURS, prog], capture_output=True, text=True)
     ref = subprocess.run([REF, prog], capture_output=True, text=True)
-    if ours.stdout == ref.stdout and ours.returncode == ref.returncode:
-        print(f'seed {seed}: identical ({ops} ops)')
+    # برنامج وقع في التحليل أو في خطأ وقت التشغيل لا يقيس شيئًا: يُعدّ INVALID لا IDENTICAL.
+    invalid = ('خطأ_' in ours.stdout) or ('خطأ_' in ref.stdout)
+    same = (ours.stdout == ref.stdout and ours.returncode == ref.returncode)
+    if same and not invalid:
+        print(f'seed {seed}: IDENTICAL')
         return 0
+    if same and invalid:
+        print(f'seed {seed}: INVALID')
+        return 2
     print(f'seed {seed}: DIFFERENT')
     ol, rl = ours.stdout.split('\n'), ref.stdout.split('\n')
     for i, (o, r) in enumerate(zip(ol, rl), 1):
