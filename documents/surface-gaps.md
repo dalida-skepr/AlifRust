@@ -17,6 +17,11 @@ first program rather than in a corner - a user cannot parse a number written the
 numbers (objnum20_int_boundaries). Between this and the sentence above, the two say what a user
 cannot do without being taught.
 
+**A generator is loop-only.** Its type is `مولد` and it has no methods: `التالي`, `ارسال`, `اغلاق`, `ارم`,
+`عنصر` and `قيمة` are all خطأ_صفة, so a generator can be consumed by `لكل` and in no other way - no next
+item, no send, no early close (objgen13_surface). The word every other language teaches for this is the
+one that fails here.
+
 Measured, with the program behind each line. This is the list a reader needs when asking "can I do X
 here", as opposed to `documents/disabled-calls.md`, which is about code that exists and is disabled.
 
@@ -217,6 +222,22 @@ answers `خطأ_نظام_تشغيل: (2, 'No such file or directory')`, an OS er
 `نظام_التشغيل.عدد_المعالجات()` returns عدم, not a count and not an error (objmod14_os_calls). A user who
 writes `اذا عدد_المعالجات() > 1:` gets a type error two lines away from the call that caused it.
 
+## There is no exception hierarchy
+
+`الخطأ` is the only catch-all, and the specific classes do not sit under a common parent: a handler for
+`خطأ_حسابي` does not catch `خطأ_قيمة`, and `خطأ_استثناء` is not a defined name at all - writing it makes
+the handler line itself fail with خطأ_اسم. So catching "any error of this family" is impossible; the
+choices are one exact class, a tuple of exact classes, or everything (objexc11_nested_handlers,
+objexc10_catch_all). A handler that raises inside a handler is caught by the next level out, three deep.
+
+## A generator is loop-only
+
+The type is `مولد`, and it has no methods: `التالي`, `ارسال`, `اغلاق`, `ارم`, `عنصر` and `قيمة` are all
+خطأ_صفة on it. So a generator cannot be advanced one item at a time, cannot be sent into, and cannot be
+closed early - the only way to drive one is `لكل`, and a second loop after the first exhausts it yields
+nothing (objgen13_surface). Anything that needs the next item without a loop has to build a list first,
+which loses the reason to have a generator.
+
 ## Semantics that are wrong rather than absent
 
 These are not gaps but defects, recorded so a reader does not mistake them for missing features:
@@ -234,3 +255,94 @@ needle against each character, which is what a null `contains` slot in the type 
 objstr19_text_membership, and in the C++ defects document. A user writing `if "error" in line:` gets a
 silent False for every needle longer than one character, which is the shape this document keeps finding:
 it resolves, it answers, and the answer is wrong.
+
+## حال السطح: ما يعمل، وما لا يعمل، وما لا يمكن الوصول إليه
+
+هذا القسم جواب سؤال واحد: أي أجزاء اللغة تعمل فعلًا؟ ليس «أي أجزاء نُقلت إلى رست»، بل أي أجزاء
+يمكن لبرنامج أن يكتبها فيحصل منها على ما يتوقعه. الفرق بين السؤالين هو سبب هذا القسم: نقل أمين
+للمرجع يرث كل ما فيه، فلا يصير النقل إنجازًا إذا كان الأصل نفسه لا ينفّذ ما يوثّقه.
+
+المنهج واحد في كل جدول أدناه. تُقرأ أسماء اللغة من جداول المصدر نفسها - الكلمات المحجوزة في
+`AlifParser.cpp`، والضمنيات في `clinic/BltinModule.cpp.h`، والأسماء ذات الشرطتين في مجلدات
+`source/` - ثم يُسأل عن كل اسم: هل يكتبه برنامج في `tests/conformance/`؟ وإن لم يكتبه، هل يصل إليه
+شيء أصلًا: ضمنية أو معامل أو بروتوكول؟ ولكل اسم واحد من أربعة أحكام، والحكم الرابع هو الجديد
+وأهمها.
+
+### الحكم الأول: مغطّى
+
+كتبه برنامج، ويُقاس عليه في كل بوابة.
+
+الكلمات: ك، و، في، او، من، صح، هو، هي، اذا، ليس، مرر، عدم، صنف، خطأ، عام، عند، خلل، لكل، احذف،
+دالة، والا، توقف، ارجع، حاول، خطية، انتج، اطلق، بينما، استمر، نهاية، استورد، والكلمتان اللينتان
+نوع و _.
+
+الضمنيات: اطبع، طول، مرتب، حرف، اقصى، ادنى، ثنائي، هل_نوع، رمز، اجمع، ادخل.
+
+الأسماء ذات الشرطتين: __تهيئة__ (٣٣ برنامجًا)، __ادخل__ و__اخرج__ (٥ لكل منهما، كلها عبر عند)،
+__نص__ و__فهرس__ (واحد لكل منهما)، و__عرض__ صار مغطّى الآن عبر اطبع.
+
+### الحكم الثاني: يمكن الوصول إليه، ولا برنامج له
+
+شيء يسمّيه، ولم يكن له برنامج. كل ما في هذا الجدول صار له برنامج أثناء هذا التدقيق، وما زال
+القارئ يحتاج أن يعرف أنه كان غائبًا.
+
+| الاسم | ما يسمّيه | لماذا كان غيابه خطأً |
+| --- | --- | --- |
+| اواذا (والصيغة أوإذا) | الحالة الشرطية المتسلسلة | البنية التي تقرر أي فرع يُنفَّذ لم يكن لها برنامج واحد؛ لم تظهر إلا في ملف مثال |
+| إذا، أو، وإلا، أرجع، خطا، إذن | الصيغ بالهمزة من كلمات مكتوبة بغيرها | النصف الآخر من كل زوج لم يُكتب قط، فنقل جدول الكلمات يمكن أن يُسقط صيغة وتبقى البوابة خضراء |
+| اذن | الكلمة الموثّقة لحالة «والا» بعد الحلقات | البرنامج القديم كتب والا، فالكلمة الموثّقة نفسها لم تُختبر |
+| مزامنة على لكل | التكرار غير المتزامن | يعمل كحلقة عادية تمامًا في البنّائين |
+| نطاق | إعلان الاسم من النطاق الخارجي | قراءة الاسم تعمل بإعلانه وبدونه؛ أثره الوحيد الممكن كتابةٌ، والكتابة انهيار مسجَّل |
+| يملك_صفة، اضف_صفة، احضر_صفة، احذف_صفة | سطح الصفات | العيب الذي وقع في النقل كان في هذه الآلة نفسها، فبرنامج لها أهم من برنامج لمعامل يعمل |
+| تحقق_اي، تحقق_الكل، اسماء_عامة، قرب | الضمنيات | برنامج واحد لكل منها فقط |
+
+### الحكم الثالث: يمكن الوصول إليه، ولا يعمل
+
+هذه أخطر من الغياب، لأنها تُحلَّل وتُرجع نتيجة، فلا ينتبه كاتب البرنامج إلى أنها لا تفعل شيئًا.
+
+| الاسم | ما يحدث فعلًا |
+| --- | --- |
+| مزامنة عند | الكتلة لا تُنفَّذ، و__ادخل__ و__اخرج__ لا يُندّان، ولا خطأ يُرفع، والبرنامج يخرج بصفر. الصنف نفسه تحت عند العادية يعمل كاملًا. العيب ٢٨ |
+| انتظر | كل استخدام يموت بخطأ مكدس داخلي: «مخطط التحكم بالتدفق غير صحيح , قيمة المكدس منخفضة». لا شيء في اللغة ينتظر شيئًا |
+| += و -= و *= | تنادي المعامل الثنائي (__اجمع__) وتعيد ربط الاسم بناتجه، فلا يُنادى __اجمع_ع__ أبدًا |
+| احذف كائن.صفة | ينفَّذ ويخرج بصفر ولا يحذف شيئًا؛ وفي النقل يتوقف العملية |
+| {**أ} | يدمج لكنه يشارك القاموس المصدر نفسه |
+
+وأثر `+=` يستحق سطرًا لأنه أول ما يصادفه المستخدم: إذا أعاد المعامل الثنائي نوعًا مختلفًا، صار
+الكائن نصًّا بهدوء. في القياس صار الكائن النص «اجمع»، فيحمل البرنامج نصًّا حيث يظن أنه يحمل عددًا،
+ويفشل بعد سطرين برسالة عن صفة مفقودة - وهذا تقرير عطل لا يستطيع أحد إعادة إنتاجه من السطر الذي
+انكسر.
+
+### الحكم الرابع: في الجدول، ولا شيء يسمّيه
+
+الاسم موجود في جداول المصدر، ولا ضمنية ولا معامل ولا بروتوكول يصل إليه، فلا يمكن أن يعمل أصلًا.
+هذا الحكم لا يُستعمل إلا بذكر ما ينقص: أي ضمنية غير موجودة، أو أي معامل ينادي غيره، أو أي بروتوكول
+لا يُستدعى.
+
+| الاسم | ما ينقصه |
+| --- | --- |
+| __مطلق__ | لا توجد ضمنية مطلق() تناديه |
+| __اجمع_ع__ __اطرح_ع__ __اضرب_ع__ | عائلة المعاملات في المكان: لا شيء يناديها، لأن += ينادي الثنائي ويعيد الربط |
+| مزامنة عند | يُحلَّل ثم لا يرسل إلى شيء إطلاقًا |
+| انتظر | يُحلَّل ثم يرفع خطأ مكدس داخلي، فلا ينتظر شيئًا |
+| DELETE_ATTR (صيغة احذف كائن.صفة) | لا حالة له في حلقة التقييم في المرجع: ينفَّذ ولا يحذف |
+| DICT_UPDATE ({**أ}) | لا حالة له في حلقة التقييم: يدمج ويشارك المصدر |
+
+وهذا هو سبب أن النقل ليس مسألة «انقل ما يعمل»: عمليتان في حلقة التقييم وسطح التزامن كله يقعون في
+هذا الحكم، ومن ينقل المرجع بأمانة يرثها كلها.
+
+### ما لم يُحكم عليه بعد
+
+تسعة عشر اسمًا لم أجد من يسمّيها بعد، فلا أعطيها حكمًا بلا دليل: __كل__ __معكوس__ __نسق__
+__تنسيق__ __محمل__ __خصائص__ __جديد__ __قرب__ __ثمانيات__ __عشري__ __فهرس__ __خلية_صنف__
+__خلية_فهرس_صنف__ __اجلب_وسيطات_جديدة__ __اسم_مميز__ __اسم__ __الاسم_الاصل__ __اس__ __اس_ع__.
+الطريقة في كل واحد منها: يُبحث عن المسمّي أولًا - الضمنية التي يجب أن تناديه، أو المعامل أو
+البروتوكول الذي يجب أن يرسل إليه - ثم يُختبر المسمّي، لأن اختبار الاسم نفسه لا يقول شيئًا عن
+الإرسال. أربعة منها تحكم صورة الكائن كلها: __كل__ و__معكوس__ و__نسق__ و__جديد__، أي التكرار
+والعكس والتنسيق والإنشاء.
+
+### البرامج التي تحمل هذه الأحكام
+
+الكلمات: `objctl09_loop_else`، `objctl10_elif_chain`، `objctl11_keyword_variants`،
+`objctl12_async_for`، `objctl13_async_with_skip`، `objctl14_await_error`، `objscope02_nonlocal_read`.
+الضمنيات: `objbi07_attr_builtins`. الأسماء ذات الشرطتين: `objdunder08_operator_dispatch`.

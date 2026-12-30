@@ -1,0 +1,13 @@
+# DEFECT-PIN: the reverse keyword is not implemented and its rejection is a bare SystemError -
+# "قام بالإرجاع بدون ضبط خطأ" with a function object and an address in the message - instead of
+# خطأ_نوع naming the keyword. The message cannot be pinned (it carries an address), so this
+# program pins the class only. Re-derive when the keyword works or the error is typed.
+م = [3, 1, 2]
+حاول:
+	مرتب(م, عكسي=صح)
+	اطبع("عكسي: نجح", مرتب(م, عكسي=صح))
+خلل خطأ_نظام ك خ:
+	اطبع("عكسي: خطأ_نظام", نوع(خ))
+خلل خطأ_نوع ك خ:
+	اطبع("عكسي: خطأ_نوع")
+اطبع("انتهى")

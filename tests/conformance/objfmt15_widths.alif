@@ -1,0 +1,15 @@
+# Width and alignment count characters, not bytes: Arabic text of four characters pads with one space
+# at width five, an emoji counts as one, and two emoji pad with three. Right, left and centre align,
+# the zero flag pads a number, and a value wider than the width is printed whole.
+اطبع("يمين:", م"{'اب':>5}|")
+اطبع("عربي:", م"{'عربي':>5}|")
+اطبع("يسار:", م"{'اب':<5}|")
+اطبع("مركز:", م"{'اب':^5}|")
+اطبع("اطول من العرض:", م"{'عربي':>2}|")
+اطبع("ايموجي:", م"{'😀':>3}|")
+اطبع("ايموجيان:", م"{'😀😀':>5}|")
+اطبع("عدد:", م"{42:>5}|")
+اطبع("سالب:", م"{-42:>6}|")
+اطبع("صفر حشو:", م"{7:05}|")
+اطبع("عشري:", م"{1.5:>10}|")
+اطبع("انتهى")

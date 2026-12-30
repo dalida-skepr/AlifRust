@@ -1,0 +1,23 @@
+# The sort path, which no program in the corpus exercised: مرتب returns a new list and leaves the
+# original alone, it sorts numbers, Arabic text and lists lexicographically, it takes a key function
+# by name, two equal keys keep their original order, and رتب sorts in place.
+س = [3, 1, 2]
+اطبع("مرتب:", مرتب(س))
+اطبع("بعد:", س)
+اطبع("نص:", مرتب(["ب", "ا", "ج"]))
+اطبع("قوائم:", مرتب([[2, "ا"], [1, "ب"]]))
+دالة اخير(ز):
+	ارجع ز[1]
+م = [[2, "ب"], [1, "ا"], [3, "ب"]]
+اطبع("مفتاح:", مرتب(م, مفتاح=اخير))
+دالة ثابت(ز):
+	ارجع 0
+اطبع("مستقر:", مرتب([[1, "ب"], [2, "ا"], [3, "ج"]], مفتاح=ثابت))
+ع = [3, 1, 2]
+ع.رتب()
+اطبع("رتب:", ع)
+فارغ = []
+اطبع("فارغ:", مرتب(فارغ), فارغ)
+اطبع("عنصر واحد:", مرتب([7]))
+اطبع("مكرر:", مرتب([2, 2, 1]))
+اطبع("انتهى")

@@ -1,0 +1,23 @@
+# Programs where OUR build is wrong and the reference is right. One path per line.
+#
+# This is not the crash list and not the diff list. A crash we tolerate because the
+# reference crashes too is a defect of the language; a deliberate divergence is a
+# decision; this file is neither - it is our bug, waiting for a fix that exists on
+# another branch. The runner reports its count on its own line, and nothing moves
+# out of this file without a commit message that argues for it.
+#
+# Each entry carries the .expected from the reference, so the moment the fix lands
+# the program stops crashing and the gate says "no longer crashes" instead of
+# passing quietly - which is the signal to compare it properly and move it.
+#
+# objops02_delete_attr: DELETE_ATTR (59) has no case in the port's dispatch, so the
+# port aborts (rc 134) on `احذف ع.س` while the reference runs the program to
+# completion. The reference defect is its own thing and is recorded in
+# عيوب-الـ-C++-الأصلية.md: it runs but does not delete. Awaiting the io/readline
+# merge, which carries the ported skip.
+tests/conformance/objops02_delete_attr.alif
+#
+# objops03_dict_update: DICT_UPDATE (65) has no case in the port's dispatch, so the
+# port aborts (rc 134) on `{**أ}` while the reference merges. The reference defect -
+# it merges but shares the source dict - is recorded with the same entry above.
+tests/conformance/objops03_dict_update.alif

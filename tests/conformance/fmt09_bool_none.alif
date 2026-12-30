@@ -1,3 +1,4 @@
+# DEFECT-PIN: records a SystemError that prints a function object with an address (normalised to <addr>). Re-derive when the path sets a proper error.
 اطبع(م"[{صح:>5}]")
 اطبع(م"[{عدم:>5}]")
 اطبع(م"[{خطأ:^7}]")

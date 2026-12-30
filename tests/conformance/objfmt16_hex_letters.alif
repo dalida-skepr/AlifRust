@@ -1,0 +1,14 @@
+# Hexadecimal in this language is not Latin: the digits above nine are the first six Arabic letters
+# (10 ا, 11 ب, 12 ت, 13 ث, 14 ج, 15 ح), digits zero to nine stay Latin, and the alternate form's
+# prefix is 0س - س standing where x would be. Octal and binary keep Latin digits and their own
+# prefixes. Pinned from the reference; the shipped build agrees.
+اطبع("10:", م"{10:س}", "11:", م"{11:س}", "12:", م"{12:س}")
+اطبع("13:", م"{13:س}", "14:", م"{14:س}", "15:", م"{15:س}")
+اطبع("16:", م"{16:س}", "26:", م"{26:س}", "31:", م"{31:س}")
+اطبع("255:", م"{255:س}", "بديل:", م"{255:#س}")
+اطبع("سالب:", م"{-255:س}")
+اطبع("مثمن بديل:", م"{8:#م}")
+اطبع("ثنائي بديل:", م"{5:#ث}")
+اطبع("عرض:", م"{255:>6س}|")
+اطبع("صفر:", م"{255:06س}")
+اطبع("انتهى")

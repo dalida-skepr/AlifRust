@@ -1,0 +1,20 @@
+# Nested handlers and the absence of a hierarchy: a handler for خطأ_حسابي does not catch خطأ_قيمة,
+# so the specific classes stand alone rather than sitting under a parent, and الخطأ is the only
+# catch-all. A handler that raises inside a handler is caught by the next level out, three deep.
+حاول:
+	اطلق خطأ_قيمة("ق")
+خلل خطأ_حسابي ك خ:
+	اطبع("حسابي التقط قيمة")
+خلل الخطأ ك خ:
+	اطبع("القيمة ليست حسابية")
+حاول:
+	حاول:
+		حاول:
+			اطلق خطأ_قيمة("اول")
+		خلل خطأ_قيمة ك خ:
+			اطلق خطأ_نوع("ثاني")
+	خلل خطأ_نوع ك خ:
+		اطلق خطأ_مفتاح("ثالث")
+خلل خطأ_مفتاح ك خ:
+	اطبع("ثلاثة مستويات:", نوع(خ), نص(خ))
+اطبع("انتهى")

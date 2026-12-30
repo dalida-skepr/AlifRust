@@ -1,3 +1,4 @@
+# DEFECT-PIN: the dict line records "قام بالإرجاع بدون ضبط خطأ", a SystemError that names an internal function instead of a key error. Conformance today, useless as a canary - re-derive it when the dict constructor sets a proper error.
 حاول:
 	اطبع(طول(مدى(5)))
 خلل الخطأ ك خ:

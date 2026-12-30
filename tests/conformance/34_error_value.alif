@@ -1,1 +1,2 @@
+# DEFECT-PIN: the message names the internal C type AlifIntT instead of the user text. Re-derive when the int conversion message is rewritten.
 اطبع(صحيح("ليس رقما"))
