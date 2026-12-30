@@ -1,9 +1,15 @@
 # فروق معروفة بين مولِّد الجسور (rust-port/compiler/tools/gen_extra.py)
 # والملفين المرتكبين. الرقم سقّاطة: يجوز أن ينقص، ولا يجوز أن يزيد.
 #
-# 8 = 6 في bridges_extra_gen.cpp + 2 في extramap.rs، وسببها عيبان في المولِّد:
-#   (أ) لا يجد _alifDict_next ولا رموز ثلاث ترويسات (Dict/FlowGraph/SetObject/State)
-#       فيُسقط includeاتها والدالة معها؛
-#   (ب) يعلن alifRustC_alifDict_next بأربعة معاملات بينما الجسر يأخذ خمسة.
-# المرتكب هو المرجع حتى يُصلح المولِّد، ولا تُرتكب إعادة توليد تُغيّر ما هو مرتكب.
+# 8 = 6 في bridges_extra_gen.cpp + 2 في extramap.rs، والسبب واحد:
+#
+#   في الترويسات دالتان باسمين متشابهين:
+#     _alifDict_next(AlifObject*, AlifSizeT*, AlifObject**, AlifObject**, AlifHashT*)  - خمسة
+#     alifDict_next (AlifObject*, AlifSizeT*, AlifObject**, AlifObject**)              - أربعة
+#   والاسم المولَّد alifRustC_alifDict_next صار يشير إلى الاثنين: الجسر المرتكب
+#   يسمّي الخمسة (وهو ما يناديه compiler/src/rules.rs:665 و:727 بخمس وسائط)،
+#   والمولِّد يسمّي الأربعة. فالانحراف ليس حذفًا ولا خطأ عدّ، بل **تضارب ملكية
+#   اسم** - ويُحلّ بتسمية صريحة في المولِّد، لا بتوليد أعمى.
+#
+# وحتى يُحلّ: المرتكب هو المرجع، ولا تُرتكب إعادة توليد تغيّره.
 8
