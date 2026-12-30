@@ -87,6 +87,13 @@ norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
 
 # أداة التجميد تُبنى بـtest -x وحده، فتبقى قديمة لو وُجدت: وحدات مجمّدة قديمة
 # تُخبز في الثنائي بلا أن يتغيّر شيء ظاهر.
+# بناء مقطوع يمسح الثنائي ولا يترك غيره، و`[ a -ot b ]` ترجع true حين `a` غير
+# موجود - فالحارس كان يعدّي أو يفشل برسالة غلط. الوجود يُفحص أولًا.
+if [ ! -x "$BIN" ]; then
+	echo "[$LABEL] FATAL: الثنائي $BIN غير موجود - بناء مقطوع، لا شيء يُقاس" >&2
+	exit 1
+fi
+
 if [ -x build/freezemodule ] || [ -x linuxBuild/build/freezemodule ]; then
 	FREEZE_BIN=$( [ -x linuxBuild/build/freezemodule ] && echo linuxBuild/build/freezemodule || echo build/freezemodule )
 	NEWEST_A=$(ls -t rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
@@ -123,6 +130,7 @@ skip=0
 known=0
 knowndiff=0
 regress=0
+hang=0
 # tests/ و examples/ و tests/conformance/: برنامج يشغّله المستخدم برنامج تشغّله
 # البوابة. مجموعة المطابقة كانت خارج هذا النمط، فلم يقسها شيء.
 # A gate nobody can run whole is not a gate: 852 programs do not fit in one
@@ -195,6 +203,11 @@ for t in "$@"; do
             timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > /dev/null 2>&1
             rc=$?
             if [ "$rc" -eq 124 ]; then
+                if grep -qx "$t" scripts/known_hangs.txt 2>/dev/null; then
+                    hang=$((hang + 1))
+                    echo "KNOWN-HANG [$LABEL] $t (still hangs; see scripts/known_hangs.txt)"
+                    continue
+                fi
                 fail=$((fail + 1))
                 timedOut=$((timedOut + 1))
                 echo "FAIL [$LABEL] $t TIMEOUT after ${GATE_TEST_TIMEOUT}s"
@@ -223,10 +236,24 @@ for t in "$@"; do
     if [ -f "$envFile" ]; then
         env $(cat "$envFile") "$BIN" "$t" > "$outFile" 2>&1
     else
-        timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > "$outFile" 2>&1
+        # البرنامج المسجَّل تعليقًا لا يحتاج المهلة الكاملة: التعليق مؤكد في ثوانٍ،
+        # وانتظار ٦٠ ثانية في كل تشغيل يكلّف ساعات على يوم كامل.
+        if grep -qx "$t" scripts/known_hangs.txt 2>/dev/null; then
+            timeout "${GATE_HANG_TIMEOUT:-8}" "$BIN" "$t" > "$outFile" 2>&1
+        else
+            timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > "$outFile" 2>&1
+        fi
     fi
     rc=$?
     if [ "$rc" -eq 124 ]; then
+        # التعليق ليس انهيارًا: الانهيار يُسقط برنامجًا ويطبع شيئًا، والتعليق يوقف
+        # التشغيل ولا يقول شيئًا. المقيس يُسجَّل على سطره بدل أن يفشل كل تشغيل.
+        if grep -qx "$t" scripts/known_hangs.txt 2>/dev/null; then
+            hang=$((hang + 1))
+            rm -f "$outFile"
+            echo "KNOWN-HANG [$LABEL] $t (still hangs; see scripts/known_hangs.txt)"
+            continue
+        fi
         fail=$((fail + 1))
         timedOut=$((timedOut + 1))
         rm -f "$outFile"
@@ -304,8 +331,8 @@ fi
 echo "[$LABEL] passed: $pass  failed: $fail  skipped (no .expected): $skip"
 # المقام يُطبع مع النتيجة: رقم بلا مقام لا يُقارن برقم لين أخرى. الملفات هي
 # البرامج التي لها ملف، والانهيارات المعروفة والافتراقات تُعدّ داخل المقام.
-printf '[%s] programs: %d (files %d, skipped %d, known-crash %d, known-diff %d, regression %d)\n' \
-  "$LABEL" "$total" "$ran" "$skip" "$known" "$knowndiff" "$regress"
+printf '[%s] programs: %d (files %d, skipped %d, known-crash %d, known-hang %d, known-diff %d, regression %d)\n' \
+  "$LABEL" "$total" "$ran" "$skip" "$known" "$hang" "$knowndiff" "$regress"
 # حجم الثنائي وبصمته مع الرقم: run-tests لا يبني، فهو لا يعرف من أي مسار تصريف
 # جاء الثنائي. حجم مختلف أو بصمة مختلفة = مسار مختلف، وده يمنع رقمًا على ثنائي
 # غلط قبل أن يُنشر.

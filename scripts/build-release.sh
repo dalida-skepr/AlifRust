@@ -101,6 +101,10 @@ fi
 # الحارس: الثنائي الأقدم من أرشيف يعني ربطًا قديمًا، والقياس عليه قياس على كود
 # غير الذي عدّلته. القتل الخارجي لنداء البناء يقطع بين الأرشفة والربط ويترك هذه
 # الحالة بالضبط، فتفشل بصوت عالٍ بدل أن تُقاس.
+if [ ! -x linuxBuild/build/alif ]; then
+	echo "FATAL: linuxBuild/build/alif غير موجود - بناء مقطوع (rm -f في أوله ثم انقطاع)" >&2
+	exit 1
+fi
 NEWEST_A=$(ls -t rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
 if [ -n "${NEWEST_A:-}" ] && [ linuxBuild/build/alif -ot "$NEWEST_A" ]; then
 	echo "FATAL: linuxBuild/build/alif أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2

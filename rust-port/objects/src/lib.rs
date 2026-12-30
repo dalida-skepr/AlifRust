@@ -2538,7 +2538,10 @@ unsafe fn typeNameOrQualName(tp: *mut u8, off: usize) -> *mut c_void {
         alifRustC_incref(o);
         return o;
     }
-    alifRustC_objects_uStrFromString(alifRustType_nameOf(tp) as *const i8)
+    // c_char is i8 on x86_64 linux and u8 on aarch64-android: the cast must name
+    // c_char, not i8, or the android build fails with E0308 (measured on CI,
+    // "expected raw pointer *const u8, found raw pointer *const i8").
+    alifRustC_objects_uStrFromString(alifRustType_nameOf(tp) as *const core::ffi::c_char)
 }
 
 #[no_mangle]
