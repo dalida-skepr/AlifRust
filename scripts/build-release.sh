@@ -35,3 +35,21 @@ cd linuxBuild
 # wrong way, it goes back off with the number attached.
 make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 \
              USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1
+
+# بصمة الثنائي قبل/بعد لها معنى واحد فقط: أن الثنائي أحدث من كل أرشيف رست دخل فيه.
+# البناء قد يُقطع (حد نداء، أو خطأ في وحدة أخرى) بعد تحديث أرشيف وقبل الربط، فيبقى
+# الثنائي القديم ويُقاس كأنه الجديد - أخضر كاذب لا يكشفه أي شيء بعد ذلك. هذا الفحص
+# يمنع ذلك عند المصدر: أرشيف أحدث من الثنائي = البناء لم يكتمل، ولا يُسلَّم رقم.
+BIN="$ROOT/linuxBuild/build/alif"
+stale=""
+for ar in "$ROOT"/rust-port/*/target/release/*.a; do
+	[ -f "$ar" ] || continue
+	if [ "$ar" -nt "$BIN" ]; then
+		stale="$stale $(basename "$ar")"
+	fi
+done
+if [ -n "$stale" ]; then
+	echo "build-release: the binary is older than:$stale - the link did not run, so this binary is not the build" >&2
+	exit 1
+fi
+echo "build-release: binary $(md5sum "$BIN" | cut -d' ' -f1) is newer than every Rust archive"

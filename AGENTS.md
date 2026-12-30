@@ -118,6 +118,16 @@ not, and nobody had asked a compiler to read the other branch. The check takes a
 round trip takes twenty minutes and, twice, did not fix it.
 
 ## Build
+
+**A hash before/after is only meaningful if the binary is newer than the archives it links.** `make`
+does relink when a Rust archive changes - `linuxBuild/Makefile:253` makes the archive a target of
+`$(wildcard $(OBJECTS_DIR)/src/*.rs)` and line 233 puts it in `OBJECTS_DEPS` - so a stale binary means
+an interrupted build, not a broken rule. Check with `stat` on `linuxBuild/build/alif` and every
+`rust-port/*/target/release/*.a` before quoting a number; do not assume `make` was wrong.
+`scripts/build-release.sh` now enforces exactly that and exits non-zero when any archive is newer than
+the binary, so a build that was cut before the link cannot be measured. `rm -f linuxBuild/build/alif`
+before a measurement remains a cheap extra guard.
+
 - Rust toolchain: **1.83.0 is the pin** and the crates build clean on it. A fresh box has no
   toolchain provisioned, so install 1.83.0 rather than stable - stable builds too, but a difference
   between the two is then indistinguishable from a porting bug. `scripts/commit-if-green.sh` uses
