@@ -1,9 +1,14 @@
+# DEFECT-PIN — a defect in Alif itself, not in the port. Both builds print the same thing.
 # The subtype rule in binary_op1 (Abstract.cpp:508): when the right operand's type is a proper
-# subclass of the left's and it has its own slot, the right slot is tried FIRST. A program that uses
-# bool and int cannot see this, because both slots answer the same thing; these types answer
-# differently on purpose, so the printed word names which slot ran.
-# What should fail: a result from the base slot where the subclass slot should have run, a subclass
-# slot that is never reached, and a NOTIMPLEMENTED from the subclass that does not fall back.
+# subclass of the left's and has its own slot, the right slot is tried FIRST. Alif does not do
+# this. Line 20 prints "أساس" (the base slot) where the rule says "فرع"; line 21 shows the
+# subclass slot is reached only when the subclass is on the left. This program pins the
+# behaviour as it is, so any change in it fails the program. Re-derive from the frozen reference.
+# Line 23 pins a second defect: a slot that returns عدم is taken as the result instead of
+# NOTIMPLEMENTED, so "ممتنع + أساس" prints عدم instead of falling back to أساس's slot.
+# The LAST line ("أساس - فرع") ends the program with an error on purpose: it pins a third
+# defect, the subtract message naming the operation "_". Nothing follows it, and the traceback
+# in the expected output is the expected result, not a failure.
 صنف أساس:
 	دالة __اجمع__(ذاتي, آخر):
 		ارجع "أساس"
@@ -20,5 +25,5 @@
 اطبع("أساس + فرع:", أساس() + فرع())
 اطبع("فرع + أساس:", فرع() + أساس())
 اطبع("أساس + أساس:", أساس() + أساس())
-اطبع("أساس - فرع:", أساس() - فرع())
 اطبع("ممتنع + أساس:", ممتنع() + أساس())
+اطبع("أساس - فرع:", أساس() - فرع())

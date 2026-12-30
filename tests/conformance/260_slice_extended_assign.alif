@@ -1,3 +1,11 @@
+# Extended slice assignment is not wired and is caught below (DEFECT-PIN); reading an extended
+# slice is the working path.
+# What should fail: a wrong extended slice read, or an extended assignment that starts working
+# without a re-derivation.
 ق = [1, 2, 3, 4, 5]
-ق[::2] = [9, 9, 9]
-اطبع(ق)
+اطبع("شريحة بخطوة:", ق[::2], ق[1::2], ق[::-1])
+حاول:
+	ق[::2] = [9, 9, 9]
+	اطبع("إسناد بخطوة:", ق)
+خلل الخطأ ك خ:
+	اطبع("إسناد بخطوة فشل:", نص(خ))

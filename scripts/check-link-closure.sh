@@ -128,6 +128,12 @@ windows_projects() {
 			case "$norm" in
 				*_posix.cpp) alt="${norm%_posix.cpp}_win.cpp" ;;
 				*_win.cpp)   alt="${norm%_win.cpp}_posix.cpp" ;;
+				# time_def: رست على ويندوز تطلب منه رمزًا واحدًا
+				# (alifRustC_timeStructTimeType) والباقي مستهلكه ++C أو غير
+				# مستعمل هناك، فـ time_def_win.cpp يغطّي الملف كله. القياس من
+				# لين البناء في ebb7ea4b، والحكم النهائي ربطة ويندوز: لو طلبت
+				# رست رمزًا آخر ظهر LNK2019، وهذا السطر لا يخفيه.
+				*time_def.cpp) alt="${norm%time_def.cpp}time_def_win.cpp" ;;
 				*)           alt="" ;;
 			esac
 			[ -n "$alt" ] && grep -qx "$alt" "$listed" && continue

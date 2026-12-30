@@ -1,3 +1,5 @@
+# ERROR-EXPECTED: `اخيرا` (finally) does not parse, so the whole file fails before any statement
+# runs and the three handlers below never execute. The parse error is the expected output.
 حاول:
 	اخيرا:
 		اطبع("اخيرا موجودة")

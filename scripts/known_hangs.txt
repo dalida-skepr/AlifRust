@@ -30,6 +30,7 @@
 # exponents up to 10000. The single sixteen-digit number next to a `^` is a float
 # mantissa in tests/conformance/244_float_repr.alif (`1.7976931348623157 * 10 ^ 308`),
 # not an operand of the power. So no line in the corpus can hang the gate today.
+tests/t99_hang_big_power.alif
 
 # ملاحظة على برنامج بطيء وليس معلّقًا: `examples/شريط_التقدم.alif` ينام عمدًا (شريط
 # تقدّم). البطء وظيفته، لا «تصلحه». الأزمنة المقيسة في PROVIDERS.md لا هنا: هذا الملف

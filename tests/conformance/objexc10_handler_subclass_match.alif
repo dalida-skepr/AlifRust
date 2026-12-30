@@ -1,0 +1,26 @@
+# Exception matching walks the class MRO, not the exact class: a handler naming the base must
+# catch an instance of a subclass, and a handler naming the subclass must not catch the base.
+# This is the only path from Alif source into alifObject_isSubclass (Errors.cpp:161), so it is
+# what pins the MRO walk behind a handler clause.
+# What should fail: a base handler that misses a grandchild, a subclass handler that catches its
+# base, and a handler that rebinds the caught name to the wrong class.
+صنف خطأ_أساس(الخطأ):
+	مرر
+صنف خطأ_فرع(خطأ_أساس):
+	مرر
+صنف خطأ_حفيد(خطأ_فرع):
+	مرر
+حاول:
+	اطلق خطأ_حفيد("ح")
+خلل خطأ_أساس:
+	اطبع("الأساس التقط الحفيد")
+حاول:
+	اطلق خطأ_أساس("أ")
+خلل خطأ_فرع:
+	اطبع("لا ينبغي")
+خلل خطأ_أساس:
+	اطبع("الفرع لم يلتقط الأساس")
+حاول:
+	اطلق خطأ_فرع("ف")
+خلل خطأ_فرع ك خ:
+	اطبع("الفرع التقط:", نص(خ), هل_نوع(خ, خطأ_أساس))

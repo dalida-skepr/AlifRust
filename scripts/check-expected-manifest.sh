@@ -7,7 +7,7 @@ set -u
 ROOT="$(pwd)"
 MANIFEST="scripts/expected-manifest.sha256"
 if [ "${1:-}" = "--record" ]; then
-	find tests -name '*.expected' -type f | LC_ALL=C sort | xargs sha256sum > "$MANIFEST"
+	find tests examples -name '*.expected' -type f | LC_ALL=C sort | xargs sha256sum > "$MANIFEST"
 	echo "recorded $(grep -c '' "$MANIFEST") expectations in $MANIFEST"
 	exit 0
 fi
@@ -16,7 +16,7 @@ if [ ! -f "$MANIFEST" ]; then
 	exit 2
 fi
 current=$(mktemp)
-find tests -name '*.expected' -type f | LC_ALL=C sort | xargs sha256sum > "$current"
+find tests examples -name '*.expected' -type f | LC_ALL=C sort | xargs sha256sum > "$current"
 if diff -q "$MANIFEST" "$current" > /dev/null; then
 	echo "expected manifest matches: $(grep -c '' "$MANIFEST") files"
 	rm -f "$current"

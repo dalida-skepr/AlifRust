@@ -1,2 +1,4 @@
+# ERROR-EXPECTED: the Latin `f` prefix does not parse; Alif formats with `م`. The parse error is
+# the expected output, not the formatted line.
 س = 1
 اطبع(f"قيمة {س}")

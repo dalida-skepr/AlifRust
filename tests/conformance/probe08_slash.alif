@@ -1,1 +1,4 @@
+# ERROR-EXPECTED: `/` is not the division operator in Alif (`\` is), and the message names a
+# line-continuation character, which does not describe this input. The parse error is pinned as
+# it is.
 اطبع(7 / 2)

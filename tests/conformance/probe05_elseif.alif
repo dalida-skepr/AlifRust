@@ -1,3 +1,5 @@
+# ERROR-EXPECTED: `والا اذا` (else-if) does not parse. The parser error is the expected output;
+# neither branch runs.
 س = 2
 اذا س == 1:
 	اطبع("ا")

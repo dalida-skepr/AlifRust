@@ -4,11 +4,13 @@
 الاستعمال: diff_fuzz_ops.py <seed> <ops> [outdir]
 خروج 0 عند التطابق، 1 عند الاختلاف.
 """
-import random, subprocess, sys, os, os
+import random, subprocess, sys, os
 
-_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OURS = os.environ.get('ALIF_OURS', os.path.join(_HERE, 'linuxBuild', 'build', 'alif'))
-REF = os.environ.get('ALIF_REF', os.path.join(_HERE, 'alif-release-baseline'))
+# المسارات تُؤخذ من البيئة، والافتراضي من جذر الشجرة - لا مسار مثبّت.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OURS = os.environ.get('ALIF_OURS', os.path.join(ROOT, 'linuxBuild', 'build', 'alif'))
+REF = os.environ.get('ALIF_REF', os.path.join(ROOT, 'alif-release-baseline'))
+
 
 WORDS = ['ا', 'ب', 'ج', 'abc', 'xyz', 'مرحبا', 'نص', '', ' ', 'أ-ب-ج', '١٢٣']
 NUMS = [0, 1, -1, 7, 255, 1000, -42]

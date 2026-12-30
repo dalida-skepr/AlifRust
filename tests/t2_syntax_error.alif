@@ -1,2 +1,3 @@
 # اختبار: خطأ تركيبي - قوس غالق لا يطابق البادئ
+# ERROR-EXPECTED: the mismatched bracket is the input; the parse error is the expected output.
 اطبع(1]

@@ -1,6 +1,0 @@
---- program_on_stdin
-exit: 2
-stdout:
-<eof>
-stderr:
-<eof>

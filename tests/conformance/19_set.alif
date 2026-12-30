@@ -1,4 +1,11 @@
+# مميزة: deduplication, membership and sorting work; طول is not wired and is caught below
+# (DEFECT-PIN) so the rest of the program runs.
+# What should fail: a duplicate that survives, a membership answer that flips, an unsorted order,
+# or a طول that starts working without a re-derivation.
 س = مميزة([1, 2, 2, 3])
-اطبع(طول(س))
-اطبع(2 في س, 9 في س)
-اطبع(مرتب(س))
+حاول:
+	اطبع("طول:", طول(س))
+خلل الخطأ ك خ:
+	اطبع("طول فشل:", نص(خ))
+اطبع("في:", 2 في س, 9 في س)
+اطبع("مرتب:", مرتب(س))

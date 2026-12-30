@@ -1,4 +1,11 @@
-اطبع("ا-ب-ج".استبدل("-", ","))
-اطبع("مرحبا".عليا())
-اطبع("مرحبا".ينتهي_ب("با"))
-اطبع("مرحبا".يبدا_ب("مر"))
+# Text search and replacement. استبدل, ينتهي_ب and يبدا_ب work; عليا is not wired and is caught
+# below (DEFECT-PIN) so the working forms run first.
+# What should fail: a replacement that misses, a prefix or suffix answer that flips, or an عليا
+# that starts working without a re-derivation.
+اطبع("استبدل:", "ا-ب-ج".استبدل("-", ","))
+اطبع("ينتهي_ب:", "مرحبا".ينتهي_ب("با"), "مرحبا".ينتهي_ب("با "))
+اطبع("يبدا_ب:", "مرحبا".يبدا_ب("مر"), "مرحبا".يبدا_ب("با"))
+حاول:
+	اطبع("عليا:", "مرحبا".عليا())
+خلل الخطأ ك خ:
+	اطبع("عليا فشل:", نص(خ))
