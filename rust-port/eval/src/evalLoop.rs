@@ -182,6 +182,13 @@ extern "C" {
         n: i32,
         top: *mut AlifStackRef,
     ) -> i32;
+    fn alifRustC_eval_unpackEx(
+        thread: *mut c_void,
+        seqBits: usize,
+        before: i32,
+        after: i32,
+        top: *mut AlifStackRef,
+    ) -> i32;
     fn alifRustC_eval_storeName(
         t: *mut c_void,
         frame: *mut AlifInterpreterFrame,
@@ -2210,6 +2217,29 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.add(oparg - 1);
+            }
+
+            opcodes::UNPACK_EX => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                // oparg packs two counts: the number of names before the starred one
+                // in the low byte, the number after it in the high byte.
+                let before = (oparg & 0xFF) as i32;
+                let after = (oparg >> 8) as i32;
+                let seq = *stackPointer.sub(1);
+                let output = stackPointer.sub(1);
+                let top = output.add((before + after + 1) as usize);
+                (*frame).stackPointer = stackPointer;
+                let res = alifRustC_eval_unpackEx(thread, stolenBits(seq.bits), before, after, top);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                stackRefClose(seq);
+                if res == 0 {
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                stackPointer = stackPointer.add((before + after) as usize);
             }
 
             opcodes::SET_ADD => {

@@ -522,6 +522,15 @@ extern "C" int alifRustC_eval_unpackSequence(AlifThread* _thread, size_t _seqBit
 	return (int)_alifEval_unpackIterableStackRef(_thread, seq, _n, -1, _top);
 }
 
+// UNPACK_EX: starred unpacking. The reference has no arm for it either, and prints
+// `<nullptr>` for the starred name; the same call with -1 as the trailing count is
+// what UNPACK_SEQUENCE uses above.
+extern "C" int alifRustC_eval_unpackEx(AlifThread* _thread, size_t _seqBits, int _before, int _after, AlifStackRef* _top) {
+	AlifStackRef seq;
+	seq.bits = _seqBits;
+	return (int)_alifEval_unpackIterableStackRef(_thread, seq, _before, _after, _top);
+}
+
 extern "C" int alifRustC_eval_setAdd(void* _set, void* _v) {
 	return (int)alifSet_add((AlifObject*)_set, (AlifObject*)_v);
 }
