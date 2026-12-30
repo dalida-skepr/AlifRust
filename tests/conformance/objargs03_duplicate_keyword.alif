@@ -1,8 +1,14 @@
-# DEFECT-PIN: a duplicate keyword argument exits the interpreter with status 1 and NO output at all -
-# no traceback, no message, nothing on either stream. Every other argument mistake produces a message,
-# so this is the one case a user cannot diagnose: their program stops and says nothing.
-# This program is the whole case: the call below is the only statement, and the .expected file is
-# empty on purpose. When the fix lands it will print a message and this pin needs re-deriving.
+# DEFECT-PIN: a duplicate keyword argument exits the interpreter with status 1 and NO output after
+# the marker - no traceback, no message, nothing on either stream. Every other argument mistake
+# produces a message, so this is the one case a user cannot diagnose: their program stops and says
+# nothing.
+# Measured, and worse than the message being missing: the marker line printed BEFORE the call is lost
+# too, because the exit path does not flush the output buffer. So the program prints, dies, and leaves
+# nothing at all - the .expected is empty on purpose and that emptiness IS the assertion. The half that
+# carries the defect is the exit status, which the runner compares with the output: a run that prints
+# anything here, or exits 0, is a fix and needs this pin re-derived.
 دالة ع(أ, ب=2):
 	ارجع أ + ب
+اطبع("قبل النداء")
 اطبع(ع(أ=1, أ=2))
+اطبع("بعد النداء")
