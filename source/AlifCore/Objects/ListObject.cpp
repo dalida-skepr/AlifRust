@@ -51,7 +51,16 @@ static void free_listItems(AlifObject** _items, bool _useQSBR) { // 55
 
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listResize(void*, int64_t);
+}
+#endif
+
 static AlifIntT list_resize(AlifListObject* _self, AlifSizeT _newSize) { // 84
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listResize((void*)_self, (int64_t)_newSize);
+#else
 	AlifUSizeT newAllocated{}, targetBytes{};
 	AlifSizeT allocated = _self->allocated;
 
@@ -92,6 +101,7 @@ static AlifIntT list_resize(AlifListObject* _self, AlifSizeT _newSize) { // 84
 		free_listItems(oldItems, ALIFOBJECT_GC_IS_SHARED(_self));
 	}
 	return 0;
+#endif
 }
 
 static AlifIntT list_preallocateExact(AlifListObject* _self,
@@ -1346,6 +1356,22 @@ extern "C" void* alifRustC_lsNewPrealloc(AlifSizeT _n) {
 
 extern "C" void alifRustC_lsRefcntAddN(void* _o, AlifSizeT _n) {
 	ALIF_REFCNTADD((AlifObject*)_o, _n);
+}
+
+extern "C" void* alifRustC_lsAllocateArray(AlifUSizeT _n) {
+	return (void*)list_allocateArray(_n);
+}
+
+extern "C" void alifRustC_lsFreeItems(void* _items, AlifIntT _qsbr) {
+	free_listItems((AlifObject**)_items, _qsbr != 0);
+}
+
+extern "C" AlifIntT alifRustC_lsGcIsShared(void* _o) {
+	return ALIFOBJECT_GC_IS_SHARED((AlifObject*)_o) ? 1 : 0;
+}
+
+extern "C" void alifRustC_lsAtomicStoreItem(void* _self, void* _p) {
+	alifAtomic_storePtrRelease(&((AlifListObject*)_self)->item, (AlifObject**)_p);
 }
 
 extern "C" void* alifRustC_lsGetIter(void* _o) {

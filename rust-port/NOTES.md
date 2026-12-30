@@ -7418,3 +7418,17 @@ that changed, so prove the artifact moved (hash) rather than trusting that the b
 
 البوابة بعد الدمج والنقل: ٨٨٨ ناجح / ٠ فاشل / ٠ متجاوَز / ١١ انهيار معروف —
 تشغيل واحد كامل، الملف الشخصي `scripts/build-release.sh`.
+
+## `list_resize` — ٤٠ سطرًا مقابل ٤ جسور (١٠ سطر/جسر)
+
+أكثر دالة مركزية في القائمة، ونقلت لأن النسبة فوق العتبة لا لأنها مهمة:
+`lsAllocateArray`، `lsFreeItems`، `lsGcIsShared`، `lsAtomicStoreItem`. النسخ
+والتصفير بـ`ptr::copy_nonoverlapping`/`write_bytes` بلا جسور.
+
+تفاصيل تُحفظ بالحرف: `AlifListArray` فيه `allocated` أولًا ثم `item[0]`، فمصفوفة
+العناصر عند `array + 8`؛ و`allocated` في `AlifListObject` عند `item + 8` (كلاهما
+من المرآة لا من التقدير).
+
+**الدليل:** تخريب نسخ العناصر إلى نصف الحجم (`target_bytes / 2`) أسقط **البناء**
+(`freeze failed: GetPath`) — الدالة على مسار الإقلاع، وأي خطأ فيها يظهر قبل أي
+اختبار. البوابة بعد الإرجاع: ٨٨٨ ناجح / ٠ فاشل / ٠ متجاوَز / ١١ انهيار معروف.

@@ -1614,6 +1614,61 @@ pub unsafe extern "C" fn alifRustRun_listReprImpl(v: *mut c_void) -> *mut c_void
     alifRustC_objects_uStrWriterFinish(w)
 }
 
+extern "C" {
+    fn alifRustC_lsAllocateArray(n: u64) -> *mut u8;
+    fn alifRustC_lsFreeItems(items: *mut c_void, qsbr: c_int);
+    fn alifRustC_lsGcIsShared(o: *mut c_void) -> c_int;
+    fn alifRustC_lsAtomicStoreItem(self_: *mut c_void, p: *mut c_void);
+}
+
+/// `list_resize(self, newSize)` — إعادة تحجيم المخزن. ٤ جسور مقابل ٤٠ سطرًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listResize(self_: *mut c_void, new_size: i64) -> c_int {
+    ensure_list_layout();
+    let allocated = list_allocated(self_);
+    if allocated >= new_size && new_size >= (allocated >> 1) {
+        alifRustC_lsSizeSet(self_, new_size);
+        return 0;
+    }
+    let mut new_alloc: u64 = ((new_size as u64) + ((new_size >> 3) as u64) + 6) & !(3u64);
+    let cur_size = alifRustC_lsSizeGet(self_);
+    if new_size - cur_size > (new_alloc as i64 - new_size) {
+        new_alloc = ((new_size as u64) + 3) & !(3u64);
+    }
+    if new_size == 0 {
+        new_alloc = 0;
+    }
+    let array = alifRustC_lsAllocateArray(new_alloc);
+    if array.is_null() {
+        return -1;
+    }
+    let old_items = list_items(self_);
+    let array_items = array.add(core::mem::size_of::<i64>());
+    let ptr_size = core::mem::size_of::<P>();
+    if !old_items.is_null() {
+        let target_bytes = if (new_alloc as i64) < allocated {
+            new_alloc as usize * ptr_size
+        } else {
+            allocated as usize * ptr_size
+        };
+        core::ptr::copy_nonoverlapping(old_items as *const u8, array_items, target_bytes);
+    }
+    if (new_alloc as i64) > allocated {
+        core::ptr::write_bytes(
+            array_items.add(allocated as usize * ptr_size),
+            0,
+            (new_alloc as usize - allocated as usize) * ptr_size,
+        );
+    }
+    alifRustC_lsAtomicStoreItem(self_, array_items as *mut c_void);
+    *((self_ as *mut u8).add(LIST_ITEM_OFF + ptr_size) as *mut i64) = new_alloc as i64;
+    alifRustC_lsSizeSet(self_, new_size);
+    if !old_items.is_null() {
+        alifRustC_lsFreeItems(old_items as *mut c_void, alifRustC_lsGcIsShared(self_));
+    }
+    0
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(
