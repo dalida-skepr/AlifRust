@@ -51,6 +51,10 @@ tests/conformance/objlist02_concat_type.alif
 # semantics (does the outer name change, or is it shadowed like plain
 # assignment?) is a language decision, and pinning either reading now would be a
 # guess.
+# Measured extension 2026-12-30: declaring the name with نطاق does not change the crash. With
+# نطاق ع inside the nested function, a read returns the outer value (objscope02_nonlocal_read,
+# exit 0), and ع += 1 after it still gives rc 139 in both builds - so the declaration parses and
+# has no effect on the defect.
 tests/conformance/objscope01_free_write.alif
 
 # The float arithmetic family: every guard on the float path is missing, while the

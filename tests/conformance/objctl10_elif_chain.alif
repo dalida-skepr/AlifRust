@@ -1,0 +1,37 @@
+# elif exists under the primary spelling اواذا, and the corpus never used it: every program so far
+# wrote اذا/والا only, and the one place اواذا appeared was examples/Statements.alif. So the
+# construct that decides which branch runs had no program at all.
+# What should fail here: a chain that falls through to the wrong branch, and an elif condition
+# evaluated after a branch already matched - the call to شرط in the second branch must not print.
+دالة صنف_العدد(ع):
+	اذا ع < 0:
+		ارجع "سالب"
+	اواذا ع == 0:
+		ارجع "صفر"
+	اواذا ع < 10:
+		ارجع "آحاد"
+	اواذا ع < 100:
+		ارجع "عشرات"
+	والا:
+		ارجع "كبير"
+لكل ع في [-5, 0, 7, 42, 1000]:
+	اطبع(ع, صنف_العدد(ع))
+دالة شرط(اسم):
+	اطبع("تقييم", اسم)
+	ارجع صح
+اذا صح:
+	اطبع("الاول")
+اواذا شرط("الثاني"):
+	اطبع("لا ينبغي")
+والا:
+	اطبع("لا ينبغي")
+س = 0
+اذا س == 1:
+	س = 1
+اواذا س == 0:
+	س = 2
+اواذا س == 0:
+	س = 3
+والا:
+	س = 4
+اطبع("اول فرع مطابق:", س)

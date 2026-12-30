@@ -1,0 +1,27 @@
+# Every keyword in the parser table has a hamza and a non-hamza spelling, and the corpus only ever
+# wrote one of each pair: اذا but not إذا, او but not أو, اواذا but not أوإذا, والا but not وإلا,
+# ارجع but not أرجع, خطأ but not خطا, اذن but not إذن. A port that rebuilds the keyword table can
+# drop a spelling and every gate stays green, because the dropped spelling is the one no program
+# writes. What should fail: any variant that stops parsing, or maps to a different token than its
+# partner.
+س = 5
+إذا س == 5:
+	اطبع("إذا")
+أوإذا س == 4:
+	اطبع("لا ينبغي")
+وإلا:
+	اطبع("لا ينبغي")
+اذا 1 == 2 أو 2 == 2:
+	اطبع("أو")
+دالة ر():
+	أرجع "أرجع"
+اطبع(ر())
+اذا خطا:
+	اطبع("لا ينبغي")
+والا:
+	اطبع("خطا كاذب")
+اطبع(خطا, صح)
+لكل ع في مدى(1):
+	اطبع("ع:", ع)
+إذن:
+	اطبع("إذن")

@@ -255,3 +255,49 @@ needle against each character, which is what a null `contains` slot in the type 
 objstr19_text_membership, and in the C++ defects document. A user writing `if "error" in line:` gets a
 silent False for every needle longer than one character, which is the shape this document keeps finding:
 it resolves, it answers, and the answer is wrong.
+
+## The keyword table, audited (2026-12-30)
+
+Every keyword in the parser's table (`source/AlifCore/Objects/AlifParser.cpp`, `reservedKeywords`
+plus the soft keywords `نوع` and `_`) was checked against the corpus: does any program in
+`tests/conformance/` write it, and if not, is it reachable at all? Coverage here means the corpus
+before this audit. The reason to do it: `اذن` was found by accident, and a documented keyword with
+no program is invisible on every green gate.
+
+Covered (a program writes it): ك و في او من صح هو هي اذا ليس مرر عدم صنف خطأ عام عند خلل لكل احذف
+دالة والا توقف ارجع حاول خطية انتج اطلق بينما استمر نهاية استورد, plus soft `نوع` (35 programs) and
+`_` (5). `انتظر` and `اذن` had one program each, and both were written during this audit.
+
+**Uncovered and reachable - now covered by a program:**
+
+- `اواذا` (elif, the primary spelling). Zero programs; the only place it appeared was
+  `examples/Statements.alif`. Now objctl10_elif_chain, which also pins that an elif condition is
+  not evaluated after a branch has matched.
+- The hamza variants `إذا`, `أو`, `أوإذا`, `وإلا`, `أرجع`, `خطا`, `إذن`. Zero programs each; the
+  corpus only ever wrote the other spelling of every pair. All of them parse and map to the same
+  token as their partner. Now objctl11_keyword_variants.
+- `اذن` (loop else, the documented keyword - `والا` is what the legacy program used). Now
+  objctl09_loop_else.
+- `مزامنة` on `لكل` (async for). Zero programs; it runs the loop exactly like a plain `لكل` in both
+  builds. Now objctl12_async_for.
+- `نطاق` (nonlocal declaration). Zero programs. Reading a captured name works with or without it;
+  its only meaningful effect would be a write, and a write to a free name is the listed crash in
+  `objscope01_free_write`, declared or not. Now objscope02_nonlocal_read, and the crash entry
+  carries the write.
+
+**Uncovered and broken - reachable, but the construct does not do its job:**
+
+- `مزامنة عند` (async with) parses and then silently does nothing: the block never runs, the
+  context manager's `__ادخل__`/`__اخرج__` are never called, no error is raised, and the program
+  exits 0 - while the same class under plain `عند` runs enter, body and exit. Both builds. Pinned
+  by objctl13_async_with_skip (DEFECT-PIN) and recorded as defect ٢٨.
+- `انتظر` (await) parses and every use dies with an internal stack error rather than a language
+  error or an await: `انتظر 5` gives خطأ_قيمة "مخطط التحكم بالتدفق غير صحيح , قيمة المكدس منخفضة",
+  and awaiting inside `مزامنة لكل` gives "مخطط التحكم بالتدفق غير صحيح, عمق المكدس غير متسق". Nothing
+  in the language awaits anything. Pinned by objctl14_await_error (DEFECT-PIN).
+
+**Not a keyword position at all:** `مزامنة دالة` (async function definition) is خطأ_نسق at the
+keyword. `مزامنة` is defined only in front of `لكل` and `عند`, so async functions do not exist in
+the language despite the keyword reading like they might.
+
+That closes the table: 43 spellings, 0 with no verdict.
