@@ -917,6 +917,52 @@ UnicodeEncodeError عند أول رسالة عربية، فبدا الفحص م�
 لا أن تُترك لمستهلك قد يبتلعها. الأداة التي لا تُبلغ تُطيل التشخيص بدل أن
 تقصّره.
 
+## A hash names a path and a tree, not a commit
+
+The gate's md5 identifies the binary that was measured, and it is only
+comparable with another hash taken from the same build path and the same tree
+state. Rebuilding the same tree in the same directory reproduces the hash
+exactly (checked twice on 2026-12-29); a hash from another clone, or from a
+different commit, is a different binary even when the source is identical.
+
+So every number quoted from a gate run carries the hash and the directory that
+produced it, and two hashes are compared only when both of those match. A hash
+that has lost its path is evidence of nothing.
+
+## A width change can hide in padding, so an offset is not enough
+
+An offset-only layout check cannot see a field whose width changes but whose
+neighbours do not move: `i32 -> i64` in front of an 8-byte pointer shifts
+nothing, grows nothing, and passes every offset assertion. That is the same
+`long` / `unsigned long` class of bug wearing a disguise.
+
+So the generated header asserts each field's own `sizeof` beside its offset,
+per platform, and the generator proves it can fail before anyone trusts it:
+`--self-test` perturbs one offset and requires the compile to break on that
+assertion and on nothing else. `tools/dump-layout.cpp` is the only source of
+those numbers, and `layout_dumps/<platform>.txt` is the recorded dump - a
+platform whose dump is missing asserts another platform's numbers, and the
+header says so rather than implying the layout was verified.
+
+## The shipped profile is build-release.sh, and a number without its profile is a rumour
+
+`linuxBuild/Makefile` gives `USE_RUST_EVAL`, `USE_RUST_OBJECTS` and
+`USE_RUST_RUNTIME` a default of 1, but `USE_RUST_MODULES` has no default at all.
+So a plain `make release` builds with the C++ modules and is not the shipped
+binary, and a gate number, a benchmark or a symbol count taken from it measures
+something else.
+
+The shipped profile is `scripts/build-release.sh` with its eight flags. Any
+number quoted from another profile says so in the same sentence ("non-shipped,
+modules off"). A quick way to know which binary you are holding: count the Rust
+symbols for the family you care about - zero means that family is still C++ in
+what you just measured.
+
+Beware the shape of the mistake: `nm -C | grep alifRustEval` returned 0 on a
+binary that carries 1578 `alifRust*` symbols, because the demangler rewrote the
+names. Count with `nm` and match the mangled text (`nm ... | grep -o
+"alifRust[A-Za-z]*" | sort | uniq -c`), or the check reports a false zero.
+
 ## قبل أن تصدّق رقمًا، أثبت أن الثنائي هو الذي أردت قياسه
 
 خمسة أخطاء بناء وأدوات في مساء واحد، كلها صامتة: بناء لم يُعِد الربط، وبناء بلا `touch` فأبقى
@@ -958,11 +1004,177 @@ UnicodeEncodeError عند أول رسالة عربية، فبدا الفحص م�
 الصحيح تخريب ضيّق: يُسقط البرنامج المقصود ويُبقي الشهود يمرّون، وعدد الشهود يُذكر مع
 النتيجة.
 
+**والحالات التي تختارها أنت تخضع للقاعدة أيضًا.** فحص كُتبت حالاته بالافتراض لم يُختبر:
+قد تكون الحالة التي تكشف العطل هي الصغيرة لا «الممثِّلة». مثال من مساء واحد: فحص
+تفاضلي للقاموس (`rust-port/checks/dict-stress.sh`) كتبتُه بحالات كبيرة - قاموس
+بثلاثة آلاف مفتاح، وآخر بخمسين ألفًا، وحذف ثم مرور - ولم يكشف تشريبًا أزال تخطّي
+الفتحات الفارغة، مرتين. الحالة التي كشفته كانت **قاموسًا حرفيًّا بأربعة مفاتيح
+أعداد وحذف مفتاح واحد**. فاذكر مع كل فحص الحالة التي تُسقطه، لا الحالة التي تمثّله.
+
+**الكاناري يُذكر مع كل رقم.** رقم بلا حركة كاناريه رقاقة لا قياس. وبالمثل: قياس
+تحرّك فيه الكاناري بقدر ما يتحرك فيه الأثر **لا ينسب الأثر**. فاذكر حركة الكاناري
+بجانب كل نسبة، وإذا تحرّك بقدر النتيجة فقل «غير قابل للقياس» لا «صغير». الشائعة
+ليست فقط رقمًا بلا ملف تعريف - بل أيضًا فرقًا أصغر من ضابطه.
+
+**عطوب المرجع تُنسخ لا تُصلح.** النقل يوازي المرجع سلوكًا، بما فيه عيوبه: اختلاف
+عن المرجع عيب في المنقول ولو كان المرجع على خطأ. ومن هذه العيوب، مسجَّلة هنا كي
+يراها مسار corpus:
+- `قاموس(قاموس)` يرفع `خطأ_نظام: <صنف 'فهرس'> قام بالإرجاع بدون ضبط خطأ` (المرجع
+  نفسه يفعل ذلك؛ ليس عيب نقل).
+- `طول(د.مفاتيح())` يرفع `خطأ_نوع: ليس للكائن من النوع 'مفاتيح_فهرس' طول`.
+لا تُصلح هذان ولا تُخفَيا؛ وأي اختبار يفرض السلوك الصحيح عليهما سيُسقط المنقول
+لسبب في المرجع لا فيه.
+
+**وشكل الحالة يُنقل مع النتيجة.** الثغرة في تغطية عائلة القاموس تُثبتها تلك الحالة
+الصغيرة (أربعة مفاتيح أعداد، حذف واحد، ثم مرور)، لا قاموس كبير بمفاتيح أعداد: الكبير
+المبنى بالإسناد لم يُظهر الفرق. من يعيد اشتقاق الثغرة من الحالة الكبيرة سيظنّها
+مغلقة وهي مفتوحة.
+
 وبعد كل تخريب، أعد البناء إلى البصمة نفسها قبل أن تنشر رقم بوابة: رقم مقيس على ثنائي
 مخرب ليس رقمًا. اذكر بصمة الثنائي مع كل رقم بوابة، لا اسم الفرع وحده.
  إذا أعاد كل اسم `عدم`، أو طابق كل
 رقم، فالخطأ في المسبار لا في المقيس.
 
+## A commit that carries port scaffolding is not a baseline for anything before the port
+
+`d4d5688c` is the tree the port is measured against, and it is easy to reach for
+it as "the pure C++ reference" when a Windows question comes up. It is not:
+AlifEval.cpp line 180 declares `alifEvalRust_ensureHook` with
+`__attribute__((weak))`, which is GCC syntax and stops MSVC at C3646. The tree
+already contains code written for the port, so "the reference does not build
+under MSVC" says nothing about Windows before the port.
+
+The only evidence of Windows behaviour before the port is a released binary. The
+`latest` Windows asset was rebuilt at 2026-12-29T00:26:45Z from a tree at
+e5bebb1f, and it runs a program and exits 0. Two cautions travel with it: the
+workflow that produced it is no longer in the tree, so the behaviour is evidence
+but the recipe is not reproducible from here; and a rebuild is not expected to
+match it byte for byte.
+
+## A nine-byte sequence is not a finding until the same scan runs on a binary that works
+
+`64 48 8b 14 25 00 00 00 00` appears 488 times in our Windows binary, 2555 times
+in the Linux one at the same density, and zero times in the released Windows
+binary that runs. Each of those numbers changed the story: the Linux count
+retired the "32-bit codegen" theory, and the zero against a working binary is
+what pointed at the Rust contribution. Before an instruction-level theory is
+built on a byte pattern, run the same scan on a binary that is known to work.
+
+## Read the job, not the run
+
+A push starts every workflow, and a run's newest log is not the log of the job
+you meant. Taking the newest run's log once meant reading a makebuild log full
+of Android NDK and ld.bfd lines while looking for a Windows fault - a log that
+was real, current, and about something else entirely.
+
+So a log is fetched by job id, chosen by workflow name and job name from the
+run's job list, and the report says which job it came from. The same rule as
+"which binary did I actually build" and "which artifact did I actually read":
+before quoting a number, be able to say which object produced it.
+
+And a permanently red job is not background noise. This repository's main
+workflow had three failing jobs at once - opcode-emission, linux-build and
+windows-build - while the lane in front of us was green, and every one of them
+was a real defect: linux-build was failing because `linuxBuild/Makefile` had
+been hand-edited with a PATH block that `./configure` does not generate from
+Makefile.in. A red job that everyone has learned to scroll past is a check that
+cannot report.
+## قبل إضافة جسر: ابحث في الموضعين
+
+قبل تعريف جسر جديد باسم `alifRustC_...`، ابحث عن الاسم في **كتلة extern في
+رست** وفي **ملف الجسور ++C** معاً. تكرار التعريف تحذير، لكن الخطأ الأسوأ هو
+المحاولة الثانية: حذف التعريف الوحيد بدل المكرر، فيظهر الخطأ لاحقاً كمرجع
+غير معرَّف من دالة أخرى تماماً. تكرر ذلك ثلاث مرات في ليلة واحدة، والوقت
+الضائع كله كان في قراءة رسالة خطأ لا تشير إلى السبب.
+
+## تحقّق من الثنائي المرجعي قبل أول قياس، لا بعده
+
+كل قياس يحتاج مرجعًا، والمرجع الذي لا تتحقق منه ليس مرجعًا. قبل أي جدول أداء أو
+بوابة، تحقق من ثنائي المرجع بـmd5 والحجم مقابل ما هو مسجَّل، ومن الثنائي المقارَن
+بأنه من الشجرة التي تقول إنها منه:
+
+    md5sum linuxBuild/build/alif_cpp      # 164af019a7da7f60fb72d0c2d63d8c30، 7,443,600 بايت
+    md5sum linuxBuild/build/alif
+
+المرجع المؤرشف من d4d5688c هو `164af019`؛ وقاعدة إعادة البناء تقول إن بناء الشجرة
+نفسها بمفاتيحها نفسها يعطي البايتات نفسها، فإن اختلف البناءان فالأولى أن تشك في
+البناء لا في الشيفرة.
+
+وسبب القاعدة مقيس هذه الليلة ثلاث مرات: بناءٌ للحزم بـcargo وحدها بلا `ALIF_PGO=1`
+أعطى 1.9% أبطأ في **كل** البرامج؛ و`git stash` لم يُعِد الشجرة كاملة (ظهر خطأ
+inflate عند `pop`)، فصار «الثنائي القديم» ثنائيًا من شجرة ثالثة وأعطى رقمين خاطئين
+قبل أن يُكتشف؛ وبناءٌ لشجرة قديمة لم يطابق بناءها السابق فكشف أن أحد البناءين لم
+يكن من الشجرة التي ظنّها.
+
+**العلامة العملية**: إذا تحرّك رقم في برنامج لا يمسّه التغيير، فالشك في الأداة أولًا،
+لا في الشيفرة. كل مرة ظهرت هذه العلامة الليلة كانت الأداة هي الخطأ.
+
+## A thread-pointer read belongs to the operating system, not to the architecture
+
+`currentThreadId` in `rust-port/eval/src/evalLoop.rs` read `fs:0` for every
+`target_arch = "x86_64"`, which is right on Linux and wrong on Windows: Windows
+x64 keeps the TEB on GS (`__readgsqword(48)`, which is what the C++ stores in the
+object header) and leaves the FS base unset, so an `fs:0` read is a read of
+address 0. That is how the Windows binary died at startup - 0xC0000005, no output,
+the faulting instruction an inlined `mov rdx, fs:[0]` in every eval-loop
+monomorphization, 488 of them in the binary.
+
+Two rules follow, and both cost a night to learn:
+
+- Gate a platform read on `target_os` as well as `target_arch`, and keep the Rust
+  and the C++ reading the same place. A refcount fast path that compares a thread
+  identity against a differently-sourced one fails quietly or corrupts, so the
+  value has to be the same value, not merely a plausible one.
+- The COFF machine type cannot tell `x86_64-pc-windows-msvc` from
+  `x86_64-unknown-linux-gnu`; both are x64. What separates them is content -
+  fs-relative versus gs-relative TLS, the producer string, `_tls_index`. A
+  per-member check that looks at the machine type answers a question nobody asked.
+
+Verify a Windows-targeted crate without a Windows box: `rustup target add
+x86_64-pc-windows-msvc`, then `cargo build --release --target
+x86_64-pc-windows-msvc`, and count the prefixes in the rlib. Before the fix the
+Windows rlib carried 488 exact `fs:[0]` reads; after it, 0 fs-prefixed loads and
+489 gs-prefixed ones.
+
+## A green gate on a warm clone proves nothing about a fresh one
+
+`main` was red in CI for two and a half hours and every lane reported green,
+because every lane ran its gate in a clone that already had generated artifacts -
+the frozen module headers, the object files, the Rust archives. The failure
+(`Frozen.cpp: FrozenModules/Importlib._bootstrap.h: No such file or directory`)
+cannot happen in a tree that has built before, so no amount of local green could
+see it. The commit that caused it was 164e347e and the ten runs after it all
+failed the same way.
+
+Two rules follow.
+
+- Every gate claim says which clone it ran in: **fresh** (a clone that has never
+  built) or **warm** (any clone with objects, headers or archives from an earlier
+  build). A warm green is evidence about your box, not about `main`.
+- A generated directory is not a generated file. A rule that decides "already
+  done" by testing whether a directory exists will skip in every fresh clone,
+  because committed files (`GetPath.h`, `README.md`) make the directory exist
+  before anything has been generated into it. Test for the artifact, or generate
+  unconditionally and let `cmp` keep the result stable.
+
+Before trusting a build claim on `main`, check the run, not the tree:
+`actions/workflows/<id>/runs?branch=main` and read the conclusion.
+
+## A delta smaller than its own control is not a measurement
+
+The benchmark harness measured against itself - the same binary in both slots,
+seven rounds - and the noise floor is about **1% on a TOTAL median** and about
+**3% on a single program's median**, with individual ranges far wider because of
+outliers. So:
+
+- a TOTAL delta under 1% is not reported and not attributed to a change;
+- a single-program delta under 3% is not read as an effect;
+- anything above that is reported with its range and the canary run beside it;
+- sabotage proofs are unaffected: a crash versus a clean run is not a measurement.
+
+This is the profile rule one level down. A number without its profile is a
+rumour, and so is a delta smaller than its own control. A family-level ratio is
+usually large enough to clear the floor; say so rather than assume it.
 ## بصمة تحرّكت ليست تخريبًا حيًّا
 
 خرّبتُ `list_sortImpl` فتحرّكت البصمة ولم يتحرك رقم البوابة، فبدا أن الفرز لا يستخدمه برنامج
@@ -972,4 +1184,26 @@ UnicodeEncodeError عند أول رسالة عربية، فبدا الفحص م�
 القاعدة: التخريب حيّ فقط عندما يسقط البرنامج الذي يجب أن يسقط، بالاسم. اذكر البرنامج
 (`objlist41_sort`)، شغّله، وانظر الفشل بعينك؛ وإن مرّ فالتخريب وقع على دالة ميتة أو على نسخة
 أخرى من الدالة، فابحث عن الرمز المنفَّذ بـ `nm` قبل أن تستنتج أن الميزة بلا استخدام. ورقم بوابة
+لم يتحرك بعد تخريب هو سؤال عن موضع التخريب، لا دليل على أن الميزة غير مستخدمة.
+
+## A job that cannot run its check must fail, and a platform header can rename your field
+
+Two more members of the build-lies family, both found on the Windows job.
+
+**continue-on-error turns a broken job into a green one.** The Windows job carried
+it, so every failure inside it reported success to the run. The exe step printed
+`alif.exe missing, skipping` and passed, which is why windows-build looked green
+all night while producing no binary at all. A step that cannot find the thing it
+is supposed to test must fail: "missing, skipping" is a lie with a friendly face.
+When you see continue-on-error on a job whose whole purpose is verification, the
+job is not verifying anything.
+
+**A platform header can rename a field out from under you.** `TupleObject.cpp:80`
+declares `AlifObject* small[16]`. `rpcndr.h` does `#define small char`, so MSVC
+reads it as `AlifObject* char[16]` and stops with C2062/C2143. Every Windows build
+since that line landed died there. g++ on Linux has no such macro, so nothing
+local could see it. Two habits follow: a struct member named like a common English
+word (`small`, `near`, `far`, `interface`, `min`, `max`, `byte`) is a portability
+hazard, and a Windows compile failure at a line that looks perfectly ordinary is
+often a macro from a system header rather than a syntax error.
 لم يتحرك بعد تخريب هو سؤال عن موضع التخريب، لا دليل على أن الميزة غير مستخدمة.

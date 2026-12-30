@@ -10,12 +10,26 @@ ORIG="$(pwd)"
 cd "$(dirname "$0")/.." || exit 2
 ROOT="$(pwd)"
 record=0
-if [ "${1:-}" = "--record" ]; then
-    record=1
-    shift
-fi
+shard=0
+shards=1
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --record) record=1; shift ;;
+        --shard)  shard="${2:-0}"; shift 2 ;;
+        --shards) shards="${2:-1}"; shift 2 ;;
+        *) break ;;
+    esac
+done
 BIN="${1:-}"
 LABEL="${2:-alif}"
+if [ "$shards" -lt 1 ]; then
+    echo "run-tests: --shards must be at least 1" >&2
+    exit 2
+fi
+if [ "$shard" -lt 0 ] || [ "$shard" -ge "$shards" ]; then
+    echo "run-tests: --shard must be 0..$((shards - 1))" >&2
+    exit 2
+fi
 if [ -z "$BIN" ]; then
     echo "usage: scripts/run-tests.sh <alif binary> [label]" >&2
     exit 2
@@ -29,6 +43,26 @@ if [ ! -x "$BIN" ]; then
     echo "run-tests: no executable at $BIN" >&2
     exit 2
 fi
+
+# A program listed in known_crashes.txt that also carries an .expected is a
+# contradiction, and it is a silent one: the list is only consulted for programs
+# without .expected, so the entry is ignored and a documented crash counts as a
+# hard failure for every lane. One instance of this cost every lane for as long
+# as it lived. Refuse to run rather than let the state exist.
+if [ -f scripts/known_crashes.txt ]; then
+    contradiction=0
+    while IFS= read -r kc; do
+        case "$kc" in ''|'#'*) continue ;; esac
+        if [ -f "${kc%.alif}.expected" ]; then
+            echo "FAIL [$LABEL] $kc is in scripts/known_crashes.txt and also has an .expected" >&2
+            contradiction=$((contradiction + 1))
+        fi
+    done < scripts/known_crashes.txt
+    if [ "$contradiction" -gt 0 ]; then
+        echo "[$LABEL] known_crashes.txt contradicts the corpus in $contradiction place(s): the listing is ignored for a program that has an .expected, so either the entry or the .expected is wrong" >&2
+        exit 1
+    fi
+fi
 BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
@@ -39,6 +73,19 @@ if ! python3 "$ROOT/scripts/check-negative-assertions.py"; then
     echo "run-tests: a negative assertion cannot fail - see the lines above" >&2
     exit 1
 fi
+# A gate that hangs is not a gate that passed. Two limits, both counted as failures
+# with their own name:
+#   GATE_TEST_TIMEOUT  seconds a single program may run (default 60)
+#   GATE_TIMEOUT       seconds the whole run may take (default 1800)
+# The whole-run limit prints "inconclusive" and exits 2 rather than reporting a
+# partial pass: a slow sabotage and a clean run must never look the same from
+# outside, which is exactly what happened once when a sabotaged build outran the
+# caller's timeout and printed nothing.
+GATE_TEST_TIMEOUT="${GATE_TEST_TIMEOUT:-60}"
+GATE_TIMEOUT="${GATE_TIMEOUT:-1800}"
+START_TIME=$(date +%s)
+timedOut=0
+
 
 recorded=0
 pass=0
@@ -49,7 +96,22 @@ knowndiff=0
 regress=0
 # tests/ و examples/ و tests/conformance/: برنامج يشغّله المستخدم برنامج تشغّله
 # البوابة. مجموعة المطابقة كانت خارج هذا النمط، فلم يقسها شيء.
-for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
+# A gate nobody can run whole is not a gate: 852 programs do not fit in one
+# command window, and lanes have been writing their own runners to get around it.
+# The split is deterministic - one list, sorted under LC_ALL=C, and a shard takes
+# every `shards`-th entry at offset `shard` - so the shards partition the corpus
+# exactly: no program twice, none missing, and the counts add up.
+list=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C sort)
+set -- $list
+total=$#
+idx=0
+ran=0
+for t in "$@"; do
+    idx=$((idx + 1))
+    if [ "$shards" -gt 1 ] && [ $(( (idx - 1) % shards )) -ne "$shard" ]; then
+        continue
+    fi
+    ran=$((ran + 1))
     exp="${t%.alif}.expected"
     if [ "$record" = 1 ] && grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
         # الانهيار ليس خرجًا يُثبَّت: تسجيله يجعل البوابة تمرّ على segfault.
@@ -64,7 +126,7 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
         outFile=$(mktemp)
         envFile="${t%.alif}.env"
         if [ -f "$envFile" ]; then
-            env $(cat "$envFile") "$BIN" "$t" > "$outFile" 2>&1
+            env $(cat "$envFile") timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > "$outFile" 2>&1
         else
             "$BIN" "$t" > "$outFile" 2>&1
         fi
@@ -98,8 +160,14 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
             continue
         fi
         if grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
-            "$BIN" "$t" > /dev/null 2>&1
+            timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > /dev/null 2>&1
             rc=$?
+            if [ "$rc" -eq 124 ]; then
+                fail=$((fail + 1))
+                timedOut=$((timedOut + 1))
+                echo "FAIL [$LABEL] $t TIMEOUT after ${GATE_TEST_TIMEOUT}s"
+                continue
+            fi
             if [ "$rc" -ge 128 ]; then
                 known=$((known + 1))
                 echo "KNOWN-CRASH [$LABEL] $t (rc=$rc)"
@@ -123,9 +191,21 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
     if [ -f "$envFile" ]; then
         env $(cat "$envFile") "$BIN" "$t" > "$outFile" 2>&1
     else
-        "$BIN" "$t" > "$outFile" 2>&1
+        timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > "$outFile" 2>&1
     fi
     rc=$?
+    if [ "$rc" -eq 124 ]; then
+        fail=$((fail + 1))
+        timedOut=$((timedOut + 1))
+        rm -f "$outFile"
+        echo "FAIL [$LABEL] $t TIMEOUT after ${GATE_TEST_TIMEOUT}s"
+        continue
+    fi
+    if [ $(( $(date +%s) - START_TIME )) -ge "$GATE_TIMEOUT" ]; then
+        echo "gate timed out at ${GATE_TIMEOUT} seconds, inconclusive: stopped at $t" >&2
+        echo "[$LABEL] INCONCLUSIVE - the run exceeded its budget, not a pass"
+        exit 2
+    fi
     got="$(norm < "$outFile")"
     rm -f "$outFile"
     if [ "$rc" -ge 128 ]; then
@@ -200,5 +280,7 @@ if [ "$regress" -gt 0 ]; then
     echo "[$LABEL] PORT REGRESSIONS: $regress - see scripts/known_port_regressions.txt; OUR build is wrong and the reference is right"
     echo "[$LABEL]   not tolerated: these are bugs waiting on a fix, not crashes of the language"
 fi
-[ "$fail" -eq 0 ]
+if [ "$shards" -gt 1 ]; then
+    echo "[$LABEL] shard $((shard + 1))/$shards: ran $ran of $total programs - this is a shard count, not a corpus total"
+fi
 [ "$fail" -eq 0 ]

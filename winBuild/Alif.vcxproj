@@ -227,12 +227,10 @@
       <Project>{8604db0e-c2a6-49f6-be9b-755878fda8f8}</Project>
     </ProjectReference>
   </ItemGroup>
-  <!-- فحص رموز وحدة نظام_التشغيل بعد الربط: كل اسم تناديه posix.rs يجب أن
-       يُحلّ في المفسّر. القائمة مشتقّة من posix.rs، فالرمز الناقص يفشل البناء
-       هنا بدل أن يفشل في وقت التشغيل. الفحص يثبت الحلّ لا أن جسم رست هو المنفَّذ. -->
-  <Target Name="CheckPosixEntrypoints" AfterTargets="Link">
-    <Exec Command="python &quot;$(ProjectDir)..\scripts\check-posix-entrypoints.py&quot; &quot;$(TargetPath)&quot;" />
-  </Target>
+  <!-- فحص نقاط POSIX لا يعمل على ويندوز: عائلة الوحدات غير منقولة هناك
+       (known_platform_gaps.txt، windows-modules)، فالأسماء 49 كلها غائبة بحق.
+       الفحص يبقى للينكس حيث الوحدة موجودة، ولا يُسكَت بتخطّيه هنا: السبب
+       مسجَّل في سجل الفجوات. -->
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

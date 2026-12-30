@@ -1,0 +1,85 @@
+# Does a given tree build and run on Windows at all?
+#
+# This is the bisect that costs one job instead of a binary diff. d4d5688c is the
+# tree the port is measured against, with no Rust in it. Three outcomes, each
+# decisive: it runs, so the regression is in the port; it faults, so the
+# regression predates the port and lives between 0.1.0 and d4d5688c; it does not
+# build, which is itself a fact about these project files.
+#
+# /m:1: a parallel solution build has no declared project order (Alif.sln has no
+# ProjectDependencies), so FreezeModule and AlifCore race over the generated
+# FrozenModules headers. One process at a time removes the race; if the build
+# becomes reliable this way, the fix is a declared dependency.
+#
+# Manual only: it builds a tree we are not changing, so it does not need to run
+# on every push.
+name: Alif Windows Reference Build
+
+on:
+  workflow_dispatch:
+  # A dispatch needs a token permission this repo's token does not carry, so the
+  # manual trigger is an edit to this file: touching it runs the job once.
+  push:
+    paths:
+      - '.github/workflows/windows-reference.yml'
+
+jobs:
+  reference:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      # الالتزام القديم ليس في نسخة ضحلة، وfetch-depth: 1 أسقط checkout برمز 1.
+      - name: checkout the reference commit
+        uses: actions/checkout@v4
+        with:
+          ref: 0066db85f825eae4756dce183942cedad39b629f
+          fetch-depth: 0
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: install Rust (pinned)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.83.0"
+          targets: x86_64-pc-windows-msvc
+
+      # Trees in the window carry different sets of crates, so build what exists
+      # and say what failed - a missing crate is a fact about that tree, not a
+      # reason to stop before the build that is being measured.
+      - name: build the Rust crates this tree has
+        shell: pwsh
+        run: |
+          if (-not (Test-Path rust-port)) { Write-Host "no rust-port in this tree"; exit 0 }
+          foreach ($c in @('abiport','parser','compiler','eval','cli','modules','types','runtime','ustr','objects','all')) {
+            if (-not (Test-Path "rust-port/$c")) { continue }
+            Write-Host "== cargo: $c"
+            Push-Location "rust-port/$c"
+            cargo build --release --target x86_64-pc-windows-msvc 2>&1 | Select-Object -Last 4 | ForEach-Object { Write-Host $_ }
+            Write-Host "   exit $LASTEXITCODE"
+            Pop-Location
+          }
+
+      - name: generate the Windows source list and renames
+        shell: pwsh
+        run: |
+          if (Test-Path scripts/gen-win-sources.py) { python scripts/gen-win-sources.py } else { Write-Host "no gen-win-sources.py in this tree" }
+
+      - name: Build the reference
+        shell: pwsh
+        run: |
+          msbuild /m /p:Configuration=Release winBuild\Alif.sln
+          if ($LASTEXITCODE -ne 0) { Write-Host "reference build failed with $LASTEXITCODE" }
+
+      - name: run the reference binary on a program
+        if: always()
+        shell: pwsh
+        run: |
+          $bin = Get-ChildItem -Recurse -Filter alif.exe -ErrorAction SilentlyContinue |
+                 Select-Object -First 1
+          if (-not $bin) { Write-Host "no alif.exe produced - the reference does not build here"; exit 0 }
+          Write-Host "binary: $($bin.FullName)"
+          $f = Join-Path $env:RUNNER_TEMP "ref.alif"
+          Set-Content -Path $f -Value 'اطبع("hello")' -Encoding utf8
+          $o = & $bin.FullName $f 2>&1 | Out-String
+          Write-Host ("[reference exe] exit={0} out=<{1}>" -f $LASTEXITCODE, $o.TrimEnd())

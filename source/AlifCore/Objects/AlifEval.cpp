@@ -181,19 +181,39 @@ static AlifIntT do_raise(AlifThread*, AlifObject*, AlifObject*); // 633
 // MSVC has no weak symbols: on Windows the hook is compiled out entirely, so the
 // C++-only solution still links. __attribute__ is not MSVC syntax and the Windows
 // job failed on this line alone (C3646/C2059).
+// MSVC has no weak symbols, so the hook is a pointer the Rust side registers at
+// load time instead of a symbol that may or may not exist. One mechanism on both
+// platforms: nothing is compiled out, so the behaviour cannot diverge by compiler.
+typedef void (*AlifEvalRustHookFn)(void);
+static AlifEvalRustHookFn alifEval_rustHook = nullptr;
+
+extern "C" void alifEval_setRustHook(AlifEvalRustHookFn _fn) {
+	alifEval_rustHook = _fn;
+}
+
 #if defined(_MSC_VER)
-#define ALIF_EVAL_RUST_HOOK 0
-#else
-#define ALIF_EVAL_RUST_HOOK 1
-extern "C" void alifEvalRust_ensureHook(void) __attribute__((weak));
+// مرة واحدة، وبطلب صريح: ALIF_EVAL_PROBE=1. ثلاثة مؤشرات تجيب هل القراءة من
+// العنوان صفر سببها خيط أو مفسّر غائب، بدل التخمين في التفكيك.
+void alifEval_probeFrame(AlifThread* _thread) {
+	static int done = 0;
+	if (done) {
+		return;
+	}
+	const char* on = getenv("ALIF_EVAL_PROBE");
+	if (on == nullptr or on[0] != '1') {
+		return;
+	}
+	done = 1;
+	void* interp = (_thread != nullptr) ? (void*)_thread->interpreter : nullptr;
+	void* hook = (interp != nullptr) ? (void*)_thread->interpreter->evalFrame : nullptr;
+	fprintf(stderr, "eval probe: thread=%p interpreter=%p evalFrame=%p\n", (void*)_thread, interp, hook);
+}
 #endif
 
 static inline void alifEval_ensureRustHook(void) {
-#if ALIF_EVAL_RUST_HOOK
-	if (alifEvalRust_ensureHook != nullptr) {
-		alifEvalRust_ensureHook();
+	if (alifEval_rustHook != nullptr) {
+		alifEval_rustHook();
 	}
-#endif
 }
 
 AlifObject* alifEval_evalCode(AlifObject* _co,
@@ -903,6 +923,7 @@ static AlifInterpreterFrame* _alifEvalFramePushAndInit_unTagged(AlifThread* _thr
 
 
 #include <cstdlib>
+#include <cstdio>
 static inline const char* alifGetenvTrace(void) { return getenv("ALIF_RUST_TRACE"); }
 
 AlifObject* _alifEval_vector(AlifThread* _tstate, AlifFunctionObject* _func,

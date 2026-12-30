@@ -2,6 +2,7 @@
 #define ALIFDICT_LOG_MINSIZE 3 // 115
 #define ALIFDICT_MINSIZE 8 // 116
 
+#include <cstddef>
 #include "alif.h"
 
 #include "AlifCore_BitUtils.h"
@@ -84,8 +85,23 @@ static AlifIntT setItem_lockHeld(AlifDictObject*, AlifObject*, AlifObject*); // 
 #include "clinic/DictObject.cpp.h"
 
 
+/* رموز رست التي تحلّ محلّ دوال ++C في هذا الملف (مرآة DictKeysObject). */
+#if defined(ALIF_RUST_RUNTIME)
+extern "C" int64_t alifRustObjects_findEmptySlot(void*, uint64_t);
+extern "C" void alifRustObjects_dkSetIndex(void*, uint64_t, AlifSizeT);
+extern "C" AlifSizeT alifRustObjects_dkGetIndex(void*, uint64_t);
+extern "C" void alifRustObjects_buildIndicesGeneric(void*, void*, AlifSizeT);
+extern "C" void alifRustObjects_buildIndicesUStr(void*, void*, AlifSizeT);
+#endif
+
 static inline AlifUSizeT uStr_getHash(AlifObject* _o) { // 399
 	return alifAtomic_loadSizeRelaxed(&ALIFASCIIOBJECT_CAST(_o)->hash);
+}
+
+/* جسر ضيق: هاش كائن نص لبناء جدول الفتحات عند إعادة الحجم فقط (نادر)، فلا
+   يستحق نسخ تخطيط `AlifASCIIObject` كاملًا إلى رست. */
+extern "C" uint64_t alifRustC_dictUStrHash(void* _o) {
+	return (uint64_t)uStr_getHash((AlifObject*)_o);
 }
 
 #define DK_MASK(_dk) (DK_SIZE(_dk)-1) // 417
@@ -130,6 +146,10 @@ static inline void dictKeys_decRef(AlifInterpreter* _interp,
 }
 
 static inline AlifSizeT dictKeys_getIndex(const AlifDictKeysObject* _keys, AlifSizeT _i) { // 475
+#if defined(ALIF_RUST_RUNTIME)
+	/* المنقول: القراءة من رست عبر المرآة. */
+	return alifRustObjects_dkGetIndex((void*)_keys, (uint64_t)_i);
+#else
 	AlifIntT log2Size = DK_LOG_SIZE(_keys);
 	AlifSizeT ix_{};
 
@@ -148,9 +168,15 @@ static inline AlifSizeT dictKeys_getIndex(const AlifDictKeysObject* _keys, AlifS
 		ix_ = LOAD_INDEX(_keys, 32, _i);
 	}
 	return ix_;
+#endif
 }
 
+
 static inline void dictKeys_setIndex(AlifDictKeysObject* _keys, AlifSizeT _i, AlifSizeT _ix) { // 500
+#if defined(ALIF_RUST_RUNTIME)
+	/* المنقول: الكتابة من رست عبر المرآة، بمخزن ذرّي مرتخٍ كـ`STORE_INDEX`. */
+	alifRustObjects_dkSetIndex((void*)_keys, (uint64_t)_i, _ix);
+#else
 	AlifIntT log2Size = DK_LOG_SIZE(_keys);
 
 	if (log2Size < 8) {
@@ -167,6 +193,7 @@ static inline void dictKeys_setIndex(AlifDictKeysObject* _keys, AlifSizeT _i, Al
 	else {
 		STORE_INDEX(_keys, 32, _i, _ix);
 	}
+#endif
 }
 
 #define USABLE_FRACTION(_n) (((_n) << 1)/3) // 538
@@ -215,8 +242,27 @@ static inline AlifIntT getIndex_fromOrder(AlifDictObject* _mp, AlifSizeT _i) { /
 	return array[_i];
 }
 
+#if defined(ALIF_RUST_RUNTIME)
+/* مرآة رست: تُرجع إزاحات الحقول كما يراها ++C، وترست تقارنها بإزاحاتها.
+   `mutex` بايت واحد اليوم؛ لو تغيّر حجمه انزاحت كل الحقول بعده، والمقارنة
+   تكشفه بدل أن يقرأ رست حقلًا في مكان آخر. */
+extern "C" void alifRustObjects_checkDictLayout(void);
+extern "C" void alifRustObjects_checkDictObjectOffsets(void);
+extern "C" AlifIntT alifRustObjects_dictNext(void*, AlifSizeT*, void**, void**, void**);
+#endif
+
 static AlifDictKeysObject* new_keysObject(AlifInterpreter* _interp,
 	uint8_t _log2Size, bool _uStr) { // 748
+#if defined(ALIF_RUST_RUNTIME)
+	{ /* مرة واحدة: أول مفاتيح تُنشأ تُثبت أن مرآة رست تطابق التخطيط. */
+		static bool checked_ = false;
+		if (not checked_) {
+			checked_ = true;
+			alifRustObjects_checkDictLayout();
+			alifRustObjects_checkDictObjectOffsets();
+		}
+	}
+#endif
 	AlifSizeT usable{};
 	AlifIntT log2Bytes{};
 	AlifUSizeT entrySize = _uStr ? sizeof(AlifDictUStrEntry) : sizeof(AlifDictKeyEntry);
@@ -883,7 +929,53 @@ static inline AlifIntT is_unusableSlot(AlifSizeT _ix) { // 1585
 	return _ix >= 0 or _ix == DKIX_DUMMY;
 }
 
+
+extern "C" int64_t alifRustC_objects_dkOffsets(int64_t* _out) {
+	_out[0] = (int64_t)offsetof(DictKeysObject, refCnt);
+	_out[1] = (int64_t)offsetof(DictKeysObject, log2Size);
+	_out[2] = (int64_t)offsetof(DictKeysObject, log2IndexBytes);
+	_out[3] = (int64_t)offsetof(DictKeysObject, kind);
+	_out[4] = (int64_t)offsetof(DictKeysObject, mutex);
+	_out[5] = (int64_t)offsetof(DictKeysObject, version);
+	_out[6] = (int64_t)offsetof(DictKeysObject, usable);
+	_out[7] = (int64_t)offsetof(DictKeysObject, nentries);
+	_out[8] = (int64_t)offsetof(DictKeysObject, indices);
+	_out[9] = (int64_t)sizeof(DictKeysObject);
+	_out[10] = (int64_t)offsetof(AlifDictKeyEntry, hash);
+	_out[11] = (int64_t)offsetof(AlifDictKeyEntry, key);
+	_out[12] = (int64_t)offsetof(AlifDictKeyEntry, value);
+	_out[13] = (int64_t)sizeof(AlifDictKeyEntry);
+	_out[14] = (int64_t)offsetof(AlifDictUStrEntry, key);
+	_out[15] = (int64_t)offsetof(AlifDictUStrEntry, value);
+	_out[16] = (int64_t)sizeof(AlifDictUStrEntry);
+	return 17;
+}
+
+/* إزاحات كائن القاموس وحاوية القيم. `ALIFOBJECT_HEAD` يخصّ شريحة نموذج الكائن،
+   فالمعقود هنا **أرقام مثبَّتة تُقارن في وقت التشغيل** لا نسخة من التخطيط:
+   أي انزياح يُجهض عند أول مفاتيح بدل قراءة `used` من منتصف الرأس. */
+extern "C" int64_t alifRustC_objects_dictOffsets(int64_t* _out) {
+	_out[0] = (int64_t)offsetof(AlifDictObject, used);
+	_out[1] = (int64_t)offsetof(AlifDictObject, watcherTag);
+	_out[2] = (int64_t)offsetof(AlifDictObject, keys);
+	_out[3] = (int64_t)offsetof(AlifDictObject, values);
+	_out[4] = (int64_t)sizeof(AlifDictObject);
+	_out[5] = (int64_t)offsetof(DictValues, capacity);
+	_out[6] = (int64_t)offsetof(DictValues, size);
+	_out[7] = (int64_t)offsetof(DictValues, embedded);
+	_out[8] = (int64_t)offsetof(DictValues, valid);
+	_out[9] = (int64_t)offsetof(DictValues, values);
+	_out[10] = (int64_t)sizeof(DictValues);
+	return 11;
+}
+
+/* ربط C: تعريف داخل جسم الدالة يورث ربط ++C فيُمانجَل، ولا يجده الرابط. */
+
 static AlifSizeT find_emptySlot(AlifDictKeysObject* _keys, AlifHashT _hash) { // 1598
+#if defined(ALIF_RUST_RUNTIME)
+	/* المنقول: رست تقرأ الحقول من مرآتها (إزاحات مؤكَّدة عند أول إنشاء مفاتيح). */
+	return (AlifSizeT)alifRustObjects_findEmptySlot((void*)_keys, (uint64_t)_hash);
+#else
 	const AlifUSizeT mask = DK_MASK(_keys);
 	AlifUSizeT i_ = _hash & mask;
 	AlifSizeT ix_ = dictKeys_getIndex(_keys, i_);
@@ -892,7 +984,19 @@ static AlifSizeT find_emptySlot(AlifDictKeysObject* _keys, AlifHashT _hash) { //
 		i_ = (i_ * 5 + perturb + 1) & mask;
 		ix_ = dictKeys_getIndex(_keys, i_);
 	}
+#if defined(ALIF_RUST_DICT_ALONGSIDE)
+	/* بجوار ++C: رست يحسب الفتحة نفسها، وأي فرق يُعلن نفسه.
+	   مطفأ افتراضيًا: يكلّف نداءً على كل إدراج. يُشغَّل بـ -DALIF_RUST_DICT_ALONGSIDE. */
+	{
+		uint64_t r = (uint64_t)alifRustObjects_findEmptySlot((void*)_keys, (uint64_t)_hash);
+		if (r != (uint64_t)i_) {
+			fprintf(stderr, "[DICT-ALONGSIDE] mismatch cpp=%llu rust=%llu\n",
+				(unsigned long long)i_, (unsigned long long)r);
+		}
+	}
+#endif
 	return i_;
+#endif
 }
 
 static AlifIntT insertion_resize(AlifInterpreter* _interp,
@@ -1079,6 +1183,10 @@ static AlifIntT insertTo_emptyDict(AlifInterpreter* _interp, AlifDictObject* _mp
 
 static void build_indicesGeneric(AlifDictKeysObject* _keys,
 	AlifDictKeyEntry* ep_, AlifSizeT _n) { // 1847
+#if defined(ALIF_RUST_RUNTIME)
+	/* المنقول: رست تبني الجدول بـdk_index/dk_setIndex نفسيهما. */
+	alifRustObjects_buildIndicesGeneric((void*)_keys, (void*)ep_, _n);
+#else
 	AlifUSizeT mask = DK_MASK(_keys);
 	for (AlifSizeT ix_ = 0; ix_ != _n; ix_++, ep_++) {
 		AlifUSizeT hash = ep_->hash;
@@ -1089,10 +1197,14 @@ static void build_indicesGeneric(AlifDictKeysObject* _keys,
 		}
 		dictKeys_setIndex(_keys, i, ix_);
 	}
+#endif
 }
 
 static void build_indicesUStr(AlifDictKeysObject* _keys,
 	AlifDictUStrEntry* ep_, AlifSizeT _n) { // 1862
+#if defined(ALIF_RUST_RUNTIME)
+	alifRustObjects_buildIndicesUStr((void*)_keys, (void*)ep_, _n);
+#else
 	AlifUSizeT mask = DK_MASK(_keys);
 	for (AlifSizeT ix_ = 0; ix_ != _n; ix_++, ep_++) {
 		AlifHashT hash = uStr_getHash(ep_->key);
@@ -1103,6 +1215,7 @@ static void build_indicesUStr(AlifDictKeysObject* _keys,
 		}
 		dictKeys_setIndex(_keys, i, ix_);
 	}
+#endif
 }
 
 static AlifIntT dict_resize(AlifInterpreter* _interp, AlifDictObject* _mp,
@@ -1637,6 +1750,11 @@ AlifIntT _alifDict_next(AlifObject* _op, AlifSizeT* _ppos, AlifObject** _pKey,
 	if (!ALIFDICT_CHECK(_op))
 		return 0;
 
+#if defined(ALIF_RUST_RUNTIME)
+	/* المنقول: فحص النوع أعلاه، والمرور في رست عبر معقود إزاحات الكائن. */
+	return alifRustObjects_dictNext((void*)_op, _ppos, (void**)_pKey,
+		(void**)_pValue, (void**)_pHash);
+#else
 	mp = (AlifDictObject*)_op;
 	i = *_ppos;
 	if (ALIFDICT_HASSPLITTABLE(mp)) {
@@ -1676,6 +1794,7 @@ AlifIntT _alifDict_next(AlifObject* _op, AlifSizeT* _ppos, AlifObject** _pKey,
 			value = entryPtr->value;
 		}
 	}
+#endif
 	*_ppos = i + 1;
 	if (_pKey)
 		*_pKey = key;

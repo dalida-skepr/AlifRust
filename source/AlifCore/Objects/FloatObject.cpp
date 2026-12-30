@@ -16,24 +16,42 @@
 
 
 
+
+// Bodies of this family now live in rust-port/objects/src/lib.rs. Each function below
+// is a forwarder: one call and a return, no logic. Read
+// benchmarks/eval/float-ownership-audit.md before changing any of them - division by
+// zero returns null with no exception set on purpose, because that null is the
+// documented reference crash.
+extern "C" {
+	AlifObject* alifRustObjects_floatFromDouble(double);
+	void alifRustObjects_floatExactDealloc(AlifObject*);
+	void alifRustObjects_floatDealloc(AlifObject*);
+	AlifIntT alifRustObjects_floatConvertToDouble(AlifObject**, double*);
+	AlifObject* alifRustObjects_floatAdd(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatSub(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatMul(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatDiv(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatRem(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatNeg(AlifObject*);
+	AlifIntT alifRustObjects_floatBool(AlifObject*);
+	double alifRustObjects_floatAsDouble(AlifObject*);
+	AlifObject* alifRustObjects_floatRepr(AlifObject*);
+	AlifObject* alifRustObjects_floatNewImpl(AlifTypeObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatVectorCall(AlifObject*, AlifObject* const*, AlifUSizeT, AlifObject*);
+	AlifObject* alifRustObjects_floatTrunc(AlifObject*);
+	AlifObject* alifRustObjects_floatPow(AlifObject*, AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_floatRound(AlifObject*, AlifObject*);
+}
+
 static AlifTypeObject _floatInfoType_; // 42
 
 
 
 
 
-AlifObject* alifFloat_fromDouble(double _fVal) { // 123
-	AlifFloatObject* op_ = ALIF_FREELIST_POP(AlifFloatObject, floats);
-	if (op_ == nullptr) {
-		op_ = (AlifFloatObject*)alifMem_objAlloc(sizeof(AlifFloatObject));
-		if (!op_) {
-			//return alifErr_noMemory();
-			return nullptr; // temp
-		}
-		_alifObject_init((AlifObject*)op_, &_alifFloatType_);
-	}
-	op_->val = _fVal;
-	return (AlifObject*)op_;
+AlifObject* alifFloat_fromDouble(double _fVal) {
+	// شوّاظ إلى alifRustObjects_floatFromDouble (رست).
+	return alifRustObjects_floatFromDouble(_fVal);
 }
 
 AlifObject* _alifFloat_fromDoubleConsumeInputs(AlifStackRef _left,
@@ -125,72 +143,19 @@ AlifObject* alifFloat_fromString(AlifObject* v) { // 177
 }
 
 
-void _alifFloat_exactDealloc(AlifObject* _obj) { // 262
-	ALIF_FREELIST_FREE(floats, FLOATS, _obj, alifMem_objFree);
+void _alifFloat_exactDealloc(AlifObject* _obj) {
+	// شوّاظ إلى alifRustObjects_floatExactDealloc (رست).
+	alifRustObjects_floatExactDealloc(_obj);
 }
 
-static void float_dealloc(AlifObject* _op) { // 269
-	if (ALIFFLOAT_CHECKEXACT(_op))
-		_alifFloat_exactDealloc(_op);
-	else
-		ALIF_TYPE(_op)->free(_op);
+static void float_dealloc(AlifObject* _op) {
+	// شوّاظ إلى alifRustObjects_floatDealloc (رست).
+	alifRustObjects_floatDealloc(_op);
 }
 
-double alifFloat_asDouble(AlifObject* _op) { // 250
-	AlifNumberMethods* nb_{};
-	AlifObject* res_{};
-	double val_{};
-
-	if (_op == nullptr) {
-		//alifErr_badArgument();
-		return -1;
-	}
-
-	if (ALIFFLOAT_CHECK(_op)) {
-		return ALIFFLOAT_AS_DOUBLE(_op);
-	}
-
-	nb_ = ALIF_TYPE(_op)->asNumber;
-	if (nb_ == nullptr or nb_->float_ == nullptr) {
-		if (nb_ and nb_->index) {
-			AlifObject* res = _alifNumber_index(_op);
-			if (!res) {
-				return -1;
-			}
-			double val_ = alifLong_asDouble(res);
-			ALIF_DECREF(res);
-			return val_;
-		}
-		//alifErr_format(_alifExcTypeError_, "must be real number, not %.50s",
-			//ALIF_TYPE(_op)->name);
-		return -1;
-	}
-
-	res_ = (*nb_->float_) (_op);
-	if (res_ == nullptr) {
-		return -1;
-	}
-	if (!ALIFFLOAT_CHECKEXACT(res_)) {
-		if (!ALIFFLOAT_CHECK(res_)) {
-			//alifErr_format(_alifExcTypeError_,
-				//"%.50s.__float__ returned non-float (type %.50s)",
-				//ALIF_TYPE(_op)->tp_name, ALIF_TYPE(res_)->tp_name);
-			ALIF_DECREF(res_);
-			return -1;
-		}
-		//if (alifErr_warnFormat(_alifExcDeprecationWarning_, 1,
-			//"%.50s.__float__ returned non-float (type %.50s).  "
-			//"The ability to return an instance of a strict subclass of float "
-			//"is deprecated, and may be removed in a future version of alif.",
-			//ALIF_TYPE(_op)->tp_name, ALIF_TYPE(res_)->tp_name)) {
-			//ALIF_DECREF(res_);
-			//return -1;
-		//}
-	}
-
-	val_ = ALIFFLOAT_AS_DOUBLE(res_);
-	ALIF_DECREF(res_);
-	return val_;
+double alifFloat_asDouble(AlifObject* _op) {
+	// شوّاظ إلى alifRustObjects_floatAsDouble (رست).
+	return alifRustObjects_floatAsDouble(_op);
 }
 
 
@@ -202,36 +167,14 @@ double alifFloat_asDouble(AlifObject* _op) { // 250
         return _obj;
 
 
-static AlifIntT convert_toDouble(AlifObject** _v, double* _dbl) { // 322
-	AlifObject* obj = *_v;
-
-	if (ALIFLONG_CHECK(obj)) {
-		*_dbl = alifLong_asDouble(obj);
-		if (*_dbl == -1.0 and alifErr_occurred()) {
-			*_v = nullptr;
-			return -1;
-		}
-	}
-	else {
-		*_v = ALIF_NEWREF(ALIF_NOTIMPLEMENTED);
-		return -1;
-	}
-	return 0;
+static AlifIntT convert_toDouble(AlifObject** _v, double* _dbl) {
+	// شوّاظ إلى alifRustObjects_floatConvertToDouble (رست).
+	return alifRustObjects_floatConvertToDouble(_v, _dbl);
 }
 
-static AlifObject* float_repr(AlifFloatObject* _v) { // 341
-	AlifObject* result{};
-	char* buf{};
-
-	buf = alifOS_doubleToString(ALIFFLOAT_AS_DOUBLE(_v),
-		'r', 0, ALIF_DTSF_ADD_DOT_0, nullptr);
-	if (!buf) {
-		//return alifErr_noMemory();
-		return nullptr; //* alif
-	}
-	result = _alifUStr_fromASCII(buf, strlen(buf));
-	alifMem_dataFree(buf);
-	return result;
+static AlifObject* float_repr(AlifFloatObject* _v) {
+	// شوّاظ إلى alifRustObjects_floatRepr (رست).
+	return alifRustObjects_floatRepr((AlifObject*)_v);
 }
 
 static AlifObject* float_richCompare(AlifObject* _v, AlifObject* _w, AlifIntT _op) { // 373
@@ -373,63 +316,30 @@ static AlifHashT float_hash(AlifFloatObject* _v) { // 549
 }
 
 
-static AlifObject* float_add(AlifObject* _v, AlifObject* _w) { // 555
-	double a{}, b{};
-	CONVERT_TO_DOUBLE(_v, a);
-	CONVERT_TO_DOUBLE(_w, b);
-	a = a + b;
-	return alifFloat_fromDouble(a);
+static AlifObject* float_add(AlifObject* _v, AlifObject* _w) {
+	// شوّاظ إلى alifRustObjects_floatAdd (رست).
+	return alifRustObjects_floatAdd(_v, _w);
 }
 
-static AlifObject* float_sub(AlifObject* _v, AlifObject* _w) { // 565
-	double a{}, b{};
-	CONVERT_TO_DOUBLE(_v, a);
-	CONVERT_TO_DOUBLE(_w, b);
-	a = a - b;
-	return alifFloat_fromDouble(a);
+static AlifObject* float_sub(AlifObject* _v, AlifObject* _w) {
+	// شوّاظ إلى alifRustObjects_floatSub (رست).
+	return alifRustObjects_floatSub(_v, _w);
 }
 
-static AlifObject* float_mul(AlifObject* _v, AlifObject* _w) { // 575
-	double a{}, b{};
-	CONVERT_TO_DOUBLE(_v, a);
-	CONVERT_TO_DOUBLE(_w, b);
-	a = a * b;
-	return alifFloat_fromDouble(a);
+static AlifObject* float_mul(AlifObject* _v, AlifObject* _w) {
+	// شوّاظ إلى alifRustObjects_floatMul (رست).
+	return alifRustObjects_floatMul(_v, _w);
 }
 
-static AlifObject* float_div(AlifObject* _v, AlifObject* _w) { // 585
-	double a{}, b{};
-	CONVERT_TO_DOUBLE(_v, a);
-	CONVERT_TO_DOUBLE(_w, b);
-	if (b == 0.0) {
-		//alifErr_setString(_alifExcZeroDivisionError_,
-		//	"division by zero");
-		return nullptr;
-	}
-	a = a / b;
-	return alifFloat_fromDouble(a);
+static AlifObject* float_div(AlifObject* _v, AlifObject* _w) {
+	// شوّاظ إلى alifRustObjects_floatDiv (رست): null على المقسوم عليه صفر بلا استثناء،
+	// وهذا هو انهيار 1/0 الموثّق لا خطأ يُصلح.
+	return alifRustObjects_floatDiv(_v, _w);
 }
 
-static AlifObject* float_rem(AlifObject* _v, AlifObject* _w) { // 601
-	double vx_{}, wx_{};
-	double mod_{};
-	CONVERT_TO_DOUBLE(_v, vx_);
-	CONVERT_TO_DOUBLE(_w, wx_);
-	if (wx_ == 0.0) {
-		//alifErr_setString(_alifExcZeroDivisionError_,
-			//"division by zero");
-		return nullptr;
-	}
-	mod_ = fmod(vx_, wx_);
-	if (mod_) {
-		if ((wx_ < 0) != (mod_ < 0)) {
-			mod_ += wx_;
-		}
-	}
-	else {
-		mod_ = copysign(0.0, wx_);
-	}
-	return alifFloat_fromDouble(mod_);
+static AlifObject* float_rem(AlifObject* _v, AlifObject* _w) {
+	// شوّاظ إلى alifRustObjects_floatRem (رست).
+	return alifRustObjects_floatRem(_v, _w);
 }
 
 static void _float_divMod(double _vx, double _wx, double* _floorDiv, double* _mod) { // 629
@@ -486,100 +396,33 @@ static AlifObject* float_floorDiv(AlifObject* _v, AlifObject* _w) { // 682
 
 
 static AlifObject* float_pow(AlifObject* _v,
-	AlifObject* _w, AlifObject* _z) { // 701
-	double iv_{}, iw_{}, ix_{};
-	AlifIntT negateResult = 0;
-
-	if ((AlifObject*)_z != ALIF_NONE) {
-		//alifErr_setString(_alifExcTypeError_, "pow() 3rd argument not "
-			//"allowed unless all arguments are integers");
-		return nullptr;
-	}
-
-	CONVERT_TO_DOUBLE(_v, iv_);
-	CONVERT_TO_DOUBLE(_w, iw_);
-	if (iw_ == 0) {
-		return alifFloat_fromDouble(1.0);
-	}
-	if (isnan(iv_)) {
-		return alifFloat_fromDouble(iv_);
-	}
-	if (isnan(iw_)) {
-		return alifFloat_fromDouble(iv_ == 1.0 ? 1.0 : iw_);
-	}
-	if (isinf(iw_)) {
-		iv_ = fabs(iv_);
-		if (iv_ == 1.0)
-			return alifFloat_fromDouble(1.0);
-		else if ((iw_ > 0.0) == (iv_ > 1.0))
-			return alifFloat_fromDouble(fabs(iw_));
-		else
-			return alifFloat_fromDouble(0.0);
-	}
-	if (isinf(iv_)) {
-		AlifIntT iw_is_odd = DOUBLE_IS_ODD_INTEGER(iw_);
-		if (iw_ > 0.0)
-			return alifFloat_fromDouble(iw_is_odd ? iv_ : fabs(iv_));
-		else
-			return alifFloat_fromDouble(iw_is_odd ?
-				copysign(0.0, iv_) : 0.0);
-	}
-	if (iv_ == 0.0) {
-		AlifIntT iw_is_odd = DOUBLE_IS_ODD_INTEGER(iw_);
-		if (iw_ < 0.0) {
-			//alifErr_setString(_alifExcZeroDivisionError_,
-				//"zero to a negative power");
-			return nullptr;
-		}
-		return alifFloat_fromDouble(iw_is_odd ? iv_ : 0.0);
-	}
-
-	if (iv_ < 0.0) {
-
-		if (iw_ != floor(iw_)) {
-			//return _alifComplexType_.asNumber->power(_v, _w, _z);
-		}
-		iv_ = -iv_;
-		negateResult = DOUBLE_IS_ODD_INTEGER(iw_);
-	}
-
-	if (iv_ == 1.0) {
-		return alifFloat_fromDouble(negateResult ? -1.0 : 1.0);
-	}
-
-	errno = 0;
-	ix_ = pow(iv_, iw_);
-	_alif_adjustErange1(ix_);
-	if (negateResult)
-		ix_ = -ix_;
-
-	if (errno != 0) {
-		//alifErr_setFromErrno(errno == ERANGE ? _alifExcOverflowError_ :
-			//_alifExcValueError_);
-		return nullptr;
-	}
-	return alifFloat_fromDouble(ix_);
+	AlifObject* _w, AlifObject* _z) {
+	// شوّاظ إلى alifRustObjects_floatPow (رست).
+	return alifRustObjects_floatPow(_v, _w, _z);
 }
 
 
 #undef DOUBLE_IS_ODD_INTEGER // 819
 
-static AlifObject* float_neg(AlifFloatObject* _v) { // 821
-	return alifFloat_fromDouble(-_v->val);
+static AlifObject* float_neg(AlifFloatObject* _v) {
+	// شوّاظ إلى alifRustObjects_floatNeg (رست).
+	return alifRustObjects_floatNeg((AlifObject*)_v);
 }
 
 static AlifObject* float_abs(AlifFloatObject* _v) { // 827
 	return alifFloat_fromDouble(fabs(_v->val));
 }
 
-static AlifIntT float_bool(AlifFloatObject* _v) { // 833
-	return _v->val != 0.0;
+static AlifIntT float_bool(AlifFloatObject* _v) {
+	// شوّاظ إلى alifRustObjects_floatBool (رست).
+	return alifRustObjects_floatBool((AlifObject*)_v);
 }
 
 
 
-static AlifObject* float___trunc__Impl(AlifObject* _self) { // 872
-	return alifLong_fromDouble(ALIFFLOAT_AS_DOUBLE(_self));
+static AlifObject* float___trunc__Impl(AlifObject* _self) {
+	// شوّاظ إلى alifRustObjects_floatTrunc (رست).
+	return alifRustObjects_floatTrunc(_self);
 }
 
 
@@ -648,39 +491,10 @@ exit:
 
 
 static AlifObject* float___round__Impl(AlifObject* _self,
-	AlifObject* _oNDigits) { // 1065
-	double x{}, rounded{};
-	AlifSizeT ndigits;
-
-	x = alifFloat_asDouble(_self);
-	if (_oNDigits == ALIF_NONE) {
-		rounded = round(x);
-		if (fabs(x - rounded) == 0.5)
-			rounded = 2.0 * round(x / 2.0);
-		return alifLong_fromDouble(rounded);
-	}
-
-	ndigits = alifNumber_asSizeT(_oNDigits, nullptr);
-	if (ndigits == -1 and alifErr_occurred())
-		return nullptr;
-
-	/* nans and infinities round to themselves */
-	if (!isfinite(x))
-		return alifFloat_fromDouble(x);
-
-#define NDIGITS_MAX ((int)((DBL_MANT_DIG-DBL_MIN_EXP) * 0.30103))
-#define NDIGITS_MIN (-(int)((DBL_MAX_EXP + 1) * 0.30103))
-	if (ndigits > NDIGITS_MAX)
-		/* return x */
-		return alifFloat_fromDouble(x);
-	else if (ndigits < NDIGITS_MIN)
-		/* return 0.0, but with sign of x */
-		return alifFloat_fromDouble(0.0 * x);
-	else
-		/* finite x, and ndigits is not unreasonably large */
-		return double_round(x, (int)ndigits);
-#undef NDIGITS_MAX
-#undef NDIGITS_MIN
+	AlifObject* _oNDigits) {
+	// شوّاظ إلى alifRustObjects_floatRound (رست): طبقة القرار. أما double_round فتبقى
+	// في ++C لأنها مسار dtoa المؤجَّل بالاسم في documents/port-gaps.md.
+	return alifRustObjects_floatRound(_self, _oNDigits);
 }
 
 static AlifObject* float_float(AlifObject* _v) { // 1079
@@ -696,21 +510,9 @@ static AlifObject* float_float(AlifObject* _v) { // 1079
 
 static AlifObject* float_subTypeNew(AlifTypeObject*, AlifObject*); // 1563
 
-static AlifObject* float_newImpl(AlifTypeObject* _type, AlifObject* _x
-) { // 1575
-	if (_type != &_alifFloatType_) {
-		if (_x == nullptr) {
-			_x = _alifLong_getZero();
-		}
-		return float_subTypeNew(_type, _x); /* Wimp out */
-	}
-
-	if (_x == nullptr) {
-		return alifFloat_fromDouble(0.0);
-	}
-	if (ALIFUSTR_CHECKEXACT(_x))
-		return alifFloat_fromString(_x);
-	return alifNumber_float(_x);
+static AlifObject* float_newImpl(AlifTypeObject* _type, AlifObject* _x) {
+	// شوّاظ إلى alifRustObjects_floatNewImpl (رست).
+	return alifRustObjects_floatNewImpl(_type, _x);
 }
 
 static AlifObject* float_subTypeNew(AlifTypeObject* _type, AlifObject* _x) { // 1610
@@ -730,18 +532,9 @@ static AlifObject* float_subTypeNew(AlifTypeObject* _type, AlifObject* _x) { // 
 }
 
 static AlifObject* float_vectorCall(AlifObject* _type, AlifObject* const* _args,
-	AlifUSizeT _nargsf, AlifObject* _kwnames) { // 1621
-	if (!_ALIFARG_NOKWNAMES("عشري", _kwnames)) {
-		return nullptr;
-	}
-
-	AlifSizeT nargs = ALIFVECTORCALL_NARGS(_nargsf);
-	if (!_ALIFARG_CHECKPOSITIONAL("عشري", nargs, 0, 1)) {
-		return nullptr;
-	}
-
-	AlifObject* x = nargs >= 1 ? _args[0] : nullptr;
-	return float_newImpl(ALIFTYPE_CAST(_type), x);
+	AlifUSizeT _nargsf, AlifObject* _kwnames) {
+	// شوّاظ إلى alifRustObjects_floatVectorCall (رست).
+	return alifRustObjects_floatVectorCall(_type, _args, _nargsf, _kwnames);
 }
 
 
@@ -1085,4 +878,14 @@ double alifFloat_unpack8(const char* data, AlifIntT le) { // 2462
 
 		return x;
 	}
+}
+
+// الجسر الوحيد إلى float_subTypeNew من رست: مسار الصنف الفرعي يبقى في ++C.
+extern "C" AlifObject* _alifFloat_subTypeNewForRust(AlifTypeObject* _type, AlifObject* _x) {
+	return float_subTypeNew(_type, _x);
+}
+
+// الجسر الوحيد إلى double_round من رست: مسار dtoa المؤجَّل.
+extern "C" AlifObject* _alifFloat_doubleRoundForRust(double _x, AlifIntT _ndigits) {
+	return double_round(_x, _ndigits);
 }

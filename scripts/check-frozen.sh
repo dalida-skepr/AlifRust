@@ -33,8 +33,18 @@ for spec in "$@"; do
         echo "check-frozen: freezemodule failed for $name" >&2; exit 2
     fi
     if ! git show "HEAD:$DIR/$out" > "$TMP/committed_$out" 2>/dev/null; then
-        echo "frozen DRIFT: $out (not committed at all)"
-        bad=$((bad + 1)); continue
+        # .gitignore keeps the Importlib headers out of the tree on purpose: they
+        # are regenerated on every build and a tracked copy would churn. A header
+        # that is ignored by design cannot drift from a committed copy, so the
+        # check says what it covers instead of calling it drift - and a header
+        # that is NOT ignored and not committed is still drift.
+        if git check-ignore -q "$DIR/$out"; then
+            echo "frozen generated, not tracked: $out (ignored by .gitignore, nothing to compare)"
+        else
+            echo "frozen DRIFT: $out (not committed at all)"
+            bad=$((bad + 1))
+        fi
+        continue
     fi
     if cmp -s "$TMP/$out" "$TMP/committed_$out"; then
         echo "frozen ok: $out"

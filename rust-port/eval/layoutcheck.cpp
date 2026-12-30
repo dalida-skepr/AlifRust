@@ -8,6 +8,10 @@
 #include "AlifCore_Range.h"
 #include <cstdio>
 #include <cstddef>
+// One static_assert per field offset, generated from layout_dumps/linux.txt.
+// The runtime comparison below covers the 16 numbers the loop reads; this covers
+// every field the mirrors name, including the ones the runtime check never asks for.
+#include "layout_generated.h"
 
 extern "C" void alifRustEval_layout(size_t*);
 extern "C" void alifRustEval_objectLayout(size_t*);

@@ -15,6 +15,11 @@ if [ -d /workspace/toolchain/rustup ]; then
 
     export PATH=/workspace/toolchain/cargo/bin:$PATH RUSTUP_HOME=/workspace/toolchain/rustup CARGO_HOME=/workspace/toolchain/cargo
 fi
+# The generated header is rebuilt from the recorded dump before the check runs, so
+# the assertions in it are the dump's, not a stale copy of it.
+ROOT="$HERE/../.."
+python3 "$ROOT/scripts/gen-layout-header.py" --linux "$ROOT/layout_dumps/linux.txt" \
+  --out "$HERE/layout_generated.h"
 ( cd "$HERE" && cargo build --release )
 STUB=$(mktemp --suffix=.cpp)
 # Every bridge symbol the crate references needs a stub here: this check links the

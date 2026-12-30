@@ -25,10 +25,10 @@ AlifIntT alifStaticType_initBuiltin(AlifInterpreter* _interp, AlifTypeObject* _t
 	return alifRustTypes_alifStaticType_initBuiltin(_interp, _type);
 }
 
-// أدوات المفسّر وحدها: على لينكس يُستبعد TypeObject.o من رابط المفسّر فتُؤخذ
-// هذه من هنا، وفي برنامج التجميد يُترجم TypeObject.cpp نفسه وتُؤخذ منه. العلم
-// يُعرَّف في مشروع FreezeModule وحده.
-#ifndef ALIF_FREEZEMODULE_TOOL
+// هذه الثلاث موجودة لأن TypeObject.o يُستبعد من رابط المفسّر حين تملك حزمة
+// رست جسمه (TYPES_FILTER على لينكس). فوجودها مشروط بـ ALIF_RUST_TYPES لا
+// بالمنصة: حيث لا تكون العائلة رست يترجم TypeObject.cpp ويوفّرها بنفسه.
+#ifdef ALIF_RUST_TYPES
 void clear_slots_port(AlifTypeObject* _type, AlifObject* _self) {
 	alifRustTypes_clear_slots_port(_type, _self);
 }
@@ -48,7 +48,7 @@ AlifObject* _alifType_lookupRef_port(AlifTypeObject* _type, AlifObject* _name) {
 
 extern "C" void alifRustTypes_inherit_special_port(AlifTypeObject*, AlifTypeObject*);
 
-#ifndef ALIF_FREEZEMODULE_TOOL
+#ifdef ALIF_RUST_TYPES
 void inherit_special_port(AlifTypeObject* _type, AlifTypeObject* _base) {
 	alifRustTypes_inherit_special_port(_type, _base);
 }

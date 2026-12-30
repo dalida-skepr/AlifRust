@@ -99,18 +99,45 @@ jobs:
         working-directory: ${{env.GITHUB_WORKSPACE}}
         run: msbuild /m /p:Configuration=${{matrix.BUILD-CONFIGURATION}} ${{env.SOLUTION_FILE_PATH}}
 
-      # كل اسم تناديه posix.rs يجب أن يُحلّ في الثنائي: القائمة مشتقّة من
-      # posix.rs، فرمز ناقص في posix_def_win.cpp يفشل هنا باسمه. خطوة في سير
-      # العمل لا هدف MSBuild، لأن بايثون موجود أصلًا في هذه المهمة (السطر
-      # gen-win-sources.py فوق) وPATH داخل msbuild ليس لنا لنفترضه.
-      # والفحص يثبت الحلّ لا أن جسم رست هو المنفَّذ.
-      - name: posix entry points resolve in the Windows binary
+      # تفريغ تخطيط MSVC: نفس برنامج tools/dump-layout.cpp يُبنى بـcl ويطبع
+      # إزاحة كل حقل. الملف الناتج هو ما يجعل كتلة ويندوز في الترويسة المولَّدة
+      # تؤكّد أرقام MSVC نفسها بدل أرقام لينكس. يُرفع كأثر لأن ما لا يُقرأ
+      # لا يُصلح شيئًا.
+      - name: dump the MSVC field layout
+        if: always()
         shell: pwsh
         run: |
-          $bin = "winBuild\x64\Release\Alif.exe"
-          if (-not (Test-Path $bin)) { throw "$bin is missing" }
-          python scripts/check-posix-entrypoints.py $bin
-          if ($LASTEXITCODE -ne 0) { throw "posix entry points missing from $bin" }
+          $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vsWhere)) { Write-Host "vswhere missing, layout not dumped"; exit 0 }
+          $vsPath = & $vsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vsPath) { Write-Host "no VC tools, layout not dumped"; exit 0 }
+          $vcvars = Join-Path $vsPath "VC\Auxiliary\Build\vcvars64.bat"
+          $inc = @("source\Alif", "source\AlifCore\Include\Core", "source\AlifCore\Include\Main",
+                   "source\AlifCore\Include\Main\Atomics", "source\AlifCore\Include\Main\mimalloc",
+                   "source\AlifCore\Include\Main\StringLib", "source\AlifCore\Include\Main\FrozenModules",
+                   "source\AlifCore\Objects\clinic", "source\Modules\_io", "source\Modules\_io\clinic") |
+                 ForEach-Object { "/I" + (Resolve-Path $_).Path }
+          New-Item -ItemType Directory -Force -Path layout_dumps | Out-Null
+          $cmd = 'call "' + $vcvars + '" >nul && cl /nologo /std:c++20 /EHsc /w ' + ($inc -join ' ') + ' tools\dump-layout.cpp /Fe:dump-layout.exe /Fo:dump-layout.obj && dump-layout.exe > layout_dumps\windows.txt'
+          cmd /c $cmd
+          if (Test-Path layout_dumps\windows.txt) {
+            Write-Host "== MSVC layout: $((Get-Content layout_dumps\windows.txt).Count) lines"
+            Get-Content layout_dumps\windows.txt | Select-Object -First 6
+          } else { Write-Host "layout dump produced nothing - reported, not assumed" }
+
+      - name: keep the MSVC layout dump
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: msvc-layout-dump
+          path: layout_dumps/windows.txt
+          if-no-files-found: warn
+
+      # فحص نقاط POSIX لا يعمل هنا: عائلة الوحدات غير منقولة على ويندوز
+      # (scripts/known_platform_gaps.txt، windows-modules)، فكل اسم مشتقّ من
+      # posix.rs غائب من الثنائي بحق - 49 من 49. الفحص يبقى على لينكس حيث
+      # الوحدة موجودة، ولا يُشغَّل هنا ثم يُستثنى: لا يُشغَّل أصلًا.
+      # (كان يعطي فشلًا صحيح الشكل خاطئ المعنى على ثنائين لا يحملان الوحدة.)
 
       # When the link names a symbol the objects should define, the answer is in
       # the objects, not in a guess about guards. This prints, for each symbol the
@@ -260,6 +287,160 @@ jobs:
       # A link is not a working build. This runs the interpreter on real programs
       # and compares its output with the expected text the Linux gate uses, so a
       # Windows binary that links but cannot evaluate a frame fails here.
+      # قبل المصفوفة: هل يطبع الثنائي شيئًا أصلًا؟ برنامجان صغيران - حرفي
+      # ASCII وحساب في متغيّر - يفصلان «لم يبدأ التقييم» عن «قيّم والمخرَج
+      # يضيع»، وهما سببان مختلفان تمامًا.
+      - name: does it print at all
+        if: always()
+        shell: pwsh
+        run: |
+          $bin = "winBuild\x64\Release\alif.exe"
+          if (-not (Test-Path $bin)) { Write-Host "$bin missing, skipping"; exit 0 }
+          $cases = @{ 'literal' = 'اطبع("hello")'; 'computed' = "س = 2 + 3`nاطبع(س)" }
+          foreach ($k in $cases.Keys) {
+            $f = Join-Path $env:RUNNER_TEMP "$k.alif"
+            Set-Content -Path $f -Value $cases[$k] -Encoding utf8
+            $o = & $bin $f 2>&1 | Out-String
+            Write-Host ("[{0}] exit={1} bytes={2}" -f $k, $LASTEXITCODE, $o.Length)
+            Write-Host ("[{0}] out=<{1}>" -f $k, $o.TrimEnd())
+          }
+
+          # العطل قبل أي مخرَج: cdb عند أول استثناء يسمّي الموضع بدل التخمين.
+          $cdb = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Debuggers\x64\cdb.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $cdb) { Write-Host "cdb not installed, skipping the stack"; exit 0 }
+          $lit = Join-Path $env:RUNNER_TEMP "literal.alif"
+
+          # الفصل الحاسم: نفس البرنامج بمفسّر ++C. إن نجا فعيب في حلقة رست أو
+          # جسرها؛ وإن سقط أيضًا فالعيب فيما يشترك فيه المساران.
+          Write-Host "== literal with ALIF_CPP_EVAL=1"
+          $env:ALIF_CPP_EVAL = "1"
+          $cppOut = & $bin $lit 2>&1 | Out-String
+          Write-Host ("[cpp] exit={0} out=<{1}>" -f $LASTEXITCODE, $cppOut.TrimEnd())
+          Remove-Item Env:\ALIF_CPP_EVAL
+
+          # !teb يعطي StackBase/StackLimit وr يعطي rsp: تجاوز المكدّس يعطي
+          # 0xC0000005 بنفس الشكل، ويجب استبعاده قبل قراءة أي تفكيك.
+          Write-Host "== cdb: literal program"
+          # العنوان الحقيقي: cdb أعطى رمزًا أقرب بفارق +0x2af55، وهذا يعني أنه لم
+          # يجد رمزًا حقيقيًا، وأن نص التعليمة قد يكون تفكيك بيانات. لذلك: تفكيك
+          # من قبل العطل، و!analyze -v، ثم خريطة الرابط تحسم الدالة الحقيقية.
+          # من rip نفسه لا من 0x40 قبله: البدء قبل العطل يعني تفكيكًا انزلق في منطقة
+          # كثيفة فيبدو متزامنًا وهو ليس كذلك. ومع rdi=0 وr8=0 فالعملية الفاشلة
+          # تقرأ من سجل صفري، لا من fs:[0] (rdx يحمل عنوانًا داخل الصورة).
+          # نقطة توقّف على القراءة من العنوان صفر: تتوقف عند التعليمة التي تقرأ، لا
+          # بعد العطل. هذا أول أداة تقول «أي تعليمة» بلا تفكيك ولا تخمين.
+          & $cdb.FullName -g -G -c ".lines; g; .exr -1; r; k; u @rip L6; ln @rip; kv; q" $bin $lit 2>&1 | Out-String | Write-Host
+          Write-Host "== cdb: the fault, as before"
+          & $cdb.FullName -g -G -c ".lines; g; !teb; r; k; !analyze -v; u @rip L6; u poi(@rsp)-0x20 L20; ln @rip; .frame; kv; !address @rdi; q" $bin $lit 2>&1 | Out-String | Write-Host
+
+          # نفس السؤال بمفسّر ++C: إن كان العنوان نفسه فالعطل في كود مشترك لا في
+          # حلقة رست، وإن اختلف فكل حلقة تسقط في كودها. المقارنة بالعنوان لا بالوصف.
+          Write-Host "== cdb: literal program with ALIF_CPP_EVAL=1"
+          $env:ALIF_CPP_EVAL = "1"
+          & $cdb.FullName -g -G -c ".lines; g; r; !analyze -v; q" $bin $lit 2>&1 | Out-String | Write-Host
+          Remove-Item Env:\ALIF_CPP_EVAL
+
+          # خريطة الرابط: الدالة التي تحتوي العنوان الحقيقي، لا أقرب رمز.
+          $mapFile = "winBuild\x64\Release\Alif.map"
+          if (Test-Path $mapFile) {
+            $rva = 0x5a335
+            $best = $null
+            foreach ($line in Get-Content $mapFile) {
+              if ($line -match '^\s+([0-9a-fA-F]{4}):([0-9a-fA-F]{8})\s+(\S+)') {
+                $off = [Convert]::ToInt64($matches[2], 16)
+                if ($off -le $rva) { $best = @{ off = $off; name = $matches[3]; line = $line.Trim() } }
+                elseif ($best) { break }
+              }
+            }
+            if ($best) {
+              Write-Host ("== map: nearest public symbol at or below RVA 0x{0:x}: {1} (delta 0x{2:x})" -f $rva, $best.name, ($rva - $best.off))
+            } else { Write-Host "== map: no symbol at or below the fault RVA - reported, not assumed" }
+          } else { Write-Host "== map: $mapFile missing, RVA not resolved" }
+
+          # نوع المعمارية في كل ما يدخل الرابط: خليط x86/x64 أو أرشيف رست لهدف
+          # آخر يعطي عطلًا مبكرًا في كود ملاصق للنظام، بنفس الشكل للمسارين.
+          # vswhere هنا لا $vs: المتغيّر معرَّف في خطوات أخرى، فاستعماله أعطى
+          # فحصًا صامتًا يطبع لا شيء - وهو نفس درس «أداة لا تُبلّغ».
+          $vsWhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vsPath = if (Test-Path $vsWhere) { & $vsWhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath } else { $null }
+          $db = if ($vsPath) { Get-ChildItem "$vsPath\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 } else { $null }
+          if (-not $db) { Write-Host "dumpbin not found, machine types not checked" }
+          if ($db) {
+            Write-Host "== machine type of everything linked"
+            $targets = @("winBuild\x64\Release\alif.exe", "winBuild\x64\Release\AlifCore.lib", "winBuild\x64\Release\FreezeModule.exe")
+            $targets += Get-ChildItem "rust-port\*\target\x86_64-pc-windows-msvc\release\*.lib" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+            foreach ($f in $targets) {
+              if (-not (Test-Path $f)) { continue }
+              $m = & $db.FullName /nologo /headers $f 2>$null | Select-String -Pattern "machine \((x64|x86|ARM64)\)" | Select-Object -First 1
+              Write-Host ("  {0}: {1}" -f (Split-Path $f -Leaf), ($m.Line.Trim()))
+            }
+
+            # آلة لكل عضو لا لكل أرشيف: dumpbin /headers على .lib يطبع ترويسة كل
+            # عضو، فأرشيف يخلط x86 مع x64 يظهر هنا لا في السطر الأول. الحقل الذي
+            # فاتنا حين سألنا عن الأرشيف كوحدة واحدة.
+            Write-Host "== machine type of every member"
+            foreach ($l in ($targets | Where-Object { $_ -like "*.lib" })) {
+              if (-not (Test-Path $l)) { continue }
+              $machines = & $db.FullName /nologo /headers $l 2>$null |
+                          Select-String -Pattern "machine \((x64|x86|ARM64)\)" |
+                          ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique
+              Write-Host ("  {0}: {1}" -f (Split-Path $l -Leaf), ($machines -join ", "))
+            }
+          }
+
+
+      # هل يبلغ التنفيذ مدخل حلقة رست أصلًا؟ سطر واحد عند المدخل يجيب: إن طُبع
+      # فالوصول وقع والعطل بعده، وإن لم يُطبع فالعطل قبله ولا معنى لأي مقارنة
+      # بين الحلقتين. على لينكس يعمل المتغيّر: rust ثم cpp.
+      # هل عمل ألف على ويندوز قبل المنفذ؟ الثنائي المنشور قبل نقل رست هو الشاهد:
+      # إن طبع فهو مرجع كان يعمل وسقوطنا انحدار، وإن سقط أيضًا فدعم ويندوز لم
+      # يكن قائمًا أصلًا. التحميل قراءة فقط، لا يُمَس الإصدار.
+      - name: does the released Windows binary run
+        if: always()
+        shell: pwsh
+        run: |
+          $url = "https://github.com/dalida-skepr/AlifRust/releases/download/latest/alif-0.1.0-windows-x86_64.exe"
+          $old = Join-Path $env:RUNNER_TEMP "alif-released.exe"
+          try { Invoke-WebRequest -Uri $url -OutFile $old -UseBasicParsing } catch {
+            Write-Host "release download failed: $($_.Exception.Message)"; exit 0 }
+          $f = Join-Path $env:RUNNER_TEMP "released.alif"
+          Set-Content -Path $f -Value 'اطبع("hello")' -Encoding utf8
+          $o = & $old $f 2>&1 | Out-String
+          Write-Host ("[released exe] exit={0} out=<{1}>" -f $LASTEXITCODE, $o.TrimEnd())
+
+      # ثلاثة مؤشرات عند أول إطار: الخيط، المفسّر، ودالة التقييم. القراءة من
+      # العنوان صفر تقع في alifEval_evalFrame على _tstate->interpreter، فإن كان
+      # أحدهما صفرًا عرفنا السبب من بيانات لا من تفكيك.
+      - name: which pointers exist at the first frame
+        if: always()
+        shell: pwsh
+        run: |
+          $bin = "winBuild\x64\Release\alif.exe"
+          if (-not (Test-Path $bin)) { Write-Host "$bin missing, skipping"; exit 0 }
+          $f = Join-Path $env:RUNNER_TEMP "probe.alif"
+          Set-Content -Path $f -Value 'اطبع("hello")' -Encoding utf8
+          $env:ALIF_EVAL_PROBE = "1"
+          $o = & $bin $f 2>&1 | Out-String
+          Write-Host ("[eval probe] exit={0} out=<{1}>" -f $LASTEXITCODE, $o.TrimEnd())
+          Remove-Item Env:\ALIF_EVAL_PROBE -ErrorAction SilentlyContinue
+
+      - name: which loop does the Windows binary pick
+        if: always()
+        shell: pwsh
+        run: |
+          $bin = "winBuild\x64\Release\alif.exe"
+          if (-not (Test-Path $bin)) { Write-Host "$bin missing, skipping"; exit 0 }
+          $f = Join-Path $env:RUNNER_TEMP "loop.alif"
+          Set-Content -Path $f -Value 'اطبع("hello")' -Encoding utf8
+          foreach ($mode in @(@{n='default'; e=@{}}, @{n='cpp'; e=@{'ALIF_CPP_EVAL'='1'}})) {
+            $env:ALIF_LOOP_TRACE = "1"
+            foreach ($k in $mode.e.Keys) { Set-Item -Path "Env:\$k" -Value $mode.e[$k] }
+            $o = & $bin $f 2>&1 | Out-String
+            Write-Host ("[trace {0}] exit={1} out=<{2}>" -f $mode.n, $LASTEXITCODE, $o.TrimEnd())
+            foreach ($k in $mode.e.Keys) { Remove-Item "Env:\$k" -ErrorAction SilentlyContinue }
+            Remove-Item Env:\ALIF_LOOP_TRACE -ErrorAction SilentlyContinue
+          }
+
       - name: the Windows binary runs programs
         shell: pwsh
         run: |
@@ -294,9 +475,28 @@ jobs:
       # workflow's publish job, which is the single step that decides to publish.
       # A platform that publishes on its own can leave a release holding one
       # platform's binary and not the other's.
+      - name: keep the debug symbols
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alif-windows-pdb
+          path: winBuild/x64/${{matrix.BUILD-CONFIGURATION}}/Alif.pdb
+          if-no-files-found: warn
+
+      - name: keep the link map
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alif-link-map
+          path: winBuild/x64/Release/Alif.map
+          if-no-files-found: warn
+
+      # يُرفع دائمًا: ثنائي يفشل هو الثنائي الذي نحتاج فحصه بايتًا بايت، ورفعه
+      # على النجاح وحده يعني أن العطل لا يترك أثرًا يُقرأ.
       - name: hand the binary to the release workflow
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: alif-windows-x86_64
           path: winBuild/x64/${{matrix.BUILD-CONFIGURATION}}/Alif.exe
-          if-no-files-found: error
+          if-no-files-found: warn

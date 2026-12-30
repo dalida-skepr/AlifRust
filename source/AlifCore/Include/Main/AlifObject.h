@@ -501,7 +501,10 @@ public:
 
 	AlifBufferProcs* asBuffer{};
 
-	unsigned long flags{};
+	/* 64-bit على المنصتين: `unsigned long` أربعة بايت على MSVC وثمانية على
+	   لينكس، فكل حقل بعده ينزاح أربعة هناك - وهو ما قرأت به رست `mro` بإزاحة
+	   خطأ وسقط المفسّر عند التهيئة (0xC0000005 في alifType_isSubType). */
+	uint64_t flags{};
 
 	const char doc{};
 
@@ -670,8 +673,8 @@ static inline AlifIntT alifType_checkExact(AlifObject* _op) { // 778
 }
 #define ALIFTYPE_CHECKEXACT(_op) alifType_checkExact(ALIFOBJECT_CAST(_op))
 
-static inline AlifIntT alifType_hasFeature(AlifTypeObject* _type, unsigned long _feature) { // 749
-	unsigned long flags{};
+static inline AlifIntT alifType_hasFeature(AlifTypeObject* _type, uint64_t _feature) { // 749
+	uint64_t flags{};
 	flags = ALIFATOMIC_LOAD_ULONG_RELAXED(&_type->flags);
 	return ((flags & _feature) != 0);
 }

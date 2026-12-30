@@ -45,3 +45,6 @@ __pycache__/
 # يُولَّد عند كل بناء من FreezeModule. GetPath.h يبقى متعقَّبًا: GetPath.cpp
 # يُترجم داخل أداة التجميد نفسها، فالأداة تحتاجه قبل أن تولّده.
 source/AlifCore/Include/Main/FrozenModules/Importlib.*.h
+
+# ملفات تبعيات الترويسات التي يكتبها -MMD
+*.d
