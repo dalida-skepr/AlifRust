@@ -1353,6 +1353,24 @@ rust-port/objects/src/lib.rs`, `cargo build --release` inside
 | grep <sym>`, then `make`. At `af5441f9` that linked and gated green
 (887 passed, 0 failed, 898 programs).
 
+## A fingerprint means nothing unless the binary is newer than the archives it links
+
+A gate number or a binary fingerprint is only evidence about the sources when the
+binary was linked after the archives it contains. Check with `stat`, do not
+assume `make` is wrong everywhere:
+
+    stat -c '%y %n' linuxBuild/build/alif rust-port/*/target/release/*.a
+
+Measured in this tree: touching `rust-port/objects/src/lib.rs` with no content
+change rebuilt the archive (16:23:47) and relinked the binary (16:24:19), so the
+dependency chain here is intact: both link targets (`linuxBuild/Makefile:685`
+for `alif`, `:660` for `freezemodule`) list `$(USTR_DEPS) $(OBJECTS_DEPS)
+$(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS)`. A binary older than any archive
+is the case to chase, and the lane that measured it owns the missing target.
+
+Cheap precaution before a measurement run, which closes the whole class:
+`rm -f linuxBuild/build/alif` first.
+
 ## cargo does not track `lib.rs` as an input: closed with `build.rs`
 
 Cargo does not treat a crate's sources as build inputs by default, so a merge
