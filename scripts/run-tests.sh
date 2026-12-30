@@ -69,6 +69,13 @@ norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
 
 # أداة التجميد تُبنى بـtest -x وحده، فتبقى قديمة لو وُجدت: وحدات مجمّدة قديمة
 # تُخبز في الثنائي بلا أن يتغيّر شيء ظاهر.
+# بناء مقطوع يمسح الثنائي ولا يترك غيره، و`[ a -ot b ]` ترجع true حين `a` غير
+# موجود - فالحارس كان يعدّي أو يفشل برسالة غلط. الوجود يُفحص أولًا.
+if [ ! -x "$BIN" ]; then
+	echo "[$LABEL] FATAL: الثنائي $BIN غير موجود - بناء مقطوع، لا شيء يُقاس" >&2
+	exit 1
+fi
+
 if [ -x build/freezemodule ] || [ -x linuxBuild/build/freezemodule ]; then
 	FREEZE_BIN=$( [ -x linuxBuild/build/freezemodule ] && echo linuxBuild/build/freezemodule || echo build/freezemodule )
 	NEWEST_A=$(ls -t rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
