@@ -15,6 +15,17 @@
 //! Mirrors that are not part of the startup check (type-specific shapes used by one
 //! function) stay in `lib.rs` next to the code that reads them.
 //!
+//! **Which mechanism, per struct:** one mechanism per struct, chosen by heat. A struct on
+//! the hot path (`AlifObject`: the refcount and the type, touched by every operation) gets a
+//! `#[repr(C)]` mirror here and direct field reads, because a call per field is the
+//! regression we measured. A wide, cold struct (`AlifTypeObject`: ~50 fields, most read
+//! once) gets `offsetof` accessors instead - no layout copy in Rust, so there is nothing to
+//! drift, and `offsetof` takes the number from the same compiler that lays the struct out.
+//! Two mechanisms on one struct are refused; two mechanisms on two structs, each chosen by
+//! its own heat, are the design. `AlifTypeObject` also carries a `uint64_t flags` precisely
+//! because `unsigned long` is 4 bytes on MSVC and 8 on Linux, so every field after it moves
+//! between platforms - the strongest argument for `offsetof` over a hand-written mirror.
+//!
 //! Four mechanisms share the word "layout" in this port, and they are not competitors:
 //! `#[repr(C)]` mirrors (here and in each crate that reads a struct) are checked against
 //! `offsetof` **at startup**, and are the only kind this file holds; offset **constants**
