@@ -1,0 +1,48 @@
+# The merge inside the sort starts galloping only after seven consecutive wins from one side
+# (MIN_GALLOP). Every sort program in the corpus sorts lists of three to nine elements, so the merge
+# never gets there and gallop_left/gallop_right can be wrong while the gate stays green. This program
+# builds the shape that forces long runs: two sorted runs of 2048 elements concatenated, the first
+# entirely below the second, so the merge takes two thousand consecutive elements from the left run
+# before it ever looks at the right one - which is what makes the merge gallop.
+# What should fail: a sort that is not ordered afterwards, or one that loses, duplicates or reorders
+# elements - the checksum and the count catch those, the monotonic walk catches ordering.
+# Whether the program really reaches gallop is proved by the sabotage: with gallop_left forced to
+# return 0, this program must fail while the small-list sort programs still pass.
+ل = []
+لكل ع في مدى(2048):
+	ل.اضف(ع)
+لكل ع في مدى(2048):
+	ل.اضف(ع + 5000)
+اطبع("الطول:", طول(ل))
+مرتبة = مرتب(ل)
+اطبع("بعد الترتيب:", طول(مرتبة))
+منظم = صح
+مجموع = 0
+سابق = -1
+لكل ع في مرتبة:
+	اذا ع < سابق:
+		منظم = خطأ
+	سابق = ع
+	مجموع = مجموع + ع
+اطبع("منظم:", منظم)
+اطبع("المجموع:", مجموع)
+اطبع("الاول:", مرتبة[0], مرتبة[1], مرتبة[2])
+اطبع("الاخير:", مرتبة[4093], مرتبة[4094], مرتبة[4095])
+اطبع("الاصل لم يتغير:", ل[0], ل[2048], طول(ل))
+# المسار نفسه مع دالة مفتاح: تشابك قيم المفاتيح بالقيم نفسها
+ص = []
+لكل ع في مدى(1024):
+	ص.اضف([ع, "ز" + نص(ع)])
+لكل ع في مدى(1024):
+	ص.اضف([ع + 5000, "ز" + نص(ع + 5000)])
+دالة اول(ز):
+	ارجع ز[0]
+مرت = مرتب(ص, مفتاح=اول)
+منظم2 = صح
+سابق2 = -1
+لكل ز في مرت:
+	اذا ز[0] < سابق2:
+		منظم2 = خطأ
+	سابق2 = ز[0]
+اطبع("بالمفتاح منظم:", منظم2, طول(مرت))
+اطبع("اول مفتاح:", مرت[0][0], "اخر مفتاح:", مرت[1023][0])
