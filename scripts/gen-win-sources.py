@@ -63,8 +63,12 @@ EXCLUDE = {
     'source/Modules/_CodecsModule.cpp',
     'source/Modules/_RandomModule.cpp',
     'source/Modules/TimeModule.cpp',
-    'source/Modules/SignalModule.cpp',
-    'source/Modules/PosixModule.cpp',
+    # PosixModule.cpp وSignalModule.cpp يبقيان في بناء ويندوز بالتفويض:
+    # PosixModule يعرّف هناك alifInit_nt (وحدة واجهة_نظام_ويندوز) لا
+    # alifInit_posix، فلا تصادم مع وحدة رست؛ ويعرّف _alifOS_getFullPathName
+    # التي تناديها FileUtils.cpp. وSignalModule يعرّف _alifOS_sigintEvent
+    # التي تناديها ParkingLot.cpp وAlifReadline.cpp، ويعرّف alifInit_signal -
+    # ولذلك أُخرجت signal_def من جسور ويندوز: الإشارة تبقى ++C هناك.
 }
 
 # Each project's own files. Named here rather than in the project so the split is
