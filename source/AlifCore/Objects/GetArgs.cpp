@@ -1722,7 +1722,57 @@ static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nar
 			}
 		}
 
-		//error_unexpectedKeywordArg(kwargs, kwnames, kwtuple, parser->fname);
+		{
+			AlifObject* unexpected = nullptr;
+			if (kwargs != nullptr) {
+				AlifSizeT j = 0;
+				AlifObject* key{};
+				while (alifDict_next(kwargs, &j, &key, nullptr)) {
+					AlifIntT known = 0;
+					for (AlifSizeT t = 0; t < ALIFTUPLE_GET_SIZE(kwtuple); t++) {
+						AlifObject* candidate = ALIFTUPLE_GET_ITEM(kwtuple, t);
+						if (candidate == key or _alifUStr_equal(candidate, key)) {
+							known = 1;
+							break;
+						}
+					}
+					if (!known) {
+						unexpected = key;
+						break;
+					}
+				}
+			}
+			else if (kwnames != nullptr) {
+				for (AlifSizeT t = 0; t < ALIFTUPLE_GET_SIZE(kwnames); t++) {
+					AlifObject* key = ALIFTUPLE_GET_ITEM(kwnames, t);
+					AlifIntT known = 0;
+					for (AlifSizeT u = 0; u < ALIFTUPLE_GET_SIZE(kwtuple); u++) {
+						AlifObject* candidate = ALIFTUPLE_GET_ITEM(kwtuple, u);
+						if (candidate == key or _alifUStr_equal(candidate, key)) {
+							known = 1;
+							break;
+						}
+					}
+					if (!known) {
+						unexpected = key;
+						break;
+					}
+				}
+			}
+			if (unexpected != nullptr) {
+				alifErr_format(_alifExcTypeError_,
+					"%.200s%s حصلت على معامل كلمة مفتاحية غير متوقعة '%S'",
+					(parser->fname == nullptr) ? "هذه الدالة" : parser->fname,
+					(parser->fname == nullptr) ? "" : "()",
+					unexpected);
+			}
+			else {
+				alifErr_format(_alifExcTypeError_,
+					"%.200s%s حصلت على معامل كلمة مفتاحية غير متوقعة",
+					(parser->fname == nullptr) ? "هذه الدالة" : parser->fname,
+					(parser->fname == nullptr) ? "" : "()");
+			}
+		}
 		return clean_return(0, &freelist);
 	}
 
