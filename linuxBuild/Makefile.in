@@ -414,8 +414,12 @@ ifeq ($(USE_RUST_MODULES), 1)
 	MODULES_LIBS = $(MODULES_DIR)/bridges.o $(MODULES_DIR)/math_def.o $(MODULES_DIR)/codecs_def.o $(MODULES_DIR)/random_def.o $(MODULES_DIR)/time_def.o $(MODULES_DIR)/signal_def.o $(MODULES_DIR)/posix_def.o $(MODULES_DIR)/posix_def_posix.o -Wl,--start-group $(MODULES_LIBDIR)/libalif_modules.a -Wl,--end-group
 else
 	MODULES_FILTER =
-	MODULES_LIBS =
 endif
+
+# تجربة حذف الواجهة الأمامية: كائنات ++C للمحلل وشجرة الصياغة وتوليد الشيفرة
+# والمحلل النحوي وجدول الرموز. الهدف قياس لا إبقاء: إن ربطت الشجرة بلا undefined
+# فهي وزن ميت في البناء المشحون. تُعرَّف خارج الشرط لأن الشرط يخصّ الوحدات.
+FRONTEND_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifParser.o $(OBJ_DIR)/AlifCore/Objects/AlifAST.o $(OBJ_DIR)/AlifCore/Objects/Codegen.o $(OBJ_DIR)/AlifCore/Objects/SymTable.o $(OBJ_DIR)/AlifCore/Objects/AlifParserEngine.o $(OBJ_DIR)/AlifCore/Objects/AlifParserEngineErrors.o $(OBJ_DIR)/AlifCore/Objects/AlifAssemble.o $(OBJ_DIR)/AlifCore/Objects/Future.o $(OBJ_DIR)/AlifCore/Objects/ASTOpt.o $(OBJ_DIR)/AlifCore/Objects/ActionHelpers.o $(OBJ_DIR)/AlifCore/Objects/FlowGraph.o $(OBJ_DIR)/AlifCore/Objects/InstructionSequence.o $(OBJ_DIR)/AlifCore/Objects/ASDL.o $(OBJ_DIR)/AlifCore/Objects/AlifOptimizer.o
 
 # USE_RUST_RUNTIME=1: تهيئة وقت التشغيل منقولة إلى رست (runtime crate).
 # `_alifRuntime_` تبقى بنية ++C؛ الجسر runtime/bridges.cpp يملك الأسماء الأربعة
@@ -696,7 +700,7 @@ $(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS) $(TYPES_DEPS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS), $^)	\
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(FRONTEND_FILTER) $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS) $(TYPES_DEPS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS), $^)	\
 	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
