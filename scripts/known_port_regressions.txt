@@ -18,6 +18,3 @@
 # does not delete, `{**أ}` shares the source dict - are recorded in
 # عيوب-الـ-C++-الأصلية.md and in defects/d10 and d11; those are the language's
 # defects, not ours.
-# objscope03: deleting a missing name segfaults in our build; the reference raises خطأ_اسم with
-# the name in the message. A crash where the reference is right - the worst kind of divergence.
-tests/conformance/objscope03_missing_name_delete.alif

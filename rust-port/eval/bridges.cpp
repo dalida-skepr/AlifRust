@@ -119,6 +119,24 @@ extern "C" int alifRustC_eval_deleteName(AlifThread* _thread, AlifInterpreterFra
 			"قيمة locals اصبحت فارغة عند حذف %R", name);
 		return -1;
 	}
+	// The failure itself is what used to take the frame down: asking the mapping
+	// to delete a key it does not hold raises through a path that leaves the Rust
+	// frame's error state inconsistent, so the frame returned as if it had
+	// finished (rc=0 with no output) or the process died. Test for the name first,
+	// for the dict namespaces that make up every module and function scope, and
+	// only ask the mapping to delete when the delete will succeed.
+	if (ALIF_IS_TYPE(ns, &_alifDictType_)) {
+		AlifIntT has = alifDict_contains(ns, name);
+		if (has < 0) {
+			return -1;
+		}
+		if (has == 0) {
+			const char* missing = alifUStr_asUTF8(name);
+			_alifErr_format(_thread, _alifExcNameError_,
+				NAME_ERROR_MSG, missing != nullptr ? missing : "");
+			return -1;
+		}
+	}
 	if (alifObject_delItem(ns, name) == 0) {
 		return 0;
 	}
