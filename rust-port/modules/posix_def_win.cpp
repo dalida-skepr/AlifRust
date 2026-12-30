@@ -33,7 +33,6 @@
 #include <string>
 #include <windows.h>
 #include <sddl.h>   /* SDDL_REVISION_1 و ConvertStringSecurityDescriptorToSecurityDescriptorW */
-#include <stdlib.h> /* _dosmaperr على MSVC في النطاق العام، لا في std:: */
 #include <io.h>
 #include <fcntl.h>
 #include <cstdlib>
@@ -165,9 +164,13 @@ int alifRustC_mkdir(const char* _narrow, int _mode, int _dirFd) {
 		SDDL_REVISION_1, &sd, &sdSize)) {
 		secAttr.lpSecurityDescriptor = sd;
 	}
+	/* الإعلان قبل الماكرو: ALIF_BEGIN_ALLOW_THREADS يفتح كتلة على ويندوز،
+	   فمتغير يُعلن داخلها لا يُرى بعدها (خطأ C2065 ok/err). */
+	BOOL ok{};
+	DWORD err{};
 	ALIF_BEGIN_ALLOW_THREADS
-	BOOL ok = CreateDirectoryW(wide, secAttr.lpSecurityDescriptor ? &secAttr : nullptr);
-	DWORD err = ok ? 0 : GetLastError();
+	ok = CreateDirectoryW(wide, secAttr.lpSecurityDescriptor ? &secAttr : nullptr);
+	err = ok ? 0 : GetLastError();
 	ALIF_END_ALLOW_THREADS
 	if (sd != nullptr) {
 		LocalFree(sd);
@@ -398,7 +401,13 @@ int alifRustC_statCall(int _fd, const char* _narrow, int _dirFd, int _follow, in
 			nullptr, OPEN_EXISTING, flags, nullptr);
 		alifMem_dataFree(wide);
 		if (handle == INVALID_HANDLE_VALUE) {
-			_dosmaperr(GetLastError());
+			/* خرائط صريحة بدل _dosmaperr: ليست معلنة في ترويسات MSVC هنا،
+			   والمطلوب ثلاثة أخطاء لا جدول كامل. */
+			DWORD error = GetLastError();
+			errno = (error == ERROR_FILE_NOT_FOUND or error == ERROR_PATH_NOT_FOUND)
+				? ENOENT
+				: (error == ERROR_ACCESS_DENIED) ? EACCES
+				: (error == ERROR_SHARING_VIOLATION) ? EBUSY : EINVAL;
 			return -1;
 		}
 		int fd = _open_osfhandle((intptr_t)handle, 0);
