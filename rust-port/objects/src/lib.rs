@@ -1221,6 +1221,10 @@ extern "C" {
     fn alifRustC_objects_bytesHashField(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_objects_bytesSetHashField(o: *mut c_void, v: AlifSizeT);
     fn alifRustC_objects_hashBuffer(p: *const u8, len: AlifSizeT) -> AlifSizeT;
+    fn alifRustC_objects_uStrNew(size: AlifSizeT, maxchar: u32) -> *mut c_void;
+    fn alifRustC_objects_uStr1ByteData(o: *mut c_void) -> *mut u8;
+    fn alifRustC_objects_hexDigit(n: AlifIntT) -> u8;
+    fn alifRustC_objects_bytesReprOverflowError();
 }
 
 unsafe fn resizeFailed(w: *mut AlifBytesWriter) -> *mut c_void {
@@ -1530,4 +1534,107 @@ pub unsafe extern "C" fn alifRustObjects_bytesHash(o: *mut c_void) -> AlifSizeT 
         alifRustC_objects_bytesSetHashField(o, h);
     }
     h
+}
+
+/// `alifBytes_repr`: `b'...'` with the quoting rules the reference uses.
+///
+/// Two passes over the value, exactly as the reference: the first counts the output
+/// size (quotes are escaped only when the quote character is the one chosen), the
+/// second writes it. The quote is `'` unless smart quotes are on, there is a single
+/// quote in the value and no double quote - then it flips to `"`, which is why the
+/// first pass has to count single quotes twice in the escape term.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesRepr(
+    o: *mut c_void,
+    smartquotes: AlifIntT,
+) -> *mut c_void {
+    let length = alifRustC_objects_bytesLen(o);
+    let s = alifRustC_objects_bytesAsStringRaw(o);
+
+    let mut newsize: AlifSizeT = 3; // b''
+    let mut squotes: AlifSizeT = 0;
+    let mut dquotes: AlifSizeT = 0;
+    let mut i: AlifSizeT = 0;
+    while i < length {
+        let c = *s.offset(i as isize);
+        let incr: AlifSizeT = match c {
+            b'\'' => {
+                squotes += 1;
+                1
+            }
+            b'"' => {
+                dquotes += 1;
+                1
+            }
+            b'\\' | b'\t' | b'\n' | b'\r' => 2,
+            _ => {
+                if c < b' ' || c >= 0x7f {
+                    4
+                } else {
+                    1
+                }
+            }
+        };
+        if newsize > SIZET_MAX - incr {
+            alifRustC_objects_bytesReprOverflowError();
+            return core::ptr::null_mut();
+        }
+        newsize += incr;
+        i += 1;
+    }
+
+    let mut quote: u8 = b'\'';
+    if smartquotes != 0 && squotes != 0 && dquotes == 0 {
+        quote = b'"';
+    }
+    if squotes != 0 && quote == b'\'' {
+        if newsize > SIZET_MAX - squotes {
+            alifRustC_objects_bytesReprOverflowError();
+            return core::ptr::null_mut();
+        }
+        newsize += squotes;
+    }
+
+    let v = alifRustC_objects_uStrNew(newsize, 127);
+    if v.is_null() {
+        return core::ptr::null_mut();
+    }
+    let mut p = alifRustC_objects_uStr1ByteData(v);
+    *p = b'b';
+    *p.add(1) = quote;
+    p = p.add(2);
+
+    i = 0;
+    while i < length {
+        let c = *s.offset(i as isize);
+        if c == quote || c == b'\\' {
+            *p = b'\\';
+            *p.add(1) = c;
+            p = p.add(2);
+        } else if c == b'\t' {
+            *p = b'\\';
+            *p.add(1) = b't';
+            p = p.add(2);
+        } else if c == b'\n' {
+            *p = b'\\';
+            *p.add(1) = b'n';
+            p = p.add(2);
+        } else if c == b'\r' {
+            *p = b'\\';
+            *p.add(1) = b'r';
+            p = p.add(2);
+        } else if c < b' ' || c >= 0x7f {
+            *p = b'\\';
+            *p.add(1) = b'x';
+            *p.add(2) = alifRustC_objects_hexDigit(((c & 0xf0) >> 4) as AlifIntT);
+            *p.add(3) = alifRustC_objects_hexDigit((c & 0x0f) as AlifIntT);
+            p = p.add(4);
+        } else {
+            *p = c;
+            p = p.add(1);
+        }
+        i += 1;
+    }
+    *p = quote;
+    v
 }

@@ -35,6 +35,7 @@ extern "C" {
 	AlifSizeT alifRustObjects_bytesLength(AlifObject*);
 	AlifIntT alifRustObjects_bytesCompareEq(AlifObject*, AlifObject*);
 	AlifSizeT alifRustObjects_bytesHash(AlifObject*);
+	AlifObject* alifRustObjects_bytesRepr(AlifObject*, AlifIntT);
 }
 
 #define ALIFBYTESOBJECT_SIZE (offsetof(AlifBytesObject, val) + 1) // 32
@@ -235,77 +236,9 @@ AlifIntT alifBytes_asStringAndSize(AlifObject* _obj, char** _str, AlifSizeT* _le
 
 #undef STRINGLIB_GET_EMPTY
 
-AlifObject* alifBytes_repr(AlifObject* _obj,
-	AlifIntT _smartquotes) { // 1314
-	AlifBytesObject* op = (AlifBytesObject*)_obj;
-	AlifSizeT i{}, length = ALIF_SIZE(op);
-	AlifSizeT newsize{}, squotes{}, dquotes{};
-	AlifObject* v{};
-	unsigned char quote{};
-	const unsigned char* s{};
-	AlifUCS1* p{};
-
-	/* Compute size of output string */
-	squotes = dquotes = 0;
-	newsize = 3; /* b'' */
-	s = (const unsigned char*)op->val;
-	for (i = 0; i < length; i++) {
-		AlifSizeT incr = 1;
-		switch (s[i]) {
-		case '\'': squotes++; break;
-		case '"':  dquotes++; break;
-		case '\\': case '\t': case '\n': case '\r':
-			incr = 2; break; /* \C */
-		default:
-			if (s[i] < ' ' || s[i] >= 0x7f)
-				incr = 4; /* \xHH */
-		}
-		if (newsize > ALIF_SIZET_MAX - incr)
-			goto overflow;
-		newsize += incr;
-	}
-	quote = '\'';
-	if (_smartquotes and squotes and !dquotes)
-		quote = '"';
-	if (squotes and quote == '\'') {
-		if (newsize > ALIF_SIZET_MAX - squotes)
-			goto overflow;
-		newsize += squotes;
-	}
-
-	v = alifUStr_new(newsize, 127);
-	if (v == nullptr) {
-		return nullptr;
-	}
-	p = ALIFUSTR_1BYTE_DATA(v);
-
-	*p++ = 'b', *p++ = quote;
-	for (i = 0; i < length; i++) {
-		unsigned char c = op->val[i];
-		if (c == quote || c == '\\')
-			*p++ = '\\', *p++ = c;
-		else if (c == '\t')
-			*p++ = '\\', *p++ = 't';
-		else if (c == '\n')
-			*p++ = '\\', *p++ = 'n';
-		else if (c == '\r')
-			*p++ = '\\', *p++ = 'r';
-		else if (c < ' ' || c >= 0x7f) {
-			*p++ = '\\';
-			*p++ = 'x';
-			*p++ = _alifHexDigits_[(c & 0xf0) >> 4];
-			*p++ = _alifHexDigits_[c & 0xf];
-		}
-		else
-			*p++ = c;
-	}
-	*p++ = quote;
-	return v;
-
-overflow:
-	alifErr_setString(_alifExcOverflowError_,
-		"طول الثمانيات كبير جدا ليتم عرضه");
-	return NULL;
+AlifObject* alifBytes_repr(AlifObject* _obj, AlifIntT _smartquotes) {
+	// شوّاظ إلى alifRustObjects_bytesRepr (رست).
+	return alifRustObjects_bytesRepr(_obj, _smartquotes);
 }
 
 static AlifObject* bytes_repr(AlifObject* op) { // 1389
@@ -1177,5 +1110,21 @@ extern "C" {
 	}
 	AlifSizeT alifRustC_objects_hashBuffer(const char* _p, AlifSizeT _len) {
 		return (AlifSizeT)alif_hashBuffer(_p, _len);
+	}
+}
+
+extern "C" {
+	AlifObject* alifRustC_objects_uStrNew(AlifSizeT _size, AlifUCS4 _maxchar) {
+		return alifUStr_new(_size, _maxchar);
+	}
+	char* alifRustC_objects_uStr1ByteData(AlifObject* _o) {
+		return (char*)ALIFUSTR_1BYTE_DATA(_o);
+	}
+	// The runtime's own table, so the two sides cannot drift on a hex digit.
+	unsigned char alifRustC_objects_hexDigit(AlifIntT _n) {
+		return (unsigned char)_alifHexDigits_[_n & 0xf];
+	}
+	void alifRustC_objects_bytesReprOverflowError() {
+		alifErr_setString(_alifExcOverflowError_, "طول الثمانيات كبير جدا ليتم عرضه");
 	}
 }
