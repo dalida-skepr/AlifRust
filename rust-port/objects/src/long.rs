@@ -21,10 +21,12 @@ type AlifSizeT = i64;
 /// compared against `alifRustC_objects_longShift()` at startup - see `layoutCheck`.
 pub(crate) const ALIFLONG_SHIFT: u32 = 30;
 /// `ALIF_ABS_SIZET_MIN`, i.e. `0 - (AlifUSizeT)ALIF_SIZET_MIN`.
-const ABS_SIZET_MIN: c_ulong = 1u64 << 63;
+const ABS_SIZET_MIN: u64 = 1u64 << 63;
 const SIZET_MAX: AlifSizeT = AlifSizeT::MAX;
-/// `ALIF_ABS_LONG_MIN`, i.e. `0 - (unsigned long)LONG_MIN`.
-const ABS_LONG_MIN: c_ulong = 1u64 << 63;
+/// `ALIF_ABS_LONG_MIN`, i.e. `0 - (unsigned long)LONG_MIN`. `long` is 64 bits on LP64 and
+/// 32 on MSVC, so the constant is built from `c_ulong::BITS`; `1u64 << 63` is a `u64` and
+/// does not compile where `c_ulong` is 32 bits.
+const ABS_LONG_MIN: c_ulong = 1 << (c_ulong::BITS - 1);
 
 extern "C" {
     fn alifRustC_objects_isLong(o: *mut c_void) -> AlifIntT;
@@ -146,21 +148,21 @@ pub unsafe extern "C" fn alifRustLong_asSizeT(vv: *mut c_void) -> AlifSizeT {
 
     let sign = alifRustC_objects_longNonCompactSign(vv);
     let mut i = alifRustC_objects_longDigitCount(vv);
-    let mut x: c_ulong = 0;
+    let mut x: u64 = 0;
     let mut over = false;
     while {
         i -= 1;
         i >= 0
     } {
         let prev = x;
-        x = (x << ALIFLONG_SHIFT) | alifRustC_objects_longDigit(vv, i) as c_ulong;
+        x = (x << ALIFLONG_SHIFT) | alifRustC_objects_longDigit(vv, i) as u64;
         if (x >> ALIFLONG_SHIFT) != prev {
             over = true;
             break;
         }
     }
     if !over {
-        if x <= SIZET_MAX as c_ulong {
+        if x <= SIZET_MAX as u64 {
             return (x as AlifSizeT) * (sign as AlifSizeT);
         } else if sign < 0 && x == ABS_SIZET_MIN {
             return AlifSizeT::MIN;
@@ -220,60 +222,3 @@ pub unsafe extern "C" fn alifRustLong_asUnsignedLongMask(op: *mut c_void) -> c_u
     val
 }
 
-/// `_alifLong_numBits`: the digit count times the shift, plus the bit length of the top
-/// digit. No allocation, and the shift is the checked constant.
-#[no_mangle]
-pub unsafe extern "C" fn alifRustLong_numBits(vv: *mut c_void) -> i64 {
-    let ndigits = alifRustC_objects_longDigitCount(vv);
-    if ndigits > 0 {
-        let msd = alifRustC_objects_longDigit(vv, ndigits - 1);
-        (ndigits - 1) * ALIFLONG_SHIFT as i64 + alifRustC_objects_bitLength(msd as u64) as i64
-    } else {
-        0
-    }
-}
-
-/// `alifLong_asUnsignedLong`. Two distinct refusals, and they are not interchangeable: a
-/// negative value is a type-level mistake, a value too wide for the word is an overflow.
-/// Both return `-1` as an unsigned word, which is what the C++ returns.
-#[no_mangle]
-pub unsafe extern "C" fn alifRustLong_asUnsignedLong(vv: *mut c_void) -> c_ulong {
-    if vv.is_null() {
-        return c_ulong::MAX;
-    }
-    if alifRustC_objects_isLong(vv) == 0 {
-        alifRustC_objects_errSetString(
-            alifRustC_objects_typeError(),
-            TYPE_ERROR_MSG.as_ptr() as *const core::ffi::c_char,
-        );
-        return c_ulong::MAX;
-    }
-    if alifRustC_objects_longIsNonNegativeCompact(vv) != 0 {
-        return alifRustC_objects_longCompactValue(vv) as c_ulong;
-    }
-    if alifRustC_objects_longIsNegative(vv) != 0 {
-        alifRustC_objects_errSetString(
-            alifRustC_objects_overflowError(),
-            NEGATIVE_MSG.as_ptr() as *const core::ffi::c_char,
-        );
-        return c_ulong::MAX;
-    }
-
-    let mut i = alifRustC_objects_longDigitCount(vv);
-    let mut x: c_ulong = 0;
-    while {
-        i -= 1;
-        i >= 0
-    } {
-        let prev = x;
-        x = (x << ALIFLONG_SHIFT) | alifRustC_objects_longDigit(vv, i) as c_ulong;
-        if (x >> ALIFLONG_SHIFT) != prev {
-            alifRustC_objects_errSetString(
-                alifRustC_objects_overflowError(),
-                UNSIGNED_OVERFLOW_MSG.as_ptr() as *const core::ffi::c_char,
-            );
-            return c_ulong::MAX;
-        }
-    }
-    x
-}

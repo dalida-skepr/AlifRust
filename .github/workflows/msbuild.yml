@@ -444,6 +444,151 @@ jobs:
             Remove-Item Env:\ALIF_LOOP_TRACE -ErrorAction SilentlyContinue
           }
 
+      # مخزون لا بوابة: يطبع ما يمكن تشغيله على ويندوز ولا يحكم على شيء.
+      # الغرض رقم قبل حكم - خمسة برامج لا تكفي ليقول أحد إن المنصة مغطاة،
+      # وقائمة أسماء بلا سبب التخطي لا تقول هل يُصلح النقل البرنامج أم يُعاد
+      # كتابته. فكل تخطٍّ هنا يسمّي الافتراض الذي أوقفه.
+      - name: inventory of runnable conformance programs
+        if: always()
+        shell: pwsh
+        run: |
+          $all = Get-ChildItem tests\conformance\*.alif -ErrorAction SilentlyContinue |
+                 Where-Object { Test-Path ($_.FullName -replace '\.alif$', '.expected') }
+          Write-Host "conformance programs with an expectation: $($all.Count)"
+          if (-not $all) { Write-Host "no programs found: nothing to inventory"; exit 0 }
+
+          # الافتراضات التي لا تعمل على ويندوز، وكل واحدة باسمها لا برقمها.
+          $rules = @(
+            @{ why = 'POSIX path (/tmp or /proc)';        re = '/tmp/|/proc/|/dev/' },
+            @{ why = 'process or shell invocation';       re = 'شل\(|subprocess|system\(' },
+            @{ why = 'working-directory semantics';       re = 'getcwd|chdir' },
+            @{ why = 'filesystem open by path';           re = 'افتح\(' },
+            @{ why = 'posix module';                      re = 'posix|الملفات\.' }
+          )
+          $ok = 0; $skipped = @()
+          foreach ($f in $all) {
+            $text = Get-Content $f.FullName -Raw
+            $hit = $null
+            foreach ($r in $rules) {
+              if ($text -match $r.re) { $hit = $r.why; break }
+            }
+            if ($hit) { $skipped += [pscustomobject]@{ program = $f.BaseName; why = $hit } }
+            else { $ok++ }
+          }
+          Write-Host "would run on Windows: $ok"
+          Write-Host "skipped: $($skipped.Count)"
+          foreach ($s in $skipped) { Write-Host ("SKIP {0}: {1}" -f $s.program, $s.why) }
+          Write-Host "this step cannot fail the build: it is a denominator, not a gate"
+
+      # تشغيل مُبلِّغ: يشغّل كل مرشَّح ويطبع النتيجة، ولا يُفشل البناء إلا على
+      # برنامج مذكور في scripts/windows_pass_list.txt. القائمة ملف مُلتزَم لا
+      # نتيجة تُحسب وقت التشغيل: لو اشتُقّت من التشغيل نفسه، لسقط البرنامج
+      # الفاشل من القائمة فاتّسعت البوابة صامتة - وهو الخطأ نفسه الذي أزلناه
+      # صباح اليوم بلبوس آخر. فالتوسيع قرار يُلتزم، والتقهقر بناء أحمر.
+      - name: Windows conformance report
+        shell: pwsh
+        run: |
+          $bin = "winBuild\x64\Release\Alif.exe"
+          if (-not (Test-Path $bin)) { throw "$bin is missing: there is nothing to run" }
+          $listPath = "scripts\windows_pass_list.txt"
+          $listed = @()
+          if (Test-Path $listPath) {
+            $listed = Get-Content $listPath | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
+          }
+          Write-Host "programs the build is responsible for: $($listed.Count)"
+
+          $rules = @(
+            @{ why = 'POSIX path (/tmp or /proc)';  re = '/tmp/|/proc/|/dev/' },
+            @{ why = 'process or shell invocation'; re = 'شل\(|subprocess|system\(' },
+            @{ why = 'working-directory semantics'; re = 'getcwd|chdir' },
+            @{ why = 'filesystem open by path';     re = 'افتح\(' },
+            @{ why = 'posix module';                re = 'posix|الملفات\.' }
+          )
+
+          $pass = 0; $fail = 0; $skip = 0; $regressions = @()
+          foreach ($f in (Get-ChildItem tests\conformance\*.alif | Where-Object { Test-Path ($_.FullName -replace '\.alif$', '.expected') })) {
+            $name = $f.BaseName
+            $text = Get-Content $f.FullName -Raw
+            $why = $null
+            foreach ($r in $rules) { if ($text -match $r.re) { $why = $r.why; break } }
+            # توقعات لينكس-شكل على برامج سلوكها يختلف لسبب منصّي: القائمة
+            # المرتكبة scripts/windows_platform_diffs.txt، بلا حذف تلقائي.
+            if (-not $why -and (Test-Path scripts\windows_platform_diffs.txt)) {
+              $plat = Get-Content scripts\windows_platform_diffs.txt | Where-Object { $_ -and -not $_.StartsWith('#') }
+              if ($plat -contains $name) { $why = 'platform difference (scripts/windows_platform_diffs.txt)' }
+            }
+            if ($why) {
+              $skip++
+              Write-Host ("SKIP {0}: {1}" -f $name, $why)
+              if ($listed -contains $name) { $regressions += "$name (skipped: $why)" }
+              continue
+            }
+            $exp = $f.FullName -replace '\.alif$', '.expected'
+            # نفس ما يفعله لينكس حرفيًا: "$BIN" "$t" > "$outFile" 2>&1
+            # (scripts/run-tests.sh:152) - دمج على مستوى نظام التشغيل بترتيب
+            # الكتابة. PowerShell يعيد ترتيب سجلات stderr حين يدمجها بنفسه،
+            # فكانت رسائل الخطأ تظهر سطرًا متأخرًا عن المتوقع في ~130 سطرًا.
+            $outFile = [System.IO.Path]::GetTempFileName()
+            $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $f.FullName, $outFile
+            & cmd /c $cmdLine | Out-Null
+            $out = Get-Content $outFile -Raw
+            Remove-Item $outFile -Force -ErrorAction SilentlyContinue
+            $want = Get-Content $exp -Raw
+            # نفس تطبيع لينكس (scripts/run-tests.sh:86 norm): جذر المستودع يصير
+            # <repo> والعناوين <addr>. بدونه تقارن الملفات المتوقعة <repo> بمسار
+            # ويندوز الحقيقي فتفشل 122 سطرًا لسبب لا علاقة له بالنقل.
+            $root = (Get-Location).Path
+            $rootFwd = $root -replace '\\', '/'
+            # الترتيب مهم: وحّد الفاصل أولًا ثم استبدل الجذر. العكس يترك
+            # 'D:\\a\\...' بلا مطابقة للجذر 'D:\a\...' (run 52765478332).
+            # المسار داخل تمثيل الصفّ مُهرَّب: 'D:\\a\\...' (شرطتان لكل فاصل).
+            # فيُستبدل المزدوج أولًا ثم المفرد، وإلا صار 'D://a//' (run 52767402650).
+            $outN = $out -replace "`r`n", "`n"
+            $outN = $out -replace '\\\\', '/'
+            $outN = $outN -replace '\\', '/'
+            $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
+            $outN = $outN -replace [regex]::Escape($root), '<repo>'
+            $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            $wantN = $want -replace "`r`n", "`n"
+            $wantN = $want -replace '\\\\', '/'
+            $wantN = $wantN -replace '\\', '/'
+            $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
+            $wantN = $wantN -replace [regex]::Escape($root), '<repo>'
+            $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            if ($outN.TrimEnd() -eq $wantN.TrimEnd()) {
+              $pass++
+              Write-Host "PASS $name"
+            } else {
+              $fail++
+              Write-Host "FAIL $name"
+              # اطبع الفرق نفسه، لا الاسم وحده: سطر واحد من الفرق يفرّق بين
+              # نهايات أسطر (CRLF) وبين أرقام مختلفة، وهما عطلان في مكانين
+              # مختلفين تمامًا. أول ثلاثة أسطر مختلفة فقط، مع علامة CR.
+              $oLines = ($outN -split "`r?`n")
+              $wLines = ($wantN -split "`r?`n")
+              $shown = 0
+              for ($i = 0; $i -lt [Math]::Max($oLines.Count, $wLines.Count) -and $shown -lt 3; $i++) {
+                $o = if ($i -lt $oLines.Count) { $oLines[$i] } else { '<none>' }
+                $w = if ($i -lt $wLines.Count) { $wLines[$i] } else { '<none>' }
+                if ($o -ne $w) {
+                  $oc = $o -replace "`r", '<CR>'
+                  $wc = $w -replace "`r", '<CR>'
+                  Write-Host ("  line {0}: want [{1}] got [{2}]" -f ($i + 1), $wc, $oc)
+                  $shown++
+                }
+              }
+              if ($listed -contains $name) { $regressions += $name }
+            }
+          }
+          Write-Host ("report: {0} passed, {1} failed, {2} skipped, {3} total" -f $pass, $fail, $skip, ($pass + $fail + $skip))
+          Write-Host "to widen the gate: add a passing program to scripts/windows_pass_list.txt in a commit with a reason"
+          if ($regressions.Count -gt 0) {
+            Write-Host "REGRESSIONS against the committed list:"
+            foreach ($r in $regressions) { Write-Host "  $r" }
+            throw "windows gate: $($regressions.Count) program(s) on the committed pass list did not pass"
+          }
+          Write-Host "windows gate: every program on the committed pass list passed"
+
       - name: the Windows binary runs programs
         shell: pwsh
         run: |
@@ -458,13 +603,30 @@ jobs:
             $exp = "tests\conformance\$prog.expected"
             if (-not (Test-Path $src)) { continue }
             if (-not (Test-Path $exp)) { continue }
-            $out = & $bin $src 2>&1 | Out-String
+            # نفس تطبيع خطوة الكوربس (scripts/run-tests.sh:86) - هذا المسار
+            # كان يقارن الخرج الخام، فكان 02_float يفشل لأن الملف المتوقع يحمل
+            # <repo> والخرج يحمل مسار ويندوز مُهرَّبًا داخل تمثيل الصفّ.
+            $outFile = [System.IO.Path]::GetTempFileName()
+            $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $src, $outFile
+            & cmd /c $cmdLine | Out-Null
+            $out = Get-Content $outFile -Raw
+            Remove-Item $outFile -Force -ErrorAction SilentlyContinue
             $ran++
             $want = Get-Content $exp -Raw
-            if ($out.TrimEnd() -ne $want.TrimEnd()) {
+            $root = (Get-Location).Path
+            $rootFwd = $root -replace '\\', '/'
+            $outN = ($out -replace "`r`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
+            $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
+            $outN = $outN -replace [regex]::Escape($root), '<repo>'
+            $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            $wantN = ($want -replace "`r`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
+            $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
+            $wantN = $wantN -replace [regex]::Escape($root), '<repo>'
+            $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            if ($outN.TrimEnd() -ne $wantN.TrimEnd()) {
               Write-Host "FAIL $prog"
-              Write-Host "--- got ---"; Write-Host $out
-              Write-Host "--- want ---"; Write-Host $want
+              Write-Host "--- got ---"; Write-Host $outN
+              Write-Host "--- want ---"; Write-Host $wantN
               $fails++
             } else {
               Write-Host "ok $prog"

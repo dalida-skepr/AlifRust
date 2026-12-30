@@ -1,0 +1,500 @@
+//! توزيع العمليات الثنائية والثلاثية على خانات النوع.
+//!
+//! لا قفل ولا تخصيص هنا: قراءة خانة، ثم نداء مؤشر دالة، ثم تحرير عند
+//! `NotImplemented`. الإزاحات تُقرأ من `offsetof` عند الإقلاع لا من مرآة تُنسخ،
+//! على قاعدة «بنية عريضة باردة → accessors» (AlifTypeObject ~50 حقلًا).
+
+use core::ffi::c_void;
+
+use crate::AlifIntT;
+
+type BinaryFn = unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void;
+type TernaryFn = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void;
+
+extern "C" {
+    fn alifRustC_objects_abstractOffsets(out: *mut usize);
+    fn alifRustC_objects_xdecref(o: *mut c_void);
+    fn alifRustC_objects_decref(o: *mut c_void);
+    fn alifRustC_objects_errOccurred() -> AlifIntT;
+    fn alifRustC_objects_notImplementedBorrowed() -> *mut c_void;
+    fn alifRustC_objects_none() -> *mut c_void;
+    fn alifRustC_objects_isSubType(a: *mut c_void, b: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_typeError2(op: *const u8, t1: *const u8, t2: *const u8);
+    fn alifRustC_objects_typeError3(op: *const u8, t1: *const u8, t2: *const u8, t3: *const u8);
+    fn alifRustC_objects_nullError() -> *mut c_void;
+    fn alifRustC_objects_typeError1(kind: AlifIntT, o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_indexCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_asSizeTIndex(o: *mut c_void) -> crate::AlifSizeT;
+    fn alifRustC_objects_isTypeObj(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_isTypeType(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_genericAlias(o: *mut c_void, k: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_classGetItem(o: *mut c_void, meth: *mut *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_callOneArg(f: *mut c_void, a: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_typeNotAliasError(o: *mut c_void);
+}
+
+static mut OBJ_TYPE_OFF: usize = 0;
+static mut TYPE_ASNUMBER_OFF: usize = 0;
+static mut TYPE_NAME_OFF: usize = 0;
+static mut TYPE_ASSEQUENCE_OFF: usize = 0;
+static mut TYPE_ASMAPPING_OFF: usize = 0;
+static mut SEQ_ITEM_OFF: usize = 0;
+static mut SEQ_LENGTH_OFF: usize = 0;
+static mut SEQ_ASSITEM_OFF: usize = 0;
+static mut MAP_SUBSCRIPT_OFF: usize = 0;
+static mut MAP_ASSSUBSCRIPT_OFF: usize = 0;
+
+/// يُنادى مرة عند تهيئة الذاكرة، قبل أي برنامج: إزاحة خاطئة هنا تعني قراءة خانة
+/// نوع من مكان خطأ، وهي أسوأ من التوقف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_abstractInit() -> AlifIntT {
+    let mut c = [0usize; 10];
+    alifRustC_objects_abstractOffsets(c.as_mut_ptr());
+    OBJ_TYPE_OFF = c[0];
+    TYPE_ASNUMBER_OFF = c[1];
+    TYPE_NAME_OFF = c[2];
+    TYPE_ASSEQUENCE_OFF = c[3];
+    TYPE_ASMAPPING_OFF = c[4];
+    SEQ_ITEM_OFF = c[5];
+    SEQ_LENGTH_OFF = c[6];
+    SEQ_ASSITEM_OFF = c[7];
+    MAP_SUBSCRIPT_OFF = c[8];
+    MAP_ASSSUBSCRIPT_OFF = c[9];
+    0
+}
+
+#[inline(always)]
+unsafe fn typeOf(o: *mut c_void) -> *mut u8 {
+    *((o as *mut u8).add(OBJ_TYPE_OFF) as *mut *mut u8)
+}
+
+#[inline(always)]
+unsafe fn numberMethods(t: *mut u8) -> *mut u8 {
+    *(t.add(TYPE_ASNUMBER_OFF) as *const *mut u8)
+}
+
+#[inline(always)]
+unsafe fn typeName(t: *mut u8) -> *const u8 {
+    *(t.add(TYPE_NAME_OFF) as *const *const u8)
+}
+
+/// `NB_BINOP`: الخانة تأتي **إزاحة بايت** من `NB_SLOT`، لا رقمًا ترتيبيًا.
+#[inline(always)]
+unsafe fn slot(methods: *mut u8, off: AlifIntT) -> *const c_void {
+    *(methods.offset(off as isize) as *const *const c_void)
+}
+
+/// `binary_op1`: خانة `v` أولًا، ثم خانة `w` إن اختلف نوعها، مع تفضيل النوع الأخص.
+/// ترتيب المحاولات هو الدلالة كلها، فلا يُعاد ترتيبه.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_binaryOp1(
+    v: *mut c_void,
+    w: *mut c_void,
+    op_slot: AlifIntT,
+) -> *mut c_void {
+    let tv = typeOf(v);
+    let tw = typeOf(w);
+
+    let mv = numberMethods(tv);
+    let mut slot_v: *const c_void = core::ptr::null();
+    if !mv.is_null() {
+        slot_v = slot(mv, op_slot);
+    }
+
+    let mut slot_w: *const c_void = core::ptr::null();
+    if tw != tv {
+        let mw = numberMethods(tw);
+        if !mw.is_null() {
+            slot_w = slot(mw, op_slot);
+            if slot_w == slot_v {
+                slot_w = core::ptr::null();
+            }
+        }
+    }
+
+    let not_implemented = alifRustC_objects_notImplementedBorrowed();
+
+    if !slot_v.is_null() {
+        if !slot_w.is_null() && alifRustC_objects_isSubType(tw as *mut c_void, tv as *mut c_void) != 0 {
+            let f: BinaryFn = core::mem::transmute(slot_w);
+            let x = f(v, w);
+            if x != not_implemented {
+                return x;
+            }
+            alifRustC_objects_xdecref(x);
+            slot_w = core::ptr::null();
+        }
+        let f: BinaryFn = core::mem::transmute(slot_v);
+        let x = f(v, w);
+        if x != not_implemented {
+            return x;
+        }
+        alifRustC_objects_xdecref(x);
+    }
+
+    if !slot_w.is_null() {
+        let f: BinaryFn = core::mem::transmute(slot_w);
+        let x = f(v, w);
+        if x != not_implemented {
+            return x;
+        }
+        alifRustC_objects_xdecref(x);
+    }
+
+    not_implemented
+}
+
+/// `ternary_op`: نفس ترتيب `binary_op1` ثم خانة الطرف الثالث، ثم خطأ النوع.
+/// الرسالتان تختلفان بحسب `z == None`، وهي تفصيلة يقرأها المستخدم.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_ternaryOp(
+    v: *mut c_void,
+    w: *mut c_void,
+    z: *mut c_void,
+    op_slot: AlifIntT,
+    op_name: *const u8,
+) -> *mut c_void {
+    let tv = typeOf(v);
+    let tw = typeOf(w);
+
+    let mv = numberMethods(tv);
+    let mut slot_v: *const c_void = core::ptr::null();
+    if !mv.is_null() {
+        slot_v = slot(mv, op_slot);
+    }
+
+    let mut slot_w: *const c_void = core::ptr::null();
+    if tw != tv {
+        let mw = numberMethods(tw);
+        if !mw.is_null() {
+            slot_w = slot(mw, op_slot);
+            if slot_w == slot_v {
+                slot_w = core::ptr::null();
+            }
+        }
+    }
+
+    let not_implemented = alifRustC_objects_notImplementedBorrowed();
+
+    if !slot_v.is_null() {
+        if !slot_w.is_null() && alifRustC_objects_isSubType(tw as *mut c_void, tv as *mut c_void) != 0 {
+            let f: TernaryFn = core::mem::transmute(slot_w);
+            let x = f(v, w, z);
+            if x != not_implemented {
+                return x;
+            }
+            alifRustC_objects_xdecref(x);
+            slot_w = core::ptr::null();
+        }
+        let f: TernaryFn = core::mem::transmute(slot_v);
+        let x = f(v, w, z);
+        if x != not_implemented {
+            return x;
+        }
+        alifRustC_objects_xdecref(x);
+    }
+
+    if !slot_w.is_null() {
+        let f: TernaryFn = core::mem::transmute(slot_w);
+        let x = f(v, w, z);
+        if x != not_implemented {
+            return x;
+        }
+        alifRustC_objects_xdecref(x);
+    }
+
+    let tz = typeOf(z);
+    let mz = numberMethods(tz);
+    if !mz.is_null() {
+        let mut slot_z = slot(mz, op_slot);
+        if slot_z == slot_v || slot_z == slot_w {
+            slot_z = core::ptr::null();
+        }
+        if !slot_z.is_null() {
+            let f: TernaryFn = core::mem::transmute(slot_z);
+            let x = f(v, w, z);
+            if x != not_implemented {
+                return x;
+            }
+            alifRustC_objects_xdecref(x);
+        }
+    }
+
+    if z == alifRustC_objects_none() {
+        alifRustC_objects_typeError2(op_name, typeName(tv), typeName(tw));
+    } else {
+        alifRustC_objects_typeError3(op_name, typeName(tv), typeName(tw), typeName(tz));
+    }
+    core::ptr::null_mut()
+}
+
+// ---- المتتاليات: قراءة وإسناد وحذف عنصر ---------------------------------------
+
+type SeqItemFn = unsafe extern "C" fn(*mut c_void, crate::AlifSizeT) -> *mut c_void;
+type SeqLenFn = unsafe extern "C" fn(*mut c_void) -> crate::AlifSizeT;
+type SeqAssItemFn = unsafe extern "C" fn(*mut c_void, crate::AlifSizeT, *mut c_void) -> AlifIntT;
+
+#[inline(always)]
+unsafe fn asSequence(t: *mut u8) -> *mut u8 {
+    *(t.add(TYPE_ASSEQUENCE_OFF) as *const *mut u8)
+}
+
+#[inline(always)]
+unsafe fn asMapping(t: *mut u8) -> *mut u8 {
+    *(t.add(TYPE_ASMAPPING_OFF) as *const *mut u8)
+}
+
+#[inline(always)]
+unsafe fn ptrAt(base: *mut u8, off: usize) -> *const c_void {
+    *(base.add(off) as *const *const c_void)
+}
+
+/// المؤشر السالب يُحوَّل بإضافة الطول **قبل** النداء، والطول السالب خطأ يُمرَّر كما هو.
+#[inline(always)]
+unsafe fn adjustIndex(m: *mut u8, s: *mut c_void, i: crate::AlifSizeT) -> Option<crate::AlifSizeT> {
+    if i >= 0 {
+        return Some(i);
+    }
+    let len_slot = ptrAt(m, SEQ_LENGTH_OFF);
+    if len_slot.is_null() {
+        return Some(i);
+    }
+    let f: SeqLenFn = core::mem::transmute(len_slot);
+    let l = f(s);
+    if l < 0 {
+        return None;
+    }
+    Some(i + l)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_sequenceGetItem(
+    s: *mut c_void,
+    i: crate::AlifSizeT,
+) -> *mut c_void {
+    if s.is_null() {
+        return alifRustC_objects_nullError();
+    }
+    let t = typeOf(s);
+    let m = asSequence(t);
+    if !m.is_null() {
+        let item = ptrAt(m, SEQ_ITEM_OFF);
+        if !item.is_null() {
+            let idx = match adjustIndex(m, s, i) {
+                Some(v) => v,
+                None => return core::ptr::null_mut(),
+            };
+            let f: SeqItemFn = core::mem::transmute(item);
+            return f(s, idx);
+        }
+    }
+    let mm = asMapping(t);
+    if !mm.is_null() && !ptrAt(mm, MAP_SUBSCRIPT_OFF).is_null() {
+        return alifRustC_objects_typeError1(0, s);
+    }
+    alifRustC_objects_typeError1(1, s)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_sequenceSetItem(
+    s: *mut c_void,
+    i: crate::AlifSizeT,
+    o: *mut c_void,
+) -> AlifIntT {
+    if s.is_null() {
+        alifRustC_objects_nullError();
+        return -1;
+    }
+    let t = typeOf(s);
+    let m = asSequence(t);
+    if !m.is_null() {
+        let ass = ptrAt(m, SEQ_ASSITEM_OFF);
+        if !ass.is_null() {
+            let idx = match adjustIndex(m, s, i) {
+                Some(v) => v,
+                None => return -1,
+            };
+            let f: SeqAssItemFn = core::mem::transmute(ass);
+            return f(s, idx, o);
+        }
+    }
+    let mm = asMapping(t);
+    if !mm.is_null() && !ptrAt(mm, MAP_ASSSUBSCRIPT_OFF).is_null() {
+        alifRustC_objects_typeError1(2, s);
+        return -1;
+    }
+    alifRustC_objects_typeError1(3, s);
+    -1
+}
+
+/// الحذف هو الإسناد بقيمة فارغة: `assItem(s, i, null)`، وهي نفس دلالة ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_sequenceDelItem(
+    s: *mut c_void,
+    i: crate::AlifSizeT,
+) -> AlifIntT {
+    if s.is_null() {
+        alifRustC_objects_nullError();
+        return -1;
+    }
+    let t = typeOf(s);
+    let m = asSequence(t);
+    if !m.is_null() {
+        let ass = ptrAt(m, SEQ_ASSITEM_OFF);
+        if !ass.is_null() {
+            let idx = match adjustIndex(m, s, i) {
+                Some(v) => v,
+                None => return -1,
+            };
+            let f: SeqAssItemFn = core::mem::transmute(ass);
+            return f(s, idx, core::ptr::null_mut());
+        }
+    }
+    let mm = asMapping(t);
+    if !mm.is_null() && !ptrAt(mm, MAP_ASSSUBSCRIPT_OFF).is_null() {
+        alifRustC_objects_typeError1(2, s);
+        return -1;
+    }
+    alifRustC_objects_typeError1(4, s);
+    -1
+}
+
+// ---- الفهرس: `alifObject_getItem` و`alifObject_delItem` ----------------------
+//
+// ترتيب المحاولات هو الدلالة: خريطة، ثم متتالية بفهرس صحيح، ثم نوع (`[]` على
+// صنف)، ثم خطأ. أي إعادة ترتيب تغيّر سلوكًا يقرأه المستخدم.
+
+type MapSubscriptFn = unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void;
+type MapAssSubscriptFn =
+    unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> AlifIntT;
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_objectGetItem(
+    o: *mut c_void,
+    key: *mut c_void,
+) -> *mut c_void {
+    if o.is_null() || key.is_null() {
+        return alifRustC_objects_nullError();
+    }
+    let t = typeOf(o);
+
+    let mm = asMapping(t);
+    if !mm.is_null() {
+        let sub = ptrAt(mm, MAP_SUBSCRIPT_OFF);
+        if !sub.is_null() {
+            let f: MapSubscriptFn = core::mem::transmute(sub);
+            return f(o, key);
+        }
+    }
+
+    let ms = asSequence(t);
+    if !ms.is_null() && !ptrAt(ms, SEQ_ITEM_OFF).is_null() {
+        if alifRustC_objects_indexCheck(key) != 0 {
+            let kv = alifRustC_objects_asSizeTIndex(key);
+            return alifRustAbstract_sequenceGetItem(o, kv);
+        }
+        return alifRustC_objects_typeError1(5, key);
+    }
+
+    if alifRustC_objects_isTypeObj(o) != 0 {
+        if alifRustC_objects_isTypeType(o) != 0 {
+            return alifRustC_objects_genericAlias(o, key);
+        }
+        let mut meth: *mut c_void = core::ptr::null_mut();
+        if alifRustC_objects_classGetItem(o, &mut meth) < 0 {
+            return core::ptr::null_mut();
+        }
+        if !meth.is_null() && meth != alifRustC_objects_none() {
+            let res = alifRustC_objects_callOneArg(meth, key);
+            alifRustC_objects_decref(meth);
+            return res;
+        }
+        alifRustC_objects_xdecref(meth);
+        alifRustC_objects_typeNotAliasError(o);
+        return core::ptr::null_mut();
+    }
+
+    alifRustC_objects_typeError1(6, o)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_objectDelItem(
+    o: *mut c_void,
+    key: *mut c_void,
+) -> AlifIntT {
+    if o.is_null() || key.is_null() {
+        alifRustC_objects_nullError();
+        return -1;
+    }
+    let t = typeOf(o);
+
+    let mm = asMapping(t);
+    if !mm.is_null() {
+        let ass = ptrAt(mm, MAP_ASSSUBSCRIPT_OFF);
+        if !ass.is_null() {
+            let f: MapAssSubscriptFn = core::mem::transmute(ass);
+            return f(o, key, core::ptr::null_mut());
+        }
+    }
+
+    let ms = asSequence(t);
+    if !ms.is_null() {
+        if alifRustC_objects_indexCheck(key) != 0 {
+            let kv = alifRustC_objects_asSizeTIndex(key);
+            if kv == -1 && alifRustC_objects_errOccurred() != 0 {
+                return -1;
+            }
+            return alifRustAbstract_sequenceDelItem(o, kv);
+        }
+        if !ptrAt(ms, SEQ_ASSITEM_OFF).is_null() {
+            alifRustC_objects_typeError1(5, key);
+            return -1;
+        }
+    }
+
+    alifRustC_objects_typeError1(4, o);
+    -1
+}
+
+
+/// `alifObject_setItem`: نفس ترتيب `getItem` - خريطة، ثم متتالية بفهرس صحيح، ثم خطأ.
+/// لا جسر جديد هنا: كل ما تحتاجه موجود من الشريحتين السابقتين.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_objectSetItem(
+    o: *mut c_void,
+    key: *mut c_void,
+    value: *mut c_void,
+) -> AlifIntT {
+    if o.is_null() || key.is_null() || value.is_null() {
+        alifRustC_objects_nullError();
+        return -1;
+    }
+    let t = typeOf(o);
+
+    let mm = asMapping(t);
+    if !mm.is_null() {
+        let ass = ptrAt(mm, MAP_ASSSUBSCRIPT_OFF);
+        if !ass.is_null() {
+            let f: MapAssSubscriptFn = core::mem::transmute(ass);
+            return f(o, key, value);
+        }
+    }
+
+    let ms = asSequence(t);
+    if !ms.is_null() {
+        if alifRustC_objects_indexCheck(key) != 0 {
+            let kv = alifRustC_objects_asSizeTIndex(key);
+            if kv == -1 && alifRustC_objects_errOccurred() != 0 {
+                return -1;
+            }
+            return alifRustAbstract_sequenceSetItem(o, kv, value);
+        }
+        if !ptrAt(ms, SEQ_ASSITEM_OFF).is_null() {
+            alifRustC_objects_typeError1(5, key);
+            return -1;
+        }
+    }
+
+    alifRustC_objects_typeError1(3, o);
+    -1
+}

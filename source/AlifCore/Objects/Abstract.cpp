@@ -9,30 +9,40 @@
 #include "AlifCore_State.h"
 #include "AlifCore_UnionObject.h"
 
+// توزيع العمليات نُقل إلى رست (abstractObj.rs): قراءة خانة ونداؤها وتحرير
+// `NotImplemented`. الإزاحات من offsetof عند الإقلاع، والترتيب محفوظ كما هو.
+extern "C" {
+	AlifObject* alifRustAbstract_binaryOp1(AlifObject*, AlifObject*, AlifIntT);
+	AlifObject* alifRustAbstract_ternaryOp(AlifObject*, AlifObject*, AlifObject*, AlifIntT, const char*);
+}
+
+// توزيع العمليات نُقل إلى رست (abstractObj.rs): قراءة خانة ونداؤها وتحرير
+// `NotImplemented`. الإزاحات من offsetof عند الإقلاع، والترتيب محفوظ كما هو.
+extern "C" {
+	AlifObject* alifRustAbstract_binaryOp1(AlifObject*, AlifObject*, AlifIntT);
+	AlifObject* alifRustAbstract_ternaryOp(AlifObject*, AlifObject*, AlifObject*, AlifIntT, const char*);
+	AlifObject* alifRustAbstract_sequenceGetItem(AlifObject*, AlifSizeT);
+	AlifIntT alifRustAbstract_sequenceSetItem(AlifObject*, AlifSizeT, AlifObject*);
+	AlifIntT alifRustAbstract_sequenceDelItem(AlifObject*, AlifSizeT);
+	AlifObject* _alifAbstract_typeError(const char*, AlifObject*);
+	AlifObject* _alifAbstract_nullError(void);
+	AlifObject* alifRustAbstract_objectGetItem(AlifObject*, AlifObject*);
+	AlifIntT alifRustAbstract_objectDelItem(AlifObject*, AlifObject*);
+	AlifIntT alifRustAbstract_objectSetItem(AlifObject*, AlifObject*, AlifObject*);
+}
+
 
 
 /* Shorthands to return certain errors */
 
-static AlifObject* type_error(const char* msg, AlifObject* obj) { // 18
-	alifErr_format(_alifExcTypeError_, msg, ALIF_TYPE(obj)->name);
-	return nullptr;
-}
 
 
-static AlifObject* null_error(void) { // 27
-	AlifThread* thread = _alifThread_get();
-	if (!_alifErr_occurred(thread)) {
-		_alifErr_setString(thread, _alifExcSystemError_,
-			"معامل عدم ضمن إجراء داخلي");
-	}
-	return nullptr;
-}
 
 AlifObject* alifObject_type(AlifObject *_o) { // 40
 	AlifObject *v{};
 
 	if (_o == nullptr) {
-		return null_error();
+		return _alifAbstract_nullError();
 	}
 
 	v = (AlifObject *)ALIF_TYPE(_o);
@@ -41,7 +51,7 @@ AlifObject* alifObject_type(AlifObject *_o) { // 40
 
 AlifSizeT alifObject_size(AlifObject* _o) { // 53
 	if (_o == nullptr) {
-		null_error();
+		_alifAbstract_nullError();
 		return -1;
 	}
 
@@ -123,53 +133,8 @@ AlifSizeT alifObject_lengthHint(AlifObject* _o,
 	return res;
 }
 
-AlifObject* alifObject_getItem(AlifObject* _o, AlifObject* _key) { // 150
-
-	if (_o == nullptr or _key == nullptr) {
-		return null_error();
-	}
-
-	AlifMappingMethods* m_ = ALIF_TYPE(_o)->asMapping;
-	if (m_ and m_->subscript) {
-		AlifObject* item = m_->subscript(_o, _key);
-		return item;
-	}
-
-	AlifSequenceMethods* ms = ALIF_TYPE(_o)->asSequence;
-	if (ms and ms->item) {
-		if (_alifIndex_check(_key)) {
-			AlifSizeT keyValue;
-			keyValue = alifNumber_asSizeT(_key, _alifExcIndexError_);
-			return alifSequence_getItem(_o, keyValue);
-		}
-		else {
-			return type_error("مؤشر التكرار يجب "
-				"أن يكون عدد صحيح, وليس '%.200s'", _key);
-		}
-	}
-
-	if (ALIFTYPE_CHECK(_o)) {
-		AlifObject* meth{}, * result{};
-
-		if ((AlifTypeObject*)_o == &_alifTypeType_) {
-			return alif_genericAlias(_o, _key);
-		}
-
-		if (alifObject_getOptionalAttr(_o, &ALIF_ID(__classGetItem__), &meth) < 0) {
-			return nullptr;
-		}
-		if (meth and meth != ALIF_NONE) {
-			result = alifObject_callOneArg(meth, _key);
-			ALIF_DECREF(meth);
-			return result;
-		}
-		ALIF_XDECREF(meth);
-		alifErr_format(_alifExcTypeError_, "نوع '%.200s' ليس نص جزئي",
-			((AlifTypeObject*)_o)->name);
-		return nullptr;
-	}
-
-	return type_error("'%.200s' كائن ليس من نوع نص جزئي", _o);
+AlifObject* alifObject_getItem(AlifObject* _o, AlifObject* _key) {
+	return alifRustAbstract_objectGetItem(_o, _key);
 }
 
 
@@ -193,67 +158,13 @@ AlifIntT alifMapping_getOptionalItem(AlifObject* _obj,
 
 
 AlifIntT alifObject_setItem(AlifObject* _o,
-	AlifObject* _key, AlifObject* _value) { // 222
-	if (_o == nullptr or _key == nullptr or _value == nullptr) {
-		null_error();
-		return -1;
-	}
-
-	AlifMappingMethods* m_ = ALIF_TYPE(_o)->asMapping;
-	if (m_ and m_->assSubscript) {
-		AlifIntT res = m_->assSubscript(_o, _key, _value);
-		return res;
-	}
-
-	if (ALIF_TYPE(_o)->asSequence) {
-		if (_alifIndex_check(_key)) {
-			AlifSizeT keyValue{};
-			keyValue = alifNumber_asSizeT(_key, _alifExcIndexError_);
-			if (keyValue == -1 and alifErr_occurred())
-				return -1;
-			return alifSequence_setItem(_o, keyValue, _value);
-		}
-		else if (ALIF_TYPE(_o)->asSequence->assItem) {
-			type_error("مؤشر التكرار يجب "
-				"أن يكون عدد صحيح, وليس '%.200s'", _key);
-			return -1;
-		}
-	}
-
-	type_error("الكائن '%.200s' لا يدعم إسناد العنصر", _o);
-	return -1;
+	AlifObject* _key, AlifObject* _value) {
+	return alifRustAbstract_objectSetItem(_o, _key, _value);
 }
 
 
-AlifIntT alifObject_delItem(AlifObject* _o, AlifObject* _key) { // 256
-	if (_o == nullptr or _key == nullptr) {
-		null_error();
-		return -1;
-	}
-
-	AlifMappingMethods* m = ALIF_TYPE(_o)->asMapping;
-	if (m and m->assSubscript) {
-		AlifIntT res = m->assSubscript(_o, _key, (AlifObject*)nullptr);
-		return res;
-	}
-
-	if (ALIF_TYPE(_o)->asSequence) {
-		if (_alifIndex_check(_key)) {
-			AlifSizeT keyValue{};
-			keyValue = alifNumber_asSizeT(_key, _alifExcIndexError_);
-			if (keyValue == -1 and alifErr_occurred())
-				return -1;
-			return alifSequence_delItem(_o, keyValue);
-		}
-		else if (ALIF_TYPE(_o)->asSequence->assItem) {
-			type_error("مؤشر التكرار يجب "
-				"أن يكون عدد صحيح, وليس '%.200s'", _key);
-			return -1;
-		}
-	}
-
-	type_error("الكائن '%.200s' لا يدعم حذف العنصر", _o);
-	return -1;
+AlifIntT alifObject_delItem(AlifObject* _o, AlifObject* _key) {
+	return alifRustAbstract_objectDelItem(_o, _key);
 }
 
 
@@ -483,49 +394,8 @@ AlifIntT alifNumber_check(AlifObject* _o) { // 899
 
 
 
-static AlifObject* binary_op1(AlifObject* _v, AlifObject* _w, const AlifIntT _opSlot) { // 926
-	BinaryFunc slotV{};
-	if (ALIF_TYPE(_v)->asNumber != nullptr) {
-		slotV = NB_BINOP(ALIF_TYPE(_v)->asNumber, _opSlot);
-	}
-	else {
-		slotV = nullptr;
-	}
-
-	BinaryFunc slotW{};
-	if (!ALIF_IS_TYPE(_w, ALIF_TYPE(_v)) and ALIF_TYPE(_w)->asNumber != nullptr) {
-		slotW = NB_BINOP(ALIF_TYPE(_w)->asNumber, _opSlot);
-		if (slotW == slotV) {
-			slotW = nullptr;
-		}
-	}
-	else {
-		slotW = nullptr;
-	}
-
-	if (slotV) {
-		AlifObject* x{};
-		if (slotW and alifType_isSubType(ALIF_TYPE(_w), ALIF_TYPE(_v))) {
-			x = slotW(_v, _w);
-			if (x != ALIF_NOTIMPLEMENTED)
-				return x;
-			ALIF_DECREF(x); /* can't do it */
-			slotW = nullptr;
-		}
-		x = slotV(_v, _w);
-		if (x != ALIF_NOTIMPLEMENTED) {
-			return x;
-		}
-		ALIF_DECREF(x); /* can't do it */
-	}
-	if (slotW) {
-		AlifObject* x = slotW(_v, _w);
-		if (x != ALIF_NOTIMPLEMENTED) {
-			return x;
-		}
-		ALIF_DECREF(x); /* can't do it */
-	}
-	return ALIF_NOTIMPLEMENTED;
+static AlifObject* binary_op1(AlifObject* _v, AlifObject* _w, const AlifIntT _opSlot) {
+	return alifRustAbstract_binaryOp1(_v, _w, _opSlot);
 }
 
 #define BINARY_OP1(_v, _w, _opSlot) binary_op1(_v, _w, _opSlot) // 980
@@ -553,88 +423,8 @@ static AlifObject* binary_op(AlifObject* _v, AlifObject* _w,
 
 
 static AlifObject* ternary_op(AlifObject* _v, AlifObject* _w, AlifObject* _z,
-	const AlifIntT _opSlot, const char* _opName) { // 1016
-	AlifNumberMethods* mv = ALIF_TYPE(_v)->asNumber;
-	AlifNumberMethods* mw = ALIF_TYPE(_w)->asNumber;
-
-	TernaryFunc slotV{};
-	if (mv != nullptr) {
-		slotV = NB_TERNOP(mv, _opSlot);
-	}
-	else {
-		slotV = nullptr;
-	}
-
-	TernaryFunc slotW{};
-	if (!ALIF_IS_TYPE(_w, ALIF_TYPE(_v)) and mw != nullptr) {
-		slotW = NB_TERNOP(mw, _opSlot);
-		if (slotW == slotV) {
-			slotW = nullptr;
-		}
-	}
-	else {
-		slotW = nullptr;
-	}
-
-	if (slotV) {
-		AlifObject* x{};
-		if (slotW and alifType_isSubType(ALIF_TYPE(_w), ALIF_TYPE(_v))) {
-			x = slotW(_v, _w, _z);
-			if (x != ALIF_NOTIMPLEMENTED) {
-				return x;
-			}
-			ALIF_DECREF(x); /* can't do it */
-			slotW = nullptr;
-		}
-		x = slotV(_v, _w, _z);
-		if (x != ALIF_NOTIMPLEMENTED) {
-			return x;
-		}
-		ALIF_DECREF(x); /* can't do it */
-	}
-	if (slotW) {
-		AlifObject* x = slotW(_v, _w, _z);
-		if (x != ALIF_NOTIMPLEMENTED) {
-			return x;
-		}
-		ALIF_DECREF(x); /* can't do it */
-	}
-
-	AlifNumberMethods* mz = ALIF_TYPE(_z)->asNumber;
-	if (mz != nullptr) {
-		TernaryFunc slotz = NB_TERNOP(mz, _opSlot);
-		if (slotz == slotV or slotz == slotW) {
-			slotz = nullptr;
-		}
-		if (slotz) {
-			AlifObject* x = slotz(_v, _w, _z);
-			if (x != ALIF_NOTIMPLEMENTED) {
-				return x;
-			}
-			ALIF_DECREF(x); /* can't do it */
-		}
-	}
-
-	if (_z == ALIF_NONE) {
-		alifErr_format(
-			_alifExcTypeError_,
-			"عملية غير مدعومة %.100s: "
-			"'%.100s' و '%.100s'",
-			_opName,
-			ALIF_TYPE(_v)->name,
-			ALIF_TYPE(_w)->name);
-	}
-	else {
-		alifErr_format(
-			_alifExcTypeError_,
-			"عمليات غير مدعومة %.100s: "
-			"'%.100s', '%.100s', '%.100s'",
-			_opName,
-			ALIF_TYPE(_v)->name,
-			ALIF_TYPE(_w)->name,
-			ALIF_TYPE(_z)->name);
-	}
-	return nullptr;
+	const AlifIntT _opSlot, const char* _opName) {
+	return alifRustAbstract_ternaryOp(_v, _w, _z, _opSlot, _opName);
 }
 
 
@@ -679,7 +469,7 @@ static AlifObject* sequence_repeat(SizeArgFunc _repeatFunc,
 		}
 	}
 	else {
-		return type_error("لا يمكن ضرب التسلسل "
+		return _alifAbstract_typeError("لا يمكن ضرب التسلسل "
 			"بعدد غير صحيح من النوع '%.200s'", _n);
 	}
 	AlifObject* res = (*_repeatFunc)(_seq, count);
@@ -833,7 +623,7 @@ AlifObject* _alifNumber_inPlacePowerNoMod(AlifObject* _lhs, AlifObject* _rhs) { 
 #define UNARY_FUNC(_func, _op, _methName, _descr)                           \
     AlifObject* _func(AlifObject *o) {                                                  \
         if (o == nullptr) {                                                 \
-            return null_error();                                         \
+            return _alifAbstract_nullError();                                         \
         }                                                                \
                                                                          \
         AlifNumberMethods *m = ALIF_TYPE(o)->asNumber;                   \
@@ -842,7 +632,7 @@ AlifObject* _alifNumber_inPlacePowerNoMod(AlifObject* _lhs, AlifObject* _rhs) { 
             return res;                                                  \
         }                                                                \
                                                                          \
-        /*return type_error("bad operand type for "_descr": '%.200s'", o);*/  \
+        /*return _alifAbstract_typeError("bad operand type for "_descr": '%.200s'", o);*/  \
         return nullptr; \
     }
 
@@ -857,7 +647,7 @@ AlifIntT alifIndex_check(AlifObject* _obj) { // 1384
 
 AlifObject* _alifNumber_index(AlifObject* _item) { // 1397
 	if (_item == nullptr) {
-		return null_error();
+		return _alifAbstract_nullError();
 	}
 
 	if (ALIFLONG_CHECK(_item)) {
@@ -944,7 +734,7 @@ finish:
 
 AlifObject* alifNumber_float(AlifObject* _o) { // 1588
 	if (_o == nullptr) {
-		return null_error();
+		return _alifAbstract_nullError();
 	}
 
 	if (ALIFFLOAT_CHECKEXACT(_o)) {
@@ -1025,7 +815,7 @@ AlifIntT alifSequence_check(AlifObject* _s) { // 1668
 
 AlifSizeT alifSequence_size(AlifObject* _s) { // 1677
 	if (_s == nullptr) {
-		null_error();
+		_alifAbstract_nullError();
 		return -1;
 	}
 
@@ -1036,97 +826,25 @@ AlifSizeT alifSequence_size(AlifObject* _s) { // 1677
 	}
 
 	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->length) {
-		type_error("'%.200s' ليس متتالية", _s);
+		_alifAbstract_typeError("'%.200s' ليس متتالية", _s);
 		return -1;
 	}
-	type_error("ليس للكائن من النوع '%.200s' طول", _s);
+	_alifAbstract_typeError("ليس للكائن من النوع '%.200s' طول", _s);
 	return -1;
 }
 
 
-AlifObject* alifSequence_getItem(AlifObject* _s, AlifSizeT _i) { // 1829
-	if (_s == nullptr) {
-		return null_error();
-	}
-
-	AlifSequenceMethods* m_ = ALIF_TYPE(_s)->asSequence;
-	if (m_ and m_->item) {
-		if (_i < 0) {
-			if (m_->length) {
-				AlifSizeT l_ = (*m_->length)(_s);
-				if (l_ < 0) {
-					return nullptr;
-				}
-				_i += l_;
-			}
-		}
-		AlifObject* res_ = m_->item(_s, _i);
-		return res_;
-	}
-
-	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->subscript) {
-		return type_error("%.200s ليست سلسلة", _s);
-	}
-	return type_error("الكائن '%.200s' لا يدعم المؤشر", _s);
+AlifObject* alifSequence_getItem(AlifObject* _s, AlifSizeT _i) {
+	return alifRustAbstract_sequenceGetItem(_s, _i);
 }
 
-AlifIntT alifSequence_setItem(AlifObject* _s, AlifSizeT _i, AlifObject* _o) { // 1880
-	if (_s == nullptr) {
-		null_error();
-		return -1;
-	}
-
-	AlifSequenceMethods* m_ = ALIF_TYPE(_s)->asSequence;
-	if (m_ and m_->assItem) {
-		if (_i < 0) {
-			if (m_->length) {
-				AlifSizeT l = (*m_->length)(_s);
-				if (l < 0) {
-					return -1;
-				}
-				_i += l;
-			}
-		}
-		AlifIntT res = m_->assItem(_s, _i, _o);
-		return res;
-	}
-
-	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->assSubscript) {
-		type_error("'%.200s' ليس متتالية", _s);
-		return -1;
-	}
-	type_error("الكائن '%.200s' لا يدعم إسناد العنصر", _s);
-	return -1;
+AlifIntT alifSequence_setItem(AlifObject* _s, AlifSizeT _i, AlifObject* _o) {
+	return alifRustAbstract_sequenceSetItem(_s, _i, _o);
 }
 
 
-AlifIntT alifSequence_delItem(AlifObject* _s, AlifSizeT _i) { // 1913
-	if (_s == nullptr) {
-		null_error();
-		return -1;
-	}
-
-	AlifSequenceMethods* m = ALIF_TYPE(_s)->asSequence;
-	if (m and m->assItem) {
-		if (_i < 0) {
-			if (m->length) {
-				AlifSizeT l = (*m->length)(_s);
-				if (l < 0) {
-					return -1;
-				}
-				_i += l;
-			}
-		}
-		AlifIntT res = m->assItem(_s, _i, (AlifObject*)nullptr);
-		return res;
-	}
-
-	if (ALIF_TYPE(_s)->asMapping and ALIF_TYPE(_s)->asMapping->assSubscript) {
-		type_error("'%.200s' ليس متتالية", _s);
-		return -1;
-	}
-	type_error("الكائن '%.200s' لا يدعم حذف العنصر", _s);
-	return -1;
+AlifIntT alifSequence_delItem(AlifObject* _s, AlifSizeT _i) {
+	return alifRustAbstract_sequenceDelItem(_s, _i);
 }
 
 
@@ -1137,7 +855,7 @@ AlifObject* alifSequence_tuple(AlifObject* v) { // 1992
 	AlifSizeT j{};
 
 	if (v == nullptr) {
-		return null_error();
+		return _alifAbstract_nullError();
 	}
 
 	if (ALIFTUPLE_CHECKEXACT(v)) {
@@ -1210,7 +928,7 @@ AlifObject* alifSequence_list(AlifObject* _v) { // 2075
 	AlifObject* rv{};          /* return value from alifList_extend */
 
 	if (_v == nullptr) {
-		return null_error();
+		return _alifAbstract_nullError();
 	}
 
 	result = alifList_new(0);
@@ -1230,7 +948,7 @@ AlifObject* alifSequence_fast(AlifObject* _v, const char* _m) { // 2098
 	AlifObject* it{};
 
 	if (_v == nullptr) {
-		return null_error();
+		return _alifAbstract_nullError();
 	}
 
 	if (ALIFLIST_CHECKEXACT(_v) or ALIFTUPLE_CHECKEXACT(_v)) {
@@ -1260,7 +978,7 @@ AlifIntT _alifSequence_iterSearch(AlifObject* seq,
 	AlifObject* it{};  /* iter(seq) */
 
 	if (seq == nullptr or obj == nullptr) {
-		null_error();
+		_alifAbstract_nullError();
 		return -1;
 	}
 
@@ -1268,13 +986,13 @@ AlifIntT _alifSequence_iterSearch(AlifObject* seq,
 	if (it == nullptr) {
 		if (alifErr_exceptionMatches(_alifExcTypeError_)) {
 			if (operation == ALIF_ITERSEARCH_CONTAINS) {
-				type_error(
+				_alifAbstract_typeError(
 					"نوع المعامل '%.200s' ليس حاوية او تكرار",
 					seq
 				);
 			}
 			else {
-				type_error("نوع المعامل '%.200s' ليس تكرار", seq);
+				_alifAbstract_typeError("نوع المعامل '%.200s' ليس تكرار", seq);
 			}
 		}
 		return -1;
@@ -1364,7 +1082,7 @@ AlifIntT alifMapping_check(AlifObject* _o) { // 2263
 
 AlifSizeT alifMapping_size(AlifObject* _o) { // 2270
 	if (_o == nullptr) {
-		null_error();
+		_alifAbstract_nullError();
 		return -1;
 	}
 
@@ -1375,14 +1093,14 @@ AlifSizeT alifMapping_size(AlifObject* _o) { // 2270
 	}
 
 	if (ALIF_TYPE(_o)->asSequence and ALIF_TYPE(_o)->asSequence->length) {
-		type_error("'%.200s' ليس قاموسًا", _o);
+		_alifAbstract_typeError("'%.200s' ليس قاموسًا", _o);
 		return -1;
 	}
 	// alifObject_size falls through to here for anything that is neither a sequence
 	// nor a mapping, so this is the line طول() actually reaches: with it commented,
 	// a builtin returned null with nothing set and the caller reported a SystemError
 	// about a builtin "returning without setting an error".
-	type_error("ليس للكائن من النوع '%.200s' طول", _o);
+	_alifAbstract_typeError("ليس للكائن من النوع '%.200s' طول", _o);
 	return -1;
 }
 
@@ -1392,7 +1110,7 @@ AlifIntT alifMapping_setItemString(AlifObject* o,
 	AlifIntT r{};
 
 	if (key == nullptr) {
-		null_error();
+		_alifAbstract_nullError();
 		return -1;
 	}
 
@@ -1434,7 +1152,7 @@ static AlifObject* methodOutput_asList(AlifObject* o, AlifObject* meth) { // 242
 
 AlifObject* alifMapping_keys(AlifObject* _o) { // 2456
 	if (_o == nullptr) {
-		return null_error();
+		return _alifAbstract_nullError();
 	}
 	if (ALIFDICT_CHECKEXACT(_o)) {
 		return alifDict_keys(_o);
@@ -1750,7 +1468,7 @@ AlifObject* alifObject_getIter(AlifObject* _o) { // 2809
 	if (f_ == nullptr) {
 		if (alifSequence_check(_o))
 			return alifSeqIter_new(_o);
-		return type_error("'%.200s' كائن لا يمكن التكرار عليه", _o);
+		return _alifAbstract_typeError("'%.200s' كائن لا يمكن التكرار عليه", _o);
 	}
 	else {
 		AlifObject* res = (*f_)(_o);

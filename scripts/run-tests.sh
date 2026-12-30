@@ -12,16 +12,37 @@ ROOT="$(pwd)"
 record=0
 shard=0
 shards=1
+# Flags are read in **any** position, in one pass. The old loop stopped at the first
+# non-flag (`*) break`), so `run-tests.sh BIN LABEL --shard 2 --shards 12` silently
+# ran the whole suite and two "shards" were the same full run twice - a number that
+# looks like a measure and is not. An unknown flag now fails by name; nothing is
+# ignored.
+npos=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --record) record=1; shift ;;
-        --shard)  shard="${2:-0}"; shift 2 ;;
-        --shards) shards="${2:-1}"; shift 2 ;;
-        *) break ;;
+        --shard)
+            if [ $# -lt 2 ]; then echo "run-tests: --shard needs a value" >&2; exit 2; fi
+            shard="$2"; shift 2 ;;
+        --shards)
+            if [ $# -lt 2 ]; then echo "run-tests: --shards needs a value" >&2; exit 2; fi
+            shards="$2"; shift 2 ;;
+        --*)
+            echo "run-tests: unknown flag: $1" >&2
+            echo "run-tests: known flags: [--record] [--shard N] [--shards M] <binary> [label]" >&2
+            exit 2 ;;
+        *)
+            npos=$((npos + 1))
+            case "$npos" in
+                1) BIN="$1" ;;
+                2) LABEL="$1" ;;
+                *) echo "run-tests: too many positional arguments: $1" >&2; exit 2 ;;
+            esac
+            shift ;;
     esac
 done
-BIN="${1:-}"
-LABEL="${2:-alif}"
+BIN="${BIN:-}"
+LABEL="${LABEL:-alif}"
 if [ "$shards" -lt 1 ]; then
     echo "run-tests: --shards must be at least 1" >&2
     exit 2
@@ -123,6 +144,9 @@ hang=0
 list=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C sort)
 set -- $list
 total=$#
+# What was asked for, printed with what was understood: a log then carries both,
+# and a shard request that did not take cannot look like a full run.
+echo "[$LABEL] corpus: $total programs, shard $shard of $shards"
 idx=0
 ran=0
 for t in "$@"; do

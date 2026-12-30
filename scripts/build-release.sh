@@ -32,6 +32,23 @@ for arg in "$@"; do
 	esac
 done
 
+# كل ملف جسور يُصرَّف لوحده قبل البناء: الكتلة المنقولة من ذيل مشترك تصل بلا ترويساتها،
+# والخطأ يظهر في ملف لم يلمسه أحد. الفحص syntax فقط، كلفته ثوانٍ.
+bash scripts/check-bridge-standalone.sh
+# «باتش محدَّث» قد يضيف بنية موجودة أصلًا: patch يطبّق بـfuzz وgit apply يعلن النجاح،
+# والنتيجة مرآتان لنفس البنية - إحداهما لا يفحصها أحد. الفحص هنا سطران.
+for f in rust-port/*/src/*.rs; do
+	[ -f "$f" ] || continue
+	# `|| true`: تحت `set -e` و`pipefail`، ملف بلا `pub struct` كان يجعل grep
+	# يرجع 1 فيُسقط السكربت **بصمت** - بلا رسالة وبلا بناء. أول ملف في الشجرة
+	# (`rust-port/all/src/lib.rs`) بلا `pub struct`، فكانت الخطوة تفشل بعد سطر
+	# فحص الجسور مباشرة، وكل ما بعدها (بناء المسار الكامل، الربط، البراهين) لا يعمل.
+	dup=$(grep -ao 'pub struct [A-Za-z_][A-Za-z0-9_]*' "$f" | sort | uniq -d || true)
+	if [ -n "$dup" ]; then
+		echo "FATAL: بنية مكرَّرة في $f: $dup" >&2
+		exit 1
+	fi
+done
 ALIF_PGO=1 bash rust-port/build.sh
 # المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
 # يكتمل في نافذة أمر واحدة (نافذة الحارة ١١٨ ثانية) لا يكتمل أبدًا. مع --clean
@@ -67,6 +84,23 @@ cd linuxBuild
 # wrong way, it goes back off with the number attached.
 make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 \
              USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1
+
+# إغلاق الربط: كل رمز تطلبه أرشيفات رست يجب أن يكون معرَّفًا داخل ربط هدفه.
+# موضعه بعد make لا قبله لأن الفحص يقرأ ملفات .o من القرص: قبل البناء تكون
+# كائنات ملف تصريف آخر، فيرفض بدل أن يسمّي كائنات ملفٍ باسم غيره.
+# الفشل (رمز بلا تعريف) يُسقط البناء؛ الرفض/التخطي (٢) يُطبع ولا يُسقطه، لأن
+# «لم يُفحص» ليس «فيه عيب» - لكنه ليس نجاحًا أيضًا.
+# المسار نسبي من linuxBuild: السطر أعلاه cd linuxBuild، وهذا الفحص يعمل من هناك.
+if [ -f ../scripts/check-link-closure.sh ]; then
+	bash ../scripts/check-link-closure.sh --profile full
+	rc=$?
+	if [ $rc -eq 1 ]; then
+		echo "FATAL: رمز تطلبه أرشيفات رست بلا تعريف في ربط هدفه - الربط سيفشل في مسار آخر" >&2
+		exit 1
+	elif [ $rc -eq 2 ]; then
+		echo "warning: فحص إغلاق الربط لم يكتمل (ليس PASS)" >&2
+	fi
+fi
 
 # الحارس: الثنائي الأقدم من أرشيف يعني ربطًا قديمًا، والقياس عليه قياس على كود
 # غير الذي عدّلته. القتل الخارجي لنداء البناء يقطع بين الأرشفة والربط ويترك هذه

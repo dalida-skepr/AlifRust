@@ -1100,6 +1100,20 @@ names. Count with `nm` and match the mangled text (`nm ... | grep -o
 الفتحات الفارغة، مرتين. الحالة التي كشفته كانت **قاموسًا حرفيًّا بأربعة مفاتيح
 أعداد وحذف مفتاح واحد**. فاذكر مع كل فحص الحالة التي تُسقطه، لا الحالة التي تمثّله.
 
+**وأثبت أن التخريب وصل الثنائي قبل أن تفسّر نتيجته.** التخريب الذي لا يغيّر بصمة
+الثنائي لم يُطبَّق، ونتيجته قياس على ثنائي نظيف. في ليلة واحدة قارنتُ ثنائيًا
+نظيفًا بنفسه مرتين، لأن `touch` وإعادة الكتابة لا تحرّكان وقت التعديل دائمًا هنا،
+فلا يرى كارغو ولا make أن شيئًا تغيّر. الترتيب الصحيح: طبّق التخريب، ابنِ، **تأكد
+أن البصمة تحرّكت**، ثم اختبر، ثم أزل وأكّد أنها عادت. ولو لم تتحرك البصمة فاحذف
+الكائن المعني (`rm -f build/obj/.../X.o`) وأعد البناء.
+
+**اختبار الميت واختبار الحيّ عملية واحدة: الحذف.** احذف الشيء ولاحظ. تغيّر السلوك
+فهو حيّ، وقد صار عندك دليل. لم يتغيّر فهو ميت. وما دون ذلك - جسر بلا مستدعٍ، أو
+فرع لا يبلغه برنامج، أو علامة على دالة - فرضية عن بناء **آخر** غير الذي تشغّله.
+أُخطئ في هذا مرتين في ليلة واحدة: فرع القاموس المشطور، ومسار العائم. والثانية
+أثبتت الشكل: **جسر ميت أمام جسم حيّ**، لأن البناءين ينفّذان كودًا مختلفًا خلفه.
+فمن قال «غير قابل للوصول» بلا حذف فليقل «فرضية».
+
 **الكاناري يُذكر مع كل رقم.** رقم بلا حركة كاناريه رقاقة لا قياس. وبالمثل: قياس
 تحرّك فيه الكاناري بقدر ما يتحرك فيه الأثر **لا ينسب الأثر**. فاذكر حركة الكاناري
 بجانب كل نسبة، وإذا تحرّك بقدر النتيجة فقل «غير قابل للقياس» لا «صغير». الشائعة
@@ -1628,3 +1642,143 @@ Verify a link filter by reading the link command: `make -n <target>` and count t
 filtered object's name. It must appear once, in the `filter-out` list, and never in
 the object list. A filter whose object appears nowhere in the command is not applied,
 and a build that succeeds with it proves nothing.
+## A patch that applies is not a patch that lands where you meant
+
+Two more of the build-lies family, both from wiring a new crate into the link, and
+both failed loudly only by luck.
+
+**A multi-line link recipe and an appended variable.** The link command is one
+recipe spread over several physical lines with backslash continuations. Appending
+`$(NEW_LIBS)` to the *first* physical line put it after a `\` followed by a space,
+which the shell reads as an escaped space rather than a continuation: the rest of
+the object list became separate shell commands. It was caught because one of those
+"commands" was `alloc-counter.o`, which produced a duplicate `main`. Without that
+stray object the link would have quietly used a shorter object list.
+
+**A dependency list whose last line has no continuation.** `RUST_ALL_DEPS` ended
+with a line carrying no trailing backslash. Appending an entry after it did not
+extend the variable at all - it created a recipe line with no target, and make
+reported `recipe commences before first target` several screens away from the
+edit.
+
+Both are the same shape as everything else here: the change appears to apply and
+does something else. The habit that catches them is to read the *generated*
+Makefile's link line after `./configure`, not the template you edited, and to
+confirm the new thing appears exactly once and in the right place.
+
+## A port claim names the branch and the gate
+
+The Windows lines in this tree are not a separate module. `#ifdef _WINDOWS` blocks
+live inside functions that also serve POSIX - the directory and pipe handling sits
+in the same stat function as the POSIX branch - so "port the Windows half" is not
+something that can be done. Porting a function ports both branches.
+
+Which means every port claim must say which branch and which gate:
+
+- "ported, proved by the Linux gate" covers the POSIX branch and nothing else.
+- A Windows branch is unproven until a Windows build runs it, and no Linux gate
+  result makes it proven.
+- A function with no caller in any corpus program is not ported, it is recorded.
+
+The failure this prevents is the one the moved-hash rule prevents, in a different
+costume: a claim stronger than the evidence behind it. "Ported" without the branch
+and the gate reads as done on both platforms when it is done on one.
+
+## The binary hash is not an identity check across rebuilds
+
+This tree does not build byte-reproducibly across build sequences: the freeze step
+regenerates headers, so the same clean tree can produce a different binary. It was
+measured today - a tree at e32bbe70 rebuilt, clean, to bc907a03.
+
+So the hash is evidence of exactly one thing: **whether a build changed within one
+sequence**. That is what the sabotage rule needs - "did my edit reach the binary" -
+and it stays useful for it.
+
+It is not evidence that a tree is unchanged, that a restore worked, or that two
+sessions built the same code. Behaviour is proved by the gate; a restored tree is
+proved by the gate, not by an md5 that happens to match. A future reader who
+compares hashes across sessions will otherwise conclude a tree is dirty when it is
+not, or clean when nobody checked.
+
+## Removing a duplicate is not removing dead code
+
+The six `alifRustC_*` definitions deleted from `rust-port/ustr/bridges.cpp` were
+not dead. They were duplicates: `modules/bridges.o` and `UStrObject.cpp` provided
+the same symbols on the Linux link, so removing one copy changed nothing there -
+and the Windows link, which includes neither of those objects, lost all six and
+failed with LNK1120.
+
+So the deletion test proves less than it looks. It proves that **on the links you
+can build**, one provider was enough. A duplicate is safe to remove only if every
+link keeps a provider.
+
+The check for a duplicate is therefore not "does the gate stay green" but: **which
+objects define this symbol, and which of them is in every link?** A green gate on
+one platform answers that for one platform.
+
+The general form is worth running whenever a symbol's provider changes: list what
+each platform's link resolves from where, and compare. A symbol one platform needs
+and the other does not is the shape of this bug, and it is cheaper to find by
+comparison than by a red build on the platform nobody is watching.
+
+## A symbol that exists and is still unresolved is a linkage question
+
+When the linker says "unresolved external symbol alifRustC_incref" it is showing
+you the name it wanted. The object may define the function perfectly well under a
+different name - C++-mangled, because the definition sat outside an `extern "C"`
+block.
+
+That is what happened when six definitions were restored at the end of
+`rust-port/ustr/bridges.cpp`: the file has one `extern "C" {` block near the top,
+and anything appended after its closing brace is outside it. Five of the six came
+back mangled and "missing"; the sixth, written `extern "C"` by habit, resolved.
+One symbol resolving and five not, from the same block, is the signature of this.
+
+So anything that adds a bridge definition answers for its linkage explicitly - on
+the definition or by placing it inside the block - rather than inheriting whatever
+the surrounding file does. And when a symbol looks missing, check the name in the
+object before adding a definition: the fix is often `extern "C"`, not new code.
+
+## ١٢٣ من ١٢٧ تكرارًا هي الملف نفسه مرتين، فلا يمكن أن تختلف
+
+قياس على ١٢٧ رمزًا معرّفًا مرتين في الثنائي المشحون: ١٢٣ زوجًا مصدرهما ملف واحد بُني مرتين (آلية المفتاح: نسخة لمسار ++C ونسخة لمسار USE_RUST_COMPILER)، ومصدر واحد يعني جسمًا واحدًا بالبناء، فلا يمكن أن يختلف الجسم. أربعة أزواج فقط مصدراها ملفان مختلفان: `alifOS_fsPath` (GetPath.cpp مقابل GetPathFreeze.o)، `alifRustC_runIncref` (تصادم توقيع: ALIF_NEWREF مقابل ALIF_INCREF)، `main` (عدّاد التخصيص في مقعد القياس)، و`alifInit_posix` (يختلفان فقط في كائن الوحدة الذي يهيّئانه، وهو التفويض نفسه). الثلاثة الأولى معروفة ومُعالجة. الحصيلة: الثنائي المشحون ليس معتمدًا على ترتيب الكائنات إلا في الحالات المحددة، و`--allow-multiple-definition` يبقى آليةً لا عيبًا.
+
+## A green Linux gate does not prove the Windows build
+
+Three times in one day a real problem surfaced only because the Windows link refused what Linux accepted: a bridge whose C++ symbol lived outside the `extern "C"` block (one of six resolved, five did not), a signature collision where the bridge declared `void alifRustC_runIncref` while the definition returned `ALIF_NEWREF`, and a duplicate that MSVC refuses and GNU ld tolerates. The Windows build is not a portability chore; it is the second opinion that finds these. A green gate on Linux says nothing about them, because it never compiles the `#ifdef _WINDOWS` half and never links the fixed bridge list.
+
+## تعديل المصدر أثناء rebase لا يعيد بناء الكائن، والحكم nm لا make
+
+تعديل ملف مصدر على فرع أُعيد تركيبه (rebase) لا يضمن أن الكائن القديم أُعيد بناؤه: الطابع الزمني للملف قد يبقى أقدم من الكائن، فيقول `make` "نجح" وهو يربط كائنًا من قبل التعديل. حدث هذا اليوم: كائن `AlifObject.o` كان بتاريخ 13:31، أي قبل الـrebase، فلم يكن يحتوي رموزًا نُقلت إلى المصدر، والربط على فرع آخر فشل بـ`undefined reference` لرموز تعريفها موجود في المصدر. الحل: `touch` للمصدر أو حذف الكائن، ثم البناء.
+
+القاعدة: **نجاح `make` لا يثبت أن الكائن بُني من المصدر الحالي، والحكم هو `nm` على الكائن** - هل يعرّف الرمز الذي تقول إنك نقلته؟ هذا نفس عائلة الفالس جرين التي أزلناها: بناء "ناجح" على حالة قديمة. والفرق أنه أخطر هنا، لأن الكائن القديم قد يعمل تمامًا ويخفي أن التعديل لم يصل.
+
+## ALIF_BEGIN_ALLOW_THREADS يفتح كتلة على ويندوز ولا يفتحها على لينكس
+
+على لينكس `ALIF_BEGIN_ALLOW_THREADS` و`ALIF_END_ALLOW_THREADS` لا شيء، وعلى ويندوز يفتحان كتلة حقيقية حول تحرير القفل العام. فمتغير يُعلن بينهما — `BOOL ok = CreateDirectoryW(...)` — يبقى في النطاق على لينكس ويختفي على ويندوز، فيفشل البناء بـ`C2065` على اسم ليس فيه خطأ منطقي أصلًا. القاعدة: **أعلن قبل الماكرو، وأسنِد داخله.** هذا من عائلة "يُترجم على لينكس" التي تخفي عيوب ويندوز.
+
+## عيوب المرجع المكتشفة أثناء النقل
+
+### `_alifExcNotImplementedError` معلَن وغير معرَّف
+
+`source/AlifCore/Include/Main/AlifErrors.h:75` يعلن `_alifExcNotImplementedError` عبر `ALIFEXCAPI_DATA`، ولا يوجد له تعريف في أي كائن في الشجرة (`grep` على كل `.cpp` لا يجد شيئًا). فأي شيفرة ترفع هذا النوع تُنتج رمزًا غير محلول عند الربط - على أي منصة، لا على ويندوز وحدها. اكتُشف عند نقل جسور `نظام_التشغيل` إلى ويندوز (2026-12-30)، حيث كان أول استعمال حقيقي له.
+
+**لا يُعرَّف في الترويسة**: تعريف كائن استثناء جديد يغيّر واجهة الشجرة المرجعية، والمرجع مجمّد. البديل المستعمل: `_alifExcOSError_` مع `EOPNOTSUPP`، وهو ما يرجعه ++C فعلًا لـ`dir_fd` غير مدعوم.
+
+## «cargo رد fresh» يمرّر أرشيفًا صدئًا، ونجاح `make` لا يعني بناءً
+
+`make release` **بينادي cargo** على كل كريت في `rust-port/` — القواعد موجودة في `linuxBuild/Makefile.in` ولكل كريت قاعدة بأرشيفه كمصدور. العيب ليس غياب النداء: cargo نفسه يرد «fresh» ولا يلمس الأرشيف حين يكون الملف الأحدث داخل مجلد الكريت **غير مُصرَّف** بواسطة الـcrate (ملف `.rs` غير معلَن في `lib.rs`)، أو حين يكون الأرشيف من هدف/عَلم بناء آخر. القاعدة حينها «تنجح»، والربط يأخذ أرشيفًا قديمًا، والبصمة لا تتحرك — وهذا أسوأ من فشل لأنه يُقرأ أخضر.
+
+الحارس في `linuxBuild/Makefile.in` (`rust_build_guarded`): يأخذ بصمة زمن الأرشيف قبل cargo، ويقارنها بعده؛ فإن كان مصدر أحدث من الأرشيف **ولم يتغيّر** الأرشيف، يفشل ويسمّي الملف. «cargo لم يُنادَ» و«cargo رد fresh» حالتان، والحارس يمسك الثانية.
+
+الاختبار الذي يعدّي: عدّل سطرًا في ملف **مُصرَّف** في `rust-port/objects`، شغّل `make release` وحده، والبصمة لازم تتحرك (جُرِّب: `877b42d76dcbd5059d7693702a4831f8` ← `f0e0237b9383eb37ff44439d2ca78e2f`، 8,351,464 بايت، كريت objects، `make release` بأعلام `USE_RUST_*` الثمانية). ولو عدّلت ملفًا غير مُصرَّف فالثابتة لا تتحرك — وهذا ما يمسكه الحارس.
+
+## `set -euo pipefail` + أنبوب بيرجع ١ = خروج صامت، وخطوة بصفر إخراج فشل لا نجاح
+
+`scripts/build-release.sh` مات **بصمت** عند `dup=$(grep -ao 'pub struct …' "$f" | sort | uniq -d)`: أول ملف في `rust-port/*/src/*.rs` (`rust-port/all/src/lib.rs`) بلا `pub struct`، فـgrep رجع ١، و`pipefail` رفع الفشل للـassignment، و`set -e` خرج من السكربت **بلا رسالة**. النتيجة في CI: الخطوة `build the full Rust path` فشلت بعد `bridge files: each compiles standalone` مباشرة، بلا سطر واحد، وكل الخطوات بعدها `skipped` — أي أن المسار الكامل بثمانية أعلام لم يُبنَ أصلًا، والرقم الأخضر كان لبروفايل lexer-only.
+
+القواعد:
+- **`grep` تحت `set -e` إما `|| true` أو `if grep -q`.** grep بلا تطابق يرجع ١ ويقتل السكربت.
+- **كل خطوة في CI تطبع سطر علامة قبل أي أمر يمكن أن يفشل** — لأن الفشل الصامت يُقرأ أخضر.
+- **خطوة بصفر إخراج = فشل، لا نجاح.** لو ما فيه سطر علامة بعد آخر سطر معروف، فالسكربت مات في مكان ما.
+- **أي سكربت بياخد أعلام يفشل على علم غير معروف ويسمّيه، ولا يتجاهله.** `run-tests.sh` كان `*) break` فتجاهل `--shard` بعد اسم الثنائي، وشغّل الكل مرتين.

@@ -100,6 +100,9 @@ extern "C" {
 	AlifIntT alifRustDict_getItemRef(AlifObject*, AlifObject*, AlifObject**);
 	AlifIntT alifRustDict_getItemStringRef(AlifObject*, const char*, AlifObject**);
 	AlifObject* alifRustDict_loadGlobal(AlifObject*, AlifObject*, AlifObject*);
+	AlifIntT alifRustDict_popString(AlifObject*, const char*, AlifObject**);
+	AlifIntT alifRustDict_delItemString(AlifObject*, const char*);
+	AlifIntT alifRustDict_setItemString(AlifObject*, const char*, AlifObject*);
 }
 
 
@@ -1853,18 +1856,8 @@ AlifIntT alifDict_pop(AlifObject* _op,
 
 
 AlifIntT alifDict_popString(AlifObject* _op,
-	const char* _key, AlifObject** _result) { // 2933
-	AlifObject* keyObj = alifUStr_fromString(_key);
-	if (keyObj == nullptr) {
-		if (_result != nullptr) {
-			*_result = nullptr;
-		}
-		return -1;
-	}
-
-	AlifIntT res = alifDict_pop(_op, keyObj, _result);
-	ALIF_DECREF(keyObj);
-	return res;
+	const char* _key, AlifObject** _result) {
+	return alifRustDict_popString(_op, _key, _result);
 }
 
 
@@ -2650,28 +2643,13 @@ AlifIntT alifDict_getItemStringRef(AlifObject* _v,
 	return alifRustDict_getItemStringRef(_v, _key, _result);
 }
 
-AlifIntT alifDict_delItemString(AlifObject* _v, const char* _key) { // 4873
-	AlifObject* kv_{};
-	AlifIntT err_{};
-	kv_ = alifUStr_fromString(_key);
-	if (kv_ == nullptr)
-		return -1;
-	err_ = alifDict_delItem(_v, kv_);
-	ALIF_DECREF(kv_);
-	return err_;
+AlifIntT alifDict_delItemString(AlifObject* _v, const char* _key) {
+	return alifRustDict_delItemString(_v, _key);
 }
 
 AlifIntT alifDict_setItemString(AlifObject* _v,
-	const char* _key, AlifObject* _item) { // 4848
-	AlifObject* kv{};
-	AlifIntT err{};
-	kv = alifUStr_fromString(_key);
-	if (kv == nullptr) return -1;
-	AlifInterpreter* interp = _alifInterpreter_get();
-	_alifUStr_internImmortal(interp, &kv);
-	err = alifDict_setItem(_v, kv, _item);
-	ALIF_DECREF(kv);
-	return err;
+	const char* _key, AlifObject* _item) {
+	return alifRustDict_setItemString(_v, _key, _item);
 }
 
 class DictIterObject { // 4887

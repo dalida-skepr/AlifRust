@@ -8,11 +8,13 @@
 mod cell;
 mod code;
 mod layout;
+mod method;
 pub use layout::*;
 
 mod range;
 
 mod long;
+mod long_numeric;
 
 use core::ffi::c_void;
 
@@ -2536,7 +2538,10 @@ unsafe fn typeNameOrQualName(tp: *mut u8, off: usize) -> *mut c_void {
         alifRustC_incref(o);
         return o;
     }
-    alifRustC_objects_uStrFromString(alifRustType_nameOf(tp) as *const i8)
+    // c_char is i8 on x86_64 linux and u8 on aarch64-android: the cast must name
+    // c_char, not i8, or the android build fails with E0308 (measured on CI,
+    // "expected raw pointer *const u8, found raw pointer *const i8").
+    alifRustC_objects_uStrFromString(alifRustType_nameOf(tp) as *const core::ffi::c_char)
 }
 
 #[no_mangle]
@@ -2711,6 +2716,30 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     if code::unitSizeMismatch() != 0 {
         return 40;
     }
+
+    // The code object itself, the biggest mirror in this crate.
+    let codeObjBad = code::objectLayoutMismatch();
+    if codeObjBad != 0 {
+        return codeObjBad + 50;
+    }
+    // The hash constants, same rule, indices 20-21 from the lane's own module.
+    if let bad = long_numeric::layoutCheck() {
+        if bad != 0 {
+            return bad;
+        }
+    }
+
+    // The code constructor the code object is built from.
+    let ctorBad = code::ctorLayoutMismatch();
+    if ctorBad != 0 {
+        return ctorBad + 90;
+    }
+
+    // The builtin function, method and method-definition shapes.
+    let methBad = method::layoutMismatch();
+    if methBad != 0 {
+        return methBad + 200;
+    }
     0
 }
 // ---------------------------------------------------------------- the error state
@@ -2789,3 +2818,5 @@ pub unsafe extern "C" fn alifRustAST_layoutCheck() -> AlifIntT {
 }
 
 mod dict;
+
+mod abstractObj;

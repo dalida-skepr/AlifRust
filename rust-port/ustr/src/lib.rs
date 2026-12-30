@@ -2937,3 +2937,693 @@ pub unsafe extern "C" fn alifRustUStr_fillPadding(
     *wp::<i64>(p, o.pos) = pos + n_l;
     0
 }
+
+// ---- مفكّك UTF-8 إلى وحدات 32 بت، بأنماط الخطأ الثلاثة ----
+//
+// نقل عن `STRINGLIB(utf8Decode)` في
+// `source/AlifCore/Include/Main/StringLib/Codecs.h`، وهو ما تستدعيه
+// `alif_decodeUTF8Ex` (`UStrObject.cpp:3227`) التي يبلغها موزِّع اللغة في
+// FileUtils. الفرق الوحيد: المخرج `Vec<u32>` بدل `wchar_t*`، والحجز ملك رست.
+//
+// رموز السبب مطابقة للأصل: 0 نهاية غير متوقعة، 1 بايت بداية غير صالح،
+// 2/3/4 بايت استمرار غير صالح عند الموضع الأول/الثاني/الثالث.
+
+/// نمط معالجة الخطأ، كما في `AlifErrorHandler_`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DecodeErrors {
+    Strict,
+    SurrogateEscape,
+    SurrogatePass,
+}
+
+/// نتيجة الفكّ: الوحدات، أو (موضع الخطأ، رمز السبب).
+pub type DecodeResult = Result<Vec<u32>, (usize, u32)>;
+
+fn is_cont(b: u8) -> bool {
+    (0x80..0xC0).contains(&b)
+}
+
+/// `utf8Decode`: يفكّ `bytes` كاملة، ويعيد موضع **بداية** التسلسل السيئ ورمزه
+/// عند الفشل. المؤشّر في ++C لا يتقدّم عند الخطأ، فالموضع هو أول بايت في
+/// التسلسل لا ما بعده - وهذا ما يعتمده `surrogateescape` في ++C.
+pub fn utf8_decode_ex(bytes: &[u8], errors: DecodeErrors) -> DecodeResult {
+    let end = bytes.len();
+    let mut out: Vec<u32> = Vec::with_capacity(end);
+    let mut i = 0usize;
+
+    while i < end {
+        let ch = bytes[i] as u32;
+
+        if ch < 0x80 {
+            out.push(ch);
+            i += 1;
+            continue;
+        }
+
+        // surrogatepass: تسلسل ثلاثة بايتات يمثّل بديلًا منفردًا يُقبل كما هو
+        // (نفس ما يفعله ++C بعد فشل المفكّك، وبنفس الشرط).
+        if errors == DecodeErrors::SurrogatePass
+            && end - i >= 3
+            && (bytes[i] & 0xF0) == 0xE0
+            && (bytes[i + 1] & 0xC0) == 0x80
+            && (bytes[i + 2] & 0xC0) == 0x80
+            && (0xD800..0xE000)
+                .contains(&((((bytes[i] as u32) & 0x0F) << 12)
+                    | (((bytes[i + 1] as u32) & 0x3F) << 6)
+                    | ((bytes[i + 2] as u32) & 0x3F)))
+        {
+            let cp = (((bytes[i] as u32) & 0x0F) << 12)
+                | (((bytes[i + 1] as u32) & 0x3F) << 6)
+                | ((bytes[i + 2] as u32) & 0x3F);
+            out.push(cp);
+            i += 3;
+            continue;
+        }
+
+        if ch < 0xE0 {
+            if ch < 0xC2 {
+                return Err((i, 1));
+            }
+            if end - i < 2 {
+                return Err((i, 0));
+            }
+            let ch2 = bytes[i + 1] as u32;
+            if !is_cont(ch2 as u8) {
+                return Err((i, 2));
+            }
+            out.push(((ch & 0x1F) << 6) | (ch2 & 0x3F));
+            i += 2;
+            continue;
+        }
+
+        if ch < 0xF0 {
+            if end - i < 3 {
+                if end - i < 2 {
+                    return Err((i, 0));
+                }
+                let ch2 = bytes[i + 1] as u32;
+                if !is_cont(ch2 as u8) || (if ch2 < 0xA0 { ch == 0xE0 } else { ch == 0xED }) {
+                    return Err((i, 2));
+                }
+                return Err((i, 0));
+            }
+            let ch2 = bytes[i + 1] as u32;
+            let ch3 = bytes[i + 2] as u32;
+            if !is_cont(ch2 as u8) {
+                return Err((i, 2));
+            }
+            if ch == 0xE0 {
+                if ch2 < 0xA0 {
+                    return Err((i, 2));
+                }
+            } else if ch == 0xED && ch2 >= 0xA0 {
+                return Err((i, 2));
+            }
+            if !is_cont(ch3 as u8) {
+                return Err((i, 3));
+            }
+            let cp = ((ch & 0x0F) << 12) | ((ch2 & 0x3F) << 6) | (ch3 & 0x3F);
+            out.push(cp);
+            i += 3;
+            continue;
+        }
+
+        if ch < 0xF5 {
+            if end - i < 4 {
+                if end - i < 2 {
+                    return Err((i, 0));
+                }
+                let ch2 = bytes[i + 1] as u32;
+                if !is_cont(ch2 as u8) || (if ch2 < 0x90 { ch == 0xF0 } else { ch == 0xF4 }) {
+                    return Err((i, 2));
+                }
+                if end - i < 3 {
+                    return Err((i, 0));
+                }
+                let ch3 = bytes[i + 2] as u32;
+                if !is_cont(ch3 as u8) {
+                    return Err((i, 3));
+                }
+                return Err((i, 0));
+            }
+            let ch2 = bytes[i + 1] as u32;
+            let ch3 = bytes[i + 2] as u32;
+            let ch4 = bytes[i + 3] as u32;
+            if !is_cont(ch2 as u8) {
+                return Err((i, 2));
+            }
+            if ch == 0xF0 {
+                if ch2 < 0x90 {
+                    return Err((i, 2));
+                }
+            } else if ch == 0xF4 && ch2 >= 0x90 {
+                return Err((i, 2));
+            }
+            if !is_cont(ch3 as u8) {
+                return Err((i, 3));
+            }
+            if !is_cont(ch4 as u8) {
+                return Err((i, 4));
+            }
+            let cp = ((ch & 0x07) << 18) | ((ch2 & 0x3F) << 12) | ((ch3 & 0x3F) << 6) | (ch4 & 0x3F);
+            out.push(cp);
+            i += 4;
+            continue;
+        }
+        return Err((i, 1));
+    }
+    Ok(out)
+}
+
+/// نفس الفكّ لكن بنمط `surrogateescape`: كل بايت غير صالح يصير وحدة
+/// `0xDC00 + البايت` ويُستهلك بايت واحد، كما في `alif_decodeUTF8Ex`.
+pub fn utf8_decode_ex_surrogateescape(bytes: &[u8]) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match utf8_decode_ex(&bytes[i..], DecodeErrors::Strict) {
+            Ok(units) => {
+                out.extend_from_slice(&units);
+                break;
+            }
+            Err((pos, _)) => {
+                // كل ما قبل موضع الخطأ فُكّ بنجاح: يُعاد فكّه مرة واحدة بدقة
+                let good = utf8_decode_ex(&bytes[i..i + pos], DecodeErrors::Strict)
+                    .unwrap_or_default();
+                out.extend_from_slice(&good);
+                out.push(0xDC00 + bytes[i + pos] as u32);
+                i += pos + 1;
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod utf8_ex_tests {
+    use super::*;
+
+    #[test]
+    fn ascii_and_multibyte() {
+        assert_eq!(utf8_decode_ex(b"abc", DecodeErrors::Strict).unwrap(), vec![97, 98, 99]);
+        // ع (U+0639) = D8 B9
+        assert_eq!(utf8_decode_ex(&[0xD8, 0xB9], DecodeErrors::Strict).unwrap(), vec![0x639]);
+        // € (U+20AC) = E2 82 AC
+        assert_eq!(
+            utf8_decode_ex(&[0xE2, 0x82, 0xAC], DecodeErrors::Strict).unwrap(),
+            vec![0x20AC]
+        );
+        // 😀 (U+1F600) = F0 9F 98 80
+        assert_eq!(
+            utf8_decode_ex(&[0xF0, 0x9F, 0x98, 0x80], DecodeErrors::Strict).unwrap(),
+            vec![0x1F600]
+        );
+    }
+
+    #[test]
+    fn truncated_and_invalid() {
+        // ++C لا يتقدّم عند الخطأ: الموضع هو أول بايت في التسلسل السيئ.
+        // نهاية غير متوقعة
+        assert_eq!(utf8_decode_ex(&[0xE2, 0x82], DecodeErrors::Strict), Err((0, 0)));
+        // بايت بداية غير صالح
+        assert_eq!(utf8_decode_ex(&[0x80], DecodeErrors::Strict), Err((0, 1)));
+        // استمرار غير صالح
+        assert_eq!(utf8_decode_ex(&[0xE2, 0x41], DecodeErrors::Strict), Err((0, 2)));
+        // overlong
+        assert_eq!(utf8_decode_ex(&[0xE0, 0x80, 0x80], DecodeErrors::Strict), Err((0, 2)));
+        // بديل منفرد: ED A0 80
+        assert_eq!(utf8_decode_ex(&[0xED, 0xA0, 0x80], DecodeErrors::Strict), Err((0, 2)));
+        // وsurrogatepass يقبلها
+        assert_eq!(
+            utf8_decode_ex(&[0xED, 0xA0, 0x80], DecodeErrors::SurrogatePass).unwrap(),
+            vec![0xD800]
+        );
+    }
+
+    #[test]
+    fn surrogateescape_replaces_bad_bytes() {
+        // بايت واحد غير صالح بين حرفين صالحين
+        assert_eq!(
+            utf8_decode_ex_surrogateescape(&[0x61, 0x80, 0x62]),
+            vec![0x61, 0xDC00 + 0x80, 0x62]
+        );
+    }
+}
+
+/// فكّ محرف واحد من `bytes[i..]`، بإعادة (المحرف، الموضع التالي) أو
+/// (بداية التسلسل السيئ، رمز السبب). هذا هو المفكّك الحقيقي؛ ما فوقه حلقات عليه.
+fn decode_one(bytes: &[u8], i: usize, errors: DecodeErrors) -> Result<(u32, usize), (usize, u32)> {
+    let end = bytes.len();
+    let ch = bytes[i] as u32;
+    if ch < 0x80 {
+        return Ok((ch, i + 1));
+    }
+    if errors == DecodeErrors::SurrogatePass
+        && end - i >= 3
+        && (bytes[i] & 0xF0) == 0xE0
+        && (bytes[i + 1] & 0xC0) == 0x80
+        && (bytes[i + 2] & 0xC0) == 0x80
+    {
+        let cp = (((bytes[i] as u32) & 0x0F) << 12)
+            | (((bytes[i + 1] as u32) & 0x3F) << 6)
+            | ((bytes[i + 2] as u32) & 0x3F);
+        if (0xD800..0xE000).contains(&cp) {
+            return Ok((cp, i + 3));
+        }
+    }
+    if ch < 0xE0 {
+        if ch < 0xC2 {
+            return Err((i, 1));
+        }
+        if end - i < 2 {
+            return Err((i, 0));
+        }
+        let ch2 = bytes[i + 1] as u32;
+        if !is_cont(ch2 as u8) {
+            return Err((i, 2));
+        }
+        return Ok((((ch & 0x1F) << 6) | (ch2 & 0x3F), i + 2));
+    }
+    if ch < 0xF0 {
+        if end - i < 3 {
+            if end - i < 2 {
+                return Err((i, 0));
+            }
+            let ch2 = bytes[i + 1] as u32;
+            if !is_cont(ch2 as u8) || (if ch2 < 0xA0 { ch == 0xE0 } else { ch == 0xED }) {
+                return Err((i, 2));
+            }
+            return Err((i, 0));
+        }
+        let ch2 = bytes[i + 1] as u32;
+        let ch3 = bytes[i + 2] as u32;
+        if !is_cont(ch2 as u8) {
+            return Err((i, 2));
+        }
+        if ch == 0xE0 {
+            if ch2 < 0xA0 {
+                return Err((i, 2));
+            }
+        } else if ch == 0xED && ch2 >= 0xA0 {
+            return Err((i, 2));
+        }
+        if !is_cont(ch3 as u8) {
+            return Err((i, 3));
+        }
+        let cp = ((ch & 0x0F) << 12) | ((ch2 & 0x3F) << 6) | (ch3 & 0x3F);
+        return Ok((cp, i + 3));
+    }
+    if ch < 0xF5 {
+        if end - i < 4 {
+            if end - i < 2 {
+                return Err((i, 0));
+            }
+            let ch2 = bytes[i + 1] as u32;
+            if !is_cont(ch2 as u8) || (if ch2 < 0x90 { ch == 0xF0 } else { ch == 0xF4 }) {
+                return Err((i, 2));
+            }
+            if end - i < 3 {
+                return Err((i, 0));
+            }
+            let ch3 = bytes[i + 2] as u32;
+            if !is_cont(ch3 as u8) {
+                return Err((i, 3));
+            }
+            return Err((i, 0));
+        }
+        let ch2 = bytes[i + 1] as u32;
+        let ch3 = bytes[i + 2] as u32;
+        let ch4 = bytes[i + 3] as u32;
+        if !is_cont(ch2 as u8) {
+            return Err((i, 2));
+        }
+        if ch == 0xF0 {
+            if ch2 < 0x90 {
+                return Err((i, 2));
+            }
+        } else if ch == 0xF4 && ch2 >= 0x90 {
+            return Err((i, 2));
+        }
+        if !is_cont(ch3 as u8) {
+            return Err((i, 3));
+        }
+        if !is_cont(ch4 as u8) {
+            return Err((i, 4));
+        }
+        let cp = ((ch & 0x07) << 18) | ((ch2 & 0x3F) << 12) | ((ch3 & 0x3F) << 6) | (ch4 & 0x3F);
+        return Ok((cp, i + 4));
+    }
+    Err((i, 1))
+}
+
+/// `surrogateescape` بمرور واحد: كل بايت غير صالح يصير `0xDC00 + البايت`.
+pub fn utf8_decode_ex_surrogateescape_fast(bytes: &[u8]) -> Vec<u32> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match decode_one(bytes, i, DecodeErrors::Strict) {
+            Ok((cp, next)) => {
+                out.push(cp);
+                i = next;
+            }
+            Err((pos, _)) => {
+                out.push(0xDC00 + bytes[pos] as u32);
+                i = pos + 1;
+            }
+        }
+    }
+    out
+}
+
+/// السطح الخارجي: يُملأ مخزون يستدعيه ++C بـ`alifMem_dataAlloc`.
+/// `dest` فارغ: يُعاد العدد المطلوب من الوحدات. غير فارغ: تُكتب الوحدات ويُعاد عددها.
+/// الأخطاء: -1 حجم غير صالح، -2 فكّ فاشل (errpos وreason مضبوطان)، -3 نمط غير معروف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_decodeUTF8Ex(
+    s: *const u8,
+    size: i64,
+    dest: *mut u32,
+    errors: i32,
+    errpos: *mut i64,
+    reason: *mut i32,
+) -> i64 {
+    if size < 0 {
+        return -1;
+    }
+    let mode = match errors {
+        0 => DecodeErrors::Strict,
+        1 => DecodeErrors::SurrogateEscape,
+        2 => DecodeErrors::SurrogatePass,
+        _ => return -3,
+    };
+    let bytes = core::slice::from_raw_parts(s, size as usize);
+
+    // مرور أوّل بلا تخصيص: عدّ الوحدات فقط (أو الخطأ)، ثم يُحجز في ++C مرة واحدة.
+    if dest.is_null() {
+        let mut i = 0usize;
+        let mut n = 0i64;
+        while i < bytes.len() {
+            match mode {
+                DecodeErrors::SurrogateEscape => match decode_one(bytes, i, DecodeErrors::Strict) {
+                    Ok((_, next)) => {
+                        n += 1;
+                        i = next;
+                    }
+                    Err((pos, _)) => {
+                        n += 1;
+                        i = pos + 1;
+                    }
+                },
+                _ => match decode_one(bytes, i, mode) {
+                    Ok((_, next)) => {
+                        n += 1;
+                        i = next;
+                    }
+                    Err((pos, r)) => {
+                        if !errpos.is_null() {
+                            *errpos = pos as i64;
+                        }
+                        if !reason.is_null() {
+                            *reason = r as i32;
+                        }
+                        return -2;
+                    }
+                },
+            }
+        }
+        // ثابت لا يُخالف: كل وحدة تستهلك بايتًا واحدًا على الأقل، فالعدد لا
+        // يتجاوز طول المدخل. عدّاد يكسر هذا معطوب، وفشله هنا سطر يسمّي الدالة
+        // بدل تخصيص ضخم يقتل العملية عند التجميد.
+        if n > size {
+            return -4;
+        }
+        return n;
+    }
+
+    let units: Vec<u32> = match mode {
+        DecodeErrors::SurrogateEscape => utf8_decode_ex_surrogateescape_fast(bytes),
+        _ => match utf8_decode_ex(bytes, mode) {
+            Ok(u) => u,
+            Err((pos, r)) => {
+                if !errpos.is_null() {
+                    *errpos = pos as i64;
+                }
+                if !reason.is_null() {
+                    *reason = r as i32;
+                }
+                return -2;
+            }
+        },
+    };
+
+    core::ptr::copy_nonoverlapping(units.as_ptr(), dest, units.len());
+    units.len() as i64
+}
+
+// ---- المُرمِّز: من وحدات 32 بت إلى UTF-8 ----
+//
+// نقل عن `_alif_encodeUTF8Ex` (`UStrObject.cpp:3392`) على لينكس، حيث
+// ALIF_UNICODE_SIZE = 4 فلا وصل لأزواج البدائل. القواعد كما هي هناك:
+// أقل من 0x80 بايت واحد، أقل من 0x800 بايتان، البديل المنفرد خطأ إلا في
+// surrogatepass، وأقل من 0x10000 ثلاثة بايتات، وما فوقها أربعة.
+// وفي surrogateescape: الوحدة في [0xDC80, 0xDCFF] تُكتب بايتًا واحدًا.
+
+fn encode_one(ch: u32, out: &mut Vec<u8>, errors: DecodeErrors) -> Result<(), ()> {
+    if ch < 0x80 {
+        out.push(ch as u8);
+    } else if ch < 0x0800 {
+        out.push(0xc0 | (ch >> 6) as u8);
+        out.push(0x80 | (ch & 0x3f) as u8);
+    } else if (0xD800..0xE000).contains(&ch) && errors != DecodeErrors::SurrogatePass {
+        if errors != DecodeErrors::SurrogateEscape || !(0xDC80..=0xDCFF).contains(&ch) {
+            return Err(());
+        }
+        out.push((ch & 0xff) as u8);
+    } else if ch < 0x10000 {
+        out.push(0xe0 | (ch >> 12) as u8);
+        out.push(0x80 | ((ch >> 6) & 0x3f) as u8);
+        out.push(0x80 | (ch & 0x3f) as u8);
+    } else {
+        out.push(0xf0 | (ch >> 18) as u8);
+        out.push(0x80 | ((ch >> 12) & 0x3f) as u8);
+        out.push(0x80 | ((ch >> 6) & 0x3f) as u8);
+        out.push(0x80 | (ch & 0x3f) as u8);
+    }
+    Ok(())
+}
+
+/// `_alif_encodeUTF8Ex`: النتيجة بايتات بلا صفر نهائي؛ ++C يضيفه.
+pub fn utf8_encode_ex(text: &[u32], errors: DecodeErrors) -> Result<Vec<u8>, (usize, u32)> {
+    let mut out = Vec::with_capacity(text.len() + 1);
+    for (i, &ch) in text.iter().enumerate() {
+        if encode_one(ch, &mut out, errors).is_err() {
+            return Err((i, 0));
+        }
+    }
+    Ok(out)
+}
+
+/// السطح الخارجي للمُرمِّز. `dest` فارغ: عدد البايتات المطلوبة.
+/// غير فارغ: تُكتب البايتات ويُعاد عددها. الأخطاء: -1، -2 (errpos)، -3.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_encodeUTF8Ex(
+    text: *const u32,
+    len: i64,
+    dest: *mut u8,
+    errors: i32,
+    errpos: *mut i64,
+) -> i64 {
+    if len < 0 {
+        return -1;
+    }
+    let mode = match errors {
+        0 => DecodeErrors::Strict,
+        1 => DecodeErrors::SurrogateEscape,
+        2 => DecodeErrors::SurrogatePass,
+        _ => return -3,
+    };
+    let units = core::slice::from_raw_parts(text, len as usize);
+
+    if dest.is_null() {
+        // عدّ بلا تخصيص، مع نفس الثابت: كل وحدة تعطي بايتًا واحدًا على الأقل
+        // وأربعة على الأكثر، فعدد البايتات لا يتجاوز 4 * الطول.
+        let mut n = 0i64;
+        let mut tmp: Vec<u8> = Vec::with_capacity(4);
+        for (i, &ch) in units.iter().enumerate() {
+            tmp.clear();
+            if encode_one(ch, &mut tmp, mode).is_err() {
+                if !errpos.is_null() {
+                    *errpos = i as i64;
+                }
+                return -2;
+            }
+            n += tmp.len() as i64;
+        }
+        if n > 4 * len {
+            return -4;
+        }
+        return n;
+    }
+
+    let bytes = match utf8_encode_ex(units, mode) {
+        Ok(b) => b,
+        Err((pos, _)) => {
+            if !errpos.is_null() {
+                *errpos = pos as i64;
+            }
+            return -2;
+        }
+    };
+    core::ptr::copy_nonoverlapping(bytes.as_ptr(), dest, bytes.len());
+    bytes.len() as i64
+}
+
+#[cfg(test)]
+mod utf8_encode_tests {
+    use super::*;
+
+    #[test]
+    fn encodes_known_sequences() {
+        assert_eq!(utf8_encode_ex(&[0x61], DecodeErrors::Strict).unwrap(), b"a");
+        assert_eq!(
+            utf8_encode_ex(&[0x639], DecodeErrors::Strict).unwrap(),
+            vec![0xD8, 0xB9]
+        );
+        assert_eq!(
+            utf8_encode_ex(&[0x20AC], DecodeErrors::Strict).unwrap(),
+            vec![0xE2, 0x82, 0xAC]
+        );
+        assert_eq!(
+            utf8_encode_ex(&[0x1F600], DecodeErrors::Strict).unwrap(),
+            vec![0xF0, 0x9F, 0x98, 0x80]
+        );
+    }
+
+    #[test]
+    fn round_trips_through_the_decoder() {
+        let text: Vec<u32> = "مرحبا بالعالم 123".chars().map(|c| c as u32).collect();
+        let bytes = utf8_encode_ex(&text, DecodeErrors::Strict).unwrap();
+        assert_eq!(utf8_decode_ex(&bytes, DecodeErrors::Strict).unwrap(), text);
+    }
+
+    #[test]
+    fn lone_surrogate_is_an_error_unless_allowed() {
+        assert_eq!(
+            utf8_encode_ex(&[0xD800], DecodeErrors::Strict),
+            Err((0, 0))
+        );
+        assert!(utf8_encode_ex(&[0xD800], DecodeErrors::SurrogatePass).is_ok());
+        // surrogateescape يكتب [0xDC80,0xDCFF] بايتًا واحدًا فقط
+        assert_eq!(
+            utf8_encode_ex(&[0xDC80], DecodeErrors::SurrogateEscape).unwrap(),
+            vec![0x80]
+        );
+    }
+}
+
+// ---- مسار ويندوز: wchar_t عرضه 2 بايت ----
+//
+// على ويندوز `SIZEOF_WCHAR_T == 2`، فالجسم الأصلي في UStrObject.cpp يكتب أزواج
+// بدائل وما فوق U+FFFF يخرج بوحدتين. هذه نظيرات الدالتين أعلاه بمخرج/مدخل u16،
+// لتكون جاهزة حين يصير للمسار الويندوزي بناء يقيسه.
+
+const HIGH_SURROGATE: u32 = 0xD800;
+const LOW_SURROGATE: u32 = 0xDC00;
+
+fn to_u16_units(cp: u32, out: &mut Vec<u16>) {
+    if cp > 0xFFFF {
+        let c = cp - 0x10000;
+        out.push((HIGH_SURROGATE as u16) + ((c >> 10) as u16));
+        out.push((LOW_SURROGATE as u16) + ((c & 0x3FF) as u16));
+    } else {
+        out.push(cp as u16);
+    }
+}
+
+/// نظير `alif_decodeUTF8Ex` على ويندوز: نفس المفكّك، والمخرج وحدات 16 بت.
+pub fn utf8_decode_to_u16(bytes: &[u8], errors: DecodeErrors) -> Result<Vec<u16>, (usize, u32)> {
+    let mut out: Vec<u16> = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match decode_one(bytes, i, errors) {
+            Ok((cp, next)) => {
+                to_u16_units(cp, &mut out);
+                i = next;
+            }
+            Err((pos, r)) => {
+                if errors == DecodeErrors::SurrogateEscape {
+                    out.push((0xDC00 + bytes[pos] as u32) as u16);
+                    i = pos + 1;
+                } else {
+                    return Err((pos, r));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// نظير `_alif_encodeUTF8Ex` على ويندوز: الوحدات 16 بت، ووصل أزواج البدائل
+/// قبل الترميز كما في `ALIF_UNICODE_SIZE == 2` هناك.
+pub fn utf8_encode_from_u16(units: &[u16], errors: DecodeErrors) -> Result<Vec<u8>, (usize, u32)> {
+    let mut out = Vec::with_capacity(units.len() + 1);
+    let mut i = 0usize;
+    while i < units.len() {
+        let mut ch = units[i] as u32;
+        let pos = i;
+        i += 1;
+        if (0xD800..0xDC00).contains(&ch) && i < units.len() {
+            let lo = units[i] as u32;
+            if (0xDC00..0xE000).contains(&lo) {
+                ch = 0x10000 + ((ch - 0xD800) << 10) + (lo - 0xDC00);
+                i += 1;
+            }
+        }
+        if encode_one(ch, &mut out, errors).is_err() {
+            return Err((pos, 0));
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod utf16_tests {
+    use super::*;
+
+    #[test]
+    fn decodes_astral_to_surrogate_pair() {
+        // 😀 = F0 9F 98 80 = U+1F600 = D83D DE00
+        let units = utf8_decode_to_u16(&[0xF0, 0x9F, 0x98, 0x80], DecodeErrors::Strict).unwrap();
+        assert_eq!(units, vec![0xD83D, 0xDE00]);
+    }
+
+    #[test]
+    fn bmp_stays_one_unit() {
+        let units = utf8_decode_to_u16(&[0xD8, 0xB9], DecodeErrors::Strict).unwrap();
+        assert_eq!(units, vec![0x639]);
+    }
+
+    #[test]
+    fn round_trips_through_utf16() {
+        let text = "مرحبا 😀 123";
+        let bytes = text.as_bytes();
+        let units = utf8_decode_to_u16(bytes, DecodeErrors::Strict).unwrap();
+        let back = utf8_encode_from_u16(&units, DecodeErrors::Strict).unwrap();
+        assert_eq!(back, bytes);
+    }
+
+    #[test]
+    fn surrogateescape_round_trips_on_utf16() {
+        // بايت غير صالح يصير وحدة DC80..، ويعود بايتًا واحدًا
+        let units = utf8_decode_to_u16(&[0x61, 0x80, 0x62], DecodeErrors::SurrogateEscape).unwrap();
+        assert_eq!(units, vec![0x61, 0xDC80, 0x62]);
+        let back = utf8_encode_from_u16(&units, DecodeErrors::SurrogateEscape).unwrap();
+        assert_eq!(back, vec![0x61, 0x80, 0x62]);
+    }
+
+    #[test]
+    fn lone_high_surrogate_is_an_error_in_strict() {
+        assert!(utf8_encode_from_u16(&[0xD83D], DecodeErrors::Strict).is_err());
+        assert!(utf8_encode_from_u16(&[0xD83D], DecodeErrors::SurrogatePass).is_ok());
+    }
+}

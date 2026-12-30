@@ -11,7 +11,7 @@ extern "C" {
 int alifRustSignal_init(int _installSignalHandlers);
 int alifRustSignal_isMainThread(void);
 
-}
+} // end extern "C" - anything below declares its own linkage
 
 AlifIntT _alifSignal_init(AlifIntT _installSignalHandlers) { // 1956
 	return (AlifIntT)alifRustSignal_init((int)_installSignalHandlers);

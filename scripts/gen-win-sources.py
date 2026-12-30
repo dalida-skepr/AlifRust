@@ -55,6 +55,23 @@ EXCLUDE = {
     'source/Alif/alif.cpp',
     # Not part of the Windows build today (no dlopen counterpart wired here).
     'source/AlifCore/Objects/DynLoadShlib.cpp',
+    # وحدة نظام_التشغيل وغيرها: كائنات ++C للوحدات الست التي تملك رست أسماءها.
+    # على لينكس يستبعدها MODULES_FILTER من الربط؛ وعلى ويندوز كان يُترجمها
+    # props ويُربطها، فيخدم ++C ولا يخدم رست. استبعادها هنا هو نظير التصفية هناك،
+    # والجسور في rust-port/modules تُترجم بدلًا منها في AlifCore.vcxproj.
+    'source/Modules/MathModule.cpp',
+    'source/Modules/_CodecsModule.cpp',
+    'source/Modules/_RandomModule.cpp',
+    # TimeModule.cpp يبقى مترجمًا: time_def.cpp (جسور رست) مستبعد لسبعة
+    # تراكيب POSIX، فلو استُبعد الاثنان لا يبقى من يعرّف alifInit_time -
+    # وهو ما قاله الرابط بعد إصلاح كل شيء آخر (run 52758079413). الوقت يبقى
+    # ++C على ويندوز حتى تُكتب جسوره.
+    # PosixModule.cpp وSignalModule.cpp يبقيان في بناء ويندوز بالتفويض:
+    # PosixModule يعرّف هناك alifInit_nt (وحدة واجهة_نظام_ويندوز) لا
+    # alifInit_posix، فلا تصادم مع وحدة رست؛ ويعرّف _alifOS_getFullPathName
+    # التي تناديها FileUtils.cpp. وSignalModule يعرّف _alifOS_sigintEvent
+    # التي تناديها ParkingLot.cpp وAlifReadline.cpp، ويعرّف alifInit_signal -
+    # ولذلك أُخرجت signal_def من جسور ويندوز: الإشارة تبقى ++C هناك.
 }
 
 # Each project's own files. Named here rather than in the project so the split is

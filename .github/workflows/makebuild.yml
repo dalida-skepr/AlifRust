@@ -86,6 +86,12 @@ jobs:
       # dirty and every later diff lies about what changed. Cheap to check, and
       # the check is what keeps "the tree is clean after a build" true. It runs
       # after the first build that produces build/freezemodule.
+      # إغلاق الربط لمسار المحلل وحده: هو المسار الذي كسر `alifRustC_tupleSize`
+      # لأن modules/bridges.cpp لا يُصرَّف فيه. الفحص يقرأ كائنات هذا المسار
+      # لأنه بُني للتو، ويرفض إن كان الختم لمسار آخر.
+      - name: link closure of the lexer-only profile
+        run: bash ../scripts/check-link-closure.sh --profile lexer
+
       - name: frozen headers match their sources
         run: bash ../scripts/check-frozen.sh
 
