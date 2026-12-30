@@ -531,3 +531,18 @@ extern "C" {
 		_alifUStr_internImmortal(_alifInterpreter_get(), _key);
 	}
 }
+
+// ---- tuple() ----------------------------------------------------------------
+extern "C" {
+	AlifIntT alifRustC_objects_tupleCheckExact(AlifObject* _o) { return ALIFTUPLE_CHECKEXACT(_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_listCheckExact(AlifObject* _o) { return ALIFLIST_CHECKEXACT(_o) ? 1 : 0; }
+	AlifObject* alifRustC_objects_listAsTuple(AlifObject* _o) { return alifList_asTuple(_o); }
+	AlifObject* alifRustC_objects_getIter(AlifObject* _o) { return alifObject_getIter(_o); }
+	AlifSizeT alifRustC_objects_lengthHint(AlifObject* _o, AlifSizeT _d) { return alifObject_lengthHint(_o, _d); }
+	AlifObject* alifRustC_objects_tupleNew(AlifSizeT _n) { return alifTuple_new(_n); }
+	AlifIntT alifRustC_objects_tupleResize(AlifObject** _res, AlifSizeT _n) { return _alifTuple_resize(_res, _n); }
+	void alifRustC_objects_tupleSetItem(AlifObject* _t, AlifSizeT _i, AlifObject* _v) {
+		ALIFTUPLE_SET_ITEM(_t, _i, _v);
+	}
+	AlifObject* alifRustC_objects_iterNext(AlifObject* _it) { return alifIter_next(_it); }
+}

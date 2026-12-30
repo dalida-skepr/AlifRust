@@ -848,79 +848,11 @@ AlifIntT alifSequence_delItem(AlifObject* _s, AlifSizeT _i) {
 }
 
 
-AlifObject* alifSequence_tuple(AlifObject* v) { // 1992
-	AlifObject* it{};  /* iter(v) */
-	AlifSizeT n{};             /* guess for result tuple size */
-	AlifObject* result = nullptr;
-	AlifSizeT j{};
+extern "C" AlifObject* alifRustAbstract_sequenceTuple(AlifObject*);
 
-	if (v == nullptr) {
-		return _alifAbstract_nullError();
-	}
-
-	if (ALIFTUPLE_CHECKEXACT(v)) {
-		return ALIF_NEWREF(v);
-	}
-	if (ALIFLIST_CHECKEXACT(v))
-		return alifList_asTuple(v);
-
-	/* Get iterator. */
-	it = alifObject_getIter(v);
-	if (it == nullptr)
-		return nullptr;
-
-	/* Guess result size and allocate space. */
-	n = alifObject_lengthHint(v, 10);
-	if (n == -1)
-		goto Fail;
-	result = alifTuple_new(n);
-	if (result == nullptr)
-		goto Fail;
-
-	/* Fill the tuple. */
-	for (j = 0; ; ++j) {
-		AlifObject* item = alifIter_next(it);
-		if (item == nullptr) {
-			if (alifErr_occurred())
-				goto Fail;
-			break;
-		}
-		if (j >= n) {
-			AlifUSizeT newn = (AlifUSizeT)n;
-			/* The over-allocation strategy can grow a bit faster
-			   than for lists because unlike lists the
-			   over-allocation isn't permanent -- we reclaim
-			   the excess before the end of this routine.
-			   So, grow by ten and then add 25%.
-			*/
-			newn += 10u;
-			newn += newn >> 2;
-			if (newn > ALIF_SIZET_MAX) {
-				/* Check for overflow */
-				//alifErr_noMemory();
-				ALIF_DECREF(item);
-				goto Fail;
-			}
-			n = (AlifSizeT)newn;
-			if (_alifTuple_resize(&result, n) != 0) {
-				ALIF_DECREF(item);
-				goto Fail;
-			}
-		}
-		ALIFTUPLE_SET_ITEM(result, j, item);
-	}
-
-	/* Cut tuple back if guess was too large. */
-	if (j < n and _alifTuple_resize(&result, j) != 0)
-		goto Fail;
-
-	ALIF_DECREF(it);
-	return result;
-
-Fail:
-	ALIF_XDECREF(result);
-	ALIF_DECREF(it);
-	return nullptr;
+AlifObject* alifSequence_tuple(AlifObject* _v) { // 1992
+	// شوّاظ إلى alifRustAbstract_sequenceTuple (رست).
+	return alifRustAbstract_sequenceTuple(_v);
 }
 
 AlifObject* alifSequence_list(AlifObject* _v) { // 2075

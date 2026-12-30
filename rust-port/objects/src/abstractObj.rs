@@ -29,6 +29,16 @@ extern "C" {
     fn alifRustC_objects_isTypeType(o: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_genericAlias(o: *mut c_void, k: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_classGetItem(o: *mut c_void, meth: *mut *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_tupleCheckExact(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_listCheckExact(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_listAsTuple(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_getIter(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_lengthHint(o: *mut c_void, d: crate::AlifSizeT) -> crate::AlifSizeT;
+    fn alifRustC_objects_tupleNew(n: crate::AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_tupleResize(res: *mut *mut c_void, n: crate::AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_tupleSetItem(t: *mut c_void, i: crate::AlifSizeT, v: *mut c_void);
+    fn alifRustC_objects_iterNext(it: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_newref(o: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_callOneArg(f: *mut c_void, a: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_typeNotAliasError(o: *mut c_void);
 }
@@ -497,4 +507,80 @@ pub unsafe extern "C" fn alifRustAbstract_objectSetItem(
 
     alifRustC_objects_typeError1(3, o);
     -1
+}
+
+/// `tuple(v)`: نسخ دقيق، أو تحويل قائمة، أو سحب من مكرِّر مع تقدير حجم ثم قصّه.
+/// التخمين يُقصّ في النهاية، فالسعة الزائدة لا تبقى في الكائن.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_sequenceTuple(v: *mut c_void) -> *mut c_void {
+    use crate::AlifSizeT;
+
+    if v.is_null() {
+        return alifRustC_objects_nullError();
+    }
+    if alifRustC_objects_tupleCheckExact(v) != 0 {
+        return alifRustC_objects_newref(v);
+    }
+    if alifRustC_objects_listCheckExact(v) != 0 {
+        return alifRustC_objects_listAsTuple(v);
+    }
+
+    let it = alifRustC_objects_getIter(v);
+    if it.is_null() {
+        return core::ptr::null_mut();
+    }
+
+    let mut n = alifRustC_objects_lengthHint(v, 10);
+    if n == -1 {
+        alifRustC_objects_decref(it);
+        return core::ptr::null_mut();
+    }
+    let mut result = alifRustC_objects_tupleNew(n);
+    if result.is_null() {
+        alifRustC_objects_decref(it);
+        return core::ptr::null_mut();
+    }
+
+    let mut j: AlifSizeT = 0;
+    loop {
+        let item = alifRustC_objects_iterNext(it);
+        if item.is_null() {
+            if alifRustC_objects_errOccurred() != 0 {
+                alifRustC_objects_xdecref(result);
+                alifRustC_objects_decref(it);
+                return core::ptr::null_mut();
+            }
+            break;
+        }
+        if j >= n {
+            // النمو أسرع قليلًا من القائمة لأن الزيادة تُسترد قبل نهاية الدالة.
+            let mut newn: usize = n as usize;
+            newn += 10;
+            newn += newn >> 2;
+            if newn > (AlifSizeT::MAX as usize) {
+                alifRustC_objects_decref(item);
+                alifRustC_objects_xdecref(result);
+                alifRustC_objects_decref(it);
+                return core::ptr::null_mut();
+            }
+            n = newn as AlifSizeT;
+            if alifRustC_objects_tupleResize(&mut result, n) != 0 {
+                alifRustC_objects_decref(item);
+                alifRustC_objects_xdecref(result);
+                alifRustC_objects_decref(it);
+                return core::ptr::null_mut();
+            }
+        }
+        alifRustC_objects_tupleSetItem(result, j, item);
+        j += 1;
+    }
+
+    if j < n && alifRustC_objects_tupleResize(&mut result, j) != 0 {
+        alifRustC_objects_xdecref(result);
+        alifRustC_objects_decref(it);
+        return core::ptr::null_mut();
+    }
+
+    alifRustC_objects_decref(it);
+    result
 }
