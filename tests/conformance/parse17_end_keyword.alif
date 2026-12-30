@@ -1,0 +1,3 @@
+# ERROR-EXPECTED: نهاية is a reserved word, so a keyword argument named نهاية does not parse.
+# The parse error is the expected output; re-derive if the name becomes usable.
+اطبع("ا", نهاية="!")

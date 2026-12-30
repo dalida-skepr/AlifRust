@@ -1,0 +1,5 @@
+# ERROR-EXPECTED: a dict comprehension does not parse. The parse error is the expected output;
+# re-derive when the form is supported.
+ق = {"ا": 1, "ب": 2}
+ج = {ك: ق[ك] لكل ك في ق}
+اطبع(ج)

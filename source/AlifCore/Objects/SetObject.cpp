@@ -31,6 +31,9 @@ extern "C" {
 	AlifObject* alifRustObjects_setPop(AlifSetObject*);
 	void alifRustObjects_setDealloc(AlifObject*);
 	AlifObject* alifRustObjects_setReprLockHeld(AlifObject*);
+	AlifIntT alifRustObjects_setMergeLockHeld(AlifObject*, AlifObject*);
+	AlifIntT alifRustObjects_setUpdateDictLockHeld(AlifObject*, AlifObject*);
+	AlifIntT alifRustObjects_setUpdateIterableLockHeld(AlifObject*, AlifObject*);
 }
 
 
@@ -192,59 +195,8 @@ static AlifSizeT set_len(AlifObject* _self) {
 }
 
 static AlifIntT setMerge_lockHeld(AlifSetObject* _so, AlifObject* _otherSet) { // 578
-	AlifSetObject* other{};
-	AlifObject* key{};
-	AlifSizeT i_{};
-	SetEntry* soEntry{};
-	SetEntry* otherEntry{};
-
-	other = ALIFSET_CAST(_otherSet);
-	if (other == _so or other->used == 0)
-		return 0;
-	if ((_so->fill + other->used) * 5 >= _so->mask * 3) {
-		if (set_tableResize(_so, (_so->used + other->used) * 2) != 0)
-			return -1;
-	}
-	soEntry = _so->table;
-	otherEntry = other->table;
-
-	if (_so->fill == 0 and _so->mask == other->mask and other->fill == other->used) {
-		for (i_ = 0; i_ <= other->mask; i_++, soEntry++, otherEntry++) {
-			key = otherEntry->key;
-			if (key != nullptr) {
-				soEntry->key = ALIF_NEWREF(key);
-				soEntry->hash = otherEntry->hash;
-			}
-		}
-		_so->fill = other->fill;
-		alifAtomic_storeSizeRelaxed(&_so->used, other->used);
-		return 0;
-	}
-
-	if (_so->fill == 0) {
-		SetEntry* newtable = _so->table;
-		AlifUSizeT newMask = (AlifUSizeT)_so->mask;
-		_so->fill = other->used;
-		alifAtomic_storeSizeRelaxed(&_so->used, other->used);
-		for (i_ = other->mask + 1; i_ > 0; i_--, otherEntry++) {
-			key = otherEntry->key;
-			if (key != nullptr and key != DUMMY) {
-				set_insertClean(newtable, newMask, ALIF_NEWREF(key),
-					otherEntry->hash);
-			}
-		}
-		return 0;
-	}
-
-	for (i_ = 0; i_ <= other->mask; i_++) {
-		otherEntry = &other->table[i_];
-		key = otherEntry->key;
-		if (key != nullptr and key != DUMMY) {
-			if (set_addEntry(_so, key, otherEntry->hash))
-				return -1;
-		}
-	}
-	return 0;
+	// شوّاظ إلى alifRustObjects_setMergeLockHeld (رست): المساران السريعان والعام.
+	return alifRustObjects_setMergeLockHeld((AlifObject*)_so, _otherSet);
 }
 
 
@@ -390,45 +342,13 @@ static AlifObject* set_iter(AlifObject* _so) { // 914
 }
 
 static AlifIntT setUpdateDict_lockHeld(AlifSetObject* _so, AlifObject* _other) { // 930
-	AlifSizeT dictSize = ALIFDICT_GET_SIZE(_other);
-	if ((_so->fill + dictSize) * 5 >= _so->mask * 3) {
-		if (set_tableResize(_so, (_so->used + dictSize) * 2) != 0) {
-			return -1;
-		}
-	}
-
-	AlifSizeT pos = 0;
-	AlifObject* key{};
-	AlifObject* value{};
-	AlifHashT hash{};
-	while (_alifDict_next(_other, &pos, &key, &value, &hash)) {
-		if (set_addEntry(_so, key, hash)) {
-			return -1;
-		}
-	}
-	return 0;
+	// شوّاظ إلى alifRustObjects_setUpdateDictLockHeld (رست).
+	return alifRustObjects_setUpdateDictLockHeld((AlifObject*)_so, _other);
 }
 
 static AlifIntT setUpdateIterable_lockHeld(AlifSetObject* _so, AlifObject* _other) { // 961
-
-	AlifObject* it_ = alifObject_getIter(_other);
-	if (it_ == nullptr) {
-		return -1;
-	}
-
-	AlifObject* key_{};
-	while ((key_ = alifIter_next(it_)) != nullptr) {
-		if (set_addKey(_so, key_)) {
-			ALIF_DECREF(it_);
-			ALIF_DECREF(key_);
-			return -1;
-		}
-		ALIF_DECREF(key_);
-	}
-	ALIF_DECREF(it_);
-	//if (alifErr_occurred())
-		//return -1;
-	return 0;
+	// شوّاظ إلى alifRustObjects_setUpdateIterableLockHeld (رست).
+	return alifRustObjects_setUpdateIterableLockHeld((AlifObject*)_so, _other);
 }
 
 static AlifIntT setUpdate_lockHeld(AlifSetObject* _so, AlifObject* _other) { // 986

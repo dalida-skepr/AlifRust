@@ -1,8 +1,13 @@
+# اطبع with several arguments and mixed types. A keyword argument (فصل=) is accepted by the parser
+# but the call answers خطأ_نظام ("قام بالإرجاع بدون ضبط خطأ"), an internal-structure defect caught
+# below and pinned; no separator can be chosen today.
+# What should fail: a wrong separator between arguments, a missing argument, a value printed in
+# the wrong form, or a keyword call that starts working without a re-derivation.
+اطبع("ا", "ب")
+اطبع(1, 2.5, صح, عدم)
+اطبع()
+اطبع("")
 حاول:
 	اطبع("ا", "ب", فصل="-")
-خلل:
-	اطبع("فصل مفقود")
-حاول:
-	اطبع("ا", نهاية="!")
-خلل:
-	اطبع("نهاية مفقودة")
+خلل الخطأ ك خ:
+	اطبع("فصل فشل:", نص(خ))

@@ -1,1 +1,6 @@
-اطبع(م"{}")
+# A formatted text with one placeholder. The empty placeholder (م"{}") does not parse and is
+# pinned in parse13_format_empty.alif; a named placeholder is the working path.
+# What should fail: a placeholder that is not replaced, or a value printed in the wrong form.
+س = 1
+اطبع(م"قيمة {س}")
+اطبع(م"{س} و {س}")

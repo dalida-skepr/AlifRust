@@ -1,5 +1,8 @@
+# A function defined inside another function, called from the outer body. The original line 2 had a
+# Latin "d" in دالة, which is a typo in the program, not a parser gap: the file now parses.
+# What should fail: a nested definition that is not visible to the outer body, or a wrong return.
 دالة خارج(ن):
-	dالة داخل():
+	دالة داخل():
 		ارجع 1
 	ارجع داخل()
 اطبع(خارج(1))

@@ -1,0 +1,227 @@
+//! Set merge: `setMerge_lockHeld`, the body behind `|=`.
+//!
+//! Kept in its own module because three lanes append to `lib.rs`; one `mod` line
+//! there is cheaper to merge than another block.
+//!
+//! Read `benchmarks/eval/set-ownership-audit.md` first. The two fast paths are not
+//! optimisations to be tidied away: they are the only place a merge copies slots
+//! *without* probing, so a port that drops them still passes every program while
+//! changing which slot a key lands in, and therefore the iteration order.
+
+use core::ffi::c_void;
+
+use crate::{alifRustObjects_setAddEntry, alifRustObjects_setInsertClean};
+
+type AlifIntT = i32;
+type AlifSizeT = i64;
+
+extern "C" {
+    fn alifRustC_objects_setUsed(so: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setUsedSet(so: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_setFill(so: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setFillSet(so: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_setMask(so: *mut c_void) -> usize;
+    fn alifRustC_objects_setTable(so: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setEntry(table: *mut c_void, i: usize) -> *mut c_void;
+    fn alifRustC_objects_setEntryKey(e: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setEntrySetKey(e: *mut c_void, k: *mut c_void);
+    fn alifRustC_objects_setEntryHash(e: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setEntrySetHash(e: *mut c_void, h: AlifSizeT);
+    fn alifRustC_objects_setDummy() -> *mut c_void;
+    fn alifRustC_objects_setResize(so: *mut c_void, minUsed: AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_newref(o: *mut c_void) -> *mut c_void;
+}
+
+/// Merge `otherSet` into `so`. Both are sets, both are locked by the caller; the
+/// self-merge check is a pointer comparison, exactly as the C++ did it.
+///
+/// The resize trigger is `(fill + other.used) * 5 >= mask * 3`, which is the same
+/// expression `set_addEntry` uses, so a merge can grow the target before any key is
+/// placed. That is why the tables are read *after* the resize, not before.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setMergeLockHeld(
+    so: *mut c_void,
+    otherSet: *mut c_void,
+) -> AlifIntT {
+    if so == otherSet {
+        return 0;
+    }
+    let otherUsed = alifRustC_objects_setUsed(otherSet);
+    if otherUsed == 0 {
+        return 0;
+    }
+    if (alifRustC_objects_setFill(so) + otherUsed) * 5
+        >= (alifRustC_objects_setMask(so) as AlifSizeT) * 3
+    {
+        let soUsed = alifRustC_objects_setUsed(so);
+        if alifRustC_objects_setResize(so, (soUsed + otherUsed) * 2) != 0 {
+            return -1;
+        }
+    }
+
+    let soFill = alifRustC_objects_setFill(so);
+    let soMask = alifRustC_objects_setMask(so);
+    let otherMask = alifRustC_objects_setMask(otherSet);
+    let otherFill = alifRustC_objects_setFill(otherSet);
+    let dummy = alifRustC_objects_setDummy();
+
+    // Fast path 1: the target is empty and the tables have the same geometry, so
+    // every live slot can be copied into the same index with no probe at all.
+    // `other.fill == other.used` is what makes "key is not null" mean "key is live".
+    if soFill == 0 && soMask == otherMask && otherFill == otherUsed {
+        let soTable = alifRustC_objects_setTable(so);
+        let otherTable = alifRustC_objects_setTable(otherSet);
+        let mut i = 0usize;
+        while i <= otherMask {
+            let oe = alifRustC_objects_setEntry(otherTable, i);
+            let key = alifRustC_objects_setEntryKey(oe);
+            if !key.is_null() {
+                let se = alifRustC_objects_setEntry(soTable, i);
+                alifRustC_objects_setEntrySetKey(se, alifRustC_objects_newref(key));
+                alifRustC_objects_setEntrySetHash(se, alifRustC_objects_setEntryHash(oe));
+            }
+            i += 1;
+        }
+        alifRustC_objects_setFillSet(so, otherFill);
+        alifRustC_objects_setUsedSet(so, otherUsed);
+        return 0;
+    }
+
+    // Fast path 2: the target is empty but the geometry differs, so each live key is
+    // inserted into the new table without probing the target.
+    if soFill == 0 {
+        let newTable = alifRustC_objects_setTable(so);
+        let newMask = soMask;
+        alifRustC_objects_setFillSet(so, otherUsed);
+        alifRustC_objects_setUsedSet(so, otherUsed);
+        let otherTable = alifRustC_objects_setTable(otherSet);
+        let mut i = 0usize;
+        while i <= otherMask {
+            let oe = alifRustC_objects_setEntry(otherTable, i);
+            let key = alifRustC_objects_setEntryKey(oe);
+            if !key.is_null() && key != dummy {
+                alifRustObjects_setInsertClean(
+                    newTable,
+                    newMask,
+                    alifRustC_objects_newref(key),
+                    alifRustC_objects_setEntryHash(oe),
+                );
+            }
+            i += 1;
+        }
+        return 0;
+    }
+
+    // General case: add each live key, which takes its own reference and can still
+    // trigger a resize inside `set_addEntry`.
+    let otherTable = alifRustC_objects_setTable(otherSet);
+    let mut i = 0usize;
+    while i <= otherMask {
+        let oe = alifRustC_objects_setEntry(otherTable, i);
+        let key = alifRustC_objects_setEntryKey(oe);
+        if !key.is_null() && key != dummy {
+            if alifRustObjects_setAddEntry(so, key, alifRustC_objects_setEntryHash(oe)) != 0 {
+                return -1;
+            }
+        }
+        i += 1;
+    }
+    0
+}
+
+// ---- the two update bodies --------------------------------------------------
+//
+// The three dispatchers (`setUpdate_lockHeld`, `set_updateLocal`,
+// `set_updateInternal`) and `set_ior` stay in C++: their bodies are a branch and a
+// critical-section macro, and the macro is the lock. What moves is the work each
+// branch does.
+//
+// `setUpdateDict_lockHeld` reads the dict's size and walks it with `_alifDict_next`.
+// That is a call, not dict internals - no dict field is read here - but it is the one
+// place this lane touches the dict family, and it is recorded as such.
+
+extern "C" {
+    fn alifRustC_objects_dictGetSize(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_dictNext(
+        d: *mut c_void,
+        pos: *mut AlifSizeT,
+        key: *mut *mut c_void,
+        value: *mut *mut c_void,
+        hash: *mut AlifSizeT,
+    ) -> AlifIntT;
+    fn alifRustC_objects_objectGetIter(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_iterNext(it: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_decref(o: *mut c_void);
+    fn alifRustC_objects_hashFast(o: *mut c_void) -> AlifSizeT;
+}
+
+/// `set_addKey`: the hash, then the insert. A key that cannot be hashed returns -1
+/// with the exception already set by the hash function.
+unsafe fn setAddKey(so: *mut c_void, key: *mut c_void) -> AlifIntT {
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        return -1;
+    }
+    alifRustObjects_setAddEntry(so, key, hash)
+}
+
+/// Same resize trigger as the merge and the insert: `(fill + n) * 5 >= mask * 3`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setUpdateDictLockHeld(
+    so: *mut c_void,
+    other: *mut c_void,
+) -> AlifIntT {
+    let dictSize = alifRustC_objects_dictGetSize(other);
+    if (alifRustC_objects_setFill(so) + dictSize) * 5
+        >= (alifRustC_objects_setMask(so) as AlifSizeT) * 3
+    {
+        let soUsed = alifRustC_objects_setUsed(so);
+        if alifRustC_objects_setResize(so, (soUsed + dictSize) * 2) != 0 {
+            return -1;
+        }
+    }
+
+    let mut pos: AlifSizeT = 0;
+    loop {
+        let mut key: *mut c_void = core::ptr::null_mut();
+        let mut value: *mut c_void = core::ptr::null_mut();
+        let mut hash: AlifSizeT = 0;
+        // The C++ ignored the dict walker's own error return; so does this.
+        if alifRustC_objects_dictNext(other, &mut pos, &mut key, &mut value, &mut hash) == 0 {
+            break;
+        }
+        if alifRustObjects_setAddEntry(so, key, hash) != 0 {
+            return -1;
+        }
+    }
+    0
+}
+
+/// The iterable path, and the one every `مميزة([...])` goes through: `make_newSet`
+/// calls `set_updateLocal`, which lands here for anything that is not a set or a dict.
+/// Both references are released on every exit, including the failure exit - the C++
+/// closed the iterator before returning -1 and the key after each step.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setUpdateIterableLockHeld(
+    so: *mut c_void,
+    other: *mut c_void,
+) -> AlifIntT {
+    let it = alifRustC_objects_objectGetIter(other);
+    if it.is_null() {
+        return -1;
+    }
+    loop {
+        let key = alifRustC_objects_iterNext(it);
+        if key.is_null() {
+            break;
+        }
+        if setAddKey(so, key) != 0 {
+            alifRustC_objects_decref(it);
+            alifRustC_objects_decref(key);
+            return -1;
+        }
+        alifRustC_objects_decref(key);
+    }
+    alifRustC_objects_decref(it);
+    0
+}

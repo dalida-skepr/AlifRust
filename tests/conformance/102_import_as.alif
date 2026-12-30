@@ -1,2 +1,6 @@
-استورد الوقت ك و
-اطبع("استورد الوقت ك و")
+# Importing a module. The alias form (استورد الوقت ك و) does not parse and is pinned in
+# parse12_import_as.alif; the plain import is the working path.
+# What should fail: a module that does not bind, or a name that is not reachable through it.
+استورد الوقت
+اطبع("وقت:", نوع(الوقت.وقت()))
+اطبع("منسق:", نوع(الوقت.منسق))

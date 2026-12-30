@@ -21,6 +21,8 @@ mod long_numeric;
 
 use core::ffi::c_void;
 
+mod setupdate;
+
 type AlifIntT = i32;
 type AlifSizeT = i64;
 
