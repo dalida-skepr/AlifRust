@@ -487,6 +487,10 @@ jobs:
       # صباح اليوم بلبوس آخر. فالتوسيع قرار يُلتزم، والتقهقر بناء أحمر.
       - name: Windows conformance report
         shell: pwsh
+        # سقف زمني للخطوة: خطوة بلا سقف على عدّاء بلا مهلة تعلّق ست ساعات (تشغيلات
+        # build/ci من 8f33d677 عُلّقت في هذه الخطوة أكثر من ٣٠ دقيقة بلا نهاية).
+        # المهلة تُفشل التشغيل ولا تُحسب صفرًا، وتقرير التقدّم يسمّي البرنامج المعلّق.
+        timeout-minutes: 15
         run: |
           $bin = "winBuild\x64\Release\Alif.exe"
           if (-not (Test-Path $bin)) { throw "$bin is missing: there is nothing to run" }
@@ -505,8 +509,16 @@ jobs:
             @{ why = 'posix module';                re = 'posix|الملفات\.' }
           )
 
-          $pass = 0; $fail = 0; $skip = 0; $regressions = @()
-          foreach ($f in (Get-ChildItem tests\conformance\*.alif | Where-Object { Test-Path ($_.FullName -replace '\.alif$', '.expected') })) {
+          $pass = 0; $fail = 0; $skip = 0; $regressions = @(); $unnamed = 0
+          # ثلاثة مجلدات، لا `tests\conformance` وحدها: التقرير كان يرى ٨٠٩ من ٩٢٠
+          # برنامجًا له متوقَّع، و١٠٣ في `tests` و٨ في `examples` لم يُشغَّلوا أصلًا.
+          # ٩٣٠ − ٨٠٩ = ١٢١، و١١١ منهم لهم `.expected`: تغطية ناقصة تُقرأ كأنها نجاح.
+          $corpusDirs = @('tests', 'tests\conformance', 'examples')
+          $counts = @{}
+          foreach ($f in (Get-ChildItem -Path $corpusDirs -Filter *.alif |
+                          Where-Object { Test-Path ($_.FullName -replace '\.alif$', '.expected') })) {
+            $d = $f.Directory.Name
+            $counts[$d] = 1 + ($counts[$d] -as [int])
             $name = $f.BaseName
             $text = Get-Content $f.FullName -Raw
             $why = $null
@@ -530,6 +542,10 @@ jobs:
             # فكانت رسائل الخطأ تظهر سطرًا متأخرًا عن المتوقع في ~130 سطرًا.
             $outFile = [System.IO.Path]::GetTempFileName()
             $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $f.FullName, $outFile
+            # علامة تقدّم على القرص: خطوة تُقتل بمهلة لا تطبع آخر سطر لها في السجل،
+            # فملف التقدّم هو ما يسمّي البرنامج الذي علّق بعد فوات الوقت.
+            Set-Content -Path (Join-Path $env:RUNNER_TEMP 'windows_report_progress.txt') `
+                        -Value ("{0} | {1}" -f $name, $f.FullName) -Encoding utf8
             & cmd /c $cmdLine | Out-Null
             # `-Raw` يعيد نصًا، لكن ملفًا فارغًا أو مقروءًا بايتًا بايتًا قد يعيد
             # مصفوفة أو $null: `$outN.TrimEnd()` حينها يفشل بـ«[System.Object[]]
@@ -565,12 +581,57 @@ jobs:
             $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
             $wantN = $wantN -replace [regex]::Escape($root), '<repo>'
             $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            # الحكم قبل التشخيص: لو النصين متساويان والمقارنة تقول غير ذلك، فالعيب في
+            # المقارنة لا في المخرجات - و٦٦ فشلًا بلا سطر فرق دليل على ذلك.
+            $eqRaw = ($outN -eq $wantN)
             if ($outN.TrimEnd() -eq $wantN.TrimEnd()) {
               $pass++
               Write-Host "PASS $name"
             } else {
               $fail++
               Write-Host "FAIL $name"
+              Write-Host ("  equal_raw={0} outLen={1} wantLen={2}" -f $eqRaw, $outN.Length, $wantN.Length)
+              if ($outN.Length -gt 0 -and $wantN.Length -gt 0) {
+                $o40 = $outN.Substring(0, [Math]::Min(40, $outN.Length)) -replace "`r", '<CR>' -replace "`t", '<TAB>' -replace "`n", '<LF>'
+                $w40 = $wantN.Substring(0, [Math]::Min(40, $wantN.Length)) -replace "`r", '<CR>' -replace "`t", '<TAB>' -replace "`n", '<LF>'
+                Write-Host ("  first40 want [{0}]" -f $w40)
+                Write-Host ("  first40 got  [{0}]" -f $o40)
+              }
+              # موضع الفرق الأول بالرمز، لا الطول وحده: في run 52827506018
+              # (build/ci bbd66eb7) طُبع «FAIL» لـ٨١ من ٨٣ برنامجًا بلا سطر
+              # فرق واحد - كل سطر بعد التقسيم يتساوى عند المقارنة، والنصّان
+              # مختلفان. تقرير يقول «فشل» ولا يسمّي الموضع لا يُصلَح عنه شيء.
+              # هنا يُطبع أول موضع يختلف بمقارنة حرفية (`-ceq` على المحارف)
+              # مع رموز ما حوله وبعض الذيل، فيسمّي التشغيل التالي العطل.
+              function ShowCodes([string]$s) {
+                if ($null -eq $s -or $s.Length -eq 0) { return '<empty>' }
+                (($s.ToCharArray() | ForEach-Object {
+                  $c = [int][char]$_
+                  if ($c -lt 32 -or $c -gt 126) { 'U+{0:X4}' -f $c } else { [string][char]$c }
+                }) -join ' ')
+              }
+              # المقارنة على قطع ٤٠٩٦ حرفًا أولًا: حلقة حرف بحرف على مخرَج ١٠٠ كيلو
+              # = ١٠٠ ألف تكرار لكل فشل، وهذا سكربت تقرير لا أداة قياس.
+              $d = 0
+              $minL = [Math]::Min($outN.Length, $wantN.Length)
+              $chunk = 4096
+              while ($d + $chunk -le $minL) {
+                $a = $outN.Substring($d, $chunk)
+                $b = $wantN.Substring($d, $chunk)
+                if (-not [string]::Equals($a, $b, [StringComparison]::Ordinal)) { break }
+                $d += $chunk
+              }
+              while ($d -lt $minL -and $outN[$d] -ceq $wantN[$d]) { $d++ }
+              Write-Host ("  ordinal first difference at char {0} of {1} (want {2})" -f $d, $outN.Length, $wantN.Length)
+              $cs = [Math]::Max(0, $d - 12)
+              $octx = if ($outN.Length -gt $cs) { $outN.Substring($cs, [Math]::Min(24, $outN.Length - $cs)) } else { '' }
+              $wctx = if ($wantN.Length -gt $cs) { $wantN.Substring($cs, [Math]::Min(24, $wantN.Length - $cs)) } else { '' }
+              Write-Host ("  out  ctx codes [{0}]" -f (ShowCodes $octx))
+              Write-Host ("  want ctx codes [{0}]" -f (ShowCodes $wctx))
+              $otail = if ($outN.Length -gt 16) { $outN.Substring($outN.Length - 16) } else { $outN }
+              $wtail = if ($wantN.Length -gt 16) { $wantN.Substring($wantN.Length - 16) } else { $wantN }
+              Write-Host ("  out  tail codes [{0}]" -f (ShowCodes $otail))
+              Write-Host ("  want tail codes [{0}]" -f (ShowCodes $wtail))
               # اطبع الفرق نفسه، لا الاسم وحده: سطر واحد من الفرق يفرّق بين
               # نهايات أسطر (CRLF) وبين أرقام مختلفة، وهما عطلان في مكانين
               # مختلفين تمامًا. أول ثلاثة أسطر مختلفة فقط، مع علامة CR.
@@ -587,9 +648,14 @@ jobs:
                   $shown++
                 }
               }
+              if ($shown -eq 0) { $unnamed++ }
               if ($listed -contains $name) { $regressions += $name }
             }
           }
+          if ($unnamed -gt 0) {
+            Write-Host ("report: {0} failure(s) showed no line-level difference - the ordinal diagnostic above names their position" -f $unnamed)
+          }
+          foreach ($k in ($counts.Keys | Sort-Object)) { Write-Host ("corpus dir {0}: {1} program(s)" -f $k, $counts[$k]) }
           Write-Host ("report: {0} passed, {1} failed, {2} skipped, {3} total" -f $pass, $fail, $skip, ($pass + $fail + $skip))
           Write-Host "to widen the gate: add a passing program to scripts/windows_pass_list.txt in a commit with a reason"
           if ($regressions.Count -gt 0) {
@@ -650,6 +716,16 @@ jobs:
       # workflow's publish job, which is the single step that decides to publish.
       # A platform that publishes on its own can leave a release holding one
       # platform's binary and not the other's.
+      # يُرفع دائمًا: خطوة تُقتل بمهلة لا تطبع آخر سطر لها، فالملف هو ما يسمّي
+      # البرنامج الذي علّق - وإلا فالمعلومة الوحيدة «علّقنا» بلا اسم.
+      - name: keep the report progress marker
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-report-progress
+          path: ${{ runner.temp }}/windows_report_progress.txt
+          if-no-files-found: warn
+
       - name: keep the debug symbols
         if: always()
         uses: actions/upload-artifact@v4

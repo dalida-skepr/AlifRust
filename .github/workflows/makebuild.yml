@@ -35,6 +35,10 @@ jobs:
         run: |
           set -eu
           python3 "$GITHUB_WORKSPACE/scripts/check-bridge-signatures.py"
+          # الحارس يفحص نفسه أولًا على مدخل فاسد متعمّد: حارس لم يفشل على مخالفة
+          # معروفة ليس حارسًا. الكاشف الجديد (c_long/c_ulong في توقيع رست) كان
+          # أعمى عن نصف الشجرة قبل 8f33d677، و`--selftest` هو ما يمنع رجوع العمى.
+          python3 "$GITHUB_WORKSPACE/scripts/check-bridge-widths.py" --selftest
           python3 "$GITHUB_WORKSPACE/scripts/check-bridge-widths.py"
 
       - name: install Rust ${{ env.RUST_TOOLCHAIN }}
