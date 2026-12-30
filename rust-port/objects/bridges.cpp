@@ -505,3 +505,12 @@ extern "C" {
 		return alifErr_occurred() != 0 ? 1 : 0;
 	}
 }
+
+// ---- جسور المسارات -----------------------------------------------------------
+// من هنا لا تُضاف كتل جديدة في هذا الملف. كل لين يضيف في ملفه، ويُضمّ هنا بالترتيب.
+// الترتيب لا يهم: كل ملف مستقل ومغلق.
+#include "bridges_objects.cpp"
+#include "bridges_containers.cpp"
+#include "bridges_dict.cpp"
+#include "bridges_numbers.cpp"
+#include "bridges_lists.cpp"
