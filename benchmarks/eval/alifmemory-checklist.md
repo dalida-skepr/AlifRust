@@ -60,3 +60,30 @@ that is written here rather than discovered later.
 
 `objmem01` is the proof for 1 and 3; `alloccheck` is the proof for 2; and the router increment stays
 unproven until the driver in this file exists.
+
+## Attempt 1 at `alifMem_alloc`: 69 crashes, cause not found (2026-12-30)
+
+The port was written twice and both times the gate went from 884 passed / 0 failed to
+**815 passed / 69 failed**, every failure a segfault (`rc=139`), concentrated in programs
+that allocate and free hard: deep recursion (crashes at depth 1000, not only 5000),
+circular imports, big output.
+
+What was ruled out:
+
+- **Not the segment writer.** The second attempt kept `alif_allocSeg` in C++ and called it
+  through a bridge; the 69 crashes were identical. So the break is in the flow or in the
+  state reads, not in the size word or the index arithmetic.
+- **Not the offsets.** The startup check covers `AlifMemory` (entries 1-10) and
+  `AlifMemBlock` (19-22) and passed in both builds; a mismatch aborts init, and init ran.
+- **Not the logic.** The translated flow was compared line by line against `HEAD` and is
+  identical: zero check, align, block decision, freed-segment reuse, fit, `freeLast`,
+  `newBlock`, `toNext_block`, `allocSeg`.
+
+What is left, in the order worth testing: a state field read through the mirror that C++
+also writes on a path this port does not model; the `currentBlock->next_` write when a
+block fills; or a call into C++ that re-enters `alifMem_alloc` while the Rust frame holds a
+stale `m`/`b`. The next attempt should print the allocator state (head block, free-list
+pointer, block count, `curSegIdx`) after each of the first N allocations and diff the two
+builds - comparing state, not code, is what this attempt did not do.
+
+Both attempts were reverted; the tree went back to 884 / 0 / 0 with 11 known crashes.
