@@ -1730,3 +1730,11 @@ So anything that adds a bridge definition answers for its linkage explicitly - o
 the definition or by placing it inside the block - rather than inheriting whatever
 the surrounding file does. And when a symbol looks missing, check the name in the
 object before adding a definition: the fix is often `extern "C"`, not new code.
+
+## ١٢٣ من ١٢٧ تكرارًا هي الملف نفسه مرتين، فلا يمكن أن تختلف
+
+قياس على ١٢٧ رمزًا معرّفًا مرتين في الثنائي المشحون: ١٢٣ زوجًا مصدرهما ملف واحد بُني مرتين (آلية المفتاح: نسخة لمسار ++C ونسخة لمسار USE_RUST_COMPILER)، ومصدر واحد يعني جسمًا واحدًا بالبناء، فلا يمكن أن يختلف الجسم. أربعة أزواج فقط مصدراها ملفان مختلفان: `alifOS_fsPath` (GetPath.cpp مقابل GetPathFreeze.o)، `alifRustC_runIncref` (تصادم توقيع: ALIF_NEWREF مقابل ALIF_INCREF)، `main` (عدّاد التخصيص في مقعد القياس)، و`alifInit_posix` (يختلفان فقط في كائن الوحدة الذي يهيّئانه، وهو التفويض نفسه). الثلاثة الأولى معروفة ومُعالجة. الحصيلة: الثنائي المشحون ليس معتمدًا على ترتيب الكائنات إلا في الحالات المحددة، و`--allow-multiple-definition` يبقى آليةً لا عيبًا.
+
+## A green Linux gate does not prove the Windows build
+
+Three times in one day a real problem surfaced only because the Windows link refused what Linux accepted: a bridge whose C++ symbol lived outside the `extern "C"` block (one of six resolved, five did not), a signature collision where the bridge declared `void alifRustC_runIncref` while the definition returned `ALIF_NEWREF`, and a duplicate that MSVC refuses and GNU ld tolerates. The Windows build is not a portability chore; it is the second opinion that finds these. A green gate on Linux says nothing about them, because it never compiles the `#ifdef _WINDOWS` half and never links the fixed bridge list.
