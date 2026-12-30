@@ -1237,11 +1237,16 @@ extern "C" int32_t alifRustC_listMergeStateLayout(uint64_t* _out, int32_t _n) {
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+/* نسخة مسار رست: النسخة الأصلية في فرع ++C من الحارس نفسه (تحت)، فبلا هذا
+   الحارس تُعرَّف الدالة مرتين في بناء USE_RUST_RUNTIME=0 ويسقط التصريف
+   بـ«redefinition of sortSlice_reverse». كل بناء يرى نسخة واحدة. */
+#ifdef ALIF_RUST_RUNTIME
 static void sortSlice_reverse(SortSlice* _s, AlifSizeT _n) { // 1803
 	reverse_slice(_s->keys, &_s->keys[_n]);
 	if (_s->values != nullptr)
 		reverse_slice(_s->values, &_s->values[_n]);
 }
+#endif /* ALIF_RUST_RUNTIME */
 
 
 #ifndef ALIF_RUST_RUNTIME
