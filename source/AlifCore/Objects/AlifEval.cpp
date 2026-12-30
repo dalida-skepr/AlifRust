@@ -191,7 +191,7 @@ extern "C" void alifEvalRust_ensureHook(void) __attribute__((weak));
 #if defined(_MSC_VER)
 // مرة واحدة، وبطلب صريح: ALIF_EVAL_PROBE=1. ثلاثة مؤشرات تجيب هل القراءة من
 // العنوان صفر سببها خيط أو مفسّر غائب، بدل التخمين في التفكيك.
-extern "C" void alifEval_probeFrame(AlifThread* _thread) {
+void alifEval_probeFrame(AlifThread* _thread) {
 	static int done = 0;
 	if (done) {
 		return;
