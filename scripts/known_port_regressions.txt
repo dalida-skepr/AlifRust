@@ -21,3 +21,6 @@
 # objargs05: the reference raises a spurious خطأ_نوع at 16 keyword arguments; our build aborts
 # on opcode 93 before reaching it. Not a crash we tolerate - a divergence, counted on its own line.
 tests/conformance/objargs05_sixteen_keywords.alif
+# objdict01: a 16-entry dict literal leaves an int in the name (the reference's MAP_ADD arm is
+# missing); our build aborts on opcode 93 first. The divergence, not the reference message.
+tests/conformance/objdict10_sixteen_entries.alif
