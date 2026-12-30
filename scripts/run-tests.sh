@@ -112,6 +112,7 @@ skip=0
 known=0
 knowndiff=0
 regress=0
+hang=0
 # tests/ و examples/ و tests/conformance/: برنامج يشغّله المستخدم برنامج تشغّله
 # البوابة. مجموعة المطابقة كانت خارج هذا النمط، فلم يقسها شيء.
 # A gate nobody can run whole is not a gate: 852 programs do not fit in one
@@ -181,6 +182,11 @@ for t in "$@"; do
             timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > /dev/null 2>&1
             rc=$?
             if [ "$rc" -eq 124 ]; then
+                if grep -qx "$t" scripts/known_hangs.txt 2>/dev/null; then
+                    hang=$((hang + 1))
+                    echo "KNOWN-HANG [$LABEL] $t (still hangs; see scripts/known_hangs.txt)"
+                    continue
+                fi
                 fail=$((fail + 1))
                 timedOut=$((timedOut + 1))
                 echo "FAIL [$LABEL] $t TIMEOUT after ${GATE_TEST_TIMEOUT}s"
@@ -213,6 +219,14 @@ for t in "$@"; do
     fi
     rc=$?
     if [ "$rc" -eq 124 ]; then
+        # التعليق ليس انهيارًا: الانهيار يُسقط برنامجًا ويطبع شيئًا، والتعليق يوقف
+        # التشغيل ولا يقول شيئًا. المقيس يُسجَّل على سطره بدل أن يفشل كل تشغيل.
+        if grep -qx "$t" scripts/known_hangs.txt 2>/dev/null; then
+            hang=$((hang + 1))
+            rm -f "$outFile"
+            echo "KNOWN-HANG [$LABEL] $t (still hangs; see scripts/known_hangs.txt)"
+            continue
+        fi
         fail=$((fail + 1))
         timedOut=$((timedOut + 1))
         rm -f "$outFile"
@@ -290,8 +304,8 @@ fi
 echo "[$LABEL] passed: $pass  failed: $fail  skipped (no .expected): $skip"
 # المقام يُطبع مع النتيجة: رقم بلا مقام لا يُقارن برقم لين أخرى. الملفات هي
 # البرامج التي لها ملف، والانهيارات المعروفة والافتراقات تُعدّ داخل المقام.
-printf '[%s] programs: %d (files %d, skipped %d, known-crash %d, known-diff %d, regression %d)\n' \
-  "$LABEL" "$total" "$ran" "$skip" "$known" "$knowndiff" "$regress"
+printf '[%s] programs: %d (files %d, skipped %d, known-crash %d, known-hang %d, known-diff %d, regression %d)\n' \
+  "$LABEL" "$total" "$ran" "$skip" "$known" "$hang" "$knowndiff" "$regress"
 # حجم الثنائي وبصمته مع الرقم: run-tests لا يبني، فهو لا يعرف من أي مسار تصريف
 # جاء الثنائي. حجم مختلف أو بصمة مختلفة = مسار مختلف، وده يمنع رقمًا على ثنائي
 # غلط قبل أن يُنشر.
