@@ -1824,3 +1824,60 @@ pub unsafe extern "C" fn alifRustRun_listMergeHi(
     }
     result
 }
+
+/// `merge_at(ms, i)` — يدمج المقطعين `i` و`i+1` بعد تقليم ما لا يلزم منهما.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listMergeAt(ms: *mut MergeState, i_in: i64) -> i64 {
+    ensure_merge_layout();
+    let i = i_in as usize;
+    let mut ssa = (*ms).pending[i].base;
+    let mut na = (*ms).pending[i].len_;
+    let mut ssb = (*ms).pending[i + 1].base;
+    let mut nb = (*ms).pending[i + 1].len_;
+
+    (*ms).pending[i].len_ = na + nb;
+    if i_in == (*ms).n_ as i64 - 3 {
+        (*ms).pending[i + 1] = (*ms).pending[i + 2];
+    }
+    (*ms).n_ -= 1;
+
+    let k = alifRustRun_listGallopRight(ms, *ssb.keys, ssa.keys, na, 0);
+    if k < 0 {
+        return -1;
+    }
+    slice_advance(&mut ssa, k);
+    na -= k;
+    if na == 0 {
+        return 0;
+    }
+
+    let nb2 = alifRustRun_listGallopLeft(
+        ms,
+        *ssa.keys.add((na - 1) as usize),
+        ssb.keys,
+        nb,
+        nb - 1,
+    );
+    if nb2 <= 0 {
+        return nb2;
+    }
+    nb = nb2;
+
+    if na <= nb {
+        alifRustRun_listMergeLo(
+            ms,
+            &ssa as *const SortSlice as *const SortSlice,
+            na,
+            &ssb as *const SortSlice as *const SortSlice,
+            nb,
+        )
+    } else {
+        alifRustRun_listMergeHi(
+            ms,
+            &ssa as *const SortSlice as *const SortSlice,
+            na,
+            &ssb as *const SortSlice as *const SortSlice,
+            nb,
+        )
+    }
+}

@@ -1874,6 +1874,7 @@ static AlifSizeT merge_hi(MergeState* _ms, SortSlice _ssa, AlifSizeT _na,
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifSizeT merge_at(MergeState* _ms, AlifSizeT _i) { // 2458
 	SortSlice ssa_{}, ssb_{};
 	AlifSizeT na_{}, nb_{};
@@ -1907,6 +1908,16 @@ static AlifSizeT merge_at(MergeState* _ms, AlifSizeT _i) { // 2458
 	else
 		return merge_hi(_ms, ssa_, na_, ssb_, nb_);
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `merge_at` في رست: تقليم المقطعين ثم تفويضهما إلى merge_lo أو merge_hi. */
+extern "C" {
+int64_t alifRustRun_listMergeAt(void*, int64_t);
+}
+
+static AlifSizeT merge_at(MergeState* _ms, AlifSizeT _i) { // 2458
+	return (AlifSizeT)alifRustRun_listMergeAt((void*)_ms, (int64_t)_i);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static AlifIntT powerLoop(AlifSizeT _s1, AlifSizeT _n1, AlifSizeT _n2, AlifSizeT _n) { // 2518
 	AlifIntT result = 0;
