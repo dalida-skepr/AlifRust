@@ -35,6 +35,11 @@
     </ClCompile>
     <ClCompile Include="..\rust-port\types\bridges.cpp">
       <ObjectFileName>$(IntDir)rust_rust-port_types_bridges.obj</ObjectFileName>
+      <!-- نفس تعريف AlifCore لهذا الملف وحده: تخطيط AlifTypeObject الذي تُؤكّده
+           مرآة رست يجب أن يكون تخطيطًا واحدًا في الحل، وهذا المشروع يُبنى بـ
+           ALIF_NO_ENABLE_SHARED بينما AlifCore بـALIF_ENABLE_SHARED. التعريف
+           على الملف لا على المشروع، فبقية الملفات تبقى كما هي. -->
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);ALIF_ENABLE_SHARED</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\rust-port\types\types_switch.cpp">
       <ObjectFileName>$(IntDir)rust_rust-port_types_types_switch.obj</ObjectFileName>
