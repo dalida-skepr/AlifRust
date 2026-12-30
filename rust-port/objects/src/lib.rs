@@ -2344,6 +2344,79 @@ extern "C" {
 /// Returns 0 when the mirror matches the C++ layout, or the 1-based index of the first field
 /// that does not. Called once at memory init, so a mismatch stops every program at startup
 /// rather than corrupting the heap later.
+/// `BoolObject.cpp`: the smallest complete type, and the one with no allocation in it at
+/// all - the two values are singletons, so this slice needs no allocator and no bridge on a
+/// hot path. What stays in C++ is `bool_vectorCall`, which is argument parsing
+/// (`_ALIFARG_*` and `ALIFVECTORCALL_NARGS`) rather than type semantics; that belongs with
+/// the argument helpers, not here.
+extern "C" {
+    fn alifRustC_bool_trueObj() -> *mut c_void;
+    fn alifRustC_bool_falseObj() -> *mut c_void;
+    fn alifRustC_bool_strTrue() -> *mut c_void;
+    fn alifRustC_bool_strFalse() -> *mut c_void;
+    fn alifRustC_bool_type() -> *mut c_void;
+    fn alifRustC_bool_longOp(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> *mut c_void;
+}
+
+#[inline(always)]
+unsafe fn isBool(o: *mut c_void) -> bool {
+    (*(o as *mut AlifObjectMirror)).tp == alifRustC_bool_type()
+}
+
+/// `bool_repr`: the two values are the only ones this type owns, so the representation is a
+/// constant, not a conversion.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBool_repr(o: *mut c_void) -> *mut c_void {
+    if o == alifRustC_bool_trueObj() {
+        alifRustC_bool_strTrue()
+    } else {
+        alifRustC_bool_strFalse()
+    }
+}
+
+/// `alifBool_fromLong`: truthiness already decided by the caller, so this only picks the
+/// singleton. No allocation, which is why the allocator slice does not block this one.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBool_fromLong(ok: isize) -> *mut c_void {
+    if ok != 0 {
+        alifRustC_bool_trueObj()
+    } else {
+        alifRustC_bool_falseObj()
+    }
+}
+
+/// The three logical operators share one shape: if either operand is not a bool, the answer
+/// belongs to the long type's number methods; otherwise it is the singleton for the result.
+#[inline(always)]
+unsafe fn boolOp(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> *mut c_void {
+    if !isBool(a) || !isBool(b) {
+        return alifRustC_bool_longOp(a, b, op);
+    }
+    let at = a == alifRustC_bool_trueObj();
+    let bt = b == alifRustC_bool_trueObj();
+    let r = match op {
+        0 => at & bt,
+        1 => at | bt,
+        _ => at ^ bt,
+    };
+    alifRustBool_fromLong(r as isize)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBool_and(a: *mut c_void, b: *mut c_void) -> *mut c_void {
+    boolOp(a, b, 0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBool_or(a: *mut c_void, b: *mut c_void) -> *mut c_void {
+    boolOp(a, b, 1)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBool_xor(a: *mut c_void, b: *mut c_void) -> *mut c_void {
+    boolOp(a, b, 2)
+}
+
 /// The object header, mirrored. Same rule as the allocator's: repr(C) over exactly the
 /// C++ field order, offsets asserted at startup, direct writes afterwards. Eight crossings
 /// per reference increment became none, which is what the 11% regression was.
