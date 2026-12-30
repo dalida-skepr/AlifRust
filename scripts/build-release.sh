@@ -105,12 +105,17 @@ fi
 # الحارس: الثنائي الأقدم من أرشيف يعني ربطًا قديمًا، والقياس عليه قياس على كود
 # غير الذي عدّلته. القتل الخارجي لنداء البناء يقطع بين الأرشفة والربط ويترك هذه
 # الحالة بالضبط، فتفشل بصوت عالٍ بدل أن تُقاس.
-if [ ! -x linuxBuild/build/alif ]; then
-	echo "FATAL: linuxBuild/build/alif غير موجود - بناء مقطوع (rm -f في أوله ثم انقطاع)" >&2
+# المسارات مطلقة من $ROOT: السكربت عمل `cd linuxBuild` فوق، فـ`linuxBuild/build/alif`
+# نسبيًا كان يعني `linuxBuild/linuxBuild/build/alif` - لا يوجد أبدًا. فشل الفحص كان
+# يقرأ «بناء مقطوع» على بناء نجح، وحارس الصدأ كان `ls` على مسار غير موجود فيخرج
+# فارغًا **بصمت**، أي أنه لم يعمل قط في هذا السكربت.
+BIN_A="$ROOT/linuxBuild/build/alif"
+if [ ! -x "$BIN_A" ]; then
+	echo "FATAL: $BIN_A غير موجود - بناء مقطوع (rm -f في أوله ثم انقطاع)" >&2
 	exit 1
 fi
-NEWEST_A=$(ls -t rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
-if [ -n "${NEWEST_A:-}" ] && [ linuxBuild/build/alif -ot "$NEWEST_A" ]; then
-	echo "FATAL: linuxBuild/build/alif أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2
+NEWEST_A=$(ls -t "$ROOT"/rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
+if [ -n "${NEWEST_A:-}" ] && [ "$BIN_A" -ot "$NEWEST_A" ]; then
+	echo "FATAL: $BIN_A أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2
 	exit 1
 fi
