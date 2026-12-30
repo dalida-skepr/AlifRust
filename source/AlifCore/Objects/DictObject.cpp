@@ -85,6 +85,13 @@ static AlifIntT setItem_lockHeld(AlifDictObject*, AlifObject*, AlifObject*); // 
 #include "clinic/DictObject.cpp.h"
 
 
+/* رموز رست التي تحلّ محلّ دوال ++C في هذا الملف (مرآة DictKeysObject). */
+#if defined(ALIF_RUST_RUNTIME)
+extern "C" int64_t alifRustObjects_findEmptySlot(void*, uint64_t);
+extern "C" void alifRustObjects_dkSetIndex(void*, uint64_t, AlifSizeT);
+extern "C" AlifSizeT alifRustObjects_dkGetIndex(void*, uint64_t);
+#endif
+
 static inline AlifUSizeT uStr_getHash(AlifObject* _o) { // 399
 	return alifAtomic_loadSizeRelaxed(&ALIFASCIIOBJECT_CAST(_o)->hash);
 }
@@ -131,6 +138,10 @@ static inline void dictKeys_decRef(AlifInterpreter* _interp,
 }
 
 static inline AlifSizeT dictKeys_getIndex(const AlifDictKeysObject* _keys, AlifSizeT _i) { // 475
+#if defined(ALIF_RUST_RUNTIME)
+	/* المنقول: القراءة من رست عبر المرآة. */
+	return alifRustObjects_dkGetIndex((void*)_keys, (uint64_t)_i);
+#else
 	AlifIntT log2Size = DK_LOG_SIZE(_keys);
 	AlifSizeT ix_{};
 
@@ -149,12 +160,9 @@ static inline AlifSizeT dictKeys_getIndex(const AlifDictKeysObject* _keys, AlifS
 		ix_ = LOAD_INDEX(_keys, 32, _i);
 	}
 	return ix_;
+#endif
 }
 
-#if defined(ALIF_RUST_RUNTIME)
-extern "C" int64_t alifRustObjects_findEmptySlot(void*, uint64_t);
-extern "C" void alifRustObjects_dkSetIndex(void*, uint64_t, AlifSizeT);
-#endif
 
 static inline void dictKeys_setIndex(AlifDictKeysObject* _keys, AlifSizeT _i, AlifSizeT _ix) { // 500
 #if defined(ALIF_RUST_RUNTIME)

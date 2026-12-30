@@ -270,3 +270,10 @@ pub unsafe extern "C" fn alifRustObjects_dkSetIndex(dk: *mut c_void, i: u64, ix:
         (*(base.add((i as usize) * 4) as *mut AtomicI32)).store(ix as i32, Ordering::Relaxed);
     }
 }
+
+/// `dictKeys_getIndex`: قراءة فتحة من المرآة، بنفس عرض `log2Size` الذي يقرأه
+/// `findEmptySlot` - دالة واحدة تحكم العرضين فلا ينحرف أحدهما عن الآخر.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_dkGetIndex(dk: *mut c_void, i: u64) -> AlifSizeT {
+    dk_index(dk as *const DictKeysObject, i)
+}
