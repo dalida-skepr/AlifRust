@@ -171,6 +171,7 @@ unsafe fn dk_index(dk: *const DictKeysObject, i: u64) -> AlifSizeT {
 }
 
 const DKIX_DUMMY: AlifSizeT = -2;
+const DKIX_EMPTY: AlifSizeT = -1;
 
 #[inline]
 fn isUnusableSlot(ix: AlifSizeT) -> bool {
@@ -199,6 +200,14 @@ pub unsafe extern "C" fn alifRustObjects_findEmptySlot(dk: *mut c_void, hash: u6
 // عند 12. هذه الحقول **PLATFORM-DIVERGENT**: لا يُفترض رقمها، بل تُقاس عند
 // أول إنشاء مفاتيح وتُقارن بإزاحات ++C؛ أي فرق يُجهض العملية بدل أن يُقرأ
 // حقل في مكانه الخطأ.
+/// مدخل جدول المفاتيح: `AlifDictKeyEntry` في ++C، و`hash` أولًا.
+#[repr(C)]
+pub struct DictKeyEntry {
+    pub hash: u64,
+    pub key: *mut c_void,
+    pub value: *mut c_void,
+}
+
 #[repr(C)]
 pub struct DictKeysObject {
     pub ref_cnt: isize,          // 0   ثابت
@@ -220,9 +229,9 @@ extern "C" {
 /// إنشاء مفاتيح. يجهض عند أي فرق: قراءة حقل في إزاحة خاطئة أسوأ من التوقف.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_checkDictLayout() {
-    let mut cpp = [0i64; 10];
+    let mut cpp = [0i64; 14];
     alifRustC_objects_dkOffsets(cpp.as_mut_ptr());
-    let rust: [i64; 10] = [
+    let rust: [i64; 14] = [
         core::mem::offset_of!(DictKeysObject, ref_cnt) as i64,
         core::mem::offset_of!(DictKeysObject, log2_size) as i64,
         core::mem::offset_of!(DictKeysObject, log2_index_bytes) as i64,
@@ -233,13 +242,18 @@ pub unsafe extern "C" fn alifRustObjects_checkDictLayout() {
         core::mem::offset_of!(DictKeysObject, nentries) as i64,
         core::mem::offset_of!(DictKeysObject, indices) as i64,
         core::mem::size_of::<DictKeysObject>() as i64,
+        core::mem::offset_of!(DictKeyEntry, hash) as i64,
+        core::mem::offset_of!(DictKeyEntry, key) as i64,
+        core::mem::offset_of!(DictKeyEntry, value) as i64,
+        core::mem::size_of::<DictKeyEntry>() as i64,
     ];
-    const NAMES: [&str; 10] = [
+    const NAMES: [&str; 14] = [
         "refCnt", "log2Size", "log2IndexBytes", "kind", "mutex",
         "version", "usable", "nentries", "indices", "sizeof",
+        "entry.hash", "entry.key", "entry.value", "entry.sizeof",
     ];
     let mut i = 0;
-    while i < 10 {
+    while i < 14 {
         if cpp[i] != rust[i] {
             eprintln!(
                 "[DICT-LAYOUT] {} cpp={} rust={}",
@@ -276,4 +290,30 @@ pub unsafe extern "C" fn alifRustObjects_dkSetIndex(dk: *mut c_void, i: u64, ix:
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_dkGetIndex(dk: *mut c_void, i: u64) -> AlifSizeT {
     dk_index(dk as *const DictKeysObject, i)
+}
+
+/// `build_indicesGeneric`: بناء جدول الفتحات من مدخلات مرتّبة. يستعمل
+/// `dk_index`/`dk_setIndex` نفسيهما، فقاعدة العرض واحدة في المواضع الثلاثة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_buildIndicesGeneric(
+    dk: *mut c_void,
+    ep: *mut c_void,
+    n: AlifSizeT,
+) {
+    let keys = dk as *mut DictKeysObject;
+    let mask = dk_mask(keys);
+    let stride = core::mem::size_of::<DictKeyEntry>();
+    let mut ix: AlifSizeT = 0;
+    while ix != n {
+        let e = (ep as *const u8).add((ix as usize) * stride) as *const DictKeyEntry;
+        let hash = (*e).hash;
+        let mut i = hash & mask;
+        let mut perturb = hash;
+        while dk_index(keys, i) != DKIX_EMPTY {
+            perturb >>= 5;
+            i = mask & (i.wrapping_mul(5).wrapping_add(perturb).wrapping_add(1));
+        }
+        alifRustObjects_dkSetIndex(dk, i, ix);
+        ix += 1;
+    }
 }

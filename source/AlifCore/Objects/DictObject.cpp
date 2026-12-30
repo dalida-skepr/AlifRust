@@ -90,6 +90,7 @@ static AlifIntT setItem_lockHeld(AlifDictObject*, AlifObject*, AlifObject*); // 
 extern "C" int64_t alifRustObjects_findEmptySlot(void*, uint64_t);
 extern "C" void alifRustObjects_dkSetIndex(void*, uint64_t, AlifSizeT);
 extern "C" AlifSizeT alifRustObjects_dkGetIndex(void*, uint64_t);
+extern "C" void alifRustObjects_buildIndicesGeneric(void*, void*, AlifSizeT);
 #endif
 
 static inline AlifUSizeT uStr_getHash(AlifObject* _o) { // 399
@@ -930,7 +931,11 @@ extern "C" int64_t alifRustC_objects_dkOffsets(int64_t* _out) {
 	_out[7] = (int64_t)offsetof(DictKeysObject, nentries);
 	_out[8] = (int64_t)offsetof(DictKeysObject, indices);
 	_out[9] = (int64_t)sizeof(DictKeysObject);
-	return 10;
+	_out[10] = (int64_t)offsetof(AlifDictKeyEntry, hash);
+	_out[11] = (int64_t)offsetof(AlifDictKeyEntry, key);
+	_out[12] = (int64_t)offsetof(AlifDictKeyEntry, value);
+	_out[13] = (int64_t)sizeof(AlifDictKeyEntry);
+	return 14;
 }
 
 /* ربط C: تعريف داخل جسم الدالة يورث ربط ++C فيُمانجَل، ولا يجده الرابط. */
@@ -1147,6 +1152,10 @@ static AlifIntT insertTo_emptyDict(AlifInterpreter* _interp, AlifDictObject* _mp
 
 static void build_indicesGeneric(AlifDictKeysObject* _keys,
 	AlifDictKeyEntry* ep_, AlifSizeT _n) { // 1847
+#if defined(ALIF_RUST_RUNTIME)
+	/* المنقول: رست تبني الجدول بـdk_index/dk_setIndex نفسيهما. */
+	alifRustObjects_buildIndicesGeneric((void*)_keys, (void*)ep_, _n);
+#else
 	AlifUSizeT mask = DK_MASK(_keys);
 	for (AlifSizeT ix_ = 0; ix_ != _n; ix_++, ep_++) {
 		AlifUSizeT hash = ep_->hash;
@@ -1157,6 +1166,7 @@ static void build_indicesGeneric(AlifDictKeysObject* _keys,
 		}
 		dictKeys_setIndex(_keys, i, ix_);
 	}
+#endif
 }
 
 static void build_indicesUStr(AlifDictKeysObject* _keys,
