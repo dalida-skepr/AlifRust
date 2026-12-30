@@ -535,11 +535,15 @@ jobs:
             $rootFwd = $root -replace '\\', '/'
             # الترتيب مهم: وحّد الفاصل أولًا ثم استبدل الجذر. العكس يترك
             # 'D:\\a\\...' بلا مطابقة للجذر 'D:\a\...' (run 52765478332).
-            $outN = $out -replace '\\', '/'
+            # المسار داخل تمثيل الصفّ مُهرَّب: 'D:\\a\\...' (شرطتان لكل فاصل).
+            # فيُستبدل المزدوج أولًا ثم المفرد، وإلا صار 'D://a//' (run 52767402650).
+            $outN = $out -replace '\\\\', '/'
+            $outN = $outN -replace '\\', '/'
             $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
             $outN = $outN -replace [regex]::Escape($root), '<repo>'
             $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
-            $wantN = $want -replace '\\', '/'
+            $wantN = $want -replace '\\\\', '/'
+            $wantN = $wantN -replace '\\', '/'
             $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
             $wantN = $wantN -replace [regex]::Escape($root), '<repo>'
             $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
