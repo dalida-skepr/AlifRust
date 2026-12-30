@@ -119,7 +119,24 @@ extern "C" int alifRustC_eval_deleteName(AlifThread* _thread, AlifInterpreterFra
 			"قيمة locals اصبحت فارغة عند حذف %R", name);
 		return -1;
 	}
-	return alifObject_delItem(ns, name) != 0 ? -1 : 0;
+	if (alifObject_delItem(ns, name) == 0) {
+		return 0;
+	}
+	// A name that is not there is a NameError in the language, not the mapping's
+	// own KeyError: the C++ loop converted it at the same place, with the same
+	// message. Without the conversion the delete failed with an exception of the
+	// wrong class, and the frame unwound with no traceback and no message.
+	if (_alifErr_exceptionMatches(_thread, _alifExcKeyError_)) {
+		_alifErr_clear(_thread);
+		const char* utf8 = alifUStr_asUTF8(name);
+		if (utf8 != nullptr) {
+			_alifErr_format(_thread, _alifExcNameError_, NAME_ERROR_MSG, utf8);
+		}
+		else {
+			_alifErr_format(_thread, _alifExcNameError_, "الاسم غير معرف");
+		}
+	}
+	return -1;
 }
 
 // A new reference to an integer of any size (the i32 bridge only covers the
