@@ -33,9 +33,11 @@
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_ustr_switch.obj</ObjectFileName>
     </ClCompile>
-    <ClCompile Include="..\rust-port\types\bridges.cpp">
-      <ObjectFileName>$(IntDir)rust_rust-port_types_bridges.obj</ObjectFileName>
-    </ClCompile>
+    <!-- rust-port/types/bridges.cpp لا يُترجم هنا: التجميد لا يحتاج منافذ
+         كائن النوع، وترجمته في هذا المشروع تُبنى بـALIF_NO_ENABLE_SHARED بينما
+         AlifCore يُبنى بـALIF_ENABLE_SHARED، وتخطيط AlifTypeObject يعتمد على
+         ذلك التعريف - فيصير للهيكل تخطيطان في حل واحد ومرآة رست تطابق أحدهما.
+         الرموز تأتي من alif_all.lib، وإن غاب رمز فالربط يقول ذلك بالاسم. -->
     <ClCompile Include="..\rust-port\types\types_switch.cpp">
       <ObjectFileName>$(IntDir)rust_rust-port_types_types_switch.obj</ObjectFileName>
     </ClCompile>
