@@ -392,53 +392,11 @@ AlifSizeT alifLong_asSizeT(AlifObject* _vv) { // 575
 }
 
 
+extern "C" unsigned long alifRustLong_asUnsignedLong(AlifObject*);
+
 unsigned long alifLong_asUnsignedLong(AlifObject* vv) { // 639
-	AlifLongObject* v{};
-	unsigned long x{}, prev{};
-	AlifSizeT i{};
-
-	if (vv == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return (unsigned long)-1;
-	}
-	if (!ALIFLONG_CHECK(vv)) {
-		alifErr_setString(_alifExcTypeError_, "يتطلب وجود عدد صحيح");
-		return (unsigned long)-1;
-	}
-
-	v = (AlifLongObject*)vv;
-	if (_alifLong_isNonNegativeCompact(v)) {
-	#if SIZEOF_LONG < SIZEOF_SIZE_T
-		AlifUSizeT tmp = (AlifUSizeT)alifLong_compactValue(v);
-		unsigned long res = (unsigned long)tmp;
-		if (res != tmp) {
-			goto overflow;
-		}
-		return res;
-	#else
-		return (unsigned long)(AlifUSizeT)alifLong_compactValue(v);
-	#endif
-	}
-	if (_alifLong_isNegative(v)) {
-		alifErr_setString(_alifExcOverflowError_,
-			"لا يمكن تحويل قيمة سالبة لعدد صحيح بدون إشارة");
-		return (unsigned long)-1;
-	}
-	i = _alifLong_digitCount(v);
-	x = 0;
-	while (--i >= 0) {
-		prev = x;
-		x = (x << ALIFLONG_SHIFT) | v->longValue.digit[i];
-		if ((x >> ALIFLONG_SHIFT) != prev) {
-			goto overflow;
-		}
-	}
-	return x;
-overflow:
-	alifErr_setString(_alifExcOverflowError_,
-		"نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله "
-		"لـ cpp unsigned long");
-	return (unsigned long)-1;
+	// شوّاظ إلى alifRustLong_asUnsignedLong (رست).
+	return alifRustLong_asUnsignedLong(vv);
 }
 
 
@@ -473,20 +431,11 @@ static AlifIntT bit_lengthDigit(digit _x) { // 813
 	return alifBit_length((unsigned long)_x);
 }
 
-int64_t _alifLong_numBits(AlifObject* _vv) { // 823
-	AlifLongObject* v = (AlifLongObject*)_vv;
-	int64_t result = 0;
-	AlifSizeT ndigits{};
-	AlifIntT msdBits{};
+extern "C" int64_t alifRustLong_numBits(AlifObject*);
 
-	ndigits = _alifLong_digitCount(v);
-	if (ndigits > 0) {
-		digit msd = v->longValue.digit[ndigits - 1];
-		result = (int64_t)(ndigits - 1) * ALIFLONG_SHIFT;
-		msdBits = bit_lengthDigit(msd);
-		result += msdBits;
-	}
-	return result;
+int64_t _alifLong_numBits(AlifObject* _vv) { // 823
+	// شوّاظ إلى alifRustLong_numBits (رست).
+	return alifRustLong_numBits(_vv);
 }
 
 AlifObject* _alifLong_fromByteArray(const unsigned char* _bytes, AlifUSizeT _n,

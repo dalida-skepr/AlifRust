@@ -38,3 +38,12 @@ extern "C" {
 	AlifObject* alifRustC_objects_overflowError() { return _alifExcOverflowError_; }
 	AlifObject* alifRustC_objects_typeError() { return _alifExcTypeError_; }
 }
+
+// LongObject.cpp, third slice: the compact/negative predicates and the bit counter. All
+// three are reads of the tag or of the top digit; none allocates and none changes a count.
+#include "AlifCore_BitUtils.h"
+extern "C" {
+	AlifIntT alifRustC_objects_longIsNonNegativeCompact(AlifObject* _o) { return _alifLong_isNonNegativeCompact((AlifLongObject*)_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_longIsNegative(AlifObject* _o) { return _alifLong_isNegative((AlifLongObject*)_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_bitLength(uint64_t _x) { return alifBit_length((unsigned long)_x); }
+}

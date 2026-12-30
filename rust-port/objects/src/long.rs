@@ -39,9 +39,16 @@ extern "C" {
     fn alifRustC_objects_errSetString(exc: *mut c_void, msg: *const core::ffi::c_char);
     fn alifRustC_objects_overflowError() -> *mut c_void;
     fn alifRustC_objects_typeError() -> *mut c_void;
+    fn alifRustC_objects_longIsNonNegativeCompact(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_longIsNegative(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_bitLength(x: u64) -> AlifIntT;
 }
 
 const TYPE_ERROR_MSG: &[u8] = "يتطلب وجود عدد صحيح\0".as_bytes();
+const NEGATIVE_MSG: &[u8] =
+    "لا يمكن تحويل قيمة سالبة لعدد صحيح بدون إشارة\0".as_bytes();
+const UNSIGNED_OVERFLOW_MSG: &[u8] =
+    "نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp unsigned long\0".as_bytes();
 const SIZE_T_OVERFLOW_MSG: &[u8] =
     "نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp ssize_t\0".as_bytes();
 
@@ -211,4 +218,62 @@ pub unsafe extern "C" fn alifRustLong_asUnsignedLongMask(op: *mut c_void) -> c_u
     let val = unsignedLongMask(lo);
     alifRustC_objects_decref(lo);
     val
+}
+
+/// `_alifLong_numBits`: the digit count times the shift, plus the bit length of the top
+/// digit. No allocation, and the shift is the checked constant.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_numBits(vv: *mut c_void) -> i64 {
+    let ndigits = alifRustC_objects_longDigitCount(vv);
+    if ndigits > 0 {
+        let msd = alifRustC_objects_longDigit(vv, ndigits - 1);
+        (ndigits - 1) * ALIFLONG_SHIFT as i64 + alifRustC_objects_bitLength(msd as u64) as i64
+    } else {
+        0
+    }
+}
+
+/// `alifLong_asUnsignedLong`. Two distinct refusals, and they are not interchangeable: a
+/// negative value is a type-level mistake, a value too wide for the word is an overflow.
+/// Both return `-1` as an unsigned word, which is what the C++ returns.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_asUnsignedLong(vv: *mut c_void) -> c_ulong {
+    if vv.is_null() {
+        return c_ulong::MAX;
+    }
+    if alifRustC_objects_isLong(vv) == 0 {
+        alifRustC_objects_errSetString(
+            alifRustC_objects_typeError(),
+            TYPE_ERROR_MSG.as_ptr() as *const core::ffi::c_char,
+        );
+        return c_ulong::MAX;
+    }
+    if alifRustC_objects_longIsNonNegativeCompact(vv) != 0 {
+        return alifRustC_objects_longCompactValue(vv) as c_ulong;
+    }
+    if alifRustC_objects_longIsNegative(vv) != 0 {
+        alifRustC_objects_errSetString(
+            alifRustC_objects_overflowError(),
+            NEGATIVE_MSG.as_ptr() as *const core::ffi::c_char,
+        );
+        return c_ulong::MAX;
+    }
+
+    let mut i = alifRustC_objects_longDigitCount(vv);
+    let mut x: c_ulong = 0;
+    while {
+        i -= 1;
+        i >= 0
+    } {
+        let prev = x;
+        x = (x << ALIFLONG_SHIFT) | alifRustC_objects_longDigit(vv, i) as c_ulong;
+        if (x >> ALIFLONG_SHIFT) != prev {
+            alifRustC_objects_errSetString(
+                alifRustC_objects_overflowError(),
+                UNSIGNED_OVERFLOW_MSG.as_ptr() as *const core::ffi::c_char,
+            );
+            return c_ulong::MAX;
+        }
+    }
+    x
 }
