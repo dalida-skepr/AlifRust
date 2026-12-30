@@ -1843,27 +1843,26 @@ AlifObject* const* _alifArg_unpackKeywords(AlifObject* const* args, AlifSizeT na
 				(parser->fname == nullptr) ? "" : "()");
 		}
 		else {
-			//alifErr_format(_alifExcTypeError_,
-			//	"%.200s%s takes %s %d positional argument%s (%zd given)",
-			//	(parser->fname == nullptr) ? "function" : parser->fname,
-			//	(parser->fname == nullptr) ? "" : "()",
-			//	(minpos < maxpos) ? "at most" : "exactly",
-			//	maxpos,
-			//	(maxpos == 1) ? "" : "s",
-			//	nargs);
+			alifErr_format(_alifExcTypeError_,
+				"%.200s%s تحتاج %s %d معامل%s مكانية (المعطى %zd)",
+				(parser->fname == nullptr) ? "دالة" : parser->fname,
+				(parser->fname == nullptr) ? "" : "()",
+				(minpos < maxpos) ? "على الأكثر" : "تماماً",
+				maxpos,
+				(maxpos == 1) ? "" : "ات",
+				nargs);
 		}
 		return nullptr;
 	}
 	if (nargs < minposonly) {
-		//alifErr_format(_alifExcTypeError_,
-		//	"%.200s%s takes %s %d positional argument%s"
-		//	" (%zd given)",
-		//	(parser->fname == nullptr) ? "function" : parser->fname,
-		//	(parser->fname == nullptr) ? "" : "()",
-		//	(varpos or minposonly < maxpos) ? "at least" : "exactly",
-		//	minposonly,
-		//	minposonly == 1 ? "" : "s",
-		//	nargs);
+		alifErr_format(_alifExcTypeError_,
+			"%.200s%s تحتاج %s %d معامل%s مكاني (%zd المعطى)",
+			(parser->fname == nullptr) ? "دالة" : parser->fname,
+			(parser->fname == nullptr) ? "" : "()",
+			(varpos or minposonly < maxpos) ? "على الأقل" : "تماماً",
+			minposonly,
+			minposonly == 1 ? "" : "ات",
+			nargs);
 		return nullptr;
 	}
 
@@ -1906,11 +1905,11 @@ AlifObject* const* _alifArg_unpackKeywords(AlifObject* const* args, AlifSizeT na
 		else if (i < minpos or (maxpos <= i and i < reqlimit)) {
 			/* Less arguments than required */
 			keyword = ALIFTUPLE_GET_ITEM(kwtuple, i - posonly);
-			//alifErr_format(_alifExcTypeError_, "%.200s%s missing required "
-			//	"argument '%U' (pos %d)",
-			//	(parser->fname == nullptr) ? "function" : parser->fname,
-			//	(parser->fname == nullptr) ? "" : "()",
-			//	keyword, i + 1);
+			alifErr_format(_alifExcTypeError_, "%.200s%s معامل مطلوب "
+				"مفقود '%S' (الموقع %d)",
+				(parser->fname == nullptr) ? "دالة" : parser->fname,
+				(parser->fname == nullptr) ? "" : "()",
+				keyword, (AlifIntT)(i + 1));
 			return nullptr;
 		}
 	}
