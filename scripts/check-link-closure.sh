@@ -101,6 +101,9 @@ windows_projects() {
 		| awk '$1=="U"{s=$2; sub(/@.*/,"",s); print s}' | sort -u > "$undef"
 	for proj in winBuild/*.vcxproj; do
 		[ -f "$proj" ] || continue
+		# مشروع لا يضمّ مصدرًا من rust-port لا يملك قائمة جسور: رموزه تُحلّ من
+		# مكتبة مشروع يشير إليه، وغلطُ ذاك يظهر عنده لا هنا (Alif.vcxproj).
+		grep -q 'ClCompile Include="[^"]*rust-port' "$proj" || continue
 		local listed
 		listed=$(mktemp)
 		# مصادر المشروع + مصادر كل مشروع يشير إليه (ProjectReference): مشروع
@@ -119,6 +122,15 @@ windows_projects() {
 			local norm
 			norm=$(printf '%s' "$file" | sed 's|^\.\./||; s|^\./||; s|\\|/|g')
 			grep -qx "$norm" "$listed" && continue
+			# بدائل المنصة: posix_def_posix.cpp وposix_def_win.cpp يعرّفان نفس
+			# الأسماء، ووجود أحدهما في المشروع يعني أن الآخر ليس ناقصًا - وإلا
+			# صار الحارس يطلب تعريفين لرمز واحد، وهو نفس صنف tupleSize.
+			case "$norm" in
+				*_posix.cpp) alt="${norm%_posix.cpp}_win.cpp" ;;
+				*_win.cpp)   alt="${norm%_win.cpp}_posix.cpp" ;;
+				*)           alt="" ;;
+			esac
+			[ -n "$alt" ] && grep -qx "$alt" "$listed" && continue
 			printf 'FAIL: %s يعرّفه %s وليس في مصادر %s\n' "$sym" "$file" "$proj" >&2
 			bad=1
 		done < "$index"
