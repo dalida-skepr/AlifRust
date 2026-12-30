@@ -1,3 +1,4 @@
+# DEFECT-PIN: records a SystemError ("قام بالإرجاع بدون ضبط خطأ") from the dict constructor rather than a typed error. Re-derive when the constructor sets one.
 د = {"أ": 1}
 حاول:
 	نسخة = قاموس(د)

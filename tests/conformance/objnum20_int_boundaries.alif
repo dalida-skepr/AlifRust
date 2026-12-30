@@ -1,3 +1,4 @@
+# DEFECT-PIN: the Arabic-Indic refusal message names the internal C type AlifIntT. Re-derive when the message is rewritten.
 # Integer behaviour at the bignum boundary: arithmetic past the word size, shifts past it,
 # and parsing from text at the limits.
 اطبع(9223372036854775807 + 1)
