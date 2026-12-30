@@ -14,6 +14,15 @@
 //!
 //! Mirrors that are not part of the startup check (type-specific shapes used by one
 //! function) stay in `lib.rs` next to the code that reads them.
+//!
+//! Four mechanisms share the word "layout" in this port, and they are not competitors:
+//! `#[repr(C)]` mirrors (here and in each crate that reads a struct) are checked against
+//! `offsetof` **at startup**, and are the only kind this file holds; offset **constants**
+//! (`rust-port/types/src/layout.rs`) are checked by `layoutcheck.cpp` **at build time**;
+//! the syntax-tree mirror (`scripts/ast_mirror_gen.py`) and the types header generator
+//! **generate code** from the C++ headers, so their output cannot drift by hand. One
+//! struct may appear in more than one mechanism; none of them may skip the check that
+//! belongs to it, and a `repr(C)` mirror missing from the startup check is refused.
 
 use core::ffi::c_void;
 
