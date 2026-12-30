@@ -1389,6 +1389,29 @@ was never a parser gap.
 The rule: when a call raises the internal message, prove the arguments were
 accepted before reading the body. A missing-argument raise that is commented out
 looks exactly like a parser that returns nothing.
+## The port-or-leave threshold: 8 C++ lines deleted per new bridge
+
+A function is worth porting when the port deletes at least eight lines of C++ for
+every new bridge it needs. Below that the bridge adds more crossing than it
+removes. Report the ratio for each slice, not the size and not an impression:
+88 lines were ported in the lists family and 40 were left, so size does not
+decide.
+
+| function | C++ lines / bridges | ratio | decision |
+| --- | --- | --- | --- |
+| `list_extendFast` | 27 / 2 | 13.5 | ported |
+| `listAssSlice` | 88 / 7 | 12.6 | ported |
+| `listExtendIter` | 74 / 8 | 9.3 | ported |
+| `listRepeat` | 38 / 5 | 7.6 | ported, close to the line, a judgement call |
+| `list_reprImpl` | 40 / 7 | 5.7 | left: a wrapper around the UStr writer |
+| `list_clearImpl` | 14 / 3 | 4.7 | left: deallocation and GC protocol |
+| `list_resize` | - | - | left: raw memory management |
+| `list_popImpl` | - | - | dead code: defined, called nowhere in the repository |
+
+The threshold is evidence, not law. A function under it that sits on a startup
+path, or that is the only door to something larger, can still be ported, and the
+report says the reason out loud.
+
 ## va_list is a wall, and the hot error check is an inline that stays inline
 
 The errors/args family looks like the biggest remaining port target and is not.
