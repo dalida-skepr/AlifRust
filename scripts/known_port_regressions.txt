@@ -10,14 +10,11 @@
 # the program stops crashing and the gate says "no longer crashes" instead of
 # passing quietly - which is the signal to compare it properly and move it.
 #
-# objops02_delete_attr: DELETE_ATTR (59) has no case in the port's dispatch, so the
-# port aborts (rc 134) on `احذف ع.س` while the reference runs the program to
-# completion. The reference defect is its own thing and is recorded in
-# عيوب-الـ-C++-الأصلية.md: it runs but does not delete. Awaiting the io/readline
-# merge, which carries the ported skip.
-tests/conformance/objops02_delete_attr.alif
-#
-# objops03_dict_update: DICT_UPDATE (65) has no case in the port's dispatch, so the
-# port aborts (rc 134) on `{**أ}` while the reference merges. The reference defect -
-# it merges but shares the source dict - is recorded with the same entry above.
-tests/conformance/objops03_dict_update.alif
+
+# The list is EMPTY as of 2026-12-30: objops02_delete_attr and objops03_dict_update
+# left it when the io/readline merge landed the ported DELETE_ATTR and DICT_UPDATE
+# skip. Both now pass against the reference's own .expected, so the entry is gone
+# and the programs are ordinary tests. The reference defects behind them - `احذف ع.س`
+# does not delete, `{**أ}` shares the source dict - are recorded in
+# عيوب-الـ-C++-الأصلية.md and in defects/d10 and d11; those are the language's
+# defects, not ours.
