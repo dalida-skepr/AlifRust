@@ -1,0 +1,23 @@
+# A generator is loop-only: its type is مولد, and every method a user would reach for is absent -
+# no next, no send, no throw, no close. The only way to drive one is لكل, and a second loop after
+# the first exhausts it yields nothing. Pinned from the reference; the shipped build agrees.
+دالة عداد():
+	انتج 1
+	انتج 2
+م = عداد()
+اطبع("النوع:", نوع(م))
+لكل اسم في ["التالي", "ارسال", "اغلاق", "ارم", "عنصر", "قيمة"]:
+	حاول:
+		ع = احضر_صفة(م, اسم)
+		اطبع(اسم, نوع(ع))
+	خلل خطأ_صفة ك خ:
+		اطبع(اسم, "غائب")
+مجموع = 0
+لكل ع في م:
+	مجموع += ع
+اطبع("اول تكرار:", مجموع)
+مجموع = 0
+لكل ع في م:
+	مجموع += ع
+اطبع("ثاني تكرار:", مجموع)
+اطبع("انتهى")

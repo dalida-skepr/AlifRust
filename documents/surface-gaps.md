@@ -225,6 +225,14 @@ the handler line itself fail with خطأ_اسم. So catching "any error of this 
 choices are one exact class, a tuple of exact classes, or everything (objexc11_nested_handlers,
 objexc10_catch_all). A handler that raises inside a handler is caught by the next level out, three deep.
 
+## A generator is loop-only
+
+The type is `مولد`, and it has no methods: `التالي`, `ارسال`, `اغلاق`, `ارم`, `عنصر` and `قيمة` are all
+خطأ_صفة on it. So a generator cannot be advanced one item at a time, cannot be sent into, and cannot be
+closed early - the only way to drive one is `لكل`, and a second loop after the first exhausts it yields
+nothing (objgen13_surface). Anything that needs the next item without a loop has to build a list first,
+which loses the reason to have a generator.
+
 ## Semantics that are wrong rather than absent
 
 These are not gaps but defects, recorded so a reader does not mistake them for missing features:
