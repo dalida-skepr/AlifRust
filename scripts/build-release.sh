@@ -49,7 +49,12 @@ for f in rust-port/*/src/*.rs; do
 		exit 1
 	fi
 done
-ALIF_PGO=1 bash rust-port/build.sh
+# ALIF_PGO: صريح 0، لا 1. الملف المرتكب rust-port/eval/pgo/eval.profdata مرفوض من
+# toolchain 1.83 في كل مكان (CI ومحليًا): `unsupported instrumentation profile format
+# version`، والبناء كان بيكمّل بغير PGO ويقول PGO. الحارس في rust-port/build.sh بقى
+# يفشل لو اتعمل ALIF_PGO=1 والبروفايل مرفوض، فالثنائي المشحون هنا **غير PGO** ومكتوب
+# كذلك في التقرير. يتغيّر لـ1 بعد ما يتولّد eval.profdata بنفس toolchain الـCI.
+ALIF_PGO="${ALIF_PGO:-0}" bash rust-port/build.sh
 # المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
 # يكتمل في نافذة أمر واحدة (نافذة الحارة ١١٨ ثانية) لا يكتمل أبدًا. مع --clean
 # يبقى المسح الكامل طريقًا إلى بصمة من الصفر؛ وبدونه يُستأنف، ومبدّل الإعدادات
