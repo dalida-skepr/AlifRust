@@ -154,3 +154,11 @@
 `objmod13_math_call_errors`, `objmod14_os_calls`, `objmod15_two_namespaces`, `objmod16_import_internal_name`,
 `objmod17_own_module`, `objjson01_open_file_object`, `objbuiltin01_surface`, `objio22_absent_methods`,
 `objbyt09_ops`, `objops01_matrix`.
+
+### مجموعات الاستثناءات (`حاول`/`خلل*`)
+
+`خلل*` مابتشتغلش: المترجم يصدر `CALL_INTRINSIC_2` (52) لـ`INTRINSIC_PREP_RERAISE_STAR`
+(`Codegen.cpp:2612`)، والدالة الجوهرية نفسها غير منفّذة في المرجع — لا `prepReraiseStar` ولا جدول
+دوال ثنائية في `Intrinsics.cpp`. الدليل: `tests/conformance/195_exception_group_star.alif`،
+المرجع يطبع سطرًا واحدًا ثم يسقط بـSIGSEGV، وبورت رست يتوقف على الأمر قبل ذلك. فالقدرة غائبة من
+اللغة نفسها، لا فجوة في النقل: تنفيذها معناه تصميم دلالة جديدة لا إعادة إنتاج لغة موجودة.
