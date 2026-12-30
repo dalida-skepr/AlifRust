@@ -49,7 +49,12 @@ for f in rust-port/*/src/*.rs; do
 		exit 1
 	fi
 done
-ALIF_PGO=1 bash rust-port/build.sh
+# ALIF_PGO: صريح 0، لا 1. الملف المرتكب rust-port/eval/pgo/eval.profdata مرفوض من
+# toolchain 1.83 في كل مكان (CI ومحليًا): `unsupported instrumentation profile format
+# version`، والبناء كان بيكمّل بغير PGO ويقول PGO. الحارس في rust-port/build.sh بقى
+# يفشل لو اتعمل ALIF_PGO=1 والبروفايل مرفوض، فالثنائي المشحون هنا **غير PGO** ومكتوب
+# كذلك في التقرير. يتغيّر لـ1 بعد ما يتولّد eval.profdata بنفس toolchain الـCI.
+ALIF_PGO="${ALIF_PGO:-0}" bash rust-port/build.sh
 # المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
 # يكتمل في نافذة أمر واحدة (نافذة الحارة ١١٨ ثانية) لا يكتمل أبدًا. مع --clean
 # يبقى المسح الكامل طريقًا إلى بصمة من الصفر؛ وبدونه يُستأنف، ومبدّل الإعدادات
@@ -105,12 +110,24 @@ fi
 # الحارس: الثنائي الأقدم من أرشيف يعني ربطًا قديمًا، والقياس عليه قياس على كود
 # غير الذي عدّلته. القتل الخارجي لنداء البناء يقطع بين الأرشفة والربط ويترك هذه
 # الحالة بالضبط، فتفشل بصوت عالٍ بدل أن تُقاس.
-if [ ! -x linuxBuild/build/alif ]; then
-	echo "FATAL: linuxBuild/build/alif غير موجود - بناء مقطوع (rm -f في أوله ثم انقطاع)" >&2
+# المسارات مطلقة من $ROOT: السكربت عمل `cd linuxBuild` فوق، فـ`linuxBuild/build/alif`
+# نسبيًا كان يعني `linuxBuild/linuxBuild/build/alif` - لا يوجد أبدًا. فشل الفحص كان
+# يقرأ «بناء مقطوع» على بناء نجح، وحارس الصدأ كان `ls` على مسار غير موجود فيخرج
+# فارغًا **بصمت**، أي أنه لم يعمل قط في هذا السكربت.
+BIN_A="$ROOT/linuxBuild/build/alif"
+if [ ! -x "$BIN_A" ]; then
+	echo "FATAL: $BIN_A غير موجود - بناء مقطوع (rm -f في أوله ثم انقطاع)" >&2
 	exit 1
 fi
-NEWEST_A=$(ls -t rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
-if [ -n "${NEWEST_A:-}" ] && [ linuxBuild/build/alif -ot "$NEWEST_A" ]; then
-	echo "FATAL: linuxBuild/build/alif أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2
+NEWEST_A=$(ls -t "$ROOT"/rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
+# الحارس لازم يتكلم: حارس بصفر إخراج لا يُعرف أشتغل أم لا، وقد كان معطّلًا فعلًا
+# هنا (مسار نسبي بعد cd). سطر واحد يثبت أنه قارن.
+if [ -z "${NEWEST_A:-}" ]; then
+	echo "build-release: تحذير - لا أرشيف رست تحت $ROOT/rust-port/*/target/release - الحارس لم يقارن شيئًا" >&2
+else
+	echo "build-release: guard - binary $(stat -c %s "$BIN_A" 2>/dev/null || echo 0) bytes, newest archive $NEWEST_A ($(stat -c %s "$NEWEST_A" 2>/dev/null || echo 0) bytes)"
+fi
+if [ -n "${NEWEST_A:-}" ] && [ "$BIN_A" -ot "$NEWEST_A" ]; then
+	echo "FATAL: $BIN_A أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2
 	exit 1
 fi

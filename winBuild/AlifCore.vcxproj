@@ -404,6 +404,32 @@
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_objects_bridges.obj</ObjectFileName>
     </ClCompile>
+    <!-- جسور objects انقسمت إلى ملف لكل لين (bridges_abstract/container/dict/
+         exceptions/lists/numeric/objects) في Makefile عبر wildcard، والقائمة هنا
+         بقيت على الملف القديم وحده: ١٠٥ رمزًا غير محلول في ربط ويندوز
+         (alifRustC_objects_isTypeType، callOneArg، longDigitCount ...) لأن ملفات
+         الجسور لم تُترجم أصلًا. كل ملف يُصرَّف باسم كائن مشتق من مساره، كالقاعدة أعلاه. -->
+    <ClCompile Include="..\rust-port\objects\bridges_abstract.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_abstract.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_container.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_container.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_dict.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_dict.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_exceptions.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_exceptions.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_lists.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_lists.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_numeric.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_numeric.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_objects.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_objects.obj</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="..\rust-port\objects\switch.cpp">
       <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
            they all default to the same bridges.obj in one IntDir: with /MP

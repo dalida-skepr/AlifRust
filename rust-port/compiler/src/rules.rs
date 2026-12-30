@@ -37,28 +37,28 @@ extern "C" {
 // bridged. Ported by hand, line for line, from the C++ source.
 #[inline]
 unsafe fn dict_lookupArg(_dict: *mut c_void, _name: *mut c_void) -> AlifIntT {
-    let v = alifRustC_alifDict_getItemWithError(_dict, _name);
+    let v = alifRustC_Main_alifDict_getItemWithError(_dict, _name);
     if v.is_null() {
         return ERROR;
     }
-    alifRustC_alifLong_asLong(v)
+    alifRustC_Main_alifLong_asLong(v)
 }
 
 // Static helper inside AlifCompile.cpp; ported by hand.
 #[inline]
 unsafe fn list2dict(_list: *mut c_void) -> *mut c_void {
-    let dict = alifRustC_alifDict_new();
+    let dict = alifRustC_Main_alifDict_new();
     if dict.is_null() { return core::ptr::null_mut(); }
-    let n = alifRustC_alifList_size(_list);
+    let n = alifRustC_Main_alifList_size(_list);
     let mut i: i64 = 0;
     while i < n {
-        let v = alifRustC_alifLong_fromSizeT(i);
+        let v = alifRustC_Main_alifLong_fromSizeT(i);
         if v.is_null() {
             alifRustC_decref(dict);
             return core::ptr::null_mut();
         }
         let k = alifRustC_listGetItem(_list, i);
-        if alifRustC_alifDict_setItem(dict, k, v) < 0 {
+        if alifRustC_Main_alifDict_setItem(dict, k, v) < 0 {
             alifRustC_decref(v);
             alifRustC_decref(dict);
             return core::ptr::null_mut();
@@ -72,14 +72,14 @@ unsafe fn list2dict(_list: *mut c_void) -> *mut c_void {
 #[inline]
 unsafe fn dict_byType(_src: *mut c_void, _scopeType: AlifIntT, _flag: AlifIntT, _offset: i64) -> *mut c_void {
     let mut i = _offset;
-    let dest = alifRustC_alifDict_new();
+    let dest = alifRustC_Main_alifDict_new();
     if dest.is_null() { return core::ptr::null_mut(); }
-    let sortedKeys = alifRustC_alifDict_keys(_src);
+    let sortedKeys = alifRustC_Main_alifDict_keys(_src);
     if sortedKeys.is_null() {
         alifRustC_decref(dest);
         return core::ptr::null_mut();
     }
-    if alifRustC_alifList_sort(sortedKeys) != 0 {
+    if alifRustC_Main_alifList_sort(sortedKeys) != 0 {
         alifRustC_decref(sortedKeys);
         alifRustC_decref(dest);
         return core::ptr::null_mut();
@@ -88,30 +88,30 @@ unsafe fn dict_byType(_src: *mut c_void, _scopeType: AlifIntT, _flag: AlifIntT, 
     let mut keyI: i64 = 0;
     while keyI < numKeys {
         let k = alifRustC_listGetItem(sortedKeys, keyI);
-        let v = alifRustC_alifDict_getItemWithError(_src, k);
+        let v = alifRustC_Main_alifDict_getItemWithError(_src, k);
         if v.is_null() {
-            if alifRustC_alifErr_occurred().is_null() {
-                alifRustC_alifErr_setObject(_alifExcKeyError_, k);
+            if alifRustC_Main_alifErr_occurred().is_null() {
+                alifRustC_Main_alifErr_setObject(_alifExcKeyError_, k);
             }
             alifRustC_decref(sortedKeys);
             alifRustC_decref(dest);
             return core::ptr::null_mut();
         }
-        let vi = alifRustC_alifLong_asLong(v);
-        if vi == -1 && !alifRustC_alifErr_occurred().is_null() {
+        let vi = alifRustC_Main_alifLong_asLong(v);
+        if vi == -1 && !alifRustC_Main_alifErr_occurred().is_null() {
             alifRustC_decref(sortedKeys);
             alifRustC_decref(dest);
             return core::ptr::null_mut();
         }
         if alifRustC_symbolToScope(vi as i64) == _scopeType || (vi as i64 & _flag as i64) != 0 {
-            let item = alifRustC_alifLong_fromSizeT(i);
+            let item = alifRustC_Main_alifLong_fromSizeT(i);
             if item.is_null() {
                 alifRustC_decref(sortedKeys);
                 alifRustC_decref(dest);
                 return core::ptr::null_mut();
             }
             i += 1;
-            if alifRustC_alifDict_setItem(dest, k, item) < 0 {
+            if alifRustC_Main_alifDict_setItem(dest, k, item) < 0 {
                 alifRustC_decref(sortedKeys);
                 alifRustC_decref(item);
                 alifRustC_decref(dest);
@@ -130,16 +130,16 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(mut _c: *mut c_void, mu
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut localFlags = &mut AlifCompilerFlags{flags:0,featureVersion:0} as *mut AlifCompilerFlags;
-    cc.constCache = alifRustC_alifDict_new();
+    cc.constCache = alifRustC_Main_alifDict_new();
         if (cc.constCache.is_null()) {
         return ERROR;
     }
-    cc.stack = alifRustC_alifList_new(0);
+    cc.stack = alifRustC_Main_alifList_new(0);
         if (cc.stack.is_null()) {
         return ERROR;
     }
     cc.filename = alifRustC_newref(_filename);
-        if (alifRustC_alifFuture_fromAST(_mod,_filename,&mut cc.future as *mut _ as *mut c_void) == 0) {
+        if (alifRustC_Core_alifFuture_fromAST(_mod,_filename,&mut cc.future as *mut _ as *mut c_void) == 0) {
         return ERROR;
     }
         if _flags.is_null() {
@@ -151,13 +151,13 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setup(mut _c: *mut c_void, mu
     cc.flags = core::ptr::read(_flags);
     cc.optimize = if _optimize == - 1 { alifRustC_getConfigOptimizationLevel() } else { _optimize };
     cc.saveNestedSeqs = false;
-        if (alifRustC_alifAST_optimize(_mod,_astMem,cc.optimize,merged) == 0) {
+        if (alifRustC_Core_alifAST_optimize(_mod,_astMem,cc.optimize,merged) == 0) {
         return ERROR;
     }
-    cc.st = alifRustC_alifSymtable_build(_mod,_filename,&mut cc.future as *mut _ as *mut c_void);
+    cc.st = alifRustC_Core_alifSymtable_build(_mod,_filename,&mut cc.future as *mut _ as *mut c_void);
         if cc.st == core::ptr::null_mut() {
                 if (alifRustP_errOccurred() == 0) {
-            alifRustC_alifErr_setString(alifRustC_excSystemError(),"لا يوجد جدول اسماء\0".as_ptr() as *const u8);
+            alifRustC_Main_alifErr_setString(alifRustC_excSystemError(),"لا يوجد جدول اسماء\0".as_ptr() as *const u8);
         }
         return ERROR;
     }
@@ -170,12 +170,12 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_free(mut _c: *mut c_void) -> 
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
         if (!cc.st.is_null()) {
-        alifRustC_alifSymtable_free(cc.st);
+        alifRustC_Core_alifSymtable_free(cc.st);
     }
     alifRustC_xdecref(cc.filename);
     alifRustC_xdecref(cc.constCache);
     alifRustC_xdecref(cc.stack);
-    alifRustC_alifMem_dataFree(c);
+    alifRustC_Main_alifMem_dataFree(c);
     ()
 }
 
@@ -197,7 +197,7 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_unitFree(mut _u: *mut c_void)
     alifRustC_clearObj(&mut (uu.private_) as *mut *mut c_void as *mut c_void);
     alifRustC_clearObj(&mut (uu.staticAttributes) as *mut *mut c_void as *mut c_void);
     alifRustC_clearObj(&mut (uu.deferredAnnotations) as *mut *mut c_void as *mut c_void);
-    alifRustC_alifMem_dataFree(u as *mut c_void);
+    alifRustC_Main_alifMem_dataFree(u as *mut c_void);
     ()
 }
 
@@ -207,7 +207,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_maybeAddStaticAttributeT
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut attr_value = alifRustAST_compVal(_e);
-        if (*(attr_value as *mut AlifPToken)).type_!= NameK || alifRustC_astAttrCtx(_e)!= Store ||(alifRustC_alifUStr_equalToUTF8(alifRustAST_nameOf(attr_value),"هذا\0".as_ptr()) == 0) {
+        if (*(attr_value as *mut AlifPToken)).type_!= NameK || alifRustC_astAttrCtx(_e)!= Store ||(alifRustC_Main_alifUStr_equalToUTF8(alifRustAST_nameOf(attr_value),"هذا\0".as_ptr()) == 0) {
         return SUCCESS;
     }
     let mut stackSize = alifRustC_listGetSize(cc.stack);
@@ -215,9 +215,9 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_maybeAddStaticAttributeT
     let mut i = stackSize - 1;
         while i >= 0 {
             let mut capsule = alifRustC_listGetItem(cc.stack,i);
-        let mut u = alifRustC_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;
+        let mut u = alifRustC_Main_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;
                 if (*u).scopeType == Compiler_Scope_Class {
-            if alifRustC_alifSet_add((*u).staticAttributes,alifRustC_astAttrAttr(_e)) == -1 { return ERROR; }
+            if alifRustC_Main_alifSet_add((*u).staticAttributes,alifRustC_astAttrAttr(_e)) == -1 { return ERROR; }
             break;
         }
             i -= 1;
@@ -244,28 +244,28 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setQualname(mut _c: *mut c_vo
         let mut mangled: *mut AlifObject = core::ptr::null_mut();
         let mut capsule: *mut AlifObject = core::ptr::null_mut();
         capsule = alifRustC_listGetItem(cc.stack,stackSize - 1);
-        parent = alifRustC_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;
+        parent = alifRustC_Main_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;
                 if (*parent).scopeType == Compiler_Scope_Annotations {
                         if stackSize == 2 {
                 (*u).metadata.qualname = alifRustC_newref((*u).metadata.name);
                 return SUCCESS;
             }
             capsule = alifRustC_listGetItem(cc.stack,stackSize - 2);
-            parent = alifRustC_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;
+            parent = alifRustC_Main_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;
         }
                 if (*u).scopeType == Compiler_Scope_Function || (*u).scopeType == Compiler_Scope_Async_Function || (*u).scopeType == Compiler_Scope_Class {
-            mangled = alifRustC_alif_mangle((*parent).private_,(*u).metadata.name);
+            mangled = alifRustC_Core_alif_mangle((*parent).private_,(*u).metadata.name);
                         if mangled.is_null() {
                 return ERROR;
             }
-            scope = alifRustC_alifST_getScope((*parent).ste,mangled);
+            scope = alifRustC_Core_alifST_getScope((*parent).ste,mangled);
             alifRustC_decref(mangled);
             if scope == -1 { return ERROR; }
                         if scope == GLOBAL_EXPLICIT { forceGlobal = 1; }
         }
                 if forceGlobal == 0 {
                         if (*parent).scopeType == Compiler_Scope_Function || (*parent).scopeType == Compiler_Scope_Async_Function || (*parent).scopeType == Compiler_Scope_Lambda {
-                base = alifRustC_alifUStr_concat((*parent).metadata.qualname,alifRustC_str_dotLocals());
+                base = alifRustC_Main_alifUStr_concat((*parent).metadata.qualname,alifRustC_str_dotLocals());
                                 if base == core::ptr::null_mut() {
                     return ERROR;
                 }
@@ -275,12 +275,12 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_setQualname(mut _c: *mut c_vo
         }
     }
         if base!= core::ptr::null_mut() {
-        name = alifRustC_alifUStr_concat(base,alifRustC_latin1Chr(b'.' as i8));
+        name = alifRustC_Main_alifUStr_concat(base,alifRustC_latin1Chr(b'.' as i8));
         alifRustC_decref(base);
                 if name == core::ptr::null_mut() {
             return ERROR;
         }
-        alifRustC_alifUStr_append((&mut name as *mut _ as *mut c_void),(*u).metadata.name);
+        alifRustC_Main_alifUStr_append((&mut name as *mut _ as *mut c_void),(*u).metadata.name);
                 if name == core::ptr::null_mut() {
             return ERROR;
         }
@@ -300,7 +300,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_addConst(mut _c: *mut c_
         if key == core::ptr::null_mut() {
         return ERROR as i64;
     }
-    let mut arg = alifRustC__alifCompiler_dictAddObj((*cc.u_).metadata.consts,key);
+    let mut arg = alifRustC_Core__alifCompiler_dictAddObj((*cc.u_).metadata.consts,key);
     alifRustC_decref(key);
     arg
 }
@@ -311,7 +311,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(mut _c: *mut 
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut u: *mut CompilerUnit = core::ptr::null_mut();
-    u = alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64 as *mut c_void) as *mut c_void as *mut CompilerUnit;
+    u = alifRustC_Main_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64 as *mut c_void) as *mut c_void as *mut CompilerUnit;
         if u.is_null() {
         return ERROR;
     }
@@ -323,7 +323,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(mut _c: *mut 
         (*u).metadata.posOnlyArgCount = 0;
         (*u).metadata.kwOnlyArgCount = 0;
     }
-    (*u).ste = alifRustC__alifSymtable_lookup(cc.st,_key);
+    (*u).ste = alifRustC_Core__alifSymtable_lookup(cc.st,_key);
         if ((*u).ste.is_null()) {
         alifRustCompiler_compiler_unitFree(u as *mut c_void);
         return ERROR;
@@ -341,7 +341,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(mut _c: *mut 
     }
         if (alifRustC_steNeedsClassClosure((*u).ste) != 0) {
         let mut res: i64 = 0;
-        res = alifRustC__alifCompiler_dictAddObj((*u).metadata.cellvars,alifRustC_idClass());
+        res = alifRustC_Core__alifCompiler_dictAddObj((*u).metadata.cellvars,alifRustC_idClass());
                 if res < 0 {
             alifRustCompiler_compiler_unitFree(u as *mut c_void);
             return ERROR;
@@ -349,7 +349,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(mut _c: *mut 
     }
         if (alifRustC_steNeedsClassDict((*u).ste) != 0) {
         let mut res: i64 = 0;
-        res = alifRustC__alifCompiler_dictAddObj((*u).metadata.cellvars,alifRustC_idClassDict());
+        res = alifRustC_Core__alifCompiler_dictAddObj((*u).metadata.cellvars,alifRustC_idClassDict());
                 if res < 0 {
             alifRustCompiler_compiler_unitFree(u as *mut c_void);
             return ERROR;
@@ -360,7 +360,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(mut _c: *mut 
         alifRustCompiler_compiler_unitFree(u as *mut c_void);
         return ERROR;
     }
-    (*u).metadata.fasthidden = alifRustC_alifDict_new();
+    (*u).metadata.fasthidden = alifRustC_Main_alifDict_new();
         if ((*u).metadata.fasthidden.is_null()) {
         alifRustCompiler_compiler_unitFree(u as *mut c_void);
         return ERROR;
@@ -368,19 +368,19 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(mut _c: *mut 
     (*u).nfBlocks = 0;
     (*u).inInlinedComp = 0;
     (*u).metadata.firstLineno = _lineno;
-    (*u).metadata.consts = alifRustC_alifDict_new();
+    (*u).metadata.consts = alifRustC_Main_alifDict_new();
         if ((*u).metadata.consts.is_null()) {
         alifRustCompiler_compiler_unitFree(u as *mut c_void);
         return ERROR;
     }
-    (*u).metadata.names = alifRustC_alifDict_new();
+    (*u).metadata.names = alifRustC_Main_alifDict_new();
         if ((*u).metadata.names.is_null()) {
         alifRustCompiler_compiler_unitFree(u as *mut c_void);
         return ERROR;
     }
     (*u).deferredAnnotations = core::ptr::null_mut();
         if _scopeType == Compiler_Scope_Class {
-        (*u).staticAttributes = alifRustC_alifSet_new(core::ptr::null_mut());
+        (*u).staticAttributes = alifRustC_Main_alifSet_new(core::ptr::null_mut());
                 if ((*u).staticAttributes.is_null()) {
             alifRustCompiler_compiler_unitFree(u as *mut c_void);
             return ERROR;
@@ -388,14 +388,14 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(mut _c: *mut 
     } else {
         (*u).staticAttributes = core::ptr::null_mut();
     }
-    (*u).instrSequence =alifRustC__alifInstructionSequence_new();
+    (*u).instrSequence =alifRustC_Core__alifInstructionSequence_new();
         if ((*u).instrSequence.is_null()) {
         alifRustCompiler_compiler_unitFree(u as *mut c_void);
         return ERROR;
     }
         if (!cc.u_.is_null()) {
-        let mut capsule = alifRustC_alifCapsule_new(cc.u_ as *mut c_void,capsule_name(),core::ptr::null_mut());
-                if capsule.is_null() || alifRustC_alifList_append(cc.stack,capsule)< 0 {
+        let mut capsule = alifRustC_Main_alifCapsule_new(cc.u_ as *mut c_void,capsule_name(),core::ptr::null_mut());
+                if capsule.is_null() || alifRustC_Main_alifList_append(cc.stack,capsule)< 0 {
             alifRustC_xdecref(capsule);
             alifRustCompiler_compiler_unitFree(u as *mut c_void);
             return ERROR;
@@ -418,7 +418,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_enterScope(mut _c: *mut 
 pub unsafe extern "C" fn alifRustCompiler__alifCompiler_exitScope(mut _c: *mut c_void) -> () {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
-    let mut exc = alifRustC_alifErr_getRaisedException();
+    let mut exc = alifRustC_Main_alifErr_getRaisedException();
     let mut nestedSeq = core::ptr::null_mut();
         if cc.saveNestedSeqs {
         nestedSeq = (*cc.u_).instrSequence;
@@ -428,12 +428,12 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_exitScope(mut _c: *mut c
     let mut n = alifRustC_listGetSize(cc.stack)- 1;
         if n >= 0 {
         let mut capsule = alifRustC_listGetItem(cc.stack,n);
-        cc.u_ = alifRustC_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;
-                if alifRustC_alifSequence_delItem(cc.stack,n)< 0 {
+        cc.u_ = alifRustC_Main_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;
+                if alifRustC_Main_alifSequence_delItem(cc.stack,n)< 0 {
 
         }
                 if nestedSeq!= core::ptr::null_mut() {
-                        if alifRustC__alifInstructionSequence_addNested((*cc.u_).instrSequence,nestedSeq)< 0 {
+                        if alifRustC_Core__alifInstructionSequence_addNested((*cc.u_).instrSequence,nestedSeq)< 0 {
 
             }
         }
@@ -441,7 +441,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_exitScope(mut _c: *mut c
         cc.u_ = core::ptr::null_mut();
     }
     alifRustC_xdecref(nestedSeq);
-    alifRustC_alifErr_setRaisedException(exc);
+    alifRustC_Main_alifErr_setRaisedException(exc);
     ()
 }
 
@@ -490,24 +490,24 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_topFBlock(mut _c: *mut c
 pub unsafe extern "C" fn alifRustCompiler_compiler_codegen(mut _c: *mut c_void, mut _mod: *mut c_void) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
-    if alifRustC__alifCodegen_enterAnonymousScope(c,_mod) == -1 { return ERROR; }
+    if alifRustC_Core__alifCodegen_enterAnonymousScope(c,_mod) == -1 { return ERROR; }
     match alifRustC_astModuleType(_mod) {
         ModuleK => {
         {
             let mut stmts = alifRustC_astModuleBody(_mod);
-            if {let mut _loc: AlifSourceLocation = core::mem::zeroed(); alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void); alifRustC__alifCodegen_body(c,&_loc as *const _ as *const u8,stmts,core::ptr::null_mut())} == -1 { return ERROR; }
+            if {let mut _loc: AlifSourceLocation = core::mem::zeroed(); alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void); alifRustC_Core__alifCodegen_body(c,&_loc as *const _ as *const u8,stmts,core::ptr::null_mut())} == -1 { return ERROR; }
         }
         }
         InteractiveK => {
         {
             cc.interactive = 1;
             let mut stmts = alifRustC_astInteractiveBody(_mod);
-            if {let mut _loc: AlifSourceLocation = core::mem::zeroed(); alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void); alifRustC__alifCodegen_body(c,&_loc as *const _ as *const u8,stmts,1 as *mut c_void)} == -1 { return ERROR; }
+            if {let mut _loc: AlifSourceLocation = core::mem::zeroed(); alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void); alifRustC_Core__alifCodegen_body(c,&_loc as *const _ as *const u8,stmts,1 as *mut c_void)} == -1 { return ERROR; }
         }
         }
         ExpressionK => {
         {
-            if alifRustC__alifCodegen_expression(c,alifRustC_astExpressionBody(_mod)) == -1 { return ERROR; }
+            if alifRustC_Core__alifCodegen_expression(c,alifRustC_astExpressionBody(_mod)) == -1 { return ERROR; }
         }
         }
         _ => {
@@ -544,11 +544,11 @@ pub unsafe extern "C" fn alifRustCompiler_compiler_mod(mut _c: *mut c_void, mut 
 pub unsafe extern "C" fn alifRustCompiler__alifCompiler_getRefType(mut _c: *mut c_void, mut _name: *mut c_void) -> i32 {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
-        if (*cc.u_).scopeType == Compiler_Scope_Class &&((alifRustC__alifUStr_equalToASCIIString(_name, b"__class__\0".as_ptr()) != 0)|| (alifRustC__alifUStr_equalToASCIIString(_name, b"__classDict__\0".as_ptr()) != 0)) {
+        if (*cc.u_).scopeType == Compiler_Scope_Class &&((alifRustC_Core__alifUStr_equalToASCIIString(_name, b"__class__\0".as_ptr()) != 0)|| (alifRustC_Core__alifUStr_equalToASCIIString(_name, b"__classDict__\0".as_ptr()) != 0)) {
         return CELL;
     }
     let mut ste = (*cc.u_).ste;
-    let mut scope = alifRustC_alifST_getScope(ste,_name);
+    let mut scope = alifRustC_Core_alifST_getScope(ste,_name);
         if scope == 0 {
         alifRustC_errFormat6(alifRustC_excSystemError(),"alifST_getScope(الاسم=%R)فشل: نطاق غير معروف في الوحدة %S(%R);الاسماء: %R;الاسماء-المحلية: %R;الاسماء-العامة: %R\0".as_ptr() as *const u8,_name,(*cc.u_).metadata.name,alifRustC_steId(ste),alifRustC_steSymbols(ste),(*cc.u_).metadata.varnames,(*cc.u_).metadata.names);
         return ERROR;
@@ -591,15 +591,15 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_lookupArg(mut _c: *mut c
 pub unsafe extern "C" fn alifRustCompiler__alifCompiler_staticAttributesTuple(mut _c: *mut c_void) -> *mut c_void {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
-    let mut staticAttributesUnsorted = alifRustC_alifSequence_list((*cc.u_).staticAttributes);
+    let mut staticAttributesUnsorted = alifRustC_Main_alifSequence_list((*cc.u_).staticAttributes);
         if staticAttributesUnsorted == core::ptr::null_mut() {
         return core::ptr::null_mut();
     }
-        if alifRustC_alifList_sort(staticAttributesUnsorted)!= 0 {
+        if alifRustC_Main_alifList_sort(staticAttributesUnsorted)!= 0 {
         alifRustC_decref(staticAttributesUnsorted);
         return core::ptr::null_mut();
     }
-    let mut static_attributes = alifRustC_alifSequence_tuple(staticAttributesUnsorted);
+    let mut static_attributes = alifRustC_Main_alifSequence_tuple(staticAttributesUnsorted);
     alifRustC_decref(staticAttributesUnsorted);
     static_attributes
 }
@@ -621,11 +621,11 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_resolveNameOp(mut _c: *m
         * _optype = Compiler_Op_DeRef;
         }
         LOCAL => {
-                if (alifRustC_alifST_isFunctionLike((*cc.u_).ste) != 0) {
+                if (alifRustC_Core_alifST_isFunctionLike((*cc.u_).ste) != 0) {
             * _optype = Compiler_Op_Fast;
         } else {
             let mut item: *mut c_void = core::ptr::null_mut();
-            if alifRustC_alifDict_getItemRef((*cc.u_).metadata.fasthidden,_mangled,(&mut item as *mut _ as *mut c_void)) == -1 { return ERROR; }
+            if alifRustC_Main_alifDict_getItemRef((*cc.u_).metadata.fasthidden,_mangled,(&mut item as *mut _ as *mut c_void)) == -1 { return ERROR; }
                         if item == alifRustC_alifTrue() {
                 * _optype = Compiler_Op_Fast;
             }
@@ -633,7 +633,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_resolveNameOp(mut _c: *m
         }
         }
         GLOBAL_IMPLICIT => {
-                if (alifRustC_alifST_isFunctionLike((*cc.u_).ste) != 0) {
+                if (alifRustC_Core_alifST_isFunctionLike((*cc.u_).ste) != 0) {
             * _optype = Compiler_Op_Global;
         }
         }
@@ -645,7 +645,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_resolveNameOp(mut _c: *m
         }
     }
         if * _optype!= Compiler_Op_Fast {
-        * _arg = alifRustC__alifCompiler_dictAddObj(dict,_mangled);
+        * _arg = alifRustC_Core__alifCompiler_dictAddObj(dict,_mangled);
         if * _arg == -1 { return ERROR; }
     }
     SUCCESS
@@ -662,48 +662,48 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_tweakInlinedComprehensio
     let mut v: *mut AlifObject = core::ptr::null_mut();
     let mut pos = 0;
     let mut hash: i64 = 0;
-    while (alifRustC_alifDict_next(alifRustC_steSymbols(_entry),(&mut pos as *mut _ as *mut c_void),(&mut k as *mut _ as *mut c_void),(&mut v as *mut _ as *mut c_void),(&mut hash as *mut _ as *mut c_void)) != 0) {
-        let mut symbol = alifRustC_alifLong_asLong(v);
+    while (alifRustC_Core__alifDict_next(alifRustC_steSymbols(_entry),(&mut pos as *mut _ as *mut c_void),(&mut k as *mut _ as *mut c_void),(&mut v as *mut _ as *mut c_void),(&mut hash as *mut _ as *mut c_void)) != 0) {
+        let mut symbol = alifRustC_Main_alifLong_asLong(v);
         if symbol == -1 { return ERROR; }
         let mut scope = alifRustC_symbolToScope(symbol as i64);
-        let mut outsymbol = alifRustC__alifST_getSymbol((*cc.u_).ste,k);
+        let mut outsymbol = alifRustC_Core__alifST_getSymbol((*cc.u_).ste,k);
         if outsymbol == -1 { return ERROR; }
         let mut outsc = alifRustC_symbolToScope(outsymbol as i64);
                 if (scope!= outsc&&scope!= FREE&&!(scope == CELL&&outsc == FREE))|| in_class_block != 0 {
                         if (*_state).tempSymbols == core::ptr::null_mut() {
-                (*_state).tempSymbols = alifRustC_alifDict_new();
+                (*_state).tempSymbols = alifRustC_Main_alifDict_new();
                                 if (*_state).tempSymbols == core::ptr::null_mut() {
                     return ERROR;
                 }
             }
-                        if alifRustC_alifDict_setItem(alifRustC_steSymbols((*cc.u_).ste),k,v)< 0 {
+                        if alifRustC_Main_alifDict_setItem(alifRustC_steSymbols((*cc.u_).ste),k,v)< 0 {
                 return ERROR;
             }
-            let mut outv = alifRustC_alifLong_fromLong(outsymbol as i64 as *mut c_void);
+            let mut outv = alifRustC_Main_alifLong_fromLong(outsymbol as i64 as *mut c_void);
                         if outv == core::ptr::null_mut() {
                 return ERROR;
             }
-            let mut res = alifRustC_alifDict_setItem((*_state).tempSymbols,k,outv);
+            let mut res = alifRustC_Main_alifDict_setItem((*_state).tempSymbols,k,outv);
             alifRustC_decref(outv);
             if res == -1 { return ERROR; }
         }
                 if (((symbol & DEF_LOCAL) != 0) &&!(((symbol & DEF_NONLOCAL) != 0)))|| in_class_block != 0 {
-                        if (alifRustC_alifST_isFunctionLike((*cc.u_).ste) == 0) {
+                        if (alifRustC_Core_alifST_isFunctionLike((*cc.u_).ste) == 0) {
                 let mut orig: *mut c_void = core::ptr::null_mut();
-                                if alifRustC_alifDict_getItemRef((*cc.u_).metadata.fasthidden,k,(&mut orig as *mut _ as *mut c_void))< 0 {
+                                if alifRustC_Main_alifDict_getItemRef((*cc.u_).metadata.fasthidden,k,(&mut orig as *mut _ as *mut c_void))< 0 {
                     return ERROR;
                 }
                                 if orig!= alifRustC_alifTrue() {
-                                        if alifRustC_alifDict_setItem((*cc.u_).metadata.fasthidden,k,alifRustC_alifTrue())< 0 {
+                                        if alifRustC_Main_alifDict_setItem((*cc.u_).metadata.fasthidden,k,alifRustC_alifTrue())< 0 {
                         return ERROR;
                     }
                                         if (*_state).fastHidden == core::ptr::null_mut() {
-                        (*_state).fastHidden = alifRustC_alifSet_new(core::ptr::null_mut());
+                        (*_state).fastHidden = alifRustC_Main_alifSet_new(core::ptr::null_mut());
                                                 if (*_state).fastHidden == core::ptr::null_mut() {
                             return ERROR;
                         }
                     }
-                                        if alifRustC_alifSet_add((*_state).fastHidden,k)< 0 {
+                                        if alifRustC_Main_alifSet_add((*_state).fastHidden,k)< 0 {
                         return ERROR;
                     }
                 }
@@ -724,20 +724,20 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_revertInlinedComprehensi
         let mut v: *mut AlifObject = core::ptr::null_mut();
         let mut pos = 0;
         let mut hash2: i64 = 0;
-        while (alifRustC_alifDict_next((*_state).tempSymbols,(&mut pos as *mut _ as *mut c_void),(&mut k as *mut _ as *mut c_void),(&mut v as *mut _ as *mut c_void),(&mut hash2 as *mut _ as *mut c_void)) != 0) {
-                        if (alifRustC_alifDict_setItem(alifRustC_steSymbols((*cc.u_).ste),k,v) != 0) {
+        while (alifRustC_Core__alifDict_next((*_state).tempSymbols,(&mut pos as *mut _ as *mut c_void),(&mut k as *mut _ as *mut c_void),(&mut v as *mut _ as *mut c_void),(&mut hash2 as *mut _ as *mut c_void)) != 0) {
+                        if (alifRustC_Main_alifDict_setItem(alifRustC_steSymbols((*cc.u_).ste),k,v) != 0) {
                 return ERROR;
             }
         }
         alifRustC_clearObj(&mut ((*_state).tempSymbols) as *mut *mut c_void as *mut c_void);
     }
         if !(*_state).fastHidden.is_null() {
-        while alifRustC_alifSet_size((*_state).fastHidden)> 0 {
-            let mut k = alifRustC_alifSet_pop((*_state).fastHidden);
+        while alifRustC_Main_alifSet_size((*_state).fastHidden)> 0 {
+            let mut k = alifRustC_Main_alifSet_pop((*_state).fastHidden);
                         if k == core::ptr::null_mut() {
                 return ERROR;
             }
-                        if (alifRustC_alifDict_setItem((*cc.u_).metadata.fasthidden,k,alifRustC_alifFalse()) != 0) {
+                        if (alifRustC_Main_alifDict_setItem((*cc.u_).metadata.fasthidden,k,alifRustC_alifFalse()) != 0) {
                 alifRustC_decref(k);
                 return ERROR;
             }
@@ -753,7 +753,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_revertInlinedComprehensi
 pub unsafe extern "C" fn alifRustCompiler__alifCompiler_maybeMangle(mut _c: *mut c_void, mut _name: *mut c_void) -> *mut c_void {
     let c = _c;
     let cc = &mut *(_c as *mut AlifCompiler);
-    return alifRustC_alif_maybeMangle((*cc.u_).private_,(*cc.u_).ste,_name);
+    return alifRustC_Core_alif_maybeMangle((*cc.u_).private_,(*cc.u_).ste,_name);
     core::ptr::null_mut()
 }
 
@@ -836,7 +836,7 @@ pub unsafe extern "C" fn alifRustCompiler_compute_codeFlags(mut _c: *mut c_void)
     let cc = &mut *(_c as *mut AlifCompiler);
     let mut ste = (*cc.u_).ste;
     let mut flags = 0;
-        if (alifRustC_alifST_isFunctionLike(ste) != 0) {
+        if (alifRustC_Core_alifST_isFunctionLike(ste) != 0) {
         flags |= CO_NEWLOCALS | CO_OPTIMIZED;
                 if alifRustC_steNested(ste) != 0 { flags |= CO_NESTED; }
                 if (alifRustC_steGenerator(ste) != 0) &&(alifRustC_steCoroutine(ste) == 0) { flags |= CO_GENERATOR; }
@@ -864,7 +864,7 @@ pub unsafe extern "C" fn alifRustCompiler__alifCompiler_optimizeAndAssemble(mut 
         if codeFlags < 0 {
         return core::ptr::null_mut();
     }
-        if alifRustC__alifCodegen_addReturnAtEnd(c,_addNone)< 0 {
+        if alifRustC_Core__alifCodegen_addReturnAtEnd(c,_addNone)< 0 {
         return core::ptr::null_mut();
     }
     return alifRustCompiler_optimizeAndAssemble_codeUnit(u as *mut c_void,constCache,codeFlags,filename);
@@ -877,12 +877,12 @@ pub unsafe extern "C" fn alifRustCompiler_const_cacheInsert(mut _constCache: *mu
         if _o == alifRustC_alifNone() || _o == alifRustC_ellipsis() {
         return _o;
     }
-    let mut key_ = alifRustC__alifCode_constantKey(_o);
+    let mut key_ = alifRustC_Main__alifCode_constantKey(_o);
         if key_ == core::ptr::null_mut() {
         return core::ptr::null_mut();
     }
     let mut t_: *mut c_void = core::ptr::null_mut();
-    let mut res = alifRustC_alifDict_setDefaultRef(_constCache,key_,key_,(&mut t_ as *mut _ as *mut c_void));
+    let mut res = alifRustC_Main_alifDict_setDefaultRef(_constCache,key_,key_,(&mut t_ as *mut _ as *mut c_void));
         if res!= 0 {
         alifRustC_decref(key_);
         return t_;
@@ -921,7 +921,7 @@ pub unsafe extern "C" fn alifRustCompiler_const_cacheInsert(mut _constCache: *mu
                 if len_ == 0 {
             return key_;
         }
-        let mut tuple = alifRustC_alifTuple_new(len_);
+        let mut tuple = alifRustC_Main_alifTuple_new(len_);
                 if tuple == core::ptr::null_mut() {
             alifRustC_decref(key_);
             return core::ptr::null_mut();
@@ -930,7 +930,7 @@ pub unsafe extern "C" fn alifRustCompiler_const_cacheInsert(mut _constCache: *mu
         let mut pos_: i64 = 0;
         let mut item: *mut c_void = core::ptr::null_mut();
         let mut hash: *mut c_void = core::ptr::null_mut();
-        while (alifRustC__alifSet_nextEntry(_o,(&mut pos_ as *mut _ as *mut c_void),(&mut item as *mut _ as *mut c_void),(&mut hash as *mut _ as *mut c_void))) != 0 {
+        while (alifRustC_Core__alifSet_nextEntry(_o,(&mut pos_ as *mut _ as *mut c_void),(&mut item as *mut _ as *mut c_void),(&mut hash as *mut _ as *mut c_void))) != 0 {
             let mut k_ = alifRustCompiler_const_cacheInsert(_constCache,item,_recursive);
                         if k_ == core::ptr::null_mut() {
                 alifRustC_decref(tuple);
@@ -947,7 +947,7 @@ pub unsafe extern "C" fn alifRustCompiler_const_cacheInsert(mut _constCache: *mu
             alifRustC_tupleSetItem(tuple,i_,u_);
             i_ += 1;
         }
-        let mut new_ = alifRustC_alifFrozenSet_new(tuple);
+        let mut new_ = alifRustC_Main_alifFrozenSet_new(tuple);
         alifRustC_decref(tuple);
                 if new_ == core::ptr::null_mut() {
             alifRustC_decref(key_);
@@ -984,23 +984,23 @@ pub unsafe extern "C" fn alifRustCompiler_optimizeAndAssemble_codeUnit(mut u: *m
             if consts == core::ptr::null_mut() {
             break 'done;
         }
-        g = alifRustC_alifCFG_fromInstructionSequence((*(u as *mut CompilerUnit)).instrSequence);
+        g = alifRustC_Core_alifCFG_fromInstructionSequence((*(u as *mut CompilerUnit)).instrSequence);
             if g == core::ptr::null_mut() {
             break 'done;
         }
         nlocals = alifRustC_dictGetSize((*(u as *mut CompilerUnit)).metadata.varnames) as i32;
         nparams = alifRustC_listGetSize(alifRustC_steVarNames((*(u as *mut CompilerUnit)).ste)) as i32;
-            if alifRustC_alifCFG_optimizeCodeUnit(g,consts,const_cache,nlocals,nparams,(*(u as *mut CompilerUnit)).metadata.firstLineno)< 0 {
+            if alifRustC_Core_alifCFG_optimizeCodeUnit(g,consts,const_cache,nlocals,nparams,(*(u as *mut CompilerUnit)).metadata.firstLineno)< 0 {
             break 'done;
         }
-            if alifRustC_alifCFG_optimizedCFGToInstructionSequence(g,&mut (*(u as *mut CompilerUnit)).metadata as *mut _ as *mut c_void,_codeFlags,(&mut stackDepth as *mut _ as *mut c_void),(&mut nLocalsPlus as *mut _ as *mut c_void),(&mut optimizedInstrs as *mut _ as *mut c_void))< 0 {
+            if alifRustC_Core_alifCFG_optimizedCFGToInstructionSequence(g,&mut (*(u as *mut CompilerUnit)).metadata as *mut _ as *mut c_void,_codeFlags,(&mut stackDepth as *mut _ as *mut c_void),(&mut nLocalsPlus as *mut _ as *mut c_void),(&mut optimizedInstrs as *mut _ as *mut c_void))< 0 {
             break 'done;
         }
-        co = alifRustC_alifAssemble_makeCodeObject(&mut (*(u as *mut CompilerUnit)).metadata as *mut _ as *mut c_void,const_cache,consts,stackDepth,(&mut optimizedInstrs as *mut _ as *mut c_void),nLocalsPlus,_codeFlags,filename);
+        co = alifRustC_Core_alifAssemble_makeCodeObject(&mut (*(u as *mut CompilerUnit)).metadata as *mut _ as *mut c_void,const_cache,consts,stackDepth,(&mut optimizedInstrs as *mut _ as *mut c_void),nLocalsPlus,_codeFlags,filename);
         break 'done;
     }
     alifRustC_xdecref(consts);
-    alifRustC_alifInstructionSequence_fini((&mut optimizedInstrs as *mut _ as *mut c_void));
-    alifRustC_alifCFGBuilder_free(g);
+    alifRustC_Core_alifInstructionSequence_fini((&mut optimizedInstrs as *mut _ as *mut c_void));
+    alifRustC_Core_alifCFGBuilder_free(g);
     co
 }

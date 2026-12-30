@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""جسران بنفس الاسم وتوقيعين مختلفين = اختطاف صامت لدلالة لين تانية.
+
+`--allow-multiple-definition` في ربط لينكس لا يكشف المكرر، بل **يختار واحدًا بهدوء**.
+حدث فعلًا: `alifRustC_objects_errSetString(AlifObject*, const char*)` في
+`bridges_numeric.cpp` و`(AlifIntT, const char*)` في `bridges_abstract.cpp`؛ الرابط أخذ
+واحدًا، فنداءات لين الأرقام مرّرت مؤشر استثناء فقُرئ كـ«نوع» (المؤشر ≠ ٠) ⇒ `ValueError`
+بدل `OverflowError`. برنامجان سقطا في البوابة، لا في الربط.
+
+الفحص **بالتوقيع لا بالاسم**: نفس الاسم بنفس التوقيع في ملفين مكرر أيضًا، لكنه ليس
+اختطافًا؛ نفس الاسم بتوقيعين مختلفين هو العيب.
+
+الخروج: 0 نضيف، 1 تعارض توقيعات، 2 تعذّر الفحص.
+"""
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RUST = os.path.join(ROOT, 'rust-port')
+
+# تعريف: نوع الإرجاع + الاسم + الأقواس + جسم يبدأ بـ{
+DEF = re.compile(
+    r'([A-Za-z_][A-Za-z0-9_\s\*]*?)\b(alifRustC_[A-Za-z0-9_]+|_alif[A-Za-z0-9_]+)\s*'
+    r'\(([^;{}()]*)\)\s*\{', re.S)
+
+
+def strip_names(params):
+    """يشيل أسماء المعاملات ويبقي الأنواع: `AlifObject* _o` ⇒ `AlifObject*`."""
+    out = []
+    for p in params.split(','):
+        p = ' '.join(p.split())
+        if not p or p == 'void':
+            out.append(p)
+            continue
+        parts = p.split(' ')
+        if len(parts) > 1 and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', parts[-1]):
+            parts = parts[:-1]
+        out.append(' '.join(parts))
+    return ', '.join(out)
+
+
+def main():
+    seen = {}
+    files = 0
+    defs = 0
+    for dirpath, _, names in os.walk(RUST):
+        if 'target' in dirpath.split(os.sep):
+            continue
+        for n in sorted(names):
+            if not n.endswith('.cpp') or not (n.startswith('bridges') or n.startswith('switch')):
+                continue
+            path = os.path.join(dirpath, n)
+            rel = os.path.relpath(path, ROOT)
+            text = open(path, encoding='utf-8', errors='replace').read()
+            files += 1
+            for m in DEF.finditer(text):
+                ret, name, params = m.group(1), m.group(2), m.group(3)
+                sig = '%s (%s)' % (' '.join(ret.split()), strip_names(params))
+                defs += 1
+                seen.setdefault(name, []).append((rel, sig))
+
+    clashes = {n: v for n, v in seen.items() if len({s for _, s in v}) > 1}
+    if clashes:
+        print('FATAL: %d symbol(s) defined with different signatures:' % len(clashes),
+              file=sys.stderr)
+        for name in sorted(clashes):
+            print('  %s' % name, file=sys.stderr)
+            for rel, sig in clashes[name]:
+                print('    %s: %s' % (rel, sig), file=sys.stderr)
+        print('  The linker takes one of them silently (--allow-multiple-definition) and the '
+              'other lane calls it with the wrong shape.', file=sys.stderr)
+        return 1
+    print('check-bridge-signatures: %d definitions in %d bridge files, no name carries two '
+          'signatures' % (defs, files))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

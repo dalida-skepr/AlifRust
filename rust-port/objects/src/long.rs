@@ -164,7 +164,11 @@ pub unsafe extern "C" fn alifRustLong_asSizeT(vv: *mut c_void) -> AlifSizeT {
     if !over {
         if x <= SIZET_MAX as u64 {
             return (x as AlifSizeT) * (sign as AlifSizeT);
-        } else if sign < 0 && x == ABS_SIZET_MIN {
+        // `x` is `c_ulong`: 32 bits on MSVC, 64 on LP64. `ABS_SIZET_MIN` is `u64`
+        // everywhere (`ALIF_SIZET_MIN` is `i64` on both), so the comparison widens the
+        // accumulator instead of the constant - a bare `c_ulong`/`u64` comparison does
+        // not compile on MSVC at all.
+        } else if sign < 0 && x as u64 == ABS_SIZET_MIN {
             return AlifSizeT::MIN;
         }
     }

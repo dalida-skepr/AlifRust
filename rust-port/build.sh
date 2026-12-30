@@ -74,7 +74,29 @@ echo "== cargo: eval"
 # few percent. Never instrument the shipped build: the instrumented link needs
 # libprofiler_builtins with --whole-archive and belongs only in a training build.
 if [ "${ALIF_PGO:-0}" = "1" ]; then
-	( cd "$HERE/eval" && RUSTFLAGS="-Cprofile-use=$HERE/eval/pgo/eval.profdata" cargo build --release )
+	# ALIF_PGO=1 يطلب تحسينًا، والطلب اللي بيسقط لغير PGO بصمت أسوأ من عدم الطلب:
+	# على runner الـCI الـprofdata المرتكب مرفوض (`unsupported instrumentation profile
+	# format version`) والبناء بيكمّل ويقول «تم بناء لغة ألف بنجاح»، فالثنائي المشحون
+	# غير PGO والتقرير بيقول PGO. الحل: التحذير يبقى خطأ.
+	echo "== cargo: eval (PGO: $HERE/eval/pgo/eval.profdata)"
+	_pgo_log="$(mktemp)"
+	set +e
+	( cd "$HERE/eval" && RUSTFLAGS="-Cprofile-use=$HERE/eval/pgo/eval.profdata" cargo build --release ) >"$_pgo_log" 2>&1
+	_pgo_rc=$?
+	set -e
+	cat "$_pgo_log"
+	if [ "$_pgo_rc" -ne 0 ]; then
+		rm -f "$_pgo_log"
+		exit "$_pgo_rc"
+	fi
+	if grep -qiE "unsupported instrumentation profile|invalid.*profile data|ignoring profile|profile data.*(invalid|ignored)" "$_pgo_log"; then
+		echo "FATAL: ALIF_PGO=1 والبروفايل مرفوض - البناء كان هيسقط إلى غير PGO بصمت." >&2
+		grep -iE "profil" "$_pgo_log" | head -3 >&2
+		echo "  أعد توليد rust-port/eval/pgo/eval.profdata بنفس toolchain الـCI، أو اكتب ALIF_PGO=0 صريحًا وسمِّ الثنائي غير PGO." >&2
+		rm -f "$_pgo_log"
+		exit 1
+	fi
+	rm -f "$_pgo_log"
 else
 	( cd "$HERE/eval" && cargo build --release )
 fi

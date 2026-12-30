@@ -7,6 +7,7 @@
 
 mod cell;
 mod code;
+mod descr;
 mod layout;
 mod method;
 pub use layout::*;
@@ -14,6 +15,7 @@ pub use layout::*;
 mod range;
 
 mod long;
+mod exceptions;
 mod long_numeric;
 
 use core::ffi::c_void;
@@ -2713,6 +2715,12 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     if rangeBad != 0 {
         return rangeBad + 30;
     }
+
+    // The base-exception struct, indices 40-47: this lane's own range.
+    let excBad = exceptions::layoutCheck();
+    if excBad != 0 {
+        return excBad + 40;
+    }
     if code::unitSizeMismatch() != 0 {
         return 40;
     }
@@ -2739,6 +2747,12 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     let methBad = method::layoutMismatch();
     if methBad != 0 {
         return methBad + 200;
+    }
+
+    // The descriptor shapes.
+    let descrBad = descr::layoutMismatch();
+    if descrBad != 0 {
+        return descrBad + 220;
     }
     0
 }

@@ -183,9 +183,11 @@ int alifRustC_tupleCheck(AlifObject* _o) {
 	return ALIFTUPLE_CHECK(_o) ? 1 : 0;
 }
 
-int64_t alifRustC_tupleSize(AlifObject* _o) {
-	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
-}
+/* التعريف في ustr/bridges.cpp وحده: الملفان يُصرَّفان في الهدف نفسه على ويندوز،
+   فتعريفان كانا يمرّان على لينكس بـ--allow-multiple-definition ويظهران هناك
+   LNK2005: alifRustC_tupleSize already defined. النسخة الباقية هي التي تُصرَّف في
+   مسار «المحلل وحده» أيضًا، فالحذف من هنا لا يترك رمزًا غير معرَّف. */
+extern int64_t alifRustC_tupleSize(AlifObject* _o);
 
 
 AlifObject* alifRustC_sequenceTuple(AlifObject* _o) {
