@@ -6416,7 +6416,26 @@ AlifIntT alifUStrWriter_writeString(AlifUStrWriter* _writer,
 #endif
 }
 
+/* جسور `_alifUStrWriter_finish` لرست: الدوال الثلاث ساكنة هنا، فالمغلِّف يجب أن
+   يكون في هذا الملف. تُنادى مرة واحدة لكل عملية تنسيق، لا لكل وحدة. */
+extern "C" {
+AlifObject* alifRustC_ustrEmpty(void) { return uStr_getEmpty(); }
+AlifObject* alifRustC_ustrResizeCompact(AlifObject* _uStr, int64_t _length) {
+	return resize_compact(_uStr, (AlifSizeT)_length);
+}
+AlifObject* alifRustC_ustrResult(AlifObject* _uStr) { return uStr_result(_uStr); }
+void alifRustC_ustrDecRef(AlifObject* _o) { ALIF_DECREF(_o); }
+}
+
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifObject* alifRustUStr_writerFinish(void*);
+#endif
+
 AlifObject* _alifUStrWriter_finish(AlifUStrWriter* _writer) { // 13809
+#if defined(ALIF_RUST_USTR)
+	/* المنقول: الحالات كلها في رست؛ المخزن والموضع من إزاحات ++C. */
+	return alifRustUStr_writerFinish((void*)_writer);
+#else
 	AlifObject* str{};
 
 	if (_writer->pos == 0) {
@@ -6442,6 +6461,7 @@ AlifObject* _alifUStrWriter_finish(AlifUStrWriter* _writer) { // 13809
 	}
 
 	return uStr_result(str);
+#endif
 }
 
 AlifObject* alifUStrWriter_finish(AlifUStrWriter* _writer) { // 13884

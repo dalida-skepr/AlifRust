@@ -2830,3 +2830,39 @@ pub unsafe extern "C" fn alifRustUStr_writerWriteObjStr(w: *mut c_void, obj: P) 
     alifRustC_xdecref(s);
     res
 }
+
+extern "C" {
+    fn alifRustC_ustrResizeCompact(o: P, n: i64) -> P;
+    fn alifRustC_ustrResult(o: P) -> P;
+    fn alifRustC_ustrDecRef(o: P);
+}
+
+/// `_alifUStrWriter_finish`: إنهاء الكاتب وإرجاع النص المبني.
+///
+/// الحالات كما في ++C: موضع صفر يعني نصًا فارغًا (مع تحرير المخزن)، والكاتب
+/// للقراءة فقط يُرجع مخزنه كما هو، والنص الأطول من الموضع يُقصّ بـresize_compact
+/// قبل `uStr_result` (التي قد تُرجع النص نفسه إن كان مناسبًا).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_writerFinish(w: *mut c_void) -> P {
+    let o = writer_offsets();
+    let p = w as *mut u8;
+    let pos = *wp::<i64>(p, o.pos);
+    if pos == 0 {
+        *wp::<P>(p, o.buffer) = std::ptr::null_mut();
+        return alifRustC_ustrEmpty();
+    }
+    let mut s = *wp::<P>(p, o.buffer);
+    *wp::<P>(p, o.buffer) = std::ptr::null_mut();
+    if *wp::<u8>(p, o.readonly) != 0 {
+        return s;
+    }
+    if alifRustC_ustrLen(s) != pos {
+        let s2 = alifRustC_ustrResizeCompact(s, pos);
+        if s2.is_null() {
+            alifRustC_ustrDecRef(s);
+            return std::ptr::null_mut();
+        }
+        s = s2;
+    }
+    alifRustC_ustrResult(s)
+}
