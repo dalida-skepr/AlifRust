@@ -67,6 +67,17 @@ BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
 
+# أداة التجميد تُبنى بـtest -x وحده، فتبقى قديمة لو وُجدت: وحدات مجمّدة قديمة
+# تُخبز في الثنائي بلا أن يتغيّر شيء ظاهر.
+if [ -x build/freezemodule ] || [ -x linuxBuild/build/freezemodule ]; then
+	FREEZE_BIN=$( [ -x linuxBuild/build/freezemodule ] && echo linuxBuild/build/freezemodule || echo build/freezemodule )
+	NEWEST_A=$(ls -t rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
+	if [ -n "${NEWEST_A:-}" ] && [ "$FREEZE_BIN" -ot "$NEWEST_A" ]; then
+		echo "FATAL: $FREEZE_BIN أقدم من $NEWEST_A - أعد بناء أداة التجميد قبل القياس" >&2
+		exit 1
+	fi
+fi
+
 # قبل المجموعة لا بعدها: تأكيد سلبي لا يمكن أن يفشل يجعل كل ما بعده أقل صدقًا،
 # وتكلفة الفحص تنفيذ سكربت واحد. يقرأ tests/conformance/*.alif بنفسه.
 if ! python3 "$ROOT/scripts/check-negative-assertions.py"; then

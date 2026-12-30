@@ -4,6 +4,22 @@
 # extra defines is a different binary whose numbers do not belong in the same
 # table (see rust-port/NOTES.md, "The one canonical benchmark build").
 set -euo pipefail
+
+# cargo قد لا يكون على PATH بعد إعادة تشغيل البيئة، فيموت البناء عند
+# rust-port/build.sh:27 بـ"cargo: command not found" - فشلٌ يبدو كفشل شيفرة
+# وليس فشل بيئة. يُصلَح هنا مرة واحدة.
+if ! command -v cargo >/dev/null 2>&1; then
+	export PATH="$HOME/.cargo/bin:$PATH"
+	if [ -d /workspace/toolchain/cargo/bin ]; then
+		export RUSTUP_HOME="${RUSTUP_HOME:-/workspace/toolchain/rustup}"
+		export CARGO_HOME="${CARGO_HOME:-/workspace/toolchain/cargo}"
+		export PATH="/workspace/toolchain/cargo/bin:$PATH"
+	fi
+fi
+if ! command -v cargo >/dev/null 2>&1; then
+	echo "FATAL: cargo غير موجود على PATH - هذه مشكلة بيئة لا شيفرة" >&2
+	exit 1
+fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
@@ -25,6 +41,7 @@ if [ "$CLEAN" = 1 ]; then
 	echo "build-release: --clean: every object is deleted before building"
 	find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
 	rm -f linuxBuild/build/alif
+rm -f linuxBuild/build/freezemodule
 elif [ -d linuxBuild/build/obj ] && [ -n "$(find linuxBuild/build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
 	echo "build-release: resuming an existing build (pass --clean for a from-zero build)"
 fi
