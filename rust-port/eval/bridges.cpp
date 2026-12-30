@@ -306,7 +306,9 @@ extern "C" void* alifRustC_eval_codeName(AlifInterpreterFrame* _frame, int _i) {
 // instead of one bridge call per name lookup. The length comes back with the
 // pointer because Rust indexing past the end is undefined behaviour, and a name
 // index bug would not announce itself.
-extern "C" void* alifRustC_eval_namesBase(AlifInterpreterFrame* _frame, long* _len) {
+// `long long` لا `long`: رست تعلن `*mut i64`، و`long` ٣٢ بت على MSVC فتكتب ٤ بايتات
+// في خانة ٨ بايتات وتمرّر قيمة مقطوعة. على لينكس `long` ٦٤ فما ظهر شيء.
+extern "C" void* alifRustC_eval_namesBase(AlifInterpreterFrame* _frame, long long* _len) {
 	AlifObject* names = _alifFrame_getCode(_frame)->names;
 	*_len = (long)ALIFTUPLE_GET_SIZE(names);
 	return (void*)&ALIFTUPLE_GET_ITEM(names, 0);
@@ -423,7 +425,8 @@ extern "C" long alifRustC_eval_recursionRemaining(AlifThread* _thread) {
 	return (long)_thread->alifRecursionRemaining;
 }
 
-extern "C" void alifRustC_eval_setRecursionRemaining(AlifThread* _thread, long _value) {
+// نفس السبب: رست تعلن `i64`.
+extern "C" void alifRustC_eval_setRecursionRemaining(AlifThread* _thread, long long _value) {
 	_thread->alifRecursionRemaining = (AlifIntT)_value;
 }
 
