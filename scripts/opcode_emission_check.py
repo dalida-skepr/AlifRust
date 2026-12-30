@@ -40,10 +40,6 @@ EXCEPTIONS = {
         'documents/opcode-gaps.md - emitted for `خلل*`, and the reference segfaults (139) '
         'on every program that emits it; neither loop runs it. '
         'tests/conformance/195_exception_group_star.alif is pinned, never promoted.',
-    'MAP_ADD':
-        'documents/opcode-gaps.md - emitted for a dict comprehension, and the reference '
-        'segfaults (139) on the same program; the port aborts (134). '
-        'tests/conformance/210_dict_comprehension.alif is in conformance_known_crashes.txt.',
 }
 
 
