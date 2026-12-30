@@ -69,3 +69,26 @@ Call sites, on this tree:
 | types | 537 | 0 | implements |
 
 The compiler is the clear shell: a filtered object over a C++ engine, so "compiler ported" means the driver is Rust, not the compilation. Lexer, dtoa, types and parser implement their behaviour outright. The rest are mixed, and a mixed crate is not a shell, but the number says how much of its work is still C++.
+
+## ويندوز: ما صار رست هناك، وما بقي ++C بالتفويض (2026-12-30)
+
+لينكس يربط كل عائلات رست. ويندوز لم يكن يربط حزمة الموديولات إطلاقًا حتى 2026-12-30، فكان يبني الوحدات من كائنات ++C. الآن يربطها، ووحدة `نظام_التشغيل` صارت رست هناك أيضًا.
+
+| الوحدة | من يخدمها على ويندوز | لماذا |
+|---|---|---|
+| `نظام_التشغيل` (posix) | رست، مربوطة | جسور `posix_def_win.cpp` كُتبت فوق Win32: `statCall` يفوض إلى `_alifFStat_noraise` عبر مقبض من `CreateFileW`، و`opendir`/`readdir`/`closedir` فوق `FindFirstFileW`، و`mkdir` فوق `CreateDirectoryW` مع SDDL |
+| `واجهة_نظام_ويندوز` (nt) | ++C: `PosixModule.cpp` | يعرّف على ويندوز `alifInit_nt` لا `alifInit_posix`، فيخدم وحدة NT ويعرّف `_alifOS_getFullPathName` التي تناديها `FileUtils.cpp` - تفويض لا تصادم |
+| الإشارة | ++C: `SignalModule.cpp` | يعرّف `_alifOS_sigintEvent` التي تناديها `ParkingLot.cpp` و`AlifReadline.cpp`، ويعرّف `alifInit_signal` - فأُخرجت `signal_def.cpp` من جسور ويندوز |
+| الوقت | ++C: `TimeModule.cpp` | `time_def.cpp` مستبعد: سبعة تراكيب POSIX (`clock_nanosleep`، `CLOCK_MONOTONIC`، `TIMER_ABSTIME`، `timegm`، `tm_zone`، `tm_gmtoff`، `_alifTime_asTimeSpec`). بنية ويندوز المرجعية موجودة في `TimeModule.cpp` (مؤقت قابل للانتظار) وتُنقل لاحقًا |
+
+**غير مثبت سلوكيًا**: `statCall` و`pathToNarrow` لم يمرّ بهما أي برنامج على ويندوز بعد. البناء يقول إنهما يُصرَّفان ويُربطان، لا أكثر. أول برنامج على قائمة النجاح يلمس `حالة` أو مسارًا هو الإثبات.
+
+### عيوب الـharness على ويندوز، لا في النقل
+
+ثلاثة عيوب متتالية كانت تُخفي بعضها، وكلها في harness ويندوز لأنه لم يكن يفعل ما تفعله بوابة لينكس:
+
+1. **`<repo>` و`<addr>`**: الملفات المتوقعة تحمل `<repo>`، ومسار ويندوز الحقيقي لا يطابقه. تطبيع `scripts/run-tests.sh:86` لم يكن مطبقًا (أُصلح في `5d5f90bc`).
+2. **ترتيب stdout/stderr**: لينكس يدمج على مستوى نظام التشغيل (`> "$outFile" 2>&1`، `run-tests.sh:152`)؛ PowerShell يعيد ترتيب سجلات stderr. صار الدمج بـ`cmd /c` (أُصلح في `7ee1a37a`).
+3. **فاصل المسار**: بعد `<repo>` بقي `\` مقابل `/` (أُصلح في `5d751e62`، على الطرفين معًا).
+
+الدرس: **حين تختلف منصتان على اختبار، السؤال الأول أيّهما كان ينسخ الآخر.** الثلاثة معًا كانت تكفي لتقرير أن النقل متأخر ٩٩ برنامجًا، والحقيقة أن الـharness كان يقارن مسارات.
