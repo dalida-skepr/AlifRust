@@ -1743,6 +1743,7 @@ static AlifSizeT merge_lo(MergeState* _ms, SortSlice _ssa, AlifSizeT _na,
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifSizeT merge_hi(MergeState* _ms, SortSlice _ssa, AlifSizeT _na,
 	SortSlice _ssb, AlifSizeT _nb) { // 2319
 	AlifSizeT k_{};
@@ -1860,7 +1861,18 @@ CopyA:
 	sortSlice_copy(&dest, 0, &_ssb, 0);
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `merge_hi` في رست: نفس الدمج من الخلف. `merge_getMem` تبقى في ++C. */
+extern "C" {
+int64_t alifRustRun_listMergeHi(void*, void*, int64_t, void*, int64_t);
+}
 
+static AlifSizeT merge_hi(MergeState* _ms, SortSlice _ssa, AlifSizeT _na,
+	SortSlice _ssb, AlifSizeT _nb) { // 2319
+	return (AlifSizeT)alifRustRun_listMergeHi((void*)_ms, (void*)&_ssa, (int64_t)_na,
+		(void*)&_ssb, (int64_t)_nb);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static AlifSizeT merge_at(MergeState* _ms, AlifSizeT _i) { // 2458
 	SortSlice ssa_{}, ssb_{};

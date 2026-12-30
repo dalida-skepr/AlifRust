@@ -1648,3 +1648,179 @@ pub unsafe extern "C" fn alifRustRun_listMergeLo(
     }
     result
 }
+
+unsafe fn slice_copy_decr(dst: *mut SortSlice, src: *mut SortSlice) {
+    *(*dst).keys = *(*src).keys;
+    (*dst).keys = (*dst).keys.offset(-1);
+    (*src).keys = (*src).keys.offset(-1);
+    if !(*dst).values.is_null() {
+        *(*dst).values = *(*src).values;
+        (*dst).values = (*dst).values.offset(-1);
+        (*src).values = (*src).values.offset(-1);
+    }
+}
+
+/// `merge_hi(ms, ssa, na, ssb, nb)` — دمج مقطعين من الخلف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listMergeHi(
+    ms: *mut MergeState,
+    ssa_in: *const SortSlice,
+    na_in: i64,
+    ssb_in: *const SortSlice,
+    nb_in: i64,
+) -> i64 {
+    ensure_merge_layout();
+    let mut na = na_in;
+    let mut nb = nb_in;
+    let mut ssa: SortSlice = *ssa_in;
+    let mut ssb: SortSlice = *ssb_in;
+
+    if nb > (*ms).alloced && alifRustC_listMergeGetMem(ms as P, nb) < 0 {
+        return -1;
+    }
+    let mut dest: SortSlice = *ssb_in;
+    slice_advance(&mut dest, nb - 1);
+    let mut ssb_src: SortSlice = *ssb_in;
+    slice_memcpy(&mut (*ms).a_, 0, &mut ssb_src, 0, nb);
+    let basea: SortSlice = *ssa_in;
+    let baseb: SortSlice = (*ms).a_;
+    ssb.keys = (*ms).a_.keys.add((nb - 1) as usize);
+    if !ssb.values.is_null() {
+        ssb.values = (*ms).a_.values.add((nb - 1) as usize);
+    }
+    slice_advance(&mut ssa, na - 1);
+
+    slice_copy_decr(&mut dest, &mut ssa);
+    na -= 1;
+
+    let mut result: i64 = -1;
+    let mut flow: i32 = 0; // 0 جارٍ، 1 نجاح، 2 نسخ الباقي من A، -1 فشل
+
+    'flow: {
+        if na == 0 {
+            flow = 1;
+            break 'flow;
+        }
+        if nb == 1 {
+            flow = 2;
+            break 'flow;
+        }
+        let mut min_gallop = (*ms).min_gallop;
+        'outer: loop {
+            let mut a_count: i64 = 0;
+            let mut b_count: i64 = 0;
+            loop {
+                let k = key_islt(ms, *ssb.keys, *ssa.keys);
+                if k < 0 {
+                    flow = -1;
+                    break 'outer;
+                }
+                if k != 0 {
+                    slice_copy_decr(&mut dest, &mut ssa);
+                    a_count += 1;
+                    b_count = 0;
+                    na -= 1;
+                    if na == 0 {
+                        flow = 1;
+                        break 'outer;
+                    }
+                    if a_count >= min_gallop {
+                        break;
+                    }
+                } else {
+                    slice_copy_decr(&mut dest, &mut ssb);
+                    b_count += 1;
+                    a_count = 0;
+                    nb -= 1;
+                    if nb == 1 {
+                        flow = 2;
+                        break 'outer;
+                    }
+                    if b_count >= min_gallop {
+                        break;
+                    }
+                }
+            }
+
+            min_gallop += 1;
+            loop {
+                if min_gallop > 1 {
+                    min_gallop -= 1;
+                }
+                (*ms).min_gallop = min_gallop;
+                let k0 = alifRustRun_listGallopRight(ms, *ssb.keys, basea.keys, na, na - 1);
+                if k0 < 0 {
+                    flow = -1;
+                    break 'outer;
+                }
+                let k = na - k0;
+                a_count = k;
+                if k != 0 {
+                    slice_advance(&mut dest, -k);
+                    slice_advance(&mut ssa, -k);
+                    slice_memmove(&mut dest, 1, &mut ssa, 1, k);
+                    na -= k;
+                    if na == 0 {
+                        flow = 1;
+                        break 'outer;
+                    }
+                }
+                slice_copy_decr(&mut dest, &mut ssb);
+                nb -= 1;
+                if nb == 1 {
+                    flow = 2;
+                    break 'outer;
+                }
+
+                let k0b = alifRustRun_listGallopLeft(ms, *ssa.keys, baseb.keys, nb, nb - 1);
+                if k0b < 0 {
+                    flow = -1;
+                    break 'outer;
+                }
+                let k2 = nb - k0b;
+                b_count = k2;
+                if k2 != 0 {
+                    slice_advance(&mut dest, -k2);
+                    slice_advance(&mut ssb, -k2);
+                    slice_memcpy(&mut dest, 1, &mut ssb, 1, k2);
+                    nb -= k2;
+                    if nb == 1 {
+                        flow = 2;
+                        break 'outer;
+                    }
+                    if nb == 0 {
+                        flow = 1;
+                        break 'outer;
+                    }
+                }
+                slice_copy_decr(&mut dest, &mut ssa);
+                na -= 1;
+                if na == 0 {
+                    flow = 1;
+                    break 'outer;
+                }
+                if a_count < MIN_GALLOP && b_count < MIN_GALLOP {
+                    break;
+                }
+            }
+            min_gallop += 1;
+            (*ms).min_gallop = min_gallop;
+        }
+    }
+
+    if flow == 2 {
+        slice_memmove(&mut dest, 1 - na, &mut ssa, 1 - na, na);
+        slice_advance(&mut dest, -na);
+        slice_advance(&mut ssa, -na);
+        slice_copy(&mut dest, 0, &mut ssb, 0);
+        return 0;
+    }
+    if flow == 1 {
+        result = 0;
+    }
+    if nb != 0 {
+        let mut baseb_mut = baseb;
+        slice_memcpy(&mut dest, -(nb - 1), &mut baseb_mut, 0, nb);
+    }
+    result
+}
