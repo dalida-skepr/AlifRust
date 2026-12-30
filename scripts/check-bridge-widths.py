@@ -109,8 +109,21 @@ def scan_casts():
                 name, plist = m.group(1), m.group(2)
                 if not (name.startswith('alifRustC_') or name.startswith('_alif')):
                     continue
-                body = text[m.end():m.end() + 1200]
-                body = body.split('\n}')[0]
+                # الجسم ينتهي عند القوس المطابق لتوقيعه، لا عند نافذة بطول ثابت:
+                # نافذة ١٢٠٠ حرف قرأت الدالة اللي بعدها، فأشارت على
+                # `alifRustC_Main_alifList_new` (سليمة: alifList_new يأخذ AlifSizeT)
+                # بدل ما تسكت. أداة بتشتغل على نطاق أوسع من الهدف تُنتج إشارة كاذبة،
+                # والإشارة الكاذبة تعلّم الناس تجاهل الحارس.
+                depth = 1
+                i = m.end()
+                while i < len(text) and depth:
+                    c = text[i]
+                    if c == '{':
+                        depth += 1
+                    elif c == '}':
+                        depth -= 1
+                    i += 1
+                body = text[m.end():i - 1]
                 # التعليقات تُشال قبل الفحص: تعليق يشرح الفخّ كان يُقرأ مخالفةً.
                 body = re.sub(r'/\*.*?\*/', ' ', body, flags=re.S)
                 body = re.sub(r'//[^\n]*', ' ', body)
