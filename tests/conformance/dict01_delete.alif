@@ -1,6 +1,11 @@
+# Deleting a key. The delete statement is احذف; حذف is not a keyword and does not parse.
+# Deleting a key that is not there is NOT tested here: both builds segfault on it (rc=139, empty
+# output), so it is a crash, not an expectation.
+# What should fail: a key that survives the delete, a wrong length, or a value that changes.
 ق = {"ا": 1, "ب": 2}
-حاول:
-	حذف ق["ا"]
-	اطبع(ق)
-خلل:
-	اطبع("حذف يفشل")
+اطبع("قبل:", ق)
+احذف ق["ا"]
+اطبع("بعد:", ق, طول(ق))
+ق["ج"] = 3
+احذف ق["ب"]
+اطبع("بعد الثاني:", ق, طول(ق))

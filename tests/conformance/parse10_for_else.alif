@@ -1,0 +1,7 @@
+# ERROR-EXPECTED: the for-else form (والا: after a لكل loop) does not parse, so the whole file
+# fails before running and neither the loop nor the else body executes. The parse error is the
+# expected output; re-derive when the form is supported.
+لكل ق في مدى(3):
+	اطبع(ق)
+والا:
+	اطبع("انتهت بلا توقف")

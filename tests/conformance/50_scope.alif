@@ -1,8 +1,21 @@
+# Names inside a function. Reading a module-scope name works, a local is created freely, and
+# assigning to a module-scope name from inside a function also works (the module value is
+# unchanged). The original version of this program named a function عام, which is a reserved word
+# and does not parse; that was a bug in the program, not a scope rule.
+# What should fail: a function that reads the wrong value, a local that leaks out, or a module
+# scope that the function changes.
 س = 1
+دالة قراءة():
+	ارجع س
+اطبع("قراءة:", قراءة(), س)
+دالة محلية():
+	محلي = 7
+	ارجع محلي
+اطبع("محلي:", محلية())
 دالة تغيير():
 	س = 2
 	ارجع س
-اطبع(تغيير(), س)
-دالة عام():
+اطبع("تغيير:", تغيير(), س)
+دالة اسماء():
 	ارجع اسماء_عامة()
-اطبع(طول(عام()) > 0)
+اطبع("اسماء_عامة:", طول(اسماء()) > 0)

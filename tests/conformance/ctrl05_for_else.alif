@@ -1,4 +1,12 @@
+# A loop that runs to completion and a loop that breaks. The for-else form (والا: after a loop)
+# does not parse and is pinned in parse10_for_else.alif.
+# What should fail: a loop that skips or repeats an item, a break that does not stop the loop, or
+# a sum that includes the item the loop broke on.
 لكل ق في مدى(3):
 	اطبع(ق)
-والا:
-	اطبع("انتهت بلا توقف")
+مجموع = 0
+لكل ق في مدى(5):
+	اذا ق == 2:
+		توقف
+	مجموع = مجموع + ق
+اطبع("بعد التوقف:", مجموع)

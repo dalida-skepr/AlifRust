@@ -1,6 +1,7 @@
+# Comprehensions. A list comprehension works; a dict comprehension does not parse and is pinned in
+# parse16_dict_comprehension.alif.
+# What should fail: a comprehension that keeps or drops the wrong element, or a wrong result order.
 ق = {"ا": 1, "ب": 2}
-حاول:
-	ج = {ك: ق[ك] لكل ك في ق اذا ك != "ا"}
-	اطبع(ج)
-خلل:
-	اطبع("فهم قاموس مفقود")
+اطبع("قائمة:", [مفتاح لكل مفتاح في ق])
+اطبع("مفلترة:", [مفتاح لكل مفتاح في ق اذا مفتاح != "ا"])
+اطبع("محسوبة:", [ق[مفتاح] * 2 لكل مفتاح في ق])

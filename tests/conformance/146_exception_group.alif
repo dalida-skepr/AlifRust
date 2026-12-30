@@ -1,5 +1,15 @@
+# Exception groups do not exist in Alif: there is no name for the construct, and the Latin
+# ExceptionGroup does not even parse. This program tests the group-free forms that do work:
+# raising a custom class, catching it by its base, and reading its message.
+# What should fail: a handler that misses its class, a message that is not the raised one, or a
+# base handler that stops catching a subclass.
+صنف خطأ_مخصص(الخطأ):
+	مرر
 حاول:
-	اطلق ExceptionGroup("مجموعة", [خطأ_قيمة("ا"), خطأ_نوع("ب")])
-خلل ExceptionGroup ك خ:
-	اطبع("التقطناها")
-	اطبع(نص(خ))
+	اطلق خطأ_مخصص("مخصص")
+خلل خطأ_مخصص ك خ:
+	اطبع("التقطناها:", نص(خ))
+حاول:
+	اطلق خطأ_مخصص("ثاني")
+خلل الخطأ ك خ:
+	اطبع("التقطها الأساس:", نص(خ))

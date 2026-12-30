@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/dict02_comprehension.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/dict02_comprehension.alif', 3, 7, '\tج = {ك: ق[ك] لكل ك في ق اذا ك != "ا"}\n', 3, 8))
+قائمة: ['ا', 'ب']
+مفلترة: ['ب']
+محسوبة: [2, 4]

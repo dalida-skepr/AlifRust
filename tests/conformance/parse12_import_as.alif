@@ -1,0 +1,4 @@
+# ERROR-EXPECTED: the import alias form (استورد الوقت ك و) does not parse. The parse error is the
+# expected output; re-derive when the form is supported.
+استورد الوقت ك و
+اطبع("الاسم البديل:", و)

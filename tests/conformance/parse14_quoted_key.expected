@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conformance/parse14_quoted_key.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/parse14_quoted_key.alif', 4, 11, 'اطبع(م"{س[\\"ا\\"]}")\n', 4, 12))
