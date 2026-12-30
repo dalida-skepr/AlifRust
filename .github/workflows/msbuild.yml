@@ -563,21 +563,13 @@ jobs:
             # فملف التقدّم هو ما يسمّي البرنامج الذي علّق بعد فوات الوقت.
             Set-Content -Path (Join-Path $env:RUNNER_TEMP 'windows_report_progress.txt') `
                         -Value ("{0} | {1}" -f $name, $f.FullName) -Encoding utf8
-            # سقف لكل برنامج: برنامج واحد بلا سقف يوقف ٩٢٠ برنامجًا. cmd ينفّذ
-            # التحويل فيحفظ ترتيب stderr/stdout، والعدّاد يقتله عند ٦٠ ثانية
-            # (scripts/run-tests.sh يفعل نفس الشيء بـ`timeout`).
-            $psi = New-Object System.Diagnostics.ProcessStartInfo
-            $psi.FileName = 'cmd.exe'
-            $psi.Arguments = '/c ' + $cmdLine
-            $psi.UseShellExecute = $false
-            $psi.CreateNoWindow = $true
-            $proc = [System.Diagnostics.Process]::Start($psi)
+            # التنفيذ كما كان بالحرف (وهو المثبت: ٧٧٨ ناجحًا على bbd66eb7).
+            # محاولة سقف لكل برنامج عبر ProcessStartInfo كسرت الالتقاط: ٨٨١ فشلًا
+            # كلها outLen=0 (تشغيل 52848006020) - أداة تفشل لا لغة. السقف الآن
+            # على الخطوة (١٥ دقيقة) + علامة التقدّم + تخطّي المعلّق المعروف،
+            # وسقف لكل برنامج يُضاف بعد ما يُجرَّب على ويندوز في خطوة مستقلة.
             $timedOut = $false
-            if (-not $proc.WaitForExit(60000)) {
-              try { $proc.Kill() } catch { }
-              $timedOut = $true
-            }
-            $proc.Dispose()
+            & cmd /c $cmdLine | Out-Null
             # `-Raw` يعيد نصًا، لكن ملفًا فارغًا أو مقروءًا بايتًا بايتًا قد يعيد
             # مصفوفة أو $null: `$outN.TrimEnd()` حينها يفشل بـ«[System.Object[]]
             # does not contain a method named TrimEnd» ويوقف التقرير كله عند أول
