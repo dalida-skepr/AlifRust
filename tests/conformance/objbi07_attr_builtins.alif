@@ -1,0 +1,39 @@
+# The four attribute builtins had no program at all: احضر_صفة اضف_صفة احذف_صفة يملك_صفة. This is
+# the reflection surface the port has already broken once - the احذف ش.ع syntax is DELETE_ATTR,
+# which aborts in the port (objops02) - so the builtin half of the same machinery gets its own case.
+# What should fail: احضر_صفة on a missing name answering a value instead of خطأ_صفة, يملك_صفة
+# answering صح for a name that was deleted, اضف_صفة invisible through the attribute syntax, or
+# احذف_صفة not removing the name.
+# The syntax form احذف ش.ع is deliberately NOT here: the port aborts on it, and in the reference it
+# does not delete at all - both halves of that defect live in objops02.
+صنف س:
+	دالة __تهيئة__(ذاتي):
+		ذاتي.ع = 5
+	دالة اظهر(ذاتي):
+		ارجع "س"
+	صفة_صنف = 1
+ش = س()
+اطبع("احضر:", احضر_صفة(ش, "ع"), ش.ع)
+اطبع("استدعاء عبر احضر:", احضر_صفة(ش, "اظهر")())
+اطبع("صفة الصنف:", احضر_صفة(ش, "صفة_صنف"))
+اطبع("يملك اظهر:", يملك_صفة(ش, "اظهر"))
+اطبع("يملك صفة_صنف:", يملك_صفة(ش, "صفة_صنف"))
+اطبع("يملك غائب:", يملك_صفة(ش, "غائب"))
+اضف_صفة(ش, "ج", 7)
+اطبع("بعد الاضافة:", ش.ج, احضر_صفة(ش, "ج"))
+اضف_صفة(ش, "ع", 9)
+اطبع("تجاوز:", ش.ع, احضر_صفة(ش, "ع"))
+احذف_صفة(ش, "ج")
+اطبع("يملك ج بعد الحذف:", يملك_صفة(ش, "ج"))
+حاول:
+	اطبع(احضر_صفة(ش, "ج"))
+خلل خطأ_صفة ك خ:
+	اطبع("خطأ_صفة:", خ)
+حاول:
+	احذف_صفة(ش, "غائب")
+خلل خطأ_صفة ك خ:
+	اطبع("حذف غائب:", خ)
+حاول:
+	يملك_صفة(ش, 5)
+خلل خطأ_نوع ك خ:
+	اطبع("اسم غير نصي:", خ)

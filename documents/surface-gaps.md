@@ -301,3 +301,29 @@ keyword. `مزامنة` is defined only in front of `لكل` and `عند`, so as
 the language despite the keyword reading like they might.
 
 That closes the table: 43 spellings, 0 with no verdict.
+
+## The builtin and dunder surface, first pass (2026-12-30)
+
+Same method as the keyword audit, applied to the other two name tables. The names come from the
+source's own tables - the 26 builtins in `source/AlifCore/Objects/clinic/BltinModule.cpp.h` and the
+`_builtinMethods_` array, and the 45 Arabic `__…__` names that appear anywhere under `source/` - so
+"uncovered" means no corpus program writes the name. Reachability is a separate question and is
+being answered one cluster at a time.
+
+Builtins with no program: يملك_صفة اضف_صفة احضر_صفة احذف_صفة اسماء_محلية نفذ ترجم ثماني ست_عشري
+__استورد__ __buildClass__. Thin (one program each): تحقق_اي اسماء_عامة تحقق_الكل قرب.
+
+The attribute four are now covered by objbi07_attr_builtins, in this order on purpose: the port is
+already wrong in that machinery (the `احذف كائن.صفة` syntax is DELETE_ATTR, objops02), so a program
+for the builtins that reach the same slots is worth more than one for an operator that works. It
+pins احضر_صفة on an instance attribute, a class attribute and a method (called through the returned
+method, never printed), يملك_صفة for present, absent and class-level names, اضف_صفة for a new name
+and for overwriting one, احذف_صفة followed by a يملك_صفة that must answer خطأ and an احضر_صفة that
+must raise خطأ_صفة, plus the two error messages and the خطأ_نوع for a non-text attribute name.
+
+Dunders with no program: 40 of the 45. Covered today are only __تهيئة__ (33 programs), __ادخل__ and
+__اخرج__ (5 each, all through `عند`), __نص__ (1) and __فهرس__ (1). The uncovered forty are the
+operator and protocol surface, and the rule for testing them is the same rule the sort sabotage
+taught: the probe is the operator or the syntax that should dispatch to the name, never a direct
+call to the method. A direct call proves the method is callable and proves nothing about dispatch,
+which is the thing a port breaks.
