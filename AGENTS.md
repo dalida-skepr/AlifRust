@@ -1370,6 +1370,18 @@ Not decided yet. Until it is, every merge that touches `lib.rs` rebuilds the
 crate by hand, and the check is `nm .../libalif_objects.a | grep <sym>` before
 blaming the other branch.
 
+## The same source behaving differently as a file and as a string isolates the entry point
+
+When one input raises the right error and another input of the same text raises
+the internal "returned without setting an error" message, the difference is in
+the entry point, not in the shared logic. Measured on `ترجم` (t19): the file
+`/tmp/bad19.alif` raises `خطأ_نسق` with the seven-part payload, while
+`ترجم("...")` on the same text raises the internal message; the two paths split
+at `alifParser_astFromFile` (`AlifParserEngine.cpp:644`, which takes an `_error`
+callback) against `_alifParserEngine_runParserFromString` (`:690`, which passes
+`nullptr`). Drive the diagnosis this way before reading the body: find the input
+that behaves correctly, find the one that does not, and diff the entry.
+
 ## va_list is a wall, and the hot error check is an inline that stays inline
 
 The errors/args family looks like the biggest remaining port target and is not.
