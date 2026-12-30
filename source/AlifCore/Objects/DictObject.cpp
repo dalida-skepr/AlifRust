@@ -1238,8 +1238,8 @@ static AlifIntT dict_resize(AlifInterpreter* _interp, AlifDictObject* _mp,
 	AlifDictValues* oldValues{};
 
 	if (dictResizeTraceOn()) {
-		fprintf(stderr, "[dictresize] used=%lld log2=%u ustr=%d\n",
-			(long long)_mp->used, (unsigned)_log2NewSize, (int)_uStr);
+		fprintf(stderr, "[dictresize] dict=%p used=%lld log2=%u ustr=%d\n",
+			(void*)_mp, (long long)_mp->used, (unsigned)_log2NewSize, (int)_uStr);
 	}
 	if (_log2NewSize >= SIZEOF_SIZE_T * 8) {
 		//alifErr_noMemory();
