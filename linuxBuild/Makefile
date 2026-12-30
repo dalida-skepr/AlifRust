@@ -577,7 +577,11 @@ FROZEN_DIR = ../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)
 # Frozen.cpp لا يُبنى بقاعدة كائن، بل يُصرَّف داخل وصفتي alif وconfigcheck، فقاعدة
 # على Frozen.o لا يستعملها make ولا يشغّل التجميد أبدًا. ما يعتمد على frozen هو
 # الهدفان اللذان يصرّفانه، لا كائن لا وجود له في الشجرة.
-frozen: $(TARGET_FREEZE)
+# freezemodule يُبنى بمترجم المضيف لأنه يعمل على المضيف، وبناء متقاطع لا يجوز
+# أن يعيد ربطه: كائناته مضيفية وربطه بمترجم الهدف يفشل بـ«incompatible with
+# aarch64linux». فالمطلوب وجود الملف لا حداثته: إن كان موجودًا يُستعمل كما هو.
+frozen:
+	@test -x $(TARGET_FREEZE) || $(MAKE) $(TARGET_FREEZE)
 	@mkdir -p "$(FROZEN_DIR)"
 	@./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h" \
 		|| { echo "freeze failed: GetPath" >&2; exit 1; }
