@@ -165,6 +165,13 @@ round trip takes twenty minutes and, twice, did not fix it.
    (`ALIF_LEX_BENCH=1 ./alif-lex <file>` for Rust, `/workspace/tokdump/tokbench <file> 5` for C++), and the parse-only
    benchmark on the same file (`benchmarks/parsebench/`, `./parsebench <file> 5` from `linuxBuild/build`).
 
+
+**A gate number carries its shape.** `run-tests.sh` can run sharded (`--shard N/M`), so "886 passed"
+from one shard and "886 passed" from the whole corpus are the same digits with different meanings. A
+number reported anywhere - a commit message, a handover, a review - names the script version (or says it
+is the base script) and the sharding (N of M, or one full run). Run the full gate before a push, never a
+shard alone: a shard is for a quick local look, not for a claim.
+
 ## Codegen stage gates (built before the port starts)
 1. **Code dump**: `codedump <file>` (built like the tree dump, see `benchmarks/codegen/README.md`) prints the
    generated code in a normalized form - flags, stack size, consts and names, the bytecode as raw code units,
@@ -269,8 +276,17 @@ The one exception is a **deliberate divergence**: a program whose `.expected` is
 while the reference is broken. It carries `deliberate` in the second column of
 `scripts/conformance_known_diffs.txt`, a written reason, and the record that explains it. `scripts/check-expected-source.sh`
 re-derives every `.expected` from the frozen reference and fails on any mismatch that is not recorded
-that way; run it after touching an expectation or a reference, and treat a mismatch it reports as a
-wrong pin, not a flaky test.
+that way. It is not part of the gate - it runs the reference over nine hundred programs - but it is
+**mandatory for any commit that adds or edits an `.expected`**, and the commit message carries its
+output. A mismatch it reports is a wrong pin, not a flaky test, and an unrecorded mismatch rejects the
+commit.
+
+`scripts/check-expected-manifest.sh` is the cheap half: `scripts/expected-manifest.sha256` records the
+hash of every expectation, so a commit that changes one without re-deriving it fails in a second instead
+of passing silently. After running the full check, record with
+`bash scripts/check-expected-manifest.sh --record` in the same commit. Wiring that one-second check into
+`scripts/run-tests.sh` belongs to whoever owns that file; until then it is a step in the workflow, not a
+gate.
 
 `عيوب-الـ-C++-الأصلية.md` is the record of defects in the original C++ implementation: **eleven
 entries**, each with a minimal reproducer, the actual and expected result, the file and function at
