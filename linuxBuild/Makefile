@@ -5,7 +5,7 @@ CARGO_HOME ?= $(HOME)/.cargo
 export PATH := $(CARGO_HOME)/bin:/workspace/toolchain/cargo/bin:$(PATH)
 
 CPP = c++ # المترجم
-CPPFLAGS = -std=c++20
+CPPFLAGS = -std=c++20 -MMD -MP
 RELEASE_FLAGS = -O2 -w
 DEBUG_FLAGS = -O0 -g
 LDFLAGS = 
@@ -742,3 +742,9 @@ CFG_STAMP_CONTENT = $(filter-out $(RELEASE_FLAGS),$(CPPFLAGS))
 $(shell mkdir -p $(BUILD_DIR); printf '%s' '$(CFG_STAMP_CONTENT)' > $(CFG_STAMP).tmp; \
 	if [ -f $(CFG_STAMP) ] && cmp -s $(CFG_STAMP).tmp $(CFG_STAMP); then rm -f $(CFG_STAMP).tmp; \
 	else mv $(CFG_STAMP).tmp $(CFG_STAMP); echo "== configuration changed: objects will rebuild"; fi)
+
+# تبعيات الترويسات. كان make لا يعرفها: تعديل ترويسة لا يعيد بناء من يضمّها،
+# فتبقى الأرقام تقيس ثنائيًا سابقًا. -MMD يكتب ملف .d بجانب كل كائن، و-MP يجعل
+# حذف ترويسة لا يوقف البناء، و-include يجعل make يقرأها.
+DEPS := $(shell find $(BUILD_DIR) $(RUSTPORT_DIR) -name '*.d' 2>/dev/null)
+-include $(DEPS)
