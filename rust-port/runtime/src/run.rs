@@ -344,6 +344,11 @@ extern "C" {
     fn alifRustC_runObjStr(o: P) -> P;
     fn alifRustC_runUStrLength(o: P) -> i64;
     fn alifRustC_runFileWriteRaw(o: P, f: P) -> c_int;
+    fn alifRustC_runObjGetOptionalAttr(o: P, name: P, out: *mut *mut std::ffi::c_void) -> c_int;
+    fn alifRustC_runIdPrintFileAndLine() -> P;
+    fn alifRustC_runIdFilename() -> P;
+    fn alifRustC_runStrAnonString() -> P;
+    fn alifRustC_runUStrFromFormatLine(filename: P, lineno: i64) -> P;
     fn alifRustC_runPrintException(ctx: P, value: P) -> c_int;
     fn alifRustC_idStderr() -> P;
     fn alifRustC_strStdout() -> P;
@@ -437,6 +442,54 @@ pub unsafe extern "C" fn alifRustRun_printExceptionTraceback(ctx: P, value: P) -
     }
     alifRustC_runXDecRef(tb);
     err
+}
+
+/// `printException_fileAndLine(ctx, value)` — سطر «الملف "…"، السطر N».
+/// منقولة بحرفها: تُطبع فقط إن كان للاستثناء صفة PrintFileAndLine، والاسم يأتي من
+/// صفة Filename، وإن كانت `عدم` فالنص البديل `<نص>`. والتنسيق نفسه يبقى في ++C
+/// (alifRustC_runUStrFromFormatLine) ليبقى للنص موطن واحد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_printExceptionFileAndLine(ctx: P, value: P) -> c_int {
+    let f = alifRustC_runCtxFile(ctx);
+
+    let mut tmp: P = std::ptr::null_mut();
+    let res = alifRustC_runObjGetOptionalAttr(
+        value,
+        alifRustC_runIdPrintFileAndLine(),
+        &mut tmp as *mut P as *mut *mut std::ffi::c_void,
+    );
+    if res <= 0 {
+        if res < 0 {
+            alifRustC_runErrClear();
+        }
+        return 0;
+    }
+    alifRustC_runDecRef(tmp);
+
+    let v = alifRustC_runObjGetAttr(value, alifRustC_runIdFilename());
+    if v.is_null() {
+        return -1;
+    }
+    let filename: P;
+    if v == alifRustC_nonePtr() {
+        alifRustC_runDecRef(v);
+        alifRustC_runIncref(alifRustC_runStrAnonString());
+        filename = alifRustC_runStrAnonString();
+    } else {
+        filename = v;
+    }
+
+    let line = alifRustC_runUStrFromFormatLine(filename, 0);
+    alifRustC_runDecRef(filename);
+    if line.is_null() {
+        return -1;
+    }
+    if alifRustC_runFileWriteRaw(line, f) < 0 {
+        alifRustC_runXDecRef(line);
+        return -1;
+    }
+    alifRustC_runDecRef(line);
+    0
 }
 
 /// `printException_message(ctx, type, value)` — السطر الذي يراه المستخدم:

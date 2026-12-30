@@ -499,6 +499,7 @@ static AlifIntT printException_traceback(ExceptionPrintContext* ctx,
 #endif /* ALIF_RUST_RUNTIME */
 
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT printException_fileAndLine(ExceptionPrintContext* ctx,
 	AlifObject** value_p) { // 770
 	AlifObject* f = ctx->file;
@@ -545,6 +546,14 @@ error:
 	ALIF_XDECREF(line);
 	return -1;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" int32_t alifRustRun_printExceptionFileAndLine(void*, void*);
+
+static AlifIntT printException_fileAndLine(ExceptionPrintContext* ctx,
+	AlifObject** value_p) { // 770
+	return (AlifIntT)alifRustRun_printExceptionFileAndLine((void*)ctx, (void*)*value_p);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 
 #ifndef ALIF_RUST_RUNTIME
@@ -1323,6 +1332,17 @@ void* alifRustC_runTypeQualName(void* _t) {
 void* alifRustC_runObjStr(void* _o) { return (void*)alifObject_str((AlifObject*)_o); }
 int64_t alifRustC_runUStrLength(void* _o) {
 	return (int64_t)alifUStr_getLength((AlifObject*)_o);
+}
+int32_t alifRustC_runObjGetOptionalAttr(void* _o, void* _name, void** _out) {
+	return (int32_t)alifObject_getOptionalAttr((AlifObject*)_o, (AlifObject*)_name,
+		(AlifObject**)_out);
+}
+void* alifRustC_runIdPrintFileAndLine(void) { return (void*)&ALIF_ID(PrintFileAndLine); }
+void* alifRustC_runIdFilename(void) { return (void*)&ALIF_ID(Filename); }
+void* alifRustC_runStrAnonString(void) { return (void*)&ALIF_STR(AnonString); }
+void* alifRustC_runUStrFromFormatLine(void* _filename, int64_t _lineno) {
+	return (void*)alifUStr_fromFormat("  الملف \"%S\", السطر %zd\n",
+		(AlifObject*)_filename, (AlifSizeT)_lineno);
 }
 int32_t alifRustC_runFileWriteRaw(void* _o, void* _f) {
 	return (int32_t)alifFile_writeObject((AlifObject*)_o, (AlifObject*)_f, ALIF_PRINT_RAW);
