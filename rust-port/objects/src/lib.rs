@@ -2711,6 +2711,27 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     if code::unitSizeMismatch() != 0 {
         return 40;
     }
+
+    // The cell, its own index range again.
+    let cellBad = cell::layoutMismatch();
+    if cellBad != 0 {
+        return cellBad + 20;
+    }
+
+    // The line-table range and the size of a code unit.
+    let rangeBad = code::rangeLayoutMismatch();
+    if rangeBad != 0 {
+        return rangeBad + 30;
+    }
+    if code::unitSizeMismatch() != 0 {
+        return 40;
+    }
+
+    // The code object itself, the biggest mirror in this crate.
+    let codeObjBad = code::objectLayoutMismatch();
+    if codeObjBad != 0 {
+        return codeObjBad + 50;
+    }
     0
 }
 // ---------------------------------------------------------------- the error state

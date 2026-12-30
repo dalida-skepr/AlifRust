@@ -104,3 +104,68 @@ pub struct AlifCodeAddressRangeMirror {
     pub line: i32,
     pub opaque: AlifOpaqueMirror,
 }
+
+/// `AlifCodeObject` (`Code.h:73`, expanded from `ALIFCODE_DEF(1)`): the var-object header,
+/// then the fields in the order the macro declares them, then `coTlbc` (the thread-local
+/// bytecode array) and the one code unit of adaptive bytecode. The order here is the order
+/// after expansion, which is what `offsetof` sees - not the order the macro's text suggests.
+#[repr(C)]
+pub struct AlifCodeObjectMirror {
+    pub objBase: AlifObjectMirror,
+    pub objSize: isize,
+    pub consts: *mut c_void,
+    pub names: *mut c_void,
+    pub exceptiontable: *mut c_void,
+    pub flags: i32,
+    pub argCount: i32,
+    pub posOnlyArgCount: i32,
+    pub kwOnlyArgCount: i32,
+    pub stackSize: i32,
+    pub firstLineno: i32,
+    pub nLocalsPlus: i32,
+    pub frameSize: i32,
+    pub nLocals: i32,
+    pub nCellVars: i32,
+    pub nFreeVars: i32,
+    pub version: u32,
+    pub localsPlusNames: *mut c_void,
+    pub localsPlusKinds: *mut c_void,
+    pub filename: *mut c_void,
+    pub name: *mut c_void,
+    pub qualname: *mut c_void,
+    pub lineTable: *mut c_void,
+    pub weakRefList: *mut c_void,
+    pub executors: *mut c_void,
+    pub cached: *mut c_void,
+    pub instrumentationVersion: usize,
+    pub monitoring: *mut c_void,
+    pub uniqueID: i64,
+    pub firstTraceable: i32,
+    pub extra: *mut c_void,
+    pub coTlbc: *mut c_void,
+    pub codeAdaptive: [u8; 1],
+}
+
+/// `AlifCodeConstructor` (`AlifCore_Code.h:101`): the plain struct a code object is built
+/// from. Seventeen fields, no methods, so it is mirrored and read directly - reading it
+/// through an accessor bridge would add three crossings to a function that already needs
+/// eight, and would leave `_con->stackSize = 1` (the C++ fix-up) unwritable.
+#[repr(C)]
+pub struct AlifCodeConstructorMirror {
+    pub filename: *mut c_void,
+    pub name: *mut c_void,
+    pub qualname: *mut c_void,
+    pub flags: i32,
+    pub code: *mut c_void,
+    pub firstLineno: i32,
+    pub lineTable: *mut c_void,
+    pub consts: *mut c_void,
+    pub names: *mut c_void,
+    pub localsPlusNames: *mut c_void,
+    pub localsPlusKinds: *mut c_void,
+    pub argCount: i32,
+    pub posOnlyArgCount: i32,
+    pub kwOnlyArgCount: i32,
+    pub stackSize: i32,
+    pub exceptionTable: *mut c_void,
+}

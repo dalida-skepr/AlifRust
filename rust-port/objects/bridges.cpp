@@ -501,9 +501,9 @@ extern "C" {
 	long alifRustC_objects_longAsLongAndOverflow(AlifObject* _o, AlifIntT* _overflow) {
 		return alifLong_asLongAndOverflow(_o, _overflow);
 	}
-	AlifIntT alifRustC_objects_errOccurred() {
-		return alifErr_occurred() != 0 ? 1 : 0;
-	}
+	// `alifRustC_objects_errOccurred` is NOT defined here: `BytesObject.cpp` already exports
+	// it (the compiled C++ object owns the symbol), and two definitions are a link failure the
+	// build guard catches only after a merge. Rust calls the symbol directly.
 }
 
 // Bridges for each lane live in their own file: `bridges_objects.cpp` (this lane),

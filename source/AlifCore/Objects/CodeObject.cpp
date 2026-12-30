@@ -288,79 +288,13 @@ extern void _alifCode_quicken(AlifCodeUnit*, AlifSizeT, AlifObject*, AlifIntT); 
 static AlifCodeArray* _alifCodeArray_new(AlifSizeT); // 453
 
 
+extern "C" {
+	AlifIntT alifRustCode_initCode(void*, void*);
+}
+
 static AlifIntT init_code(AlifCodeObject* _co, AlifCodeConstructor* _con) { // 452
-	AlifIntT nlocalsplus = (AlifIntT)ALIFTUPLE_GET_SIZE(_con->localsPlusNames);
-	AlifIntT nlocals, ncellvars, nfreevars;
-	get_localsPlusCounts(_con->localsPlusNames, _con->localsPlusKinds,
-		&nlocals, &ncellvars, &nfreevars);
-	if (_con->stackSize == 0) {
-		_con->stackSize = 1;
-	}
-
-	AlifInterpreter* interp = _alifInterpreter_get();
-	_co->filename = ALIF_NEWREF(_con->filename);
-	_co->name = ALIF_NEWREF(_con->name);
-	_co->qualname = ALIF_NEWREF(_con->qualname);
-	_alifUStr_internMortal(interp, &_co->filename);
-	_alifUStr_internMortal(interp, &_co->name);
-	_alifUStr_internMortal(interp, &_co->qualname);
-	_co->flags = _con->flags;
-
-	_co->firstLineno = _con->firstLineno;
-	_co->lineTable = ALIF_NEWREF(_con->lineTable);
-
-	_co->consts = ALIF_NEWREF(_con->consts);
-	_co->names = ALIF_NEWREF(_con->names);
-
-	_co->localsPlusNames = ALIF_NEWREF(_con->localsPlusNames);
-	_co->localsPlusKinds = ALIF_NEWREF(_con->localsPlusKinds);
-
-	_co->argCount = _con->argCount;
-	_co->posOnlyArgCount = _con->posOnlyArgCount;
-	_co->kwOnlyArgCount = _con->kwOnlyArgCount;
-
-	_co->stackSize = _con->stackSize;
-
-	_co->exceptiontable = ALIF_NEWREF(_con->exceptionTable);
-
-	/* derived values */
-	_co->nLocalsPlus = nlocalsplus;
-	_co->nLocals = nlocals;
-	_co->frameSize = nlocalsplus + _con->stackSize + FRAME_SPECIALS_SIZE;
-	_co->nCellVars = ncellvars;
-	_co->nFreeVars = nfreevars;
-	ALIFMUTEX_LOCK(&interp->funcState.mutex);
-	_co->version = interp->funcState.nextVersion;
-	if (interp->funcState.nextVersion != 0) {
-		interp->funcState.nextVersion++;
-	}
-	ALIFMUTEX_UNLOCK(&interp->funcState.mutex);
-	//_co->monitoring = nullptr;
-	//_co->instrumentationVersion = 0;
-	/* not set */
-	_co->weakRefList = nullptr;
-	_co->extra = nullptr;
-	_co->cached = nullptr;
-	_co->executors = nullptr;
-
-	memcpy(ALIFCODE_CODE(_co), ALIFBYTES_AS_STRING(_con->code),
-		ALIFBYTES_GET_SIZE(_con->code));
-	_co->coTlbc = _alifCodeArray_new(INITIAL_SPECIALIZED_CODE_SIZE);
-	if (_co->coTlbc == nullptr) {
-		return -1;
-	}
-	_co->coTlbc->entries[0] = _co->codeAdaptive;
-	AlifIntT entryPoint = 0;
-	while (entryPoint < ALIF_SIZE(_co) and
-		ALIFCODE_CODE(_co)[entryPoint].op.code != RESUME) {
-		entryPoint++;
-	}
-	_co->firstTraceable = entryPoint;
-	_alifCode_quicken(ALIFCODE_CODE(_co), ALIF_SIZE(_co), _co->consts,
-		interp->config.tlbcEnabled);
-	notify_codeWatchers(AlifCodeEvent::Alif_Code_Event_Create, _co);
-
-	return 0;
+	// نُقلت إلى رست: نسخ الحقول وترتيبه، وعدّ المحليّات، ومسار النسخ والتسريع.
+	return alifRustCode_initCode((void*)_co, (void*)_con);
 }
 
 
@@ -461,19 +395,13 @@ AlifIntT _alifCode_initAddressRange(AlifCodeObject* co,
 }
 
 
+extern "C" {
+	AlifIntT alifRustCode_checkLineNumber(AlifIntT, void*);
+}
+
 AlifIntT _alifCode_checkLineNumber(AlifIntT lasti,
 	AlifCodeAddressRange* bounds) { // 976
-	while (bounds->end <= lasti) {
-		if (!_alifLineTable_nextAddressRange(bounds)) {
-			return -1;
-		}
-	}
-	while (bounds->start > lasti) {
-		if (!_alifLineTable_previousAddressRange(bounds)) {
-			return -1;
-		}
-	}
-	return bounds->line;
+	return alifRustCode_checkLineNumber(lasti, (void*)bounds);
 }
 
 
@@ -1048,5 +976,131 @@ extern "C" {
 		_out[4] = offsetof(AlifCodeAddressRange, opaque);
 		_out[5] = offsetof(AlifCodeAddressRange, opaque.loNext);
 		_out[6] = offsetof(AlifCodeAddressRange, opaque.limit);
+	}
+}
+
+extern "C" {
+	void alifRustC_code_objectLayout(AlifUSizeT* _out) {
+		_out[0] = sizeof(AlifCodeObject);
+		_out[1] = offsetof(AlifCodeObject, objBase.objSize);
+		_out[2] = offsetof(AlifCodeObject, consts);
+		_out[3] = offsetof(AlifCodeObject, names);
+		_out[4] = offsetof(AlifCodeObject, exceptiontable);
+		_out[5] = offsetof(AlifCodeObject, flags);
+		_out[6] = offsetof(AlifCodeObject, argCount);
+		_out[7] = offsetof(AlifCodeObject, posOnlyArgCount);
+		_out[8] = offsetof(AlifCodeObject, kwOnlyArgCount);
+		_out[9] = offsetof(AlifCodeObject, stackSize);
+		_out[10] = offsetof(AlifCodeObject, firstLineno);
+		_out[11] = offsetof(AlifCodeObject, nLocalsPlus);
+		_out[12] = offsetof(AlifCodeObject, frameSize);
+		_out[13] = offsetof(AlifCodeObject, nLocals);
+		_out[14] = offsetof(AlifCodeObject, nCellVars);
+		_out[15] = offsetof(AlifCodeObject, nFreeVars);
+		_out[16] = offsetof(AlifCodeObject, version);
+		_out[17] = offsetof(AlifCodeObject, localsPlusNames);
+		_out[18] = offsetof(AlifCodeObject, localsPlusKinds);
+		_out[19] = offsetof(AlifCodeObject, filename);
+		_out[20] = offsetof(AlifCodeObject, name);
+		_out[21] = offsetof(AlifCodeObject, qualname);
+		_out[22] = offsetof(AlifCodeObject, lineTable);
+		_out[23] = offsetof(AlifCodeObject, weakRefList);
+		_out[24] = offsetof(AlifCodeObject, executors);
+		_out[25] = offsetof(AlifCodeObject, cached);
+		_out[26] = offsetof(AlifCodeObject, instrumentationVersion);
+		_out[27] = offsetof(AlifCodeObject, monitoring);
+		_out[28] = offsetof(AlifCodeObject, uniqueID);
+		_out[29] = offsetof(AlifCodeObject, firstTraceable);
+		_out[30] = offsetof(AlifCodeObject, extra);
+		_out[31] = offsetof(AlifCodeObject, coTlbc);
+		_out[32] = offsetof(AlifCodeObject, codeAdaptive);
+		_out[33] = (AlifUSizeT)FRAME_SPECIALS_SIZE;
+	}
+}
+
+extern "C" {
+	void alifRustC_code_ctorLayout(AlifUSizeT* _out) {
+		_out[0] = sizeof(AlifCodeConstructor);
+		_out[1] = offsetof(AlifCodeConstructor, filename);
+		_out[2] = offsetof(AlifCodeConstructor, name);
+		_out[3] = offsetof(AlifCodeConstructor, qualname);
+		_out[4] = offsetof(AlifCodeConstructor, flags);
+		_out[5] = offsetof(AlifCodeConstructor, code);
+		_out[6] = offsetof(AlifCodeConstructor, firstLineno);
+		_out[7] = offsetof(AlifCodeConstructor, lineTable);
+		_out[8] = offsetof(AlifCodeConstructor, consts);
+		_out[9] = offsetof(AlifCodeConstructor, names);
+		_out[10] = offsetof(AlifCodeConstructor, localsPlusNames);
+		_out[11] = offsetof(AlifCodeConstructor, localsPlusKinds);
+		_out[12] = offsetof(AlifCodeConstructor, argCount);
+		_out[13] = offsetof(AlifCodeConstructor, posOnlyArgCount);
+		_out[14] = offsetof(AlifCodeConstructor, kwOnlyArgCount);
+		_out[15] = offsetof(AlifCodeConstructor, stackSize);
+		_out[16] = offsetof(AlifCodeConstructor, exceptionTable);
+	}
+}
+
+extern "C" {
+	// الحقول تُقرأ عبر مرآة المُنشئ، فما فيش جسر لكل حقل. الجسور هنا للأشياء التي تملك
+	// حالة أو موارد: المُفسّر، وعدّاد النسخ، ومصفوفة الشيفرة، والمراقبون.
+	void alifRustC_code_internNames(void* _co) {
+		AlifCodeObject* co = (AlifCodeObject*)_co;
+		AlifInterpreter* interp = _alifInterpreter_get();
+		_alifUStr_internMortal(interp, &co->filename);
+		_alifUStr_internMortal(interp, &co->name);
+		_alifUStr_internMortal(interp, &co->qualname);
+	}
+
+	void alifRustC_code_localsPlusCounts(void* _names, void* _kinds,
+		AlifIntT* _nlocals, AlifIntT* _ncell, AlifIntT* _nfree) {
+		get_localsPlusCounts((AlifObject*)_names, (AlifObject*)_kinds,
+			_nlocals, _ncell, _nfree);
+	}
+
+	AlifUIntT alifRustC_code_nextVersion() {
+		AlifInterpreter* interp = _alifInterpreter_get();
+		ALIFMUTEX_LOCK(&interp->funcState.mutex);
+		AlifUIntT version = interp->funcState.nextVersion;
+		if (interp->funcState.nextVersion != 0) {
+			interp->funcState.nextVersion++;
+		}
+		ALIFMUTEX_UNLOCK(&interp->funcState.mutex);
+		return version;
+	}
+
+	AlifIntT alifRustC_code_copyBytecode(void* _co, void* _bytes) {
+		AlifCodeObject* co = (AlifCodeObject*)_co;
+		memcpy(ALIFCODE_CODE(co), ALIFBYTES_AS_STRING((AlifObject*)_bytes),
+			ALIFBYTES_GET_SIZE((AlifObject*)_bytes));
+		return 0;
+	}
+
+	AlifIntT alifRustC_code_setTlbc(void* _co) {
+		AlifCodeObject* co = (AlifCodeObject*)_co;
+		co->coTlbc = _alifCodeArray_new(INITIAL_SPECIALIZED_CODE_SIZE);
+		if (co->coTlbc == nullptr) {
+			return -1;
+		}
+		co->coTlbc->entries[0] = co->codeAdaptive;
+		return 0;
+	}
+
+	AlifSizeT alifRustC_code_size(void* _co) {
+		return ALIF_SIZE((AlifObject*)_co);
+	}
+
+	AlifIntT alifRustC_code_opAt(void* _co, AlifSizeT _i) {
+		return (AlifIntT)ALIFCODE_CODE((AlifCodeObject*)_co)[_i].op.code;
+	}
+
+	void alifRustC_code_quicken(void* _co) {
+		AlifCodeObject* co = (AlifCodeObject*)_co;
+		AlifInterpreter* interp = _alifInterpreter_get();
+		_alifCode_quicken(ALIFCODE_CODE(co), ALIF_SIZE(co), co->consts,
+			interp->config.tlbcEnabled);
+	}
+
+	void alifRustC_code_notifyCreate(void* _co) {
+		notify_codeWatchers(AlifCodeEvent::Alif_Code_Event_Create, (AlifCodeObject*)_co);
 	}
 }
