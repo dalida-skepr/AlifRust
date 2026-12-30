@@ -285,6 +285,12 @@ echo "[$LABEL] passed: $pass  failed: $fail  skipped (no .expected): $skip"
 # البرامج التي لها ملف، والانهيارات المعروفة والافتراقات تُعدّ داخل المقام.
 printf '[%s] programs: %d (files %d, skipped %d, known-crash %d, known-diff %d, regression %d)\n' \
   "$LABEL" "$total" "$ran" "$skip" "$known" "$knowndiff" "$regress"
+# حجم الثنائي وبصمته مع الرقم: run-tests لا يبني، فهو لا يعرف من أي مسار تصريف
+# جاء الثنائي. حجم مختلف أو بصمة مختلفة = مسار مختلف، وده يمنع رقمًا على ثنائي
+# غلط قبل أن يُنشر.
+if [ -f "$BIN" ]; then
+	printf '[%s] binary: %s bytes, md5 %s\n' "$LABEL" "$(wc -c < "$BIN" | tr -d ' ')" "$(md5sum "$BIN" | cut -d' ' -f1)"
+fi
 if [ "$knowndiff" -gt 0 ]; then
     echo "[$LABEL] KNOWN DIFFS: $knowndiff - see scripts/conformance_known_diffs.txt; each line is a port bug with an owner"
 fi
