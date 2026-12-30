@@ -496,6 +496,10 @@ static AlifStatus alifCore_interpreterInit(AlifThread* _thread) { // 843
 	status = alifCode_init(interpreter);
 	if (ALIFSTATUS_EXCEPTION(status)) return status;
 
+	// عمدًا لا تفعل شيئًا: كانت تملأ interp->dtoa (قائمة حرة للمخصِّص، وذاكرة
+	// محجوزة مسبقًا، وقوى 5). نقل dtoa إلى رست ألغى الحاجة إليها - رست يحسب
+	// قوى 5 عند الطلب ويملك مخزونه - فبقيت الدالة لأن دورة الحياة تناديها.
+	// لا تقرأ interp->dtoa بعد اليوم: لم يعد أحد يملؤه.
 	status = _alifDtoa_init(interpreter);
 	if (ALIFSTATUS_EXCEPTION(status)) return status;
 
