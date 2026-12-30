@@ -151,9 +151,15 @@ TYPES_DIR = $(RUSTPORT_DIR)/types
 ifeq ($(USE_RUST_TYPES), 1)
 	TYPES_FILTER = $(OBJ_DIR)/AlifCore/Objects/TypeObject.o
 	TYPES_OBJ = $(BUILD_DIR)/TypeObject_rustc.o
-	TYPES_LIBS = -Wl,--allow-multiple-definition $(TYPES_OBJ) $(TYPES_DIR)/bridges.o $(TYPES_DIR)/types_switch.o -Wl,--start-group $(TYPES_LIBDIR)/libalif_types.a -Wl,--end-group
-	TYPES_DEPS = $(TYPES_DIR)/bridges.o $(TYPES_LIBDIR)/libalif_types.a
-	TYPES_PREP = $(TYPES_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/TypeObject.o $(TYPES_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+	TYPES_LIBS = -Wl,--allow-multiple-definition $(TYPES_DIR)/types_switch.o $(TYPES_OBJ) $(TYPES_DIR)/bridges.o -Wl,--start-group $(TYPES_LIBDIR)/libalif_types.a -Wl,--end-group
+	TYPES_DEPS = $(TYPES_DIR)/types_switch.o $(TYPES_DIR)/bridges.o $(TYPES_LIBDIR)/libalif_types.a
+	# الواجهة تُصدَّر من types_switch.o وحده، وTypeObject_rustc.o يحمل غلافًا
+	# ضعيفًا للاسم نفسه. و--allow-multiple-definition يأخذ أول تعريف يجده،
+	# فتقديم الغلاف الضعيف في الترتيب يُلغي القوي ويترك المنفذ ميتًا.
+	# types_switch.o لا يبنيه make بل السكربت في آخر سطر منه، وبالأعلام الممرَّرة
+	# هنا. فتعريف الاسم يجب أن يمرّ في هذا السطر: قاعدة هدف على الكائن نفسه
+	# لا تصل إليه أبدًا.
+	TYPES_PREP = $(TYPES_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/TypeObject.o $(TYPES_OBJ) "$(CPP)" $(CPPFLAGS) -DALIF_RUST_TYPES=1 $(INCLUDES)
 else
 	TYPES_FILTER =
 	TYPES_DEPS =
