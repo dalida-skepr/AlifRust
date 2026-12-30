@@ -2398,11 +2398,9 @@ pub unsafe extern "C" fn alifRustErr_setRaisedException(thread: *mut c_void, exc
 // that still passes is worse than none. Every offset it believes is compared against the
 // C++ `offsetof` list at memory init.
 //
-// UNION_BYTES is the size of the C++ union `Expr::V` on this tree. It is not trusted:
+// The union widths (EXPR_UNION_BYTES, STMT_UNION_BYTES) are the C++ sizes on this tree. It is not trusted:
 // offset 0 of the generated list is sizeof(Expr), so a union of the wrong width fails the
 // check at startup instead of corrupting the arena later.
-
-const UNION_BYTES: usize = 24;
 
 include!("ast_mirror_gen.rs");
 
