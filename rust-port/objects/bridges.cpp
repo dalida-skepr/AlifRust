@@ -15,6 +15,7 @@
 #include "AlifCore_ModSupport.h"
 #include <cfloat>
 #include "AlifCore_Abstract.h"
+#include "AlifCore_Dict.h"
 #include "SetObject.h"
 #include "StringLib/Equal.h"
 
@@ -458,6 +459,29 @@ extern "C" {
 		return alifUStr_subString(_s, _a, _b);
 	}
 	AlifSizeT alifRustC_objects_uStrLength(AlifObject* _s) { return ALIFUSTR_GET_LENGTH(_s); }
+
+	AlifSizeT alifRustC_objects_dictGetSize(AlifObject* _o) { return ALIFDICT_GET_SIZE(_o); }
+
+	// The one dict call this family makes. No dict field is read on this side.
+	AlifIntT alifRustC_objects_dictNext(AlifObject* _d, AlifSizeT* _pos, AlifObject** _key,
+			AlifObject** _value, AlifHashT* _hash) {
+		return _alifDict_next(_d, _pos, _key, _value, _hash);
+	}
+
+	AlifObject* alifRustC_objects_objectGetIter(AlifObject* _o) { return alifObject_getIter(_o); }
+	AlifObject* alifRustC_objects_iterNext(AlifObject* _it) { return alifIter_next(_it); }
+
+	AlifSizeT alifRustC_objects_setFillSet(AlifObject* _so, AlifSizeT _v) {
+		((AlifSetObject*)_so)->fill = _v;
+		return _v;
+	}
+	// The counter is read with a relaxed atomic load elsewhere, so it is written with a
+	// relaxed atomic store; a plain assignment would be a data race the reference does
+	// not have.
+	AlifSizeT alifRustC_objects_setUsedSet(AlifObject* _so, AlifSizeT _v) {
+		alifAtomic_storeSizeRelaxed(&((AlifSetObject*)_so)->used, _v);
+		return _v;
+	}
 
 	// 0 = "%s(...)", 1 = "%s()", 2 = "{%U}" for an exact set and "%s({%U})" otherwise.
 	AlifObject* alifRustC_objects_setReprFormat(AlifObject* _so, AlifObject* _inner, AlifIntT _kind) {
