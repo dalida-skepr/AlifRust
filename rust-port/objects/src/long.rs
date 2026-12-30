@@ -310,3 +310,59 @@ pub unsafe extern "C" fn alifRustLong_countArabicDigits(
     }
     count
 }
+
+const ALIFLONG_MASK: u32 = (1u32 << ALIFLONG_SHIFT) - 1;
+
+/// `v_iadd`: add `n` digits of `y` into `x` in place and return the carry out.
+/// Both arrays are the caller's; nothing here allocates.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_vIadd(
+    x: *mut u32,
+    m: AlifSizeT,
+    y: *const u32,
+    n: AlifSizeT,
+) -> u32 {
+    let mut carry: u32 = 0;
+    let mut i: AlifSizeT = 0;
+    while i < n {
+        carry = carry.wrapping_add(*x.offset(i as isize)).wrapping_add(*y.offset(i as isize));
+        *x.offset(i as isize) = carry & ALIFLONG_MASK;
+        carry >>= ALIFLONG_SHIFT;
+        i += 1;
+    }
+    while carry != 0 && i < m {
+        carry = carry.wrapping_add(*x.offset(i as isize));
+        *x.offset(i as isize) = carry & ALIFLONG_MASK;
+        carry >>= ALIFLONG_SHIFT;
+        i += 1;
+    }
+    carry
+}
+
+/// `v_isub`: subtract `n` digits of `y` from `x` in place and return the borrow out,
+/// kept to one sign bit exactly as the C++ does.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_vIsub(
+    x: *mut u32,
+    m: AlifSizeT,
+    y: *const u32,
+    n: AlifSizeT,
+) -> u32 {
+    let mut borrow: u32 = 0;
+    let mut i: AlifSizeT = 0;
+    while i < n {
+        borrow = (*x.offset(i as isize)).wrapping_sub(*y.offset(i as isize)).wrapping_sub(borrow);
+        *x.offset(i as isize) = borrow & ALIFLONG_MASK;
+        borrow >>= ALIFLONG_SHIFT;
+        borrow &= 1;
+        i += 1;
+    }
+    while borrow != 0 && i < m {
+        borrow = (*x.offset(i as isize)).wrapping_sub(borrow);
+        *x.offset(i as isize) = borrow & ALIFLONG_MASK;
+        borrow >>= ALIFLONG_SHIFT;
+        borrow &= 1;
+        i += 1;
+    }
+    borrow
+}
