@@ -187,3 +187,21 @@
 **حالة `CodeObject.cpp`:** `init_code` و`compare_constants` وقارئ الأسطر و`checkLineNumber`
 كلها منقولة؛ الباقي في الملف: `intern_constants` (٩٨ سطرًا، ~١٠ جسور) و`_alifCode_validate`
 و`_alifCode_constantKey` و`alifCode_new` وتحرير الكائن.
+
+## شريحة ٦: `_alifCode_validate` (٣٠ ديسمبر) - مسار مُثبت، بلا رقم
+
+- منقول: `_alifCode_validate` (٤٩ سطرًا) إلى `code.rs`. الحقول تُقرأ من
+  `AlifCodeConstructorMirror` (المضافة في شريحة ٥)، والأنواع تُفحص بجسر واحد برقم.
+- **٤ جسور جديدة فقط** (`checkType` برقم، `bytesSize`، `bytesData`، `overflowError`)
+  مقابل ٤٩ سطرًا = **١٢.٢**. وجسرا `tupleLen` و`localsPlusCounts` معاد استخدامهما من شريحة ٥.
+- **الدورة:** نظيف **٩١٥ / ٠ / ١٠** (`a95ae632`) → تخريب (`nplainlocals < 1` بدل `< 0`):
+  **البناء نفسه سقط عند `freeze failed: GetPath`**، لأن التجميد يترجم مكتبة ألف القياسية،
+  وفيها دالة بلا متغيرات محلية → **مسار مُثبت، بلا رقم**. هذا هو النوع الذي حذّرت منه
+  لين الـobject: تخريب على مسار إقلاع/بناء يعطي «مسارًا مُثبتًا» لا رقمًا.
+- **لا يُعاد كتخريب:** أي كسر في هذه الدالة يظهر في بناء المكتبة القياسية قبل أي برنامج،
+  فالقيمة الوحيدة التي تعطيها هي «الدالة تعمل» - وهي مسجّلة هنا.
+
+**حالة `CodeObject.cpp` بعد ست شرائح:** منقول `compare_constants`، قارئ جدول الأسطر،
+`_alifCode_checkLineNumber`، `init_code`، `_alifCode_validate`. الباقي: `intern_constants`
+(٩٨ سطرًا، ~١٢ جسرًا = ٨.٢)، `_alifCode_constantKey` (١٤٠/١٦ = ٨.٨)، `alifCode_new`،
+وتحرير الكائن (`code_dealloc`/`code_traverse`).

@@ -234,54 +234,13 @@ static void get_localsPlusCounts(AlifObject* _names, AlifObject* _kinds,
 
 
 
+extern "C" {
+	AlifIntT alifRustCode_validate(void*);
+}
+
 AlifIntT _alifCode_validate(AlifCodeConstructor* _con) { // 392
-	/* Check argument types */
-	if (_con->argCount < _con->posOnlyArgCount or _con->posOnlyArgCount < 0 or
-		_con->kwOnlyArgCount < 0 or
-		_con->stackSize < 0 or _con->flags < 0 or
-		_con->code == nullptr or !ALIFBYTES_CHECK(_con->code) or
-		_con->consts == nullptr or !ALIFTUPLE_CHECK(_con->consts) or
-		_con->names == nullptr or !ALIFTUPLE_CHECK(_con->names) or
-		_con->localsPlusNames == nullptr or !ALIFTUPLE_CHECK(_con->localsPlusNames) or
-		_con->localsPlusKinds == nullptr or !ALIFBYTES_CHECK(_con->localsPlusKinds) or
-		ALIFTUPLE_GET_SIZE(_con->localsPlusNames)
-		!= ALIFBYTES_GET_SIZE(_con->localsPlusKinds) or
-		_con->name == nullptr or !ALIFUSTR_CHECK(_con->name) or
-		_con->qualname == nullptr or !ALIFUSTR_CHECK(_con->qualname) or
-		_con->filename == nullptr or !ALIFUSTR_CHECK(_con->filename) or
-		_con->lineTable == nullptr or !ALIFBYTES_CHECK(_con->lineTable) or
-		_con->exceptionTable == nullptr or !ALIFBYTES_CHECK(_con->exceptionTable)
-		) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-
-	if (ALIFBYTES_GET_SIZE(_con->code) > INT_MAX) {
-		alifErr_setString(_alifExcOverflowError_,
-			"شيفرة: حجم الشيفرة أكبر من قيمة INT_MAX");
-		return -1;
-	}
-	if (ALIFBYTES_GET_SIZE(_con->code) % sizeof(AlifCodeUnit) != 0 or
-		!ALIF_IS_ALIGNED(ALIFBYTES_AS_STRING(_con->code), sizeof(AlifCodeUnit))
-		) {
-		//alifErr_setString(_alifExcValueError_, "code: co_code is malformed");
-		return -1;
-	}
-
-	AlifIntT nlocals{};
-	get_localsPlusCounts(_con->localsPlusNames, _con->localsPlusKinds,
-		&nlocals, nullptr, nullptr);
-	AlifIntT nplainlocals = nlocals -
-		_con->argCount -
-		_con->kwOnlyArgCount -
-		((_con->flags & CO_VARARGS) != 0) -
-		((_con->flags & CO_VARKEYWORDS) != 0);
-	if (nplainlocals < 0) {
-		//alifErr_setString(_alifExcValueError_, "code: varnames is too small");
-		return -1;
-	}
-
-	return 0;
+	// نُقلت إلى رست: الحقول تُقرأ من مرآة المُنشئ، والأنواع تُفحص بجسر واحد برقم.
+	return alifRustCode_validate((void*)_con);
 }
 
 extern void _alifCode_quicken(AlifCodeUnit*, AlifSizeT, AlifObject*, AlifIntT); // 449
@@ -1102,5 +1061,31 @@ extern "C" {
 
 	void alifRustC_code_notifyCreate(void* _co) {
 		notify_codeWatchers(AlifCodeEvent::Alif_Code_Event_Create, (AlifCodeObject*)_co);
+	}
+}
+
+
+extern "C" {
+	AlifIntT alifRustC_code_checkType(void* _o, AlifIntT _which) {
+		AlifObject* o = (AlifObject*)_o;
+		switch (_which) {
+		case 0: return ALIFBYTES_CHECK(o) ? 1 : 0;
+		case 1: return ALIFTUPLE_CHECK(o) ? 1 : 0;
+		case 2: return ALIFUSTR_CHECK(o) ? 1 : 0;
+		}
+		return 0;
+	}
+
+	AlifSizeT alifRustC_code_bytesSize(void* _o) {
+		return ALIFBYTES_GET_SIZE((AlifObject*)_o);
+	}
+
+	const uint8_t* alifRustC_code_bytesData(void* _o) {
+		return (const uint8_t*)ALIFBYTES_AS_STRING((AlifObject*)_o);
+	}
+
+	void alifRustC_code_overflowError() {
+		alifErr_setString(_alifExcOverflowError_,
+			"شيفرة: حجم الشيفرة أكبر من قيمة INT_MAX");
 	}
 }

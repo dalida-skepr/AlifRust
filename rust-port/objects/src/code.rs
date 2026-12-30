@@ -558,3 +558,94 @@ pub unsafe extern "C" fn alifRustCode_initCode(co: *mut c_void, con: *mut c_void
     alifRustC_code_notifyCreate(co);
     0
 }
+
+// ---------------------------------------------------------------- _alifCode_validate
+//
+// The gate every code object passes through before it is built: argument counts, the types
+// of the six constructor objects, the code bytes' size and alignment, and that the locals
+// table can hold the arguments. Every branch rejects; the answer on a good constructor is 0.
+
+const INT_MAX_I64: i64 = 2147483647;
+const CO_VARARGS: i32 = 0x0004;
+const CO_VARKEYWORDS: i32 = 0x0008;
+
+/// Type indices for `alifRustC_code_checkType`, in the order the C++ switch reads them.
+const CHECK_BYTES: AlifIntT = 0;
+const CHECK_TUPLE: AlifIntT = 1;
+const CHECK_USTR: AlifIntT = 2;
+
+extern "C" {
+    fn alifRustC_code_checkType(o: *mut c_void, which: AlifIntT) -> AlifIntT;
+    fn alifRustC_code_bytesSize(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_code_bytesData(o: *mut c_void) -> *const u8;
+    fn alifRustC_code_overflowError();
+}
+
+/// `_alifCode_validate`: 0 when the constructor is well formed, -1 when it is not.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustCode_validate(con: *mut c_void) -> AlifIntT {
+    let k = con as *mut AlifCodeConstructorMirror;
+
+    // The C++ reads every field of the condition before it decides, and `or` short-circuits
+    // in the same order, so the first failing test is the one that answers.
+    let bad = (*k).argCount < (*k).posOnlyArgCount
+        || (*k).posOnlyArgCount < 0
+        || (*k).kwOnlyArgCount < 0
+        || (*k).stackSize < 0
+        || (*k).flags < 0
+        || (*k).code.is_null()
+        || alifRustC_code_checkType((*k).code, CHECK_BYTES) == 0
+        || (*k).consts.is_null()
+        || alifRustC_code_checkType((*k).consts, CHECK_TUPLE) == 0
+        || (*k).names.is_null()
+        || alifRustC_code_checkType((*k).names, CHECK_TUPLE) == 0
+        || (*k).localsPlusNames.is_null()
+        || alifRustC_code_checkType((*k).localsPlusNames, CHECK_TUPLE) == 0
+        || (*k).localsPlusKinds.is_null()
+        || alifRustC_code_checkType((*k).localsPlusKinds, CHECK_BYTES) == 0
+        || alifRustC_code_tupleLen((*k).localsPlusNames) != alifRustC_code_bytesSize((*k).localsPlusKinds)
+        || (*k).name.is_null()
+        || alifRustC_code_checkType((*k).name, CHECK_USTR) == 0
+        || (*k).qualname.is_null()
+        || alifRustC_code_checkType((*k).qualname, CHECK_USTR) == 0
+        || (*k).filename.is_null()
+        || alifRustC_code_checkType((*k).filename, CHECK_USTR) == 0
+        || (*k).lineTable.is_null()
+        || alifRustC_code_checkType((*k).lineTable, CHECK_BYTES) == 0
+        || (*k).exceptionTable.is_null()
+        || alifRustC_code_checkType((*k).exceptionTable, CHECK_BYTES) == 0;
+    if bad {
+        // The C++ raises no exception here: the bad-internal-call is commented out.
+        return -1;
+    }
+
+    if alifRustC_code_bytesSize((*k).code) > INT_MAX_I64 {
+        alifRustC_code_overflowError();
+        return -1;
+    }
+    let codeSize = alifRustC_code_bytesSize((*k).code);
+    if codeSize % (CODE_UNIT_SIZE as i64) != 0
+        || (alifRustC_code_bytesData((*k).code) as usize) % (CODE_UNIT_SIZE as usize) != 0
+    {
+        // The C++ raises no exception here either.
+        return -1;
+    }
+
+    let (mut nlocals, mut unusedCell, mut unusedFree): (AlifIntT, AlifIntT, AlifIntT) = (0, 0, 0);
+    alifRustC_code_localsPlusCounts(
+        (*k).localsPlusNames,
+        (*k).localsPlusKinds,
+        &mut nlocals,
+        &mut unusedCell,
+        &mut unusedFree,
+    );
+    let nplainlocals = nlocals
+        - (*k).argCount
+        - (*k).kwOnlyArgCount
+        - ((*k).flags & CO_VARARGS != 0) as AlifIntT
+        - ((*k).flags & CO_VARKEYWORDS != 0) as AlifIntT;
+    if nplainlocals < 0 {
+        return -1;
+    }
+    0
+}
