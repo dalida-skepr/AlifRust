@@ -422,3 +422,52 @@ extern "C" {
 		alifErr_setString(_alifExcKeyError_, "محاولة السحب من مميزة فارغة");
 	}
 }
+// ---- repr: the writer, the re-entry guard, and the format strings -------------
+//
+// `alifUStr_fromFormat` is variadic and cannot be called from Rust, so the set repr
+// asks for one of its three shapes by number. Everything else here is one call.
+
+extern "C" {
+	AlifObject* alifRustC_objects_uStrFromString(const char* _p) {
+		return alifUStr_fromString(_p);
+	}
+
+	AlifIntT alifRustC_objects_reprEnter(AlifObject* _o) { return alif_reprEnter(_o); }
+	void alifRustC_objects_reprLeave(AlifObject* _o) { alif_reprLeave(_o); }
+
+	AlifUStrWriter* alifRustC_objects_uStrWriterCreate(AlifSizeT _n) {
+		return alifUStrWriter_create(_n);
+	}
+	AlifIntT alifRustC_objects_uStrWriterWriteChar(AlifUStrWriter* _w, AlifUCS4 _ch) {
+		return alifUStrWriter_writeChar(_w, _ch);
+	}
+	AlifIntT alifRustC_objects_uStrWriterWriteRepr(AlifUStrWriter* _w, AlifObject* _o) {
+		return alifUStrWriter_writeRepr(_w, _o);
+	}
+	AlifObject* alifRustC_objects_uStrWriterFinish(AlifUStrWriter* _w) {
+		return alifUStrWriter_finish(_w);
+	}
+	void alifRustC_objects_uStrWriterDiscard(AlifUStrWriter* _w) {
+		alifUStrWriter_discard(_w);
+	}
+
+	AlifObject* alifRustC_objects_sequenceList(AlifObject* _o) { return alifSequence_list(_o); }
+	AlifObject* alifRustC_objects_objectRepr(AlifObject* _o) { return alifObject_repr(_o); }
+	AlifObject* alifRustC_objects_uStrSubString(AlifObject* _s, AlifSizeT _a, AlifSizeT _b) {
+		return alifUStr_subString(_s, _a, _b);
+	}
+	AlifSizeT alifRustC_objects_uStrLength(AlifObject* _s) { return ALIFUSTR_GET_LENGTH(_s); }
+
+	// 0 = "%s(...)", 1 = "%s()", 2 = "{%U}" for an exact set and "%s({%U})" otherwise.
+	AlifObject* alifRustC_objects_setReprFormat(AlifObject* _so, AlifObject* _inner, AlifIntT _kind) {
+		switch (_kind) {
+			case 0: return alifUStr_fromFormat("%s(...)", ALIF_TYPE(_so)->name);
+			case 1: return alifUStr_fromFormat("%s()", ALIF_TYPE(_so)->name);
+			default:
+				if (!ALIFSET_CHECKEXACT(_so)) {
+					return alifUStr_fromFormat("%s({%U})", ALIF_TYPE(_so)->name, _inner);
+				}
+				return alifUStr_fromFormat("{%U}", _inner);
+		}
+	}
+}

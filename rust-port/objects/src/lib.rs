@@ -741,6 +741,81 @@ pub unsafe extern "C" fn alifRustObjects_tupleSize(op: *mut c_void) -> AlifSizeT
     alifRustC_objects_tupleSize(op)
 }
 
+// ---- tuple: repr ------------------------------------------------------------
+//
+// `tuple_repr` used to stay in C++ "because of the writer loop". The writer loop is
+// six calls, and the re-entry guard is one; both are here now.
+
+extern "C" {
+    fn alifRustC_objects_uStrFromString(p: *const core::ffi::c_char) -> *mut c_void;
+    fn alifRustC_objects_reprEnter(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_reprLeave(o: *mut c_void);
+    fn alifRustC_objects_uStrWriterCreate(n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_uStrWriterWriteChar(w: *mut c_void, ch: u32) -> AlifIntT;
+    fn alifRustC_objects_uStrWriterWriteRepr(w: *mut c_void, o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_uStrWriterFinish(w: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_uStrWriterDiscard(w: *mut c_void);
+}
+
+/// `tuple_repr`. The re-entry guard is not decoration: a tuple can hold an object that
+/// holds the tuple, and the second entry has to print `(...)` instead of recursing. The
+/// empty tuple answers before the guard, as the C++ did, because it cannot be re-entered.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleRepr(t: *mut c_void) -> *mut c_void {
+    let n = alifRustC_objects_tupleSize(t);
+    if n == 0 {
+        return alifRustC_objects_uStrFromString(c"()".as_ptr());
+    }
+    let res = alifRustC_objects_reprEnter(t);
+    if res != 0 {
+        if res > 0 {
+            return alifRustC_objects_uStrFromString(c"(...)".as_ptr());
+        }
+        return core::ptr::null_mut();
+    }
+    // "(" + "1" + ", 2" * (n - 1) + ")", or "(1,)".
+    let prealloc: AlifSizeT = if n > 1 { 1 + 1 + 3 * (n - 1) + 1 } else { 4 };
+    let writer = alifRustC_objects_uStrWriterCreate(prealloc);
+    if writer.is_null() {
+        // The C++ discarded the null pointer too: the error path is shared.
+        alifRustC_objects_uStrWriterDiscard(writer);
+        alifRustC_objects_reprLeave(t);
+        return core::ptr::null_mut();
+    }
+    let mut failed = alifRustC_objects_uStrWriterWriteChar(writer, '(' as u32) < 0;
+    let mut i: AlifSizeT = 0;
+    while !failed && i < n {
+        if i > 0 {
+            if alifRustC_objects_uStrWriterWriteChar(writer, ',' as u32) < 0
+                || alifRustC_objects_uStrWriterWriteChar(writer, ' ' as u32) < 0
+            {
+                failed = true;
+                break;
+            }
+        }
+        if alifRustC_objects_uStrWriterWriteRepr(writer, alifRustC_objects_tupleSlot(t, i)) < 0 {
+            failed = true;
+            break;
+        }
+        i += 1;
+    }
+    if !failed && n == 1 && alifRustC_objects_uStrWriterWriteChar(writer, ',' as u32) < 0 {
+        failed = true;
+    }
+    if !failed && alifRustC_objects_uStrWriterWriteChar(writer, ')' as u32) < 0 {
+        failed = true;
+    }
+    if failed {
+        alifRustC_objects_uStrWriterDiscard(writer);
+        alifRustC_objects_reprLeave(t);
+        return core::ptr::null_mut();
+    }
+    // Leave before finishing, the same order the C++ used: `finish` can allocate and
+    // therefore run arbitrary code.
+    alifRustC_objects_reprLeave(t);
+    alifRustC_objects_uStrWriterFinish(writer)
+}
+
 // ---------------------------------------------------------------------------
 // Float: the value and its arithmetic.
 //
@@ -1535,6 +1610,75 @@ pub unsafe extern "C" fn alifRustObjects_setPop(so: *mut c_void) -> *mut c_void 
             idx = 0;
         }
     }
+}
+
+// ---- set: repr --------------------------------------------------------------
+//
+// `setRepr_lockHeld` was on the audit's "stays in C++" list with the reason "the repr
+// re-entry guard". The guard is one call and the print is a list built from the table,
+// so the body is here now. What stays in C++ is the critical section, because it is a
+// macro over the object's own lock and the C++ keeps that shape at every other entry.
+
+extern "C" {
+    fn alifRustC_objects_setReprFormat(
+        so: *mut c_void,
+        inner: *mut c_void,
+        kind: AlifIntT,
+    ) -> *mut c_void;
+    fn alifRustC_objects_sequenceList(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_objectRepr(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_uStrSubString(s: *mut c_void, a: AlifSizeT, b: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_uStrLength(s: *mut c_void) -> AlifSizeT;
+}
+
+/// The repr prints in **slot order, not insertion order**: it goes through a list built
+/// from the table, strips the list's brackets, and formats the rest. That is what makes
+/// `278_set_geometry_witness` able to see a resize.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setReprLockHeld(so: *mut c_void) -> *mut c_void {
+    let status = alifRustC_objects_reprEnter(so);
+    if status != 0 {
+        if status < 0 {
+            return core::ptr::null_mut();
+        }
+        // Already being printed further up the stack: `name(...)`, and no leave, because
+        // the enter did not take.
+        return alifRustC_objects_setReprFormat(so, core::ptr::null_mut(), 0);
+    }
+
+    // The empty set is `name()`, not `set()`, and it is answered before the list is built.
+    if alifRustC_objects_setUsed(so) == 0 {
+        alifRustC_objects_reprLeave(so);
+        return alifRustC_objects_setReprFormat(so, core::ptr::null_mut(), 1);
+    }
+
+    let keys = alifRustC_objects_sequenceList(so);
+    if keys.is_null() {
+        alifRustC_objects_reprLeave(so);
+        return core::ptr::null_mut();
+    }
+    let listrepr = alifRustC_objects_objectRepr(keys);
+    alifRustC_objects_decref(keys);
+    if listrepr.is_null() {
+        alifRustC_objects_reprLeave(so);
+        return core::ptr::null_mut();
+    }
+    // repr(keys)[1:-1]
+    let tmp = alifRustC_objects_uStrSubString(
+        listrepr,
+        1,
+        alifRustC_objects_uStrLength(listrepr) - 1,
+    );
+    alifRustC_objects_decref(listrepr);
+    if tmp.is_null() {
+        alifRustC_objects_reprLeave(so);
+        return core::ptr::null_mut();
+    }
+
+    let result = alifRustC_objects_setReprFormat(so, tmp, 2);
+    alifRustC_objects_decref(tmp);
+    alifRustC_objects_reprLeave(so);
+    result
 }
 
 // ---------------------------------------------------------------- bytes
