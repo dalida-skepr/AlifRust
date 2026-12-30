@@ -170,9 +170,11 @@
     <ClCompile Include="..\rust-port\modules\random_def.cpp">
       <ObjectFileName>$(IntDir)rust_modules_random_def.obj</ObjectFileName>
     </ClCompile>
-    <ClCompile Include="..\rust-port\modules\time_def.cpp">
-      <ObjectFileName>$(IntDir)rust_modules_time_def.obj</ObjectFileName>
-    </ClCompile>
+    <!-- time_def.cpp لا يُترجم على ويندوز بعد: جسوره تفترض POSIX (clock_nanosleep
+         وCLOCK_MONOTONIC وTIMER_ABSTIME وtimegm وtm_zone وtm_gmtoff و
+         _alifTime_asTimeSpec المحجوب خلف HAVE_CLOCK_GETTIME). بنية ويندوز
+         موجودة في TimeModule.cpp (مؤقت قابل للانتظار، بدقة عالية) وتُنقل لاحقًا.
+         استبعاده هنا يجعل الرابط يسمّي كل جسر ناقص بدل أن يخفيها خطأ ترجمة. -->
     <ClCompile Include="..\rust-port\modules\signal_def.cpp">
       <ObjectFileName>$(IntDir)rust_modules_signal_def.obj</ObjectFileName>
     </ClCompile>
