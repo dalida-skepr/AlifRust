@@ -58,9 +58,32 @@ extern "C" {
     fn alifRustC_objects_lengthHintMethod(o: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_callNoArgs(f: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_lengthHintErr(kind: AlifIntT, o: *mut c_void);
+    fn alifRustC_objects_bufferOffsets(out: *mut usize);
+    fn alifRustC_objects_bufConsts(out: *mut u64);
+    fn alifRustC_objects_bufferReleaseProcs(obj: *mut c_void, view: *mut c_void);
     fn alifRustC_objects_callOneArg(f: *mut c_void, a: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_typeNotAliasError(o: *mut c_void);
 }
+
+
+static mut BUF_BUF_OFF: usize = 0;
+static mut BUF_OBJ_OFF: usize = 0;
+static mut BUF_LEN_OFF: usize = 0;
+static mut BUF_ITEMSIZE_OFF: usize = 0;
+static mut BUF_READONLY_OFF: usize = 0;
+static mut BUF_NDIM_OFF: usize = 0;
+static mut BUF_FORMAT_OFF: usize = 0;
+static mut BUF_SHAPE_OFF: usize = 0;
+static mut BUF_STRIDES_OFF: usize = 0;
+static mut BUF_SUBOFF_OFF: usize = 0;
+static mut BUF_INTERNAL_OFF: usize = 0;
+static mut BUF_SIMPLE: AlifIntT = 0;
+static mut BUF_READ: AlifIntT = 0;
+static mut BUF_WRITE: AlifIntT = 0;
+static mut BUF_WRITABLE: AlifIntT = 0;
+static mut BUF_FORMAT: AlifIntT = 0;
+static mut BUF_ND: AlifIntT = 0;
+static mut BUF_STRIDES: AlifIntT = 0;
 
 static mut OBJ_TYPE_OFF: usize = 0;
 static mut TYPE_ASNUMBER_OFF: usize = 0;
@@ -79,6 +102,30 @@ static mut MAP_ASSSUBSCRIPT_OFF: usize = 0;
 pub unsafe extern "C" fn alifRustObjects_abstractInit() -> AlifIntT {
     let mut c = [0usize; 10];
     alifRustC_objects_abstractOffsets(c.as_mut_ptr());
+    {
+        let mut b = [0usize; 11];
+        alifRustC_objects_bufferOffsets(b.as_mut_ptr());
+        BUF_BUF_OFF = b[0];
+        BUF_OBJ_OFF = b[1];
+        BUF_LEN_OFF = b[2];
+        BUF_ITEMSIZE_OFF = b[3];
+        BUF_READONLY_OFF = b[4];
+        BUF_NDIM_OFF = b[5];
+        BUF_FORMAT_OFF = b[6];
+        BUF_SHAPE_OFF = b[7];
+        BUF_STRIDES_OFF = b[8];
+        BUF_SUBOFF_OFF = b[9];
+        BUF_INTERNAL_OFF = b[10];
+        let mut k = [0u64; 7];
+        alifRustC_objects_bufConsts(k.as_mut_ptr());
+        BUF_SIMPLE = k[0] as AlifIntT;
+        BUF_READ = k[1] as AlifIntT;
+        BUF_WRITE = k[2] as AlifIntT;
+        BUF_WRITABLE = k[3] as AlifIntT;
+        BUF_FORMAT = k[4] as AlifIntT;
+        BUF_ND = k[5] as AlifIntT;
+        BUF_STRIDES = k[6] as AlifIntT;
+    }
     OBJ_TYPE_OFF = c[0];
     TYPE_ASNUMBER_OFF = c[1];
     TYPE_NAME_OFF = c[2];
@@ -843,4 +890,74 @@ pub unsafe extern "C" fn alifRustAbstract_lengthHint(
         return -1;
     }
     res
+}
+
+#[inline]
+unsafe fn bufField(view: *mut c_void, off: usize) -> *mut *mut c_void {
+    (view as *mut u8).add(off) as *mut *mut c_void
+}
+
+/// تعبئة `AlifBuffer` من مخزن خام: كل الخانات تُكتب كما في ++C، والكتابة على
+/// القارئ فقط مرفوضة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_bufferFillInfo(
+    view: *mut c_void,
+    obj: *mut c_void,
+    buf: *mut c_void,
+    len: crate::AlifSizeT,
+    readonly: AlifIntT,
+    flags: AlifIntT,
+) -> AlifIntT {
+    use crate::AlifSizeT;
+
+    if view.is_null() {
+        return -1;
+    }
+
+    if flags != BUF_SIMPLE {
+        if flags == BUF_READ || flags == BUF_WRITE {
+            return -1;
+        }
+        if (flags & BUF_WRITABLE) == BUF_WRITABLE && readonly == 1 {
+            return -1;
+        }
+    }
+
+    *bufField(view, BUF_OBJ_OFF) = if obj.is_null() {
+        core::ptr::null_mut()
+    } else {
+        alifRustC_objects_newref(obj)
+    };
+    *bufField(view, BUF_BUF_OFF) = buf;
+    *((view as *mut u8).add(BUF_LEN_OFF) as *mut AlifSizeT) = len;
+    *((view as *mut u8).add(BUF_READONLY_OFF) as *mut AlifIntT) = readonly;
+    *((view as *mut u8).add(BUF_ITEMSIZE_OFF) as *mut AlifSizeT) = 1;
+    *bufField(view, BUF_FORMAT_OFF) = core::ptr::null_mut();
+    if (flags & BUF_FORMAT) == BUF_FORMAT {
+        *bufField(view, BUF_FORMAT_OFF) = b"B\0".as_ptr() as *mut c_void;
+    }
+    *((view as *mut u8).add(BUF_NDIM_OFF) as *mut AlifIntT) = 1;
+    *bufField(view, BUF_SHAPE_OFF) = core::ptr::null_mut();
+    if (flags & BUF_ND) == BUF_ND {
+        *bufField(view, BUF_SHAPE_OFF) = (view as *mut u8).add(BUF_LEN_OFF) as *mut c_void;
+    }
+    *bufField(view, BUF_STRIDES_OFF) = core::ptr::null_mut();
+    if (flags & BUF_STRIDES) == BUF_STRIDES {
+        *bufField(view, BUF_STRIDES_OFF) = (view as *mut u8).add(BUF_ITEMSIZE_OFF) as *mut c_void;
+    }
+    *bufField(view, BUF_SUBOFF_OFF) = core::ptr::null_mut();
+    *bufField(view, BUF_INTERNAL_OFF) = core::ptr::null_mut();
+    0
+}
+
+/// إطلاق المخزن: يمنح النوع فرصته (`releaseBuffer`) ثم يُحرّر الكائن.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_bufferRelease(view: *mut c_void) {
+    let obj = *bufField(view, BUF_OBJ_OFF);
+    if obj.is_null() {
+        return;
+    }
+    alifRustC_objects_bufferReleaseProcs(obj, view);
+    *bufField(view, BUF_OBJ_OFF) = core::ptr::null_mut();
+    alifRustC_objects_decref(obj);
 }

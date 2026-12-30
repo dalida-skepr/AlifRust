@@ -617,3 +617,37 @@ extern "C" {
 		}
 	}
 }
+
+// ---- المخزن (AlifBuffer) ------------------------------------------------------
+extern "C" {
+	void alifRustC_objects_bufferOffsets(size_t* _out) {
+		_out[0] = offsetof(AlifBuffer, buf);
+		_out[1] = offsetof(AlifBuffer, obj);
+		_out[2] = offsetof(AlifBuffer, len);
+		_out[3] = offsetof(AlifBuffer, itemSize);
+		_out[4] = offsetof(AlifBuffer, readonly);
+		_out[5] = offsetof(AlifBuffer, nDim);
+		_out[6] = offsetof(AlifBuffer, format);
+		_out[7] = offsetof(AlifBuffer, shape);
+		_out[8] = offsetof(AlifBuffer, strides);
+		_out[9] = offsetof(AlifBuffer, subOffsets);
+		_out[10] = offsetof(AlifBuffer, internal);
+	}
+
+	void alifRustC_objects_bufConsts(unsigned long long* _out) {
+		_out[0] = ALIFBUF_SIMPLE;
+		_out[1] = ALIFBUF_READ;
+		_out[2] = ALIFBUF_WRITE;
+		_out[3] = ALIFBUF_WRITABLE;
+		_out[4] = ALIFBUF_FORMAT;
+		_out[5] = ALIFBUF_ND;
+		_out[6] = ALIFBUF_STRIDES;
+	}
+
+	void alifRustC_objects_bufferReleaseProcs(AlifObject* _obj, AlifBuffer* _view) {
+		AlifBufferProcs* pb = ALIF_TYPE(_obj)->asBuffer;
+		if (pb and pb->releaseBuffer) {
+			pb->releaseBuffer(_obj, _view);
+		}
+	}
+}
