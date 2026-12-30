@@ -118,28 +118,7 @@ CODE_NEW = """	void alifRustC_code_quicken(void* _co) {
 		AlifInterpreter* interp = _alifInterpreter_get();"""
 
 
-CODE_NEW = """	_co->firstTraceable = entryPoint;
-	if (getenv("ALIF_OPCODE_DUMP") != nullptr) { /* conformance instrumentation */
-		const char* _fn = "?";
-		const char* _nm = "?";
-		if (_co->filename != nullptr) {
-			const char* _s = alifUStr_asUTF8(_co->filename);
-			if (_s != nullptr) {
-				_fn = _s;
-			}
-		}
-		if (_co->name != nullptr) {
-			const char* _s2 = alifUStr_asUTF8(_co->name);
-			if (_s2 != nullptr) {
-				_nm = _s2;
-			}
-		}
-		for (AlifIntT _i = 0; _i < ALIF_SIZE(_co); _i++) {
-			fprintf(stderr, "ALIFDUMP\\t%s\\t%d\\t%d\\t%s\\n", _fn,
-				(int)ALIFCODE_CODE(_co)[_i].op.code, (int)_i, _nm);
-		}
-	}
-	_alifCode_quicken(ALIFCODE_CODE(_co), ALIF_SIZE(_co), _co->consts,"""
+
 
 
 def path(rel):
