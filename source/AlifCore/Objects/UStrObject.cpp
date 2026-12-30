@@ -41,6 +41,9 @@ static inline void _alifUStrWriter_initWithBuffer(AlifUStrWriter*, AlifObject*);
 
 #define MAX_UNICODE 0x10ffff // 106
 
+/* الجسر الوحيد لهذا الثابت: رست تطلبه بدل نسخه، ونسخه هناك يعني ثابتين يفترقان. */
+extern "C" uint32_t alifRustC_ustrMaxUnicode(void) { return (uint32_t)MAX_UNICODE; }
+
 //* alif
 #define IS_ARABIC_CHAR(_c) ((_c >= 161 and _c <= 191)	\
 								or (_c >= 128 and _c <= 138) /* الاحرف العربية - الثمانية الثانية منها */	\
@@ -767,93 +770,13 @@ static AlifObject* resize_copy(AlifObject* _uStr, AlifSizeT _length) { // 1182
 	return copy;
 }
 
+extern "C" AlifObject* alifRustUStr_new(AlifSizeT, AlifUCS4); // rust-port/ustr/src/lib.rs
+
 AlifObject* alifUStr_new(AlifSizeT _size, AlifUCS4 _maxChar) { // 1282
-	/* Optimization for empty strings */
-	if (_size == 0) {
-		return uStr_getEmpty();
-	}
-
-	AlifObject* obj{};
-	AlifCompactUStrObject* unicode{};
-	void* data{};
-	AlifIntT kind{};
-	AlifIntT isAscii{};
-	AlifSizeT charSize{};
-	AlifSizeT structSize{};
-
-	isAscii = 0;
-	structSize = sizeof(AlifCompactUStrObject);
-	if (_maxChar < 128) {
-		kind = AlifUStrKind_::AlifUStr_1Byte_Kind;
-		charSize = 1;
-		isAscii = 1;
-		structSize = sizeof(AlifASCIIObject);
-	}
-	else if (_maxChar < 256) {
-		kind = AlifUStrKind_::AlifUStr_1Byte_Kind;
-		charSize = 1;
-	}
-	else if (_maxChar < 65536) {
-		kind = AlifUStrKind_::AlifUStr_2Byte_Kind;
-		charSize = 2;
-	}
-	else {
-		if (_maxChar > MAX_UNICODE) {
-			// error
-			return nullptr;
-		}
-		kind = AlifUStrKind_::AlifUStr_4Byte_Kind;
-		charSize = 4;
-	}
-
-	/* Ensure we won't overflow the size. */
-	if (_size < 0) {
-		// error
-		return nullptr;
-	}
-	if (_size > ((ALIF_SIZET_MAX - structSize) / charSize - 1)) {
-		//return alifErr_noMemory();
-		return nullptr;
-	}
-	obj = (AlifObject*)alifMem_objAlloc(structSize + (_size + 1) * charSize);
-	if (obj == nullptr) {
-		//return alifErr_noMemory();
-		return nullptr;
-	}
-
-	alifObject_init(obj, &_alifUStrType_);
-
-	unicode = (AlifCompactUStrObject*)obj;
-	if (isAscii)
-		data = ((AlifASCIIObject*)obj) + 1;
-	else
-		data = unicode + 1;
-
-	ALIFUSTR_LENGTH(unicode) = _size;
-	ALIFUSTR_HASH(unicode) = -1;
-	ALIFUSTR_STATE(unicode).interned = 0;
-	ALIFUSTR_STATE(unicode).kind = kind;
-	ALIFUSTR_STATE(unicode).compact = 1;
-	ALIFUSTR_STATE(unicode).ascii = isAscii;
-	ALIFUSTR_STATE(unicode).staticallyAllocated = 0;
-	if (isAscii) {
-		((char*)data)[_size] = 0;
-	}
-	else if (kind == AlifUStrKind_::AlifUStr_1Byte_Kind) {
-		((char*)data)[_size] = 0;
-		unicode->utf8 = nullptr;
-		unicode->utf8Length = 0;
-	}
-	else {
-		unicode->utf8 = nullptr;
-		unicode->utf8Length = 0;
-		if (kind == AlifUStrKind_::AlifUStr_2Byte_Kind)
-			((AlifUCS2*)data)[_size] = 0;
-		else
-			((AlifUCS4*)data)[_size] = 0;
-	}
-
-	return obj;
+	/* المنطق في رست: اختيار النوع وحجم الرأس، وفحص الفائض، وكتابة النهاية.
+	   مُبرهن بإثبات تطابق الفشل: تخريب بايت النهاية يُسقط الإقلاع في
+	   builtinsInit بنفس الرسالة قبل النقل وبعده. مسار مُثبت بالإقلاع، بلا رقم. */
+	return alifRustUStr_new(_size, _maxChar);
 }
 
 static AlifIntT uStr_checkModifiable(AlifObject* _unicode) { // 1378

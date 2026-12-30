@@ -33,6 +33,11 @@ extern "C" {
     fn alifRustC_ustrSetFirst4Byte(o: P, ch: u32);
     fn alifRustC_ustrReadChar(o: P, i: i64) -> u32;
     fn alifRustC_ustrWriteChar(o: P, i: i64, ch: u32);
+    fn alifRustC_ustrAsciiSize() -> u32;
+    fn alifRustC_ustrCompactSize() -> u32;
+    fn alifRustC_ustrMaxUnicode() -> u32;
+    fn alifRustC_ustrAllocCompact(size: i64, char_size: i32, struct_size: u32) -> P;
+    fn alifRustC_ustrSetState(o: P, size: i64, kind: i32, ascii: i32);
     fn alifRustC_ustrData(o: P) -> *const c_void;
     fn alifRustC_ustrDataMut(o: P) -> *mut c_void;
     fn alifRustC_systemError() -> *mut c_void;
@@ -636,6 +641,44 @@ pub unsafe extern "C" fn alifRustUStr_sliceStep(
         i += 1;
     }
     result
+}
+
+/// `alifUStr_new`: اختيار النوع وحجم الرأس، وفحص الفائض، ثم كتابة النهاية.
+///
+/// القرار كله هنا؛ ما يبقى في ++C تخطيط الكائن وحده (`alifRustC_ustrAllocCompact`،
+/// `alifRustC_ustrSetState`) وكتابة خانة واحدة (`alifRustC_ustrWriteChar`).
+/// الإثبات: تخريب بايت النهاية (نوع ٢) يُسقط الإقلاع في `builtinsInit` قبل النقل
+/// وبعده - مسار مُثبت بالإقلاع، بلا رقم.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_new(size: i64, max_char: u32) -> P {
+    if size == 0 {
+        return alifRustC_ustrEmpty();
+    }
+    let (kind, char_size, is_ascii, struct_size): (i32, i64, i32, u32) = if max_char < 128 {
+        (1, 1, 1, alifRustC_ustrAsciiSize())
+    } else if max_char < 256 {
+        (1, 1, 0, alifRustC_ustrCompactSize())
+    } else if max_char < 65536 {
+        (2, 2, 0, alifRustC_ustrCompactSize())
+    } else {
+        if max_char > alifRustC_ustrMaxUnicode() {
+            return null_mut();
+        }
+        (4, 4, 0, alifRustC_ustrCompactSize())
+    };
+    if size < 0 {
+        return null_mut();
+    }
+    if size > ((alifRustC_sizeTMax() - struct_size as i64) / char_size - 1) {
+        return null_mut();
+    }
+    let obj = alifRustC_ustrAllocCompact(size, char_size as i32, struct_size);
+    if obj.is_null() {
+        return null_mut();
+    }
+    alifRustC_ustrSetState(obj, size, kind, is_ascii);
+    alifRustC_ustrWriteChar(obj, size, 0);
+    obj
 }
 
 #[no_mangle]
