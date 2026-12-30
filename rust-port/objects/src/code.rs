@@ -649,3 +649,330 @@ pub unsafe extern "C" fn alifRustCode_validate(con: *mut c_void) -> AlifIntT {
     }
     0
 }
+
+// ---------------------------------------------------------------------------
+// `_alifCode_constantKey` and `intern_constants`.
+//
+// Both walk a constant graph and rebuild parts of it, so the refcount handovers
+// are the substance of the port, not an afterthought. Three C++ facts decide the
+// shape here:
+//
+//   * `ALIFTUPLE_SET_ITEM` is a **plain store** (`alifTuple_setItem` does not
+//     decref what it overwrites). Every handover is therefore an explicit
+//     decref in the code, which is why the C++ writes `ALIF_DECREF(w)` and
+//     `ALIF_DECREF(slice)` right after replacing an item.
+//   * `ALIF_SETREF(v, interned)` is decref-then-assign, not incref-then-assign.
+//   * `ALIF_XNEWREF` tolerates null; the slice exit path relies on that.
+//
+// The bridge for the store is deliberately a store only: a decref inside it
+// would turn the C++'s explicit handover into a double free.
+
+const TYPE_USTR: AlifIntT = 7;
+const TYPE_CODE: AlifIntT = 8;
+const TYPE_BOOL: AlifIntT = 9;
+
+const SINGLETON_NONE: AlifIntT = 0;
+const SINGLETON_ELLIPSIS: AlifIntT = 1;
+const SINGLETON_TRUE: AlifIntT = 2;
+const SINGLETON_FALSE: AlifIntT = 3;
+
+extern "C" {
+    fn alifRustC_code_typeOf(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_code_singleton(which: AlifIntT) -> *mut c_void;
+    fn alifRustC_code_tupleNew(size: AlifSizeT) -> *mut c_void;
+    fn alifRustC_code_tuplePack2(a: *mut c_void, b: *mut c_void) -> *mut c_void;
+    fn alifRustC_code_tuplePack3(a: *mut c_void, b: *mut c_void, c: *mut c_void) -> *mut c_void;
+    fn alifRustC_code_tupleSetItem(t: *mut c_void, i: AlifSizeT, v: *mut c_void);
+    fn alifRustC_code_incref(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_code_decref(o: *mut c_void);
+    fn alifRustC_code_frozenSetNew(t: *mut c_void) -> *mut c_void;
+    fn alifRustC_code_sliceNew(a: *mut c_void, b: *mut c_void, c: *mut c_void) -> *mut c_void;
+    fn alifRustC_code_longFromVoidPtr(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_code_sequenceToTuple(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_code_ustrInternMortal(slot: *mut *mut c_void);
+    fn alifRustC_code_internOneConstant(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_code_isImmortal(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_code_suppressConstImmortalization() -> AlifIntT;
+}
+
+#[inline(always)]
+unsafe fn isExactType(o: *mut c_void, which: AlifIntT) -> bool {
+    alifRustC_code_typeOf(o) == alifRustC_code_type(which)
+}
+
+/// `_alifCode_constantKey`: the key that tells two constants apart while a code
+/// object is being built. Every branch returns a new reference, or null with the
+/// exception already set.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustCode_constantKey(op: *mut c_void) -> *mut c_void {
+    if op == alifRustC_code_singleton(SINGLETON_NONE)
+        || op == alifRustC_code_singleton(SINGLETON_ELLIPSIS)
+        || isExactType(op, TYPE_LONG)
+        || isExactType(op, TYPE_USTR)
+        || isExactType(op, TYPE_CODE)
+    {
+        return alifRustC_code_incref(op);
+    }
+
+    if isExactType(op, TYPE_BOOL) || isExactType(op, TYPE_BYTES) {
+        return alifRustC_code_tuplePack2(alifRustC_code_typeOf(op), op);
+    }
+
+    if isExactType(op, TYPE_FLOAT) {
+        let d = alifRustC_code_floatValue(op);
+        // `copysign(1.0, d) < 0.0` is `is_sign_negative`, and it is the whole
+        // reason -0.0 and 0.0 get different keys.
+        if d == 0.0 && d.is_sign_negative() {
+            return alifRustC_code_tuplePack3(
+                alifRustC_code_typeOf(op),
+                op,
+                alifRustC_code_singleton(SINGLETON_NONE),
+            );
+        }
+        return alifRustC_code_tuplePack2(alifRustC_code_typeOf(op), op);
+    }
+
+    if isExactType(op, TYPE_COMPLEX) {
+        let mut parts = [0.0f64; 2];
+        alifRustC_code_complexValue(op, parts.as_mut_ptr());
+        let realNegZero = parts[0] == 0.0 && parts[0].is_sign_negative();
+        let imagNegZero = parts[1] == 0.0 && parts[1].is_sign_negative();
+        if realNegZero && imagNegZero {
+            return alifRustC_code_tuplePack3(
+                alifRustC_code_typeOf(op),
+                op,
+                alifRustC_code_singleton(SINGLETON_TRUE),
+            );
+        }
+        if imagNegZero {
+            return alifRustC_code_tuplePack3(
+                alifRustC_code_typeOf(op),
+                op,
+                alifRustC_code_singleton(SINGLETON_FALSE),
+            );
+        }
+        if realNegZero {
+            return alifRustC_code_tuplePack3(
+                alifRustC_code_typeOf(op),
+                op,
+                alifRustC_code_singleton(SINGLETON_NONE),
+            );
+        }
+        return alifRustC_code_tuplePack2(alifRustC_code_typeOf(op), op);
+    }
+
+    if isExactType(op, TYPE_TUPLE) {
+        let len = alifRustC_code_tupleLen(op);
+        let keys = alifRustC_code_tupleNew(len);
+        if keys.is_null() {
+            return core::ptr::null_mut();
+        }
+        let mut i: AlifSizeT = 0;
+        while i < len {
+            let itemKey = alifRustCode_constantKey(alifRustC_code_tupleItem(op, i));
+            if itemKey.is_null() {
+                alifRustC_code_decref(keys);
+                return core::ptr::null_mut();
+            }
+            alifRustC_code_tupleSetItem(keys, i, itemKey);
+            i += 1;
+        }
+        let key = alifRustC_code_tuplePack2(keys, op);
+        alifRustC_code_decref(keys);
+        return key;
+    }
+
+    if isExactType(op, TYPE_FROZENSET) {
+        let len = alifRustC_code_setSize(op);
+        let keys = alifRustC_code_tupleNew(len);
+        if keys.is_null() {
+            return core::ptr::null_mut();
+        }
+        let mut pos: AlifSizeT = 0;
+        let mut i: AlifSizeT = 0;
+        loop {
+            let mut item: *mut c_void = core::ptr::null_mut();
+            let mut hash: i64 = 0;
+            if alifRustC_code_setNextEntry(op, &mut pos, &mut item, &mut hash) == 0 {
+                break;
+            }
+            let itemKey = alifRustCode_constantKey(item);
+            if itemKey.is_null() {
+                alifRustC_code_decref(keys);
+                return core::ptr::null_mut();
+            }
+            alifRustC_code_tupleSetItem(keys, i, itemKey);
+            i += 1;
+        }
+        let set_ = alifRustC_code_frozenSetNew(keys);
+        alifRustC_code_decref(keys);
+        if set_.is_null() {
+            return core::ptr::null_mut();
+        }
+        let key = alifRustC_code_tuplePack2(set_, op);
+        alifRustC_code_decref(set_);
+        return key;
+    }
+
+    if isExactType(op, TYPE_SLICE) {
+        let mut key: *mut c_void = core::ptr::null_mut();
+        let startKey = alifRustCode_constantKey(alifRustC_objects_sliceField(op, 0));
+        if startKey.is_null() {
+            return key;
+        }
+        let stopKey = alifRustCode_constantKey(alifRustC_objects_sliceField(op, 1));
+        if stopKey.is_null() {
+            alifRustC_code_decref(startKey);
+            return key;
+        }
+        let stepKey = alifRustCode_constantKey(alifRustC_objects_sliceField(op, 2));
+        if stepKey.is_null() {
+            alifRustC_code_decref(startKey);
+            alifRustC_code_decref(stopKey);
+            return key;
+        }
+        let sliceKey = alifRustC_code_sliceNew(startKey, stopKey, stepKey);
+        if !sliceKey.is_null() {
+            key = alifRustC_code_tuplePack2(sliceKey, op);
+            alifRustC_code_decref(sliceKey);
+        }
+        alifRustC_code_decref(startKey);
+        alifRustC_code_decref(stopKey);
+        alifRustC_code_decref(stepKey);
+        return key;
+    }
+
+    let objID = alifRustC_code_longFromVoidPtr(op);
+    if objID.is_null() {
+        return core::ptr::null_mut();
+    }
+    let key = alifRustC_code_tuplePack2(objID, op);
+    alifRustC_code_decref(objID);
+    key
+}
+
+/// `intern_constants`: intern every string constant in a constant tuple, in
+/// place, and intern the non-string constants in the interpreter's table.
+/// `modified` reports whether an item was replaced. Returns -1 with the
+/// exception set.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustCode_internConstants(
+    tuple: *mut c_void,
+    modified: *mut AlifIntT,
+) -> AlifIntT {
+    let mut i = alifRustC_code_tupleLen(tuple);
+    loop {
+        i -= 1;
+        if i < 0 {
+            break;
+        }
+        let mut v = alifRustC_code_tupleItem(tuple, i);
+
+        if isExactType(v, TYPE_USTR) {
+            let w = v;
+            let mut slot = v;
+            alifRustC_code_ustrInternMortal(&mut slot);
+            v = slot;
+            if w != v {
+                alifRustC_code_tupleSetItem(tuple, i, v);
+                if !modified.is_null() {
+                    *modified = 1;
+                }
+            }
+        } else if isExactType(v, TYPE_TUPLE) {
+            if alifRustCode_internConstants(v, core::ptr::null_mut()) < 0 {
+                return -1;
+            }
+        } else if isExactType(v, TYPE_FROZENSET) {
+            let w = v;
+            let tmp = alifRustC_code_sequenceToTuple(v);
+            if tmp.is_null() {
+                return -1;
+            }
+            let mut tmpModified: AlifIntT = 0;
+            if alifRustCode_internConstants(tmp, &mut tmpModified) < 0 {
+                alifRustC_code_decref(tmp);
+                return -1;
+            }
+            if tmpModified != 0 {
+                v = alifRustC_code_frozenSetNew(tmp);
+                if v.is_null() {
+                    alifRustC_code_decref(tmp);
+                    return -1;
+                }
+                alifRustC_code_tupleSetItem(tuple, i, v);
+                // The tuple no longer holds `w`; the store above did not release it.
+                alifRustC_code_decref(w);
+                if !modified.is_null() {
+                    *modified = 1;
+                }
+            }
+            alifRustC_code_decref(tmp);
+        } else if isExactType(v, TYPE_SLICE) {
+            let tmp = alifRustC_code_tupleNew(3);
+            if tmp.is_null() {
+                return -1;
+            }
+            alifRustC_code_tupleSetItem(
+                tmp,
+                0,
+                alifRustC_code_incref(alifRustC_objects_sliceField(v, 0)),
+            );
+            alifRustC_code_tupleSetItem(
+                tmp,
+                1,
+                alifRustC_code_incref(alifRustC_objects_sliceField(v, 1)),
+            );
+            alifRustC_code_tupleSetItem(
+                tmp,
+                2,
+                alifRustC_code_incref(alifRustC_objects_sliceField(v, 2)),
+            );
+            let mut tmpModified: AlifIntT = 0;
+            if alifRustCode_internConstants(tmp, &mut tmpModified) < 0 {
+                alifRustC_code_decref(tmp);
+                return -1;
+            }
+            if tmpModified != 0 {
+                let slice = v;
+                v = alifRustC_code_sliceNew(
+                    alifRustC_code_tupleItem(tmp, 0),
+                    alifRustC_code_tupleItem(tmp, 1),
+                    alifRustC_code_tupleItem(tmp, 2),
+                );
+                if v.is_null() {
+                    alifRustC_code_decref(tmp);
+                    return -1;
+                }
+                alifRustC_code_tupleSetItem(tuple, i, v);
+                alifRustC_code_decref(slice);
+                if !modified.is_null() {
+                    *modified = 1;
+                }
+            }
+            alifRustC_code_decref(tmp);
+        }
+
+        // Non-string constants: an immortal, code or exact-string value stays
+        // as it is, and a thread may switch the table off for itself.
+        if alifRustC_code_isImmortal(v) == 0
+            && !isExactType(v, TYPE_CODE)
+            && !isExactType(v, TYPE_USTR)
+            && alifRustC_code_suppressConstImmortalization() == 0
+        {
+            let interned = alifRustC_code_internOneConstant(v);
+            if interned.is_null() {
+                return -1;
+            }
+            if interned != v {
+                alifRustC_code_tupleSetItem(tuple, i, interned);
+                // `ALIF_SETREF(v, interned)`: release the value the tuple held.
+                alifRustC_code_decref(v);
+                if !modified.is_null() {
+                    *modified = 1;
+                }
+            }
+        }
+    }
+    0
+}
