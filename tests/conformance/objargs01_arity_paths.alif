@@ -1,0 +1,37 @@
+# The argument-parsing family, probed from the language: a call with too few arguments, too many, a
+# keyword a builtin does not take, and a valid call as the control.
+# Two paths exist and they disagree. The older macro path names the function and the count it got:
+# طول() and طول(1, 2) both answer "تستهلك فقط معامل واحد (تم تمرير N)". The newer path - the
+# attribute four and قرب - answers the internal خطأ_نظام "قام بالإرجاع بدون ضبط خطأ" instead, so a
+# user who forgets an argument is told that a builtin returned without setting an error.
+# DEFECT-PIN: the internal-error cases below should raise خطأ_نوع naming the function and the count.
+# They are pinned as they are so a fix shows up as a diff rather than sliding through.
+دالة جرب(اسم, ع):
+	حاول:
+		ع()
+	خلل خطأ_نوع ك خ:
+		اطبع(اسم, "|نوع|", خ)
+	خلل خطأ_نظام ك خ:
+		اطبع(اسم, "|نظام|", خ)
+	خلل الخطأ ك خ:
+		اطبع(اسم, "|اخر|", خ)
+صنف س:
+	دالة __تهيئة__(ذاتي):
+		ذاتي.أ = 1
+ش = س()
+جرب("طول()", خطية: طول())
+جرب("طول(1,2)", خطية: طول(1, 2))
+جرب("احضر_صفة()", خطية: احضر_صفة())
+جرب("يملك_صفة(1)", خطية: يملك_صفة(1))
+جرب("اضف_صفة(1)", خطية: اضف_صفة(1))
+جرب("احذف_صفة(1)", خطية: احذف_صفة(1))
+جرب("قرب kw", خطية: قرب(1.5, عدد=2))
+اطبع("--- نداءات صحيحة ---")
+اطبع("طول:", طول([1, 2, 3]))
+اطبع("احضر_صفة:", احضر_صفة(ش, "أ"))
+اطبع("يملك_صفة:", يملك_صفة(ش, "أ"))
+اضف_صفة(ش, "ب", 2)
+اطبع("بعد الاضافة:", ش.ب)
+احذف_صفة(ش, "ب")
+اطبع("بعد الحذف:", يملك_صفة(ش, "ب"))
+اطبع("قرب:", قرب(1.5, 0))

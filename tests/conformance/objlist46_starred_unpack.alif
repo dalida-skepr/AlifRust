@@ -1,0 +1,20 @@
+# Starred unpacking: one name collects the middle of a sequence, with names on both sides of it.
+# What should fail: a middle that takes the wrong slice (off by one at either end), a star that
+# swallows the wrong number of elements, a short sequence that should raise, and the exact counts
+# either side of the star. The reference has no arm for UNPACK_EX and prints `<nullptr>` for the
+# starred name; the expected output below is the CORRECT behaviour, so this is a deliberate
+# divergence recorded in documents/opcode-gaps.md.
+أ, *وسط, ج = [1, 2, 3, 4, 5]
+اطبع(أ, وسط, ج)
+*كلها, = [1, 2]
+اطبع(كلها)
+أول, *باقي = "نصعربي"
+اطبع(أول, باقي)
+دالة ف():
+	س, *ع, ص = [10, 20, 30, 40]
+	ارجع [س, ع, ص]
+اطبع(ف())
+حاول:
+	أ, *ب, ج = [1]
+خلل خطأ_قيمة ك خ:
+	اطبع("قصير:", نص(خ))

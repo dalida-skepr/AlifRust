@@ -1,0 +1,23 @@
+# The two live callers of _alif_dgDoubletoASCII, probed from the language. Everything else that
+# prints a float goes through the Rust repr (float_repr is routed to alifRustObjects_floatRepr), so
+# the existing float programs pass whichever dtoa does. These two surfaces do not:
+#   1. a float format spec - _alifFloat_formatAdvancedWriter -> format_floatShort -> dtoa
+#   2. قرب(float, ndigits) - alifRustObjects_floatRound -> _alifFloat_doubleRoundForRust ->
+#      double_round -> dtoa, and the value is converted back with _alif_dgStrToDouble
+# What should fail: a dtoa that rounds the wrong way changes the digits below. The values are the
+# ones where a naive decimal conversion differs from a correctly rounded one - 2.675 is 2.67 at two
+# digits, not 2.68, because the stored double is below 2.675.
+اطبع("--- تنسيق ---")
+لكل س في [2.675, 1.005, 0.615, 8.345, 1.115, 2.225, 0.285, 3.145, 4.35, 5.55, 1.45]:
+	اطبع(م"{س:.2ف}", م"{س:.1ف}", م"{س:.3ف}")
+اطبع("--- تقريب ---")
+لكل س في [2.675, 1.005, 0.615, 8.345, 1.115, 2.225, 0.285, 3.145, 4.35, 5.55, 1.45]:
+	اطبع(قرب(س, 2), قرب(س, 1), قرب(س, 0))
+اطبع("--- حالات حدية ---")
+اطبع(قرب(0.1 + 0.2, 2), م"{0.1 + 0.2:.20ف}")
+اطبع(قرب(2.5, 0), قرب(3.5, 0), قرب(-2.5, 0))
+كبير = (10.0 ^ 16) + 2.0
+اطبع(قرب(كبير, 0), م"{كبير:.1ف}")
+كبير2 = 10.0 ^ 300
+اطبع(قرب(كبير2, 1), م"{كبير2:.1ف}")
+اطبع(قرب(-2.675, 2), م"{-2.675:.2ف}")

@@ -3,6 +3,8 @@
 #define ALIFDICT_MINSIZE 8 // 116
 
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include "alif.h"
 
 #include "AlifCore_BitUtils.h"
@@ -1234,11 +1236,27 @@ static void build_indicesUStr(AlifDictKeysObject* _keys,
 #endif
 }
 
+// عدّاد إعادة تحجيم القاموس: أداة قياس لا سلوكًا. مغلق ما لم يُضبط ALIF_DICT_RESIZE،
+// ويُطبع سطر لكل إعادة تحجيم على الخطأ القياسي، فيُعدّ البرنامج بلا أي تغيير في خرجه.
+// وُضع هنا لأن إعادة التحجيم دالة داخل القاموس لا أمرًا في حلقة التقييم، فعدّاد الأوامر لا يراها.
+static int dictResizeTrace = -1;
+
+static inline int dictResizeTraceOn() {
+	if (dictResizeTrace < 0) {
+		dictResizeTrace = (getenv("ALIF_DICT_RESIZE") != nullptr) ? 1 : 0;
+	}
+	return dictResizeTrace;
+}
+
 static AlifIntT dict_resize(AlifInterpreter* _interp, AlifDictObject* _mp,
 	uint8_t _log2NewSize, AlifIntT _uStr) { // 1892
 	AlifDictKeysObject* oldkeys{}, * newkeys{};
 	AlifDictValues* oldValues{};
 
+	if (dictResizeTraceOn()) {
+		fprintf(stderr, "[dictresize] dict=%p used=%lld log2=%u ustr=%d\n",
+			(void*)_mp, (long long)_mp->used, (unsigned)_log2NewSize, (int)_uStr);
+	}
 	if (_log2NewSize >= SIZEOF_SIZE_T * 8) {
 		//alifErr_noMemory();
 		return -1;

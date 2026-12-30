@@ -1,0 +1,16 @@
+# Two tuple constants of the same length and different content in one code object. The compiler
+# interns a code object's constants through compare_constants (CodeObject.cpp:809), whose tuple
+# branch compares element by element, so the two must stay two. If that comparison is skipped, the
+# first tuple wins and both names print the same value.
+# What should fail: two different tuples collapsing into one, a tuple that prints another tuple's
+# elements, and a length that no longer matches its contents.
+أ = (1, 2)
+ب = (1, 3)
+اطبع("أ:", أ)
+اطبع("ب:", ب)
+اطبع("مختلفان:", أ != ب)
+اطبع("أطول:", طول(أ), طول(ب))
+دالة ف():
+	ارجع ((5, 6), (5, 7))
+اطبع("داخل دالة:", ف())
+اطبع("ثلاثيات:", (1, 2, 3), (1, 2, 4), (1, 2, 5))

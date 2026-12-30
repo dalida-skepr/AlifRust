@@ -119,7 +119,70 @@ extern "C" int alifRustC_eval_deleteName(AlifThread* _thread, AlifInterpreterFra
 			"قيمة locals اصبحت فارغة عند حذف %R", name);
 		return -1;
 	}
-	return alifObject_delItem(ns, name) != 0 ? -1 : 0;
+	// The failure itself is what used to take the frame down: asking the mapping
+	// to delete a key it does not hold raises through a path that leaves the Rust
+	// frame's error state inconsistent, so the frame returned as if it had
+	// finished (rc=0 with no output) or the process died. Test for the name first,
+	// for the dict namespaces that make up every module and function scope, and
+	// only ask the mapping to delete when the delete will succeed.
+	if (ALIF_IS_TYPE(ns, &_alifDictType_)) {
+		AlifIntT has = alifDict_contains(ns, name);
+		if (has < 0) {
+			return -1;
+		}
+		if (has == 0) {
+			const char* missing = alifUStr_asUTF8(name);
+			_alifErr_format(_thread, _alifExcNameError_,
+				NAME_ERROR_MSG, missing != nullptr ? missing : "");
+			return -1;
+		}
+	}
+	if (alifObject_delItem(ns, name) == 0) {
+		return 0;
+	}
+	// A name that is not there is a NameError in the language, not the mapping's
+	// own KeyError: the C++ loop converted it at the same place, with the same
+	// message. Without the conversion the delete failed with an exception of the
+	// wrong class, and the frame unwound with no traceback and no message.
+	if (_alifErr_exceptionMatches(_thread, _alifExcKeyError_)) {
+		_alifErr_clear(_thread);
+		const char* utf8 = alifUStr_asUTF8(name);
+		if (utf8 != nullptr) {
+			_alifErr_format(_thread, _alifExcNameError_, NAME_ERROR_MSG, utf8);
+		}
+		else {
+			_alifErr_format(_thread, _alifExcNameError_, "الاسم غير معرف");
+		}
+	}
+	return -1;
+}
+
+// DELETE_GLOBAL: the reference has no arm for this opcode either, so `عام ع` followed
+// by `احذف ع` leaves the global in place and deleting a global that is not there
+// raises nothing. That is a missing arm, not a language decision, so this deletes
+// from the globals mapping and raises خطأ_اسم when the name is absent - a deliberate
+// divergence, recorded in documents/opcode-gaps.md.
+extern "C" int alifRustC_eval_deleteGlobal(AlifThread* _thread, AlifInterpreterFrame* _frame, int _oparg) {
+	AlifObject* name = (AlifObject*)alifRustC_eval_codeName(_frame, _oparg);
+	AlifObject* globals = _frame->globals;
+	if (globals == nullptr) {
+		_alifErr_format(_thread, _alifExcSystemError_,
+			"قيمة globals اصبحت فارغة عند حذف %R", name);
+		return -1;
+	}
+	if (ALIF_IS_TYPE(globals, &_alifDictType_)) {
+		AlifIntT has = alifDict_contains(globals, name);
+		if (has < 0) {
+			return -1;
+		}
+		if (has == 0) {
+			const char* missing = alifUStr_asUTF8(name);
+			_alifErr_format(_thread, _alifExcNameError_,
+				NAME_ERROR_MSG, missing != nullptr ? missing : "");
+			return -1;
+		}
+	}
+	return alifObject_delItem(globals, name) != 0 ? -1 : 0;
 }
 
 // A new reference to an integer of any size (the i32 bridge only covers the
@@ -457,6 +520,15 @@ extern "C" int alifRustC_eval_unpackSequence(AlifThread* _thread, size_t _seqBit
 	AlifStackRef seq;
 	seq.bits = _seqBits;
 	return (int)_alifEval_unpackIterableStackRef(_thread, seq, _n, -1, _top);
+}
+
+// UNPACK_EX: starred unpacking. The reference has no arm for it either, and prints
+// `<nullptr>` for the starred name; the same call with -1 as the trailing count is
+// what UNPACK_SEQUENCE uses above.
+extern "C" int alifRustC_eval_unpackEx(AlifThread* _thread, size_t _seqBits, int _before, int _after, AlifStackRef* _top) {
+	AlifStackRef seq;
+	seq.bits = _seqBits;
+	return (int)_alifEval_unpackIterableStackRef(_thread, seq, _before, _after, _top);
 }
 
 extern "C" int alifRustC_eval_setAdd(void* _set, void* _v) {

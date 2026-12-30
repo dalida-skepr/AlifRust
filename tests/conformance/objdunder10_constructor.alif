@@ -1,0 +1,31 @@
+# __جديد__ is reachable: instantiation calls it. The probe is the call `أ()`, never a direct call to
+# the method - a direct call says nothing about whether instantiation dispatches to it.
+# What should fail: instantiation that skips __جديد__, or one that calls __تهيئة__ after __جديد__
+# returned something that is not an instance of the class.
+# DEFECT-PIN: returning عدم from __جديد__ makes the whole construction answer عدم. In the reference
+# behaviour the language follows, returning عدم means "use the instance you were given", so a class
+# whose __جديد__ has no return statement builds عدم instead of itself - and every attribute access on
+# it fails two lines away from the class. Re-derive when construction semantics are settled.
+صنف أ:
+	دالة __جديد__(ذاتي):
+		اطبع("جديد أ")
+		ارجع 7
+	دالة __تهيئة__(ذاتي):
+		اطبع("تهيئة أ")
+صنف ب:
+	دالة __جديد__(ذاتي):
+		اطبع("جديد ب")
+		ارجع عدم
+	دالة __تهيئة__(ذاتي):
+		اطبع("تهيئة ب")
+صنف ج:
+	دالة __تهيئة__(ذاتي):
+		ذاتي.ق = 1
+اطبع("أ:", أ())
+اطبع("ب:", ب())
+ج2 = ج()
+اطبع("ج:", ج2.ق)
+حاول:
+	اطبع(ب().ق)
+خلل خطأ_صفة ك خ:
+	اطبع("صفة على عدم:", خ)

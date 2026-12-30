@@ -1,0 +1,10 @@
+# The keyword-argument boundary. AlifCompile.cpp:507 sorts a call's keyword names before binding
+# them, and that path has a hard edge: fifteen keywords bind, sixteen do not. This program is the
+# working side of the edge - every keyword lands on its own parameter, printed as its own index.
+# What should fail: any keyword bound to the wrong parameter, a keyword dropped, and the sort of the
+# keyword names producing a different order than the definition order (each value is its index, so a
+# reordering shows up as a moved number).
+دالة ع(أأ=1, أب=2, أت=3, أث=4, أج=5, أح=6, أخ=7, أد=8, أذ=9, أر=10, أز=11, أس=12, أش=13, أص=14, أض=15):
+	ارجع [أأ, أب, أت, أث, أج, أح, أخ, أد, أذ, أر, أز, أس, أش, أص, أض]
+اطبع("بالترتيب:", ع())
+اطبع("معكوس:", ع(أض=15, أص=14, أش=13, أس=12, أز=11, أر=10, أذ=9, أد=8, أخ=7, أح=6, أج=5, أث=4, أت=3, أب=2, أأ=1))

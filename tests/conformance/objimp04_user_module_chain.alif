@@ -1,0 +1,29 @@
+# Importing user-written modules, which the frozen standard library hides: every shipped module is
+# baked into the binary, so a program that imports only those never reaches the runtime lookup of a
+# module by name. This program imports two .aliflib files that sit beside it, one of which imports
+# the other, so the chain, the caching and the from-import all go through that path.
+# What should fail: a lookup that returns the wrong module, a cache that returns a different object
+# on the second import, a from-import that binds the wrong name, and a module that raises on import
+# going unnoticed.
+استورد وحدة_عليا
+اطبع("ضعف:", وحدة_عليا.ضعف(2))
+اطبع("تحيتان:", وحدة_عليا.تحيتان("ا", "ب"))
+# الاستيراد الثاني: نفس الكائن من الذاكرة المؤقتة
+استورد وحدة_عليا
+اطبع("نفس الوحدة:", وحدة_عليا.ضعف(3))
+# سلسلة: الوحدة العليا تعتمد على السفلى، والسفلى مستوردة هنا أيضًا
+استورد وحدة_عينة
+اطبع("السفلى مباشرة:", وحدة_عينة.قيمة, وحدة_عينة.تحية("ج"))
+اطبع("اسم الوحدة:", وحدة_عليا.__اسم__)
+# استيراد بالاسم البديل
+استورد وحدة_عينة ك ع
+اطبع("باسم بديل:", ع.قيمة)
+# وحدة ترفع عند الاستيراد
+حاول:
+	استورد وحدة_خطأ
+	اطبع("لا ينبغي")
+خلل خطأ_قيمة ك خ:
+	اطبع("خطأ الاستيراد:", خ)
+خلل الخطأ ك خ:
+	اطبع("صنف آخر:", نوع(خ))
+اطبع("انتهى")

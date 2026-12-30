@@ -1,0 +1,19 @@
+# Exception objects as values: an error can be constructed, inspected, raised later, caught, and
+# tested by type - which is the path that builds an exception object rather than raising one inline
+# (alifErr_newException) and the one that formats it as text (alifErr_format).
+# What should fail: a constructed error that cannot be raised, a message that does not survive the
+# round trip, the two-argument form losing its second argument, and هل_نوع answering wrongly for an
+# exception against the base class.
+خ = خطأ_قيمة("رسالة")
+اطبع("صنف:", نوع(خ))
+اطبع("نص:", نص(خ))
+حاول:
+	اطلق خ
+خلل خطأ_قيمة ك ممسوك:
+	اطبع("ممسوك:", نص(ممسوك))
+حاول:
+	اطلق خطأ_نوع("نوع خاطئ", "تفصيل")
+خلل خطأ_نوع ك وسيطان:
+	اطبع("وسيطان:", نص(وسيطان))
+اطبع("هل هو:", هل_نوع(خ, الخطأ))
+اطبع("صنف الصفة:", نوع(نوع(خ)))

@@ -118,6 +118,16 @@ not, and nobody had asked a compiler to read the other branch. The check takes a
 round trip takes twenty minutes and, twice, did not fix it.
 
 ## Build
+
+**A hash before/after is only meaningful if the binary is newer than the archives it links.** `make`
+does relink when a Rust archive changes - `linuxBuild/Makefile:253` makes the archive a target of
+`$(wildcard $(OBJECTS_DIR)/src/*.rs)` and line 233 puts it in `OBJECTS_DEPS` - so a stale binary means
+an interrupted build, not a broken rule. Check with `stat` on `linuxBuild/build/alif` and every
+`rust-port/*/target/release/*.a` before quoting a number; do not assume `make` was wrong.
+`scripts/build-release.sh` now enforces exactly that and exits non-zero when any archive is newer than
+the binary, so a build that was cut before the link cannot be measured. `rm -f linuxBuild/build/alif`
+before a measurement remains a cheap extra guard.
+
 - Rust toolchain: **1.83.0 is the pin** and the crates build clean on it. A fresh box has no
   toolchain provisioned, so install 1.83.0 rather than stable - stable builds too, but a difference
   between the two is then indistinguishable from a porting bug. `scripts/commit-if-green.sh` uses
@@ -164,6 +174,13 @@ round trip takes twenty minutes and, twice, did not fix it.
 4. **Measurement**: `benchmarks/b1..b6`, three runs each, `/workspace/lexbench/lexbench.alif`, five runs
    (`ALIF_LEX_BENCH=1 ./alif-lex <file>` for Rust, `/workspace/tokdump/tokbench <file> 5` for C++), and the parse-only
    benchmark on the same file (`benchmarks/parsebench/`, `./parsebench <file> 5` from `linuxBuild/build`).
+
+
+**A gate number carries its shape.** `run-tests.sh` can run sharded (`--shard N/M`), so "886 passed"
+from one shard and "886 passed" from the whole corpus are the same digits with different meanings. A
+number reported anywhere - a commit message, a handover, a review - names the script version (or says it
+is the base script) and the sharding (N of M, or one full run). Run the full gate before a push, never a
+shard alone: a shard is for a quick local look, not for a claim.
 
 ## Codegen stage gates (built before the port starts)
 1. **Code dump**: `codedump <file>` (built like the tree dump, see `benchmarks/codegen/README.md`) prints the
@@ -249,6 +266,37 @@ whole set with `scripts/run-tests.sh linuxBuild/build/alif x` (pass `a` for the 
 The CLI series is separate: `scripts/run-cli-tests.sh <binary> [label]` runs `tests/cli*.sh` against its
 `.expected` (the scripts are shell, not Alif programs, so `run-tests.sh` skips them), and `--record`
 rewrites the expectations from the binary given, which should be the C++ reference.
+
+### Where a `.expected` comes from
+
+A `.expected` file is the record of what the language does, and every gate compares against it, so its
+source is not a detail. It is generated from **the frozen reference binary**
+`/workspace/refd4d/linuxBuild/build/alif-reference`, md5 `164af019a7da7f60fb72d0c2d63d8c30`, built from
+`d4d5688c`, run through the same `norm` the runner uses (repo root becomes `<repo>`, hex addresses become
+`<addr>`). When that binary is absent, generate from a fresh C++ build of the current tree and say so in
+the commit message.
+
+**Never generate a `.expected` from a saved binary in the tree.** `alif-cpp-current` is a snapshot from
+2026-12-28 and it answers `{1: 2} == {1: 2}` with `خطأ` while both the frozen reference and the tree build
+answer `صح`. A `.expected` generated from it pins a behaviour the language no longer has, and no gate can
+catch that: the gate compares our build against the expectation, never the expectation against the
+reference.
+
+The one exception is a **deliberate divergence**: a program whose `.expected` is the correct behaviour
+while the reference is broken. It carries `deliberate` in the second column of
+`scripts/conformance_known_diffs.txt`, a written reason, and the record that explains it. `scripts/check-expected-source.sh`
+re-derives every `.expected` from the frozen reference and fails on any mismatch that is not recorded
+that way. It is not part of the gate - it runs the reference over nine hundred programs - but it is
+**mandatory for any commit that adds or edits an `.expected`**, and the commit message carries its
+output. A mismatch it reports is a wrong pin, not a flaky test, and an unrecorded mismatch rejects the
+commit.
+
+`scripts/check-expected-manifest.sh` is the cheap half: `scripts/expected-manifest.sha256` records the
+hash of every expectation, so a commit that changes one without re-deriving it fails in a second instead
+of passing silently. After running the full check, record with
+`bash scripts/check-expected-manifest.sh --record` in the same commit. Wiring that one-second check into
+`scripts/run-tests.sh` belongs to whoever owns that file; until then it is a step in the workflow, not a
+gate.
 
 `عيوب-الـ-C++-الأصلية.md` is the record of defects in the original C++ implementation: **eleven
 entries**, each with a minimal reproducer, the actual and expected result, the file and function at
@@ -1235,6 +1283,43 @@ word (`small`, `near`, `far`, `interface`, `min`, `max`, `byte`) is a portabilit
 hazard, and a Windows compile failure at a line that looks perfectly ordinary is
 often a macro from a system header rather than a syntax error.
 لم يتحرك بعد تخريب هو سؤال عن موضع التخريب، لا دليل على أن الميزة غير مستخدمة.
+
+## بناء على نواة واحدة: نوافذ متعددة، والسكربت يستأنف
+
+على صندوق بنواة واحدة لا يكتمل بناء المشحون في نافذة أمر واحدة. هذا ليس فشلًا:
+`scripts/build-release.sh` بلا `--clean` يستأنف من الكائنات الموجودة، فتشغيله أربع مرات متتالية
+يُكمل البناء، وآخر تشغيل يربط ويطبع «تم بناء لغة ألف بنجاح». أما `--clean` فيحذف كل كائن في كل مرة،
+فبناء لا يكتمل في نافذة لا يكتمل أبدًا معه. ومتى نجح البناء، اذكر البصمة في الأمر نفسه:
+`md5sum linuxBuild/build/alif`.
+
+وبعد إعادة تشغيل الصندوق لا يكون `cargo` على المسار، فيفشل البناء فورًا برسالة
+`cargo: command not found` التي تُقرأ كعيب في الشيفرة وليست إلا تصديرًا ناقصًا:
+`export PATH="/workspace/toolchain/cargo/bin:$PATH"` قبل كل استدعاء. الرسالة لا تسمّي المسار،
+فمن يقرأ سجل البناء أول مرة يظن أن المشروع لا يُبنى.
+
+## قبل أن تقترح بناء أداة، ابحث عنها في الشجرة
+
+طُلبت أداة تعدّ الأوامر: عدّاد في حلقة التقييم يُطبع خلف راية. كانت موجودة منذ زمن:
+`ALIF_RUST_COUNT=1` يطبع عشرين أمرًا الأكثر تنفيذًا، و`ALIF_RUST_COUNT_ALL=1` يطبع الـ٢٥٦، والحلقة
+مُتخصَّصة على كونه مغلقًا فلا يدفع المسار المشحون ثمنه. اقتراح بناء بديل كان سيكلّف نافذة كاملة
+لبناء ما هو تحت المنضدة.
+
+القاعدة: ابحث في الشجرة عن الأداة قبل أن تقترح بناءها - `grep` على اسم الراية أو على كلمة
+count/trace/stat في مجلدات المنفذ، واقرأ متغيرات البيئة التي يقرأها الكود فعلًا. والنمط نفسه في
+الاستنتاج: «لا يوجد برنامج يبلغ gallop» كانت تُقرأ «لا يمكن بلوغه» حتى كُتب برنامج بالشكل الصحيح.
+غياب مؤكَّد بالبحث شيء، وغياب مفترض من الذاكرة شيء آخر.
+
+## قبل أن تتحسّس اسمًا، اقرأ الخريطة التي تسمّيه
+
+قِيس ثلاث مرات بأسامٍ مخمّنة: `__نسق__` ظُنّ بروتوكول التنسيق فكان `__تنسيق__`، و`__اجمع_ع__` ظُنّ
+معاملًا في المكان فكان `__radd__`، و`__كل__` ظُنّ بروتوكول التكرار فكان `__all__`. الخريطة الكاملة
+في `source/AlifCore/Include/Core/AlifCore_GlobalString.h`، سطر لكل اسم بصيغة
+`STRUCT_FOR_USTR(__add__, "__اجمع__")`.
+
+القاعدة: اقرأ الخريطة أولًا، ثم اختبر الاسم الذي تعطيه الخريطة. والاسم المخمّن لا يخطئ في الاختبار
+وحده - يمرّ كحقيقة إلى تقرير، فيصل إلى من يقرأ التقرير ويظل يسافر. والملاحظة نفسها تنطبق على أي
+جدول تسمية في المشروع: جدول الكلمات في `AlifParser.cpp`، وجدول الضمنيات في `clinic/BltinModule.cpp.h`،
+وخريطة الأسماء أعلاه - هذه ثلاثة ملفات تُقرأ قبل أي ادّعاء عن اسم.
 
 ## A branch is not safe to delete until its commits are merged
 

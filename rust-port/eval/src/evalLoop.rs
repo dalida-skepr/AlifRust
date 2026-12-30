@@ -46,7 +46,12 @@ extern "C" {
         frame: *mut AlifInterpreterFrame,
         oparg: i32,
     ) -> i32;
-    fn alifRustC_eval_trueBits() -> usize;
+
+    fn alifRustC_eval_deleteGlobal(
+        thread: *mut c_void,
+        frame: *mut AlifInterpreterFrame,
+        oparg: i32,
+    ) -> i32;    fn alifRustC_eval_trueBits() -> usize;
     fn alifRustC_eval_refFromSteal(o: *mut c_void) -> usize;
     fn alifRustC_eval_richCompare(l: *mut c_void, r: *mut c_void, op: i32) -> *mut c_void;
     fn alifRustC_eval_isTrue(o: *mut c_void) -> i32;
@@ -175,6 +180,13 @@ extern "C" {
         t: *mut c_void,
         seqBits: usize,
         n: i32,
+        top: *mut AlifStackRef,
+    ) -> i32;
+    fn alifRustC_eval_unpackEx(
+        thread: *mut c_void,
+        seqBits: usize,
+        before: i32,
+        after: i32,
         top: *mut AlifStackRef,
     ) -> i32;
     fn alifRustC_eval_storeName(
@@ -1415,6 +1427,17 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 }
             }
 
+            opcodes::DELETE_GLOBAL => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_deleteGlobal(thread, frame, oparg as i32);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                if err != 0 {
+                    break 'dispatch;
+                }
+            }
             // ---- slicing and deletion -------------------------------------------
             opcodes::BINARY_SLICE => {
                 (*frame).instrPtr = nextInstr;
@@ -2196,6 +2219,29 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackPointer = stackPointer.add(oparg - 1);
             }
 
+            opcodes::UNPACK_EX => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                // oparg packs two counts: the number of names before the starred one
+                // in the low byte, the number after it in the high byte.
+                let before = (oparg & 0xFF) as i32;
+                let after = (oparg >> 8) as i32;
+                let seq = *stackPointer.sub(1);
+                let output = stackPointer.sub(1);
+                let top = output.add((before + after + 1) as usize);
+                (*frame).stackPointer = stackPointer;
+                let res = alifRustC_eval_unpackEx(thread, stolenBits(seq.bits), before, after, top);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                stackRefClose(seq);
+                if res == 0 {
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                stackPointer = stackPointer.add((before + after) as usize);
+            }
+
             opcodes::SET_ADD => {
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);
@@ -2214,6 +2260,35 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                     break 'dispatch;
                 }
                 stackPointer = stackPointer.sub(1);
+            }
+            opcodes::MAP_ADD => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                // MAP_ADD: the dict sits `oparg` deep under the key and the value. The
+                // compiler emits it instead of BUILD_MAP n once 2n passes
+                // STACK_USE_GUIDELINE (Codegen.cpp 3391 and 3938, guideline 30), so every
+                // dict literal, keyword dict and dict comprehension of sixteen entries or
+                // more arrives here. The reference has no arm for it at all: the opcode
+                // does nothing, the dict is never built, and the name binds to a leftover
+                // value. This arm is a deliberate divergence - the port runs the language,
+                // the reference is broken - recorded in documents/opcode-gaps.md.
+                let v = *stackPointer.sub(1);
+                let k = *stackPointer.sub(2);
+                let dict = *stackPointer.sub(oparg + 2);
+                (*frame).stackPointer = stackPointer;
+                let dictArg = Boundary::new(dict.bits, opcode);
+                let keyArg = Boundary::new(k.bits, opcode);
+                let valueArg = Boundary::new(v.bits, opcode);
+                let err = alifRustC_eval_dictSetItem(dictArg.ptr(), keyArg.ptr(), valueArg.ptr());
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                stackRefClose(k);
+                stackRefClose(v);
+                stackPointer = stackPointer.sub(2);
+                if err != 0 {
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
             }
             opcodes::MAKE_FUNCTION => {
                 (*frame).instrPtr = nextInstr;

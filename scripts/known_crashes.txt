@@ -4,13 +4,19 @@
 # counted twice and then fixed once. The conformance lane's
 # conformance_known_crashes.txt entries belong here.
 #
-# This list holds ELEVEN entries as of 2026-12-30. It was empty on 2026-12-28 after
+# This list holds TEN entries as of 2026-12-30. It was empty on 2026-12-28 after
 # the missing-name import family was fixed (AlifEval.cpp built the ImportError and then
 # threw it away); entries came back when the conformance lane started measuring the
 # float arithmetic family, the free-name read-modify-write, list concatenation, اكتب on a
 # text read handle, and تبادل.افتح on a file object - each one a program where the
 # reference itself crashes, not one where our build is wrong. A program where our build
 # is wrong belongs in scripts/known_port_regressions.txt and is never excused here.
+#
+# Every entry here is also a possible hidden port gap: the reference crashes, so the gate never
+# compares the two builds on that input, and a port that fails differently - or not at all -
+# looks the same as one that matches. Opcodes 93 and 113 are exactly that: reached from programs
+# below, unported in Rust, invisible to the gate because the reference dies first. When an entry
+# here is fixed on the reference side, run it against our build before calling it closed.
 #
 # An entry still means a defect, never a permission, and the count is printed on every run.
 #
@@ -23,7 +29,6 @@
 # restored in LongObject.cpp: division, floor division and modulo by zero now raise
 # خطأ_حسابي and can be caught. tests/conf160_div_zero_vars.alif holds that line.
 tests/conformance/195_exception_group_star.alif
-tests/conformance/210_dict_comprehension.alif
 #
 # objnum13_float_div_zero: a float divided by zero, in any of the three division
 # forms and with either an int or a float zero, segfaults with no output at all
