@@ -17,6 +17,11 @@ first program rather than in a corner - a user cannot parse a number written the
 numbers (objnum20_int_boundaries). Between this and the sentence above, the two say what a user
 cannot do without being taught.
 
+**A generator is loop-only.** Its type is `مولد` and it has no methods: `التالي`, `ارسال`, `اغلاق`, `ارم`,
+`عنصر` and `قيمة` are all خطأ_صفة, so a generator can be consumed by `لكل` and in no other way - no next
+item, no send, no early close (objgen13_surface). The word every other language teaches for this is the
+one that fails here.
+
 Measured, with the program behind each line. This is the list a reader needs when asking "can I do X
 here", as opposed to `documents/disabled-calls.md`, which is about code that exists and is disabled.
 
