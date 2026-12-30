@@ -30,7 +30,7 @@ for f in $files; do
 	fi
 	cp "$tmpd/$b.committed" "$root/$f"   # أعد المرتكب كما كان
 done
-known=$(cat "$baseline" 2>/dev/null | tr -dc '0-9' || true); known=${known:-0}
+known=$(grep -v '^#' "$baseline" 2>/dev/null | tr -dc '0-9' || true); known=${known:-0}
 if [ "$diffs" -gt "$known" ]; then
 	echo "FAIL: المولِّد ينحرف عن المرتكب في $diffs سطرًا، والحد المعروف $known." >&2
 	echo "  أصلح المولِّد، أو ارفع الرقم في scripts/bridges_regen_baseline.txt بقرار مكتوب." >&2
