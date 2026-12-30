@@ -5,7 +5,10 @@
 
 extern "C" {
 	// `offsetof` on the real struct, never a number copied by hand.
-	void alifRustC_exceptions_layout(unsigned long* _out) {
+	// `size_t` لا `unsigned long`: الثانية ٣٢ بت على MSVC و٦٤ على LP64، ورست تقرأ
+	// `[usize; 8]`. فكان ++C يكتب ثمانية أعداد ٣٢ بت في مصفوفة خطوتها ٦٤ بت، وقرأت
+	// رست `88 | (32 << 32)` = ١٣٧٤٣٨٩٥٣٥٦٠ بدل ٨٨. `size_t` هو نظير `usize` بالتعريف.
+	void alifRustC_exceptions_layout(size_t* _out) {
 		_out[0] = sizeof(AlifBaseExceptionObject);
 		_out[1] = offsetof(AlifBaseExceptionObject, dict);
 		_out[2] = offsetof(AlifBaseExceptionObject, args);
