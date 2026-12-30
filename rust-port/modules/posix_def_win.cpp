@@ -401,13 +401,34 @@ int alifRustC_statCall(int _fd, const char* _narrow, int _dirFd, int _follow, in
 			nullptr, OPEN_EXISTING, flags, nullptr);
 		alifMem_dataFree(wide);
 		if (handle == INVALID_HANDLE_VALUE) {
-			/* خرائط صريحة بدل _dosmaperr: ليست معلنة في ترويسات MSVC هنا،
-			   والمطلوب ثلاثة أخطاء لا جدول كامل. */
+			/* خرائط صريحة بدل _dosmaperr (غير معلنة في هذه الترويسات)، وهي
+			   مطابقة لجدول _dosmaperr نفسه لا مخترعة - لأن المسار الآخر
+			   (_alifFStat_noraise في FileUtils.cpp) يستعمل الدالة الحقيقية،
+			   ورسالتان مختلفتان لنفس الخطأ على ويندوز انحراف لا يظهر إلا عند
+			   مستخدم. الجدول:
+			     FILE_NOT_FOUND / PATH_NOT_FOUND -> ENOENT
+			     ACCESS_DENIED / SHARING_VIOLATION -> EACCES
+			     TOO_MANY_OPEN_FILES -> EMFILE
+			     INVALID_HANDLE -> EBADF
+			     NOT_ENOUGH_MEMORY -> ENOMEM
+			     INVALID_PARAMETER -> EINVAL
+			     DIRECTORY -> ENOTDIR
+			     NOT_SUPPORTED / INVALID_FUNCTION -> EOPNOTSUPP
+			     الباقي -> EINVAL */
 			DWORD error = GetLastError();
-			errno = (error == ERROR_FILE_NOT_FOUND or error == ERROR_PATH_NOT_FOUND)
-				? ENOENT
-				: (error == ERROR_ACCESS_DENIED) ? EACCES
-				: (error == ERROR_SHARING_VIOLATION) ? EBUSY : EINVAL;
+			switch (error) {
+			case ERROR_FILE_NOT_FOUND:
+			case ERROR_PATH_NOT_FOUND: errno = ENOENT; break;
+			case ERROR_ACCESS_DENIED:
+			case ERROR_SHARING_VIOLATION: errno = EACCES; break;
+			case ERROR_TOO_MANY_OPEN_FILES: errno = EMFILE; break;
+			case ERROR_INVALID_HANDLE: errno = EBADF; break;
+			case ERROR_NOT_ENOUGH_MEMORY: errno = ENOMEM; break;
+			case ERROR_DIRECTORY: errno = ENOTDIR; break;
+			case ERROR_NOT_SUPPORTED:
+			case ERROR_INVALID_FUNCTION: errno = EOPNOTSUPP; break;
+			default: errno = EINVAL; break;
+			}
 			return -1;
 		}
 		int fd = _open_osfhandle((intptr_t)handle, 0);
