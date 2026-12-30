@@ -27,7 +27,7 @@ AlifObject* alifRustMath_sqrt(AlifObject*, AlifObject*);
 
 int alifRustMath_exec(AlifObject*);
 
-}
+} // end extern "C" - anything below declares its own linkage
 
 class RustMathState { // 3 مؤشرات كما في MathModuleState الأصلية
 public:

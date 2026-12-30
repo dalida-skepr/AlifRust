@@ -232,9 +232,7 @@ int alifRustC_isTuple(AlifObject* _o) {
 	return ALIFTUPLE_CHECK(_o) ? 1 : 0;
 }
 
-int64_t alifRustC_tupleSize(AlifObject* _o) {
-	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
-}
+// [removed duplicate: alifRustC_tupleSize lives in modules/bridges.cpp or UStrObject.cpp]
 
 // [removed duplicate: alifRustC_tupleItem lives in modules/bridges.cpp or UStrObject.cpp]
 
@@ -441,7 +439,7 @@ void alifRustC_bytesLower(char* _dst, const char* _src, int64_t _len) {
 	_alifBytes_lower(_dst, _src, (AlifSizeT)_len);
 }
 
-}
+} // end extern "C" - anything below declares its own linkage
 
 extern "C" {
 
@@ -480,3 +478,13 @@ int32_t alifRustC_ustrWriterPrepare(void* _w, int64_t _len, uint32_t _maxChar) {
 }
 
 }
+
+// ---- ويندوز: حُذفت الستة من هنا نهائيًا ----
+//
+// أُعيدت هذه الستة سابقًا تحت #ifdef _WINDOWS لأن مشروع Visual Studio لم يكن
+// يربط الكائن الذي يوفّرها، ففشل الربط بستة رموز غير محلولة. اليوم صار
+// modules/bridges.cpp يُترجم على ويندوز (ربط حزمة الموديولات، 2026-12-30)،
+// فصار التعريفان معًا ورفض MSVC التكرار بـLNK2005 - وهو ما كان
+// --allow-multiple-definition يخفيه على لينكس. الجسمان متطابقان سلوكيًا
+// (الفرق حصرًا في تحويل (void*) صريح واسم معامل)، فلا قرار سلوك هنا:
+// يملك modules/bridges.cpp الأسماء على المنصتين.

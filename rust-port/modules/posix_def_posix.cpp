@@ -237,6 +237,6 @@ int alifRustC_posixModuleAddConstants(AlifObject* _module) {
 	return 0;
 }
 
-}
+} // end extern "C" - anything below declares its own linkage
 
 #endif /* !_WINDOWS */

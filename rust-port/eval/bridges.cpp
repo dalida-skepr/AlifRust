@@ -188,7 +188,8 @@ extern "C" int alifRustC_eval_deleteGlobal(AlifThread* _thread, AlifInterpreterF
 // A new reference to an integer of any size (the i32 bridge only covers the
 // values a frame's lasti can take).
 extern "C" void* alifRustC_eval_longFromSizeT(size_t _v) {
-	return (void*)alifLong_fromLong((AlifSizeT)_v);
+	/* AlifSizeT 64 بت، وalifLong_fromLong تأخذ long (32 بت في MSVC). */
+	return (void*)alifLong_fromLongLong((long long)(AlifSizeT)_v);
 }
 
 // PUSH_EXC_INFO and POP_EXCEPT both swap the thread's current exception value.

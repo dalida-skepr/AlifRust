@@ -65,7 +65,10 @@ int alifRustC_longCheckExact(AlifObject* _o) {
 }
 
 AlifObject* alifRustC_longFromLong(int64_t _v) {
-	return alifLong_fromLong((long)_v);
+	/* fromLongLong لا fromLong: long في MSVC عرضه 32 بت، فأي قيمة 64 بت
+	   تُقصّ في صمت على ويندوز (كشفها objfun04_recursion: 2432902008176640000
+	   صارت -2102132736 = القيمة mod 2^32). */
+	return alifLong_fromLongLong((long long)_v);
 }
 
 AlifObject* alifRustC_longFromUnsignedLong(uint64_t _v) {
@@ -383,7 +386,7 @@ int alifRustC_threadCanHandleSignals(void* _interp) {
 	return (int)alif_threadCanHandleSignals((AlifInterpreter*)_interp);
 }
 
-} /* extern "C" */
+} /* extern "C" */ // end extern "C" - anything below declares its own linkage
 
 // --- _io: أغلفة فحص القدرة -----------------------------------------------
 extern "C" {

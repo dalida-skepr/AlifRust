@@ -22,6 +22,24 @@ while [ $# -gt 0 ]; do
 done
 BIN="${1:-}"
 LABEL="${2:-alif}"
+# An argument the loop above did not parse is not a suggestion, it is a mistake:
+# a flag after the positional pair (`run-tests.sh BIN LABEL --shards 2`) was
+# silently dropped, so a shard request became a full run and two "shards" were
+# the same run twice. A number that looks like a measure and is not is the whole
+# family of traps this gate exists to catch, so refuse instead of ignoring.
+if [ $# -gt 2 ]; then
+    shift 2
+    echo "run-tests: unparsed arguments: $*" >&2
+    echo "run-tests: flags go before the binary: run-tests.sh [--record] [--shard N --shards M] <binary> [label]" >&2
+    exit 2
+fi
+case "$BIN" in
+    --*)
+        echo "run-tests: unknown or misplaced flag: $BIN" >&2
+        echo "run-tests: flags go before the binary: run-tests.sh [--record] [--shard N --shards M] <binary> [label]" >&2
+        exit 2
+        ;;
+esac
 if [ "$shards" -lt 1 ]; then
     echo "run-tests: --shards must be at least 1" >&2
     exit 2
@@ -104,6 +122,9 @@ regress=0
 list=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C sort)
 set -- $list
 total=$#
+# What was asked for, printed with what was understood: a log then carries both,
+# and a shard request that did not take cannot look like a full run.
+echo "[$LABEL] corpus: $total programs, shard $shard of $shards"
 idx=0
 ran=0
 for t in "$@"; do
