@@ -45,7 +45,14 @@ Do both, in that order of intent: the check is what keeps the tree honest while 
 
 ## Implements or drives
 
-A filtered C++ object says the Rust side owns the names. It does not say the Rust side owns the behaviour. Measured by counting calls from each crate's sources into C++ helpers (`alifRustC_*`), on the same tree:
+A filtered C++ object says the Rust side owns the names. It does not say the Rust side owns the behaviour. Two measurements exist and they are not interchangeable:
+
+- **this table** counts call sites from each crate's sources into C++ helpers (`alifRustC_*`), which measures how much a crate leans on its bridges;
+- **the authoritative one for "is this family a shell"** counts distinct undefined symbols each crate resolves against `build/obj`, which measures how many core C++ functions it actually reaches. That count is far smaller (compiler: 4 symbols there, 384 call sites here).
+
+Both agree on the conclusion - compiler and cli are shells - but quote the number with its method, or a reader will take the two as contradicting. The build lane owns the consolidated document on main; this file is the branch copy and should be deleted at the next merge rather than left to drift.
+
+Call sites, on this tree:
 
 | crate | lines | calls into C++ | reading |
 |---|---|---|---|
