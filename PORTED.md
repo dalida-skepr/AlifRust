@@ -25,13 +25,13 @@ Result on head `f61c8238`: 136 objects in `build/obj`, 121 survive the filters, 
 | objects/slice | `SliceObject.o` | filtered (`OBJECTS_FILTER`) | Rust | filter |
 | modules | `MathModule`, `_CodecsModule`, `_RandomModule`, `TimeModule`, `SignalModule`, `PosixModule` | filtered (`MODULES_FILTER`; posix added 2026-12-30) | Rust | filter |
 | dtoa | `dtoa/DoubleToASCII.o` | filtered (`DTOA_FILTER`) | Rust | filter |
-| dict | - | **not ported in the shipped profile** | C++ | `USE_RUST_DICT ?= 0`; the Rust dict is linked but the C++ dict serves |
+| dict | `DictObject.o` | **not filtered, and its switch is inert** | C++ | `USE_RUST_DICT ?= 0`, but flipping it changes nothing: `ALIF_RUST_DICT` is defined in the Makefile and read by no translation unit, and a rebuild with it on is byte-identical |
 | runtime | no C++ object filtered | linked, `_alifRuntime_` stays C++ | Rust init behind four bridge names | zero overlap |
 | cli | `Alif/alif.o` | filtered | Rust | filter |
 
 ## Two corrections this produced
 
-- **Dict is ported behind a flag the release build does not pass.** Any count that treated it as live was counting a switch that is off.
+- **Dict is not behind a flag; it is behind a flag wired to nothing.** `USE_RUST_DICT=1` defines `ALIF_RUST_DICT` and adds `libalif_objects.a`, but no translation unit tests that macro - the only dict macro in the source is `ALIF_RUST_DICT_ALONGSIDE`, a comparison harness. A rebuild with the flag on is byte-identical to one with it off, so the switch cannot be flipped into a milestone. Turning dict on means filtering `DictObject.o` out of the link and giving the Rust bodies the real names, after checking which entry points the crate actually covers.
 - **The parser is the one family where a C++ object stays in the link beside a Rust port.** That is safe today because the symbol sets are disjoint, but it is also the family where the posix failure mode could appear next: nothing today stops a future Rust parser symbol from colliding with a symbol a linked C++ parser object defines.
 
 ## What would prevent a repeat of posix
