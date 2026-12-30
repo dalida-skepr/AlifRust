@@ -501,6 +501,15 @@ jobs:
           }
           Write-Host "programs the build is responsible for: $($listed.Count)"
 
+          # برامج تعلّق المفسّر: قائمة لينكس نفسها (scripts/known_hangs.txt). تعليق
+          # ليس انهيارًا: انهيار يُسقط برنامجًا ويطبع، والتعليق يوقف القياس كله
+          # ولا يقول شيئًا - ولهذا كلّف التشغيل ١٥ دقيقة عند t99_hang_big_power
+          # (run 52838743881، main 69d00daa) بلا اسم.
+          $knownHangs = @()
+          if (Test-Path scripts\known_hangs.txt) {
+            $knownHangs = Get-Content scripts\known_hangs.txt |
+              Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
+          }
           $rules = @(
             @{ why = 'POSIX path (/tmp or /proc)';  re = '/tmp/|/proc/|/dev/' },
             @{ why = 'process or shell invocation'; re = 'شل\(|subprocess|system\(' },
@@ -540,13 +549,35 @@ jobs:
             # (scripts/run-tests.sh:152) - دمج على مستوى نظام التشغيل بترتيب
             # الكتابة. PowerShell يعيد ترتيب سجلات stderr حين يدمجها بنفسه،
             # فكانت رسائل الخطأ تظهر سطرًا متأخرًا عن المتوقع في ~130 سطرًا.
+            $rel = 'tests/' + $f.Directory.Name + '/' + $f.Name
+            if ($f.Directory.Name -eq 'tests') { $rel = 'tests/' + $f.Name }
+            if ($knownHangs -contains $rel) {
+              $skip++
+              Write-Host ("SKIP {0}: known hang (scripts/known_hangs.txt)" -f $name)
+              if ($listed -contains $name) { $regressions += "$name (skipped: known hang)" }
+              continue
+            }
             $outFile = [System.IO.Path]::GetTempFileName()
             $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $f.FullName, $outFile
             # علامة تقدّم على القرص: خطوة تُقتل بمهلة لا تطبع آخر سطر لها في السجل،
             # فملف التقدّم هو ما يسمّي البرنامج الذي علّق بعد فوات الوقت.
             Set-Content -Path (Join-Path $env:RUNNER_TEMP 'windows_report_progress.txt') `
                         -Value ("{0} | {1}" -f $name, $f.FullName) -Encoding utf8
-            & cmd /c $cmdLine | Out-Null
+            # سقف لكل برنامج: برنامج واحد بلا سقف يوقف ٩٢٠ برنامجًا. cmd ينفّذ
+            # التحويل فيحفظ ترتيب stderr/stdout، والعدّاد يقتله عند ٦٠ ثانية
+            # (scripts/run-tests.sh يفعل نفس الشيء بـ`timeout`).
+            $psi = New-Object System.Diagnostics.ProcessStartInfo
+            $psi.FileName = 'cmd.exe'
+            $psi.Arguments = '/c ' + $cmdLine
+            $psi.UseShellExecute = $false
+            $psi.CreateNoWindow = $true
+            $proc = [System.Diagnostics.Process]::Start($psi)
+            $timedOut = $false
+            if (-not $proc.WaitForExit(60000)) {
+              try { $proc.Kill() } catch { }
+              $timedOut = $true
+            }
+            $proc.Dispose()
             # `-Raw` يعيد نصًا، لكن ملفًا فارغًا أو مقروءًا بايتًا بايتًا قد يعيد
             # مصفوفة أو $null: `$outN.TrimEnd()` حينها يفشل بـ«[System.Object[]]
             # does not contain a method named TrimEnd» ويوقف التقرير كله عند أول
@@ -590,6 +621,7 @@ jobs:
             } else {
               $fail++
               Write-Host "FAIL $name"
+              if ($timedOut) { Write-Host "  TIMEOUT: killed after 60s - an unlisted hang stops the measurement" }
               Write-Host ("  equal_raw={0} outLen={1} wantLen={2}" -f $eqRaw, $outN.Length, $wantN.Length)
               if ($outN.Length -gt 0 -and $wantN.Length -gt 0) {
                 $o40 = $outN.Substring(0, [Math]::Min(40, $outN.Length)) -replace "`r", '<CR>' -replace "`t", '<TAB>' -replace "`n", '<LF>'
