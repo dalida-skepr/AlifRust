@@ -256,132 +256,93 @@ objstr19_text_membership, and in the C++ defects document. A user writing `if "e
 silent False for every needle longer than one character, which is the shape this document keeps finding:
 it resolves, it answers, and the answer is wrong.
 
-## The keyword table, audited (2026-12-30)
+## حال السطح: ما يعمل، وما لا يعمل، وما لا يمكن الوصول إليه
 
-Every keyword in the parser's table (`source/AlifCore/Objects/AlifParser.cpp`, `reservedKeywords`
-plus the soft keywords `نوع` and `_`) was checked against the corpus: does any program in
-`tests/conformance/` write it, and if not, is it reachable at all? Coverage here means the corpus
-before this audit. The reason to do it: `اذن` was found by accident, and a documented keyword with
-no program is invisible on every green gate.
+هذا القسم جواب سؤال واحد: أي أجزاء اللغة تعمل فعلًا؟ ليس «أي أجزاء نُقلت إلى رست»، بل أي أجزاء
+يمكن لبرنامج أن يكتبها فيحصل منها على ما يتوقعه. الفرق بين السؤالين هو سبب هذا القسم: نقل أمين
+للمرجع يرث كل ما فيه، فلا يصير النقل إنجازًا إذا كان الأصل نفسه لا ينفّذ ما يوثّقه.
 
-Covered (a program writes it): ك و في او من صح هو هي اذا ليس مرر عدم صنف خطأ عام عند خلل لكل احذف
-دالة والا توقف ارجع حاول خطية انتج اطلق بينما استمر نهاية استورد, plus soft `نوع` (35 programs) and
-`_` (5). `انتظر` and `اذن` had one program each, and both were written during this audit.
+المنهج واحد في كل جدول أدناه. تُقرأ أسماء اللغة من جداول المصدر نفسها - الكلمات المحجوزة في
+`AlifParser.cpp`، والضمنيات في `clinic/BltinModule.cpp.h`، والأسماء ذات الشرطتين في مجلدات
+`source/` - ثم يُسأل عن كل اسم: هل يكتبه برنامج في `tests/conformance/`؟ وإن لم يكتبه، هل يصل إليه
+شيء أصلًا: ضمنية أو معامل أو بروتوكول؟ ولكل اسم واحد من أربعة أحكام، والحكم الرابع هو الجديد
+وأهمها.
 
-**Uncovered and reachable - now covered by a program:**
+### الحكم الأول: مغطّى
 
-- `اواذا` (elif, the primary spelling). Zero programs; the only place it appeared was
-  `examples/Statements.alif`. Now objctl10_elif_chain, which also pins that an elif condition is
-  not evaluated after a branch has matched.
-- The hamza variants `إذا`, `أو`, `أوإذا`, `وإلا`, `أرجع`, `خطا`, `إذن`. Zero programs each; the
-  corpus only ever wrote the other spelling of every pair. All of them parse and map to the same
-  token as their partner. Now objctl11_keyword_variants.
-- `اذن` (loop else, the documented keyword - `والا` is what the legacy program used). Now
-  objctl09_loop_else.
-- `مزامنة` on `لكل` (async for). Zero programs; it runs the loop exactly like a plain `لكل` in both
-  builds. Now objctl12_async_for.
-- `نطاق` (nonlocal declaration). Zero programs. Reading a captured name works with or without it;
-  its only meaningful effect would be a write, and a write to a free name is the listed crash in
-  `objscope01_free_write`, declared or not. Now objscope02_nonlocal_read, and the crash entry
-  carries the write.
+كتبه برنامج، ويُقاس عليه في كل بوابة.
 
-**Uncovered and broken - reachable, but the construct does not do its job:**
+الكلمات: ك، و، في، او، من، صح، هو، هي، اذا، ليس، مرر، عدم، صنف، خطأ، عام، عند، خلل، لكل، احذف،
+دالة، والا، توقف، ارجع، حاول، خطية، انتج، اطلق، بينما، استمر، نهاية، استورد، والكلمتان اللينتان
+نوع و _.
 
-- `مزامنة عند` (async with) parses and then silently does nothing: the block never runs, the
-  context manager's `__ادخل__`/`__اخرج__` are never called, no error is raised, and the program
-  exits 0 - while the same class under plain `عند` runs enter, body and exit. Both builds. Pinned
-  by objctl13_async_with_skip (DEFECT-PIN) and recorded as defect ٢٨.
-- `انتظر` (await) parses and every use dies with an internal stack error rather than a language
-  error or an await: `انتظر 5` gives خطأ_قيمة "مخطط التحكم بالتدفق غير صحيح , قيمة المكدس منخفضة",
-  and awaiting inside `مزامنة لكل` gives "مخطط التحكم بالتدفق غير صحيح, عمق المكدس غير متسق". Nothing
-  in the language awaits anything. Pinned by objctl14_await_error (DEFECT-PIN).
+الضمنيات: اطبع، طول، مرتب، حرف، اقصى، ادنى، ثنائي، هل_نوع، رمز، اجمع، ادخل.
 
-**Not a keyword position at all:** `مزامنة دالة` (async function definition) is خطأ_نسق at the
-keyword. `مزامنة` is defined only in front of `لكل` and `عند`, so async functions do not exist in
-the language despite the keyword reading like they might.
+الأسماء ذات الشرطتين: __تهيئة__ (٣٣ برنامجًا)، __ادخل__ و__اخرج__ (٥ لكل منهما، كلها عبر عند)،
+__نص__ و__فهرس__ (واحد لكل منهما)، و__عرض__ صار مغطّى الآن عبر اطبع.
 
-That closes the table: 43 spellings, 0 with no verdict.
+### الحكم الثاني: يمكن الوصول إليه، ولا برنامج له
 
-## The builtin and dunder surface, first pass (2026-12-30)
+شيء يسمّيه، ولم يكن له برنامج. كل ما في هذا الجدول صار له برنامج أثناء هذا التدقيق، وما زال
+القارئ يحتاج أن يعرف أنه كان غائبًا.
 
-Same method as the keyword audit, applied to the other two name tables. The names come from the
-source's own tables - the 26 builtins in `source/AlifCore/Objects/clinic/BltinModule.cpp.h` and the
-`_builtinMethods_` array, and the 45 Arabic `__…__` names that appear anywhere under `source/` - so
-"uncovered" means no corpus program writes the name. Reachability is a separate question and is
-being answered one cluster at a time.
+| الاسم | ما يسمّيه | لماذا كان غيابه خطأً |
+| --- | --- | --- |
+| اواذا (والصيغة أوإذا) | الحالة الشرطية المتسلسلة | البنية التي تقرر أي فرع يُنفَّذ لم يكن لها برنامج واحد؛ لم تظهر إلا في ملف مثال |
+| إذا، أو، وإلا، أرجع، خطا، إذن | الصيغ بالهمزة من كلمات مكتوبة بغيرها | النصف الآخر من كل زوج لم يُكتب قط، فنقل جدول الكلمات يمكن أن يُسقط صيغة وتبقى البوابة خضراء |
+| اذن | الكلمة الموثّقة لحالة «والا» بعد الحلقات | البرنامج القديم كتب والا، فالكلمة الموثّقة نفسها لم تُختبر |
+| مزامنة على لكل | التكرار غير المتزامن | يعمل كحلقة عادية تمامًا في البنّائين |
+| نطاق | إعلان الاسم من النطاق الخارجي | قراءة الاسم تعمل بإعلانه وبدونه؛ أثره الوحيد الممكن كتابةٌ، والكتابة انهيار مسجَّل |
+| يملك_صفة، اضف_صفة، احضر_صفة، احذف_صفة | سطح الصفات | العيب الذي وقع في النقل كان في هذه الآلة نفسها، فبرنامج لها أهم من برنامج لمعامل يعمل |
+| تحقق_اي، تحقق_الكل، اسماء_عامة، قرب | الضمنيات | برنامج واحد لكل منها فقط |
 
-Builtins with no program: يملك_صفة اضف_صفة احضر_صفة احذف_صفة اسماء_محلية نفذ ترجم ثماني ست_عشري
-__استورد__ __buildClass__. Thin (one program each): تحقق_اي اسماء_عامة تحقق_الكل قرب.
+### الحكم الثالث: يمكن الوصول إليه، ولا يعمل
 
-The attribute four are now covered by objbi07_attr_builtins, in this order on purpose: the port is
-already wrong in that machinery (the `احذف كائن.صفة` syntax is DELETE_ATTR, objops02), so a program
-for the builtins that reach the same slots is worth more than one for an operator that works. It
-pins احضر_صفة on an instance attribute, a class attribute and a method (called through the returned
-method, never printed), يملك_صفة for present, absent and class-level names, اضف_صفة for a new name
-and for overwriting one, احذف_صفة followed by a يملك_صفة that must answer خطأ and an احضر_صفة that
-must raise خطأ_صفة, plus the two error messages and the خطأ_نوع for a non-text attribute name.
+هذه أخطر من الغياب، لأنها تُحلَّل وتُرجع نتيجة، فلا ينتبه كاتب البرنامج إلى أنها لا تفعل شيئًا.
 
-Dunders with no program: 40 of the 45. Covered today are only __تهيئة__ (33 programs), __ادخل__ and
-__اخرج__ (5 each, all through `عند`), __نص__ (1) and __فهرس__ (1). The uncovered forty are the
-operator and protocol surface, and the rule for testing them is the same rule the sort sabotage
-taught: the probe is the operator or the syntax that should dispatch to the name, never a direct
-call to the method. A direct call proves the method is callable and proves nothing about dispatch,
-which is the thing a port breaks.
-
-### First batch of the twelve: operators, and what they reach
-
-objdunder08_operator_dispatch probes __اجمع__ __اطرح__ __اضرب__ __سالب__ __عرض__ through `+ - *`,
-unary `-`, `اطبع` and `نص`. All five dispatch correctly and identically in both builds.
-
-Two things the batch turned up, both reachable-and-broken in different ways:
-
-- **`+=` never reaches `__اجمع_ع__`.** `ا += 1` calls `__اجمع__` and rebinds the name to its return
-  value, so the object is replaced by whatever the binary operator returned and the in-place dunder
-  is dead code in the language. Pinned in the program as a DEFECT-PIN.
-- **`__مطلق__` is unreachable**: the name is in the source's table, and there is no `مطلق()` builtin
-  for a program to call, so the dunder cannot be reached at all (خطأ_اسم). `__قرب__` has a builtin
-  (`قرب`, one program), `__ثمانيات__` and `__عشري__` have `ثماني` and `ست_عشري` (no program yet).
-  So the rule for the rest of this batch: a dunder is reachable only if something names it - a
-  builtin, an operator, or a protocol - and that something is what the program must write.
-
-## A fourth verdict: in the table, and nothing names it
-
-The keyword and surface audits have been asking "does any program write this name". The question
-underneath is "can anything reach this name at all", and for a growing list the answer is no - not
-because the corpus is thin, but because the language never calls the name. So every uncovered name
-now gets one of four verdicts, and the fourth is the one that matters to a reader deciding what to
-port:
-
-1. covered - a program writes it;
-2. reachable and uncovered - something names it and no program exercises it;
-3. reachable and broken - something names it and it does not do its job;
-4. **in the table, and nothing names it** - no builtin, operator or protocol reaches it, so it cannot
-   run at all. The verdict is only usable with the missing namer named: which builtin does not exist,
-   which operator dispatches elsewhere, which protocol is never invoked.
-
-Verdict 4, measured so far:
-
-| name | why nothing reaches it |
+| الاسم | ما يحدث فعلًا |
 | --- | --- |
-| `__مطلق__` | there is no `مطلق()` builtin. The dunder is in the name table; no program can call it. |
-| `__اجمع_ع__` `__اطرح_ع__` `__اضرب_ع__` (the in-place family) | `+=`, `-=`, `*=` dispatch to the binary dunder and rebind the name to its return value. Nothing calls the in-place form. |
-| `مزامنة عند` | reachable, but it dispatches to nothing: the block, `__ادخل__` and `__اخرج__` are all skipped silently (defect ٢٨). |
-| `انتظر` | reachable, but it always raises an internal stack error and awaits nothing. |
-| `DELETE_ATTR` (the `احذف كائن.صفة` syntax) | no case in the reference loop: it runs, exits 0, and does not delete. The port aborts on it (objops02). |
-| `DICT_UPDATE` (`{**أ}`) | no case in the reference loop: it merges but shares the source dict (objops03). |
+| مزامنة عند | الكتلة لا تُنفَّذ، و__ادخل__ و__اخرج__ لا يُندّان، ولا خطأ يُرفع، والبرنامج يخرج بصفر. الصنف نفسه تحت عند العادية يعمل كاملًا. العيب ٢٨ |
+| انتظر | كل استخدام يموت بخطأ مكدس داخلي: «مخطط التحكم بالتدفق غير صحيح , قيمة المكدس منخفضة». لا شيء في اللغة ينتظر شيئًا |
+| += و -= و *= | تنادي المعامل الثنائي (__اجمع__) وتعيد ربط الاسم بناتجه، فلا يُنادى __اجمع_ع__ أبدًا |
+| احذف كائن.صفة | ينفَّذ ويخرج بصفر ولا يحذف شيئًا؛ وفي النقل يتوقف العملية |
+| {**أ} | يدمج لكنه يشارك القاموس المصدر نفسه |
 
-That pattern is why the port is not only a matter of porting what runs: two opcodes and the whole
-async surface sit in it, and a port that faithfully reproduces the reference inherits all of it.
+وأثر `+=` يستحق سطرًا لأنه أول ما يصادفه المستخدم: إذا أعاد المعامل الثنائي نوعًا مختلفًا، صار
+الكائن نصًّا بهدوء. في القياس صار الكائن النص «اجمع»، فيحمل البرنامج نصًّا حيث يظن أنه يحمل عددًا،
+ويفشل بعد سطرين برسالة عن صفة مفقودة - وهذا تقرير عطل لا يستطيع أحد إعادة إنتاجه من السطر الذي
+انكسر.
 
-The consequence of the `+=` entry deserves its own line, because it is the one a user meets first:
-when the binary dunder returns a different type, `ا += 1` silently replaces the object with that
-value. In the probe the object became the text "اجمع", so a program that adds to a number-like
-object ends up holding a string and fails two lines later with a message about a missing attribute -
-the shape of bug report nobody can reproduce from the line that broke.
+### الحكم الرابع: في الجدول، ولا شيء يسمّيه
 
-Not yet given a verdict, because the namer is not identified yet: `__كل__` `__معكوس__` `__نسق__`
-`__تنسيق__` `__محمل__` `__خصائص__` `__جديد__` `__قرب__` `__ثمانيات__` `__عشري__` `__فهرس__`
-`__خلية_صنف__` `__خلية_فهرس_صنف__` `__اجلب_وسيطات_جديدة__` `__اسم_مميز__` `__اسم__` `__الاسم_الاصل__`
-`__معكوس__` `__اس__` `__اس_ع__` `__عرض__` (covered now, through اطبع) and the module-introspection
-group. Each needs its namer found first - the builtin that should call it, or the operator or
-protocol that should dispatch to it - and then the verdict follows from a probe like the ones above.
+الاسم موجود في جداول المصدر، ولا ضمنية ولا معامل ولا بروتوكول يصل إليه، فلا يمكن أن يعمل أصلًا.
+هذا الحكم لا يُستعمل إلا بذكر ما ينقص: أي ضمنية غير موجودة، أو أي معامل ينادي غيره، أو أي بروتوكول
+لا يُستدعى.
+
+| الاسم | ما ينقصه |
+| --- | --- |
+| __مطلق__ | لا توجد ضمنية مطلق() تناديه |
+| __اجمع_ع__ __اطرح_ع__ __اضرب_ع__ | عائلة المعاملات في المكان: لا شيء يناديها، لأن += ينادي الثنائي ويعيد الربط |
+| مزامنة عند | يُحلَّل ثم لا يرسل إلى شيء إطلاقًا |
+| انتظر | يُحلَّل ثم يرفع خطأ مكدس داخلي، فلا ينتظر شيئًا |
+| DELETE_ATTR (صيغة احذف كائن.صفة) | لا حالة له في حلقة التقييم في المرجع: ينفَّذ ولا يحذف |
+| DICT_UPDATE ({**أ}) | لا حالة له في حلقة التقييم: يدمج ويشارك المصدر |
+
+وهذا هو سبب أن النقل ليس مسألة «انقل ما يعمل»: عمليتان في حلقة التقييم وسطح التزامن كله يقعون في
+هذا الحكم، ومن ينقل المرجع بأمانة يرثها كلها.
+
+### ما لم يُحكم عليه بعد
+
+تسعة عشر اسمًا لم أجد من يسمّيها بعد، فلا أعطيها حكمًا بلا دليل: __كل__ __معكوس__ __نسق__
+__تنسيق__ __محمل__ __خصائص__ __جديد__ __قرب__ __ثمانيات__ __عشري__ __فهرس__ __خلية_صنف__
+__خلية_فهرس_صنف__ __اجلب_وسيطات_جديدة__ __اسم_مميز__ __اسم__ __الاسم_الاصل__ __اس__ __اس_ع__.
+الطريقة في كل واحد منها: يُبحث عن المسمّي أولًا - الضمنية التي يجب أن تناديه، أو المعامل أو
+البروتوكول الذي يجب أن يرسل إليه - ثم يُختبر المسمّي، لأن اختبار الاسم نفسه لا يقول شيئًا عن
+الإرسال. أربعة منها تحكم صورة الكائن كلها: __كل__ و__معكوس__ و__نسق__ و__جديد__، أي التكرار
+والعكس والتنسيق والإنشاء.
+
+### البرامج التي تحمل هذه الأحكام
+
+الكلمات: `objctl09_loop_else`، `objctl10_elif_chain`، `objctl11_keyword_variants`،
+`objctl12_async_for`، `objctl13_async_with_skip`، `objctl14_await_error`، `objscope02_nonlocal_read`.
+الضمنيات: `objbi07_attr_builtins`. الأسماء ذات الشرطتين: `objdunder08_operator_dispatch`.
