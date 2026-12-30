@@ -4,7 +4,7 @@
 //! بجسر واحد، لأن الجسر يخفي قفلًا والبوابة لا ترى السباق. المنقول هنا هو منطق
 //! المقارنة وحده: عدّ المفاتيح، والمرور على واحد ومقارنة كل قيمة في الآخر.
 
-use core::ffi::c_void;
+use core::ffi::{c_char, c_void};
 
 use crate::{alifRustBool_fromLong, AlifIntT, AlifSizeT};
 
@@ -82,3 +82,199 @@ pub unsafe extern "C" fn alifRustDict_richCompare(
     alifRustBool_fromLong(eq as isize)
 }
 
+
+
+// ---- مسار القراءة: `in` و`getItem*` و`loadGlobal` ---------------------------
+//
+// كل هذه الدوال غلاف حول `alifDict_lookupThreadSafe`، وهو يبقى في ++C: فيه أقفال
+// مفاتيح وفحص `version`، والخطوة العاشرة ترفض إعادة كتابته بجسور. المنقول هو
+// الدلالة حوله: متى يكون الخطأ `-1`، ومتى تكون القيمة مستعارة، ومتى تُحرَّر.
+const DKIX_EMPTY: AlifSizeT = -1;
+const DKIX_ERROR: AlifSizeT = -3;
+
+extern "C" {
+    fn alifRustC_objects_hashFast(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_decref(o: *mut c_void);
+    fn alifRustC_objects_xdecref(o: *mut c_void);
+    fn alifRustC_objects_uStrFromString(s: *const c_char) -> *mut c_void;
+    fn alifRustC_dict_typeHash(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_dict_lookupThreadSafe(
+        mp: *mut c_void,
+        key: *mut c_void,
+        hash: AlifSizeT,
+        value: *mut *mut c_void,
+    ) -> AlifSizeT;
+}
+
+/// `alifDict_containsKnownHash`: `1` موجود، `0` غائب، `-1` خطأ. القيمة تعود
+/// بمرجع جديد من البحث، فتُحرَّر هنا: السؤال عن الوجود لا عن القيمة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_containsKnownHash(
+    op: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) -> AlifIntT {
+    let mut value: *mut c_void = core::ptr::null_mut();
+    let ix = alifRustC_dict_lookupThreadSafe(op, key, hash, &mut value);
+    if ix == DKIX_ERROR {
+        return -1;
+    }
+    if ix != DKIX_EMPTY && !value.is_null() {
+        alifRustC_objects_xdecref(value);
+        return 1;
+    }
+    0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_contains(op: *mut c_void, key: *mut c_void) -> AlifIntT {
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        return -1;
+    }
+    alifRustDict_containsKnownHash(op, key, hash)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_containsString(
+    op: *mut c_void,
+    key: *const c_char,
+) -> AlifIntT {
+    let key_obj = alifRustC_objects_uStrFromString(key);
+    if key_obj.is_null() {
+        return -1;
+    }
+    let res = alifRustDict_contains(op, key_obj);
+    alifRustC_objects_decref(key_obj);
+    res
+}
+
+/// `alifDict_getItemRefKnownHash`: `1` موجودة، `0` غائبة، `-1` خطأ، والقيمة
+/// المستعارة تُكتب في `result`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_getItemRefKnownHash(
+    op: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+    result: *mut *mut c_void,
+) -> AlifIntT {
+    let mut value: *mut c_void = core::ptr::null_mut();
+    let ix = alifRustC_dict_lookupThreadSafe(op, key, hash, &mut value);
+    if ix == DKIX_ERROR {
+        *result = core::ptr::null_mut();
+        return -1;
+    }
+    if value.is_null() {
+        *result = core::ptr::null_mut();
+        return 0;
+    }
+    *result = value;
+    1
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_getItemRef(
+    op: *mut c_void,
+    key: *mut c_void,
+    result: *mut *mut c_void,
+) -> AlifIntT {
+    if alifRustC_dict_isDict(op) == 0 {
+        *result = core::ptr::null_mut();
+        return -1;
+    }
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        *result = core::ptr::null_mut();
+        return -1;
+    }
+    alifRustDict_getItemRefKnownHash(op, key, hash, result)
+}
+
+/// `_alifDict_getItemKnownHash`: القيمة تُحرَّر فورًا وتُعاد **مستعارة**، وهذا
+/// مقصود في ++C: البحث يعطي مرجعًا جديدًا والواجهة تعيد مستعارًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_getItemKnownHash(
+    op: *mut c_void,
+    key: *mut c_void,
+    hash: AlifSizeT,
+) -> *mut c_void {
+    if alifRustC_dict_isDict(op) == 0 {
+        return core::ptr::null_mut();
+    }
+    let mut value: *mut c_void = core::ptr::null_mut();
+    alifRustC_dict_lookupThreadSafe(op, key, hash, &mut value);
+    alifRustC_objects_xdecref(value);
+    value
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_getItemWithError(
+    op: *mut c_void,
+    key: *mut c_void,
+) -> *mut c_void {
+    if alifRustC_dict_isDict(op) == 0 {
+        return core::ptr::null_mut();
+    }
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        return core::ptr::null_mut();
+    }
+    let mut value: *mut c_void = core::ptr::null_mut();
+    alifRustC_dict_lookupThreadSafe(op, key, hash, &mut value);
+    alifRustC_objects_xdecref(value);
+    value
+}
+
+/// `_alifDict_getItemWithError`: الهاش من خانة النوع لا من `hashFast`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_getItemByTypeHash(
+    op: *mut c_void,
+    key: *mut c_void,
+) -> *mut c_void {
+    let hash = alifRustC_dict_typeHash(key);
+    if hash == -1 {
+        return core::ptr::null_mut();
+    }
+    alifRustDict_getItemKnownHash(op, key, hash)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_getItemStringRef(
+    op: *mut c_void,
+    key: *const c_char,
+    result: *mut *mut c_void,
+) -> AlifIntT {
+    let key_obj = alifRustC_objects_uStrFromString(key);
+    if key_obj.is_null() {
+        *result = core::ptr::null_mut();
+        return -1;
+    }
+    let res = alifRustDict_getItemRef(op, key_obj, result);
+    alifRustC_objects_decref(key_obj);
+    res
+}
+
+/// `_alifDict_loadGlobal`: أسماء العامة أولًا ثم المدمجات. البحث في المدمجات
+/// لا يفحص `DKIX_ERROR` في ++C، وهذا محفوظ كما هو لا مصحَّحًا: تصحيحه هنا يغيّر
+/// سلوكًا لا يملكه هذا النقل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_loadGlobal(
+    globals: *mut c_void,
+    builtins: *mut c_void,
+    key: *mut c_void,
+) -> *mut c_void {
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        return core::ptr::null_mut();
+    }
+    let mut value: *mut c_void = core::ptr::null_mut();
+    let ix = alifRustC_dict_lookupThreadSafe(globals, key, hash, &mut value);
+    if ix == DKIX_ERROR {
+        return core::ptr::null_mut();
+    }
+    if ix != DKIX_EMPTY && !value.is_null() {
+        return value;
+    }
+    alifRustC_dict_lookupThreadSafe(builtins, key, hash, &mut value);
+    value
+}

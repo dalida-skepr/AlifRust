@@ -364,47 +364,8 @@ static AlifIntT init_code(AlifCodeObject* _co, AlifCodeConstructor* _con) { // 4
 }
 
 
-static AlifIntT scan_varint(const uint8_t* ptr) { // 525
-	unsigned int read = *ptr++;
-	unsigned int val = read & 63;
-	unsigned int shift = 0;
-	while (read & 64) {
-		read = *ptr++;
-		shift += 6;
-		val |= (read & 63) << shift;
-	}
-	return val;
-}
 
-static AlifIntT scan_signedVarint(const uint8_t* ptr) { // 539
-	unsigned int uval = scan_varint(ptr);
-	if (uval & 1) {
-		return -(int)(uval >> 1);
-	}
-	else {
-		return uval >> 1;
-	}
-}
 
-static AlifIntT get_lineDelta(const uint8_t* _ptr) { // 551
-	AlifIntT code = ((*_ptr) >> 3) & 15;
-	switch (code) {
-	case AlifCodeLocationInfoKind::AlifCode_Location_Info_None:
-		return 0;
-	case AlifCodeLocationInfoKind::AlifCode_Location_Info_No_Columns:
-	case AlifCodeLocationInfoKind::AlifCode_Location_Info_Long:
-		return scan_signedVarint(_ptr + 1);
-	case AlifCodeLocationInfoKind::AlifCode_Location_Info_One_Line0:
-		return 0;
-	case AlifCodeLocationInfoKind::AlifCode_Location_Info_One_Line1:
-		return 1;
-	case AlifCodeLocationInfoKind::AlifCode_Location_Info_One_Line2:
-		return 2;
-	default:
-		/* Same line */
-		return 0;
-	}
-}
 
 
 
@@ -516,82 +477,22 @@ AlifIntT _alifCode_checkLineNumber(AlifIntT lasti,
 }
 
 
-static AlifIntT is_noLineMarker(uint8_t b) { // 992
-	return (b >> 3) == 0x1f;
+extern "C" {
+	AlifIntT alifRustCode_lineTablePrevRange(void*);
+	AlifIntT alifRustCode_lineTableNextRange(void*);
 }
 
-static AlifIntT next_codeDelta(AlifCodeAddressRange* bounds) { // 1005
-	return (((*bounds->opaque.loNext) & 7) + 1) * sizeof(AlifCodeUnit);
-}
-
-
-static AlifIntT previous_codeDelta(AlifCodeAddressRange* bounds) { // 1012
-	if (bounds->start == 0) {
-		return 1;
-	}
-	const uint8_t* ptr = bounds->opaque.loNext - 1;
-	while (((*ptr) & 128) == 0) {
-		ptr--;
-	}
-	return (((*ptr) & 7) + 1) * sizeof(AlifCodeUnit);
-}
-
-static void retreat(AlifCodeAddressRange* bounds) { // 1059
-	do {
-		bounds->opaque.loNext--;
-	}
-	while (((*bounds->opaque.loNext) & 128) == 0);
-	bounds->opaque.computedLine -= get_lineDelta(bounds->opaque.loNext);
-	bounds->end = bounds->start;
-	bounds->start -= previous_codeDelta(bounds);
-	if (is_noLineMarker(bounds->opaque.loNext[-1])) {
-		bounds->line = -1;
-	}
-	else {
-		bounds->line = bounds->opaque.computedLine;
-	}
-}
-
-static void advance(AlifCodeAddressRange* bounds) { // 1079
-	bounds->opaque.computedLine += get_lineDelta(bounds->opaque.loNext);
-	if (is_noLineMarker(*bounds->opaque.loNext)) {
-		bounds->line = -1;
-	}
-	else {
-		bounds->line = bounds->opaque.computedLine;
-	}
-	bounds->start = bounds->end;
-	bounds->end += next_codeDelta(bounds);
-	do {
-		bounds->opaque.loNext++;
-	}
-	while (bounds->opaque.loNext < bounds->opaque.limit &&
-		((*bounds->opaque.loNext) & 128) == 0);
-}
-
-static inline AlifIntT at_end(AlifCodeAddressRange* bounds) { // 1174
-	return bounds->opaque.loNext >= bounds->opaque.limit;
-}
+/* `scan_varint`، `scan_signedVarint`، `get_lineDelta`، والقفز على الجدول: كلها في
+   `rust-port/objects/src/code.rs`. بنية النطاق تُمرأى وتُفحص عند الإقلاع، فما فيش جسر
+   لكل قراءة - القارئ يعمل على نفس الذاكرة التي يملكها المستدعي على مكدسه. */
 
 AlifIntT _alifLineTable_previousAddressRange(AlifCodeAddressRange* range) { // 1179
-	if (range->start <= 0) {
-		return 0;
-	}
-	retreat(range);
-	return 1;
+	return alifRustCode_lineTablePrevRange((void*)range);
 }
 
 AlifIntT _alifLineTable_nextAddressRange(AlifCodeAddressRange* range) { // 1190
-	if (at_end(range)) {
-		return 0;
-	}
-	advance(range);
-	return 1;
+	return alifRustCode_lineTableNextRange((void*)range);
 }
-
-
-
-
 
 
 
@@ -806,67 +707,14 @@ static AlifObject* intern_oneConstant(AlifObject* _op) { // 2461
 	return (AlifObject*)entry->value;
 }
 
-static AlifIntT compare_constants(const void* _key1, const void* _key2) { // 2491
-	AlifObject* op1 = (AlifObject*)_key1;
-	AlifObject* op2 = (AlifObject*)_key2;
-	if (op1 == op2) {
-		return 1;
-	}
-	if (ALIF_TYPE(op1) != ALIF_TYPE(op2)) {
-		return 0;
-	}
+extern "C" {
+	AlifIntT alifRustCode_compareConstants(void*, void*);
+}
 
-	if (ALIFTUPLE_CHECKEXACT(op1)) {
-		AlifSizeT size = ALIFTUPLE_GET_SIZE(op1);
-		if (size != ALIFTUPLE_GET_SIZE(op2)) {
-			return 0;
-		}
-		for (AlifSizeT i = 0; i < size; i++) {
-			if (ALIFTUPLE_GET_ITEM(op1, i) != ALIFTUPLE_GET_ITEM(op2, i)) {
-				return 0;
-			}
-		}
-		return 1;
-	}
-	else if (ALIFFROZENSET_CHECKEXACT(op1)) {
-		if (ALIFSET_GET_SIZE(op1) != ALIFSET_GET_SIZE(op2)) {
-			return 0;
-		}
-		AlifSizeT pos1 = 0, pos2 = 0;
-		AlifObject* obj1{}, * obj2{};
-		AlifHashT hash1{}, hash2{};
-		while ((_alifSet_nextEntry(op1, &pos1, &obj1, &hash1)) and
-			(_alifSet_nextEntry(op2, &pos2, &obj2, &hash2))) {
-			if (obj1 != obj2) {
-				return 0;
-			}
-		}
-		return 1;
-	}
-	else if (ALIFSLICE_CHECK(op1)) {
-		AlifSliceObject* s1 = (AlifSliceObject*)op1;
-		AlifSliceObject* s2 = (AlifSliceObject*)op2;
-		return (s1->start == s2->start and
-			s1->stop == s2->stop and
-			s1->step == s2->step);
-	}
-	else if (ALIFBYTES_CHECKEXACT(op1) or ALIFLONG_CHECKEXACT(op1)) {
-		return alifObject_richCompareBool(op1, op2, ALIF_EQ);
-	}
-	else if (ALIFFLOAT_CHECKEXACT(op1)) {
-		// Ensure that, for example, +0.0 and -0.0 are distinct
-		double f1 = ALIFFLOAT_AS_DOUBLE(op1);
-		double f2 = ALIFFLOAT_AS_DOUBLE(op2);
-		return memcmp(&f1, &f2, sizeof(double)) == 0;
-	}
-	else if (ALIFCOMPLEX_CHECKEXACT(op1)) {
-		AlifComplex c1 = ((AlifComplexObject*)op1)->cVal;
-		AlifComplex c2 = ((AlifComplexObject*)op2)->cVal;
-		return memcmp(&c1, &c2, sizeof(AlifComplex)) == 0;
-	}
-	//alif_fatalErrorFormat("unexpected type in compare_constants: %s",
-	//	ALIF_TYPE(op1)->name);
-	return 0;
+static AlifIntT compare_constants(const void* _key1, const void* _key2) { // 2491
+	// نُقلت إلى رست (rust-port/objects/src/code.rs): مقارنة تمثيل لا مساواة،
+	// و`+0.0`/`-0.0` مفصولتان كما في memcmp.
+	return alifRustCode_compareConstants((void*)_key1, (void*)_key2);
 }
 
 static AlifUHashT hash_const(const void* _key) { // 2557
@@ -1142,3 +990,63 @@ err:
 
 
 
+
+extern "C" {
+	// الأنواع السبعة التي تفرّق بينها `compare_constants`، برقم لا بعنوان: العنوان
+	// الواحد يبقى في ++C، ولو نُسخ في رست صار له رقمان.
+	void* alifRustC_code_type(AlifIntT _which) {
+		switch (_which) {
+		case 0: return (void*)&_alifTupleType_;
+		case 1: return (void*)&_alifFrozenSetType_;
+		case 2: return (void*)&_alifSliceType_;
+		case 3: return (void*)&_alifBytesType_;
+		case 4: return (void*)&_alifLongType_;
+		case 5: return (void*)&_alifFloatType_;
+		case 6: return (void*)&_alifComplexType_;
+		}
+		return nullptr;
+	}
+
+	AlifIntT alifRustC_code_setNextEntry(void* _o, AlifSizeT* _pos,
+		void** _obj, AlifHashT* _hash) {
+		return _alifSet_nextEntry((AlifObject*)_o, _pos, (AlifObject**)_obj, _hash);
+	}
+
+	AlifSizeT alifRustC_code_setSize(void* _o) {
+		return ALIFSET_GET_SIZE((AlifObject*)_o);
+	}
+
+	double alifRustC_code_floatValue(void* _o) {
+		return ALIFFLOAT_AS_DOUBLE((AlifObject*)_o);
+	}
+
+	void alifRustC_code_complexValue(void* _o, double* _out) {
+		AlifComplex c = ((AlifComplexObject*)_o)->cVal;
+		_out[0] = c.real;
+		_out[1] = c.imag;
+	}
+
+	AlifSizeT alifRustC_code_tupleLen(void* _o) {
+		return ALIFTUPLE_GET_SIZE((AlifObject*)_o);
+	}
+
+	void* alifRustC_code_tupleItem(void* _o, AlifSizeT _i) {
+		return (void*)ALIFTUPLE_GET_ITEM((AlifObject*)_o, _i);
+	}
+}
+
+extern "C" {
+	AlifIntT alifRustC_code_unitSize() {
+		return (AlifIntT)sizeof(AlifCodeUnit);
+	}
+
+	void alifRustC_code_rangeLayout(AlifUSizeT* _out) {
+		_out[0] = sizeof(AlifCodeAddressRange);
+		_out[1] = offsetof(AlifCodeAddressRange, start);
+		_out[2] = offsetof(AlifCodeAddressRange, end);
+		_out[3] = offsetof(AlifCodeAddressRange, line);
+		_out[4] = offsetof(AlifCodeAddressRange, opaque);
+		_out[5] = offsetof(AlifCodeAddressRange, opaque.loNext);
+		_out[6] = offsetof(AlifCodeAddressRange, opaque.limit);
+	}
+}
