@@ -444,6 +444,42 @@ jobs:
             Remove-Item Env:\ALIF_LOOP_TRACE -ErrorAction SilentlyContinue
           }
 
+      # مخزون لا بوابة: يطبع ما يمكن تشغيله على ويندوز ولا يحكم على شيء.
+      # الغرض رقم قبل حكم - خمسة برامج لا تكفي ليقول أحد إن المنصة مغطاة،
+      # وقائمة أسماء بلا سبب التخطي لا تقول هل يُصلح النقل البرنامج أم يُعاد
+      # كتابته. فكل تخطٍّ هنا يسمّي الافتراض الذي أوقفه.
+      - name: inventory of runnable conformance programs
+        if: always()
+        shell: pwsh
+        run: |
+          $all = Get-ChildItem tests\conformance\*.alif -ErrorAction SilentlyContinue |
+                 Where-Object { Test-Path ($_.FullName -replace '\.alif$', '.expected') }
+          Write-Host "conformance programs with an expectation: $($all.Count)"
+          if (-not $all) { Write-Host "no programs found: nothing to inventory"; exit 0 }
+
+          # الافتراضات التي لا تعمل على ويندوز، وكل واحدة باسمها لا برقمها.
+          $rules = @(
+            @{ why = 'POSIX path (/tmp or /proc)';        re = '/tmp/|/proc/|/dev/' },
+            @{ why = 'process or shell invocation';       re = 'شل\(|subprocess|system\(' },
+            @{ why = 'working-directory semantics';       re = 'getcwd|chdir' },
+            @{ why = 'filesystem open by path';           re = 'افتح\(' },
+            @{ why = 'posix module';                      re = 'posix|الملفات\.' }
+          )
+          $ok = 0; $skipped = @()
+          foreach ($f in $all) {
+            $text = Get-Content $f.FullName -Raw
+            $hit = $null
+            foreach ($r in $rules) {
+              if ($text -match $r.re) { $hit = $r.why; break }
+            }
+            if ($hit) { $skipped += [pscustomobject]@{ program = $f.BaseName; why = $hit } }
+            else { $ok++ }
+          }
+          Write-Host "would run on Windows: $ok"
+          Write-Host "skipped: $($skipped.Count)"
+          foreach ($s in $skipped) { Write-Host ("SKIP {0}: {1}" -f $s.program, $s.why) }
+          Write-Host "this step cannot fail the build: it is a denominator, not a gate"
+
       - name: the Windows binary runs programs
         shell: pwsh
         run: |
