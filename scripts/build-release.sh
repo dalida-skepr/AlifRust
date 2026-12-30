@@ -39,7 +39,11 @@ bash scripts/check-bridge-standalone.sh
 # والنتيجة مرآتان لنفس البنية - إحداهما لا يفحصها أحد. الفحص هنا سطران.
 for f in rust-port/*/src/*.rs; do
 	[ -f "$f" ] || continue
-	dup=$(grep -ao 'pub struct [A-Za-z_][A-Za-z0-9_]*' "$f" | sort | uniq -d)
+	# `|| true`: تحت `set -e` و`pipefail`، ملف بلا `pub struct` كان يجعل grep
+	# يرجع 1 فيُسقط السكربت **بصمت** - بلا رسالة وبلا بناء. أول ملف في الشجرة
+	# (`rust-port/all/src/lib.rs`) بلا `pub struct`، فكانت الخطوة تفشل بعد سطر
+	# فحص الجسور مباشرة، وكل ما بعدها (بناء المسار الكامل، الربط، البراهين) لا يعمل.
+	dup=$(grep -ao 'pub struct [A-Za-z_][A-Za-z0-9_]*' "$f" | sort | uniq -d || true)
 	if [ -n "$dup" ]; then
 		echo "FATAL: بنية مكرَّرة في $f: $dup" >&2
 		exit 1
