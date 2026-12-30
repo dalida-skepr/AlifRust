@@ -1143,6 +1143,139 @@ pub unsafe extern "C" fn alifRustRun_listRepeatLockHeld(a: *mut c_void, n: i64) 
     np
 }
 
+extern "C" {
+    fn alifRustC_lsSequenceFast(v: *mut c_void, msg: *const c_char) -> *mut c_void;
+    fn alifRustC_lsFastSize(o: *mut c_void) -> i64;
+    fn alifRustC_lsFastItems(o: *mut c_void) -> *mut P;
+    fn alifRustC_lsListResize(a: *mut c_void, n: i64) -> c_int;
+    fn alifRustC_lsListClear(a: *mut c_void);
+    fn alifRustC_lsDataAlloc(n: usize) -> *mut c_void;
+    fn alifRustC_lsDataFree(p: *mut c_void);
+    fn alifRustC_lsDecRef(o: *mut c_void);
+}
+
+unsafe fn list_items(a: *mut c_void) -> *mut P {
+    *((a as *mut u8).add(LIST_ITEM_OFF) as *mut *mut P)
+}
+
+/// `listAssSlice_lockHeld(a, iLow, iHigh, v)` — `أ[لو:عالي] = قيمة`.
+/// النقل يحاكي `goto Error` بحلقة تُنفَّذ مرة واحدة: `break` هي `goto`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listAssSliceLockHeld(
+    a: *mut c_void,
+    mut i_low: i64,
+    mut i_high: i64,
+    v: *mut c_void,
+) -> c_int {
+    ensure_list_layout();
+    let mut recycle_on_stack: [P; 8] = [null_mut(); 8];
+    let stack_ptr: *mut P = recycle_on_stack.as_mut_ptr();
+    let mut recycle: *mut P = stack_ptr;
+    let mut v_as_sf: *mut c_void = null_mut();
+    let mut v_item: *mut P = null_mut();
+    let mut n_: i64 = 0;
+    let mut result: c_int = -1;
+
+    loop {
+        if v.is_null() {
+            n_ = 0;
+        } else {
+            v_as_sf = alifRustC_lsSequenceFast(v, c"can only assign an iterable".as_ptr());
+            if v_as_sf.is_null() {
+                break;
+            }
+            n_ = alifRustC_lsFastSize(v_as_sf);
+            v_item = alifRustC_lsFastItems(v_as_sf);
+        }
+        let size = alifRustC_lsSizeGet(a);
+        if i_low < 0 {
+            i_low = 0;
+        } else if i_low > size {
+            i_low = size;
+        }
+        if i_high < i_low {
+            i_high = i_low;
+        } else if i_high > size {
+            i_high = size;
+        }
+        let norig = i_high - i_low;
+        let d_ = n_ - norig;
+        if size + d_ == 0 {
+            if !v_as_sf.is_null() {
+                alifRustC_lsDecRef(v_as_sf);
+            }
+            alifRustC_lsListClear(a);
+            return 0;
+        }
+        let mut item = list_items(a);
+        let s_ = (norig as usize) * core::mem::size_of::<P>();
+        if s_ != 0 {
+            if s_ > core::mem::size_of::<[P; 8]>() {
+                recycle = alifRustC_lsDataAlloc(s_) as *mut P;
+                if recycle.is_null() {
+                    recycle = stack_ptr;
+                    break;
+                }
+            }
+            core::ptr::copy_nonoverlapping(item.add(i_low as usize), recycle, norig as usize);
+        }
+        if d_ < 0 {
+            let tail = ((size - i_high) as usize) * core::mem::size_of::<P>();
+            core::ptr::copy(
+                item.add(i_high as usize),
+                item.offset((i_high + d_) as isize) as *mut P,
+                tail / core::mem::size_of::<P>(),
+            );
+            if alifRustC_lsListResize(a, size + d_) < 0 {
+                core::ptr::copy(
+                    item.offset((i_high + d_) as isize) as *mut P,
+                    item.add(i_high as usize),
+                    tail / core::mem::size_of::<P>(),
+                );
+                core::ptr::copy_nonoverlapping(recycle, item.add(i_low as usize), norig as usize);
+                break;
+            }
+            item = list_items(a);
+        } else if d_ > 0 {
+            let k_ = size;
+            if alifRustC_lsListResize(a, k_ + d_) < 0 {
+                break;
+            }
+            item = list_items(a);
+            core::ptr::copy(
+                item.add(i_high as usize),
+                item.offset((i_high + d_) as isize) as *mut P,
+                ((k_ - i_high) as usize),
+            );
+        }
+        let mut k_: i64 = 0;
+        while k_ < n_ {
+            let w_ = *v_item.add(k_ as usize);
+            *item.add(i_low as usize) = w_;
+            alifRustC_lsRefcntAddN(w_, 1);
+            k_ += 1;
+            i_low += 1;
+        }
+        let mut k2 = norig - 1;
+        while k2 >= 0 {
+            let o = *recycle.add(k2 as usize);
+            if !o.is_null() {
+                alifRustC_lsDecRef(o);
+            }
+            k2 -= 1;
+        }
+        result = 0;
+        break;
+    }
+    if recycle != stack_ptr {
+        alifRustC_lsDataFree(recycle as *mut c_void);
+    }
+    if !v_as_sf.is_null() {
+        alifRustC_lsDecRef(v_as_sf);
+    }
+    result
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(

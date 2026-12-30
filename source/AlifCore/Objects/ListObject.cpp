@@ -609,8 +609,17 @@ static void list_clear(AlifListObject* _a) { // 814
 	list_clearImpl(_a, true);
 }
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listAssSliceLockHeld(void*, int64_t, int64_t, void*);
+}
+#endif
+
 static AlifIntT listAssSlice_lockHeld(AlifListObject* _a, AlifSizeT _iLow,
-	AlifSizeT _iHigh, AlifObject* _v) { // 833 
+	AlifSizeT _iHigh, AlifObject* _v) { // 833
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listAssSliceLockHeld((void*)_a, (int64_t)_iLow, (int64_t)_iHigh, (void*)_v);
+#else
 	AlifObject* recycleOnStack[8]{};
 	AlifObject** recycle = recycleOnStack; /* will allocate more if needed */
 	AlifObject** item{};
@@ -694,6 +703,7 @@ Error:
 	ALIF_XDECREF(vAsSF);
 	return result;
 #undef b
+#endif
 }
 
 
@@ -1255,6 +1265,34 @@ extern "C" void* alifRustC_lsNewPrealloc(AlifSizeT _n) {
 
 extern "C" void alifRustC_lsRefcntAddN(void* _o, AlifSizeT _n) {
 	ALIF_REFCNTADD((AlifObject*)_o, _n);
+}
+
+extern "C" void* alifRustC_lsSequenceFast(void* _v, const char* _msg) {
+	return (void*)alifSequence_fast((AlifObject*)_v, _msg);
+}
+
+extern "C" AlifSizeT alifRustC_lsFastSize(void* _o) {
+	return (AlifSizeT)ALIFSEQUENCE_FAST_GET_SIZE((AlifObject*)_o);
+}
+
+extern "C" void* alifRustC_lsFastItems(void* _o) {
+	return (void*)ALIFSEQUENCE_FAST_ITEMS((AlifObject*)_o);
+}
+
+extern "C" AlifIntT alifRustC_lsListResize(void* _a, AlifSizeT _n) {
+	return list_resize((AlifListObject*)_a, _n);
+}
+
+extern "C" void alifRustC_lsListClear(void* _a) {
+	list_clear((AlifListObject*)_a);
+}
+
+extern "C" void* alifRustC_lsDataAlloc(AlifUSizeT _n) {
+	return alifMem_dataAlloc(_n);
+}
+
+extern "C" void alifRustC_lsDataFree(void* _p) {
+	alifMem_dataFree(_p);
 }
 
 extern "C" void alifRustC_lsMemRepeat(void* _dest, AlifSizeT _total, AlifSizeT _unit) {
