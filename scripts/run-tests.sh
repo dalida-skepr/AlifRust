@@ -10,12 +10,26 @@ ORIG="$(pwd)"
 cd "$(dirname "$0")/.." || exit 2
 ROOT="$(pwd)"
 record=0
-if [ "${1:-}" = "--record" ]; then
-    record=1
-    shift
-fi
+shard=0
+shards=1
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --record) record=1; shift ;;
+        --shard)  shard="${2:-0}"; shift 2 ;;
+        --shards) shards="${2:-1}"; shift 2 ;;
+        *) break ;;
+    esac
+done
 BIN="${1:-}"
 LABEL="${2:-alif}"
+if [ "$shards" -lt 1 ]; then
+    echo "run-tests: --shards must be at least 1" >&2
+    exit 2
+fi
+if [ "$shard" -lt 0 ] || [ "$shard" -ge "$shards" ]; then
+    echo "run-tests: --shard must be 0..$((shards - 1))" >&2
+    exit 2
+fi
 if [ -z "$BIN" ]; then
     echo "usage: scripts/run-tests.sh <alif binary> [label]" >&2
     exit 2
@@ -82,7 +96,22 @@ knowndiff=0
 regress=0
 # tests/ و examples/ و tests/conformance/: برنامج يشغّله المستخدم برنامج تشغّله
 # البوابة. مجموعة المطابقة كانت خارج هذا النمط، فلم يقسها شيء.
-for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
+# A gate nobody can run whole is not a gate: 852 programs do not fit in one
+# command window, and lanes have been writing their own runners to get around it.
+# The split is deterministic - one list, sorted under LC_ALL=C, and a shard takes
+# every `shards`-th entry at offset `shard` - so the shards partition the corpus
+# exactly: no program twice, none missing, and the counts add up.
+list=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C sort)
+set -- $list
+total=$#
+idx=0
+ran=0
+for t in "$@"; do
+    idx=$((idx + 1))
+    if [ "$shards" -gt 1 ] && [ $(( (idx - 1) % shards )) -ne "$shard" ]; then
+        continue
+    fi
+    ran=$((ran + 1))
     exp="${t%.alif}.expected"
     if [ "$record" = 1 ] && grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
         # الانهيار ليس خرجًا يُثبَّت: تسجيله يجعل البوابة تمرّ على segfault.
@@ -251,5 +280,7 @@ if [ "$regress" -gt 0 ]; then
     echo "[$LABEL] PORT REGRESSIONS: $regress - see scripts/known_port_regressions.txt; OUR build is wrong and the reference is right"
     echo "[$LABEL]   not tolerated: these are bugs waiting on a fix, not crashes of the language"
 fi
-[ "$fail" -eq 0 ]
+if [ "$shards" -gt 1 ]; then
+    echo "[$LABEL] shard $((shard + 1))/$shards: ran $ran of $total programs - this is a shard count, not a corpus total"
+fi
 [ "$fail" -eq 0 ]
