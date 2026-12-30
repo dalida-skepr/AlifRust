@@ -29,6 +29,7 @@ AlifMemory _alifMem_{};
 extern "C" AlifIntT alifRustObjects_memoryLayoutCheck();
 extern "C" AlifIntT alifRustAST_layoutCheck();
 extern "C" AlifIntT alifRustObjects_refTracerInit();
+extern "C" AlifIntT alifRustObjects_typeInit();
 
 /* forward decleration */
 static void* freeSeg_alloc();
@@ -175,6 +176,7 @@ AlifIntT alif_mainMemoryInit() {
 	// مرآة رست لبنية AlifMemory تُفحص هنا مرة واحدة: اختلاف إزاحة يعني أن الموزِّع سيقرأ
 	// أو يكتب خانة خطأ، وهو أسوأ من فشل في الإقلاع.
 	alifRustObjects_refTracerInit();
+	alifRustObjects_typeInit();
 	// مرآة شجرة الصياغة: نفس المبدأ، وتُفحص في الإقلاع نفسه لأن عقدة خاطئة التخطيط
 	// تعني قراءة حقل في غير موضعه في كل تحليل.
 	// والفشل هنا يخرج بـ1 لا يرجع -1: المستدعي الذي يتجاهل -1 يتابع فيسقط، وسقوط

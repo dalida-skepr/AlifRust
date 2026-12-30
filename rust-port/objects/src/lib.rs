@@ -2474,6 +2474,77 @@ extern "C" {
 /// Returns 0 when the mirror matches the C++ layout, or the 1-based index of the first field
 /// that does not. Called once at memory init, so a mismatch stops every program at startup
 /// rather than corrupting the heap later.
+/// `TypeObject.cpp`: `_alifType_name` and the two `__اسم__` getters. The offsets come from
+/// `offsetof` on the C++ side at init, so there is nothing to mirror and nothing to drift -
+/// the number is produced by the compiler that lays out the struct.
+extern "C" {
+    fn alifRustC_objects_typeOffsets(out: *mut usize);
+    fn alifRustC_incref(o: *mut c_void);
+}
+
+static TYPE_NAME_OFF: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+static TYPE_FLAGS_OFF: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+static HEAP_NAME_OFF: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+static HEAP_QUALNAME_OFF: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+static HEAPTYPE_FLAG: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_typeInit() -> AlifIntT {
+    let mut c = [0usize; 5];
+    alifRustC_objects_typeOffsets(c.as_mut_ptr());
+    TYPE_NAME_OFF.store(c[0], core::sync::atomic::Ordering::Relaxed);
+    TYPE_FLAGS_OFF.store(c[1], core::sync::atomic::Ordering::Relaxed);
+    HEAP_NAME_OFF.store(c[2], core::sync::atomic::Ordering::Relaxed);
+    HEAP_QUALNAME_OFF.store(c[3], core::sync::atomic::Ordering::Relaxed);
+    HEAPTYPE_FLAG.store(c[4], core::sync::atomic::Ordering::Relaxed);
+    0
+}
+
+/// `_alifType_name`: the part of the name after the last dot, or the whole name when there
+/// is none. The C++ used `strrchr`; walking the string once backwards gives the same answer
+/// without needing a libc call.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustType_nameOf(tp: *mut u8) -> *const u8 {
+    let name = *(tp.add(TYPE_NAME_OFF.load(core::sync::atomic::Ordering::Relaxed))
+        as *const *const u8);
+    let mut end = 0usize;
+    while *name.add(end) != 0 {
+        end += 1;
+    }
+    let mut i = end;
+    while i > 0 {
+        i -= 1;
+        if *name.add(i) == b'.' {
+            return name.add(i + 1);
+        }
+    }
+    name
+}
+
+/// The two `__اسم__` getters share their shape: a heap type owns a name object and hands
+/// back a new reference to it; a static type builds one from the C string.
+#[inline(always)]
+unsafe fn typeNameOrQualName(tp: *mut u8, off: usize) -> *mut c_void {
+    let flags = *(tp.add(TYPE_FLAGS_OFF.load(core::sync::atomic::Ordering::Relaxed))
+        as *const u32);
+    if flags as usize & HEAPTYPE_FLAG.load(core::sync::atomic::Ordering::Relaxed) != 0 {
+        let o = *(tp.add(off) as *const *mut c_void);
+        alifRustC_incref(o);
+        return o;
+    }
+    alifRustC_objects_uStrFromString(alifRustType_nameOf(tp) as *const i8)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustType_name(tp: *mut u8) -> *mut c_void {
+    typeNameOrQualName(tp, HEAP_NAME_OFF.load(core::sync::atomic::Ordering::Relaxed))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustType_qualname(tp: *mut u8) -> *mut c_void {
+    typeNameOrQualName(tp, HEAP_QUALNAME_OFF.load(core::sync::atomic::Ordering::Relaxed))
+}
+
 /// `BoolObject.cpp`: the smallest complete type, and the one with no allocation in it at
 /// all - the two values are singletons, so this slice needs no allocator and no bridge on a
 /// hot path. What stays in C++ is `bool_vectorCall`, which is argument parsing
