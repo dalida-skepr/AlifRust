@@ -21,10 +21,12 @@ type AlifSizeT = i64;
 /// compared against `alifRustC_objects_longShift()` at startup - see `layoutCheck`.
 pub(crate) const ALIFLONG_SHIFT: u32 = 30;
 /// `ALIF_ABS_SIZET_MIN`, i.e. `0 - (AlifUSizeT)ALIF_SIZET_MIN`.
-const ABS_SIZET_MIN: c_ulong = 1u64 << 63;
+const ABS_SIZET_MIN: u64 = 1u64 << 63;
 const SIZET_MAX: AlifSizeT = AlifSizeT::MAX;
-/// `ALIF_ABS_LONG_MIN`, i.e. `0 - (unsigned long)LONG_MIN`.
-const ABS_LONG_MIN: c_ulong = 1u64 << 63;
+/// `ALIF_ABS_LONG_MIN`, i.e. `0 - (unsigned long)LONG_MIN`. `long` is 64 bits on LP64 and
+/// 32 on MSVC, so the constant is built from `c_ulong::BITS`; `1u64 << 63` is a `u64` and
+/// does not compile where `c_ulong` is 32 bits.
+const ABS_LONG_MIN: c_ulong = 1 << (c_ulong::BITS - 1);
 
 extern "C" {
     fn alifRustC_objects_isLong(o: *mut c_void) -> AlifIntT;
@@ -146,21 +148,21 @@ pub unsafe extern "C" fn alifRustLong_asSizeT(vv: *mut c_void) -> AlifSizeT {
 
     let sign = alifRustC_objects_longNonCompactSign(vv);
     let mut i = alifRustC_objects_longDigitCount(vv);
-    let mut x: c_ulong = 0;
+    let mut x: u64 = 0;
     let mut over = false;
     while {
         i -= 1;
         i >= 0
     } {
         let prev = x;
-        x = (x << ALIFLONG_SHIFT) | alifRustC_objects_longDigit(vv, i) as c_ulong;
+        x = (x << ALIFLONG_SHIFT) | alifRustC_objects_longDigit(vv, i) as u64;
         if (x >> ALIFLONG_SHIFT) != prev {
             over = true;
             break;
         }
     }
     if !over {
-        if x <= SIZET_MAX as c_ulong {
+        if x <= SIZET_MAX as u64 {
             return (x as AlifSizeT) * (sign as AlifSizeT);
         } else if sign < 0 && x == ABS_SIZET_MIN {
             return AlifSizeT::MIN;
