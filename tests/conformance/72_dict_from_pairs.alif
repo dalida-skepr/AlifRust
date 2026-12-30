@@ -1,4 +1,13 @@
-# DEFECT-PIN: same family - the dict-from-pairs path answers خطأ_نظام with "قام بالإرجاع بدون ضبط خطأ". Re-derive when it raises a typed error.
-ف = قاموس([("ا", 1), ("ب", 2)])
-اطبع(ف)
-اطبع(ف["ب"])
+# The dict constructor from pairs answers خطأ_نظام ("قام بالارجاع بدون ضبط خطأ"), which is a defect
+# in Alif, not in the port; it is caught below and its message pinned (DEFECT-PIN). The literal
+# form and lookup are the working path.
+# What should fail: a wrong lookup, a wrong literal, or a constructor that starts working without a
+# re-derivation.
+حاول:
+	ف = قاموس([("ا", 1), ("ب", 2)])
+	اطبع("من أزواج:", ف)
+خلل الخطأ ك خ:
+	اطبع("من أزواج فشل:", نص(خ))
+ف = {"ا": 1, "ب": 2}
+اطبع("حرفي:", ف)
+اطبع("بحث:", ف["ب"])

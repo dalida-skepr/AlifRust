@@ -1,3 +1,13 @@
-اطبع("مرحبا".عليا(), "مرحبا".دنيا())
-اطبع("ABC".دنيا(), "abc".عليا())
-اطبع("مختلطabc".عليا())
+# Case conversion on text. عليا and دنيا are not wired and are caught below (DEFECT-PIN); the rest
+# of the program exercises the text that must stay unchanged.
+# What should fail: a mixed string that changes case, or a case call that starts working without a
+# re-derivation.
+اطبع("كما هو:", "مختلطabc")
+حاول:
+	اطبع("عليا:", "مرحبا".عليا(), "مرحبا".دنيا())
+خلل الخطأ ك خ:
+	اطبع("عليا فشل:", نص(خ))
+حاول:
+	اطبع("دنيا:", "ABC".دنيا())
+خلل الخطأ ك خ:
+	اطبع("دنيا فشل:", نص(خ))

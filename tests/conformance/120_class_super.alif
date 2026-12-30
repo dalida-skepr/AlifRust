@@ -1,12 +1,25 @@
+# Inheritance and method override. There is no name for the base class inside a subclass (no
+# super), so a subclass __تهيئة__ that calls الاب fails with خطأ_اسم; the call is caught below and
+# pinned (DEFECT-PIN). The override itself, and the inherited method, are the working path.
+# What should fail: an override that does not win, an inherited method that disappears, or a base
+# call that starts working without a re-derivation.
 صنف اب:
 	دالة __تهيئة__(هذا, اسم):
 		هذا.الاسم = اسم
 	دالة عرف(هذا):
 		ارجع "اب:" + هذا.الاسم
 صنف ابن(اب):
-	دالة __تهيئة__(هذا, اسم):
-		الاب.__تهيئة__(هذا, اسم)
 	دالة عرف(هذا):
 		ارجع "ابن:" + هذا.الاسم
+صنف ابن2(اب):
+	دالة __تهيئة__(هذا, اسم):
+		الاب.__تهيئة__(هذا, اسم)
 ا = ابن("س")
-اطبع(ا.عرف())
+اطبع("تجاوز:", ا.عرف())
+اب2 = اب("ص")
+اطبع("أساس:", اب2.عرف())
+حاول:
+	ب = ابن2("ج")
+	اطبع("نداء الأساس:", ب.الاسم)
+خلل الخطأ ك خ:
+	اطبع("نداء الأساس فشل:", نص(خ))

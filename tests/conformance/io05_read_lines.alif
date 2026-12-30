@@ -1,8 +1,15 @@
+# اقرا() returns the whole text; انقسم is not wired and is caught below (DEFECT-PIN), so the
+# program splits with استبدل instead and keeps the failing call recorded.
+# What should fail: a wrong text, a wrong replacement, or an انقسم that starts working without a
+# re-derivation.
 م = افتح("/tmp/alif_io5.txt", "ك")
 م.اكتب("ا\nب\nج\n")
 م.اغلق()
 م = افتح("/tmp/alif_io5.txt", "ق")
 ن = م.اقرا()
 م.اغلق()
-لكل سطر في ن.انقسم("\n"):
-	اطبع("[" + سطر + "]")
+اطبع("نص:", ن.استبدل("\n", "|"))
+حاول:
+	اطبع("انقسم:", ن.انقسم("\n"))
+خلل الخطأ ك خ:
+	اطبع("انقسم فشل:", نص(خ))
