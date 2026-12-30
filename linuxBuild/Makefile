@@ -561,6 +561,30 @@ $(OBJ_DIR)/AlifCore/Objects/UStrObject.o: $(SOURCE_DIR)/AlifCore/Objects/UStrObj
 	@echo "ترجمة.." $<
 	@$(CPP) $(CPPFLAGS) $(USTR_DEF) -c $< -o $@
 
+# التجميد قبل الترجمة لا بعد الربط. كان يعمل في وصفة alif_release بعد الربط،
+# فتُترجم الكائنات على ترويسات الجيل السابق ويُربط ثنائي لا يطابق شجرته، ثم
+# يظهر الفرق في البناء التالي - أي أن كل تغيير يصل بناءً متأخرًا. الآن كل كائن
+# يعتمد على `frozen` اعتمادًا ترتيبيًا، فيُولَّد قبل أول ترجمة.
+FROZEN_DIR = ../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)
+
+.PHONY: frozen
+# Frozen.o وحده يضمّ الترويسات المولَّدة، فوحده ينتظر التجميد. بقية الكائنات
+# لا تنتظره، فيُبنى freezemodule من كائنات لا تحتاجه، ثم يُولّد، ثم يُترجم
+# Frozen.o، ثم يُربط. الدورة تنكسر عند Frozen.o لا عند كل كائن.
+$(OBJ_DIR)/AlifCore/Objects/Frozen.o: | frozen
+
+frozen:
+	@mkdir -p "$(FROZEN_DIR)"
+	@./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h" \
+		|| { echo "freeze failed: GetPath" >&2; exit 1; }
+	@cmp -s "GetPath.h" "$(FROZEN_DIR)/GetPath.h" || mv -f "GetPath.h" "$(FROZEN_DIR)"
+	@./build/freezemodule "Importlib._bootstrap" "../library/مكتبة_الاستيراد/برنامج_الاقلاع.alif" "Importlib._bootstrap.h" \
+		|| { echo "freeze failed: Importlib._bootstrap" >&2; exit 1; }
+	@cmp -s "Importlib._bootstrap.h" "$(FROZEN_DIR)/Importlib._bootstrap.h" || mv -f "Importlib._bootstrap.h" "$(FROZEN_DIR)"
+	@./build/freezemodule "Importlib._bootstrap_external" "../library/مكتبة_الاستيراد/برنامج_الاقلاع_الخارجي.alif" "Importlib._bootstrap_external.h" \
+		|| { echo "freeze failed: Importlib._bootstrap_external" >&2; exit 1; }
+	@cmp -s "Importlib._bootstrap_external.h" "$(FROZEN_DIR)/Importlib._bootstrap_external.h" || mv -f "Importlib._bootstrap_external.h" "$(FROZEN_DIR)"
+
 $(OBJ_DIR)/%.o: $(SOURCE_DIR)/%.cpp | $(OBJ_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) $(CPPFLAGS) -c $< -o $@
@@ -614,25 +638,6 @@ $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPE
 	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
-# خطوات التجميد تُنفَّذ الآن وقت البناء لا وقت قراءة الملف: `@$(shell) ...` كان
-# ينفّذها عند التحليل ويبتلع فشلها، فبناءٌ سقط فيه التجميد يربط بلا كلمة. والمجلد
-# الهدف لم يكن ينشئه أحد، فشجرة نظيفة تموت هنا بـ«No such file or directory».
-# كل خطوة تفشل بصوت: التجميد ليس زينة، والحزمة التي لا تُكتب تعني ثنائيًا لا يطابق شجرته.
-	@mkdir -p "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
-	@./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h" \
-		|| { echo "freeze failed: GetPath" >&2; exit 1; }
-	@cmp -s "GetPath.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/GetPath.h" \
-		|| mv -f "GetPath.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
-	@./build/freezemodule "Importlib._bootstrap" "../library/مكتبة_الاستيراد/برنامج_الاقلاع.alif" "Importlib._bootstrap.h" \
-		|| { echo "freeze failed: Importlib._bootstrap" >&2; exit 1; }
-	@cmp -s "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/Importlib._bootstrap.h" \
-		|| mv -f "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
-	@./build/freezemodule "Importlib._bootstrap_external" "../library/مكتبة_الاستيراد/برنامج_الاقلاع_الخارجي.alif" "Importlib._bootstrap_external.h" \
-		|| { echo "freeze failed: Importlib._bootstrap_external" >&2; exit 1; }
-	@cmp -s "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/Importlib._bootstrap_external.h" \
-		|| mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
-
-
 # مُقارن حقول التكوين: نفس ملفات الكائنات، لكن مدخلًا بديلًا بدل alif.o.
 configcheck: $(OBJECTS) $(RUST_ALL_DEPS) | $(BUILD_DIR)
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/../tests/config_check.cpp -o $(OBJ_DIR)/config_check.o
