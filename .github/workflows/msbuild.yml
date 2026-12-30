@@ -511,6 +511,12 @@ jobs:
             $text = Get-Content $f.FullName -Raw
             $why = $null
             foreach ($r in $rules) { if ($text -match $r.re) { $why = $r.why; break } }
+            # توقعات لينكس-شكل على برامج سلوكها يختلف لسبب منصّي: القائمة
+            # المرتكبة scripts/windows_platform_diffs.txt، بلا حذف تلقائي.
+            if (-not $why -and (Test-Path scripts\windows_platform_diffs.txt)) {
+              $plat = Get-Content scripts\windows_platform_diffs.txt | Where-Object { $_ -and -not $_.StartsWith('#') }
+              if ($plat -contains $name) { $why = 'platform difference (scripts/windows_platform_diffs.txt)' }
+            }
             if ($why) {
               $skip++
               Write-Host ("SKIP {0}: {1}" -f $name, $why)
