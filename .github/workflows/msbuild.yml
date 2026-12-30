@@ -485,7 +485,9 @@ jobs:
             # خطأ مهروبًا (شرطتان مائلتان) فالتطبيع يغطي الشكلين.
             $root = $env:GITHUB_WORKSPACE
             $escaped = $root.Replace('\', '\\')
-            $norm = { param($t) $t.Replace($escaped, '<repo>').Replace($root, '<repo>') -replace '0x[0-9a-fA-F]{6,}', '<addr>' }
+            # الفاصل أيضًا: المتوقَّع مكتوب <repo>/tests/... والثنائي يطبع
+            # <repo>\tests\...، ورسالة الخطأ تحمل الشرطة مهروبَة فتُطبَّع أولًا.
+            $norm = { param($t) $t.Replace($escaped, '<repo>').Replace($root, '<repo>') -replace '0x[0-9a-fA-F]{6,}', '<addr>' -replace '\\\\', '/' -replace '\\', '/' }
             $out = & $norm $out
             $want = & $norm $want
             if ($out.TrimEnd() -ne $want.TrimEnd()) {
