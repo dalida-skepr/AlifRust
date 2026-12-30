@@ -1,0 +1,10 @@
+# A generator after exhaustion, and what a second loop over the same object does.
+دالة عداد():
+	انتج 1
+	انتج 2
+م = عداد()
+لكل ع في م:
+	اطبع("اول:", ع)
+لكل ع في م:
+	اطبع("ثاني:", ع)
+اطبع("انتهى الثاني")

@@ -1,0 +1,13 @@
+# PORT REGRESSION: `احذف ع.س` compiles to DELETE_ATTR, opcode 59, and the eval port answers
+# "alif-eval: opcode 59 is not ported yet" and aborts. The reference runs the program and prints the
+# attribute after the deletion - which it still returns, so the reference's delete is a silent no-op
+# and that is a second, separate defect. This program pins what the reference does; the port has to
+# match it before either defect can be judged.
+صنف شكل:
+	دالة __تهيئة__(ذ):
+		ذ.س = 1
+ع = شكل()
+اطبع("قبل:", ع.س)
+احذف ع.س
+اطبع("بعد:", ع.س)
+اطبع("انتهى")

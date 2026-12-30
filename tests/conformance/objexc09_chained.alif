@@ -1,0 +1,18 @@
+# A chained exception: one raised while another is being handled. The printer shows the inner
+# traceback, then the line that says another error happened while handling it, then the outer
+# traceback - so the structure, not just the text, is what this program pins. The first half
+# catches the outer error, which prints nothing but the message; the second half lets the chain
+# reach the top so the whole shape is compared.
+حاول:
+	حاول:
+		اطلق خطأ_قيمة("داخلي")
+	خلل خطأ_قيمة ك خ:
+		اطلق خطأ_نوع("خارجي")
+خلل خطأ_نوع ك خ:
+	اطبع("التقط الخارجي:", نص(خ))
+دالة داخلية():
+	اطلق خطأ_قيمة("الداخلي من دالة")
+حاول:
+	داخلية()
+خلل خطأ_قيمة ك خ:
+	اطلق خطأ_نوع("الخارجي")

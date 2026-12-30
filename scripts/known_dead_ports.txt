@@ -1,0 +1,9 @@
+# Ports that are compiled and linked but do not reach the Rust crate.
+# This bounds what we know, not what exists: a port found dead and listed is
+# progress, a port found dead and hidden is not.
+#
+# The bar for a line here: the cause is understood and has an owner. Anything
+# else is a failure, not an entry. The file is required to shrink - a line that
+# is no longer dead must be deleted, and check-port-symbols reports it.
+#
+# One name per line, exactly as it appears in ported.txt (no override: prefix).

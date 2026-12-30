@@ -56,3 +56,54 @@ the 85 driven by programs. So:
   expectation. Before deletion they deserve at least one program each, because they are cheap - the
   baseline already proves the handler executes, so a program only has to pin its output.
 - Class C is where "delete blind" is a real decision rather than a formality, and it is 53 rows, not 55.
+
+## Slice: tuple (thirteen functions)
+
+Ported to Rust: `tuple_alloc`, `tuple_getEmpty`, `maybe_freeListPush`, `tuple_dealloc`,
+`alifTuple_new`, `alifTuple_pack`, `alifTuple_getSlice`, `alifTuple_size`, `tuple_length`,
+`tuple_item`, `tuple_slice`, `_alifTuple_fromArray`, `_alifTuple_fromStackRefSteal`.
+
+Shape, and how it differs from the slice family: there, three exported names were renamed to
+`_cpp` and kept in the binary while forwarders took their place. Here the seven statics have no
+symbol to rename, so the forwarders are written by hand in `TupleObject.cpp` where the bodies were,
+and the six exported functions follow the same shape rather than keeping a `_cpp` twin. The C++
+bodies of all thirteen are gone from the tree; the reference behaviour for them is in the archived
+binary, not in the source. Ledger entry: these thirteen are **shims**, not ports - a call and a
+return - so nobody later reads "ported" and expects the C++ to have vanished. It has.
+
+Stays in C++, each for a stated reason: `tuple_hash` (xxhash constants, a -1 sentinel and its magic
+replacement), `tuple_repr` (writer loop, re-entry guard), `tuple_iter`, `tupleIter_next`,
+`tupleIter_dealloc` (a second type object), `tuple_concat` (cross-type), `_alifTuple_resize` (raw GC
+resize and the ref-tracer event), `tuple_newImpl`, `tuple_vectorCall`, `tuple_subTypeNew`.
+
+Dead, kept in C++: `alifTuple_getItem`. Its only caller reads a docstring when `CO_HAS_DOCSTRING` is
+set, and this compiler sets that flag only for module and class bodies, which never become function
+objects. Dead by compiler, not by language - a compiler that set the flag on function bodies would
+reach it. Verified by running a function, a class and a module docstring through an instrumented
+binary: all three run, none calls it.
+
+`tuple_slice` and `alifTuple_getSlice` are reachable only from C++ internals - exception args in
+`TypeObject.cpp` and `Exceptions.cpp`. Tuple slicing does not exist in the language: `س[0:2]` and
+`س[:]` both raise `خطأ_نوع` because the sequence path wants an index. A slice that had claimed to
+cover "slicing" would have been covering internals.
+
+### The instrument lesson, written down because it is the third time
+
+Three measurements in this lane have quietly measured a subset: the bootstrap counter that read the
+startup baseline as coverage; the `switch_prep.sh` copied from `ustr` that renamed no symbol and let
+the C++ body win the link; and the exported-symbol census that counted `alif*` names in a file where
+every slot target is a static. The rule each time is the same: **name the population you measured,
+and check it against a total you can count independently.** The census said 11 functions; `grep` for
+function definitions said 25.
+
+### Gate
+
+Before the port: 578 passed, 0 failed, 4 known diffs, 2 known crashes (C++ reference profile,
+`USE_RUST_EVAL=1`, build 15:34 EET).
+After the port: 580 passed, 0 failed, 4 known diffs, 2 known crashes (build 15:44 EET, md5
+06bdeadacb56a28f8f5a2aa7e512c426). The two extra are the out-of-range index tests written for this
+slice.
+
+Sabotage: `alifRustObjects_tupleItem` returned its slot without taking a reference. Gate went to
+0 passed / 584 failed with rc=139 across the suite. Restored, rebuilt, gate green again. The Rust is
+live: nothing else could turn every program in the suite into a segfault.

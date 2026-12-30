@@ -1,0 +1,5 @@
+# DEFECT-PIN: انتظر parses as an await expression and every use dies with an internal stack error
+# instead of a language error or an await - awaiting a plain value, and awaiting inside مزامنة لكل,
+# give two different internal messages. Nothing awaits anything, so the keyword exists only as a
+# syntax that fails at run time. Re-derive when await is implemented.
+اطبع(انتظر 5)

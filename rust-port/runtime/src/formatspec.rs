@@ -386,7 +386,6 @@ extern "C" {
     fn alifRustC_fmtLongExact(o: P) -> i32;
     fn alifRustC_fmtLongWriter(writer: P, o: P, base: i32, alternate: i32) -> i32;
     fn alifRustC_fmtLongInternal(o: P, f: *const Spec, writer: P) -> i32;
-    fn alifRustC_fmtFloatInternalFromObj(o: P, f: *const Spec, writer: P) -> i32;
 }
 
 /// `_alifLong_formatAdvancedWriter`.
@@ -435,7 +434,7 @@ pub unsafe extern "C" fn alifRustFormat_longWriter(
 
     match char::from_u32(f.type_).unwrap_or('\0') {
         'b' | 'c' | 'd' | 'o' | 'x' | 'n' => alifRustC_fmtLongInternal(obj, &f, writer),
-        'e' | 'f' | 'g' | '%' => alifRustC_fmtFloatInternalFromObj(obj, &f, writer),
+        'e' | 'f' | 'g' | '%' => alifRustFormat_formatFloatInternalFromObj(obj, &f, writer),
         _ => {
             alifRustC_fmtUnknownType(f.type_, obj);
             -1
@@ -527,6 +526,405 @@ pub unsafe extern "C" fn alifRustFormat_getLocaleInfo(kind: i32, locale: *mut c_
     0
 }
 
+// ---- حساب العرض: calc_numberWidths ----
+//
+// الحساب كله في رست: الأرقام والبادئة والإشارة والحشو والمحاذاة والعرض الأدنى.
+// التجميع نفسه (`_alifUStr_insertThousandsGrouping`) ما زال في ++C خلف جسر،
+// لأنه يعمل على الكاتب والسلاسل، وهو موضع شريحة التجميع لا هذه.
+
+/// مرآة `NumberFieldWidths` في ++C. الإزاحات تُقرأ من ++C قبل أول استعمال.
+#[repr(C)]
+pub struct NumberFieldWidths {
+    pub n_l_padding: i64,
+    pub n_prefix: i64,
+    pub n_s_padding: i64,
+    pub n_r_padding: i64,
+    pub sign: i8,
+    pub n_sign: i64,
+    pub n_grouped_digits: i64,
+    pub n_decimal: i64,
+    pub n_remainder: i64,
+    pub n_digits: i64,
+    pub n_min_width: i64,
+}
+
+static NFW_LAYOUT_OK: AtomicU32 = AtomicU32::new(0);
+
+unsafe fn ensure_nfw_layout() {
+    if NFW_LAYOUT_OK.load(Ordering::Relaxed) == 1 {
+        return;
+    }
+    let mut c = [0u64; 12];
+    if alifRustC_fmtNfwLayoutOffsets(c.as_mut_ptr(), 12) != 0 {
+        eprintln!("[formatspec] فشل قراءة تخطيط NumberFieldWidths من ++C");
+        std::process::abort();
+    }
+    let mine: [u64; 12] = [
+        core::mem::size_of::<NumberFieldWidths>() as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_l_padding) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_prefix) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_s_padding) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_r_padding) as u64,
+        core::mem::offset_of!(NumberFieldWidths, sign) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_sign) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_grouped_digits) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_decimal) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_remainder) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_digits) as u64,
+        core::mem::offset_of!(NumberFieldWidths, n_min_width) as u64,
+    ];
+    if c != mine {
+        eprintln!("[formatspec] تخطيط NumberFieldWidths في رست لا يطابق ++C");
+        std::process::abort();
+    }
+    NFW_LAYOUT_OK.store(1, Ordering::Relaxed);
+}
+
+/// `calc_numberWidths`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_calcNumberWidths(
+    spec: *mut c_void,
+    n_prefix: i64,
+    sign_char: u32,
+    n_start: i64,
+    n_end: i64,
+    n_remainder: i64,
+    has_decimal: i32,
+    locale: *mut c_void,
+    format: *const Spec,
+    maxchar: *mut u32,
+) -> i64 {
+    ensure_nfw_layout();
+    let s = &mut *(spec as *mut NumberFieldWidths);
+    let f = &*format;
+    let li = &*(locale as *const LocaleInfo);
+
+    s.n_digits = n_end - n_start - n_remainder - if has_decimal != 0 { 1 } else { 0 };
+    s.n_l_padding = 0;
+    s.n_prefix = n_prefix;
+    s.n_decimal = if has_decimal != 0 { alifRustC_fmtLen(li.decimal_point) } else { 0 };
+    s.n_remainder = n_remainder;
+    s.n_s_padding = 0;
+    s.n_r_padding = 0;
+    s.sign = 0;
+    s.n_sign = 0;
+
+    match char::from_u32(f.sign).unwrap_or('\0') {
+        '+' => {
+            s.n_sign = 1;
+            s.sign = if sign_char == '-' as u32 { b'-' as i8 } else { b'+' as i8 };
+        }
+        ' ' => {
+            s.n_sign = 1;
+            s.sign = if sign_char == '-' as u32 { b'-' as i8 } else { b' ' as i8 };
+        }
+        _ => {
+            if sign_char == '-' as u32 {
+                s.n_sign = 1;
+                s.sign = b'-' as i8;
+            }
+        }
+    }
+
+    let n_non_digit_non_padding = s.n_sign + s.n_prefix + s.n_decimal + s.n_remainder;
+
+    if f.fill_char == '0' as u32 && f.align == '=' as u32 {
+        s.n_min_width = f.width - n_non_digit_non_padding;
+    } else {
+        s.n_min_width = 0;
+    }
+
+    if s.n_digits == 0 {
+        s.n_grouped_digits = 0;
+    } else {
+        let mut grouping_maxchar: u32 = 0;
+        s.n_grouped_digits = alifRustFormat_insertGrouping(
+            core::ptr::null_mut(),
+            0,
+            core::ptr::null_mut(),
+            0,
+            s.n_digits,
+            s.n_min_width,
+            li.grouping,
+            li.thousands_sep,
+            &mut grouping_maxchar,
+        );
+        if s.n_grouped_digits == -1 {
+            return -1;
+        }
+        if grouping_maxchar > *maxchar {
+            *maxchar = grouping_maxchar;
+        }
+    }
+
+    let n_padding = f.width - (n_non_digit_non_padding + s.n_grouped_digits);
+    if n_padding > 0 {
+        match char::from_u32(f.align).unwrap_or('\0') {
+            '<' => s.n_r_padding = n_padding,
+            '^' => {
+                s.n_l_padding = n_padding / 2;
+                s.n_r_padding = n_padding - s.n_l_padding;
+            }
+            '=' => s.n_s_padding = n_padding,
+            '>' => s.n_l_padding = n_padding,
+            // ++C: ALIF_UNREACHABLE هنا، فالمحاذاة تُقرأ قبلها دائمًا.
+            _ => {}
+        }
+    }
+
+    if s.n_l_padding != 0 || s.n_s_padding != 0 || s.n_r_padding != 0 {
+        if f.fill_char > *maxchar {
+            *maxchar = f.fill_char;
+        }
+    }
+
+    if s.n_decimal != 0 {
+        let dm = alifRustC_fmtMaxCharOf(li.decimal_point);
+        if dm > *maxchar {
+            *maxchar = dm;
+        }
+    }
+
+    s.n_l_padding + s.n_sign + s.n_prefix + s.n_s_padding + s.n_grouped_digits
+        + s.n_decimal + s.n_remainder + s.n_r_padding
+}
+
+// ---- التجميع: insertThousandsGrouping ----
+//
+// الخوارزمية كاملة في رست: مولّد عروض التجميع (`GroupGenerator`)، وملء الأصفار
+// والفاصل والأرقام، وحساب الطول النهائي. الكتابة الأولية تبقى في ++C خلف
+// الجسور نفسها التي يستعملها `fill_number`. ودالة ++C
+// `_alifUStr_insertThousandsGrouping` تبقى كما هي للمرجع: هذه الشريحة لا تلمس
+// UStrObject.cpp، فمسار ++C لم يتغيّر.
+
+struct GroupGenerator {
+    grouping: *const u8,
+    previous: i64,
+    i: i64,
+}
+
+/// `groupGenerator_next`: العرض التالي، أو 0 عند النهاية.
+unsafe fn group_generator_next(g: &mut GroupGenerator) -> i64 {
+    let ch = *g.grouping.offset(g.i as isize) as i8 as i64;
+    if ch == 0 {
+        return g.previous;
+    }
+    if ch == 127 {
+        return 0;
+    }
+    g.previous = ch;
+    g.i += 1;
+    ch
+}
+
+unsafe fn grouping_fill(writer: P, buffer_pos: &mut i64, digits: P, digits_pos: &mut i64,
+                        n_chars: i64, n_zeros: i64, sep: P, sep_len: i64, maxchar: *mut u32) {
+    if writer.is_null() {
+        if *maxchar == 127 && !sep.is_null() {
+            let m = alifRustC_fmtMaxCharOf(sep);
+            if m > *maxchar {
+                *maxchar = m;
+            }
+        }
+        return;
+    }
+    if !sep.is_null() {
+        *buffer_pos -= sep_len;
+        alifRustC_fmtCopyAt(writer, *buffer_pos, sep, 0, sep_len);
+    }
+    *buffer_pos -= n_chars;
+    *digits_pos -= n_chars;
+    alifRustC_fmtCopyAt(writer, *buffer_pos, digits, *digits_pos, n_chars);
+    if n_zeros != 0 {
+        *buffer_pos -= n_zeros;
+        alifRustC_fmtFillAt(writer, *buffer_pos, n_zeros, '0' as u32);
+    }
+}
+
+/// `_alifUStr_insertThousandsGrouping`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_insertGrouping(
+    writer: P,
+    n_buffer: i64,
+    digits: P,
+    d_pos: i64,
+    n_digits: i64,
+    min_width: i64,
+    grouping: *const u8,
+    thousands_sep: P,
+    maxchar: *mut u32,
+) -> i64 {
+    let mut min_width = if min_width < 0 { 0 } else { min_width };
+    let mut count: i64 = 0;
+    let mut use_separator = false;
+    let mut remaining = n_digits;
+    let mut g = GroupGenerator { grouping, previous: 0, i: 0 };
+    let sep_len = if thousands_sep.is_null() { 0 } else { alifRustC_fmtLen(thousands_sep) };
+    let mut digits_pos = d_pos + n_digits;
+    let mut buffer_pos = if writer.is_null() {
+        n_buffer
+    } else {
+        alifRustC_fmtWriterPos(writer) + n_buffer
+    };
+
+    if writer.is_null() {
+        *maxchar = 127;
+    }
+
+    let mut loop_broken = false;
+    loop {
+        let raw = group_generator_next(&mut g);
+        if raw <= 0 {
+            break;
+        }
+        let cap = if remaining > min_width { remaining } else { min_width };
+        let cap = if cap > 1 { cap } else { 1 };
+        let len = if raw < cap { raw } else { cap };
+        let n_zeros = if len - remaining > 0 { len - remaining } else { 0 };
+        let n_chars = {
+            let m = if remaining < len { remaining } else { len };
+            if m > 0 { m } else { 0 }
+        };
+
+        count += (if use_separator { sep_len } else { 0 }) + n_zeros + n_chars;
+
+        let sep = if use_separator { thousands_sep } else { core::ptr::null_mut() };
+        grouping_fill(writer, &mut buffer_pos, digits, &mut digits_pos, n_chars, n_zeros, sep,
+                      sep_len, maxchar);
+
+        use_separator = true;
+        remaining -= n_chars;
+        min_width -= len;
+
+        if remaining <= 0 && min_width <= 0 {
+            loop_broken = true;
+            break;
+        }
+        min_width -= sep_len;
+    }
+
+    if !loop_broken {
+        let cap = if remaining > min_width { remaining } else { min_width };
+        let len = if cap > 1 { cap } else { 1 };
+        let n_zeros = if len - remaining > 0 { len - remaining } else { 0 };
+        let n_chars = {
+            let m = if remaining < len { remaining } else { len };
+            if m > 0 { m } else { 0 }
+        };
+        count += (if use_separator { sep_len } else { 0 }) + n_zeros + n_chars;
+        let sep = if use_separator { thousands_sep } else { core::ptr::null_mut() };
+        grouping_fill(writer, &mut buffer_pos, digits, &mut digits_pos, n_chars, n_zeros, sep,
+                      sep_len, maxchar);
+    }
+
+    count
+}
+
+// ---- الكتابة: fill_number ----
+//
+// الترتيب كله في رست: الحشو الأيسر، الإشارة، البادئة (ورفعها إلى كبير إن طُلب)،
+// حشو الإشارة، الأرقام مع التجميع، ثم الفاصلة والباقي والحشو الأيمن. الكتابة
+// نفسها - `fastFill` و`fastCopyCharacters` وقراءة وحدة وكتابتها - تبقى في ++C
+// خلف جسور، لأنها تعمل على بنية الكاتب ومخزنه لا على حساب التنسيق.
+
+extern "C" {
+    fn alifRustC_fmtFillAt(writer: P, pos: i64, n: i64, fill: u32);
+    fn alifRustC_fmtCopyAt(writer: P, pos: i64, src: P, srcStart: i64, n: i64);
+    fn alifRustC_fmtWriteAt(writer: P, pos: i64, c: u32);
+    fn alifRustUStr_writerWriteBytesAt(writer: P, pos: i64, bytes: *const u8, len: i64);
+    fn alifRustC_fmtReadAt(writer: P, pos: i64) -> u32;
+    fn alifRustC_fmtToUpperChar(c: u32) -> u32;
+    fn alifRustC_fmtWriterPos(writer: P) -> i64;
+    fn alifRustC_fmtSetWriterPos(writer: P, pos: i64);
+    fn alifRustC_fmtSetSystemError(msg: *const c_char);
+}
+
+/// `fill_number`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_fillNumber(
+    writer: P,
+    spec: *const c_void,
+    digits: P,
+    d_start: i64,
+    prefix: P,
+    p_start: i64,
+    fill_char: u32,
+    locale: *mut c_void,
+    toupper: i32,
+) -> i32 {
+    let s = &*(spec as *const NumberFieldWidths);
+    let li = &*(locale as *const LocaleInfo);
+    let mut d_pos = d_start;
+    let mut pos = alifRustC_fmtWriterPos(writer);
+
+    if s.n_l_padding != 0 {
+        alifRustC_fmtFillAt(writer, pos, s.n_l_padding, fill_char);
+        pos += s.n_l_padding;
+    }
+    if s.n_sign == 1 {
+        alifRustC_fmtWriteAt(writer, pos, s.sign as u8 as u32);
+        pos += 1;
+    }
+    if s.n_prefix != 0 {
+        alifRustC_fmtCopyAt(writer, pos, prefix, p_start, s.n_prefix);
+        if toupper != 0 {
+            let mut t = 0;
+            while t < s.n_prefix {
+                let c = alifRustC_fmtToUpperChar(alifRustC_fmtReadAt(writer, pos + t));
+                alifRustC_fmtWriteAt(writer, pos + t, c);
+                t += 1;
+            }
+        }
+        pos += s.n_prefix;
+    }
+    if s.n_s_padding != 0 {
+        alifRustC_fmtFillAt(writer, pos, s.n_s_padding, fill_char);
+        pos += s.n_s_padding;
+    }
+
+    if s.n_digits != 0 {
+        // التجميع يكتب عند موضع الكاتب لا عند موضع محلي، وهو يتقدّم بنفسه.
+        alifRustC_fmtSetWriterPos(writer, pos);
+        let r = alifRustFormat_insertGrouping(writer, s.n_grouped_digits, digits, d_pos, s.n_digits,
+                                              s.n_min_width, li.grouping, li.thousands_sep,
+                                              core::ptr::null_mut());
+        if r == -1 {
+            return -1;
+        }
+        pos = alifRustC_fmtWriterPos(writer);
+        d_pos += s.n_digits;
+    }
+    if toupper != 0 {
+        let mut t = 0;
+        while t < s.n_grouped_digits {
+            let c = alifRustC_fmtToUpperChar(alifRustC_fmtReadAt(writer, pos + t));
+            if c > 127 {
+                alifRustC_fmtSetSystemError(c"non-ascii grouped digit".as_ptr());
+                return -1;
+            }
+            alifRustC_fmtWriteAt(writer, pos + t, c);
+            t += 1;
+        }
+    }
+    pos += s.n_grouped_digits;
+
+    if s.n_decimal != 0 {
+        alifRustC_fmtCopyAt(writer, pos, li.decimal_point, 0, s.n_decimal);
+        pos += s.n_decimal;
+        d_pos += 1;
+    }
+    if s.n_remainder != 0 {
+        alifRustC_fmtCopyAt(writer, pos, digits, d_pos, s.n_remainder);
+        pos += s.n_remainder;
+    }
+    if s.n_r_padding != 0 {
+        alifRustC_fmtFillAt(writer, pos, s.n_r_padding, fill_char);
+        pos += s.n_r_padding;
+    }
+    alifRustC_fmtSetWriterPos(writer, pos);
+    0
+}
+
 // ---- المسار الصحيح: format_longInternal ----
 //
 // الدالة كلها في رست، وما تحتها يبقى في ++C ويُنادَى بجسر: معلومات اللغة
@@ -542,11 +940,8 @@ extern "C" {
     fn alifRustC_fmtEmptyStr() -> P;
     fn alifRustC_fmtLocaleLayoutOffsets(out: *mut u64, n: i32) -> i32;
     fn alifRustC_fmtFreeLocale(locale: *mut c_void);
-    fn alifRustC_fmtCalcNumberWidths(spec: *mut c_void, nPrefix: i64, signChar: u32,
-        nLeading: i64, nDigits: i64, nRemainder: i64, locale: *mut c_void,
-        format: *const Spec, maxchar: *mut u32) -> i64;
-    fn alifRustC_fmtFillNumber(writer: P, spec: *mut c_void, value: P, start: i64,
-        digits: P, prefix: i64, fill: u32, locale: *mut c_void, upper: i32) -> i32;
+    fn alifRustC_fmtMaxCharOf(o: P) -> u32;
+    fn alifRustC_fmtNfwLayoutOffsets(out: *mut u64, n: i32) -> i32;
     fn alifRustC_fmtLongToBase(o: P, base: i32) -> P;
     fn alifRustC_fmtLongAsLong(o: P) -> i64;
     fn alifRustC_fmtErrOccurred() -> i32;
@@ -680,14 +1075,14 @@ pub unsafe extern "C" fn alifRustFormat_longInternal(
     if alifRustFormat_getLocaleInfo(locale_kind, locale_ptr) == -1 {
         result = -1;
     } else {
-        let n_total = alifRustC_fmtCalcNumberWidths(nfw_ptr, n_prefix, sign_char, inumeric_chars,
-                                                    inumeric_chars + n_digits, n_remainder,
-                                                    locale_ptr, format, &mut maxchar);
+        let n_total = alifRustFormat_calcNumberWidths(nfw_ptr, n_prefix, sign_char, inumeric_chars,
+                                                      inumeric_chars + n_digits, n_remainder, 0,
+                                                      locale_ptr, format, &mut maxchar);
         if n_total != -1 {
             if alifRustC_fmtWriterPrepare(writer, n_total, maxchar) != -1 {
-                result = alifRustC_fmtFillNumber(writer, nfw_ptr, tmp, inumeric_chars, tmp, prefix,
-                                                 f.fill_char, locale_ptr,
-                                                 (char::from_u32(f.type_) == Some('X')) as i32);
+                result = alifRustFormat_fillNumber(writer, nfw_ptr, tmp, inumeric_chars, tmp, prefix,
+                                                   f.fill_char, locale_ptr,
+                                                   (char::from_u32(f.type_) == Some('X')) as i32);
             }
         }
     }
@@ -697,4 +1092,526 @@ pub unsafe extern "C" fn alifRustFormat_longInternal(
         alifRustC_fmtDecref(tmp);
     }
     result
+}
+
+// ---- long_formatBinary ----
+//
+// المساران معاً: النصّ (`_alifLong_format`) والكاتب (`_alifLong_formatWriter`)،
+// وكلاهما يبني البايتات بالدالة نفسها. مسار البايتات (_bytesWriter) يبقى في ++C
+// ولا منادي له في اللغة.
+//
+// الحساب كما هو في ++C بلا إصلاح: الطول `sz` يُحسب بعدّ محارف والكتابة بعدد
+// بايتات، و`count_arabicDigits` هي التي تجعلهما يتفقان. والكتابة تبدأ من
+// `data + sz` وتمشي إلى الخلف، فما زاد على `sz` يقع قبل بداية المخزن ويضيع،
+// ويبقى المقروء آخر `sz` بايتاً.
+
+extern "C" {
+    fn alifRustC_fmtLongSizeA(o: P) -> i64;
+    fn alifRustC_fmtLongIsNegative(o: P) -> i32;
+    fn alifRustC_fmtLongDigitAt(o: P, i: i64) -> u32;
+    fn alifRustC_fmtLongShift() -> i32;
+    fn alifRustC_fmtUStrFromBytes(p: *const u8, n: i64) -> P;
+}
+
+/// بايتات الأرقام 10..15 بعد البايت 216، كما في `arabicLowSurrogates`.
+const ARABIC_LOW: [u8; 6] = [167, 168, 170, 171, 172, 173];
+
+unsafe fn count_arabic_digits(digits: &[u32], size_a: i64, ndigits: i64, shift: u32) -> i64 {
+    let mut count = 0i64;
+    for i in 0..ndigits {
+        let bit = i * 4;
+        let di = (bit / shift as i64) as usize;
+        let off = (bit % shift as i64) as u32;
+        let dv: u32 = if di >= size_a as usize {
+            // ++C يقرأ `digits[internalIndex]` خارج المصفوفة حين يزيد عدد
+            // الأنصاف على ما يحمله العدد. اليوم يقرأ صفراً فيأتي الطول صحيحاً؛
+            // القراءة تقع في حشو كتلة الكائن نفسه فلا تُرى من اللغة (defects/d19).
+            0
+        } else if off <= shift - 4 {
+            (digits[di] >> off) & 0xF
+        } else {
+            let low = digits[di] >> off;
+            let high = if di + 1 < size_a as usize { digits[di + 1] } else { 0 };
+            (low | (high << (shift - off))) & 0xF
+        };
+        if dv >= 10 {
+            count += 1;
+        }
+    }
+    count
+}
+
+/// يبني بايتات النصّ وطوله `sz` كما يحسبهما ++C. `None` لأساس غير 16 و8 و2.
+unsafe fn binary_bytes(o: P, base: i32, alternate: i32, is_ascii: i32) -> Option<(Vec<u8>, i64)> {
+    let bits: i32 = match base {
+        16 => 4,
+        8 => 3,
+        2 => 1,
+        _ => return None,
+    };
+    let shift = alifRustC_fmtLongShift() as u32;
+    let size_a = alifRustC_fmtLongSizeA(o);
+    let negative = alifRustC_fmtLongIsNegative(o) != 0;
+
+    let mut digits: Vec<u32> = Vec::with_capacity(if size_a > 0 { size_a as usize } else { 0 });
+    for i in 0..size_a {
+        digits.push(alifRustC_fmtLongDigitAt(o, i));
+    }
+
+    let mut sz: i64 = 1;
+    if size_a != 0 {
+        let top = digits[(size_a - 1) as usize];
+        let bl = (32 - top.leading_zeros()) as i64;
+        let sib = (size_a - 1) * shift as i64 + bl;
+        sz = (if negative { 1 } else { 0 }) + (sib + bits as i64 - 1) / bits as i64;
+        if is_ascii == 0 && bits == 4 {
+            sz += count_arabic_digits(&digits, size_a, sz, shift);
+        }
+    }
+    if alternate != 0 {
+        sz += 2;
+        if is_ascii == 0 {
+            sz += 1;
+        }
+    }
+
+    // الأرقام من الأقل دلالة إلى الأعلى، كما يقرأها ++C من المصفوفة.
+    let mut raw: Vec<u8> = Vec::new();
+    if size_a == 0 {
+        // قيمة الرقم لا محرفه: التحويل إلى محرف في الحلقة الأخيرة.
+        raw.push(0);
+    } else {
+        let mut accum: u64 = 0;
+        let mut accumbits: i32 = 0;
+        for i in 0..size_a {
+            accum |= (digits[i as usize] as u64) << accumbits;
+            accumbits += shift as i32;
+            loop {
+                raw.push((accum & (base as u64 - 1)) as u8);
+                accumbits -= bits;
+                accum >>= bits;
+                let more = if i < size_a - 1 { accumbits >= bits } else { accum > 0 };
+                if !more {
+                    break;
+                }
+            }
+        }
+    }
+
+    // ترتيب الذاكرة: الإشارة، ثم '0'، ثم حرف الأساس، ثم الأرقام.
+    let mut out: Vec<u8> = Vec::new();
+    if negative {
+        out.push(b'-');
+    }
+    if alternate != 0 {
+        out.push(b'0');
+        if is_ascii != 0 {
+            out.push(match base {
+                16 => b'x',
+                8 => b'o',
+                _ => b'b',
+            });
+        } else {
+            match base {
+                16 => {
+                    out.push(216);
+                    out.push(179);
+                }
+                8 => {
+                    out.push(217);
+                    out.push(133);
+                }
+                _ => {
+                    out.push(216);
+                    out.push(171);
+                }
+            }
+        }
+    }
+    for d in raw.iter().rev() {
+        if *d < 10 {
+            out.push(b'0' + d);
+        } else if is_ascii != 0 {
+            out.push(b'a' + (d - 10));
+        } else {
+            out.push(216);
+            out.push(ARABIC_LOW[(*d - 10) as usize]);
+        }
+    }
+    Some((out, sz))
+}
+
+/// مسار النصّ: نص بايتي (kind = 1) يحمل UTF-8، كما يفعل `alifUStr_new(sz, 'x')`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longFormatBinary(o: P, base: i32, alternate: i32, is_ascii: i32) -> P {
+    let (mut out, sz) = match binary_bytes(o, base, alternate, is_ascii) {
+        Some(v) => v,
+        None => return core::ptr::null_mut(),
+    };
+    let n = if sz > 0 { sz as usize } else { 0 };
+    if out.len() > n {
+        // الفائض يقع قبل بداية المخزن في ++C، فالمقروء آخر `sz` بايتاً.
+        let cut = out.len() - n;
+        out.drain(0..cut);
+    }
+    // إن كان `sz` أكبر من المكتوب يترك ++C وحدات غير مهيّأة في المقدمة، ولا
+    // يمكن محاكاتها؛ لم يظهر هذا الحال في 426 حالة قِيست (defects/d19).
+    alifRustC_fmtUStrFromBytes(out.as_ptr(), out.len() as i64)
+}
+
+/// مسار الكاتب: يحضّر `sz` محرفاً بحد أقصى 'x'، ثم يكتب كل بايت وحدةً عند
+/// موضعه من نهاية المدى، ثم يقدّم الموضع `sz` كما يفعل ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longFormatBinaryWriter(
+    w: P, o: P, base: i32, alternate: i32,
+) -> i32 {
+    let (out, sz) = match binary_bytes(o, base, alternate, 0) {
+        Some(v) => v,
+        None => return -1,
+    };
+    if alifRustC_fmtWriterPrepare(w, sz, b'x' as u32) == -1 {
+        return -1;
+    }
+    let n = if sz > 0 { sz as usize } else { 0 };
+    let start = alifRustC_fmtWriterPos(w);
+    let bytes: &[u8] = if out.len() > n { &out[out.len() - n..] } else { &out[..] };
+    alifRustUStr_writerWriteBytesAt(w, start, bytes.as_ptr(), bytes.len() as i64);
+    alifRustC_fmtSetWriterPos(w, start + sz);
+    0
+}
+
+// ---- long_toDecimalStringInternal ----
+//
+// المسار العشري: تحويل الأرقام الثنائية إلى شرائح 10^DECIMAL_SHIFT ثم كتابتها
+// من الخلف إلى الأمام، كما في ++C. الفرع الكبير (`sizeA > 1000`) غير موجود في
+// هذا البناء أصلاً: `WITH_ALIFLONG_MODULE` غير معرّف و`alifLong_intToDecimalString`
+// غير مصرَّح بها في أي رأس، فلا فرع يُحاكى ولا جسر يُترك.
+
+extern "C" {
+    fn alifRustC_fmtLongMaxStrDigits() -> i32;
+    fn alifRustC_fmtLongDecimalShift() -> i32;
+    fn alifRustC_fmtLongDecimalBase() -> u32;
+    fn alifRustC_fmtLongStrDigitsError(max: i32) -> i32;
+}
+
+const LONG_MAX_STR_DIGITS_THRESHOLD: i64 = 640;
+
+/// شرائح العشرية من الأقل دلالة، والطول `strLen`، كما يحسبهما ++C.
+/// `None` يعني أن حارساً رفع خطأً (أو أن الأساس غير متوقع).
+unsafe fn decimal_bytes(o: P) -> Option<(Vec<u8>, i64)> {
+    let shift = alifRustC_fmtLongShift() as i64;
+    let dshift = alifRustC_fmtLongDecimalShift() as i64;
+    let dbase = alifRustC_fmtLongDecimalBase() as u64;
+    let size_a = alifRustC_fmtLongSizeA(o);
+    let negative = alifRustC_fmtLongIsNegative(o) != 0;
+    let max_str = alifRustC_fmtLongMaxStrDigits() as i64;
+
+    // الحارس الأول: عدد الأرقام الداخلية مقابل حدّ النصّ.
+    if size_a >= 10 * LONG_MAX_STR_DIGITS_THRESHOLD / (3 * shift) + 2
+        && max_str > 0
+        && max_str / (3 * shift) <= (size_a - 11) / 10
+    {
+        alifRustC_fmtLongStrDigitsError(max_str as i32);
+        return None;
+    }
+
+    let mut digits: Vec<u32> = Vec::with_capacity(if size_a > 0 { size_a as usize } else { 0 });
+    for i in 0..size_a {
+        digits.push(alifRustC_fmtLongDigitAt(o, i));
+    }
+
+    let d = (33 * dshift) / (10 * shift - 33 * dshift);
+    let mut chunks: Vec<u32> = Vec::with_capacity((1 + size_a + size_a / d) as usize);
+    for i in (0..size_a).rev() {
+        let mut hi = digits[i as usize] as u64;
+        for j in 0..chunks.len() {
+            let z = ((chunks[j] as u64) << shift) | hi;
+            hi = z / dbase;
+            chunks[j] = (z - hi * dbase) as u32;
+        }
+        while hi != 0 {
+            chunks.push((hi % dbase) as u32);
+            hi /= dbase;
+        }
+    }
+    if chunks.is_empty() {
+        chunks.push(0);
+    }
+    let size = chunks.len() as i64;
+
+    let mut str_len = (if negative { 1 } else { 0 }) + 1 + (size - 1) * dshift;
+    let mut ten_pow: u64 = 10;
+    let mut rem = chunks[(size - 1) as usize] as u64;
+    while rem >= ten_pow {
+        ten_pow *= 10;
+        str_len += 1;
+    }
+    // الحارس الثاني: طول النصّ مقابل الحدّ نفسه.
+    if str_len > LONG_MAX_STR_DIGITS_THRESHOLD {
+        let no_sign = str_len - (if negative { 1 } else { 0 });
+        if max_str > 0 && no_sign > max_str {
+            alifRustC_fmtLongStrDigitsError(max_str as i32);
+            return None;
+        }
+    }
+
+    let mut out: Vec<u8> = Vec::with_capacity(str_len as usize);
+    if negative {
+        out.push(b'-');
+    }
+    let mut top = chunks[(size - 1) as usize] as u64;
+    let mut top_digits: Vec<u8> = Vec::new();
+    loop {
+        top_digits.push(b'0' + (top % 10) as u8);
+        top /= 10;
+        if top == 0 {
+            break;
+        }
+    }
+    for b in top_digits.iter().rev() {
+        out.push(*b);
+    }
+    for i in (0..(size - 1)).rev() {
+        let mut r = chunks[i as usize] as u64;
+        let mut buf = [0u8; 16];
+        for j in 0..dshift as usize {
+            buf[j] = b'0' + (r % 10) as u8;
+            r /= 10;
+        }
+        for j in (0..dshift as usize).rev() {
+            out.push(buf[j]);
+        }
+    }
+    Some((out, str_len))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longToDecimalString(o: P) -> P {
+    match decimal_bytes(o) {
+        Some((out, _)) => alifRustC_fmtUStrFromBytes(out.as_ptr(), out.len() as i64),
+        None => core::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_longToDecimalStringWriter(w: P, o: P) -> i32 {
+    let (out, str_len) = match decimal_bytes(o) {
+        Some(v) => v,
+        None => return -1,
+    };
+    if alifRustC_fmtWriterPrepare(w, str_len, b'9' as u32) == -1 {
+        return -1;
+    }
+    let start = alifRustC_fmtWriterPos(w);
+    alifRustUStr_writerWriteBytesAt(w, start, out.as_ptr(), out.len() as i64);
+    alifRustC_fmtSetWriterPos(w, start + str_len);
+    0
+}
+
+// ---- format_floatInternal ----
+//
+// العائم: التطبيع (فارغ ← 'r' بدقة 0، 'n' ← 'g'، '%' ← 'f' ×100)، ثم الأعلام
+// الثلاثة، ثم alifOS_doubleToString وهي المؤجَّلة الوحيدة الباقية في ++C، ثم
+// المسار السريع أو parse_number ومعلومات اللغة وcalc_numberWidths وfill_number
+// (وكلها في رست).
+//
+// مخارج الدالة وما يحرّره كل مخرج:
+//   1. الدقة > INT_MAX            → خطأ مضبوط، لا شيء محجوز (المحلي في المكدس)
+//   2. alifFloat_asDouble فشل     → لا شيء
+//   3. doubleToString أعاد NULL   → لا شيء
+//   4. المسار السريع              → يُحرَّر buf وحده، ويعود قبل حجز المحلي
+//   5. uStrTmp == NULL            → لا شيء
+//   6. get_localeInfo فشل         → uStrTmp
+//   7. calc_numberWidths == -1    → uStrTmp
+//   8. PREPARE == -1              → uStrTmp
+//   9. النجاح                     → uStrTmp (والمحلي يُفرَّغ دائماً)
+// لا مخرج يحرّر buf مرتين: المسار السريع يعود قبل أي حجز آخر، وبقية المخارج
+// تأتي بعده فلا buf فيها.
+
+extern "C" {
+    fn alifRustC_fmtNumberFloat(o: P) -> P;
+    fn alifRustC_fmtFloatAsDouble(o: P) -> f64;
+    fn alifRustC_fmtDoubleToString(v: f64, type_: i32, precision: i32, flags: i32,
+                                    float_type: *mut i32) -> *mut c_char;
+    fn alifRustC_fmtDataFree(p: *mut c_void);
+    fn alifRustC_fmtWriteAsciiString(w: P, s: *const c_char, n: i64) -> i32;
+    fn alifRustC_fmtUStrFromAscii(s: *const c_char, n: i64) -> P;
+    fn alifRustC_fmtGetLocale(locale: *mut c_void, which: i32) -> i32;
+}
+
+const DTSF_ADD_DOT_0: i32 = 0x02;
+const DTSF_ALT: i32 = 0x04;
+const DTSF_NO_NEG_0: i32 = 0x08;
+
+/// يبدأ من `pos`، يعدّ الأرقام، ويقول هل التالي نقطة عشرية، وكم بقي بعدها.
+unsafe fn parse_number(s: P, mut pos: i64, end: i64) -> (i64, i32) {
+    while pos < end {
+        let c = alifRustC_fmtUnit(s, pos);
+        if !(c >= '0' as u32 && c <= '9' as u32) {
+            break;
+        }
+        pos += 1;
+    }
+    let remainder = pos;
+    let has_decimal = (pos < end && alifRustC_fmtUnit(s, remainder) == '.' as u32) as i32;
+    let mut rem = remainder;
+    if has_decimal != 0 {
+        rem += 1;
+    }
+    (end - rem, has_decimal)
+}
+
+unsafe fn format_float_glue(value: P, f: &Spec, writer: P) -> i32 {
+    let mut maxchar: u32 = 127;
+    let mut sign_char: u32 = 0;
+    let mut result: i32 = -1;
+    let mut ustr_tmp: P = core::ptr::null_mut();
+
+    let mut nfw = vec![0u64; ((alifRustC_fmtNfwSize() + 7) / 8) as usize];
+    let nfw_ptr = nfw.as_mut_ptr() as *mut c_void;
+    let mut locale = vec![0u64; ((alifRustC_fmtLocaleSize() + 7) / 8) as usize];
+    let locale_ptr = locale.as_mut_ptr() as *mut c_void;
+    alifRustC_fmtLocaleInit(locale_ptr);
+
+    // 1
+    if f.precision > i32::MAX as i64 {
+        alifRustC_errSetString(alifRustC_excValueError(), c"العدد كبير جداً".as_ptr());
+        alifRustC_fmtFreeLocale(locale_ptr);
+        return -1;
+    }
+    let mut precision: i32 = f.precision as i32;
+    let mut flags: i32 = 0;
+    if f.alternate != 0 {
+        flags |= DTSF_ALT;
+    }
+    if f.no_neg0 != 0 {
+        flags |= DTSF_NO_NEG_0;
+    }
+    let mut t: char = char::from_u32(f.type_).unwrap_or('\0');
+    let mut default_precision: i32 = 6;
+    if t == '\0' {
+        flags |= DTSF_ADD_DOT_0;
+        t = 'r';
+        default_precision = 0;
+    }
+    if t == 'n' {
+        t = 'g';
+    }
+    // 2
+    let mut val = alifRustC_fmtFloatAsDouble(value);
+    if val == -1.0 && alifRustC_fmtErrOccurred() != 0 {
+        alifRustC_fmtFreeLocale(locale_ptr);
+        return -1;
+    }
+    let mut add_pct = 0;
+    if t == '%' {
+        t = 'f';
+        val *= 100.0;
+        add_pct = 1;
+    }
+    if precision < 0 {
+        precision = default_precision;
+    } else if t == 'r' {
+        t = 'g';
+    }
+    let mut float_type: i32 = 0;
+    let buf = alifRustC_fmtDoubleToString(val, t as u8 as i32, precision, flags,
+                                          &mut float_type);
+    // 3
+    if buf.is_null() {
+        alifRustC_fmtFreeLocale(locale_ptr);
+        return -1;
+    }
+    let mut n_digits = core::ffi::CStr::from_ptr(buf).to_bytes().len() as i64;
+    // ++C يكتب '%' في المخزن نفسه؛ هنا يُبنى النص كاملاً قبل أي استعمال.
+    let text: Vec<u8> = if add_pct != 0 {
+        n_digits += 1;
+        let mut v = core::ffi::CStr::from_ptr(buf).to_bytes().to_vec();
+        v.push(b'%');
+        v
+    } else {
+        core::ffi::CStr::from_ptr(buf).to_bytes().to_vec()
+    };
+
+    if f.sign != '+' as u32 && f.sign != ' ' as u32 && f.width == -1
+        && f.type_ != 'n' as u32 && f.thousands == 0
+    {
+        // 4
+        result = alifRustC_fmtWriteAsciiString(writer, text.as_ptr() as *const c_char,
+                                               n_digits);
+        alifRustC_fmtDataFree(buf as *mut c_void);
+        return result;
+    }
+
+    ustr_tmp = alifRustC_fmtUStrFromAscii(text.as_ptr() as *const c_char, n_digits);
+    alifRustC_fmtDataFree(buf as *mut c_void);
+    // 5
+    if ustr_tmp.is_null() {
+        alifRustC_fmtFreeLocale(locale_ptr);
+        return -1;
+    }
+
+    let mut index: i64 = 0;
+    if alifRustC_fmtUnit(ustr_tmp, 0) == '-' as u32 {
+        sign_char = '-' as u32;
+        index = 1;
+        n_digits -= 1;
+    }
+
+    let (n_remainder, has_decimal) = parse_number(ustr_tmp, index, index + n_digits);
+
+    let which = if f.type_ == 'n' as u32 { LT_CURRENT_LOCALE } else { f.thousands };
+    // 6
+    if alifRustC_fmtGetLocale(locale_ptr, which) == -1 {
+        alifRustC_fmtDecref(ustr_tmp);
+        alifRustC_fmtFreeLocale(locale_ptr);
+        return -1;
+    }
+
+    let n_total = alifRustFormat_calcNumberWidths(nfw_ptr, 0, sign_char, index,
+                                                  index + n_digits, n_remainder,
+                                                  has_decimal, locale_ptr, f as *const Spec,
+                                                  &mut maxchar);
+    // 7
+    if n_total == -1 {
+        alifRustC_fmtDecref(ustr_tmp);
+        alifRustC_fmtFreeLocale(locale_ptr);
+        return -1;
+    }
+    // 8
+    if alifRustC_fmtWriterPrepare(writer, n_total, maxchar) == -1 {
+        alifRustC_fmtDecref(ustr_tmp);
+        alifRustC_fmtFreeLocale(locale_ptr);
+        return -1;
+    }
+
+    result = alifRustFormat_fillNumber(writer, nfw_ptr, ustr_tmp, index,
+                                       core::ptr::null_mut(), 0, f.fill_char,
+                                       locale_ptr, 0);
+    // 9
+    alifRustC_fmtDecref(ustr_tmp);
+    alifRustC_fmtFreeLocale(locale_ptr);
+    result
+}
+
+/// الكائن عائم أصلاً: `_alifFloat_formatAdvancedWriter` ينادي هذه.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_formatFloatInternal(
+    o: P, format: *const Spec, writer: P,
+) -> i32 {
+    format_float_glue(o, &*format, writer)
+}
+
+/// كائن قد يكون صحيحاً: يُحوَّل أولاً كما يفعل جسر ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustFormat_formatFloatInternalFromObj(
+    o: P, format: *const Spec, writer: P,
+) -> i32 {
+    let tmp = alifRustC_fmtNumberFloat(o);
+    if tmp.is_null() {
+        return -1;
+    }
+    let r = format_float_glue(tmp, &*format, writer);
+    alifRustC_fmtDecref(tmp);
+    r
 }

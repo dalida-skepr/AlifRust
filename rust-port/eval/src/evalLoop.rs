@@ -262,9 +262,10 @@ const OBJ_THREAD_ID: usize = 0;
 const OBJ_REF_LOCAL: usize = 12;
 const IMMORTAL_REFCNT_LOCAL: u32 = u32::MAX;
 
-/// The current thread's pointer, read the way the C++ reads it: `fs:0` on x86_64,
-/// `tpidr_el0` on aarch64. It has to be the same value the C++ stored in the
-/// object header, or the fast path compares two different identities.
+/// The current thread's pointer, read the way the C++ reads it: `fs:0` on x86_64
+/// except Windows, which reads `gs:[48]`; `tpidr_el0` on aarch64 except Windows,
+/// which reads x18. It has to be the same value the C++ stored in the object
+/// header, or the fast path compares two different identities.
 ///
 /// Not runtime-tested on aarch64 here: the Android job is compile-and-link only,
 /// and no emulator run exercises this. What breaks if the value is wrong is quiet
@@ -276,13 +277,32 @@ const IMMORTAL_REFCNT_LOCAL: u32 = u32::MAX;
 /// own, which is a refcount corruption rather than a slowdown.
 #[inline(always)]
 unsafe fn currentThreadId() -> usize {
-    #[cfg(target_arch = "x86_64")]
+    // The segment is a property of the operating system, not of the architecture.
+    // Windows x64 keeps the TEB on GS and leaves the FS base unset, so an fs:0
+    // read there is a read of address 0 - which is exactly how the Windows build
+    // died at startup: 0xC0000005, no output, the faulting instruction a
+    // `mov rdx, fs:[0]` inlined into every eval-loop monomorphization.
+    #[cfg(all(target_arch = "x86_64", target_os = "windows"))]
+    {
+        let v: usize;
+        core::arch::asm!("mov {}, gs:[48]", out(reg) v, options(nostack, preserves_flags, readonly));
+        v
+    }
+    #[cfg(all(target_arch = "x86_64", not(target_os = "windows")))]
     {
         let v: usize;
         core::arch::asm!("mov {}, fs:0", out(reg) v, options(nostack, preserves_flags));
         v
     }
-    #[cfg(target_arch = "aarch64")]
+    // Windows ARM64 keeps the TEB in x18, the way the C++ reads it with
+    // __getReg(18); every other aarch64 target uses tpidr_el0.
+    #[cfg(all(target_arch = "aarch64", target_os = "windows"))]
+    {
+        let v: usize;
+        core::arch::asm!("mov {}, x18", out(reg) v, options(nostack, preserves_flags, readonly));
+        v
+    }
+    #[cfg(all(target_arch = "aarch64", not(target_os = "windows")))]
     {
         let v: usize;
         core::arch::asm!("mrs {}, tpidr_el0", out(reg) v, options(nostack, preserves_flags));

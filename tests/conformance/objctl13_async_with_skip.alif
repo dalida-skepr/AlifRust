@@ -1,0 +1,14 @@
+# DEFECT-PIN: مزامنة عند parses and then does nothing. The block never runs, __ادخل__ and __اخرج__
+# are never called, no error is raised, and the program exits 0 - while the same class under plain
+# عند runs enter, body and exit. Measured identical on both builds. The pin says it will pass
+# forever until async-with is implemented; re-derive it then.
+صنف مدير:
+	دالة __ادخل__(ذاتي):
+		اطبع("ادخل")
+		ارجع ذاتي
+	دالة __اخرج__(ذاتي, نوع, قيمة, اثر):
+		اطبع("اخرج")
+		ارجع خطأ
+مزامنة عند مدير():
+	اطبع("داخل")
+اطبع("بعد")

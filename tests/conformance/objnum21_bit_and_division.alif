@@ -1,0 +1,14 @@
+# Bit operations, the three division operators with negative operands, and converting a
+# bignum to a float. ^ is exponentiation in this language, not xor.
+حاول:
+	اطبع("عشري من ضخم:", عشري(1 << 200))
+خلل خطأ_تجاوز ك خ:
+	اطبع("عشري من ضخم: خطأ_تجاوز")
+اطبع("و:", 5 & 3)
+اطبع("او:", 5 | 3)
+اطبع("قوة:", 5 ^ 3)
+اطبع("نفي بت:", ~5)
+اطبع("ازاحة يمين:", 1024 >> 3)
+اطبع("قسمة عائمة:", -7 \ 2)
+اطبع("قسمة ارضية:", -7 \* 2)
+اطبع("باقي:", -7 \\ 2, 7 \\ -2)

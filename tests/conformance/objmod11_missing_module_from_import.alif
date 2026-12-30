@@ -1,0 +1,7 @@
+# from ... import of a module that does not exist: one failed import only, since a
+# second failure in the same process is the documented port bug in objmod07.
+حاول:
+	من لايوجد_اطلاقا استورد ش
+خلل خطأ_مكتبة_غير_موجودة ك خ:
+	اطبع("مكتبة غائبة")
+اطبع("انتهى")

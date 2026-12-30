@@ -1,0 +1,10 @@
+# Composed versus decomposed text: are they equal, do they have the same length, and does
+# the language normalise anything on the way in?
+مفكك = "ا\u0301"
+مركب = "\u00e1"
+اطبع("طول المفكك:", طول(مفكك))
+اطبع("طول المركب:", طول(مركب))
+اطبع("متساويان:", مفكك == مركب)
+اطبع("اول محرف مفكك:", مفكك[0])
+اطبع("اول محرف مركب:", مركب[0])
+اطبع("عربي مشكول:", طول("مُحَمَّد"))

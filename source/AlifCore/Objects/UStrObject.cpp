@@ -36,7 +36,7 @@ extern "C" AlifIntT alifRustUStr_eq(AlifObject*, AlifObject*);
 
 
 // Forward Declaration
-static inline AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter*, AlifUCS4);
+static AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter*, AlifUCS4);
 static inline void _alifUStrWriter_initWithBuffer(AlifUStrWriter*, AlifObject*);
 
 #define MAX_UNICODE 0x10ffff // 106
@@ -865,8 +865,18 @@ static AlifIntT uStr_checkModifiable(AlifObject* _unicode) { // 1378
 	return 0;
 }
 
+#if defined(ALIF_RUST_USTR)
+extern "C" int32_t alifRustUStr_copyCharactersRaw(AlifObject*, int64_t, AlifObject*,
+	int64_t, int64_t, int32_t);
+#endif
+
 static AlifIntT copy_characters(AlifObject* _to, AlifSizeT _toStart, AlifObject* _from,
 	AlifSizeT _fromStart, AlifSizeT _howMany, AlifIntT _checkMaxChar) { // 1389
+#if defined(ALIF_RUST_USTR)
+	/* النسخ في رست فوق التخطيط: النوع والبيانات من الجسور. */
+	return (AlifIntT)alifRustUStr_copyCharactersRaw(_to, (int64_t)_toStart, _from,
+		(int64_t)_fromStart, (int64_t)_howMany, (int32_t)_checkMaxChar);
+#endif
 	AlifIntT fromKind{}, toKind{};
 	const void* fromData{};
 	void* toData{};
@@ -6023,7 +6033,28 @@ void _alifUStrWriter_init(AlifUStrWriter* _writer) { // 13414
 }
 
 
+/* جسرا إنشاء الكاتب: التخصيص ورسالة الطول السالب. الباقي في رست. */
+extern "C" void* alifRustC_ustrDataAlloc(uint64_t _n) {
+	return alifMem_dataAlloc((AlifUSizeT)_n);
+}
+
+extern "C" void* alifRustC_ustrWriterBadLength(void) {
+	alifErr_setString(_alifExcValueError_, "متغير length يجب أن يكون موجب");
+	return nullptr;
+}
+
+extern "C" void alifRustC_ustrWriterDiscard(AlifUStrWriter* _w) {
+	alifUStrWriter_discard(_w);
+}
+
+#if defined(ALIF_RUST_USTR)
+extern "C" void* alifRustUStr_writerCreate(int64_t);
+#endif
+
 AlifUStrWriter* alifUStrWriter_create(AlifSizeT _length) { // 13429
+#if defined(ALIF_RUST_USTR)
+	return (AlifUStrWriter*)alifRustUStr_writerCreate((int64_t)_length);
+#else
 	if (_length < 0) {
 		alifErr_setString(_alifExcValueError_,
 			"متغير length يجب أن يكون موجب");
@@ -6045,6 +6076,7 @@ AlifUStrWriter* alifUStrWriter_create(AlifSizeT _length) { // 13429
 	writer->overAllocate = 1;
 
 	return pub_writer;
+#endif
 }
 
 
@@ -6145,12 +6177,26 @@ AlifIntT alifUStrWriter_prepareKindInternal(AlifUStrWriter* _writer, AlifIntT _k
 	return alifUStrWriter_prepareInternal(_writer, 0, maxChar);
 }
 
-static inline AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter* _writer, AlifUCS4 _ch) { // 13547
+#if defined(ALIF_RUST_USTR)
+extern "C" int32_t alifRustUStr_writerWriteChar(void*, uint32_t);
+extern "C" int32_t alifRustUStr_writerWriteStr(void*, void*);
+extern "C" int32_t alifRustUStr_writerWriteString(void*, const char*, int64_t);
+extern "C" int32_t alifRustUStr_writerWriteReprStr(void*, void*);
+extern "C" int32_t alifRustUStr_writerWriteObjStr(void*, void*);
+#endif
+
+/* صار دالة حقيقية لا `static inline`: الجسور لا تصل إلى الدوال الساكنة، وهذه
+   الدالة مناداة من أحد عشر موضعاً داخلياً. الكلفة تُقاس لا تُفترض. */
+static AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter* _writer, AlifUCS4 _ch) { // 13547
+#if defined(ALIF_RUST_USTR)
+	return (AlifIntT)alifRustUStr_writerWriteChar((void*)_writer, (uint32_t)_ch);
+#else
 	if (ALIFUSTRWRITER_PREPARE(_writer, 1, _ch) < 0)
 		return -1;
 	ALIFUSTR_WRITE(_writer->kind, _writer->data, _writer->pos, _ch);
 	_writer->pos++;
 	return 0;
+#endif
 }
 
 AlifIntT alifUStrWriter_writeChar(AlifUStrWriter* _writer,
@@ -6160,6 +6206,10 @@ AlifIntT alifUStrWriter_writeChar(AlifUStrWriter* _writer,
 
 
 AlifIntT _alifUStrWriter_writeStr(AlifUStrWriter* _writer, AlifObject* _str) { // 13610
+#if defined(ALIF_RUST_USTR)
+	/* النص كله يعبر مرة واحدة، والدوران في رست. */
+	return (AlifIntT)alifRustUStr_writerWriteStr((void*)_writer, (void*)_str);
+#else
 	AlifUCS4 maxChar{};
 	AlifSizeT len{};
 
@@ -6180,6 +6230,7 @@ AlifIntT _alifUStrWriter_writeStr(AlifUStrWriter* _writer, AlifObject* _str) { /
 	_alifUStr_fastCopyCharacters(_writer->buffer, _writer->pos, _str, 0, len);
 	_writer->pos += len;
 	return 0;
+#endif
 }
 
 AlifIntT alifUStrWriter_writeStr(AlifUStrWriter* _writer, AlifObject* _obj) { // 13640
@@ -6187,6 +6238,9 @@ AlifIntT alifUStrWriter_writeStr(AlifUStrWriter* _writer, AlifObject* _obj) { //
 		return _alifLong_formatWriter((AlifUStrWriter*)_writer, _obj, 10, 0);
 	}
 
+#if defined(ALIF_RUST_USTR)
+	return (AlifIntT)alifRustUStr_writerWriteObjStr((void*)_writer, (void*)_obj);
+#else
 	AlifObject* str = alifObject_str(_obj);
 	if (str == nullptr) {
 		return -1;
@@ -6195,6 +6249,7 @@ AlifIntT alifUStrWriter_writeStr(AlifUStrWriter* _writer, AlifObject* _obj) { //
 	AlifIntT res = _alifUStrWriter_writeStr((AlifUStrWriter*)_writer, str);
 	ALIF_DECREF(str);
 	return res;
+#endif
 }
 
 AlifIntT alifUStrWriter_writeRepr(AlifUStrWriter* _writer, AlifObject* _obj) { // 13658
@@ -6202,6 +6257,11 @@ AlifIntT alifUStrWriter_writeRepr(AlifUStrWriter* _writer, AlifObject* _obj) { /
 		return _alifLong_formatWriter((AlifUStrWriter*)_writer, _obj, 10, 0);
 	}
 
+#if defined(ALIF_RUST_USTR)
+	/* التمثيل إلى رست؛ حالة AlifLong أعلاه بقيت هنا لأن كاتب الأعداد في
+	   حزمة runtime، ونداؤها من حزمة النص يعبر بين حزمتين. */
+	return (AlifIntT)alifRustUStr_writerWriteReprStr((void*)_writer, (void*)_obj);
+#else
 	AlifObject* repr = alifObject_repr(_obj);
 	if (repr == nullptr) {
 		return -1;
@@ -6210,6 +6270,7 @@ AlifIntT alifUStrWriter_writeRepr(AlifUStrWriter* _writer, AlifObject* _obj) { /
 	AlifIntT res = _alifUStrWriter_writeStr((AlifUStrWriter*)_writer, repr);
 	ALIF_DECREF(repr);
 	return res;
+#endif
 }
 
 
@@ -6320,6 +6381,9 @@ AlifIntT alifUStrWriter_writeASCIIString(AlifUStrWriter* _writer,
 //	|
 AlifIntT alifUStrWriter_writeString(AlifUStrWriter* _writer,
 	const char* _str, AlifSizeT _len) { //* alif
+#if defined(ALIF_RUST_USTR)
+	return (AlifIntT)alifRustUStr_writerWriteString((void*)_writer, _str, (int64_t)_len);
+#else
 	if (_len == -1)
 		_len = strlen(_str);
 
@@ -6371,13 +6435,29 @@ AlifIntT alifUStrWriter_writeString(AlifUStrWriter* _writer,
 
 	_writer->pos += _len;
 	return 0;
+#endif
 }
 
+/* جسور `_alifUStrWriter_finish` لرست: الدوال الثلاث ساكنة هنا، فالمغلِّف يجب أن
+   يكون في هذا الملف. تُنادى مرة واحدة لكل عملية تنسيق، لا لكل وحدة. */
+extern "C" {
+AlifObject* alifRustC_ustrEmpty(void) { return uStr_getEmpty(); }
+AlifObject* alifRustC_ustrResizeCompact(AlifObject* _uStr, int64_t _length) {
+	return resize_compact(_uStr, (AlifSizeT)_length);
+}
+AlifObject* alifRustC_ustrResult(AlifObject* _uStr) { return uStr_result(_uStr); }
+void alifRustC_ustrDecRef(AlifObject* _o) { ALIF_DECREF(_o); }
+}
 
-
-
+#if defined(ALIF_RUST_USTR)
+extern "C" AlifObject* alifRustUStr_writerFinish(void*);
+#endif
 
 AlifObject* _alifUStrWriter_finish(AlifUStrWriter* _writer) { // 13809
+#if defined(ALIF_RUST_USTR)
+	/* المنقول: الحالات كلها في رست؛ المخزن والموضع من إزاحات ++C. */
+	return alifRustUStr_writerFinish((void*)_writer);
+#else
 	AlifObject* str{};
 
 	if (_writer->pos == 0) {
@@ -6403,6 +6483,7 @@ AlifObject* _alifUStrWriter_finish(AlifUStrWriter* _writer) { // 13809
 	}
 
 	return uStr_result(str);
+#endif
 }
 
 AlifObject* alifUStrWriter_finish(AlifUStrWriter* _writer) { // 13884

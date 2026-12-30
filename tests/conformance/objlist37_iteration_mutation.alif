@@ -1,0 +1,13 @@
+# What a for loop sees when the list changes under it. Appending extends the iteration
+# because the loop walks by position; the guard keeps the program finite.
+ل = [1, 2, 3]
+ع = 0
+لكل قيمة في ل:
+	ع += 1
+	اذا ع < 6:
+		ل.اضف(قيمة * 10)
+اطبع("بعد الحلقة:", ل, "دورات:", ع)
+ص = [1, 2, 3]
+لكل قيمة في ص:
+	ص[0] = 99
+اطبع("تعديل عنصر اثناء الحلقة:", ص)

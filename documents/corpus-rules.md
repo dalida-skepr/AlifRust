@@ -37,8 +37,38 @@ printed, unless the program is a deliberate divergence - and then the second col
 `scripts/conformance_known_diffs.txt` says `deliberate` and the commit says why. With that file
 empty, a line added to it is a decision, not a convenience.
 
+## An expectation that would contain an address gets reshaped, never normalised
+
+Normalising an address (`s/0x[0-9a-f]+/ADDR/`) makes the expectation pass on any build, which means
+it stops saying anything about the thing that produced it. Reshape the program instead: catch the
+error class and print a fixed line, or drain the object into a list and print the contents.
+
+Found twice on 2026-12-29: the multi-character format spec raises a SystemError whose text carries a
+function pointer (objfmt12), and نص() of a builtin prints one directly (objbuiltin01_surface). Both
+expectations were built from a class and a word rather than from the message.
+
 ## A program must be hermetic
 
 Files only under `/tmp`, opened with `ك` so a rerun starts clean, and append-mode programs truncate
 before appending. No memory addresses in output - if an expectation would contain one, catch the
 error inside the program instead of letting the traceback through.
+
+## كلمات ليست الكلمة المتوقعة
+
+`اطلق` هي كلمة رفع الاستثناء، لا `ارفع`: `ارفع خطأ_قيمة("...")` خطأ_نسق عند التحليل، لا استثناء عند
+التنفيذ. و`خطأ_فهرس` غير موجودة: فهرس خاطئ يرفع `خطأ_مؤشر`. و`برمجيات_ترميز` و`برمجيات_الترميز`
+اسمان مختلفان لوحدتين مختلفتين. افحص `source/AlifCore/Objects/AlifParser.cpp` لجدول الكلمات قبل أن
+تخمّن.
+
+## القيمة الحرفية تقيس المترجم، لا المحرك
+
+عضوية قائمة حرفية (`4 في [1, 2, 3]`) لا تصل إلى خانة `contains` وقت التنفيذ: تُحسم قبل النداء. أثبت
+ذلك تخريب `list_contains` في ++C: القائمة الحرفية بقيت `خطأ`، والقائمة في متغير صارت `صح`، والبرنامج
+الذي يستعمل الحرفي فقط لم يتغيّر سطر واحد فيه (objabs03 مقابل objops01_matrix).
+
+القاعدة: كل برنامج يقيس سلوكًا وقت التنفيذ يجب أن يمرّر القيمة في متغير، لا حرفيًا. وكل برنامج يقيس
+المترجم - الطيّ والتخصص - يجوز أن يستعمل الحرفي، بشرط أن يقول في تعليقه الأول إنه يقيس المترجم. نوعان
+من البرامج، كلاهما مشروع، وكلاهما مكتوب على اسمه.
+
+والحالة المعاكسة تُفحص معها: متغير يمكن للمترجم أن يطويه (تعبير ثابت، أو وسيط لا يُنادى إلا بقيمة
+واحدة) له الأثر نفسه. المتغير ليس ضمانًا بذاته؛ الضمان أن القيمة لا تُعرف وقت الترجمة.

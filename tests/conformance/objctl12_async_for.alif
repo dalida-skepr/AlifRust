@@ -1,0 +1,14 @@
+# مزامنة is reachable as a modifier on لكل and on عند, and the corpus never wrote it. On a لكل it
+# runs the loop exactly like a plain لكل in both builds, including توقف inside it. مزامنة دالة does
+# not exist - it is خطأ_نسق at the keyword - so a reader who assumes async functions exist learns
+# here that they do not.
+مزامنة لكل س في مدى(3):
+	اطبع("س:", س)
+مج = 0
+مزامنة لكل س في مدى(1, 5):
+	مج += س
+اطبع("مج:", مج)
+مزامنة لكل س في مدى(3):
+	اذا س == 1:
+		توقف
+	اطبع("ب:", س)

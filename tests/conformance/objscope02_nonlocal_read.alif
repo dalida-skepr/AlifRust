@@ -1,0 +1,11 @@
+# نطاق (the nonlocal declaration) had no corpus program. Reading a captured name works with or
+# without it, and declaring it does not change the read; its only meaningful effect would be a
+# write, and a write to a free name is the listed crash in objscope01_free_write - declared with
+# نطاق or not. So this program pins the part that works, and the crash entry carries the rest.
+دالة خارجية():
+	ع = 5
+	دالة داخلية():
+		نطاق ع
+		ارجع ع + 1
+	ارجع داخلية()
+اطبع(خارجية())

@@ -15,9 +15,23 @@ This is the single list. Two defects live here, and they are different defects w
   (`#ifndef ALIF_RUST_RUNTIME`, `#if 0`), because those are the deleted C++ halves of a switched
   path, not defects. The instances measured from the language so far are listed under Class B.
 
-The count is enumerated from the source by that rule, not from what a lane happened to notice. If a
-lane finds another instance, it belongs in the Class B table below and the number does not change -
-the number is the enumeration, and the table is what has been measured.
+**The family clusters by area, it is not a language-wide property.** The module path keeps its error
+handling: a missing module raises خطأ_مكتبة_غير_موجودة naming the module (objmod05_surface). The
+format-spec and file-mode paths raise bare SystemErrors, and the whole float arithmetic path segfaults
+(objnum13-18). So 547 is not "the language is uniformly broken" - it is a handful of files where the
+raise was commented out and never replaced, and a reader looking for the cause should start there.
+
+Two things about that number, said plainly so nobody quotes it wrongly.
+
+**547 is an upper bound, not a count of defects.** A Class B site is a defect only if its call site can
+return to the user without an error set. Many of the 547 sit in functions that cannot be reached from
+the language, or that set an error another way before returning, and those are harmless. The number is
+how many commented-out raises exist under the stated rule; how many are defects is what the measurement
+table below accumulates, one program at a time.
+
+**The number is enumeration, the table is measurement.** The count is produced by the scan rule and
+does not move when a lane measures another instance - the row goes in the table and the number stays.
+That way the two can never disagree about what they mean.
 
 Method: every `.cpp` under `source/` was scanned for a commented-out line that is a complete
 statement calling a function that does not exist anywhere in `source/**` in live code - not in a
@@ -54,11 +68,100 @@ each one turns a value error into a bare خطأ_نظام with no text:
 | `هـ` (exponent) on an integer | the format-spec dispatch | same | objfmt11_arabic_spec_letters |
 | a file mode with no action letter (`"ث"`, `"+"`, `""`) | FileIO.cpp:276 | same | objio21_mode_grammar |
 
+### Two more instances of the family, both in text the user reads
+
+- **A heap address.** `نص()` of a builtin, and the repr of a تعداد object, print a process pointer
+  (`<كائن دالة_او_صفة_مضمنة في 0x...>`). No malformed input is needed - a call to نص on a function is
+  enough. Measured in objbuiltin01_surface, where the address had to be kept out of the expectation.
+- **An internal C type name.** `صحيح("١٢٣")` raises خطأ_قيمة whose text is "قيمة غير صحيحة لـ
+  AlifIntT() للأساس 10" - the C type and the internal word for the base, in a message a user sees.
+  This is the member of the family met in the most ordinary situation: someone typing a number.
+  objnum20_int_boundaries.
+
+### One finding, six pins: the whole float arithmetic path has no error handling
+
+This is not six oversights, it is one missing guard, and the count is the point:
+
+| operation | integer path | float path |
+|---|---|---|
+| true division by zero | خطأ_حسابي "القسمة على صفر" | segfault (objnum13_float_div_zero) |
+| modulo by zero | خطأ_حسابي "القسمة على صفر" | segfault (objnum14_float_mod_zero) |
+| floor division by zero | خطأ_حسابي "القسمة على صفر" | segfault (objnum15_float_floordiv_zero) |
+| pow with a negative exponent | - | segfault (objnum16_float_pow_negative) |
+| pow overflow | - | segfault (objnum17_float_pow_overflow) |
+
+The integer control is objnum18_int_zero_division and it raises on all three forms. Every float error
+path segfaults, including the ERANGE overflow branch of pow, which is not a division at all. One
+missing error call in the float arithmetic file explains all six, and the honest reading is that the
+guard was never copied to the float path rather than removed from it.
+
+### The shortlist rows measured so far
+
+Six of the twenty have been probed from the language (objerr01_classb_shortlist). Four raise
+properly and are not defects: عشري("abc") and عشري("1.2.3") raise خطأ_قيمة with a message, طول() and
+طول(1, 2) raise خطأ_نوع naming the count, and a missing dict key raises خطأ_مفتاح. One is a defect:
+افتح(5, "ق") raises خطأ_نظام with no message at all. One is not this class at all: د | {...} raises
+خطأ_نوع "عملية غير مدعومة" because dict merge does not exist, so there is no missing message there.
+
+That is the upper bound working as intended - four of six "likely reachable" sites raise correctly,
+which is what an upper bound is supposed to look like.
+
+### Where the shortlist stands after measurement
+
+Ten of the twenty rows have been probed. The result is worth stating plainly, because it is what the
+upper bound predicted:
+
+- **One defect:** `افتح(5, "ق")` raises خطأ_نظام with no message.
+- **Four are fine:** float-from-string (both forms), the argument-count errors, and a missing dict key
+  all raise the right class with a message.
+- **Five are behind APIs that do not exist:** نظام_التشغيل has no حجم or موجود, a dict has no فرقع or
+  ازل, and dict merge is not supported at all, so the sites behind them cannot be reached from the
+  language (objerr02_shortlist_unreachable).
+- **One turned up a crash instead:** calling اكتب on a text read handle segfaults in both builds
+  (objio29_attr_write_on_reader, a known crash). Attribute access alone is harmless; the call is what
+  crashes, and the binary read handle answers خطأ_صفة for the same name.
+
+The remaining rows are the file read and write failure paths, which reach the user only through the
+errno tuple already recorded under `posix_error` (objio19_bad_path) - the same finding, not new ones.
+So the shortlist is measured as far as this language can take it: 547 enumerated, 10 probed, 1 defect,
+1 crash, 5 unreachable, and the rest belonging to other findings.
+
 The multi-character case is the general one, and it is the one that matters in practice: any typo in a
 format spec that leaves two characters in the type position lands there, in either alphabet, with or
 without precision, on an integer or a float. The single-character control in the same program shows
 `{45:ف}`, `{45:س}` and `{45:.2ف}` all formatting normally, so the trigger is the length of the type
 position and nothing else.
+
+### The twenty most likely to be reachable from user code
+
+A ranked shortlist, so 547 reads as a distribution rather than a wall. The rank is a judgement from the
+enclosing function and the path, not a measurement; the right column says why it is on the list.
+
+| # | site | function | why it is likely reachable |
+|---|---|---|---|
+| 1 | FloatObject.cpp:405 | float_div | true division by zero on floats is a line any user writes, and the ZeroDivisionError message is gone |
+| 2 | FloatObject.cpp:419 | float_rem | modulo by zero, same path |
+| 3 | FloatObject.cpp:478 | float_floorDiv | floor division by zero, same path |
+| 4 | FloatObject.cpp:465 | float_divmod | divmod by zero, same path |
+| 5 | FloatObject.cpp:530 | float_pow | 0.0 to a negative power |
+| 6 | FloatObject.cpp:557 | float_pow | overflow in pow, the ERANGE branch |
+| 7 | FloatObject.cpp:115 | alifFloat_fromString | float() of a non-string argument |
+| 8 | FloatObject.cpp:55 | float_fromStringInner | float("1.2.3"), a malformed literal a user types |
+| 9 | FloatObject.cpp:164 | alifFloat_asDouble | a non-number where a float is required |
+| 10 | GetArgs.cpp:1685 | vGetArgsKeywordsFast_impl | a builtin called with a required argument missing |
+| 11 | GetArgs.cpp:1598 | vGetArgsKeywordsFast_impl | too many arguments to a builtin |
+| 12 | GetArgs.cpp:1610 | vGetArgsKeywordsFast_impl | an argument of the wrong type |
+| 13 | GetArgs.cpp:647 | convert_simple | an embedded null byte in a string argument |
+| 14 | FileUtils.cpp:946 | _alif_fOpenObj | افتح() with something that is not a path |
+| 15 | FileUtils.cpp:1038 | _alif_read | a read that fails at the descriptor level |
+| 16 | FileUtils.cpp:1126 | _alif_writeImpl | a write that fails - the binary-write path already goes quiet here |
+| 17 | FileUtils.cpp:684 | _alif_fStat | stat on a file that does not exist |
+| 18 | DictObject.cpp:1606 | delItem_knownHashLockHeld | deleting a key that is not there |
+| 19 | DictObject.cpp:1793 | _alifDict_pop | popping from an empty dict |
+| 20 | DictObject.cpp:2084 | dict_dictMerge | merging dicts with a key in both |
+
+Rows 1-6 are the strongest: the zero-division branch is reached by the corpus today through the float
+crash, so the missing message sits on a path already known to run.
 
 The eval lane keeps a commented-out-errors record of its own; when it lands, this section is its
 target and the other documents point here instead of keeping their own counts.

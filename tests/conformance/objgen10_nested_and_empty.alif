@@ -1,0 +1,15 @@
+# A function with no انتج is not a generator at all: calling it returns عدم, and iterating
+# that raises خطأ_نوع. Two nested loops over the same generator function work.
+دالة فارغ():
+	ارجع
+دالة عداد_بسيط():
+	انتج 7
+	انتج 8
+حاول:
+	لكل ع في فارغ():
+		اطبع("من الفارغ:", ع)
+خلل خطأ_نوع ك خ:
+	اطبع("فارغ:", نص(خ))
+لكل ع في عداد_بسيط():
+	لكل س في عداد_بسيط():
+		اطبع(ع, س)

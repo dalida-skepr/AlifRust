@@ -1,0 +1,26 @@
+# DEFECT-PIN (the باي line below): الرياضيات has no باي under that spelling, and the reference
+# agrees, so asserting its absence is conformance - but it passes forever and says nothing when
+# the constant arrives. Re-derive that line from the reference the day باي appears. The rest of
+# the program is live coverage: the module must import and جذر must compute.
+# Which modules import, and what the math module actually answers when called. The old
+# version of this program asserted that رياضي is missing; the module exists under the
+# name الرياضيات, so that assertion pinned a wrong guess as the contract.
+استورد عشوائي
+استورد التبادل
+استورد نظام_التشغيل
+استورد الترميزات
+اطبع("الاربعة موجودة")
+استورد الرياضيات
+اطبع("الرياضيات:", نوع(الرياضيات))
+اطبع("جذر 16:", الرياضيات.جذر(16))
+اطبع("جذر 2:", الرياضيات.جذر(2))
+حاول:
+	اطبع("جذر -1:", الرياضيات.جذر(-1))
+خلل خطأ_قيمة ك خ:
+	اطبع("جذر -1: خطأ_قيمة")
+حاول:
+	ع = الرياضيات.باي
+	اطبع("باي:", ع)
+خلل خطأ_صفة ك خ:
+	اطبع("باي: خطأ_صفة")
+اطبع("انتهى")

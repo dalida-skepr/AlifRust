@@ -1,0 +1,42 @@
+# A generator is loop-only: its type is مولد, and every method a user would reach for is absent -
+# no next, no send, no throw, no close. The only way to drive one is لكل, and a second loop after
+# the first exhausts it yields nothing. Each probe is written out because the name being denied
+# has to be the one looked up. Pinned from the reference; the shipped build agrees.
+دالة عداد():
+	انتج 1
+	انتج 2
+م = عداد()
+اطبع("النوع:", نوع(م))
+حاول:
+	اطبع(م.التالي)
+خلل خطأ_صفة ك خ:
+	اطبع("التالي غائب")
+حاول:
+	اطبع(م.ارسال)
+خلل خطأ_صفة ك خ:
+	اطبع("ارسال غائب")
+حاول:
+	اطبع(م.اغلاق)
+خلل خطأ_صفة ك خ:
+	اطبع("اغلاق غائب")
+حاول:
+	اطبع(م.ارم)
+خلل خطأ_صفة ك خ:
+	اطبع("ارم غائب")
+حاول:
+	اطبع(م.عنصر)
+خلل خطأ_صفة ك خ:
+	اطبع("عنصر غائب")
+حاول:
+	اطبع(م.قيمة)
+خلل خطأ_صفة ك خ:
+	اطبع("قيمة غائب")
+مجموع = 0
+لكل ع في م:
+	مجموع += ع
+اطبع("اول تكرار:", مجموع)
+مجموع = 0
+لكل ع في م:
+	مجموع += ع
+اطبع("ثاني تكرار:", مجموع)
+اطبع("انتهى")

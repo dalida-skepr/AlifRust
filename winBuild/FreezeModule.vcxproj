@@ -35,6 +35,11 @@
     </ClCompile>
     <ClCompile Include="..\rust-port\types\bridges.cpp">
       <ObjectFileName>$(IntDir)rust_rust-port_types_bridges.obj</ObjectFileName>
+      <!-- نفس تعريف AlifCore لهذا الملف وحده: تخطيط AlifTypeObject الذي تُؤكّده
+           مرآة رست يجب أن يكون تخطيطًا واحدًا في الحل، وهذا المشروع يُبنى بـ
+           ALIF_NO_ENABLE_SHARED بينما AlifCore بـALIF_ENABLE_SHARED. التعريف
+           على الملف لا على المشروع، فبقية الملفات تبقى كما هي. -->
+      <PreprocessorDefinitions>%(PreprocessorDefinitions);ALIF_ENABLE_SHARED</PreprocessorDefinitions>
     </ClCompile>
     <ClCompile Include="..\rust-port\types\types_switch.cpp">
       <ObjectFileName>$(IntDir)rust_rust-port_types_types_switch.obj</ObjectFileName>
@@ -219,7 +224,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>ALIF_FREEZEMODULE_TOOL=1;ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;WIN32;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
       <LanguageStandard>stdcpp20</LanguageStandard>
@@ -242,7 +247,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>ALIF_FREEZEMODULE_TOOL=1;ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;WIN32;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <AdditionalOptions>/utf-8 /Ob3 %(AdditionalOptions)</AdditionalOptions>
@@ -259,7 +264,7 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>ALIF_FREEZEMODULE_TOOL=1;ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;ALIF_NO_ENABLE_SHARED;ALIF_BUILD_CORE;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;ALIF_NO_ENABLE_SHARED;ALIF_BUILD_CORE;_DEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalIncludeDirectories>..\source\Alif;..\source\AlifCore\Include\Core;..\source\AlifCore\Include\Main;..\source\AlifCore\Include\Main\Atomics;..\source\AlifCore\Include\Main\StringLib;..\source\AlifCore\Include\Main\FrozenModules;..\source\AlifCore\Include\Main\mimalloc;..\source\AlifCore\Include\Main\mimalloc\mimalloc;..\source\Windows;..\source\Modules\_io;..\source\Modules\_io\clinic;..\source\AlifCore\Objects\clinic;..\source\Modules\clinic</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
@@ -292,7 +297,7 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>ALIF_FREEZEMODULE_TOOL=1;ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;ALIF_NO_ENABLE_SHARED;ALIF_BUILD_CORE;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>ALIF_RUST_RUNTIME=1;ALIF_RUST_USTR=1;ALIF_NO_ENABLE_SHARED;ALIF_BUILD_CORE;NDEBUG;_CONSOLE;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalIncludeDirectories>..\source\Alif;..\source\AlifCore\Include\Core;..\source\AlifCore\Include\Main;..\source\AlifCore\Include\Main\Atomics;..\source\AlifCore\Include\Main\StringLib;..\source\AlifCore\Include\Main\FrozenModules;..\source\AlifCore\Include\Main\mimalloc;..\source\AlifCore\Include\Main\mimalloc\mimalloc;..\source\Windows;..\source\Modules\_io;..\source\Modules\_io\clinic;..\source\AlifCore\Objects\clinic;..\source\Modules\clinic</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>

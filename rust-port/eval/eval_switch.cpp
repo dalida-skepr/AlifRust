@@ -29,6 +29,19 @@ extern "C" int alifRustC_eval_installEvalFrame(void*);
 // Measured on an empty program before this: six frames entered the C++ loop, from
 // alifEval_evalCode (2), builtin___buildClass__ (3) and alifObject_callFunctionVa
 // (1), all with throwflag 0.
+extern "C" void alifEval_setRustHook(void (*)(void));
+extern "C" void alifEvalRust_ensureHook(void);
+
+// Registered by a static constructor, which runs before main on both compilers.
+// A weak symbol was how this used to work; MSVC cannot express it, and compiling
+// the call out on one platform is how the Windows build lost the hook entirely.
+namespace {
+struct HookRegistration {
+	HookRegistration() { alifEval_setRustHook(&alifEvalRust_ensureHook); }
+};
+HookRegistration hookRegistration;
+}
+
 extern "C" void alifEvalRust_ensureHook(void) {
 	static bool done = false;
 	if (done) {

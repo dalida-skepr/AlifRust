@@ -1,0 +1,11 @@
+# DEFECT-PIN: text membership is not a substring test in either build. This program asserts the
+# broken answer so the port is held to the reference, and it will pass forever: re-derive it the
+# day `في` on text searches substrings. The working test is اوجد, which returns an index.
+س = "الخطأ هنا"
+اطبع("حرف واحد:", "خ" في س)
+اطبع("كلمة كاملة:", "خطأ" في س)
+اطبع("النص نفسه:", "بابا" في "بابا")
+اطبع("فارغ:", "" في س)
+اطبع("ليس في:", "خطأ" ليس في س)
+اطبع("اوجد يعمل:", س.اوجد("خطأ"), س.اوجد("غائب"))
+اطبع("انتهى")

@@ -9,8 +9,15 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution 
 	EndProjectSection
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "alif", "Alif.vcxproj", "{6F25B086-E62D-482D-832F-C548413D585C}"
+	ProjectSection(ProjectDependencies) = postProject
+		{8604DB0E-C2A6-49F6-BE9B-755878FDA8F8} = {8604DB0E-C2A6-49F6-BE9B-755878FDA8F8}
+		{CAE31879-3181-4178-8581-FEF6A839652D} = {CAE31879-3181-4178-8581-FEF6A839652D}
+	EndProjectSection
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "AlifCore", "AlifCore.vcxproj", "{8604DB0E-C2A6-49F6-BE9B-755878FDA8F8}"
+	ProjectSection(ProjectDependencies) = postProject
+		{CAE31879-3181-4178-8581-FEF6A839652D} = {CAE31879-3181-4178-8581-FEF6A839652D}
+	EndProjectSection
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "FreezeModule", "FreezeModule.vcxproj", "{CAE31879-3181-4178-8581-FEF6A839652D}"
 EndProject

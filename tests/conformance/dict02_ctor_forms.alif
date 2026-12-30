@@ -1,2 +1,3 @@
+# DEFECT-PIN: one constructor form answers خطأ_نظام "قام بالإرجاع بدون ضبط خطأ". Re-derive when it raises a typed error.
 ق = قاموس()
 اطبع(ق)
