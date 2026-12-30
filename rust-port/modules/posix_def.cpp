@@ -123,7 +123,9 @@ void* alifRustC_posixState(AlifObject* _module) {
 }
 
 AlifObject* alifRustC_posixStatResultType(void) {
-	_alifRustStatResultDesc_.name = "واجهة_نظام_يونكس.نتيجة_الحالة";
+	/* النسب كما في المرجع: النوع يُعرض `نظام_التشغيل.نتيجة_الحالة` حتى لو كان
+	   اسم الوحدة `واجهة_نظام_يونكس`. المقارنة في objmod14 تقيس هذا النص. */
+	_alifRustStatResultDesc_.name = "نظام_التشغيل.نتيجة_الحالة";
 	_alifRustStatResultDesc_.fields[7].name = _alifStructSequenceUnnamedField_;
 	_alifRustStatResultDesc_.fields[8].name = _alifStructSequenceUnnamedField_;
 	_alifRustStatResultDesc_.fields[9].name = _alifStructSequenceUnnamedField_;

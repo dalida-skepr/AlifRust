@@ -389,6 +389,12 @@ So, for any script the pipeline invokes:
   it produced `4096 5000 511 7047` against the expected `4096 0 2047 7047`, and the same trick in
   `gallop_left` produced `4096 0 6023 2047`. Choose a value the data cannot produce, not the value
   that looks obviously broken.
+- **A symbol with no call site can still be live: method tables hold addresses.** Random, Time and
+  Codecs showed "5 symbols, 0 called" in a call-site census while sabotaging one Rust function in each
+  changed `mod02`/`mod03`/`mod04` output. Their functions are registered by address in `AlifMethodDef`
+  and `AlifModuleDefSlot`, so no `call` instruction ever targets them. A census that counts calls only
+  must also count addresses taken in data, or it declares live families dead - and a family declared
+  dead gets "fixed" twice.
 - **A test shape can look like two runs and be one.** `objlist43_gallop_runs` concatenated 0..2047
   and 5000..7047 and called it two runs; to `count_run` that is a single ascending run, so no merge
   ever happens and instrumenting `merge_lo` recorded zero calls while the program passed. The shape
