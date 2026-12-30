@@ -8,6 +8,18 @@
 
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_astSafeMultiply(void*, void*);
+void* alifRustRun_astSafePower(void*, void*);
+void* alifRustRun_astSafeMod(void*, void*);
+int64_t alifRustRun_astCheckComplexity(void*, int64_t);
+int32_t alifRustRun_astMakeConst(void*, void*, void*);
+int32_t alifRustRun_astFoldUnaryOp(void*, void*, void*);
+void* alifRustRun_astUnaryNot(void*);
+}
+#endif
+
 class AlifASTOptimizeState { // 10
 public:
 	AlifIntT optimize{};
@@ -31,7 +43,8 @@ public:
         --(ST)->recursionDepth; \
     } while(0)
 
-static AlifIntT make_const(ExprTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT make_const_cpp(ExprTy _node,
 	AlifObject* _val, AlifASTMem* _astMem) { // 32
 	// Even if no new value was calculated, make_const may still
 	// need to clear an error (e.g. for division by zero)
@@ -51,6 +64,15 @@ static AlifIntT make_const(ExprTy _node,
 	_node->V.constant.val = _val;
 	return 1;
 }
+#endif
+
+static AlifIntT make_const(ExprTy _node, AlifObject* _val, AlifASTMem* _astMem) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astMakeConst((void*)_node, (void*)_val, (void*)_astMem);
+#else
+	return make_const_cpp(_node, _val, _astMem);
+#endif
+}
 
 #define COPY_NODE(_to, _from) (memcpy((_to), (_from), sizeof(Expr)))
 
@@ -65,13 +87,24 @@ static AlifIntT has_starred(ASDLExprSeq* _elts) { // 56
 	return 0;
 }
 
-static AlifObject* unary_not(AlifObject* _v) { // 70
+#ifndef ALIF_RUST_RUNTIME
+static AlifObject* unary_not_cpp(AlifObject* _v) { // 70
 	AlifIntT r = alifObject_isTrue(_v);
 	if (r < 0) return nullptr;
 	return alifBool_fromLong(!r);
 }
+#endif
 
-static AlifIntT fold_unaryOp(ExprTy _node,
+static AlifObject* unary_not(AlifObject* _v) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_astUnaryNot((void*)_v);
+#else
+	return unary_not_cpp(_v);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT fold_unaryOp_cpp(ExprTy _node,
 	AlifASTMem* _astMem, AlifASTOptimizeState* _state) { // 79
 	ExprTy arg = _node->V.unaryOp.operand;
 
@@ -125,14 +158,44 @@ static AlifIntT fold_unaryOp(ExprTy _node,
 	AlifObject* newval = ops[_node->V.unaryOp.op](arg->V.constant.val);
 	return make_const(_node, newval, _astMem);
 }
+#endif
+
+static AlifIntT fold_unaryOp(ExprTy _node, AlifASTMem* _astMem, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldUnaryOp((void*)_node, (void*)_astMem, (void*)_state);
+#else
+	return fold_unaryOp_cpp(_node, _astMem, _state);
+#endif
+}
 
 #ifdef ALIF_RUST_RUNTIME
 extern "C" {
 void* alifRustRun_astSafeMultiply(void*, void*);
-void* alifRustRun_astSafePower(void*, void*);
-void* alifRustRun_astSafeMod(void*, void*);
-int64_t alifRustRun_astCheckComplexity(void*, int64_t);
+int32_t alifRustRun_astMakeConst(void*, void*, void*);
+int32_t alifRustRun_astFoldUnaryOp(void*, void*, void*);
+void* alifRustRun_astUnaryNot(void*);
 }
+
+extern "C" AlifIntT alifRustC_astMemListAdd(void* _m, void* _v) {
+	return alifASTMem_listAddAlifObj((AlifASTMem*)_m, (AlifObject*)_v);
+}
+
+extern "C" void alifRustC_astErrClear(void) { alifErr_clear(); }
+
+extern "C" void* alifRustC_astNumInvert(void* _v) { return (void*)alifNumber_invert((AlifObject*)_v); }
+extern "C" void* alifRustC_astNumPositive(void* _v) { return (void*)alifNumber_positive((AlifObject*)_v); }
+extern "C" void* alifRustC_astNumNegative(void* _v) { return (void*)alifNumber_negative((AlifObject*)_v); }
+
+extern "C" int64_t alifRustC_astSeqLen(void* _s) { return (int64_t)ASDL_SEQ_LEN((ASDLExprSeq*)_s); }
+extern "C" int64_t alifRustC_astSeqGet(void* _s, int64_t _i) { return (int64_t)(intptr_t)ASDL_SEQ_GET((ASDLExprSeq*)_s, (AlifSizeT)_i); }
+extern "C" void alifRustC_astSeqSet(void* _s, int64_t _i, int64_t _v) { ASDL_SEQ_SET((ASDLExprSeq*)_s, (AlifSizeT)_i, (ExprTy)(intptr_t)_v); }
+
+extern "C" int32_t alifRustC_astIsTrue(void* _v) { return alifObject_isTrue((AlifObject*)_v); }
+extern "C" void* alifRustC_astBoolFromLong(int32_t _v) { return (void*)alifBool_fromLong(_v); }
+extern "C" void alifRustC_astDecRef(void* _v) { ALIF_DECREF((AlifObject*)_v); }
+extern "C" void* alifRustC_astTrue(void) { return (void*)ALIF_TRUE; }
+extern "C" void* alifRustC_astFalse(void) { return (void*)ALIF_FALSE; }
+extern "C" int64_t alifRustC_astExprSize(void) { return (int64_t)sizeof(Expr); }
 
 /* جسور الطيّ: ما ينقص الكائنات المشتركة (isPositive، bytes، عمليات الأعداد). */
 extern "C" AlifIntT alifRustC_astLongIsPositive(void* _v) {
