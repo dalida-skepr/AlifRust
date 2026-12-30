@@ -654,7 +654,184 @@ pub fn stmt_offsets() -> [usize; STMT_LAYOUT_FIELDS] {
     ]
 }
 
-pub const AST_LAYOUT_FIELDS: usize = 185;
+// Module: 4 variants, 5 fields, 12 asserted offsets.
+pub const MODULE_UNION_BYTES: usize = 16;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ModuleModuleVariant {
+    pub body: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ModuleInteractiveVariant {
+    pub body: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ModuleExpressionVariant {
+    pub body: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ModuleFunctionTypeVariant {
+    pub argTypes: *mut c_void,
+    pub returns: *mut c_void,
+}
+
+#[repr(C)]
+pub union ModuleVUnion {
+    pub module: ModuleModuleVariant,
+    pub interactive: ModuleInteractiveVariant,
+    pub expression: ModuleExpressionVariant,
+    pub functionType: ModuleFunctionTypeVariant,
+    pub raw: [u8; MODULE_UNION_BYTES],
+}
+
+#[repr(C)]
+pub struct ModuleMirror {
+    pub kind: i32,
+    pub _pad: i32,
+    pub v: ModuleVUnion,
+}
+
+pub const MODULE_LAYOUT_FIELDS: usize = 12;
+
+pub fn module_offsets() -> [usize; MODULE_LAYOUT_FIELDS] {
+    [
+        core::mem::size_of::<ModuleMirror>(),
+        core::mem::offset_of!(ModuleMirror, kind),
+        core::mem::offset_of!(ModuleMirror, v),
+        core::mem::offset_of!(ModuleMirror, v) + core::mem::offset_of!(ModuleVUnion, module),
+        core::mem::offset_of!(ModuleMirror, v) + core::mem::offset_of!(ModuleVUnion, module) + core::mem::offset_of!(ModuleModuleVariant, body),
+        core::mem::offset_of!(ModuleMirror, v) + core::mem::offset_of!(ModuleVUnion, interactive),
+        core::mem::offset_of!(ModuleMirror, v) + core::mem::offset_of!(ModuleVUnion, interactive) + core::mem::offset_of!(ModuleInteractiveVariant, body),
+        core::mem::offset_of!(ModuleMirror, v) + core::mem::offset_of!(ModuleVUnion, expression),
+        core::mem::offset_of!(ModuleMirror, v) + core::mem::offset_of!(ModuleVUnion, expression) + core::mem::offset_of!(ModuleExpressionVariant, body),
+        core::mem::offset_of!(ModuleMirror, v) + core::mem::offset_of!(ModuleVUnion, functionType),
+        core::mem::offset_of!(ModuleMirror, v) + core::mem::offset_of!(ModuleVUnion, functionType) + core::mem::offset_of!(ModuleFunctionTypeVariant, argTypes),
+        core::mem::offset_of!(ModuleMirror, v) + core::mem::offset_of!(ModuleVUnion, functionType) + core::mem::offset_of!(ModuleFunctionTypeVariant, returns),
+    ]
+}
+
+// Excepthandler: 1 variants, 3 fields, 11 asserted offsets.
+pub const EXCEPTHANDLER_UNION_BYTES: usize = 24;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ExcepthandlerExceptHandlerVariant {
+    pub r#type: *mut c_void,
+    pub name: *mut c_void,
+    pub body: *mut c_void,
+}
+
+#[repr(C)]
+pub union ExcepthandlerVUnion {
+    pub exceptHandler: ExcepthandlerExceptHandlerVariant,
+    pub raw: [u8; EXCEPTHANDLER_UNION_BYTES],
+}
+
+#[repr(C)]
+pub struct ExcepthandlerMirror {
+    pub kind: i32,
+    pub _pad: i32,
+    pub v: ExcepthandlerVUnion,
+    pub lineNo: i32,
+    pub colOffset: i32,
+    pub endLineNo: i32,
+    pub endColOffset: i32,
+}
+
+pub const EXCEPTHANDLER_LAYOUT_FIELDS: usize = 11;
+
+pub fn excepthandler_offsets() -> [usize; EXCEPTHANDLER_LAYOUT_FIELDS] {
+    [
+        core::mem::size_of::<ExcepthandlerMirror>(),
+        core::mem::offset_of!(ExcepthandlerMirror, kind),
+        core::mem::offset_of!(ExcepthandlerMirror, lineNo),
+        core::mem::offset_of!(ExcepthandlerMirror, colOffset),
+        core::mem::offset_of!(ExcepthandlerMirror, endLineNo),
+        core::mem::offset_of!(ExcepthandlerMirror, endColOffset),
+        core::mem::offset_of!(ExcepthandlerMirror, v),
+        core::mem::offset_of!(ExcepthandlerMirror, v) + core::mem::offset_of!(ExcepthandlerVUnion, exceptHandler),
+        core::mem::offset_of!(ExcepthandlerMirror, v) + core::mem::offset_of!(ExcepthandlerVUnion, exceptHandler) + core::mem::offset_of!(ExcepthandlerExceptHandlerVariant, r#type),
+        core::mem::offset_of!(ExcepthandlerMirror, v) + core::mem::offset_of!(ExcepthandlerVUnion, exceptHandler) + core::mem::offset_of!(ExcepthandlerExceptHandlerVariant, name),
+        core::mem::offset_of!(ExcepthandlerMirror, v) + core::mem::offset_of!(ExcepthandlerVUnion, exceptHandler) + core::mem::offset_of!(ExcepthandlerExceptHandlerVariant, body),
+    ]
+}
+
+// TypeParam: 3 variants, 7 fields, 17 asserted offsets.
+pub const TYPEPARAM_UNION_BYTES: usize = 24;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct TypeParamTypeVarVariant {
+    pub name: *mut c_void,
+    pub bound: *mut c_void,
+    pub defaultValue: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct TypeParamParamSpecVariant {
+    pub name: *mut c_void,
+    pub defaultValue: *mut c_void,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct TypeParamTypeVarTupleVariant {
+    pub name: *mut c_void,
+    pub defaultValue: *mut c_void,
+}
+
+#[repr(C)]
+pub union TypeParamVUnion {
+    pub typeVar: TypeParamTypeVarVariant,
+    pub paramSpec: TypeParamParamSpecVariant,
+    pub typeVarTuple: TypeParamTypeVarTupleVariant,
+    pub raw: [u8; TYPEPARAM_UNION_BYTES],
+}
+
+#[repr(C)]
+pub struct TypeParamMirror {
+    pub kind: i32,
+    pub _pad: i32,
+    pub v: TypeParamVUnion,
+    pub lineNo: i32,
+    pub colOffset: i32,
+    pub endLineNo: i32,
+    pub endColOffset: i32,
+}
+
+pub const TYPEPARAM_LAYOUT_FIELDS: usize = 17;
+
+pub fn typeparam_offsets() -> [usize; TYPEPARAM_LAYOUT_FIELDS] {
+    [
+        core::mem::size_of::<TypeParamMirror>(),
+        core::mem::offset_of!(TypeParamMirror, kind),
+        core::mem::offset_of!(TypeParamMirror, lineNo),
+        core::mem::offset_of!(TypeParamMirror, colOffset),
+        core::mem::offset_of!(TypeParamMirror, endLineNo),
+        core::mem::offset_of!(TypeParamMirror, endColOffset),
+        core::mem::offset_of!(TypeParamMirror, v),
+        core::mem::offset_of!(TypeParamMirror, v) + core::mem::offset_of!(TypeParamVUnion, typeVar),
+        core::mem::offset_of!(TypeParamMirror, v) + core::mem::offset_of!(TypeParamVUnion, typeVar) + core::mem::offset_of!(TypeParamTypeVarVariant, name),
+        core::mem::offset_of!(TypeParamMirror, v) + core::mem::offset_of!(TypeParamVUnion, typeVar) + core::mem::offset_of!(TypeParamTypeVarVariant, bound),
+        core::mem::offset_of!(TypeParamMirror, v) + core::mem::offset_of!(TypeParamVUnion, typeVar) + core::mem::offset_of!(TypeParamTypeVarVariant, defaultValue),
+        core::mem::offset_of!(TypeParamMirror, v) + core::mem::offset_of!(TypeParamVUnion, paramSpec),
+        core::mem::offset_of!(TypeParamMirror, v) + core::mem::offset_of!(TypeParamVUnion, paramSpec) + core::mem::offset_of!(TypeParamParamSpecVariant, name),
+        core::mem::offset_of!(TypeParamMirror, v) + core::mem::offset_of!(TypeParamVUnion, paramSpec) + core::mem::offset_of!(TypeParamParamSpecVariant, defaultValue),
+        core::mem::offset_of!(TypeParamMirror, v) + core::mem::offset_of!(TypeParamVUnion, typeVarTuple),
+        core::mem::offset_of!(TypeParamMirror, v) + core::mem::offset_of!(TypeParamVUnion, typeVarTuple) + core::mem::offset_of!(TypeParamTypeVarTupleVariant, name),
+        core::mem::offset_of!(TypeParamMirror, v) + core::mem::offset_of!(TypeParamVUnion, typeVarTuple) + core::mem::offset_of!(TypeParamTypeVarTupleVariant, defaultValue),
+    ]
+}
+
+pub const AST_LAYOUT_FIELDS: usize = 225;
 
 /// Every offset the mirror believes, Expr block first, then Stmt.
 pub fn ast_mirror_offsets() -> [usize; AST_LAYOUT_FIELDS] {
@@ -662,5 +839,8 @@ pub fn ast_mirror_offsets() -> [usize; AST_LAYOUT_FIELDS] {
     let mut i = 0;
     for v in expr_offsets() { out[i] = v; i += 1; }
     for v in stmt_offsets() { out[i] = v; i += 1; }
+    for v in module_offsets() { out[i] = v; i += 1; }
+    for v in excepthandler_offsets() { out[i] = v; i += 1; }
+    for v in typeparam_offsets() { out[i] = v; i += 1; }
     out
 }
