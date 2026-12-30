@@ -38,6 +38,8 @@ extern "C" {
     fn alifRustC_ustrMaxUnicode() -> u32;
     fn alifRustC_ustrAllocCompact(size: i64, char_size: i32, struct_size: u32) -> P;
     fn alifRustC_ustrSetState(o: P, size: i64, kind: i32, ascii: i32);
+    fn alifRustC_ustrIsPrintable(ch: u32) -> i32;
+    fn alifRustC_ustrReprEscape(src: P, dst: P, quote: u32);
     fn alifRustC_ustrData(o: P) -> *const c_void;
     fn alifRustC_ustrDataMut(o: P) -> *mut c_void;
     fn alifRustC_systemError() -> *mut c_void;
@@ -679,6 +681,83 @@ pub unsafe extern "C" fn alifRustUStr_new(size: i64, max_char: u32) -> P {
     alifRustC_ustrSetState(obj, size, kind, is_ascii);
     alifRustC_ustrWriteChar(obj, size, 0);
     obj
+}
+
+/// `uStr_repr`: عدّ الإخراج، واختيار علامة التنصيص، وقرار الهروب.
+///
+/// الهروب نفسه (ucs1/2/4Lib_repr) ونسخ المحارف في ++C عبر جسرين؛ القرار هنا.
+/// الإثبات: تخريب موضع علامة الإغلاق (نوع ١) أسقط ١٠٠ برنامج قبل النقل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_repr(s: P) -> P {
+    let isize = alifRustC_ustrLen(s);
+    let ikind = alifRustC_ustrKind(s);
+    let mut osize: i64 = 0;
+    let mut maxch: u32 = 127;
+    let mut squote: i64 = 0;
+    let mut dquote: i64 = 0;
+    let mut i: i64 = 0;
+    while i < isize {
+        let ch = alifRustC_ustrReadChar(s, i);
+        let mut incr: i64 = 1;
+        match ch {
+            0x27 => squote += 1,
+            0x22 => dquote += 1,
+            0x5c | 0x09 | 0x0d | 0x0a => incr = 2,
+            _ => {
+                if ch < 0x20 || ch == 0x7f {
+                    incr = 4;
+                } else if ch < 0x7f {
+                } else if alifRustC_ustrIsPrintable(ch) != 0 {
+                    if ch > maxch {
+                        maxch = ch;
+                    }
+                } else if ch < 0x100 {
+                    incr = 4;
+                } else if ch < 0x10000 {
+                    incr = 6;
+                } else {
+                    incr = 10;
+                }
+            }
+        }
+        let _ = ikind;
+        if osize > alifRustC_sizeTMax() - incr {
+            alifRustC_errSetString(
+                alifRustC_excOverflowError(),
+                c"النص طويل جداً ولا يمكن طباعته او إنشاء عرض له".as_ptr(),
+            );
+            return null_mut();
+        }
+        osize += incr;
+        i += 1;
+    }
+
+    let mut quote: u32 = 0x27;
+    let mut changed: i32 = if osize != isize { 1 } else { 0 };
+    if squote != 0 {
+        changed = 1;
+        if dquote != 0 {
+            osize += squote;
+        } else {
+            quote = 0x22;
+        }
+    }
+    osize += 2;
+
+    let repr = alifRustC_ustrNew(osize, maxch);
+    if repr.is_null() {
+        return null_mut();
+    }
+
+    if changed == 0 {
+        alifRustC_ustrWriteChar(repr, 0, quote);
+        alifRustC_ustrFastCopy(repr, 1, s, 0, isize);
+        alifRustC_ustrWriteChar(repr, osize - 1, quote);
+    } else {
+        alifRustC_ustrReprEscape(s, repr, quote);
+    }
+
+    repr
 }
 
 #[no_mangle]

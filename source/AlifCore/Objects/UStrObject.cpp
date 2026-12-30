@@ -5889,97 +5889,37 @@ static AlifObject* uStr_rpartition(AlifObject* _self, AlifObject* _sep) { // 129
 
 
 
-static AlifObject* uStr_repr(AlifObject* _UStr) { // 12621
-	AlifSizeT isize = ALIFUSTR_GET_LENGTH(_UStr);
-	const void* idata = ALIFUSTR_DATA(_UStr);
+/* ---- جسرا uStr_repr: ما لا يراه رست من التخطيط ---- */
 
-	/* Compute length of output, quote characters, and
-	   maximum character */
-	AlifSizeT osize = 0;
-	AlifUCS4 maxch = 127;
-	AlifSizeT squote = 0;
-	AlifSizeT dquote = 0;
-	AlifIntT ikind = ALIFUSTR_KIND(_UStr);
-	for (AlifSizeT i = 0; i < isize; i++) {
-		AlifUCS4 ch = ALIFUSTR_READ(ikind, idata, i);
-		AlifSizeT incr = 1;
-		switch (ch) {
-		case '\'': squote++; break;
-		case '"':  dquote++; break;
-		case '\\': case '\t': case '\r': case '\n':
-			incr = 2;
-			break;
-		default:
-			/* Fast-path ASCII */
-			if (ch < ' ' || ch == 0x7f)
-				incr = 4; /* \xHH */
-			else if (ch < 0x7f)
-				;
-			else if (ALIF_USTR_ISPRINTABLE(ch))
-				maxch = (ch > maxch) ? ch : maxch;
-			else if (ch < 0x100)
-				incr = 4; /* \xHH */
-			else if (ch < 0x10000)
-				incr = 6; /* \uHHHH */
-			else
-				incr = 10; /* \uHHHHHHHH */
-		}
-		if (osize > ALIF_SIZET_MAX - incr) {
-			alifErr_setString(_alifExcOverflowError_,
-				"النص طويل جداً ولا يمكن طباعته او إنشاء عرض له");
-			return nullptr;
-		}
-		osize += incr;
-	}
-
-	AlifUCS4 quote = '\'';
-	AlifIntT changed = (osize != isize);
-	if (squote) {
-		changed = 1;
-		if (dquote)
-			/* Both squote and dquote present. Use squote,
-			   and escape them */
-			osize += squote;
-		else
-			quote = '"';
-	}
-	osize += 2;   /* quotes */
-
-	AlifObject* repr = alifUStr_new(osize, maxch);
-	if (repr == nullptr)
-		return nullptr;
-	AlifIntT okind = ALIFUSTR_KIND(repr);
-	void* odata = ALIFUSTR_DATA(repr);
-
-	if (!changed) {
-		ALIFUSTR_WRITE(okind, odata, 0, quote);
-
-		_alifUStr_fastCopyCharacters(repr, 1,
-			_UStr, 0,
-			isize);
-
-		ALIFUSTR_WRITE(okind, odata, osize - 1, quote);
-	}
-	else {
-		switch (okind) {
-		case AlifUStrKind_::AlifUStr_1Byte_Kind:
-			ucs1Lib_repr(_UStr, quote, (AlifUCS1*)odata);
-			break;
-		case AlifUStrKind_::AlifUStr_2Byte_Kind:
-			ucs2Lib_repr(_UStr, quote, (AlifUCS2*)odata);
-			break;
-		default:
-			ucs4Lib_repr(_UStr, quote, (AlifUCS4*)odata);
-		}
-	}
-
-	return repr;
+extern "C" int32_t alifRustC_ustrIsPrintable(uint32_t _ch);
+int32_t alifRustC_ustrIsPrintable(uint32_t _ch) {
+	return ALIF_USTR_ISPRINTABLE((AlifUCS4)_ch) ? 1 : 0;
 }
 
+/* كتابة الهروب بالحرف المناسب لنوع الهدف. الحروف الثلاثة (ucs1/2/4Lib_repr)
+   معرَّفة في هذا الملف، فلا تُرى من ملف جسر آخر. */
+extern "C" void alifRustC_ustrReprEscape(AlifObject*, AlifObject*, uint32_t);
+void alifRustC_ustrReprEscape(AlifObject* _src, AlifObject* _dst, uint32_t _quote) {
+	void* odata = ALIFUSTR_DATA(_dst);
+	switch (ALIFUSTR_KIND(_dst)) {
+	case AlifUStrKind_::AlifUStr_1Byte_Kind:
+		ucs1Lib_repr(_src, (AlifUCS4)_quote, (AlifUCS1*)odata);
+		break;
+	case AlifUStrKind_::AlifUStr_2Byte_Kind:
+		ucs2Lib_repr(_src, (AlifUCS4)_quote, (AlifUCS2*)odata);
+		break;
+	default:
+		ucs4Lib_repr(_src, (AlifUCS4)_quote, (AlifUCS4*)odata);
+	}
+}
 
+extern "C" AlifObject* alifRustUStr_repr(AlifObject*); // rust-port/ustr/src/lib.rs
 
-
-
+static AlifObject* uStr_repr(AlifObject* _UStr) { // 12621
+	/* المنطق في رست: عدّ الإخراج، واختيار علامة التنصيص، وقرار الهروب.
+	   مُبرهن بتخريب موضع علامة الإغلاق (نوع ١): أسقط ١٠٠ برنامج قبل النقل. */
+	return alifRustUStr_repr(_UStr);
+}
 
 static AlifObject* uStr_splitImpl(AlifObject* _self,
 	AlifObject* _sep, AlifSizeT _maxSplit) { // 12838
