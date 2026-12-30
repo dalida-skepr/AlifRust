@@ -1094,3 +1094,19 @@ Two rules follow.
 
 Before trusting a build claim on `main`, check the run, not the tree:
 `actions/workflows/<id>/runs?branch=main` and read the conclusion.
+
+## A delta smaller than its own control is not a measurement
+
+The benchmark harness measured against itself - the same binary in both slots,
+seven rounds - and the noise floor is about **1% on a TOTAL median** and about
+**3% on a single program's median**, with individual ranges far wider because of
+outliers. So:
+
+- a TOTAL delta under 1% is not reported and not attributed to a change;
+- a single-program delta under 3% is not read as an effect;
+- anything above that is reported with its range and the canary run beside it;
+- sabotage proofs are unaffected: a crash versus a clean run is not a measurement.
+
+This is the profile rule one level down. A number without its profile is a
+rumour, and so is a delta smaller than its own control. A family-level ratio is
+usually large enough to clear the floor; say so rather than assume it.
