@@ -6159,6 +6159,7 @@ AlifIntT alifUStrWriter_prepareKindInternal(AlifUStrWriter* _writer, AlifIntT _k
 extern "C" int32_t alifRustUStr_writerWriteChar(void*, uint32_t);
 extern "C" int32_t alifRustUStr_writerWriteStr(void*, void*);
 extern "C" int32_t alifRustUStr_writerWriteString(void*, const char*, int64_t);
+extern "C" int32_t alifRustUStr_writerWriteReprStr(void*, void*);
 #endif
 
 /* صار دالة حقيقية لا `static inline`: الجسور لا تصل إلى الدوال الساكنة، وهذه
@@ -6229,6 +6230,11 @@ AlifIntT alifUStrWriter_writeRepr(AlifUStrWriter* _writer, AlifObject* _obj) { /
 		return _alifLong_formatWriter((AlifUStrWriter*)_writer, _obj, 10, 0);
 	}
 
+#if defined(ALIF_RUST_USTR)
+	/* التمثيل إلى رست؛ حالة AlifLong أعلاه بقيت هنا لأن كاتب الأعداد في
+	   حزمة runtime، ونداؤها من حزمة النص يعبر بين حزمتين. */
+	return (AlifIntT)alifRustUStr_writerWriteReprStr((void*)_writer, (void*)_obj);
+#else
 	AlifObject* repr = alifObject_repr(_obj);
 	if (repr == nullptr) {
 		return -1;
@@ -6237,6 +6243,7 @@ AlifIntT alifUStrWriter_writeRepr(AlifUStrWriter* _writer, AlifObject* _obj) { /
 	AlifIntT res = _alifUStrWriter_writeStr((AlifUStrWriter*)_writer, repr);
 	ALIF_DECREF(repr);
 	return res;
+#endif
 }
 
 

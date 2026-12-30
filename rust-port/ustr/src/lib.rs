@@ -2802,3 +2802,17 @@ pub unsafe extern "C" fn alifRustUStr_writerWriteBytesAt(
         at += 1;
     }
 }
+
+/// `alifUStrWriter_writeRepr`: مسار التمثيل وحده. حالة `AlifLong` الخاصة تبقى
+/// في ++C، لأن كاتب الأعداد الصحيحة يعيش في حزمة runtime، ونداؤها من هنا يعبر
+/// بين حزمتين لا بين طبقتين. التمثيل يُبنى ثم يُكتب ثم يُخفَّض - كما في ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_writerWriteReprStr(w: *mut c_void, obj: P) -> i32 {
+    let repr = alifRustC_objectRepr(obj);
+    if repr.is_null() {
+        return -1;
+    }
+    let res = alifRustUStr_writerWriteStr(w, repr);
+    alifRustC_xdecref(repr);
+    res
+}
