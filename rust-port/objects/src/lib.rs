@@ -409,3 +409,99 @@ pub unsafe extern "C" fn alifRustObjects_checkDictObjectOffsets() {
         i += 1;
     }
 }
+
+/// عنوان أول مدخل في جدول المفاتيح: `_dk_entries` في ++C =
+/// `indices + (1 << log2IndexBytes)` بايتًا.
+#[inline]
+unsafe fn dk_entries(keys: *const DictKeysObject) -> *mut u8 {
+    (*keys).indices.as_ptr() as *mut u8
+}
+
+#[inline]
+unsafe fn entries_base(keys: *const DictKeysObject) -> *mut u8 {
+    dk_entries(keys).add(1usize << (*keys).log2_index_bytes)
+}
+
+/// `_alifDict_next` بجسمه: يمرّ على القاموس من موضع ويعيد مفتاحًا وقيمة وهاشًا.
+/// فحص النوع (`ALIFDICT_CHECK`) يبقى في ++C، والمرور هنا عبر معقود الإزاحات.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_dictNext(
+    op: *mut c_void,
+    ppos: *mut AlifSizeT,
+    pkey: *mut *mut c_void,
+    pvalue: *mut *mut c_void,
+    phash: *mut u64,
+) -> i32 {
+    let base = op as *mut u8;
+    let used = *(base.add(DICT_OFF_USED) as *const AlifSizeT);
+    let keys = *(base.add(DICT_OFF_KEYS) as *const *mut DictKeysObject);
+    let values = *(base.add(DICT_OFF_VALUES) as *const *mut u8);
+    let mut i = *ppos;
+    let key: *mut c_void;
+    let value: *mut c_void;
+    let hash: u64;
+
+    if !values.is_null() {
+        // قاموس مشطور: ترتيب الإدراج يعطي فهرسًا في مصفوفة القيم.
+        if i < 0 || i >= used {
+            return 0;
+        }
+        let capacity = *(values.add(VALUES_OFF_CAPACITY)) as usize;
+        let order = values.add(VALUES_OFF_VALUES + capacity * core::mem::size_of::<*mut c_void>());
+        let index = *(order.add(i as usize)) as usize;
+        let slot = values
+            .add(VALUES_OFF_VALUES)
+            .add(index * core::mem::size_of::<*mut c_void>()) as *const *mut c_void;
+        value = *slot;
+        let entry = entries_base(keys).add(index * core::mem::size_of::<DictUStrEntry>())
+            as *const DictUStrEntry;
+        let key_slot = entry as *const core::sync::atomic::AtomicPtr<c_void>;
+        key = (*key_slot).load(core::sync::atomic::Ordering::Acquire);
+        hash = alifRustC_dictUStrHash(key);
+    } else {
+        let n = (*keys).nentries as AlifSizeT;
+        if i < 0 || i >= n {
+            return 0;
+        }
+        if (*keys).kind != 0 {
+            // مدخلات نصية: (مفتاح، قيمة) بلا هاش مخزَّن.
+            let stride = core::mem::size_of::<DictUStrEntry>();
+            let mut e = entries_base(keys).add((i as usize) * stride) as *const DictUStrEntry;
+            while i < n && (*e).value.is_null() {
+                e = (e as *const u8).add(stride) as *const DictUStrEntry;
+                i += 1;
+            }
+            if i >= n {
+                return 0;
+            }
+            key = (*e).key;
+            value = (*e).value;
+            hash = alifRustC_dictUStrHash(key);
+        } else {
+            let stride = core::mem::size_of::<DictKeyEntry>();
+            let mut e = entries_base(keys).add((i as usize) * stride) as *const DictKeyEntry;
+            while i < n && (*e).value.is_null() {
+                e = (e as *const u8).add(stride) as *const DictKeyEntry;
+                i += 1;
+            }
+            if i >= n {
+                return 0;
+            }
+            key = (*e).key;
+            value = (*e).value;
+            hash = (*e).hash;
+        }
+    }
+
+    *ppos = i + 1;
+    if !pkey.is_null() {
+        *pkey = key;
+    }
+    if !pvalue.is_null() {
+        *pvalue = value;
+    }
+    if !phash.is_null() {
+        *phash = hash;
+    }
+    1
+}

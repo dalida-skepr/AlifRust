@@ -248,6 +248,7 @@ static inline AlifIntT getIndex_fromOrder(AlifDictObject* _mp, AlifSizeT _i) { /
    تكشفه بدل أن يقرأ رست حقلًا في مكان آخر. */
 extern "C" void alifRustObjects_checkDictLayout(void);
 extern "C" void alifRustObjects_checkDictObjectOffsets(void);
+extern "C" AlifIntT alifRustObjects_dictNext(void*, AlifSizeT*, void**, void**, void**);
 #endif
 
 static AlifDictKeysObject* new_keysObject(AlifInterpreter* _interp,
@@ -1749,6 +1750,11 @@ AlifIntT _alifDict_next(AlifObject* _op, AlifSizeT* _ppos, AlifObject** _pKey,
 	if (!ALIFDICT_CHECK(_op))
 		return 0;
 
+#if defined(ALIF_RUST_RUNTIME)
+	/* المنقول: فحص النوع أعلاه، والمرور في رست عبر معقود إزاحات الكائن. */
+	return alifRustObjects_dictNext((void*)_op, _ppos, (void**)_pKey,
+		(void**)_pValue, (void**)_pHash);
+#else
 	mp = (AlifDictObject*)_op;
 	i = *_ppos;
 	if (ALIFDICT_HASSPLITTABLE(mp)) {
@@ -1788,6 +1794,7 @@ AlifIntT _alifDict_next(AlifObject* _op, AlifSizeT* _ppos, AlifObject** _pKey,
 			value = entryPtr->value;
 		}
 	}
+#endif
 	*_ppos = i + 1;
 	if (_pKey)
 		*_pKey = key;
