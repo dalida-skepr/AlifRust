@@ -473,7 +473,8 @@ int alifRustC_gpDictSetItemString(void* _dict, const char* _key, void* _value) {
 }
 
 void* alifRustC_gpLongFromLong(int64_t _v) {
-	return (void*)alifLong_fromLong((long)_v);
+	/* long في MSVC 32 بت: (long) هنا يُقصّ أي قيمة 64 بت بصمت. */
+	return (void*)alifLong_fromLongLong((long long)_v);
 }
 
 }
