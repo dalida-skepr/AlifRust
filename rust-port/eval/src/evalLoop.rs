@@ -2668,6 +2668,20 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackPointer = stackPointer.add(1);
             }
 
+            opcodes::DELETE_ATTR => {
+                // المرجع لا يملك حالة لهذا الأوبكود (101 TARGET بلا واحد له)،
+                // ونهاية switch عنده `ALIF_UNREACHABLE()` أي سلوك غير معرّف في
+                // الإصدار: الثنائي المشحون يتجاوزه ولا يمسّ المكدس. النقل ينقل
+                // ذلك: تقديم التعليمات وحده. عيب المرجع مسجَّل في defects/.
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+            }
+            opcodes::DICT_UPDATE => {
+                // كما فوق: يتخطّاه المرجع، فيبقى القاموس المصدر على القمة
+                // ويصير `{**أ}` هو `أ` نفسه.
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+            }
             other => unported(other),
         }
         }
