@@ -270,6 +270,10 @@ if [ "$record" = 1 ]; then
     exit 0
 fi
 echo "[$LABEL] passed: $pass  failed: $fail  skipped (no .expected): $skip"
+# المقام يُطبع مع النتيجة: رقم بلا مقام لا يُقارن برقم لين أخرى. الملفات هي
+# البرامج التي لها ملف، والانهيارات المعروفة والافتراقات تُعدّ داخل المقام.
+printf '[%s] programs: %d (files %d, skipped %d, known-crash %d, known-diff %d, regression %d)\n' \
+  "$LABEL" "$total" "$ran" "$skip" "$known" "$knowndiff" "$regress"
 if [ "$knowndiff" -gt 0 ]; then
     echo "[$LABEL] KNOWN DIFFS: $knowndiff - see scripts/conformance_known_diffs.txt; each line is a port bug with an owner"
 fi

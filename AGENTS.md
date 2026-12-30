@@ -176,6 +176,11 @@ before a measurement remains a cheap extra guard.
    benchmark on the same file (`benchmarks/parsebench/`, `./parsebench <file> 5` from `linuxBuild/build`).
 
 
+**The denominator is three directories.** `run-tests.sh` enumerates `tests/*.alif`, `examples/*.alif`
+and `tests/conformance/*.alif` (line 104), so the program count is the sum of all three - not the
+conformance corpus alone. On 2026-12-30 that was 925 programs (97 + 8 + 820), and a number quoted
+without it invites the wrong comparison.
+
 **A gate number carries its shape.** `run-tests.sh` can run sharded (`--shard N/M`), so "886 passed"
 from one shard and "886 passed" from the whole corpus are the same digits with different meanings. A
 number reported anywhere - a commit message, a handover, a review - names the script version (or says it
