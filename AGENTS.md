@@ -1043,3 +1043,30 @@ was a real defect: linux-build was failing because `linuxBuild/Makefile` had
 been hand-edited with a PATH block that `./configure` does not generate from
 Makefile.in. A red job that everyone has learned to scroll past is a check that
 cannot report.
+
+## A thread-pointer read belongs to the operating system, not to the architecture
+
+`currentThreadId` in `rust-port/eval/src/evalLoop.rs` read `fs:0` for every
+`target_arch = "x86_64"`, which is right on Linux and wrong on Windows: Windows
+x64 keeps the TEB on GS (`__readgsqword(48)`, which is what the C++ stores in the
+object header) and leaves the FS base unset, so an `fs:0` read is a read of
+address 0. That is how the Windows binary died at startup - 0xC0000005, no output,
+the faulting instruction an inlined `mov rdx, fs:[0]` in every eval-loop
+monomorphization, 488 of them in the binary.
+
+Two rules follow, and both cost a night to learn:
+
+- Gate a platform read on `target_os` as well as `target_arch`, and keep the Rust
+  and the C++ reading the same place. A refcount fast path that compares a thread
+  identity against a differently-sourced one fails quietly or corrupts, so the
+  value has to be the same value, not merely a plausible one.
+- The COFF machine type cannot tell `x86_64-pc-windows-msvc` from
+  `x86_64-unknown-linux-gnu`; both are x64. What separates them is content -
+  fs-relative versus gs-relative TLS, the producer string, `_tls_index`. A
+  per-member check that looks at the machine type answers a question nobody asked.
+
+Verify a Windows-targeted crate without a Windows box: `rustup target add
+x86_64-pc-windows-msvc`, then `cargo build --release --target
+x86_64-pc-windows-msvc`, and count the prefixes in the rlib. Before the fix the
+Windows rlib carried 488 exact `fs:[0]` reads; after it, 0 fs-prefixed loads and
+489 gs-prefixed ones.
