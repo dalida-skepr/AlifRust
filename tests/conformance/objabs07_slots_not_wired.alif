@@ -1,0 +1,33 @@
+# Three names that the dunder map gives a class and that still do not work, all identical in both
+# builds - so these are defects of the language, not of the port.
+# __جمع_ع__ (the reflected add) is defined and never runs: 5 + ع() is a type error.
+# __طرح__ is defined and never runs either, and its message names the operator as `_` instead of
+# `-` (defect ٤٠). __فهرس__ on an instance is an attribute object, not the dictionary the method
+# returns. Each line is a DEFECT-PIN: the expected output is the wrong behaviour, and it changes the
+# day the name is wired.
+# What should fail: a reflected add that starts working, a subtraction that stops being an error, a
+# message that keeps the `_` placeholder after the operator name is fixed, and a __فهرس__ that
+# starts returning the dict.
+صنف ع:
+	دالة __جمع_ع__(ذاتي, آخر):
+		ارجع "ع-معكوس"
+	دالة __طرح__(ذاتي, آخر):
+		ارجع "ع-طرح"
+	دالة __فهرس__(ذاتي):
+		ارجع {"مفتاح": "قيمة"}
+حاول:
+	اطبع("معكوس:", 5 + ع())
+خلل الخطأ ك خ:
+	اطبع("معكوس:", نوع(خ), "|", نص(خ))
+حاول:
+	اطبع("طرح:", ع() - 5)
+خلل الخطأ ك خ:
+	اطبع("طرح:", نوع(خ), "|", نص(خ))
+حاول:
+	اطبع("فهرسة:", ع()["مفتاح"])
+خلل الخطأ ك خ:
+	اطبع("فهرسة:", نوع(خ), "|", نص(خ))
+حاول:
+	اطبع("فهرس مباشر:", نوع(ع().__فهرس__))
+خلل خطأ_صفة ك خ:
+	اطبع("فهرس مباشر: خطأ_صفة")
