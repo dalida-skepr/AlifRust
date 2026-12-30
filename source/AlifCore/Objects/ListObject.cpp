@@ -1417,6 +1417,7 @@ static AlifSizeT count_run(MergeState* _ms, SortSlice* _slo, AlifSizeT _nremaini
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifSizeT gallop_left(MergeState* _ms, AlifObject* _key, AlifObject** _a, AlifSizeT _n, AlifSizeT _hint) { // 1935
 	AlifSizeT ofs_{};
 	AlifSizeT lastOfS{};
@@ -1470,7 +1471,21 @@ return ofs_;
 fail:
 return -1;
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `gallop_left` و`gallop_right` في رست: بحث بخطوات مضاعفة، لا جسور — المقارنة
+   مؤشر دالة في البنية المقلَّدة. */
+extern "C" {
+int64_t alifRustRun_listGallopLeft(void*, void*, void*, int64_t, int64_t);
+}
 
+static AlifSizeT gallop_left(MergeState* _ms, AlifObject* _key, AlifObject** _a,
+	AlifSizeT _n, AlifSizeT _hint) { // 1935
+	return (AlifSizeT)alifRustRun_listGallopLeft((void*)_ms, (void*)_key, (void*)_a,
+		(int64_t)_n, (int64_t)_hint);
+}
+#endif /* ALIF_RUST_RUNTIME */
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifSizeT gallop_right(MergeState* _ms, AlifObject* _key,
 	AlifObject** _a, AlifSizeT _n, AlifSizeT _hint) { // 2024
 	AlifSizeT ofs_{};
@@ -1526,6 +1541,17 @@ return ofs_;
 fail:
 return -1;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int64_t alifRustRun_listGallopRight(void*, void*, void*, int64_t, int64_t);
+}
+
+static AlifSizeT gallop_right(MergeState* _ms, AlifObject* _key, AlifObject** _a,
+	AlifSizeT _n, AlifSizeT _hint) { // 2024
+	return (AlifSizeT)alifRustRun_listGallopRight((void*)_ms, (void*)_key, (void*)_a,
+		(int64_t)_n, (int64_t)_hint);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 #ifndef ALIF_RUST_RUNTIME
 static void merge_init(MergeState* _ms, AlifSizeT _listSize, AlifIntT _hasKeyFunc,
@@ -1592,6 +1618,7 @@ static AlifIntT merge_getMem(MergeState* _ms, AlifSizeT _need) { // 2147
 #define MERGE_GETMEM(_ms, _need) ((_need) <= (_ms)->alloced ? 0 :   \
                                 merge_getMem(_ms, _need))
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifSizeT merge_lo(MergeState* _ms, SortSlice _ssa, AlifSizeT _na,
 	SortSlice _ssb, AlifSizeT _nb) { // 2186
 	AlifSizeT k_{};
@@ -1698,6 +1725,23 @@ CopyB:
 	sortSlice_copy(&dest_, _nb, &_ssa, 0);
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `merge_lo` في رست. `merge_getMem` تبقى في ++C لأنها تخصّص الذاكرة. */
+extern "C" {
+int64_t alifRustRun_listMergeLo(void*, void*, int64_t, void*, int64_t);
+int32_t alifRustC_listMergeGetMem(void*, int64_t);
+}
+
+int32_t alifRustC_listMergeGetMem(void* _ms, int64_t _need) {
+	return (int32_t)merge_getMem((MergeState*)_ms, (AlifSizeT)_need);
+}
+
+static AlifSizeT merge_lo(MergeState* _ms, SortSlice _ssa, AlifSizeT _na,
+	SortSlice _ssb, AlifSizeT _nb) { // 2186
+	return (AlifSizeT)alifRustRun_listMergeLo((void*)_ms, (void*)&_ssa, (int64_t)_na,
+		(void*)&_ssb, (int64_t)_nb);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static AlifSizeT merge_hi(MergeState* _ms, SortSlice _ssa, AlifSizeT _na,
 	SortSlice _ssb, AlifSizeT _nb) { // 2319
