@@ -297,3 +297,87 @@ pub unsafe extern "C" fn alifRustRun_astFoldBinOp(node: P, ast_mem: P, _state: P
     };
     alifRustRun_astMakeConst(node, new_val, ast_mem)
 }
+
+
+// ── fold_iter وfold_compare وmake_constTuple ─────────────────────────────
+const EXPR_LIST_K: i32 = 9;
+const EXPR_SET_K: i32 = 8;
+extern "C" {
+    fn alifRustC_astTupleNew(n: i64) -> P;
+    fn alifRustC_astTupleSetItem(t: P, i: i64, v: P);
+    fn alifRustC_astFrozenSetNew(t: P) -> P;
+    fn alifRustC_astRefcntAddN(o: P, n: i64);
+}
+
+/// `make_constTuple(elts)` — tuple من ثوابت، أو null لو فيه عنصر غير ثابت.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astMakeConstTuple(elts: P) -> P {
+    let n = alifRustC_astSeqLen(elts);
+    let mut i: i64 = 0;
+    while i < n {
+        let e = alifRustC_astSeqGet(elts, i) as *mut ExprMirror;
+        if (*e).kind != EXPR_CONSTANT_K {
+            return std::ptr::null_mut();
+        }
+        i += 1;
+    }
+    let new_val = alifRustC_astTupleNew(n);
+    if new_val.is_null() {
+        return std::ptr::null_mut();
+    }
+    let mut k: i64 = 0;
+    while k < n {
+        let e = alifRustC_astSeqGet(elts, k) as *mut ExprMirror;
+        let v = (*e).v.constant.val;
+        alifRustC_astRefcntAddN(v, 1);
+        alifRustC_astTupleSetItem(new_val, k, v);
+        k += 1;
+    }
+    new_val
+}
+
+/// `fold_iter(arg, astMem, state)` — قائمة في `in` تصير tuple، ومجموعة تصير frozenset.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldIter(arg: P, ast_mem: P, _state: P) -> c_int {
+    let a = arg as *mut ExprMirror;
+    let new_val: P;
+    if (*a).kind == EXPR_LIST_K {
+        let elts = (*a).v.list.elts;
+        if alifRustC_astHasStarred(elts) != 0 {
+            return 1;
+        }
+        let ctx = (*a).v.list.ctx;
+        (*a).kind = EXPR_TUPLE_K;
+        (*a).v.tuple.elts = elts;
+        (*a).v.tuple.ctx = ctx;
+        new_val = alifRustRun_astMakeConstTuple(elts);
+    } else if (*a).kind == EXPR_SET_K {
+        let t = alifRustRun_astMakeConstTuple((*a).v.set.elts);
+        new_val = if !t.is_null() {
+            let f = alifRustC_astFrozenSetNew(t);
+            alifRustC_astDecRef(t);
+            f
+        } else {
+            std::ptr::null_mut()
+        };
+    } else {
+        return 1;
+    }
+    alifRustRun_astMakeConst(arg, new_val, ast_mem)
+}
+
+/// `fold_compare(node, astMem, state)` — يحوّل حرفية `in`/`not in` قبل الطيّ.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldCompare(node: P, ast_mem: P, state: P) -> c_int {
+    let e = node as *mut ExprMirror;
+    let ops = (*e).v.compare.ops;
+    let args = (*e).v.compare.comparators;
+    let i = alifRustC_astSeqLen(ops) - 1;
+    let op = alifRustC_astSeqGet(ops, i) as i32;
+    if op == CMP_IN || op == CMP_NOTIN {
+        if alifRustRun_astFoldIter(alifRustC_astSeqGet(args, i) as P, ast_mem, state) == 0 {
+            return 0;
+        }
+    }
+    1
+}
