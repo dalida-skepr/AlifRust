@@ -513,21 +513,6 @@ extern "C" {
 // the end of this file any more.
 
 // ---- واجهة المفاتيح النصية ---------------------------------------------------
-extern "C" {
-	AlifIntT alifRustC_dict_setItem(AlifObject* _op, AlifObject* _key, AlifObject* _item) {
-		return alifDict_setItem(_op, _key, _item);
-	}
-
-	AlifIntT alifRustC_dict_delItem(AlifObject* _op, AlifObject* _key) {
-		return alifDict_delItem(_op, _key);
-	}
-
-	AlifIntT alifRustC_dict_pop(AlifObject* _op, AlifObject* _key, AlifObject** _result) {
-		return alifDict_pop(_op, _key, _result);
-	}
-
-	// الإدخال في جدول النصوص الخالدة: قد يبدّل المؤشر، فالمعامل عنوان المؤشر.
-	void alifRustC_objects_internImmortal(AlifObject** _key) {
-		_alifUStr_internImmortal(_alifInterpreter_get(), _key);
-	}
-}
+/* تعريفات المفاتيح النصية والخالد انتقلت إلى bridges_abstract.cpp في الانقسام،
+   وبقيت هنا أيضًا: لينكس يمرّرها بـ--allow-multiple-definition، وويندوز يراها
+   LNK2005 (١٨ خطأ في FreezeModule/AlifCore). الانقسام ينقل ولا ينسخ. */
