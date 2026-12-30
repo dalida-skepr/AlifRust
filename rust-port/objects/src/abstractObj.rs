@@ -575,6 +575,120 @@ pub unsafe extern "C" fn alifRustAbstract_objectSetItem(
     -1
 }
 
+// ---- توريث الأصناف: `abstract_isSubclass` وتوأمها -----------------------------
+//
+// التوأمان متطابقان إلا في نص رسالة التكرار (إنجليزي وعربي)، وهو نص يظهر في تتبّع
+// الخطأ فيقرأه المستخدم، فلا يُوحَّد. الحلقة تختصر سلسلة الوراثة المفردة بلا نداء
+// متكرر، ثم تنادي متكررة عند التفرّع - وهو الفرق بين سلسلة طويلة تعمل وانهيار.
+extern "C" {
+    fn alifRustC_objects_tupleSize(t: *mut c_void) -> crate::AlifSizeT;
+    fn alifRustC_objects_tupleItems(t: *mut c_void, low: crate::AlifSizeT) -> *const *mut c_void;
+    fn alifRustC_objects_abstractGetBases(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_enterRecursiveCall(name: *const u8) -> AlifIntT;
+    fn alifRustC_objects_leaveRecursiveCall();
+}
+
+#[inline(always)]
+unsafe fn baseAt(bases: *mut c_void, i: crate::AlifSizeT) -> *mut c_void {
+    *alifRustC_objects_tupleItems(bases, 0).add(i as usize)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_isSubclass(
+    derived_in: *mut c_void,
+    cls: *mut c_void,
+) -> AlifIntT {
+    let mut derived = derived_in;
+    let mut bases: *mut c_void = core::ptr::null_mut();
+    loop {
+        if derived == cls {
+            alifRustC_objects_xdecref(bases);
+            return 1;
+        }
+        alifRustC_objects_xdecref(bases);
+        bases = alifRustC_objects_abstractGetBases(derived);
+        if bases.is_null() {
+            if alifRustC_objects_errOccurred() != 0 {
+                return -1;
+            }
+            return 0;
+        }
+        let n = alifRustC_objects_tupleSize(bases);
+        if n == 0 {
+            alifRustC_objects_decref(bases);
+            return 0;
+        }
+        if n == 1 {
+            derived = baseAt(bases, 0);
+            continue;
+        }
+        if alifRustC_objects_enterRecursiveCall(b" in __isSubclass__\0".as_ptr()) != 0 {
+            alifRustC_objects_decref(bases);
+            return -1;
+        }
+        let mut r: AlifIntT = 0;
+        let mut i: crate::AlifSizeT = 0;
+        while i < n {
+            r = alifRustAbstract_isSubclass(baseAt(bases, i), cls);
+            if r != 0 {
+                break;
+            }
+            i += 1;
+        }
+        alifRustC_objects_leaveRecursiveCall();
+        alifRustC_objects_decref(bases);
+        return r;
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_isSubClass(
+    derived_in: *mut c_void,
+    cls: *mut c_void,
+) -> AlifIntT {
+    let mut derived = derived_in;
+    let mut bases: *mut c_void = core::ptr::null_mut();
+    loop {
+        if derived == cls {
+            alifRustC_objects_xdecref(bases);
+            return 1;
+        }
+        alifRustC_objects_xdecref(bases);
+        bases = alifRustC_objects_abstractGetBases(derived);
+        if bases.is_null() {
+            if alifRustC_objects_errOccurred() != 0 {
+                return -1;
+            }
+            return 0;
+        }
+        let n = alifRustC_objects_tupleSize(bases);
+        if n == 0 {
+            alifRustC_objects_decref(bases);
+            return 0;
+        }
+        if n == 1 {
+            derived = baseAt(bases, 0);
+            continue;
+        }
+        if alifRustC_objects_enterRecursiveCall(" في __isSubClass__\0".as_bytes().as_ptr()) != 0 {
+            alifRustC_objects_decref(bases);
+            return -1;
+        }
+        let mut r: AlifIntT = 0;
+        let mut i: crate::AlifSizeT = 0;
+        while i < n {
+            r = alifRustAbstract_isSubClass(baseAt(bases, i), cls);
+            if r != 0 {
+                break;
+            }
+            i += 1;
+        }
+        alifRustC_objects_leaveRecursiveCall();
+        alifRustC_objects_decref(bases);
+        return r;
+    }
+}
+
 /// `tuple(v)`: نسخ دقيق، أو تحويل قائمة، أو سحب من مكرِّر مع تقدير حجم ثم قصّه.
 /// التخمين يُقصّ في النهاية، فالسعة الزائدة لا تبقى في الكائن.
 #[no_mangle]

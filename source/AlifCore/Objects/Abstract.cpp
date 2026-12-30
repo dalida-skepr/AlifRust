@@ -856,46 +856,10 @@ static AlifObject* abstract_getBases(AlifObject* _cls) { // 2518
 }
 
 
-static AlifIntT abstract_isSubclass(AlifObject* _derived, AlifObject* _cls) { // 2532
-	AlifObject* bases = nullptr;
-	AlifSizeT i{}, n{};
-	AlifIntT r = 0;
+extern "C" AlifIntT alifRustAbstract_isSubclass(AlifObject*, AlifObject*);
 
-	while (1) {
-		if (_derived == _cls) {
-			ALIF_XDECREF(bases);
-			return 1;
-		}
-		ALIF_XSETREF(bases, abstract_getBases(_derived));
-		if (bases == nullptr) {
-			if (alifErr_occurred())
-				return -1;
-			return 0;
-		}
-		n = ALIFTUPLE_GET_SIZE(bases);
-		if (n == 0) {
-			ALIF_DECREF(bases);
-			return 0;
-		}
-		if (n == 1) {
-			_derived = ALIFTUPLE_GET_ITEM(bases, 0);
-			continue;
-		}
-		break;
-	}
-	if (_alif_enterRecursiveCall(" in __isSubclass__")) {
-		ALIF_DECREF(bases);
-		return -1;
-	}
-	for (i = 0; i < n; i++) {
-		r = abstract_isSubclass(ALIFTUPLE_GET_ITEM(bases, i), _cls);
-		if (r != 0) {
-			break;
-		}
-	}
-	_alif_leaveRecursiveCall();
-	ALIF_DECREF(bases);
-	return r;
+static AlifIntT abstract_isSubclass(AlifObject* _derived, AlifObject* _cls) {
+	return alifRustAbstract_isSubclass(_derived, _cls);
 }
 
 
@@ -914,47 +878,10 @@ static AlifIntT check_class(AlifObject* cls, const char* error) { // 2583
 }
 
 
-static AlifIntT abstract_isSubClass(AlifObject *_derived, AlifObject *_cls) { // 2532
-	AlifObject *bases = nullptr;
-	AlifSizeT i{}, n{};
-	AlifIntT r = 0;
+extern "C" AlifIntT alifRustAbstract_isSubClass(AlifObject*, AlifObject*);
 
-	while (1) {
-		if (_derived == _cls) {
-			ALIF_XDECREF(bases); /* See below comment */
-			return 1;
-		}
-		ALIF_XSETREF(bases, abstract_getBases(_derived));
-		if (bases == nullptr) {
-			if (alifErr_occurred())
-				return -1;
-			return 0;
-		}
-		n = ALIFTUPLE_GET_SIZE(bases);
-		if (n == 0) {
-			ALIF_DECREF(bases);
-			return 0;
-		}
-		/* Avoid recursivity in the single inheritance case */
-		if (n == 1) {
-			_derived = ALIFTUPLE_GET_ITEM(bases, 0);
-			continue;
-		}
-		break;
-	}
-	if (_alif_enterRecursiveCall(" في __isSubClass__")) {
-		ALIF_DECREF(bases);
-		return -1;
-	}
-	for (i = 0; i < n; i++) {
-		r = abstract_isSubClass(ALIFTUPLE_GET_ITEM(bases, i), _cls);
-		if (r != 0) {
-			break;
-		}
-	}
-	_alif_leaveRecursiveCall();
-	ALIF_DECREF(bases);
-	return r;
+static AlifIntT abstract_isSubClass(AlifObject *_derived, AlifObject *_cls) {
+	return alifRustAbstract_isSubClass(_derived, _cls);
 }
 
 static AlifIntT object_isInstance(AlifObject *_inst, AlifObject *_cls) { // 2599

@@ -651,3 +651,27 @@ extern "C" {
 		}
 	}
 }
+
+// ---- توريث الأصناف -----------------------------------------------------------
+extern "C" {
+	// انتقلت من Abstract.cpp: كانت ساكنة، وهدف `freezemodule` لا يربط Abstract.o.
+	AlifObject* _alifAbstract_getBases(AlifObject* _cls) {
+		AlifObject* bases{};
+		(void)alifObject_getOptionalAttr(_cls, &ALIF_ID(__bases__), &bases);
+		if (bases != nullptr and !ALIFTUPLE_CHECK(bases)) {
+			ALIF_DECREF(bases);
+			return nullptr;
+		}
+		return bases;
+	}
+
+	AlifObject* alifRustC_objects_abstractGetBases(AlifObject* _o) {
+		return _alifAbstract_getBases(_o);
+	}
+
+	AlifIntT alifRustC_objects_enterRecursiveCall(const char* _name) {
+		return _alif_enterRecursiveCall(_name) ? 1 : 0;
+	}
+
+	void alifRustC_objects_leaveRecursiveCall(void) { _alif_leaveRecursiveCall(); }
+}
