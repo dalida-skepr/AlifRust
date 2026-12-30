@@ -2351,3 +2351,40 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     }
     0
 }
+// ---------------------------------------------------------------- the error state
+//
+// The first slice of the errors family: the raised exception itself, which is one
+// pointer on the thread (`currentException`). Not the hot check - that one is
+// `_alifErr_occurred`, a two-load header inline that stays inline, and porting it
+// would add a call to every error test in the interpreter. These two functions are
+// out-of-line and reached a few dozen times in the tree, so the crossings here cost
+// nothing measurable.
+//
+// `_alifErr_setRaisedException` drops the reference it replaces; leaving that out
+// leaks an exception object per raise, which no program can see and a leak check
+// would.
+
+extern "C" {
+    fn alifRustC_err_currentException(thread: *mut c_void) -> *mut c_void;
+    fn alifRustC_err_setCurrentException(thread: *mut c_void, exc: *mut c_void);
+}
+
+/// `_alifErr_getRaisedException`: take the raised exception and clear the slot, so the
+/// caller owns the only reference to it.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustErr_getRaisedException(thread: *mut c_void) -> *mut c_void {
+    let exc = alifRustC_err_currentException(thread);
+    alifRustC_err_setCurrentException(thread, core::ptr::null_mut());
+    exc
+}
+
+/// `_alifErr_setRaisedException`: install a new exception and release the one it
+/// replaces. The new reference is the caller's; this function does not add one.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustErr_setRaisedException(thread: *mut c_void, exc: *mut c_void) {
+    let old = alifRustC_err_currentException(thread);
+    alifRustC_err_setCurrentException(thread, exc);
+    if !old.is_null() {
+        alifRustC_objects_decref(old);
+    }
+}

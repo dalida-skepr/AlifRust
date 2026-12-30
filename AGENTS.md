@@ -1374,3 +1374,52 @@ What works, and was run at `ca395ed9`:
 4. Run the gate: 0 passed, 884 failed, every program crashing.
 5. Restore the source, `rm -f build/freezemodule`, rebuild, and require the
    binary's md5 to come back exactly (`9532986298608dbd96c6caa31b8ef630`).
+
+## va_list is a wall, and the hot error check is an inline that stays inline
+
+The errors/args family looks like the biggest remaining port target and is not.
+Two of its entry points in Errors.cpp are C-variadic (`_alifErr_format`,
+`alifErr_format`) and five in GetArgs.cpp are too (`alifArg_parseTuple`,
+`alifArg_parseTupleAndKeywords`, `_alifArg_parseStackAndKeywords`,
+`alifArg_unpackTuple`, `_alifArg_unpackStack`). Rust 1.83 cannot define a
+C-variadic function or consume a `va_list`, so those stay C++ - the owner's rule
+applied honestly, not a preference. Write the reason next to the function when it
+is left behind, or the next reader will port it and find out at the linker.
+
+The second wall is the opposite one: `_alifErr_occurred` is a `static inline` in
+AlifCore_Errors.h that every translation unit inlines, two loads and a compare,
+called on every error test in the interpreter. Porting it to Rust would put a
+call there - the same mistake as the eight crossings on `new_reference`, which
+cost 11% of the corpus. A function that is already inlined in a header is not a
+port target; it is the thing ports must not slow down.
+
+What is worth moving is the out-of-line remainder, and it is cold: the raise and
+read pair (18 and 16 call sites), the syntax-location chain (2 to 6), import
+errors (6), errno (8). Port those with a sabotage each and expect the gate's wall
+time to stay flat, which is the point - cold code moving to Rust is about the
+language owning its behaviour, not about the number.
+
+## One variadic wall is a doorway, the other is a wall
+
+Both families in errors/args are blocked by C varargs, and they are not blocked
+equally. Say which is which when you write it down, because the difference decides
+whether a workaround exists.
+
+- **errors: a thin shell around one call.** `_alifErr_formatV(thread, exception,
+  format, va_list)` is three statements - clear the thread's error, build the
+  string with `alifUStr_fromFormatV(format, vargs)`, set the exception object.
+  Only the middle statement touches the `va_list`. `alifUStr_fromFormatV`
+  (UStrObject.h:34) is the wall, and it is one call: a Rust caller holding an
+  already-built string loses nothing, and that is why the raise/read pair could
+  move at b8afd609.
+- **args: the loop itself.** `convert_simple` (GetArgs.cpp:383) calls
+  `va_arg(*_pVa, ...)` inside the per-format-character loop and then writes the
+  converted value through the pointer it just fetched, interleaved with the
+  conversion decisions - overflow checks, type checks, raising. Capture and
+  conversion are the same loop, so there is no already-built argument list to hand
+  a Rust caller. No rearrangement of the entry points gets past this; the only
+  thing that would is a non-variadic twin for each format the callers use, and that
+  is a new API, not a port.
+
+The doorway is worth walking through; the wall is worth marking so nobody spends a
+day on a workaround that cannot exist.

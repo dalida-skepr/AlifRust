@@ -1381,6 +1381,12 @@ extern "C" {
 	AlifIntT alifRustC_objects_isExactUStr(AlifObject* _o) { return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0; }
 	AlifIntT alifRustC_objects_isUStr(AlifObject* _o) { return ALIFUSTR_CHECK(_o) ? 1 : 0; }
 	void alifRustC_objects_decref(AlifObject* _o) { ALIF_DECREF(_o); }
+	/* حالة الخطأ: خانة واحدة على الخيط. تُعرَّف هنا لأن AlifObject.cpp في كل رابط -
+	   أداة التجميد ولغة ألف - وحزمة رست للأخطاء تطلبها في كليهما. */
+	AlifObject* alifRustC_err_currentException(AlifThread* _thread) { return _thread->currentException; }
+	void alifRustC_err_setCurrentException(AlifThread* _thread, AlifObject* _exc) {
+		_thread->currentException = _exc;
+	}
 	/* الخمسة التالية يحتاجها أي رابط يشمل حزم رست، ومنها أداة التجميد: حزمة
 	   ustr وحدها تطلب alifRustC_none وalifRustC_tupleItem وalifRustC_incref
 	   واثنين من الأخطاء. كانت في rust-port/modules/bridges.cpp، وذلك الملف لم
