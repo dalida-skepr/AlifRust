@@ -592,3 +592,199 @@ unsafe fn fold_comp(gens: P, ctx: P, st: P) -> c_int {
     }
     1
 }
+
+
+// ── astFold_stmt (زائر الجمل) ────────────────────────────────────────────
+use crate::StmtMirror;
+
+const ST_CLASSDEF: i32 = 1;
+const ST_FUNCTIONDEF: i32 = 2;
+const ST_ASYNCFUNCTIONDEF: i32 = 3;
+const ST_RETURN: i32 = 4;
+const ST_DELETE: i32 = 5;
+const ST_ASSIGN: i32 = 6;
+const ST_TYPEALIAS: i32 = 7;
+const ST_AUGASSIGN: i32 = 8;
+const ST_FOR: i32 = 9;
+const ST_ASYNCFOR: i32 = 10;
+const ST_WHILE: i32 = 11;
+const ST_IF: i32 = 12;
+const ST_WITH: i32 = 13;
+const ST_ASYNCWITH: i32 = 14;
+const ST_RAISE: i32 = 15;
+const ST_TRY: i32 = 16;
+const ST_TRYSTAR: i32 = 17;
+const ST_EXPR: i32 = 20;
+const CO_FUTURE_ANNOTATIONS: c_int = 0x1000000;
+
+extern "C" {
+    fn alifRustC_astFoldBody(seq: P, ctx: P, st: P) -> c_int;
+    fn alifRustC_astFoldTypeParam(t: P, ctx: P, st: P) -> c_int;
+    fn alifRustC_astFoldWithItem(w: P, ctx: P, st: P) -> c_int;
+    fn alifRustC_astFoldExceptHandler(h: P, ctx: P, st: P) -> c_int;
+    fn alifRustC_astFeatures(st: P) -> c_int;
+}
+
+unsafe fn fold_stmts(seq: P, ctx: P, st: P) -> c_int {
+    let n = alifRustC_astSeqLen(seq);
+    let mut i: i64 = 0;
+    while i < n {
+        let elt = alifRustC_astSeqGet(seq, i) as P;
+        if !elt.is_null() && alifRustRun_astFoldStmt(elt, ctx, st) == 0 {
+            return 0;
+        }
+        i += 1;
+    }
+    1
+}
+
+unsafe fn fold_tparams(seq: P, ctx: P, st: P) -> c_int {
+    let n = alifRustC_astSeqLen(seq);
+    let mut i: i64 = 0;
+    while i < n {
+        let elt = alifRustC_astSeqGet(seq, i) as P;
+        if !elt.is_null() && alifRustC_astFoldTypeParam(elt, ctx, st) == 0 {
+            return 0;
+        }
+        i += 1;
+    }
+    1
+}
+
+unsafe fn fold_withitems(seq: P, ctx: P, st: P) -> c_int {
+    let n = alifRustC_astSeqLen(seq);
+    let mut i: i64 = 0;
+    while i < n {
+        let elt = alifRustC_astSeqGet(seq, i) as P;
+        if !elt.is_null() && alifRustC_astFoldWithItem(elt, ctx, st) == 0 {
+            return 0;
+        }
+        i += 1;
+    }
+    1
+}
+
+unsafe fn fold_handlers(seq: P, ctx: P, st: P) -> c_int {
+    let n = alifRustC_astSeqLen(seq);
+    let mut i: i64 = 0;
+    while i < n {
+        let elt = alifRustC_astSeqGet(seq, i) as P;
+        if !elt.is_null() && alifRustC_astFoldExceptHandler(elt, ctx, st) == 0 {
+            return 0;
+        }
+        i += 1;
+    }
+    1
+}
+
+/// `astFold_stmt(node, ctx, state)` — زائر الجمل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldStmt(node: P, ctx: P, st: P) -> c_int {
+    if alifRustC_astEnterRecursive(st) == 0 {
+        return 0;
+    }
+    let e = node as *mut StmtMirror;
+    let features = alifRustC_astFeatures(st);
+    let ok = match (*e).kind {
+        ST_FUNCTIONDEF => {
+            if fold_tparams((*e).v.functionDef.typeParams, ctx, st) == 0 { return 0; }
+            if alifRustC_astFoldArguments((*e).v.functionDef.args, ctx, st) == 0 { return 0; }
+            if alifRustC_astFoldBody((*e).v.functionDef.body, ctx, st) == 0 { return 0; }
+            if fold_seq((*e).v.functionDef.decoratorList, ctx, st) == 0 { return 0; }
+            if (features & CO_FUTURE_ANNOTATIONS) == 0 {
+                if fold_opt((*e).v.functionDef.returns, ctx, st) == 0 { return 0; }
+            }
+            1
+        }
+        ST_ASYNCFUNCTIONDEF => {
+            if fold_tparams((*e).v.asyncFunctionDef.typeParams, ctx, st) == 0 { return 0; }
+            if alifRustC_astFoldArguments((*e).v.asyncFunctionDef.args, ctx, st) == 0 { return 0; }
+            if alifRustC_astFoldBody((*e).v.asyncFunctionDef.body, ctx, st) == 0 { return 0; }
+            if fold_seq((*e).v.asyncFunctionDef.decoratorList, ctx, st) == 0 { return 0; }
+            if (features & CO_FUTURE_ANNOTATIONS) == 0 {
+                if fold_opt((*e).v.asyncFunctionDef.returns, ctx, st) == 0 { return 0; }
+            }
+            1
+        }
+        ST_CLASSDEF => {
+            if fold_tparams((*e).v.classDef.typeParams, ctx, st) == 0 { return 0; }
+            if fold_seq((*e).v.classDef.bases, ctx, st) == 0 { return 0; }
+            let kw = (*e).v.classDef.keywords;
+            let n = alifRustC_astSeqLen(kw);
+            let mut i: i64 = 0;
+            while i < n {
+                let k = alifRustC_astSeqGet(kw, i) as P;
+                if !k.is_null() && alifRustC_astFoldKeyword(k, ctx, st) == 0 { return 0; }
+                i += 1;
+            }
+            if alifRustC_astFoldBody((*e).v.classDef.body, ctx, st) == 0 { return 0; }
+            fold_seq((*e).v.classDef.decoratorList, ctx, st)
+        }
+        ST_RETURN => fold_opt((*e).v.return_.val, ctx, st),
+        ST_DELETE => fold_seq((*e).v.delete_.targets, ctx, st),
+        ST_ASSIGN => {
+            if fold_seq((*e).v.assign.targets, ctx, st) == 0 { return 0; }
+            alifRustRun_astFoldExpr((*e).v.assign.val, ctx, st)
+        }
+        ST_AUGASSIGN => {
+            if alifRustRun_astFoldExpr((*e).v.augAssign.target, ctx, st) == 0 { return 0; }
+            alifRustRun_astFoldExpr((*e).v.augAssign.val, ctx, st)
+        }
+        ST_TYPEALIAS => {
+            if alifRustRun_astFoldExpr((*e).v.typeAlias.name, ctx, st) == 0 { return 0; }
+            if fold_tparams((*e).v.typeAlias.typeParams, ctx, st) == 0 { return 0; }
+            alifRustRun_astFoldExpr((*e).v.typeAlias.val, ctx, st)
+        }
+        ST_FOR => {
+            if alifRustRun_astFoldExpr((*e).v.for_.target, ctx, st) == 0 { return 0; }
+            if alifRustRun_astFoldExpr((*e).v.for_.iter, ctx, st) == 0 { return 0; }
+            if fold_stmts((*e).v.for_.body, ctx, st) == 0 { return 0; }
+            if fold_stmts((*e).v.for_.then, ctx, st) == 0 { return 0; }
+            alifRustRun_astFoldIter((*e).v.for_.iter, ctx, st)
+        }
+        ST_ASYNCFOR => {
+            if alifRustRun_astFoldExpr((*e).v.asyncFor.target, ctx, st) == 0 { return 0; }
+            if alifRustRun_astFoldExpr((*e).v.asyncFor.iter, ctx, st) == 0 { return 0; }
+            if fold_stmts((*e).v.asyncFor.body, ctx, st) == 0 { return 0; }
+            fold_stmts((*e).v.asyncFor.then, ctx, st)
+        }
+        ST_WHILE => {
+            if alifRustRun_astFoldExpr((*e).v.while_.condition, ctx, st) == 0 { return 0; }
+            if fold_stmts((*e).v.while_.body, ctx, st) == 0 { return 0; }
+            fold_stmts((*e).v.while_.then, ctx, st)
+        }
+        ST_IF => {
+            if alifRustRun_astFoldExpr((*e).v.if_.condition, ctx, st) == 0 { return 0; }
+            if fold_stmts((*e).v.if_.body, ctx, st) == 0 { return 0; }
+            fold_stmts((*e).v.if_.else_, ctx, st)
+        }
+        ST_WITH => {
+            if fold_withitems((*e).v.with_.items, ctx, st) == 0 { return 0; }
+            fold_stmts((*e).v.with_.body, ctx, st)
+        }
+        ST_ASYNCWITH => {
+            if fold_withitems((*e).v.asyncWith.items, ctx, st) == 0 { return 0; }
+            fold_stmts((*e).v.asyncWith.body, ctx, st)
+        }
+        ST_RAISE => {
+            if fold_opt((*e).v.raise.exc, ctx, st) == 0 { return 0; }
+            fold_opt((*e).v.raise.cause, ctx, st)
+        }
+        ST_TRY => {
+            if fold_stmts((*e).v.try_.body, ctx, st) == 0 { return 0; }
+            if fold_handlers((*e).v.try_.handlers, ctx, st) == 0 { return 0; }
+            if fold_stmts((*e).v.try_.else_, ctx, st) == 0 { return 0; }
+            fold_stmts((*e).v.try_.finalBody, ctx, st)
+        }
+        ST_TRYSTAR => {
+            if fold_stmts((*e).v.tryStar.body, ctx, st) == 0 { return 0; }
+            if fold_handlers((*e).v.tryStar.handlers, ctx, st) == 0 { return 0; }
+            if fold_stmts((*e).v.tryStar.else_, ctx, st) == 0 { return 0; }
+            fold_stmts((*e).v.tryStar.finalBody, ctx, st)
+        }
+        ST_EXPR => alifRustRun_astFoldExpr((*e).v.expression.val, ctx, st),
+        _ => 1,
+    };
+    alifRustC_astLeaveRecursive(st);
+    ok
+}
