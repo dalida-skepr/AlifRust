@@ -3170,9 +3170,9 @@ mod utf8_ex_tests {
     }
 }
 
-/// خطوة واحدة: تفكّ محرفًا واحدًا من `bytes[i..]`.
-/// عند النجاح (المحرف، الموضع التالي)، وعند الفشل (بداية التسلسل السيئ، رمز السبب).
-fn decode_step(bytes: &[u8], i: usize, errors: DecodeErrors) -> Result<(u32, usize), (usize, u32)> {
+/// فكّ محرف واحد من `bytes[i..]`، بإعادة (المحرف، الموضع التالي) أو
+/// (بداية التسلسل السيئ، رمز السبب). هذا هو المفكّك الحقيقي؛ ما فوقه حلقات عليه.
+fn decode_one(bytes: &[u8], i: usize, errors: DecodeErrors) -> Result<(u32, usize), (usize, u32)> {
     let end = bytes.len();
     let ch = bytes[i] as u32;
     if ch < 0x80 {
@@ -3191,18 +3191,89 @@ fn decode_step(bytes: &[u8], i: usize, errors: DecodeErrors) -> Result<(u32, usi
             return Ok((cp, i + 3));
         }
     }
-    // نُعيد استعمال المفكّك الكامل على البقية: يتوقف عند أول خطأ أو نهاية.
-    match utf8_decode_ex(&bytes[i..], errors) {
-        Ok(units) => {
-            if units.is_empty() {
-                Err((i, 0))
-            } else {
-                Ok((units[0], i + 1))
-            }
+    if ch < 0xE0 {
+        if ch < 0xC2 {
+            return Err((i, 1));
         }
-        Err((0, r)) => Err((i, r)),
-        Err((pos, _)) => Ok((0, i + pos)),
+        if end - i < 2 {
+            return Err((i, 0));
+        }
+        let ch2 = bytes[i + 1] as u32;
+        if !is_cont(ch2 as u8) {
+            return Err((i, 2));
+        }
+        return Ok((((ch & 0x1F) << 6) | (ch2 & 0x3F), i + 2));
     }
+    if ch < 0xF0 {
+        if end - i < 3 {
+            if end - i < 2 {
+                return Err((i, 0));
+            }
+            let ch2 = bytes[i + 1] as u32;
+            if !is_cont(ch2 as u8) || (if ch2 < 0xA0 { ch == 0xE0 } else { ch == 0xED }) {
+                return Err((i, 2));
+            }
+            return Err((i, 0));
+        }
+        let ch2 = bytes[i + 1] as u32;
+        let ch3 = bytes[i + 2] as u32;
+        if !is_cont(ch2 as u8) {
+            return Err((i, 2));
+        }
+        if ch == 0xE0 {
+            if ch2 < 0xA0 {
+                return Err((i, 2));
+            }
+        } else if ch == 0xED && ch2 >= 0xA0 {
+            return Err((i, 2));
+        }
+        if !is_cont(ch3 as u8) {
+            return Err((i, 3));
+        }
+        let cp = ((ch & 0x0F) << 12) | ((ch2 & 0x3F) << 6) | (ch3 & 0x3F);
+        return Ok((cp, i + 3));
+    }
+    if ch < 0xF5 {
+        if end - i < 4 {
+            if end - i < 2 {
+                return Err((i, 0));
+            }
+            let ch2 = bytes[i + 1] as u32;
+            if !is_cont(ch2 as u8) || (if ch2 < 0x90 { ch == 0xF0 } else { ch == 0xF4 }) {
+                return Err((i, 2));
+            }
+            if end - i < 3 {
+                return Err((i, 0));
+            }
+            let ch3 = bytes[i + 2] as u32;
+            if !is_cont(ch3 as u8) {
+                return Err((i, 3));
+            }
+            return Err((i, 0));
+        }
+        let ch2 = bytes[i + 1] as u32;
+        let ch3 = bytes[i + 2] as u32;
+        let ch4 = bytes[i + 3] as u32;
+        if !is_cont(ch2 as u8) {
+            return Err((i, 2));
+        }
+        if ch == 0xF0 {
+            if ch2 < 0x90 {
+                return Err((i, 2));
+            }
+        } else if ch == 0xF4 && ch2 >= 0x90 {
+            return Err((i, 2));
+        }
+        if !is_cont(ch3 as u8) {
+            return Err((i, 3));
+        }
+        if !is_cont(ch4 as u8) {
+            return Err((i, 4));
+        }
+        let cp = ((ch & 0x07) << 18) | ((ch2 & 0x3F) << 12) | ((ch3 & 0x3F) << 6) | (ch4 & 0x3F);
+        return Ok((cp, i + 4));
+    }
+    Err((i, 1))
 }
 
 /// `surrogateescape` بمرور واحد: كل بايت غير صالح يصير `0xDC00 + البايت`.
@@ -3210,7 +3281,7 @@ pub fn utf8_decode_ex_surrogateescape_fast(bytes: &[u8]) -> Vec<u32> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0usize;
     while i < bytes.len() {
-        match decode_step(bytes, i, DecodeErrors::Strict) {
+        match decode_one(bytes, i, DecodeErrors::Strict) {
             Ok((cp, next)) => {
                 out.push(cp);
                 i = next;
@@ -3253,7 +3324,7 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8Ex(
         let mut n = 0i64;
         while i < bytes.len() {
             match mode {
-                DecodeErrors::SurrogateEscape => match decode_step(bytes, i, DecodeErrors::Strict) {
+                DecodeErrors::SurrogateEscape => match decode_one(bytes, i, DecodeErrors::Strict) {
                     Ok((_, next)) => {
                         n += 1;
                         i = next;
@@ -3263,7 +3334,7 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8Ex(
                         i = pos + 1;
                     }
                 },
-                _ => match decode_step(bytes, i, mode) {
+                _ => match decode_one(bytes, i, mode) {
                     Ok((_, next)) => {
                         n += 1;
                         i = next;
@@ -3279,6 +3350,12 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8Ex(
                     }
                 },
             }
+        }
+        // ثابت لا يُخالف: كل وحدة تستهلك بايتًا واحدًا على الأقل، فالعدد لا
+        // يتجاوز طول المدخل. عدّاد يكسر هذا معطوب، وفشله هنا سطر يسمّي الدالة
+        // بدل تخصيص ضخم يقتل العملية عند التجميد.
+        if n > size {
+            return -4;
         }
         return n;
     }

@@ -3224,8 +3224,57 @@ AlifObject* alifUStr_decodeUTF8Stateful(const char* _s, AlifSizeT size,
 }
 
 
+extern "C" AlifSizeT alifRustUStr_decodeUTF8Ex(const char* s, int64_t size, uint32_t* dest,
+	int32_t errors, int64_t* errPos, int32_t* reason);
+
 AlifIntT alif_decodeUTF8Ex(const char* _s, AlifSizeT size, wchar_t** wstr, AlifUSizeT* wlen,
 	const char** reason, AlifErrorHandler_ errors) { // 5267
+#if SIZEOF_WCHAR_T == 4
+	int32_t mode;
+	switch (errors) {
+	case AlifErrorHandler_::Alif_Error_Strict: mode = 0; break;
+	case AlifErrorHandler_::Alif_Error_SurrogateEscape: mode = 1; break;
+	case AlifErrorHandler_::Alif_Error_SurrogatePass: mode = 2; break;
+	default: return -3;
+	}
+	if (size < 0 or ALIF_SIZET_MAX / sizeof(wchar_t) - 1 < (AlifUSizeT)size) {
+		return -1;
+	}
+	int64_t errPos = 0;
+	int32_t rsn = 0;
+	AlifSizeT need = alifRustUStr_decodeUTF8Ex(_s, (int64_t)size, nullptr, mode, &errPos, &rsn);
+	if (need == -3) return -3;
+	if (need == -1) return -1;
+	if (need == -2) {
+		if (reason != nullptr) {
+			switch (rsn) {
+			case 0: *reason = "unexpected end of data"; break;
+			case 1: *reason = "invalid start byte"; break;
+			default: *reason = "invalid continuation byte"; break;
+			}
+		}
+		if (wlen != nullptr) {
+			*wlen = (AlifUSizeT)errPos;
+		}
+		return -2;
+	}
+	if (need < 0) return -1;
+	wchar_t* buf = (wchar_t*)alifMem_dataAlloc(((AlifUSizeT)need + 1) * sizeof(wchar_t));
+	if (buf == nullptr) {
+		return -1;
+	}
+	AlifSizeT got = alifRustUStr_decodeUTF8Ex(_s, (int64_t)size, (uint32_t*)buf, mode, nullptr, nullptr);
+	if (got < 0) {
+		alifMem_dataFree(buf);
+		return (AlifIntT)got;
+	}
+	buf[got] = 0;
+	if (wlen != nullptr) {
+		*wlen = (AlifUSizeT)got;
+	}
+	*wstr = buf;
+	return 0;
+#endif
 	const char* origs = _s;
 	const char* e_{};
 	wchar_t* uStr{};
