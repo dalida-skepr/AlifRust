@@ -250,3 +250,23 @@ pub unsafe extern "C" fn alifRustObjects_checkDictLayout() {
         i += 1;
     }
 }
+
+/// `dictKeys_setIndex`: كتابة فتحة بعرض المؤشر حسب `log2Size`، بمخزن ذرّي
+/// مرتخٍ كما في ++C (`STORE_INDEX`). المحاذاة مضمونة: `indices` عند إزاحة
+/// 8 بايتات، ومضاعفات 1/2/4/8 تُبقيها محاذاة للنوع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_dkSetIndex(dk: *mut c_void, i: u64, ix: AlifSizeT) {
+    use core::sync::atomic::{AtomicI16, AtomicI32, AtomicI64, AtomicI8, Ordering};
+    let keys = dk as *mut DictKeysObject;
+    let log2 = (*keys).log2_size;
+    let base = (*keys).indices.as_mut_ptr();
+    if log2 < 8 {
+        (*(base.add(i as usize) as *mut AtomicI8)).store(ix as i8, Ordering::Relaxed);
+    } else if log2 < 16 {
+        (*(base.add((i as usize) * 2) as *mut AtomicI16)).store(ix as i16, Ordering::Relaxed);
+    } else if log2 >= 32 {
+        (*(base.add((i as usize) * 8) as *mut AtomicI64)).store(ix as i64, Ordering::Relaxed);
+    } else {
+        (*(base.add((i as usize) * 4) as *mut AtomicI32)).store(ix as i32, Ordering::Relaxed);
+    }
+}

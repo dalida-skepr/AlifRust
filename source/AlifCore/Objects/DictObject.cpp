@@ -151,7 +151,16 @@ static inline AlifSizeT dictKeys_getIndex(const AlifDictKeysObject* _keys, AlifS
 	return ix_;
 }
 
+#if defined(ALIF_RUST_RUNTIME)
+extern "C" int64_t alifRustObjects_findEmptySlot(void*, uint64_t);
+extern "C" void alifRustObjects_dkSetIndex(void*, uint64_t, AlifSizeT);
+#endif
+
 static inline void dictKeys_setIndex(AlifDictKeysObject* _keys, AlifSizeT _i, AlifSizeT _ix) { // 500
+#if defined(ALIF_RUST_RUNTIME)
+	/* المنقول: الكتابة من رست عبر المرآة، بمخزن ذرّي مرتخٍ كـ`STORE_INDEX`. */
+	alifRustObjects_dkSetIndex((void*)_keys, (uint64_t)_i, _ix);
+#else
 	AlifIntT log2Size = DK_LOG_SIZE(_keys);
 
 	if (log2Size < 8) {
@@ -168,6 +177,7 @@ static inline void dictKeys_setIndex(AlifDictKeysObject* _keys, AlifSizeT _i, Al
 	else {
 		STORE_INDEX(_keys, 32, _i, _ix);
 	}
+#endif
 }
 
 #define USABLE_FRACTION(_n) (((_n) << 1)/3) // 538
@@ -916,9 +926,6 @@ extern "C" int64_t alifRustC_objects_dkOffsets(int64_t* _out) {
 }
 
 /* ربط C: تعريف داخل جسم الدالة يورث ربط ++C فيُمانجَل، ولا يجده الرابط. */
-#if defined(ALIF_RUST_RUNTIME)
-extern "C" int64_t alifRustObjects_findEmptySlot(void*, uint64_t);
-#endif
 
 static AlifSizeT find_emptySlot(AlifDictKeysObject* _keys, AlifHashT _hash) { // 1598
 #if defined(ALIF_RUST_RUNTIME)
