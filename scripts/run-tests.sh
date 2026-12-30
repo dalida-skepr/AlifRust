@@ -215,7 +215,13 @@ for t in "$@"; do
     if [ -f "$envFile" ]; then
         env $(cat "$envFile") "$BIN" "$t" > "$outFile" 2>&1
     else
-        timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > "$outFile" 2>&1
+        # البرنامج المسجَّل تعليقًا لا يحتاج المهلة الكاملة: التعليق مؤكد في ثوانٍ،
+        # وانتظار ٦٠ ثانية في كل تشغيل يكلّف ساعات على يوم كامل.
+        if grep -qx "$t" scripts/known_hangs.txt 2>/dev/null; then
+            timeout "${GATE_HANG_TIMEOUT:-8}" "$BIN" "$t" > "$outFile" 2>&1
+        else
+            timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > "$outFile" 2>&1
+        fi
     fi
     rc=$?
     if [ "$rc" -eq 124 ]; then
