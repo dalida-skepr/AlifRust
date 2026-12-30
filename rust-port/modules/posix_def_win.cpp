@@ -22,7 +22,11 @@
 // (scripts/check-posix-entrypoints.py) سيسمّيهما بالاسم في أول بناء هناك، فلن
 // تُنسيا.
 
-#if defined(_WINDOWS)
+// الحارس على _WIN32 لا على _WINDOWS: هذا الملف يفحص قبل أن يُضمَّن alif.h،
+// و_WINDOWS يعرّفه AlifConfig.h داخل alif.h - فكان الفحص كاذبًا على MSVC
+// (لا يعرّف _WINDOWS مسبقًا)، والملف يُترجم فارغًا، والرابط يطلب الأسماء
+// الأحد عشر كلها. أُصلح بعد أول ربط لويندوز (2026-12-30).
+#if defined(_WIN32) || defined(_WINDOWS)
 
 #include "alif.h"
 
