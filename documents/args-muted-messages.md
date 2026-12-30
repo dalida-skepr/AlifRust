@@ -119,3 +119,8 @@ Reachability: out of memory is not reachable from the language in a way this
 suite can drive, so the eleven are live but unpinned by a program. Gate with them
 live: 888 passed, 0 failed, 899 programs; binary md5
 `54157cd21e1ce001577e496546b61ae6`.
+
+`خطأ_ذاكرة` as a separate exception type **may** become a future addition to the
+language, but it is out of scope here: adding an exception type is a decision for
+the project owner, not a port step. Until then the memory setter raises
+`خطأ_نظام` with the tree's own wording.
