@@ -7194,3 +7194,25 @@ TOTAL فرق **0.4%** بين الثنائي ونفسه؛ ووسيط كل برن�
 نطاق ولا نسبة، فلا أرضية ضجيج تُسأل عنها. من يقرأ «ما تحت 1% لا يُبلَّغ» ثم يشكّ
 في تخريبه: تخريبك ليس قياسًا، حكمه نعم/لا. (وهذا هو سبب أن التخريبات هي دليل
 هذه الليلة، لا الأرقام.)
+
+## تصحيح خريطة مسار التنسيق: العمود «القابل الآن» كان قديمًا (2026-12-30)
+
+الخريطة السابقة قالت إن المنسِّقات الرقمية «قابلة للنقل الآن». هذا **خطأ**:
+`format_longInternal` في `FormatterUStr.cpp:1090` هو **تفويض إلى رست** أصلًا
+(`alifRustFormat_longInternal`)، وكذلك `formatspec.rs` تحمل: `parseSpec`,
+`stringWriter`, `longWriter`, `getLocaleInfo`, `calcNumberWidths`,
+`insertGrouping`, `fillNumber`, `longInternal`, `longFormatBinary`,
+`longToDecimalString`, `formatFloatInternal`. أي أن طبقة النسق نُقلت قبل عودة
+هذا المسار إليها، ولم يكن في العمود الأول ما نُقل.
+
+### ما بقي ++C فعلًا في المشحون (خارج `#ifndef ALIF_RUST_RUNTIME`)
+- `format_obj` - تُنشئ نصًا بـ`alifObject_str` ثم تكتبه. نقلها يستبدل جسرًا بجسر،
+  فلا مكسب.
+- `get_localeInfo` / `free_localeInfo` - حالة اللغة، مملوكة لـ++C.
+- `is_alignmentToken` / `is_signElement` - مساعدات المحلّل ++C (غير المشحون)،
+  تختفي بـinline.
+- الجسور الرقيقة (`alifRustC_fmt*`، `alifRustC_ustrFastFill`).
+
+**الخلاصة**: مسار التنسيق وUStrObject **منتهٍ عمليًا**: كل ما يبلغه برنامج رست أو
+جسر رقيق. ما يتبقّى مقيَّد بالمخصِّص (`prepare`, `update`, قصّ `finish`) أو مملوك
+لـ++C بالتصميم (اللغة).
