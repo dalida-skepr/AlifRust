@@ -1353,6 +1353,23 @@ rust-port/objects/src/lib.rs`, `cargo build --release` inside
 | grep <sym>`, then `make`. At `af5441f9` that linked and gated green
 (887 passed, 0 failed, 898 programs).
 
+## Open question: cargo does not track `lib.rs` as an input
+
+`touch` before `cargo build` fixes the symptom and is not a fix. Three times in
+one day the build reported success while linking a stale archive; the clearest
+case is `af5441f9`, where the freeze step failed with `undefined reference` to
+functions that were already in the merged `lib.rs`. Manual `touch` will not
+hold. One of two permanent answers is needed:
+
+1. a `build.rs` per Rust crate that declares the dependency
+   (`cargo:rerun-if-changed=src/lib.rs`), or
+2. the Makefile running `cargo build` after touching the files that change
+   (`lib.rs` and every module it declares).
+
+Not decided yet. Until it is, every merge that touches `lib.rs` rebuilds the
+crate by hand, and the check is `nm .../libalif_objects.a | grep <sym>` before
+blaming the other branch.
+
 ## va_list is a wall, and the hot error check is an inline that stays inline
 
 The errors/args family looks like the biggest remaining port target and is not.
