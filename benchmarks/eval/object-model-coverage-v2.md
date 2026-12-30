@@ -101,3 +101,25 @@ only through `_io`'s buffered writes, which is exactly where the three witnesses
 is not a missing bytes program; it is that the `pos > 0` half is covered by the IO family rather than
 by the bytes family, and a bytes slice that touches `resize`'s copy must be measured with those three
 programs, not with 281-288.
+
+## Allocator: what the gate cannot see, and one divergence already shipped
+
+Before the allocator slice moves, three of its behaviours have to be accounted for, because none of them
+is visible to a program:
+
+| behaviour | why no program sees it | how it can be pinned |
+|---|---|---|
+| `alifMem_objAlloc` increments `objNums`, `alifMem_objFree` decrements it, `dataAlloc`/`dataFree` do not | no builtin exposes the counter; grep shows `objNums` written only in `AlifMemory.cpp` and read nowhere else | a driver linked against the real objects - the gil-teardown pattern - calling the four functions and asserting the split |
+| a zero-size allocation prints «محاولة حجز 0 في الذاكرة» and returns null | reachable only through `"أب".افصل("")`, and the shipped path is already Rust and raises `خطأ_قيمة` instead (see the divergence below) | nothing to pin: the reference behaviour is not the shipped behaviour |
+| `_alifMem_freeDelayed` | called by `DictObject` and `CodeObject` teardown; no output, no readable state | **named deferral**: it moves with the allocator or it does not move, and the gate will not tell us if it is wrong |
+
+### Deliberate divergence: split with an empty separator
+
+`"أب".افصل("")` on the C++ reference prints «محاولة حجز 0 في الذاكرة» to stderr and loses the value
+error it set, surfacing a system error instead. The shipped (Rust) path raises `خطأ_قيمة: لا يوجد
+فاصل` and prints nothing. That is a deliberate divergence, recorded in
+`defects/d15_split_empty_sep.alif`, and it is the first place where the port differs from the reference
+on a reachable program by a decision: the Rust behaviour is the better one and is not a porting
+accident. It belongs here as well as in the defects file, because it is the precedent for every later
+"the reference prints something ugly here" question - the answer is a recorded divergence, not a
+silent one.
