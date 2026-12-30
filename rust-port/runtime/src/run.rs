@@ -334,6 +334,14 @@ extern "C" {
     fn alifRustC_modAnySetCheck(v: P) -> c_int;
     fn alifRustC_modErrFormat(fmt: *const c_char, a: P, b: P, c: P, d: P) -> c_int;
     fn alifRustC_modDecRef(o: P);
+    fn alifRustC_modGetName(m: P) -> *const c_char;
+    fn alifRustC_modDefSize(def: P) -> c_int;
+    fn alifRustC_modEnsureState(m: P, size: c_int) -> c_int;
+    fn alifRustC_modDefSlots(def: P) -> P;
+    fn alifRustC_modSlotKind(slots: P, i: c_int) -> c_int;
+    fn alifRustC_modSlotValue(slots: P, i: c_int) -> P;
+    fn alifRustC_modCallExec(f: P, module: P) -> c_int;
+    fn alifRustC_modErrFormatSystem(fmt: *const c_char, name: *const c_char, slot: c_int) -> c_int;
     fn alifRustC_runSetNew() -> P;
     fn alifRustC_runCtxNew(file: P) -> P;
     fn alifRustC_runCtxSetSeen(ctx: P, seen: P);
@@ -945,4 +953,56 @@ pub unsafe extern "C" fn alifRustRun_moduleGetAttroImpl(m: P, name: P, suppress:
     alifRustC_modDecRef(spec);
     alifRustC_modDecRef(mod_name);
     null_mut()
+}
+
+/// رسالتا `execDef` منقولتان آليًا من ++C.
+const MOD_MSG_EXEC_NO_ERROR: &str = "فشل تنفيذ الوحدة %s بدون ضبط خطأ\0";
+const MOD_MSG_EXEC_UNKNOWN_SLOT: &str = "الوحدة %s تمت تهيئتها بخانة غير معروفة %i\0";
+
+const ALIF_MOD_CREATE: c_int = 1;
+const ALIF_MOD_EXEC: c_int = 2;
+const ALIF_MOD_MULTIPLE_INTERPRETERS: c_int = 3;
+const ALIF_MOD_GIL: c_int = 4;
+
+/// `alifModule_execDef(module, def)` — حالة الوحدة ثم خانات تعريفها.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_moduleExecDef(module: P, def: P) -> c_int {
+    let name = alifRustC_modGetName(module);
+    if name.is_null() {
+        return -1;
+    }
+    let size = alifRustC_modDefSize(def);
+    if size >= 0 && alifRustC_modEnsureState(module, size) < 0 {
+        return -1;
+    }
+    let slots = alifRustC_modDefSlots(def);
+    if slots.is_null() {
+        return 0;
+    }
+    let mut i: c_int = 0;
+    loop {
+        let kind = alifRustC_modSlotKind(slots, i);
+        if kind == 0 {
+            break;
+        }
+        if kind == ALIF_MOD_EXEC {
+            let ret = alifRustC_modCallExec(alifRustC_modSlotValue(slots, i), module);
+            if ret != 0 {
+                if alifRustC_modErrOccurred() == 0 {
+                    alifRustC_modErrFormatSystem(modFmt(MOD_MSG_EXEC_NO_ERROR), name, 0);
+                }
+                return -1;
+            }
+            if alifRustC_modErrOccurred() != 0 {
+                return -1;
+            }
+        }
+        else if kind != ALIF_MOD_CREATE && kind != ALIF_MOD_MULTIPLE_INTERPRETERS
+            && kind != ALIF_MOD_GIL {
+            alifRustC_modErrFormatSystem(modFmt(MOD_MSG_EXEC_UNKNOWN_SLOT), name, kind);
+            return -1;
+        }
+        i += 1;
+    }
+    0
 }

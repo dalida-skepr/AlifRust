@@ -402,6 +402,7 @@ AlifIntT alifUnstable_moduleSetGIL(AlifObject* _module, void* _gil) { // 442
 }
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT alifModule_execDef(AlifObject* _module, AlifModuleDef* _def) { // 460
 	AlifModuleDefSlot* curSlot{};
 	const char* name{};
@@ -466,9 +467,17 @@ AlifIntT alifModule_execDef(AlifObject* _module, AlifModuleDef* _def) { // 460
 	}
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `alifModule_execDef` منقولة إلى رست: قرارات الخانات وتشغيل `ALIF_MOD_EXEC`.
+   تعريف الوحدة (`AlifModuleDef`) وبنيتها يبقيان هنا، وتُقرأ خاناته عبر حواشٍ. */
+extern "C" {
+int32_t alifRustRun_moduleExecDef(void*, void*);
+}
 
-
-
+AlifIntT alifModule_execDef(AlifObject* _module, AlifModuleDef* _def) { // 460
+	return (AlifIntT)alifRustRun_moduleExecDef((void*)_module, (void*)_def);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 AlifIntT alifModule_addFunctions(AlifObject* _m,
 	AlifMethodDef* _functions) { // 523
@@ -913,6 +922,40 @@ int32_t alifRustC_modErrFormat(const char* _fmt, void* _a, void* _b, void* _c, v
 	return 0;
 }
 void alifRustC_modDecRef(void* _o) { ALIF_DECREF((AlifObject*)_o); }
+const char* alifRustC_modGetName(void* _m) {
+	return alifModule_getName((AlifObject*)_m);
+}
+int32_t alifRustC_modDefSize(void* _def) {
+	return (int32_t)((AlifModuleDef*)_def)->size;
+}
+/* الحالة تُنشأ هنا لا في رست: التخصيص وحياته ملك المحرّك. */
+int32_t alifRustC_modEnsureState(void* _m, int32_t _size) {
+	AlifModuleObject* md = (AlifModuleObject*)_m;
+	if (md->state == nullptr) {
+		md->state = alifMem_dataAlloc(_size ? _size : 1);
+		if (!md->state) {
+			return -1;
+		}
+		memset(md->state, 0, _size);
+	}
+	return 0;
+}
+void* alifRustC_modDefSlots(void* _def) {
+	return (void*)((AlifModuleDef*)_def)->slots;
+}
+int32_t alifRustC_modSlotKind(void* _slots, int32_t _i) {
+	return (int32_t)((AlifModuleDefSlot*)_slots)[_i].slot;
+}
+void* alifRustC_modSlotValue(void* _slots, int32_t _i) {
+	return (void*)((AlifModuleDefSlot*)_slots)[_i].value;
+}
+int32_t alifRustC_modCallExec(void* _f, void* _module) {
+	return (int32_t)((AlifIntT(*)(AlifObject*))_f)((AlifObject*)_module);
+}
+int32_t alifRustC_modErrFormatSystem(const char* _fmt, const char* _name, int32_t _slot) {
+	alifErr_format(_alifExcSystemError_, _fmt, _name, _slot);
+	return 0;
+}
 } /* extern "C" */
 #endif /* ALIF_RUST_RUNTIME */
 

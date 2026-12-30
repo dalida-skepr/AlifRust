@@ -5490,3 +5490,40 @@ index 18446744072937119904`، أي فهرس سالب يُقرأ `usize`. وال�
 
 التزام `ae63556f` ملاحظات فقط (قسم «بناء يكذب»)، لا كود فيه: الشجرة فيه بايتًا
 مطابقة لـ`0bb7f648` الذي مرّ بالبوابة 777/0/0، ولذلك لم تُعَد الاختبارات معه.
+
+## `alifModule_execDef`
+
+82 سطرًا، 14 وصول حقل، ورسالتا `SystemError`. صارت في
+`rust-port/runtime/src/run.rs` (`alifRustRun_moduleExecDef`). تبقى في ++C:
+`AlifModuleDef` وخاناته، وتخصيص حالة الوحدة (`modEnsureState`) — التخصيص ملك
+المحرّك. الخانات تُقرأ برقم لا ببنية: `modDefSlots` و`modSlotKind` و`modSlotValue`،
+والحلقة تنتهي عند الخانة الصفرية كما في ++C.
+
+العدّ: 8 جسور (`modGetName`, `modDefSize`, `modEnsureState`, `modDefSlots`,
+`modSlotKind`, `modSlotValue`, `modCallExec`, `modErrFormatSystem`) مقابل 82 سطرًا.
+
+الدليل: تعطيل فرع `ALIF_MOD_EXEC` في الإصدار المشحون (`if false && ...`) أسقط كل
+شيء: 0 ناجح، 778 فاشل. هذا دليل حياة قاطع لا حساسية: لو كان جسم ++C هو العامل
+لما أثّر التخريب شيئًا. وبعد الإرجاع: العلامة غائبة، الرمز حاضر، 777/0/0.
+
+## عائلة الوحدات: التقرير الثاني
+
+| الدالة | أسطر ++C | جسور | أسطر لكل جسر |
+| --- | --- | --- | --- |
+| `getAttroImpl` | 143 | 14 | 10.2 |
+| `execDef` | 82 | 8 | 10.2 |
+| **المجموع** | **225** | **22** | **10.2** |
+
+فصل الجسور: 12 تمرّر نداءً (`modGenericGetAttrWithDict`, `modCallOneArg`,
+`modCallExec`, `modSpecGetFileOrigin`, `modSpecIsInitializing`,
+`modIsPossiblyShadowing`, `modDecRef`, `modErrOccurred`, `modErrMatchesAttr`,
+`modAnySetCheck`, `modSysGetObject`, `modGetName`)، و10 تحمل بيانات أو قرارًا
+(`modDict`, `modKey`, `modDictGetItemRef`, `modDefSize`, `modDefSlots`,
+`modSlotKind`, `modSlotValue`, `modEnsureState`, `modErrFormat`,
+`modErrFormatSystem`).
+
+الحكم على النسبة: 10.2 سطر لكل جسر، مقابل 6.3 في عائلة الطباعة و13 في
+`getAttroImpl` وحدها. الشرط الذي وضعه المالك — الجسور تُضاف **مع** حذف ++C في
+التغيير نفسه — محقَّق في الالتزامين. والسطح يتوقف هنا: ما بقي في الملف نسخ بنى
+(`createInitialized`, `fromDefAndSpec2`, `module_dealloc`) أو تمرير محض (الجوّابات)،
+ونقلها يزيد السطح بلا حذف قرارات.
