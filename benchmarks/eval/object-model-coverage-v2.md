@@ -85,11 +85,19 @@ Stays in C++, with the reason:
 | `bytes_concat`, `alifBytes_concat` | **dead in this language**: `ب + ب` raises خطأ_نوع (287) |
 | the membership path (`alifSequence_contains` on bytes) | **dead in this language**: `"a" في ب` raises خطأ_نوع (287) |
 | `_alifBytes_decodeEscape` | 2 programs, and it is a lexer-side escape decoder, not a bytes operation the language can reach |
+| `bytes_replaceImpl` | **named deferral**: one program reaches it, and its body is `stringLib_replace` from StringLib/Transmogrify, a template library shared with the string family. A forwarder would move no logic, and a Rust rewrite of the search would be a second implementation of a library the string lane still uses. It moves when that library moves. |
 | the bytearray branches of the writer | `useByteArray` is never set to 1 anywhere in the tree; kept faithfully in Rust, unreachable today |
 
 The boundary crossing is covered from empty (`pos == 0`): 281/282 cross 512 in both directions and
 would fail if the shape did not change. It is **not** covered with data already in the small buffer
 (`pos > 0`): a sabotage that keeps `useSmallBuffer` set across the crossing leaves 281-288 green and
 takes `tests/ustr02_hash.alif`, `objio25_large_write_visible` and `objio26_buffer_boundary` down
-instead. Those three are the witnesses for that half, and a corpus program that grows a writer across
-512 in one language-visible operation is still owed.
+instead. Those three are the witnesses for that half.
+
+**Searched, and the language cannot reach it directly**: every bytes-building surface in this language
+is single-shot - `ثمانيات(n)`, `ثمانيات(نص, "ترميز")`, a slice, a repr - so each one calls `alloc`
+once and then `finish`. A writer that is prepared more than once with data already written is reached
+only through `_io`'s buffered writes, which is exactly where the three witnesses are. So the owed item
+is not a missing bytes program; it is that the `pos > 0` half is covered by the IO family rather than
+by the bytes family, and a bytes slice that touches `resize`'s copy must be measured with those three
+programs, not with 281-288.
