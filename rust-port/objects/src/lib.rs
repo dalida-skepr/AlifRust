@@ -5,6 +5,9 @@
 //! a translation. Read `benchmarks/eval/slice-ownership-audit.md` before changing
 //! anything here - the comments marked "not redundant" are load-bearing.
 
+mod layout;
+pub use layout::*;
+
 use core::ffi::c_void;
 
 type AlifIntT = i32;
@@ -2318,25 +2321,6 @@ pub unsafe extern "C" fn alifRustObjects_objectStr(v: *mut c_void) -> *mut c_voi
 // An assertion that has never fired has not been checked: it was broken deliberately once
 // (see benchmarks/eval/alifmemory-mirror.md) and the failure was the expected one.
 
-#[repr(C)]
-pub struct AlifFragsBlock {
-    pub freeSize: usize,
-    pub fSegs: *mut u8,
-}
-
-#[repr(C)]
-pub struct AlifMemoryMirror {
-    pub fragIdx: usize,
-    pub fragMem: AlifFragsBlock,
-    pub curSegIdx: usize,
-    pub freedSegms: *mut u8,
-    pub freeBlocksNum: usize,
-    pub headBlock: *mut u8,
-    pub currentBlock: *mut u8,
-    pub rawAllocSize: usize,
-    pub objNums: usize,
-}
-
 extern "C" {
     fn alifRustC_objects_memoryLayout(out: *mut usize);
 }
@@ -2420,17 +2404,6 @@ pub unsafe extern "C" fn alifRustBool_xor(a: *mut c_void, b: *mut c_void) -> *mu
 /// The object header, mirrored. Same rule as the allocator's: repr(C) over exactly the
 /// C++ field order, offsets asserted at startup, direct writes afterwards. Eight crossings
 /// per reference increment became none, which is what the 11% regression was.
-#[repr(C)]
-pub struct AlifObjectMirror {
-    pub threadID: usize,
-    pub padding: u16,
-    pub mutexBits: u8,
-    pub gcBits: u8,
-    pub refLocal: u32,
-    pub refShared: AlifSizeT,
-    pub tp: *mut c_void,
-}
-
 extern "C" {
     fn alifRustC_objects_objectLayout(out: *mut usize);
     fn alifRustC_objects_refTracerFunc() -> *const c_void;
