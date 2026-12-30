@@ -1175,3 +1175,306 @@ pub unsafe extern "C" fn alifRustObjects_setPop(so: *mut c_void) -> *mut c_void 
         }
     }
 }
+
+// ---------------------------------------------------------------- bytes
+//
+// Fourth family. `benchmarks/eval/bytes-writer-checklist.md` is the reference for
+// every line here: one line per field set, allocation, reference count and branch
+// that can decline. The writer struct itself stays in C++ (C++ callers hold it on
+// their stack frames) and Rust receives a pointer; the mirror below is `#[repr(C)]`
+// with the same field order, and the layout is checked by the bridge at first use.
+
+#[repr(C)]
+pub struct AlifBytesWriter {
+    pub buffer: *mut c_void,
+    pub allocated: AlifSizeT,
+    pub minSize: AlifSizeT,
+    pub useByteArray: AlifIntT,
+    pub overAllocate: AlifIntT,
+    pub useSmallBuffer: AlifIntT,
+    pub smallBuffer: [u8; 512],
+}
+
+/// `sizeof(writer->smallBuffer)`. The C++ sets `allocated` to this in `alloc`, and the
+/// 512 boundary is where the storage shape changes, so it is one constant in one place.
+const SMALL_BUFFER_LEN: AlifSizeT = 512;
+
+extern "C" {
+    fn alifRustC_objects_bytesEmpty() -> *mut c_void;
+    fn alifRustC_objects_bytesCharSingleton(c: u8) -> *mut c_void;
+    fn alifRustC_objects_bytesObjectSize() -> AlifSizeT;
+    fn alifRustC_objects_bytesAllocObject(size: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_bytesNullTerminate(o: *mut c_void, size: AlifSizeT);
+    fn alifRustC_objects_bytesAsStringRaw(o: *mut c_void) -> *mut u8;
+    fn alifRustC_objects_byteArrayAsStringRaw(o: *mut c_void) -> *mut u8;
+    fn alifRustC_objects_byteArrayFromStringAndSize(s: *const u8, size: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_byteArrayResize(o: *mut c_void, n: AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_bytesResize(o: *mut *mut c_void, n: AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_bytesClear(o: *mut *mut c_void);
+    fn alifRustC_objects_bytesCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_bytesLen(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_bytesTypeError(o: *mut c_void);
+    fn alifRustC_objects_bytesEmbeddedNullError();
+    fn alifRustC_objects_bytesOverflowError(kind: AlifIntT);
+    fn alifRustC_objects_bytesNegativeSizeError();
+    fn alifRustC_objects_overAllocateFactor() -> AlifSizeT;
+}
+
+unsafe fn resizeFailed(w: *mut AlifBytesWriter) -> *mut c_void {
+    alifRustObjects_bytesWriterDealloc(w);
+    core::ptr::null_mut()
+}
+
+/// The current storage, whichever shape the writer is in.
+unsafe fn writerAsString(w: *mut AlifBytesWriter) -> *mut u8 {
+    if (*w).useSmallBuffer != 0 {
+        (*w).smallBuffer.as_mut_ptr()
+    } else if (*w).useByteArray != 0 {
+        alifRustC_objects_byteArrayAsStringRaw((*w).buffer)
+    } else {
+        alifRustC_objects_bytesAsStringRaw((*w).buffer)
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterInit(w: *mut AlifBytesWriter) {
+    // The header only. `smallBuffer` is deliberately not zeroed: the C++ memsets up to
+    // offsetof(smallBuffer), nothing reads it before writing it, and zeroing 512 bytes
+    // per writer would be a cost the reference does not pay.
+    core::ptr::write_bytes(
+        w as *mut u8,
+        0,
+        core::mem::offset_of!(AlifBytesWriter, smallBuffer),
+    );
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterDealloc(w: *mut AlifBytesWriter) {
+    alifRustC_objects_bytesClear(core::ptr::addr_of_mut!((*w).buffer));
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterAlloc(
+    w: *mut AlifBytesWriter,
+    size: AlifSizeT,
+) -> *mut c_void {
+    (*w).useSmallBuffer = 1;
+    (*w).allocated = SMALL_BUFFER_LEN;
+    alifRustObjects_bytesWriterPrepare(w, (*w).smallBuffer.as_mut_ptr() as *mut c_void, size)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterPrepare(
+    w: *mut AlifBytesWriter,
+    str_: *mut c_void,
+    size: AlifSizeT,
+) -> *mut c_void {
+    if size == 0 {
+        // No state change at all, so a zero-size write cannot cross the boundary.
+        return str_;
+    }
+    if (*w).minSize > SIZET_MAX - size {
+        alifRustObjects_bytesWriterDealloc(w);
+        return core::ptr::null_mut();
+    }
+    let newMinSize = (*w).minSize + size;
+    let mut s = str_;
+    if newMinSize > (*w).allocated {
+        s = alifRustObjects_bytesWriterResize(w, s, newMinSize);
+    }
+    // Assigned even when resize failed and returned null: the writer is already
+    // deallocated there and the write is dead, but the reference assigns it and this
+    // is not a cleanup target.
+    (*w).minSize = newMinSize;
+    s
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterResize(
+    w: *mut AlifBytesWriter,
+    str_: *mut c_void,
+    size: AlifSizeT,
+) -> *mut c_void {
+    let mut allocated = size;
+    let factor = alifRustC_objects_overAllocateFactor();
+    if (*w).overAllocate != 0 && allocated <= SIZET_MAX - allocated / factor {
+        allocated += allocated / factor;
+    }
+
+    // Taken before the shape changes: it is the offset inside the old storage.
+    let start = writerAsString(w);
+    let pos = (str_ as *mut u8).offset_from(start) as AlifSizeT;
+
+    if (*w).useSmallBuffer == 0 {
+        if (*w).useByteArray != 0 {
+            if alifRustC_objects_byteArrayResize((*w).buffer, allocated) != 0 {
+                return resizeFailed(w);
+            }
+        } else if alifRustC_objects_bytesResize(core::ptr::addr_of_mut!((*w).buffer), allocated) != 0 {
+            return resizeFailed(w);
+        }
+    } else {
+        // The boundary crossing: inline buffer -> object. The new object is owned by
+        // `buffer` and carries no extra reference; the inline buffer is not freed.
+        let obj = if (*w).useByteArray != 0 {
+            alifRustC_objects_byteArrayFromStringAndSize(core::ptr::null(), allocated)
+        } else {
+            alifRustObjects_bytesFromStringAndSize(core::ptr::null(), allocated)
+        };
+        if obj.is_null() {
+            return resizeFailed(w);
+        }
+        (*w).buffer = obj;
+        if pos != 0 {
+            let dest = if (*w).useByteArray != 0 {
+                alifRustC_objects_byteArrayAsStringRaw(obj)
+            } else {
+                alifRustC_objects_bytesAsStringRaw(obj)
+            };
+            core::ptr::copy_nonoverlapping((*w).smallBuffer.as_ptr(), dest, pos as usize);
+        }
+        (*w).useSmallBuffer = 0;
+    }
+    (*w).allocated = allocated;
+    writerAsString(w).offset(pos as isize) as *mut c_void
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesWriterFinish(
+    w: *mut AlifBytesWriter,
+    str_: *mut c_void,
+) -> *mut c_void {
+    let start = writerAsString(w);
+    let size = (str_ as *mut u8).offset_from(start) as AlifSizeT;
+
+    if size == 0 && (*w).useByteArray == 0 {
+        alifRustC_objects_bytesClear(core::ptr::addr_of_mut!((*w).buffer));
+        // Borrowed, not a new reference - the only return from `finish` that is.
+        return alifRustC_objects_bytesEmpty();
+    }
+    if (*w).useSmallBuffer != 0 {
+        return if (*w).useByteArray != 0 {
+            alifRustC_objects_byteArrayFromStringAndSize((*w).smallBuffer.as_ptr(), size)
+        } else {
+            alifRustObjects_bytesFromStringAndSize((*w).smallBuffer.as_ptr(), size)
+        };
+    }
+
+    let mut result = (*w).buffer;
+    (*w).buffer = core::ptr::null_mut(); // ownership transfer
+    if size != (*w).allocated {
+        if (*w).useByteArray != 0 {
+            if alifRustC_objects_byteArrayResize(result, size) != 0 {
+                alifRustC_objects_bytesClear(&mut result);
+                return core::ptr::null_mut();
+            }
+        } else if alifRustC_objects_bytesResize(&mut result, size) != 0 {
+            return core::ptr::null_mut();
+        }
+    }
+    result
+}
+
+/// `_alifBytes_fromSize`: the allocation every bytes value goes through.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromSize(
+    size: AlifSizeT,
+    useCalloc: AlifIntT,
+) -> *mut c_void {
+    if size == 0 {
+        return alifRustC_objects_bytesEmpty();
+    }
+    if size > SIZET_MAX - alifRustC_objects_bytesObjectSize() {
+        alifRustC_objects_bytesOverflowError(0);
+        return core::ptr::null_mut();
+    }
+    // Both `useCalloc` branches take the same allocation: the calloc is a "need
+    // review" comment in the reference. The only difference is the terminating NUL.
+    let op = alifRustC_objects_bytesAllocObject(size);
+    if op.is_null() {
+        return core::ptr::null_mut(); // no exception set, as in the reference
+    }
+    if useCalloc == 0 {
+        alifRustC_objects_bytesNullTerminate(op, size);
+    }
+    op
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromStringAndSize(
+    s: *const u8,
+    size: AlifSizeT,
+) -> *mut c_void {
+    if size < 0 {
+        alifRustC_objects_bytesNegativeSizeError();
+        return core::ptr::null_mut();
+    }
+    if size == 1 && !s.is_null() {
+        return alifRustC_objects_bytesCharSingleton(*s);
+    }
+    if size == 0 {
+        return alifRustC_objects_bytesEmpty();
+    }
+    let op = alifRustObjects_bytesFromSize(size, 0);
+    if op.is_null() || s.is_null() {
+        return op;
+    }
+    core::ptr::copy_nonoverlapping(s, alifRustC_objects_bytesAsStringRaw(op), size as usize);
+    op
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromString(s: *const u8) -> *mut c_void {
+    let size = core::ffi::CStr::from_ptr(s as *const core::ffi::c_char)
+        .to_bytes()
+        .len() as AlifSizeT;
+    if size > SIZET_MAX - alifRustC_objects_bytesObjectSize() {
+        alifRustC_objects_bytesOverflowError(1);
+        return core::ptr::null_mut();
+    }
+    if size == 0 {
+        return alifRustC_objects_bytesEmpty();
+    }
+    if size == 1 {
+        return alifRustC_objects_bytesCharSingleton(*s);
+    }
+    // Allocates directly, not through fromSize, and copies size + 1: the terminator
+    // comes from the source string.
+    let op = alifRustC_objects_bytesAllocObject(size);
+    if op.is_null() {
+        return core::ptr::null_mut();
+    }
+    core::ptr::copy_nonoverlapping(s, alifRustC_objects_bytesAsStringRaw(op), size as usize + 1);
+    op
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesAsStringAndSize(
+    o: *mut c_void,
+    strOut: *mut *mut u8,
+    lenOut: *mut AlifSizeT,
+) -> AlifIntT {
+    if strOut.is_null() {
+        return -1; // no exception set, as in the reference
+    }
+    if alifRustC_objects_bytesCheck(o) == 0 {
+        alifRustC_objects_bytesTypeError(o);
+        return -1;
+    }
+    let s = alifRustC_objects_bytesAsStringRaw(o);
+    *strOut = s;
+    if !lenOut.is_null() {
+        *lenOut = alifRustC_objects_bytesLen(o);
+    } else {
+        // The caller is about to treat the buffer as a C string, so an embedded null
+        // is refused here and only here.
+        let n = core::ffi::CStr::from_ptr(s as *const core::ffi::c_char)
+            .to_bytes()
+            .len() as AlifSizeT;
+        if n != alifRustC_objects_bytesLen(o) {
+            alifRustC_objects_bytesEmbeddedNullError();
+            return -1;
+        }
+    }
+    0
+}

@@ -66,3 +66,30 @@ The language has no `elif`, no tuple unpacking, no exception binding, no `finall
 C++ serving those paths is dead by language, not by port. Where the tuple slice meets code that
 exists only for a construct the language cannot express, that code stays in C++ and the ledger says
 so - deleting it would be a language decision disguised as a port.
+
+## Bytes: what moved, and what the ledger keeps
+
+The writer and the constructors are Rust now (`rust-port/objects/src/lib.rs`), each C++ body replaced
+by a one-line forwarder: `_alifBytesWriter_init`, `_dealloc`, `_alloc`, `_prepare`, `_resize`,
+`_finish`, `_alifBytes_fromSize`, `alifBytes_fromStringAndSize`, `alifBytes_fromString`,
+`alifBytes_asStringAndSize`. `benchmarks/eval/bytes-writer-checklist.md` is the contract.
+
+Stays in C++, with the reason:
+
+| function | why |
+|---|---|
+| `_alifBytesWriter_writeBytes` | reached by no program in the corpus (0 of 794); a slice whose sabotage has nothing to break is not a slice |
+| `_alifBytes_fromBuffer`, `_fromList`, `_fromTuple`, `_fromIterator`, `alifBytes_fromObject` | same: 0 programs |
+| `bytes_alloc`, `bytes_subTypeNew` | subclass allocation; no program in the corpus creates a bytes subclass |
+| `alifBytes_size`, `alifBytes_asString` | 0 programs; `alifBytes_size` returns `ALIF_SIZE` and nothing calls it |
+| `bytes_concat`, `alifBytes_concat` | **dead in this language**: `ب + ب` raises خطأ_نوع (287) |
+| the membership path (`alifSequence_contains` on bytes) | **dead in this language**: `"a" في ب` raises خطأ_نوع (287) |
+| `_alifBytes_decodeEscape` | 2 programs, and it is a lexer-side escape decoder, not a bytes operation the language can reach |
+| the bytearray branches of the writer | `useByteArray` is never set to 1 anywhere in the tree; kept faithfully in Rust, unreachable today |
+
+The boundary crossing is covered from empty (`pos == 0`): 281/282 cross 512 in both directions and
+would fail if the shape did not change. It is **not** covered with data already in the small buffer
+(`pos > 0`): a sabotage that keeps `useSmallBuffer` set across the crossing leaves 281-288 green and
+takes `tests/ustr02_hash.alif`, `objio25_large_write_visible` and `objio26_buffer_boundary` down
+instead. Those three are the witnesses for that half, and a corpus program that grows a writer across
+512 in one language-visible operation is still owed.
