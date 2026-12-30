@@ -176,6 +176,14 @@ before a measurement remains a cheap extra guard.
    benchmark on the same file (`benchmarks/parsebench/`, `./parsebench <file> 5` from `linuxBuild/build`).
 
 
+**Run the gate in a call of its own, and put the flags first.** `run-tests.sh` parses `--shard` and
+`--shards` in a `while` loop that stops at the first argument that is not a flag (line 20), so
+`run-tests.sh <binary> <label> --shard 1 --shards 12` ignores the shard silently and runs everything -
+it looks like a slow shard instead of a missing one. The working form is
+`run-tests.sh --shard N --shards M <binary> <label>`. On a loaded box a full run can take ten minutes,
+so shard it: twelve shards, four at a time with `&` and `wait`, finishes in about a minute, and the
+number reported says how many shards it came from.
+
 **The denominator is three directories.** `run-tests.sh` enumerates `tests/*.alif`, `examples/*.alif`
 and `tests/conformance/*.alif` (line 104), so the program count is the sum of all three - not the
 conformance corpus alone. On 2026-12-30 that was 925 programs (97 + 8 + 820), and a number quoted
