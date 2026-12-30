@@ -260,6 +260,19 @@ void alifErr_setString(AlifObject* _exception, const char* _string) { // 296
 }
 
 
+/* لا يوجد نوع استثناء للذاكرة في هذه الشجرة، فالرسالة ترفع خطأ_نظام بنص
+   الذاكرة نفسه المستخدم في AlifMemory.cpp:41. تسجيل نوع خطأ_ذاكرة إضافة
+   للغة، وهي قرار لا نقل. */
+void alifErr_noMemory(void) {
+	alifErr_setString(_alifExcSystemError_, "لا يوجد ذاكرة كافية");
+}
+
+
+void alifErr_badInternalCall(void) {
+	alifErr_setString(_alifExcSystemError_, "نداء داخلي غير صالح");
+}
+
+
 AlifObject* ALIF_HOT_FUNCTION alifErr_occurred(void) { // 304
 	AlifThread* thread = _alifThread_get();
 	return _alifErr_occurred(thread);
