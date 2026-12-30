@@ -21,6 +21,8 @@ extern "C" {
     fn alifRustC_excConstant(c: u32) -> *mut c_void;
     fn alifRustC_excObjectStr(o: *mut c_void) -> *mut c_void;
     fn alifRustC_excObjectRepr(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_excImportMsg(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_excUStrCheckExact(o: *mut c_void) -> i32;
 }
 
 /// `ALIF_XNEWREF`: a null field stays null and is not increfed.
@@ -102,6 +104,17 @@ pub unsafe extern "C" fn alifRustException_keyErrorStr(self_: *mut c_void) -> *m
     let args = (*base(self_)).args;
     if alifRustC_excTupleSize(args) == 1 {
         return alifRustC_excObjectRepr(alifRustC_excTupleItem(args, 0));
+    }
+    alifRustException_str(self_)
+}
+
+/// `importError_str`: the import machinery's own message wins over the args tuple, but only
+/// when it is an exact `str`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustException_importErrorStr(self_: *mut c_void) -> *mut c_void {
+    let msg = alifRustC_excImportMsg(self_);
+    if !msg.is_null() && alifRustC_excUStrCheckExact(msg) != 0 {
+        return xNewRef(msg);
     }
     alifRustException_str(self_)
 }

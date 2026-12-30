@@ -34,6 +34,13 @@ extern "C" {
 	AlifObject* alifRustC_excConstant(unsigned int _c) {
 		return alif_getConstant((AlifUIntT)_c);
 	}
+	// The ImportError layout and the ustr check stay in C++: Rust asks, it does not mirror.
+	AlifObject* alifRustC_excImportMsg(AlifObject* _o) {
+		return ((AlifImportErrorObject*)_o)->msg;
+	}
+	int alifRustC_excUStrCheckExact(AlifObject* _o) {
+		return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0;
+	}
 	unsigned int alifRustC_excEmptyStrConstant(void) {
 		return (unsigned int)ALIF_CONSTANT_EMPTY_STR;
 	}

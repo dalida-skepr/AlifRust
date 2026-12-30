@@ -529,13 +529,11 @@ static AlifIntT importError_init(AlifImportErrorObject* self,
 }
 
 
+extern "C" AlifObject* alifRustException_importErrorStr(AlifObject*);
+
 static AlifObject* importError_str(AlifImportErrorObject* _self) { // 1623
-	if (_self->msg and ALIFUSTR_CHECKEXACT(_self->msg)) {
-		return ALIF_NEWREF(_self->msg);
-	}
-	else {
-		return baseException_str((AlifBaseExceptionObject*)_self);
-	}
+	// شوّاظ إلى alifRustException_importErrorStr (رست).
+	return alifRustException_importErrorStr((AlifObject*)_self);
 }
 
 // 1699
