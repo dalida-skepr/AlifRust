@@ -2937,3 +2937,235 @@ pub unsafe extern "C" fn alifRustUStr_fillPadding(
     *wp::<i64>(p, o.pos) = pos + n_l;
     0
 }
+
+// ---- مفكّك UTF-8 إلى وحدات 32 بت، بأنماط الخطأ الثلاثة ----
+//
+// نقل عن `STRINGLIB(utf8Decode)` في
+// `source/AlifCore/Include/Main/StringLib/Codecs.h`، وهو ما تستدعيه
+// `alif_decodeUTF8Ex` (`UStrObject.cpp:3227`) التي يبلغها موزِّع اللغة في
+// FileUtils. الفرق الوحيد: المخرج `Vec<u32>` بدل `wchar_t*`، والحجز ملك رست.
+//
+// رموز السبب مطابقة للأصل: 0 نهاية غير متوقعة، 1 بايت بداية غير صالح،
+// 2/3/4 بايت استمرار غير صالح عند الموضع الأول/الثاني/الثالث.
+
+/// نمط معالجة الخطأ، كما في `AlifErrorHandler_`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum DecodeErrors {
+    Strict,
+    SurrogateEscape,
+    SurrogatePass,
+}
+
+/// نتيجة الفكّ: الوحدات، أو (موضع الخطأ، رمز السبب).
+pub type DecodeResult = Result<Vec<u32>, (usize, u32)>;
+
+fn is_cont(b: u8) -> bool {
+    (0x80..0xC0).contains(&b)
+}
+
+/// `utf8Decode`: يفكّ `bytes` كاملة، ويعيد موضع **بداية** التسلسل السيئ ورمزه
+/// عند الفشل. المؤشّر في ++C لا يتقدّم عند الخطأ، فالموضع هو أول بايت في
+/// التسلسل لا ما بعده - وهذا ما يعتمده `surrogateescape` في ++C.
+pub fn utf8_decode_ex(bytes: &[u8], errors: DecodeErrors) -> DecodeResult {
+    let end = bytes.len();
+    let mut out: Vec<u32> = Vec::with_capacity(end);
+    let mut i = 0usize;
+
+    while i < end {
+        let ch = bytes[i] as u32;
+
+        if ch < 0x80 {
+            out.push(ch);
+            i += 1;
+            continue;
+        }
+
+        // surrogatepass: تسلسل ثلاثة بايتات يمثّل بديلًا منفردًا يُقبل كما هو
+        // (نفس ما يفعله ++C بعد فشل المفكّك، وبنفس الشرط).
+        if errors == DecodeErrors::SurrogatePass
+            && end - i >= 3
+            && (bytes[i] & 0xF0) == 0xE0
+            && (bytes[i + 1] & 0xC0) == 0x80
+            && (bytes[i + 2] & 0xC0) == 0x80
+            && (0xD800..0xE000)
+                .contains(&((((bytes[i] as u32) & 0x0F) << 12)
+                    | (((bytes[i + 1] as u32) & 0x3F) << 6)
+                    | ((bytes[i + 2] as u32) & 0x3F)))
+        {
+            let cp = (((bytes[i] as u32) & 0x0F) << 12)
+                | (((bytes[i + 1] as u32) & 0x3F) << 6)
+                | ((bytes[i + 2] as u32) & 0x3F);
+            out.push(cp);
+            i += 3;
+            continue;
+        }
+
+        if ch < 0xE0 {
+            if ch < 0xC2 {
+                return Err((i, 1));
+            }
+            if end - i < 2 {
+                return Err((i, 0));
+            }
+            let ch2 = bytes[i + 1] as u32;
+            if !is_cont(ch2 as u8) {
+                return Err((i, 2));
+            }
+            out.push(((ch & 0x1F) << 6) | (ch2 & 0x3F));
+            i += 2;
+            continue;
+        }
+
+        if ch < 0xF0 {
+            if end - i < 3 {
+                if end - i < 2 {
+                    return Err((i, 0));
+                }
+                let ch2 = bytes[i + 1] as u32;
+                if !is_cont(ch2 as u8) || (if ch2 < 0xA0 { ch == 0xE0 } else { ch == 0xED }) {
+                    return Err((i, 2));
+                }
+                return Err((i, 0));
+            }
+            let ch2 = bytes[i + 1] as u32;
+            let ch3 = bytes[i + 2] as u32;
+            if !is_cont(ch2 as u8) {
+                return Err((i, 2));
+            }
+            if ch == 0xE0 {
+                if ch2 < 0xA0 {
+                    return Err((i, 2));
+                }
+            } else if ch == 0xED && ch2 >= 0xA0 {
+                return Err((i, 2));
+            }
+            if !is_cont(ch3 as u8) {
+                return Err((i, 3));
+            }
+            let cp = ((ch & 0x0F) << 12) | ((ch2 & 0x3F) << 6) | (ch3 & 0x3F);
+            out.push(cp);
+            i += 3;
+            continue;
+        }
+
+        if ch < 0xF5 {
+            if end - i < 4 {
+                if end - i < 2 {
+                    return Err((i, 0));
+                }
+                let ch2 = bytes[i + 1] as u32;
+                if !is_cont(ch2 as u8) || (if ch2 < 0x90 { ch == 0xF0 } else { ch == 0xF4 }) {
+                    return Err((i, 2));
+                }
+                if end - i < 3 {
+                    return Err((i, 0));
+                }
+                let ch3 = bytes[i + 2] as u32;
+                if !is_cont(ch3 as u8) {
+                    return Err((i, 3));
+                }
+                return Err((i, 0));
+            }
+            let ch2 = bytes[i + 1] as u32;
+            let ch3 = bytes[i + 2] as u32;
+            let ch4 = bytes[i + 3] as u32;
+            if !is_cont(ch2 as u8) {
+                return Err((i, 2));
+            }
+            if ch == 0xF0 {
+                if ch2 < 0x90 {
+                    return Err((i, 2));
+                }
+            } else if ch == 0xF4 && ch2 >= 0x90 {
+                return Err((i, 2));
+            }
+            if !is_cont(ch3 as u8) {
+                return Err((i, 3));
+            }
+            if !is_cont(ch4 as u8) {
+                return Err((i, 4));
+            }
+            let cp = ((ch & 0x07) << 18) | ((ch2 & 0x3F) << 12) | ((ch3 & 0x3F) << 6) | (ch4 & 0x3F);
+            out.push(cp);
+            i += 4;
+            continue;
+        }
+        return Err((i, 1));
+    }
+    Ok(out)
+}
+
+/// نفس الفكّ لكن بنمط `surrogateescape`: كل بايت غير صالح يصير وحدة
+/// `0xDC00 + البايت` ويُستهلك بايت واحد، كما في `alif_decodeUTF8Ex`.
+pub fn utf8_decode_ex_surrogateescape(bytes: &[u8]) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match utf8_decode_ex(&bytes[i..], DecodeErrors::Strict) {
+            Ok(units) => {
+                out.extend_from_slice(&units);
+                break;
+            }
+            Err((pos, _)) => {
+                // كل ما قبل موضع الخطأ فُكّ بنجاح: يُعاد فكّه مرة واحدة بدقة
+                let good = utf8_decode_ex(&bytes[i..i + pos], DecodeErrors::Strict)
+                    .unwrap_or_default();
+                out.extend_from_slice(&good);
+                out.push(0xDC00 + bytes[i + pos] as u32);
+                i += pos + 1;
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod utf8_ex_tests {
+    use super::*;
+
+    #[test]
+    fn ascii_and_multibyte() {
+        assert_eq!(utf8_decode_ex(b"abc", DecodeErrors::Strict).unwrap(), vec![97, 98, 99]);
+        // ع (U+0639) = D8 B9
+        assert_eq!(utf8_decode_ex(&[0xD8, 0xB9], DecodeErrors::Strict).unwrap(), vec![0x639]);
+        // € (U+20AC) = E2 82 AC
+        assert_eq!(
+            utf8_decode_ex(&[0xE2, 0x82, 0xAC], DecodeErrors::Strict).unwrap(),
+            vec![0x20AC]
+        );
+        // 😀 (U+1F600) = F0 9F 98 80
+        assert_eq!(
+            utf8_decode_ex(&[0xF0, 0x9F, 0x98, 0x80], DecodeErrors::Strict).unwrap(),
+            vec![0x1F600]
+        );
+    }
+
+    #[test]
+    fn truncated_and_invalid() {
+        // ++C لا يتقدّم عند الخطأ: الموضع هو أول بايت في التسلسل السيئ.
+        // نهاية غير متوقعة
+        assert_eq!(utf8_decode_ex(&[0xE2, 0x82], DecodeErrors::Strict), Err((0, 0)));
+        // بايت بداية غير صالح
+        assert_eq!(utf8_decode_ex(&[0x80], DecodeErrors::Strict), Err((0, 1)));
+        // استمرار غير صالح
+        assert_eq!(utf8_decode_ex(&[0xE2, 0x41], DecodeErrors::Strict), Err((0, 2)));
+        // overlong
+        assert_eq!(utf8_decode_ex(&[0xE0, 0x80, 0x80], DecodeErrors::Strict), Err((0, 2)));
+        // بديل منفرد: ED A0 80
+        assert_eq!(utf8_decode_ex(&[0xED, 0xA0, 0x80], DecodeErrors::Strict), Err((0, 2)));
+        // وsurrogatepass يقبلها
+        assert_eq!(
+            utf8_decode_ex(&[0xED, 0xA0, 0x80], DecodeErrors::SurrogatePass).unwrap(),
+            vec![0xD800]
+        );
+    }
+
+    #[test]
+    fn surrogateescape_replaces_bad_bytes() {
+        // بايت واحد غير صالح بين حرفين صالحين
+        assert_eq!(
+            utf8_decode_ex_surrogateescape(&[0x61, 0x80, 0x62]),
+            vec![0x61, 0xDC00 + 0x80, 0x62]
+        );
+    }
+}
