@@ -411,6 +411,34 @@
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_objects_switch.obj</ObjectFileName>
     </ClCompile>
+    <!-- اليوم الذي ذُكر في التعليق أعلاه: وحدة نظام_التشغيل وغيرها صارت رست على
+         ويندوز أيضًا. كائنات ++C للوحدات الست مستبعدة في gen-win-sources.py،
+         وهذه الجسور تحلّ مكانها. posix_def_posix.cpp غير مذكور: جسمه كله داخل
+         #ifndef _WINDOWS، فلا يُترجم منه شيء هنا. -->
+    <ClCompile Include="..\rust-port\modules\bridges.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\math_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_math_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\codecs_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_codecs_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\random_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_random_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\time_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_time_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\signal_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_signal_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\posix_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_posix_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\posix_def_win.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_posix_def_win.obj</ObjectFileName>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="FreezeModule.vcxproj">

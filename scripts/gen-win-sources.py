@@ -55,6 +55,16 @@ EXCLUDE = {
     'source/Alif/alif.cpp',
     # Not part of the Windows build today (no dlopen counterpart wired here).
     'source/AlifCore/Objects/DynLoadShlib.cpp',
+    # وحدة نظام_التشغيل وغيرها: كائنات ++C للوحدات الست التي تملك رست أسماءها.
+    # على لينكس يستبعدها MODULES_FILTER من الربط؛ وعلى ويندوز كان يُترجمها
+    # props ويُربطها، فيخدم ++C ولا يخدم رست. استبعادها هنا هو نظير التصفية هناك،
+    # والجسور في rust-port/modules تُترجم بدلًا منها في AlifCore.vcxproj.
+    'source/Modules/MathModule.cpp',
+    'source/Modules/_CodecsModule.cpp',
+    'source/Modules/_RandomModule.cpp',
+    'source/Modules/TimeModule.cpp',
+    'source/Modules/SignalModule.cpp',
+    'source/Modules/PosixModule.cpp',
 }
 
 # Each project's own files. Named here rather than in the project so the split is
