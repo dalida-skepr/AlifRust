@@ -343,3 +343,45 @@ Two things the batch turned up, both reachable-and-broken in different ways:
   (`قرب`, one program), `__ثمانيات__` and `__عشري__` have `ثماني` and `ست_عشري` (no program yet).
   So the rule for the rest of this batch: a dunder is reachable only if something names it - a
   builtin, an operator, or a protocol - and that something is what the program must write.
+
+## A fourth verdict: in the table, and nothing names it
+
+The keyword and surface audits have been asking "does any program write this name". The question
+underneath is "can anything reach this name at all", and for a growing list the answer is no - not
+because the corpus is thin, but because the language never calls the name. So every uncovered name
+now gets one of four verdicts, and the fourth is the one that matters to a reader deciding what to
+port:
+
+1. covered - a program writes it;
+2. reachable and uncovered - something names it and no program exercises it;
+3. reachable and broken - something names it and it does not do its job;
+4. **in the table, and nothing names it** - no builtin, operator or protocol reaches it, so it cannot
+   run at all. The verdict is only usable with the missing namer named: which builtin does not exist,
+   which operator dispatches elsewhere, which protocol is never invoked.
+
+Verdict 4, measured so far:
+
+| name | why nothing reaches it |
+| --- | --- |
+| `__مطلق__` | there is no `مطلق()` builtin. The dunder is in the name table; no program can call it. |
+| `__اجمع_ع__` `__اطرح_ع__` `__اضرب_ع__` (the in-place family) | `+=`, `-=`, `*=` dispatch to the binary dunder and rebind the name to its return value. Nothing calls the in-place form. |
+| `مزامنة عند` | reachable, but it dispatches to nothing: the block, `__ادخل__` and `__اخرج__` are all skipped silently (defect ٢٨). |
+| `انتظر` | reachable, but it always raises an internal stack error and awaits nothing. |
+| `DELETE_ATTR` (the `احذف كائن.صفة` syntax) | no case in the reference loop: it runs, exits 0, and does not delete. The port aborts on it (objops02). |
+| `DICT_UPDATE` (`{**أ}`) | no case in the reference loop: it merges but shares the source dict (objops03). |
+
+That pattern is why the port is not only a matter of porting what runs: two opcodes and the whole
+async surface sit in it, and a port that faithfully reproduces the reference inherits all of it.
+
+The consequence of the `+=` entry deserves its own line, because it is the one a user meets first:
+when the binary dunder returns a different type, `ا += 1` silently replaces the object with that
+value. In the probe the object became the text "اجمع", so a program that adds to a number-like
+object ends up holding a string and fails two lines later with a message about a missing attribute -
+the shape of bug report nobody can reproduce from the line that broke.
+
+Not yet given a verdict, because the namer is not identified yet: `__كل__` `__معكوس__` `__نسق__`
+`__تنسيق__` `__محمل__` `__خصائص__` `__جديد__` `__قرب__` `__ثمانيات__` `__عشري__` `__فهرس__`
+`__خلية_صنف__` `__خلية_فهرس_صنف__` `__اجلب_وسيطات_جديدة__` `__اسم_مميز__` `__اسم__` `__الاسم_الاصل__`
+`__معكوس__` `__اس__` `__اس_ع__` `__عرض__` (covered now, through اطبع) and the module-introspection
+group. Each needs its namer found first - the builtin that should call it, or the operator or
+protocol that should dispatch to it - and then the verdict follows from a probe like the ones above.
