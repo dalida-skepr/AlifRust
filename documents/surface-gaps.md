@@ -327,3 +327,19 @@ operator and protocol surface, and the rule for testing them is the same rule th
 taught: the probe is the operator or the syntax that should dispatch to the name, never a direct
 call to the method. A direct call proves the method is callable and proves nothing about dispatch,
 which is the thing a port breaks.
+
+### First batch of the twelve: operators, and what they reach
+
+objdunder08_operator_dispatch probes __اجمع__ __اطرح__ __اضرب__ __سالب__ __عرض__ through `+ - *`,
+unary `-`, `اطبع` and `نص`. All five dispatch correctly and identically in both builds.
+
+Two things the batch turned up, both reachable-and-broken in different ways:
+
+- **`+=` never reaches `__اجمع_ع__`.** `ا += 1` calls `__اجمع__` and rebinds the name to its return
+  value, so the object is replaced by whatever the binary operator returned and the in-place dunder
+  is dead code in the language. Pinned in the program as a DEFECT-PIN.
+- **`__مطلق__` is unreachable**: the name is in the source's table, and there is no `مطلق()` builtin
+  for a program to call, so the dunder cannot be reached at all (خطأ_اسم). `__قرب__` has a builtin
+  (`قرب`, one program), `__ثمانيات__` and `__عشري__` have `ثماني` and `ست_عشري` (no program yet).
+  So the rule for the rest of this batch: a dunder is reachable only if something names it - a
+  builtin, an operator, or a protocol - and that something is what the program must write.

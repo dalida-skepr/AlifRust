@@ -1,0 +1,38 @@
+# The operator dunders, each probed by the operator that must reach it. Rule: the probe is the
+# operator or the syntax, never a direct call to the method - a direct call proves the method is
+# callable and says nothing about dispatch, and dispatch is what a port breaks.
+# What should fail: an operator that stops calling its dunder, or one that calls a different dunder.
+# DEFECT-PIN: `ا += 1` does not call __اجمع_ع__. It calls __اجمع__ and rebinds the name to that
+# return value - here the text "اجمع" - so the in-place dunder is never dispatched to and the object
+# is replaced by whatever the binary operator returned. Re-derive if in-place operators are fixed.
+# Also pinned: __مطلق__ exists in the source's name table but there is no مطلق() builtin to reach
+# it, so the name is unreachable from a program (خطأ_اسم).
+صنف ع:
+	دالة __تهيئة__(ذاتي, قيمة):
+		ذاتي.ق = قيمة
+	دالة __اجمع__(ذاتي, اخر):
+		ارجع "اجمع"
+	دالة __اطرح__(ذاتي, اخر):
+		ارجع "اطرح"
+	دالة __اضرب__(ذاتي, اخر):
+		ارجع "اضرب"
+	دالة __سالب__(ذاتي):
+		ارجع "سالب"
+	دالة __اجمع_ع__(ذاتي, اخر):
+		ارجع "اجمع_ع"
+	دالة __عرض__(ذاتي):
+		ارجع "عرض(" + نص(ذاتي.ق) + ")"
+ا = ع(3)
+ب = ع(4)
+اطبع(ا + ب)
+اطبع(ا - ب)
+اطبع(ا * ب)
+اطبع(-ا)
+اطبع(ا)
+اطبع(نص(ا))
+ا += 1
+اطبع("بعد += :", ا)
+حاول:
+	مطلق(ب)
+خلل خطأ_اسم ك خ:
+	اطبع("مطلق:", خ)
