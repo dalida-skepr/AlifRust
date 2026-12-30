@@ -1,1 +1,3 @@
+# ERROR-EXPECTED: `**` does not parse; power is `^` in Alif. The parse error is the expected
+# output.
 اطبع(2 ** 3)

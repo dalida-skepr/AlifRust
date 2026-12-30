@@ -1,3 +1,6 @@
+# ERROR-EXPECTED: deleting a key while the dict is being iterated must raise
+# خطأ_اثناء_التشغيل at the "لكل" line. The crash is the result this program pins; the two
+# statements after it never run, and they stay only as proof that the loop stops there.
 ف = {"ا": 1, "ب": 2}
 لكل مفتاح في ف:
 	اذا مفتاح == "ا":

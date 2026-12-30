@@ -1,3 +1,6 @@
+# ERROR-EXPECTED: the handler prints "داخل المعالج" and then a bare "اطلق" re-raises, so the
+# program ends with the ORIGINAL traceback, which points at line 2. The uncaught error and the
+# handler line before it are both part of the expected output.
 حاول:
 	س = 5 + "ص"
 خلل خطأ_نوع:

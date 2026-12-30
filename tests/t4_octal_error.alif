@@ -1,2 +1,3 @@
 # اختبار: رقم ثماني غير صحيح (الرقم 9 ليس ثمانياً)
+# ERROR-EXPECTED: `9` is not an octal digit; the parse error is the expected output.
 عدد = 0م00000019

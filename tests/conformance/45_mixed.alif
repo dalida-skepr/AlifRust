@@ -1,4 +1,12 @@
-اطبع(طول(مدى(5)), اقصى(مدى(5)), اجمع(مدى(5)))
-اطبع(مرتب(["ب", "أ", "ج"]))
-اطبع(مقرون([1, 2], ["ا", "ب"]))
-اطبع(مصفوفة(مقرون([1, 2], ["ا", "ب"])))
+# طول does not accept مدى, and the call is caught below (DEFECT-PIN) so the rest of the program
+# runs: اقصى, اجمع, مرتب and the zip forms are exercised.
+# What should fail: a wrong max or sum over a range, an unsorted order, or a zip that pairs the
+# wrong elements.
+حاول:
+	اطبع("طول مدى:", طول(مدى(5)))
+خلل الخطأ ك خ:
+	اطبع("طول مدى فشل:", نص(خ))
+اطبع("اقصى:", اقصى(مدى(5)))
+اطبع("اجمع:", اجمع(مدى(5)))
+اطبع("مرتب:", مرتب(["ب", "أ", "ج"]))
+اطبع("مقرون:", مصفوفة(مقرون([1, 2], ["ا", "ب"])))

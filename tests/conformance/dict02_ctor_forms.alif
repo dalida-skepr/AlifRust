@@ -1,3 +1,25 @@
-# DEFECT-PIN: one constructor form answers خطأ_نظام "قام بالإرجاع بدون ضبط خطأ". Re-derive when it raises a typed error.
-ق = قاموس()
-اطبع(ق)
+# Every قاموس() constructor form that takes an argument answers خطأ_نظام ("قام بالارجاع بدون ضبط
+# خطأ"), which is a defect in Alif, not in the port. Each form is caught on its own and its message
+# pinned (DEFECT-PIN), so the program reaches all of them instead of dying at the first.
+# What should fail: a form that starts working without a re-derivation, or a message that changes
+# without the defect being fixed.
+حاول:
+	ق = قاموس()
+	اطبع("فارغ:", ق)
+خلل الخطأ ك خ:
+	اطبع("فارغ فشل:", نص(خ))
+حاول:
+	ق = قاموس({"ا": 1})
+	اطبع("من قاموس:", ق)
+خلل الخطأ ك خ:
+	اطبع("من قاموس فشل:", نص(خ))
+حاول:
+	ق = قاموس([("ا", 1)])
+	اطبع("من أزواج:", ق)
+خلل الخطأ ك خ:
+	اطبع("من أزواج فشل:", نص(خ))
+حاول:
+	ق = قاموس(ا=1, ب=2)
+	اطبع("بكلمات:", ق)
+خلل الخطأ ك خ:
+	اطبع("بكلمات فشل:", نص(خ))

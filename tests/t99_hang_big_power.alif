@@ -1,0 +1,10 @@
+# `^` on a base of seventeen digits with an exponent of a thousand million never returns.
+# What should fail: nothing here is printed after the first line, in either build - the power is
+# computed by repeated multiplication with no bound on the result, so the program runs until the
+# gate kills it. The expected file holds only the line printed before the call, so the day the
+# power raises an error instead of hanging this program fails as a normal test and the
+# known_hangs.txt entry comes out.
+اطبع("قبل القوة")
+ب = 12345678901234567
+اطبع(ب ^ 1099511627776)
+اطبع("بعد القوة")
