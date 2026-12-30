@@ -3389,8 +3389,51 @@ wchar_t* _alifDecodeUTF8_surrogateEscape(const char* _arg, AlifSizeT _argLen,
 	return wstr;
 }
 
+extern "C" AlifSizeT alifRustUStr_encodeUTF8Ex(const uint32_t* text, int64_t len, uint8_t* dest,
+	int32_t errors, int64_t* errPos);
+
 AlifIntT _alif_encodeUTF8Ex(const wchar_t* _text, char** _str, AlifUSizeT* _errorPos,
 	const char** _reason, AlifIntT _rawAlloc, AlifErrorHandler_ _errors) { // 5425
+#if SIZEOF_WCHAR_T == 4
+	// على لينكس wchar_t = 4 بايت، فالوحدات هي نفسها التي يقرأها رست.
+	// ويندوز (2 بايت) يبقى على الجسم الأصلي أدناه.
+	int32_t mode;
+	switch (_errors) {
+	case AlifErrorHandler_::Alif_Error_Strict: mode = 0; break;
+	case AlifErrorHandler_::Alif_Error_SurrogateEscape: mode = 1; break;
+	case AlifErrorHandler_::Alif_Error_SurrogatePass: mode = 2; break;
+	default: return -3;
+	}
+	const AlifSizeT len4 = (AlifSizeT)wcslen(_text);
+	if (len4 > ALIF_SIZET_MAX / 4 - 1) {
+		return -1;
+	}
+	int64_t errPos = 0;
+	AlifSizeT need = alifRustUStr_encodeUTF8Ex((const uint32_t*)_text, (int64_t)len4, nullptr, mode, &errPos);
+	if (need == -3) return -3;
+	if (need == -2) {
+		if (_errorPos != nullptr) {
+			*_errorPos = (AlifUSizeT)errPos;
+		}
+		if (_reason != nullptr) {
+			*_reason = "encoding error";
+		}
+		return -2;
+	}
+	if (need < 0) return -1;
+	char* buf = (char*)alifMem_dataAlloc((AlifUSizeT)need + 1);
+	if (buf == nullptr) {
+		return -1;
+	}
+	AlifSizeT got = alifRustUStr_encodeUTF8Ex((const uint32_t*)_text, (int64_t)len4, (uint8_t*)buf, mode, nullptr);
+	if (got < 0) {
+		alifMem_dataFree(buf);
+		return (AlifIntT)got;
+	}
+	buf[got] = 0;
+	*_str = buf;
+	return 0;
+#endif
 	const AlifSizeT maxCharSize = 4;
 	AlifSizeT len = wcslen(_text);
 
