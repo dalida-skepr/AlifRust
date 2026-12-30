@@ -28,6 +28,9 @@ extern "C" {
     fn alifRustC_ustrHashOffset() -> u32;
     fn alifRustC_ustrLen(o: P) -> i64;
     fn alifRustC_ustrKind(o: P) -> i32;
+    fn alifRustC_ustrLatin1Char(ch: u8) -> P;
+    fn alifRustC_ustrSetFirst2Byte(o: P, ch: u32);
+    fn alifRustC_ustrSetFirst4Byte(o: P, ch: u32);
     fn alifRustC_ustrData(o: P) -> *const c_void;
     fn alifRustC_ustrDataMut(o: P) -> *mut c_void;
     fn alifRustC_systemError() -> *mut c_void;
@@ -578,6 +581,25 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
 
 /// `alifUStr_fromStringAndSize`: الحجم السالب خطأ نظام، و`nullptr` مع حجم موجب
 /// خطأ نظام آخر، و`nullptr` مع صفر هو النص الفارغ، وما عدا ذلك فكّ UTF-8.
+/// حرف واحد كنص: أقل من ٢٥٦ يأتي من كاش latin-1 في C (بدائية تمثيل)، وما فوقه
+/// يُبنى بطول ١ ثم تُكتب أول خانة بحسب نوع التمثيل. المنطق هنا لا في C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_char(ch: u32) -> P {
+    if ch < 256 {
+        return alifRustC_ustrLatin1Char(ch as u8);
+    }
+    let u = alifRustC_ustrNew(1, ch);
+    if u.is_null() {
+        return null_mut();
+    }
+    if alifRustC_ustrKind(u) == 2 {
+        alifRustC_ustrSetFirst2Byte(u, ch);
+    } else {
+        alifRustC_ustrSetFirst4Byte(u, ch);
+    }
+    u
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustUStr_fromStringAndSize(u: *const c_char, size: i64) -> P {
     if size < 0 {

@@ -29,6 +29,8 @@ const SIZET_MAX: AlifSizeT = AlifSizeT::MAX;
 const ABS_LONG_MIN: c_ulong = 1 << (c_ulong::BITS - 1);
 
 extern "C" {
+    fn alifRustC_objects_longBothAreCompact(a: *mut c_void, b: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_longSignedDigitCount(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_objects_isLong(o: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_numberIndex(o: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_decref(o: *mut c_void);
@@ -226,3 +228,85 @@ pub unsafe extern "C" fn alifRustLong_asUnsignedLongMask(op: *mut c_void) -> c_u
     val
 }
 
+/// `alifLong_asLong`: the `long` conversion, with the overflow turned into the error the
+/// C++ raises. The message is the C++ one, byte for byte: the traceback prints it.
+const AS_LONG_OVERFLOW: &[u8] = "نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp long\0".as_bytes();
+const AS_INT_OVERFLOW: &[u8] = "نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp int\0".as_bytes();
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_asLong(obj: *mut c_void) -> c_long {
+    let mut overflow: AlifIntT = 0;
+    let result = alifRustLong_asLongAndOverflow(obj, &mut overflow);
+    if overflow != 0 {
+        alifRustC_objects_errSetString(
+            alifRustC_objects_overflowError(),
+            AS_LONG_OVERFLOW.as_ptr() as *const core::ffi::c_char,
+        );
+    }
+    result
+}
+
+/// `alifLong_asInt`: the same conversion, narrowed to `AlifIntT`; a value outside `int`
+/// raises too, and then the answer is -1.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_asInt(obj: *mut c_void) -> AlifIntT {
+    let mut overflow: AlifIntT = 0;
+    let result = alifRustLong_asLongAndOverflow(obj, &mut overflow);
+    if overflow != 0 || result > i32::MAX as c_long || result < i32::MIN as c_long {
+        alifRustC_objects_errSetString(
+            alifRustC_objects_overflowError(),
+            AS_INT_OVERFLOW.as_ptr() as *const core::ffi::c_char,
+        );
+        return -1;
+    }
+    result as AlifIntT
+}
+
+/// `_alifLong_sign`: +1 or -1 for a compact value (zero counts as +1, as the C++ does),
+/// and the tag's sign for a non-compact one. It allocates nothing and reads only the tag.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_sign(vv: *mut c_void) -> AlifIntT {
+    if alifRustC_objects_longIsCompact(vv) != 0 {
+        return if alifRustC_objects_longIsNegative(vv) != 0 { -1 } else { 1 };
+    }
+    alifRustC_objects_longNonCompactSign(vv)
+}
+
+/// `alifLong_asLong`: the `long` conversion, with the overflow turned into the error the
+/// C++ raises. The message is the C++ one, byte for byte: the traceback prints it.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_countArabicDigits(
+    a: *mut c_void,
+    size_a: AlifSizeT,
+    ndigits: AlifSizeT,
+) -> AlifSizeT {
+    let shift = alifRustC_objects_longShift();
+    let mut count: AlifSizeT = 0;
+    let mut internal_index: AlifSizeT = 0;
+    let mut offset: AlifIntT = 0;
+    let mut i: AlifSizeT = 0;
+    while i < ndigits {
+        let digit_val: u32;
+        if offset <= shift - 4 {
+            digit_val = (alifRustC_objects_longDigit(a, internal_index) >> offset) & 0xF;
+        } else {
+            let low = alifRustC_objects_longDigit(a, internal_index) >> offset;
+            let high = if internal_index + 1 < size_a {
+                alifRustC_objects_longDigit(a, internal_index + 1)
+            } else {
+                0
+            };
+            digit_val = (low | (high << (shift - offset))) & 0xF;
+        }
+        if digit_val >= 10 {
+            count += 1;
+        }
+        offset += 4;
+        if offset >= shift {
+            offset -= shift;
+            internal_index += 1;
+        }
+        i += 1;
+    }
+    count
+}

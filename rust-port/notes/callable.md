@@ -251,3 +251,61 @@
 والصغيرة في `FuncObject`/`DescrObject` تحتها لأن عملها الحقيقي في مساعدات خارج الملف. والعتبة
 بعد فصل جسور البنية التحتية أعطت: `CellObject` ٩.٥، `compare_constants` ٨.٩، `init_code` ٨.٢،
 `_alifCode_validate` ١٢.٢، `alifCPPMethod_new` ٢٢.٧، واصفات ٨.٦.
+
+## الدرس الذي طلبه القائد (تسجيل في الدفتر، ٣٠ ديسمبر)
+
+**تحرير الكائن جزء من النقل، مش زيادة عليه.** `descr_release` كان جسرًا صغيرًا ومن غير الجسر
+ده كل واصف فاشل كان يسرّب كائنًا: `descr_new` بيتنادى لكل دالة مضمَّنة تُنشأ، والتجميد ينشئ
+مئات الواصفات. أي جسر تحرير يُحسب داخل النقل حتى لو سطره قليل، ويُذكر في السرد لا يُترك صامتًا.
+
+**الفرق بين «قياس» و«تأجيل»:** ملف صغير يقع تحت العتبة لأن عمله في مساعدات خارج الملف هو
+**قياس** - يُسجَّل ويُغلق. تأجيل = عمل فوق العتبة مؤجَّل بغير سبب. الأول إغلاق، الثاني توقف.
+
+## الشريحة ٩ (مفتوحة): `_alifCode_constantKey` + `intern_constants` - `CodeObject.cpp`
+
+**قرار القائد:** تُنقلان كشريحة واحدة. ٢٣٨ سطرًا ÷ ٢٩ جسرًا = **٨.٢**، وفصلهما يصنع شريحة تحت
+العتبة وأخرى فوقها على نفس المسار، والدمج يفضّل وحدة مترابطة.
+
+**خريطة العمل (قراءة، لا كتابة بعد):**
+- `_alifCode_constantKey` (٤٣٧-٥٧٥): مفتاح تمييز الثوابت. الفروع: none/ellipsis/long/ustr/code
+  (مرجع مباشر)، bool/bytes (type,value)، float (صفر سالب = ثلاثي)، complex (أربع حالات صفر سالب)،
+  tuple (عاود لكل عنصر ثم `(keys, op)`)، frozenset (عبر `_alifSet_nextEntry`)، slice
+  (ثلاث مفاتيح ثم `(sliceKey, op)`)، وغيرها `(id, op)`.
+- `intern_constants` (٧٥-١٦٦): يمشي على tuple ثوابت من الآخر للأول، يدوّل ustr عبر
+  `_alifUStr_internMortal`، ويعاود tuple/frozenset/slice، ويستبدل العنصر عند التغيير، وأخيرًا
+  تدويل غير النصوص عبر `intern_oneConstant` مع `suppressCoConstImmortalization`.
+- **جسور موجودة أصلًا في الملف** تغطي معظم الاحتياج: `code_type`، `code_tupleLen`،
+  `code_tupleItem`، `code_floatValue`، `code_complexValue`، `code_setNextEntry`، `code_setSize`.
+  المطلوب جديدًا: تدويل ustr، `intern_oneConstant`، `tuple_setItem`، `tupleNew`، `frozensetNew`،
+  `sliceNew`، `sliceFields`، `longFromVoidPtr`، `sequenceToTuple`، `immortal`/`suppress` قراءة.
+- **نقطة خطر مسجَّلة مقدمًا:** `ALIFTUPLE_SET_ITEM` عندنا يحرّر القديم ويأخذ مرجعًا جديدًا؛
+  في مسار frozenset/slice يُحرَّر `w`/`slice` **مرة أخرى** بعد الاستبدال. لو الجسر عمل decref
+  زائدًا صار تحريرًا مزدوجًا. لازم مطابقة دلالة `SET_ITEM` بالحرف هنا.
+
+**الحالة عند الإغلاق:** الشجرة نظيفة، البصمة `43acd27f`، البوابة ٩١٥/٠/١٠.
+
+## شريحة ٩: `_alifCode_constantKey` + `intern_constants` (٣٠ ديسمبر) - مُثبتة
+
+- منقول: **٢٣٨ سطرًا** محذوفًا من ++C (`intern_constants` ٩٨ + `_alifCode_constantKey` ١٤٠)
+  مقابل **١٦ جسرًا جديدًا**، منها ٧ جسور قائمة أُعيد استخدامها (الأنواع، tupleLen/Item،
+  setNextEntry/Size، floatValue/complexValue، sliceField) → **٢٣٨ ÷ ١٦ = ١٤.٩**.
+- **مسألة التحرير المزدوج حُلّت بالقراءة لا بالتخمين:** `ALIFTUPLE_SET_ITEM` هو
+  `alifTuple_setItem`، وهو **مخزن عارٍ** لا يحرّر ما يُستبدل. لذلك كل تسليم مرجع في رست مكتوب
+  صراحةً، والجسر `alifRustC_code_tupleSetItem` مخزن فقط. لو حرّر داخل الجسر صار
+  `ALIF_DECREF(w)` و`ALIF_DECREF(slice)` تحريرًا مزدوجًا.
+- **خطأان وقعا وأُصلحا قبل البوابة، مسجَّلان لأن كليهما كان سيبدو سليمًا:**
+  1. فرع complex: الحالة `imagNegZero` وحدها تحتاج `ALIF_FALSE` لا `ALIF_NONE` (أربع حالات
+     مختلفة في ++C، لا ثلاث). كُتبت `NONE` أول مرة.
+  2. `alifRustC_code_type` كان يرجّع null للأنواع ٧/٨/٩ لأني أضفت الجسور ولم أضف الحالات إلى
+     `switch` القائم. النتيجة: `ALIFUSTR_CHECKEXACT` تسقط دائمًا، فلا تدويل نصوص، فسقط
+     `objabs02_identity.alif` («نص: خطأ خطأ» بدل «صح صح»). البوابة هي التي كشفتها، لا البناء.
+- **الدورة:** نظيف **٩١٥ / ٠ / ١٠** (`7a39784e`) → تخريب (تدويل الثوابت غير النصية لا يُخزَّن
+  راجعًا: `if false && interned != v`) **٩٠٨ / ٧** (`d3abcda5`) → إرجاع `7a39784e` وإعادة
+  البوابة **٩١٥ / ٠ / ١٠**. السبعة الساقطة: `objtup07_dict_key`، `dunder07_eq_builtin_types`،
+  `objdict02_key_types`، `objset01_methods_and_ops`، `objtup03_tuple_equal`، `t5_equality`،
+  وسابع في نفس العائلة.
+- **تخريب أول مرفوض:** إسقاط تخزين النص المُدوَّل كسر **التجميد** (`make ... frozen`)، فالمسار
+  مثبت والرقم لأ - نفس صنف `_alifCode_validate`. التخريب الثاني هو الذي أعطى رقمًا.
+
+**بهذا أُغلقت عائلة الاستدعاء:** `CellObject`، `CodeObject`، `MethodObject`، `DescrObject`
+منقولة، و`FuncObject` و`ModuleObject` **مقيسة تحت العتبة** (٥.٩ وقياس) لا مؤجَّلة.

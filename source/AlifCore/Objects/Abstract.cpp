@@ -77,60 +77,11 @@ AlifIntT alifObject_hasLen(AlifObject* _o) { // 79
 
 
 
+extern "C" AlifSizeT alifRustAbstract_lengthHint(AlifObject*, AlifSizeT);
+
 AlifSizeT alifObject_lengthHint(AlifObject* _o,
 	AlifSizeT _defaultValue) { // 91
-	AlifObject* hint{}, * result{};
-	AlifSizeT res{};
-	if (alifObject_hasLen(_o)) {
-		res = ALIFOBJECT_LENGTH(_o);
-		if (res < 0) {
-			AlifThread* thread = _alifThread_get();
-			if (!_alifErr_exceptionMatches(thread, _alifExcTypeError_)) {
-				return -1;
-			}
-			_alifErr_clear(thread);
-		}
-		else {
-			return res;
-		}
-	}
-	hint = _alifObject_lookupSpecial(_o, &ALIF_ID(__lengthHint__));
-	if (hint == nullptr) {
-		if (alifErr_occurred()) {
-			return -1;
-		}
-		return _defaultValue;
-	}
-	result = _alifObject_callNoArgs(hint);
-	ALIF_DECREF(hint);
-	if (result == nullptr) {
-		AlifThread* tstate = _alifThread_get();
-		if (_alifErr_exceptionMatches(tstate, _alifExcTypeError_)) {
-			_alifErr_clear(tstate);
-			return _defaultValue;
-		}
-		return -1;
-	}
-	else if (result == ALIF_NOTIMPLEMENTED) {
-		ALIF_DECREF(result);
-		return _defaultValue;
-	}
-	if (!ALIFLONG_CHECK(result)) {
-		alifErr_format(_alifExcTypeError_, "__lengthHint__ من المفترض أن تكون عدد صحيح, وليس %.100s",
-			ALIF_TYPE(result)->name);
-		ALIF_DECREF(result);
-		return -1;
-	}
-	res = alifLong_asSizeT(result);
-	ALIF_DECREF(result);
-	if (res < 0 and alifErr_occurred()) {
-		return -1;
-	}
-	if (res < 0) {
-		alifErr_format(_alifExcValueError_, "__lengthHint__() يجب أن ترجع >= 0");
-		return -1;
-	}
-	return res;
+	return alifRustAbstract_lengthHint(_o, _defaultValue);
 }
 
 AlifObject* alifObject_getItem(AlifObject* _o, AlifObject* _key) {
@@ -261,61 +212,22 @@ AlifIntT alifBuffer_isContiguous(const AlifBuffer* _view, char _order) { // 514
 
 
 
+extern "C" AlifIntT alifRustAbstract_bufferFillInfo(AlifBuffer*, AlifObject*, void*,
+	AlifSizeT, AlifIntT, AlifIntT);
+
 AlifIntT alifBuffer_fillInfo(AlifBuffer* _view, AlifObject* _obj, void* _buf,
-	AlifSizeT _len, AlifIntT _readonly, AlifIntT _flags) { // 760
-	if (_view == nullptr) {
-		//alifErr_setString(_alifExcBufferError_,
-		//	"alifBuffer_fillInfo: view==nullptr argument is obsolete");
-		return -1;
-	}
-
-	if (_flags != ALIFBUF_SIMPLE) {  /* fast path */
-		if (_flags == ALIFBUF_READ or _flags == ALIFBUF_WRITE) {
-			//ALIFERR_BADINTERNALCALL();
-			return -1;
-		}
-		if (((_flags & ALIFBUF_WRITABLE) == ALIFBUF_WRITABLE) and
-			(_readonly == 1)) {
-			//alifErr_setString(_alifExcBufferError_,
-			//	"Object is not writable.");
-			return -1;
-		}
-	}
-
-	_view->obj = ALIF_XNEWREF(_obj);
-	_view->buf = _buf;
-	_view->len = _len;
-	_view->readonly = _readonly;
-	_view->itemSize = 1;
-	_view->format = nullptr;
-	if ((_flags & ALIFBUF_FORMAT) == ALIFBUF_FORMAT)
-		_view->format = (char*)"B"; //* alif
-	_view->nDim = 1;
-	_view->shape = nullptr;
-	if ((_flags & ALIFBUF_ND) == ALIFBUF_ND)
-		_view->shape = &(_view->len);
-	_view->strides = nullptr;
-	if ((_flags & ALIFBUF_STRIDES) == ALIFBUF_STRIDES)
-		_view->strides = &(_view->itemSize);
-	_view->subOffsets = nullptr;
-	_view->internal = nullptr;
-	return 0;
+	AlifSizeT _len, AlifIntT _readonly, AlifIntT _flags) {
+	return alifRustAbstract_bufferFillInfo(_view, _obj, _buf, _len, _readonly, _flags);
 }
 
 
 
 
 
+extern "C" void alifRustAbstract_bufferRelease(AlifBuffer*);
+
 void alifBuffer_release(AlifBuffer* _view) { // 803
-	AlifObject* obj = _view->obj;
-	AlifBufferProcs* pb{};
-	if (obj == nullptr) return;
-	pb = ALIF_TYPE(obj)->asBuffer;
-	if (pb and pb->releaseBuffer) {
-		pb->releaseBuffer(obj, _view);
-	}
-	_view->obj = nullptr;
-	ALIF_DECREF(obj);
+	alifRustAbstract_bufferRelease(_view);
 }
 
 
@@ -645,90 +557,19 @@ AlifIntT alifIndex_check(AlifObject* _obj) { // 1384
 	return _alifIndex_check(_obj);
 }
 
+extern "C" AlifObject* alifRustAbstract_numberIndex(AlifObject*);
+extern "C" AlifObject* alifRustAbstract_numberIndexExact(AlifObject*);
+extern "C" AlifSizeT alifRustAbstract_numberAsSizeT(AlifObject*, AlifObject*);
 AlifObject* _alifNumber_index(AlifObject* _item) { // 1397
-	if (_item == nullptr) {
-		return _alifAbstract_nullError();
-	}
-
-	if (ALIFLONG_CHECK(_item)) {
-		return ALIF_NEWREF(_item);
-	}
-	if (!_alifIndex_check(_item)) {
-		alifErr_format(_alifExcTypeError_,
-			"'%.200s' الكائن ليس من نوع عدد صحيح ", ALIF_TYPE(_item)->name);
-		return nullptr;
-	}
-
-	AlifObject* result = ALIF_TYPE(_item)->asNumber->index(_item);
-	if (!result or ALIFLONG_CHECKEXACT(result)) {
-		return result;
-	}
-
-	if (!ALIFLONG_CHECK(result)) {
-		alifErr_format(_alifExcTypeError_,
-			"__مؤشر__ لم يقم بإرجاع عدد صحيح (النوع %.200s)",
-			ALIF_TYPE(result)->name);
-		ALIF_DECREF(result);
-		return nullptr;
-	}
-	//if (alifErr_warnFormat(_alifExcDeprecationWarning_, 1,
-		//"__index__ returned non-int (type %.200s).  "
-		//"The ability to return an instance of a strict subclass of int "
-		//"is deprecated, and may be removed in a future version of alif.",
-		//ALIF_TYPE(result)->name)) {
-		//ALIF_DECREF(result);
-		//return nullptr;
-	//}
-	return result;
+	return alifRustAbstract_numberIndex(_item);
 }
 
 AlifObject* alifNumber_index(AlifObject* _item) { // 1442
-	AlifObject* result = _alifNumber_index(_item);
-	if (result != nullptr and !ALIFLONG_CHECKEXACT(result)) {
-		ALIF_SETREF(result, _alifLong_copy((AlifLongObject*)result));
-	}
-	return result;
+	return alifRustAbstract_numberIndexExact(_item);
 }
 
 AlifSizeT alifNumber_asSizeT(AlifObject* _item, AlifObject* _err) { // 1455
-	AlifSizeT result{};
-	AlifObject* runErr{};
-	AlifObject* value = _alifNumber_index(_item);
-	AlifThread* thread = alifThread_get();
-
-	if (value == nullptr)
-		return -1;
-
-	result = alifLong_asSizeT(value);
-	if (result != -1)
-		goto finish;
-
-	thread = _alifThread_get();
-	runErr = _alifErr_occurred(thread);
-	if (!runErr) {
-		goto finish;
-	}
-
-	if (!alifErr_givenExceptionMatches(runErr, _alifExcOverflowError_)) {
-		goto finish;
-	}
-	_alifErr_clear(thread);
-
-	if (!_err) {
-		if (_alifLong_isNegative((AlifLongObject*)value))
-			result = ALIF_SIZET_MIN;
-		else
-			result = ALIF_SIZET_MAX;
-	}
-	else {
-		_alifErr_format(thread, _err,
-			"cannot fit '%.200s' into an index-sized integer",
-			ALIF_TYPE(_item)->name);
-	}
-
-finish:
-	ALIF_DECREF(value);
-	return result;
+	return alifRustAbstract_numberAsSizeT(_item, _err);
 }
 
 
@@ -848,79 +689,13 @@ AlifIntT alifSequence_delItem(AlifObject* _s, AlifSizeT _i) {
 }
 
 
-AlifObject* alifSequence_tuple(AlifObject* v) { // 1992
-	AlifObject* it{};  /* iter(v) */
-	AlifSizeT n{};             /* guess for result tuple size */
-	AlifObject* result = nullptr;
-	AlifSizeT j{};
+extern "C" AlifObject* alifRustAbstract_sequenceTuple(AlifObject*);
+extern "C" AlifSizeT alifRustAbstract_iterSearch(AlifObject*, AlifObject*, AlifIntT);
+extern "C" AlifIntT alifRustAbstract_sequenceContains(AlifObject*, AlifObject*);
 
-	if (v == nullptr) {
-		return _alifAbstract_nullError();
-	}
-
-	if (ALIFTUPLE_CHECKEXACT(v)) {
-		return ALIF_NEWREF(v);
-	}
-	if (ALIFLIST_CHECKEXACT(v))
-		return alifList_asTuple(v);
-
-	/* Get iterator. */
-	it = alifObject_getIter(v);
-	if (it == nullptr)
-		return nullptr;
-
-	/* Guess result size and allocate space. */
-	n = alifObject_lengthHint(v, 10);
-	if (n == -1)
-		goto Fail;
-	result = alifTuple_new(n);
-	if (result == nullptr)
-		goto Fail;
-
-	/* Fill the tuple. */
-	for (j = 0; ; ++j) {
-		AlifObject* item = alifIter_next(it);
-		if (item == nullptr) {
-			if (alifErr_occurred())
-				goto Fail;
-			break;
-		}
-		if (j >= n) {
-			AlifUSizeT newn = (AlifUSizeT)n;
-			/* The over-allocation strategy can grow a bit faster
-			   than for lists because unlike lists the
-			   over-allocation isn't permanent -- we reclaim
-			   the excess before the end of this routine.
-			   So, grow by ten and then add 25%.
-			*/
-			newn += 10u;
-			newn += newn >> 2;
-			if (newn > ALIF_SIZET_MAX) {
-				/* Check for overflow */
-				//alifErr_noMemory();
-				ALIF_DECREF(item);
-				goto Fail;
-			}
-			n = (AlifSizeT)newn;
-			if (_alifTuple_resize(&result, n) != 0) {
-				ALIF_DECREF(item);
-				goto Fail;
-			}
-		}
-		ALIFTUPLE_SET_ITEM(result, j, item);
-	}
-
-	/* Cut tuple back if guess was too large. */
-	if (j < n and _alifTuple_resize(&result, j) != 0)
-		goto Fail;
-
-	ALIF_DECREF(it);
-	return result;
-
-Fail:
-	ALIF_XDECREF(result);
-	ALIF_DECREF(it);
-	return nullptr;
+AlifObject* alifSequence_tuple(AlifObject* _v) { // 1992
+	// شوّاظ إلى alifRustAbstract_sequenceTuple (رست).
+	return alifRustAbstract_sequenceTuple(_v);
 }
 
 AlifObject* alifSequence_list(AlifObject* _v) { // 2075
@@ -971,106 +746,14 @@ AlifObject* alifSequence_fast(AlifObject* _v, const char* _m) { // 2098
 }
 
 
-AlifIntT _alifSequence_iterSearch(AlifObject* seq,
-	AlifObject* obj, AlifIntT operation) { // 2132
-	AlifSizeT n{};
-	AlifIntT wrapped{};
-	AlifObject* it{};  /* iter(seq) */
-
-	if (seq == nullptr or obj == nullptr) {
-		_alifAbstract_nullError();
-		return -1;
-	}
-
-	it = alifObject_getIter(seq);
-	if (it == nullptr) {
-		if (alifErr_exceptionMatches(_alifExcTypeError_)) {
-			if (operation == ALIF_ITERSEARCH_CONTAINS) {
-				_alifAbstract_typeError(
-					"نوع المعامل '%.200s' ليس حاوية او تكرار",
-					seq
-				);
-			}
-			else {
-				_alifAbstract_typeError("نوع المعامل '%.200s' ليس تكرار", seq);
-			}
-		}
-		return -1;
-	}
-
-	n = wrapped = 0;
-	for (;;) {
-		int cmp;
-		AlifObject* item = alifIter_next(it);
-		if (item == nullptr) {
-			if (alifErr_occurred())
-				goto Fail;
-			break;
-		}
-
-		cmp = alifObject_richCompareBool(item, obj, ALIF_EQ);
-		ALIF_DECREF(item);
-		if (cmp < 0)
-			goto Fail;
-		if (cmp > 0) {
-			switch (operation) {
-			case ALIF_ITERSEARCH_COUNT:
-				if (n == ALIF_SIZET_MAX) {
-					alifErr_setString(_alifExcOverflowError_,
-						"العد تجاوز حجم الرقم الصحيح في c++");
-					goto Fail;
-				}
-				++n;
-				break;
-
-			case ALIF_ITERSEARCH_INDEX:
-				if (wrapped) {
-					alifErr_setString(_alifExcOverflowError_,
-						"العد تجاوز حجم الرقم الصحيح في c++");
-					goto Fail;
-				}
-				goto Done;
-
-			case ALIF_ITERSEARCH_CONTAINS:
-				n = 1;
-				goto Done;
-
-			default:
-				ALIF_UNREACHABLE();
-			}
-		}
-
-		if (operation == ALIF_ITERSEARCH_INDEX) {
-			if (n == ALIF_SIZET_MAX)
-				wrapped = 1;
-			++n;
-		}
-	}
-
-	if (operation != ALIF_ITERSEARCH_INDEX)
-		goto Done;
-
-	alifErr_setString(_alifExcValueError_,
-		"سلسلة.مؤشر(س): س ليست في السلسلة");
-	/* fall into failure code */
-Fail:
-	n = -1;
-	/* fall through */
-Done:
-	ALIF_DECREF(it);
-	return n;
-
+AlifIntT _alifSequence_iterSearch(AlifObject* _seq,
+	AlifObject* _obj, AlifIntT _operation) { // 2132
+	return alifRustAbstract_iterSearch(_seq, _obj, _operation);
 }
 
 
 AlifIntT alifSequence_contains(AlifObject* _seq, AlifObject* _ob) { // 2234
-	AlifSequenceMethods* sqm = ALIF_TYPE(_seq)->asSequence;
-	if (sqm != nullptr and sqm->contains != nullptr) {
-		AlifIntT res = (*sqm->contains)(_seq, _ob);
-		return res;
-	}
-	AlifSizeT result = _alifSequence_iterSearch(_seq, _ob, ALIF_ITERSEARCH_CONTAINS);
-	return ALIF_SAFE_DOWNCAST(result, AlifSizeT, AlifIntT);
+	return alifRustAbstract_sequenceContains(_seq, _ob);
 }
 
 
@@ -1173,46 +856,10 @@ static AlifObject* abstract_getBases(AlifObject* _cls) { // 2518
 }
 
 
-static AlifIntT abstract_isSubclass(AlifObject* _derived, AlifObject* _cls) { // 2532
-	AlifObject* bases = nullptr;
-	AlifSizeT i{}, n{};
-	AlifIntT r = 0;
+extern "C" AlifIntT alifRustAbstract_isSubclass(AlifObject*, AlifObject*);
 
-	while (1) {
-		if (_derived == _cls) {
-			ALIF_XDECREF(bases);
-			return 1;
-		}
-		ALIF_XSETREF(bases, abstract_getBases(_derived));
-		if (bases == nullptr) {
-			if (alifErr_occurred())
-				return -1;
-			return 0;
-		}
-		n = ALIFTUPLE_GET_SIZE(bases);
-		if (n == 0) {
-			ALIF_DECREF(bases);
-			return 0;
-		}
-		if (n == 1) {
-			_derived = ALIFTUPLE_GET_ITEM(bases, 0);
-			continue;
-		}
-		break;
-	}
-	if (_alif_enterRecursiveCall(" in __isSubclass__")) {
-		ALIF_DECREF(bases);
-		return -1;
-	}
-	for (i = 0; i < n; i++) {
-		r = abstract_isSubclass(ALIFTUPLE_GET_ITEM(bases, i), _cls);
-		if (r != 0) {
-			break;
-		}
-	}
-	_alif_leaveRecursiveCall();
-	ALIF_DECREF(bases);
-	return r;
+static AlifIntT abstract_isSubclass(AlifObject* _derived, AlifObject* _cls) {
+	return alifRustAbstract_isSubclass(_derived, _cls);
 }
 
 
@@ -1231,47 +878,10 @@ static AlifIntT check_class(AlifObject* cls, const char* error) { // 2583
 }
 
 
-static AlifIntT abstract_isSubClass(AlifObject *_derived, AlifObject *_cls) { // 2532
-	AlifObject *bases = nullptr;
-	AlifSizeT i{}, n{};
-	AlifIntT r = 0;
+extern "C" AlifIntT alifRustAbstract_isSubClass(AlifObject*, AlifObject*);
 
-	while (1) {
-		if (_derived == _cls) {
-			ALIF_XDECREF(bases); /* See below comment */
-			return 1;
-		}
-		ALIF_XSETREF(bases, abstract_getBases(_derived));
-		if (bases == nullptr) {
-			if (alifErr_occurred())
-				return -1;
-			return 0;
-		}
-		n = ALIFTUPLE_GET_SIZE(bases);
-		if (n == 0) {
-			ALIF_DECREF(bases);
-			return 0;
-		}
-		/* Avoid recursivity in the single inheritance case */
-		if (n == 1) {
-			_derived = ALIFTUPLE_GET_ITEM(bases, 0);
-			continue;
-		}
-		break;
-	}
-	if (_alif_enterRecursiveCall(" في __isSubClass__")) {
-		ALIF_DECREF(bases);
-		return -1;
-	}
-	for (i = 0; i < n; i++) {
-		r = abstract_isSubClass(ALIFTUPLE_GET_ITEM(bases, i), _cls);
-		if (r != 0) {
-			break;
-		}
-	}
-	_alif_leaveRecursiveCall();
-	ALIF_DECREF(bases);
-	return r;
+static AlifIntT abstract_isSubClass(AlifObject *_derived, AlifObject *_cls) {
+	return alifRustAbstract_isSubClass(_derived, _cls);
 }
 
 static AlifIntT object_isInstance(AlifObject *_inst, AlifObject *_cls) { // 2599

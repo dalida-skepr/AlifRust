@@ -24,6 +24,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # حراس الجسور: ثلاثة أصناف ظهرت اليوم كلها صامتة على لينكس ومميتة على ويندوز.
+      # اسم واحد بتوقيعين (اختطاف دلالة)، اسم في ملفين (تعريف مزدوج)، ومعامل عرضه
+      # يختلف بين LP64 وMSVC (تلف ذاكرة: ٤ بايتات تُكتب في خانة ٨). الفحص هنا يفشل
+      # البناء - لا تحذير: إصلاح بلا حارس يرجع مع أول جسر جديد.
+      - name: bridge guards (signatures, duplicates, widths)
+        run: |
+          set -eu
+          python3 scripts/check-bridge-signatures.py
+          python3 scripts/check-bridge-widths.py
+
       - name: install Rust ${{ env.RUST_TOOLCHAIN }}
         uses: dtolnay/rust-toolchain@master
         with:

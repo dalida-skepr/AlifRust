@@ -72,103 +72,13 @@ static AlifIntT intern_strings(AlifObject* _tuple) { // 137
 }
 
 
+extern "C" {
+	AlifObject* alifRustCode_constantKey(void*);
+	AlifIntT alifRustCode_internConstants(void*, AlifIntT*);
+}
+
 static AlifIntT intern_constants(AlifObject* _tuple, AlifIntT* _modified) { // 158
-	AlifInterpreter* interp = _alifInterpreter_get();
-	for (AlifSizeT i = ALIFTUPLE_GET_SIZE(_tuple); --i >= 0; ) {
-		AlifObject* v = ALIFTUPLE_GET_ITEM(_tuple, i);
-		if (ALIFUSTR_CHECKEXACT(v)) {
-			//if (should_internString(v)) { //* alif
-			// The free-threaded build interns (and immortalizes) all string constants
-			AlifObject* w = v;
-			_alifUStr_internMortal(interp, &v);
-			if (w != v) {
-				ALIFTUPLE_SET_ITEM(_tuple, i, v);
-				if (_modified) {
-					*_modified = 1;
-				}
-			}
-			//}
-		}
-		else if (ALIFTUPLE_CHECKEXACT(v)) {
-			if (intern_constants(v, nullptr) < 0) {
-				return -1;
-			}
-		}
-		else if (ALIFFROZENSET_CHECKEXACT(v)) {
-			AlifObject* w = v;
-			AlifObject* tmp = alifSequence_tuple(v);
-			if (tmp == nullptr) {
-				return -1;
-			}
-			AlifIntT tmpModified = 0;
-			if (intern_constants(tmp, &tmpModified) < 0) {
-				ALIF_DECREF(tmp);
-				return -1;
-			}
-			if (tmpModified) {
-				v = alifFrozenSet_new(tmp);
-				if (v == nullptr) {
-					ALIF_DECREF(tmp);
-					return -1;
-				}
-
-				ALIFTUPLE_SET_ITEM(_tuple, i, v);
-				ALIF_DECREF(w);
-				if (_modified) {
-					*_modified = 1;
-				}
-			}
-			ALIF_DECREF(tmp);
-		}
-		else if (ALIFSLICE_CHECK(v)) {
-			AlifSliceObject* slice = (AlifSliceObject*)v;
-			AlifObject* tmp = alifTuple_new(3);
-			if (tmp == nullptr) {
-				return -1;
-			}
-			ALIFTUPLE_SET_ITEM(tmp, 0, ALIF_NEWREF(slice->start));
-			ALIFTUPLE_SET_ITEM(tmp, 1, ALIF_NEWREF(slice->stop));
-			ALIFTUPLE_SET_ITEM(tmp, 2, ALIF_NEWREF(slice->step));
-			AlifIntT tmpModified = 0;
-			if (intern_constants(tmp, &tmpModified) < 0) {
-				ALIF_DECREF(tmp);
-				return -1;
-			}
-			if (tmpModified) {
-				v = alifSlice_new(ALIFTUPLE_GET_ITEM(tmp, 0),
-					ALIFTUPLE_GET_ITEM(tmp, 1),
-					ALIFTUPLE_GET_ITEM(tmp, 2));
-				if (v == nullptr) {
-					ALIF_DECREF(tmp);
-					return -1;
-				}
-				ALIFTUPLE_SET_ITEM(_tuple, i, v);
-				ALIF_DECREF(slice);
-				if (_modified) {
-					*_modified = 1;
-				}
-			}
-			ALIF_DECREF(tmp);
-		}
-
-		// Intern non-string constants in the free-threaded build
-		AlifThreadImpl* thread = (AlifThreadImpl*)_alifThread_get();
-		if (!alif_isImmortal(v) and !ALIFCODE_CHECK(v) and
-			!ALIFUSTR_CHECKEXACT(v) and !thread->suppressCoConstImmortalization) {
-			AlifObject* interned = intern_oneConstant(v);
-			if (interned == nullptr) {
-				return -1;
-			}
-			else if (interned != v) {
-				ALIFTUPLE_SET_ITEM(_tuple, i, interned);
-				ALIF_SETREF(v, interned);
-				if (_modified) {
-					*_modified = 1;
-				}
-			}
-		}
-	}
-	return 0;
+	return alifRustCode_internConstants((void*)_tuple, _modified);
 }
 
 
@@ -435,144 +345,7 @@ AlifTypeObject _alifCodeType_ = { // 2292
 
 
 AlifObject* _alifCode_constantKey(AlifObject* _op) { // 2331
-	AlifObject* key_{};
-
-	if (_op == ALIF_NONE or _op == ALIF_ELLIPSIS
-		or ALIFLONG_CHECKEXACT(_op)
-		or ALIFUSTR_CHECKEXACT(_op)
-		or ALIFCODE_CHECK(_op)) {
-		key_ = ALIF_NEWREF(_op);
-	}
-	else if (ALIFBOOL_CHECK(_op) or ALIFBYTES_CHECKEXACT(_op)) {
-		key_ = alifTuple_pack(2, ALIF_TYPE(_op), _op);
-	}
-	else if (ALIFFLOAT_CHECKEXACT(_op)) {
-		double d_ = ALIFFLOAT_AS_DOUBLE(_op);
-		if (d_ == 0.0 and copysign(1.0, d_) < 0.0)
-			key_ = alifTuple_pack(3, ALIF_TYPE(_op), _op, ALIF_NONE);
-		else
-			key_ = alifTuple_pack(2, ALIF_TYPE(_op), _op);
-	}
-	else if (ALIFCOMPLEX_CHECKEXACT(_op)) {
-		AlifComplex z_{};
-		AlifIntT realNegZero{}, imagNegZero{};
-		z_ = alifComplex_asCComplex(_op);
-		realNegZero = z_.real == 0.0 and copysign(1.0, z_.real) < 0.0;
-		imagNegZero = z_.imag == 0.0 and copysign(1.0, z_.imag) < 0.0;
-		if (realNegZero and imagNegZero) {
-			key_ = alifTuple_pack(3, ALIF_TYPE(_op), _op, ALIF_TRUE);
-		}
-		else if (imagNegZero) {
-			key_ = alifTuple_pack(3, ALIF_TYPE(_op), _op, ALIF_FALSE);
-		}
-		else if (realNegZero) {
-			key_ = alifTuple_pack(3, ALIF_TYPE(_op), _op, ALIF_NONE);
-		}
-		else {
-			key_ = alifTuple_pack(2, ALIF_TYPE(_op), _op);
-		}
-	}
-	else if (ALIFTUPLE_CHECKEXACT(_op)) {
-		AlifSizeT i_{}, len_{};
-		AlifObject* tuple{};
-
-		len_ = ALIFTUPLE_GET_SIZE(_op);
-		tuple = alifTuple_new(len_);
-		if (tuple == nullptr)
-			return nullptr;
-
-		for (i_ = 0; i_ < len_; i_++) {
-			AlifObject* item{}, * itemKey{};
-
-			item = ALIFTUPLE_GET_ITEM(_op, i_);
-			itemKey = _alifCode_constantKey(item);
-			if (itemKey == nullptr) {
-				ALIF_DECREF(tuple);
-				return nullptr;
-			}
-
-			ALIFTUPLE_SET_ITEM(tuple, i_, itemKey);
-		}
-
-		key_ = alifTuple_pack(2, tuple, _op);
-		ALIF_DECREF(tuple);
-	}
-	else if (ALIFFROZENSET_CHECKEXACT(_op)) {
-		AlifSizeT pos_ = 0;
-		AlifObject* item{};
-		AlifHashT hash{};
-		AlifSizeT i_{}, len_{};
-		AlifObject* tuple{}, * set_{};
-
-		len_ = ALIFSET_GET_SIZE(_op);
-		tuple = alifTuple_new(len_);
-		if (tuple == nullptr)
-			return nullptr;
-
-		i_ = 0;
-		while (_alifSet_nextEntry(_op, &pos_, &item, &hash)) {
-			AlifObject* itemKey{};
-
-			itemKey = _alifCode_constantKey(item);
-			if (itemKey == nullptr) {
-				ALIF_DECREF(tuple);
-				return nullptr;
-			}
-			ALIFTUPLE_SET_ITEM(tuple, i_, itemKey);
-			i_++;
-		}
-		set_ = alifFrozenSet_new(tuple);
-		ALIF_DECREF(tuple);
-		if (set_ == nullptr)
-			return nullptr;
-
-		key_ = alifTuple_pack(2, set_, _op);
-		ALIF_DECREF(set_);
-		return key_;
-	}
-	else if (ALIFSLICE_CHECK(_op)) {
-		AlifSliceObject *slice = (AlifSliceObject*)_op;
-		AlifObject *start_key = nullptr;
-		AlifObject *stop_key = nullptr;
-		AlifObject *step_key = nullptr;
-		key_ = nullptr;
-
-		start_key = _alifCode_constantKey(slice->start);
-		if (start_key == nullptr) {
-			goto slice_exit;
-		}
-
-		stop_key = _alifCode_constantKey(slice->stop);
-		if (stop_key == nullptr) {
-			goto slice_exit;
-		}
-
-		step_key = _alifCode_constantKey(slice->step);
-		if (step_key == nullptr) {
-			goto slice_exit;
-		}
-
-		AlifObject* sliceKey; sliceKey = alifSlice_new(start_key, stop_key, step_key);
-		if (sliceKey == nullptr) {
-			goto slice_exit;
-		}
-
-		key_ = alifTuple_pack(2, sliceKey, _op);
-		ALIF_DECREF(sliceKey);
-slice_exit:
-		ALIF_XDECREF(start_key);
-		ALIF_XDECREF(stop_key);
-		ALIF_XDECREF(step_key);
-	}
-	else {
-		AlifObject* objID = alifLong_fromVoidPtr(_op);
-		if (objID == nullptr)
-			return nullptr;
-
-		key_ = alifTuple_pack(2, objID, _op);
-		ALIF_DECREF(objID);
-	}
-	return key_;
+	return alifRustCode_constantKey((void*)_op);
 }
 
 
@@ -890,6 +663,9 @@ extern "C" {
 		case 4: return (void*)&_alifLongType_;
 		case 5: return (void*)&_alifFloatType_;
 		case 6: return (void*)&_alifComplexType_;
+		case 7: return (void*)&_alifUStrType_;
+		case 8: return (void*)&_alifCodeType_;
+		case 9: return (void*)&_alifBoolType_;
 		}
 		return nullptr;
 	}
@@ -1087,5 +863,84 @@ extern "C" {
 	void alifRustC_code_overflowError() {
 		alifErr_setString(_alifExcOverflowError_,
 			"شيفرة: حجم الشيفرة أكبر من قيمة INT_MAX");
+	}
+}
+
+extern "C" {
+	// `_alifCode_constantKey` و`intern_constants`: الأنواع تُقرأ بمرآة واحدة
+	// (`typeOf`) وتُقارن بمعرّفات من `alifRustC_code_type`، والوحدات المفردة
+	// برقم لا بعنوان.
+	void* alifRustC_code_typeOf(void* _o) {
+		return (void*)ALIF_TYPE((AlifObject*)_o);
+	}
+
+	void* alifRustC_code_singleton(AlifIntT _which) {
+		switch (_which) {
+		case 0: return (void*)ALIF_NONE;
+		case 1: return (void*)ALIF_ELLIPSIS;
+		case 2: return (void*)ALIF_TRUE;
+		case 3: return (void*)ALIF_FALSE;
+		}
+		return nullptr;
+	}
+
+	void* alifRustC_code_tupleNew(AlifSizeT _size) {
+		return (void*)alifTuple_new(_size);
+	}
+
+	void* alifRustC_code_tuplePack2(void* _a, void* _b) {
+		return (void*)alifTuple_pack(2, (AlifObject*)_a, (AlifObject*)_b);
+	}
+
+	void* alifRustC_code_tuplePack3(void* _a, void* _b, void* _c) {
+		return (void*)alifTuple_pack(3, (AlifObject*)_a, (AlifObject*)_b, (AlifObject*)_c);
+	}
+
+	// مخزن لا أكثر: `alifTuple_setItem` في ++C لا يحرّر ما يُستبدل، فكل تسليم
+	// مرجع في رست مكتوب صراحةً هناك. تحرير هنا يصير تحريرًا مزدوجًا.
+	void alifRustC_code_tupleSetItem(void* _t, AlifSizeT _i, void* _v) {
+		ALIFTUPLE_SET_ITEM((AlifObject*)_t, _i, (AlifObject*)_v);
+	}
+
+	void* alifRustC_code_incref(void* _o) {
+		return (void*)ALIF_NEWREF((AlifObject*)_o);
+	}
+
+	void alifRustC_code_decref(void* _o) {
+		ALIF_DECREF((AlifObject*)_o);
+	}
+
+	void* alifRustC_code_frozenSetNew(void* _t) {
+		return (void*)alifFrozenSet_new((AlifObject*)_t);
+	}
+
+	void* alifRustC_code_sliceNew(void* _a, void* _b, void* _c) {
+		return (void*)alifSlice_new((AlifObject*)_a, (AlifObject*)_b, (AlifObject*)_c);
+	}
+
+	void* alifRustC_code_longFromVoidPtr(void* _o) {
+		return (void*)alifLong_fromVoidPtr(_o);
+	}
+
+	void* alifRustC_code_sequenceToTuple(void* _o) {
+		return (void*)alifSequence_tuple((AlifObject*)_o);
+	}
+
+	void alifRustC_code_ustrInternMortal(void** _slot) {
+		AlifInterpreter* interp = _alifInterpreter_get();
+		_alifUStr_internMortal(interp, (AlifObject**)_slot);
+	}
+
+	void* alifRustC_code_internOneConstant(void* _o) {
+		return (void*)intern_oneConstant((AlifObject*)_o);
+	}
+
+	AlifIntT alifRustC_code_isImmortal(void* _o) {
+		return alif_isImmortal((AlifObject*)_o) ? 1 : 0;
+	}
+
+	AlifIntT alifRustC_code_suppressConstImmortalization() {
+		AlifThreadImpl* thread = (AlifThreadImpl*)_alifThread_get();
+		return thread->suppressCoConstImmortalization ? 1 : 0;
 	}
 }

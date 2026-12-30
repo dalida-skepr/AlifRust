@@ -531,9 +531,17 @@ jobs:
             $outFile = [System.IO.Path]::GetTempFileName()
             $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $f.FullName, $outFile
             & cmd /c $cmdLine | Out-Null
+            # `-Raw` يعيد نصًا، لكن ملفًا فارغًا أو مقروءًا بايتًا بايتًا قد يعيد
+            # مصفوفة أو $null: `$outN.TrimEnd()` حينها يفشل بـ«[System.Object[]]
+            # does not contain a method named TrimEnd» ويوقف التقرير كله عند أول
+            # برنامج، فيخرج الرقم ناقصًا. التطبيع إلى نص واحد أولًا.
             $out = Get-Content $outFile -Raw
             Remove-Item $outFile -Force -ErrorAction SilentlyContinue
+            if ($null -eq $out) { $out = '' }
+            if ($out -is [array]) { $out = $out -join "`n" }
             $want = Get-Content $exp -Raw
+            if ($null -eq $want) { $want = '' }
+            if ($want -is [array]) { $want = $want -join "`n" }
             # نفس تطبيع لينكس (scripts/run-tests.sh:86 norm): جذر المستودع يصير
             # <repo> والعناوين <addr>. بدونه تقارن الملفات المتوقعة <repo> بمسار
             # ويندوز الحقيقي فتفشل 122 سطرًا لسبب لا علاقة له بالنقل.
@@ -543,14 +551,16 @@ jobs:
             # 'D:\\a\\...' بلا مطابقة للجذر 'D:\a\...' (run 52765478332).
             # المسار داخل تمثيل الصفّ مُهرَّب: 'D:\\a\\...' (شرطتان لكل فاصل).
             # فيُستبدل المزدوج أولًا ثم المفرد، وإلا صار 'D://a//' (run 52767402650).
+            # كل سطر يبني على سابقه. كان السطر الثاني يبدأ من $out لا $outN، فيمحو
+            # توحيد نهايات الأسطر - فمقارنة CRLF بـLF تفشل على كل برنامج.
             $outN = $out -replace "`r`n", "`n"
-            $outN = $out -replace '\\\\', '/'
+            $outN = $outN -replace '\\\\', '/'
             $outN = $outN -replace '\\', '/'
             $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
             $outN = $outN -replace [regex]::Escape($root), '<repo>'
             $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
             $wantN = $want -replace "`r`n", "`n"
-            $wantN = $want -replace '\\\\', '/'
+            $wantN = $wantN -replace '\\\\', '/'
             $wantN = $wantN -replace '\\', '/'
             $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
             $wantN = $wantN -replace [regex]::Escape($root), '<repo>'

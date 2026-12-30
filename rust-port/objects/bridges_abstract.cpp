@@ -95,6 +95,8 @@ extern "C" {
 			case 3: return _alifAbstract_typeError("الكائن '%.200s' لا يدعم إسناد العنصر", _o);
 			case 4: return _alifAbstract_typeError("الكائن '%.200s' لا يدعم حذف العنصر", _o);
 			case 5: return _alifAbstract_typeError("مؤشر التكرار يجب أن يكون عدد صحيح, وليس '%.200s'", _o);
+			case 8: return _alifAbstract_typeError("نوع المعامل '%.200s' ليس حاوية او تكرار", _o);
+			case 9: return _alifAbstract_typeError("نوع المعامل '%.200s' ليس تكرار", _o);
 			default: return _alifAbstract_typeError("'%.200s' كائن ليس من نوع نص جزئي", _o);
 		}
 	}
@@ -130,5 +132,26 @@ extern "C" {
 	void alifRustC_objects_typeNotAliasError(AlifObject* _o) {
 		alifErr_format(_alifExcTypeError_, "نوع '%.200s' ليس نص جزئي",
 			((AlifTypeObject*)_o)->name);
+	}
+}
+
+// ---- البحث في متتالية (`in`, `.index`, `.count`) -----------------------------
+extern "C" {
+	AlifIntT alifRustC_objects_seqContainsSlot(AlifObject* _seq, AlifObject* _ob, AlifIntT* _out) {
+		AlifSequenceMethods* sqm = ALIF_TYPE(_seq)->asSequence;
+		if (sqm != nullptr and sqm->contains != nullptr) {
+			*_out = (*sqm->contains)(_seq, _ob);
+			return 1;
+		}
+		return 0;
+	}
+
+	AlifIntT alifRustC_objects_exceptionMatchesTypeError(void) {
+		return alifErr_exceptionMatches(_alifExcTypeError_);
+	}
+
+	// 0 = OverflowError, 1 = ValueError
+	void alifRustC_objects_errSetStringKind(AlifIntT _kind, const char* _msg) {
+		alifErr_setString(_kind == 0 ? _alifExcOverflowError_ : _alifExcValueError_, _msg);
 	}
 }

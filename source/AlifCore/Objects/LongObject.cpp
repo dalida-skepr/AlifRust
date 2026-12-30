@@ -360,27 +360,18 @@ long alifLong_asLongAndOverflow(AlifObject* _vv, AlifIntT* _overflow) { // 460
 	return alifRustLong_asLongAndOverflow(_vv, _overflow);
 }
 
+extern "C" long alifRustLong_asLong(AlifObject*);
+
 long alifLong_asLong(AlifObject* _obj) { // 540
-	AlifIntT overflow{};
-	long result = alifLong_asLongAndOverflow(_obj, &overflow);
-	if (overflow) {
-		alifErr_setString(_alifExcOverflowError_,
-			"نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp long");
-	}
-	return result;
+	// شوّاظ إلى alifRustLong_asLong (رست).
+	return alifRustLong_asLong(_obj);
 }
 
+extern "C" AlifIntT alifRustLong_asInt(AlifObject*);
+
 AlifIntT alifLong_asInt(AlifObject* _obj) { // 557
-	AlifIntT overflow{};
-	long result = alifLong_asLongAndOverflow(_obj, &overflow);
-	if (overflow or result > INT_MAX or result < INT_MIN) {
-		/* XXX: could be cute and give a different
-		   message for overflow == -1 */
-		alifErr_setString(_alifExcOverflowError_,
-			"نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp int");
-		return -1;
-	}
-	return (AlifIntT)result;
+	// شوّاظ إلى alifRustLong_asInt (رست).
+	return alifRustLong_asInt(_obj);
 }
 
 
@@ -416,13 +407,11 @@ unsigned long alifLong_asUnsignedLongMask(AlifObject* _op) { // 748
 
 
 
-AlifIntT _alifLong_sign(AlifObject* _vv) { // 772
-	AlifLongObject* v = (AlifLongObject*)_vv;
+extern "C" AlifIntT alifRustLong_sign(AlifObject*);
 
-	if (alifLong_isCompact(v)) {
-		return _alifLong_compactSign(v);
-	}
-	return alifLong_nonCompactSign(v);
+AlifIntT _alifLong_sign(AlifObject* _vv) { // 772
+	// شوّاظ إلى alifRustLong_sign (رست).
+	return alifRustLong_sign(_vv);
 }
 
 static AlifIntT bit_lengthDigit(digit _x) { // 813
