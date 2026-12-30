@@ -1,0 +1,24 @@
+# The documented loop-else keyword is اذن, not والا: the grammar (documents/قواعد مطابق ألف.md)
+# gives لكل and بينما an optional اذن block, run only when the loop finished without توقف.
+# Legacy ctrl05_for_else uses والا on a لكل, so the documented keyword itself had no corpus case.
+# What should fail here: اذن after a توقف loop must print nothing; اذن after استمر must print.
+لكل س في مدى(3):
+	اطبع("أ:", س)
+اذن:
+	اطبع("اذن بعد لكل كامل")
+لكل س في مدى(3):
+	اذا س == 1:
+		توقف
+	اطبع("ب:", س)
+اذن:
+	اطبع("لا يجب ان يظهر")
+بينما خطأ:
+	اطبع("لا")
+اذن:
+	اطبع("اذن بعد بينما بلا دوران")
+ع = 0
+بينما ع < 2:
+	ع += 1
+	استمر
+اذن:
+	اطبع("اذن بعد استمر")
