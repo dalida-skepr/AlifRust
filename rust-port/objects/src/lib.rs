@@ -16,6 +16,7 @@ mod range;
 
 mod long;
 mod exceptions;
+mod iterObj;
 mod long_numeric;
 
 use core::ffi::c_void;

@@ -3,6 +3,16 @@
 #include "AlifCore_Eval.h"
 #include "AlifCore_Object.h"
 
+// نُقلت إلى رست (iterObj.rs): الإنشاء والخطوة والتحرير. الإزاحات من offsetof عند
+// الإقلاع، والتخصيص يبقى على جانب ++C.
+extern "C" {
+	AlifIntT alifRustObjects_seqIterInit();
+	AlifObject* alifRustAbstract_seqIterNew(AlifObject*);
+	AlifObject* alifRustAbstract_iterNext(AlifObject*);
+	void alifRustAbstract_iterDealloc(AlifObject*);
+}
+
+
 
 
 
@@ -16,59 +26,55 @@ public:
 };
 
 
-AlifObject* alifSeqIter_new(AlifObject* _seq) { // 15
-	SeqIterObject* it{};
 
-	if (!alifSequence_check(_seq)) {
-		//ALIFERR_BADINTERNALCALL();
-		return nullptr;
+// جسور رست للمكرِّر: الصنف معرَّف في هذا الملف وحده، فلا يراه `bridges.cpp`.
+extern "C" {
+	void alifRustC_objects_seqIterOffsets(size_t* _out) {
+		_out[0] = offsetof(SeqIterObject, index);
+		_out[1] = offsetof(SeqIterObject, seq);
 	}
-	it = ALIFOBJECT_GC_NEW(SeqIterObject, &_alifSeqIterType_);
-	if (it == nullptr) return nullptr;
-	it->index = 0;
-	it->seq = ALIF_NEWREF(_seq);
-	ALIFOBJECT_GC_TRACK(it);
-	return (AlifObject*)it;
+
+	AlifObject* alifRustC_objects_seqIterAlloc(void) {
+		return (AlifObject*)ALIFOBJECT_GC_NEW(SeqIterObject, &_alifSeqIterType_);
+	}
+
+	// 0 = track, 1 = untrack, 2 = gcDel
+	void alifRustC_objects_gcOp(AlifIntT _kind, AlifObject* _o) {
+		switch (_kind) {
+			case 0: ALIFOBJECT_GC_TRACK(_o); break;
+			case 1: ALIFOBJECT_GC_UNTRACK(_o); break;
+			default: alifObject_gcDel(_o); break;
+		}
+	}
+
+	// 0 = فحص متتالية، 1 = العنصر بالمؤشر
+	AlifObject* alifRustC_objects_sequenceOp(AlifIntT _kind, AlifObject* _seq, AlifSizeT _index) {
+		if (_kind == 0) {
+			return alifSequence_check(_seq) ? _seq : nullptr;
+		}
+		return alifSequence_getItem(_seq, _index);
+	}
+
+	// 0 = IndexError, 1 = StopIteration
+	AlifIntT alifRustC_objects_exceptionMatchesKind(AlifIntT _kind) {
+		return alifErr_exceptionMatches(_kind == 0 ? _alifExcIndexError_ : _alifExcStopIteration_) ? 1 : 0;
+	}
+}
+
+AlifObject* alifSeqIter_new(AlifObject* _seq) { // 15
+	return alifRustAbstract_seqIterNew(_seq);
 }
 
 
 
 static void iter_dealloc(SeqIterObject* _it) {
-	ALIFOBJECT_GC_UNTRACK(_it);
-	ALIF_XDECREF(_it->seq);
-	alifObject_gcDel(_it);
+	alifRustAbstract_iterDealloc((AlifObject*)_it);
 }
 
 
 
 static AlifObject* iter_iterNext(AlifObject* iterator) { // 48
-	SeqIterObject* it{};
-	AlifObject* seq{};
-	AlifObject* result{};
-
-	it = (SeqIterObject*)iterator;
-	seq = it->seq;
-	if (seq == nullptr)
-		return nullptr;
-	if (it->index == ALIF_SIZET_MAX) {
-		alifErr_setString(_alifExcOverflowError_,
-			"مؤشر التكرار كبير جداً");
-		return nullptr;
-	}
-
-	result = alifSequence_getItem(seq, it->index);
-	if (result != nullptr) {
-		it->index++;
-		return result;
-	}
-	if (alifErr_exceptionMatches(_alifExcIndexError_) or
-		alifErr_exceptionMatches(_alifExcStopIteration_))
-	{
-		alifErr_clear();
-		it->seq = nullptr;
-		ALIF_DECREF(seq);
-	}
-	return nullptr;
+	return alifRustAbstract_iterNext(iterator);
 }
 
 
