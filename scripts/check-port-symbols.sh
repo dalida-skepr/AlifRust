@@ -17,7 +17,9 @@ LIST=${2:?ported list}
 # the gate. Every name missing its _cpp twin at once means the port is not in
 # this configuration, and that is reported as such, not as a failure.
 NM=$(mktemp)
-nm "$BIN" | awk '$2=="T"{print $3}' | c++filt | sed 's/(.*//' | sort -u > "$NM"
+# Weak (W/w) counts as defined: an override: entry is a weak forwarder by design,
+# and demanding a strong T for it reported three healthy ports as missing.
+nm "$BIN" | awk '$2=="T" || $2=="W" || $2=="w"{print $3}' | c++filt | sed 's/(.*//' | sort -u > "$NM"
 bad=0
 n=0
 while read -r name; do
@@ -30,10 +32,16 @@ while read -r name; do
         if ! grep -qx "$name" "$NM"; then
             echo "PORT MISSING: $name is not defined in the binary" >&2
             bad=$((bad + 1))
-        elif ! { mangled=$(nm "$BIN" | awk '$2=="T"{print $3}' | while read -r sym; do
+        elif ! { mangled=$(nm "$BIN" | awk '$2=="T" || $2=="W" || $2=="w"{print $3}' | while read -r sym; do
                      [ "$(echo "$sym" | c++filt | sed 's/(.*//')" = "$name" ] && echo "$sym" && break
                  done | head -1)
-                 [ -n "$mangled" ] && objdump -d --disassemble="$mangled" "$BIN" | grep -q "alifRustTypes_$name"; }; then
+                 # The forwarder jumps to the switch symbol, and the switch jumps
+                 # into the crate. Requiring the call in the forwarder itself
+                 # reported three healthy ports as dead; follow one jump.
+                 body=$(objdump -d --disassemble="$mangled" "$BIN" 2>/dev/null)
+                 target=$(printf '%s\n' "$body" | grep -oE 'jmp +[0-9a-f]+ <[^>]+>' | head -1 | sed 's/.*<\(.*\)>/\1/')
+                 if [ -z "$target" ]; then target="$mangled"; fi
+                 [ -n "$mangled" ] && objdump -d --disassemble="$target" "$BIN" 2>/dev/null | grep -q "alifRustTypes_$name"; }; then
             echo "PORT DEAD: $name does not call into the Rust crate" >&2
             bad=$((bad + 1))
         fi

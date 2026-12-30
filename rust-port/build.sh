@@ -82,4 +82,7 @@ echo "== bridges (cli)"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/cli/bridges.cpp" -o "$HERE/cli/bridges.o"
 echo "== cargo: cli"
 ( cd "$HERE/cli" && cargo build --release )
-echo "== done"
+# "done" هنا يعني أن الحِزم تُرجمت، لا أن الثنائي تغيّر: هذا السكربت لا يربط
+# شيئًا. من قرأ 0 منه على أنه بناء كامل فقد رأى رمزًا غائبًا من strings والقديم
+# باقيًا في nm ولم يعرف السبب. الربط في scripts/build-release.sh وحده.
+echo "== done: crates compiled (no link - run scripts/build-release.sh for the binary)"
