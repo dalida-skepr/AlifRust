@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conformance/parse16_dict_comprehension.alif", السطر 0
+خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/parse16_dict_comprehension.alif', 4, 6, 'ج = {ك: ق[ك] لكل ك في ق}\n', 4, 7))

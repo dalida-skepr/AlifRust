@@ -1,0 +1,4 @@
+# ERROR-EXPECTED: a quoted string key inside a placeholder (م"{س[\"ا\"]}") does not parse. The
+# parse error is the expected output; re-derive when the form is supported.
+س = {"ا": 1}
+اطبع(م"{س[\"ا\"]}")

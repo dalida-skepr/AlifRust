@@ -1,3 +1,10 @@
-س = {"ا": 1}
-اطبع(م"{{{س}}}")
-اطبع(م"{س[\"ا\"]}")
+# Placeholders that index a container, and escaped braces. Nested braces work ({{{س}}} prints the
+# braces around the value); a quoted string key inside a placeholder does not parse and is pinned
+# in parse14_quoted_key.alif.
+# What should fail: an index that reads the wrong element, a brace that is swallowed, or a
+# placeholder that is not replaced.
+ص = [10, 20]
+ق = {"ا": 1}
+اطبع(م"{ص[0]} و {ص[1]}")
+اطبع(م"قيمة {ق}")
+اطبع(م"{{{ق}}}")

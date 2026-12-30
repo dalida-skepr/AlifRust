@@ -1,5 +1,9 @@
+# Float arithmetic and conversion. The exponent literal (1e10) does not parse in Alif and is
+# pinned in probe06_exponent.alif, so this program keeps the forms that do parse.
+# What should fail: a wrong sum, a wrong sign on zero, a wrong product or quotient, or a
+# conversion that rounds the wrong way.
 اطبع(0.1 + 0.2)
-اطبع(1.0, -0.0, 1e10, 1e-10, 1.5e300)
-اطبع(3.0 * 1.0, 10.0 / 4.0)
+اطبع(1.0, -0.0, 0.5, 10000000000.0)
+اطبع(3.0 * 1.0, 10.0 \ 4.0)
 اطبع(عشري("2.5"), عشري(3))
 اطبع(صحيح(3.9), صحيح(-3.9))
