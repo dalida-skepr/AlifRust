@@ -1,18 +1,23 @@
-# DEFECT-PIN: a user object in an m"" format spec does not raise a language error - it raises
-# خطأ_نظام "قام بالإرجاع بدون ضبط خطأ", which is a builtin returning with no error set. A program
-# sees a message that names nothing: no type, no attribute, no format string.
-# What should fail: the m"" line below should either call __نسق__ or raise خطأ_نوع naming the object.
+# DEFECT-PIN: a user object with no __تنسيق__ inside an m"" format spec does not raise a language
+# error - it raises خطأ_نظام "قام بالإرجاع بدون ضبط خطأ", which is a builtin returning with no error
+# set. A program sees a message that names nothing: no type, no attribute, no format string.
+# The control is the same class WITH __تنسيق__: it is called with the spec text and its return value
+# is printed, so the protocol itself works and only the error path is wrong.
+# What should fail: the m"" line on the object without __تنسيق__ should raise خطأ_نوع naming it.
 # Re-derive when the format path sets its error.
-صنف ع:
+صنف بلا:
 	دالة __تهيئة__(ذاتي):
 		ذاتي.ق = 7
-	دالة __نسق__(ذاتي, مواصفات):
-		ارجع "نسق:" + مواصفات
-ا = ع()
+صنف مع:
+	دالة __تهيئة__(ذاتي):
+		ذاتي.ق = 7
+	دالة __تنسيق__(ذاتي, مواصفات):
+		ارجع "تنسيق:" + مواصفات
 حاول:
-	اطبع(م"{ا:^9}")
+	اطبع(م"{بلا():^9}")
 خلل خطأ_نظام ك خ:
 	اطبع("خطأ_نظام:", خ)
 خلل خطأ_نوع ك خ:
 	اطبع("خطأ_نوع:", خ)
+اطبع(م"{مع():^9}")
 اطبع("نهاية")
