@@ -1551,6 +1551,69 @@ pub unsafe extern "C" fn alifRustRun_listExtendIterLockHeld(
     0
 }
 
+extern "C" {
+    fn alifRustC_objects_reprEnter(o: *mut c_void) -> c_int;
+    fn alifRustC_objects_reprLeave(o: *mut c_void);
+    fn alifRustC_objects_uStrWriterCreate(n: i64) -> *mut c_void;
+    fn alifRustC_objects_uStrWriterWriteChar(w: *mut c_void, ch: u32) -> c_int;
+    fn alifRustC_objects_uStrWriterWriteRepr(w: *mut c_void, o: *mut c_void) -> c_int;
+    fn alifRustC_objects_uStrWriterFinish(w: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_uStrWriterDiscard(w: *mut c_void);
+    fn alifRustC_objects_uStrFromString(p: *const c_char) -> *mut c_void;
+}
+
+/// `list_reprImpl(v)` — `[1, 'أ', 2.5]`. جسر خاص واحد: صفر، كل الواجهات مشتركة
+/// (`rust-port/objects/bridges.cpp`).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listReprImpl(v: *mut c_void) -> *mut c_void {
+    ensure_list_layout();
+    let res = alifRustC_objects_reprEnter(v);
+    if res != 0 {
+        return if res > 0 {
+            alifRustC_objects_uStrFromString(c"[...]".as_ptr())
+        } else {
+            null_mut()
+        };
+    }
+    let size = alifRustC_lsSizeGet(v);
+    let prealloc = 1 + 1 + 3 * (size - 1) + 1;
+    let w = alifRustC_objects_uStrWriterCreate(prealloc);
+    if w.is_null() {
+        alifRustC_objects_reprLeave(v);
+        return null_mut();
+    }
+    let mut ok = alifRustC_objects_uStrWriterWriteChar(w, '[' as u32) >= 0;
+    let mut i: i64 = 0;
+    while ok && i < alifRustC_lsSizeGet(v) {
+        if i > 0 {
+            if alifRustC_objects_uStrWriterWriteChar(w, ',' as u32) < 0 {
+                ok = false;
+                break;
+            }
+            if alifRustC_objects_uStrWriterWriteChar(w, ' ' as u32) < 0 {
+                ok = false;
+                break;
+            }
+        }
+        let items = list_items(v);
+        if alifRustC_objects_uStrWriterWriteRepr(w, *items.add(i as usize)) < 0 {
+            ok = false;
+            break;
+        }
+        i += 1;
+    }
+    if ok {
+        ok = alifRustC_objects_uStrWriterWriteChar(w, ']' as u32) >= 0;
+    }
+    if !ok {
+        alifRustC_objects_uStrWriterDiscard(w);
+        alifRustC_objects_reprLeave(v);
+        return null_mut();
+    }
+    alifRustC_objects_reprLeave(v);
+    alifRustC_objects_uStrWriterFinish(w)
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(

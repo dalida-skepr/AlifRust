@@ -376,7 +376,16 @@ static void list_dealloc(AlifObject* _self) { // 497
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_listReprImpl(void*);
+}
+#endif
+
 static AlifObject* list_reprImpl(AlifListObject* v) { // 524
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_listReprImpl((void*)v);
+#else
 	AlifIntT res = alif_reprEnter((AlifObject*)v);
 	if (res != 0) {
 		return (res > 0 ? alifUStr_fromString("[...]") : nullptr);
@@ -421,6 +430,7 @@ error:
 	alifUStrWriter_discard(writer);
 	alif_reprLeave((AlifObject*)v);
 	return nullptr;
+#endif
 }
 
 static AlifObject* list_repr(AlifObject* self) { // 574
