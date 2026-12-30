@@ -366,6 +366,11 @@ jobs:
         run: |
           set -eu
           total_pass=0; total_fail=0; total_regress=0
+          # زمن البوابة رقم يُتتبَّع لا أثر جانبي: مسار ساخن زاد عبورات جسور صار
+          # زمن البوابة ضعفه مرة ولم يقرأه أحد. الرقم يُطبع بجانب عدد الناجح،
+          # والانحراف عن الأساس بأكثر من ٥٪ يُنبّه. تنبيه لا إسقاط: عدّاء مشترك
+          # يتذبذب، لكن الرقم يُقرأ قبل أن يُبحث عن السبب في مكان آخر.
+          gate_start=$(date +%s%N)
           # أول تشغيل على عدّاء بارد أعطى صفر ناجح ومهلة مرة، ثم ٢٢٢ في ٢٥ ثانية
           # عند الإعادة: بطء إقلاع لا عيب. تشغيل برنامج واحد قبل الشرائح يسخّن
           # الصفحات، وشريحة تعود بصفر تُعاد مرة واحدة قبل أن تُحسب فشلًا - بوابة
@@ -386,7 +391,19 @@ jobs:
             total_fail=$((total_fail + ${f:-0}))
             total_regress=$((total_regress + ${r:-0}))
           done
+          gate_end=$(date +%s%N)
+          gate_ms=$(( (gate_end - gate_start) / 1000000 ))
+          gate_s=$(awk -v ms="$gate_ms" 'BEGIN{printf "%.1f", ms/1000}')
+          # الأساس ٢٤١٠٠ مللي: 0e64b1ae على ubuntu-22.04، من خطوة الشرائح نفسها.
+          # يُحدَّث بقصد في التزام يذكر السبب، لا تلقائيًا: أساس يتحرك وحده لا
+          # يكشف انحرافًا.
+          gate_base_ms=24100
+          gate_dev=$(awk -v a="$gate_ms" -v b="$gate_base_ms" 'BEGIN{printf "%+.1f", (a-b)*100/b}')
           echo "gate: $total_pass passed, $total_fail failed, $total_regress port regressions"
+          echo "gate wall: ${gate_s}s against baseline $(awk -v b="$gate_base_ms" 'BEGIN{printf "%.1f", b/1000}')s (${gate_dev}%)"
+          if awk -v d="$gate_dev" 'BEGIN{exit !((d+0>5)||(d+0<-5))}'; then
+            echo "::warning ::gate wall time moved ${gate_dev}% against the ${gate_base_ms}ms baseline - a slowdown on a hot path shows here first"
+          fi
           if [ "$total_fail" -ne 0 ]; then
             echo "::error ::the corpus has $total_fail failure(s)"
             exit 1

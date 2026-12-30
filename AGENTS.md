@@ -1264,3 +1264,26 @@ Two rules follow.
 
 The same applies to a lane that rebases: a force-push replaces commits, and the
 old ones become unreachable the moment the reflog expires. Say what moved.
+
+## The gate's wall time is a tracked number, not a side effect
+
+A port that put eight FFI crossings on `new_reference` - about 600,000 calls per
+corpus - made the gate's own wall time climb, and nobody was reading it. The pass
+count stayed green through every one of those pushes, because a slower correct
+answer is still a correct answer to a pass/fail check.
+
+So the gate prints its wall time next to the pass count on every run, and compares
+it with a baseline kept in the workflow:
+
+    gate: 882 passed, 0 failed, 0 port regressions
+    gate wall: 24.1s against baseline 24.1s (+0.0%)
+
+- A move of more than 5% either way raises a `::warning` naming the percentage.
+  Warning, not failure: a shared runner wobbles, and a gate that goes red on
+  noise teaches people to ignore it.
+- The baseline is updated deliberately, in a commit that says why the new time is
+  the right one. A baseline that drifts by itself detects nothing.
+- Any change that touches a hot path quotes the gate's wall time before and
+  after, the same way it quotes the benchmark. A benchmark measures seven
+  programs; the gate runs the whole corpus, and it is the cheaper of the two
+  signals to collect.
