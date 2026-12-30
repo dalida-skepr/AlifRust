@@ -121,7 +121,7 @@ int alifRustC_dirFdConverter(AlifObject* _o, int* _out) {
 	long value = alifLong_asLongAndOverflow(index, &overflow);
 	ALIF_DECREF(index);
 	if (overflow or value != -100) {
-		alifErr_setString(_alifExcNotImplementedError,
+		alifErr_setString(_alifExcOSError_,
 			"مجلد_واصف_ملف غير مدعوم على ويندوز");
 		return 0;
 	}
@@ -134,7 +134,7 @@ int alifRustC_dirFdConverter(AlifObject* _o, int* _out) {
 int alifRustC_mkdir(const char* _narrow, int _mode, int _dirFd) {
 	(void)_mode;
 	if (_dirFd != -100) {
-		alifErr_setString(_alifExcNotImplementedError,
+		alifErr_setString(_alifExcOSError_,
 			"مجلد_واصف_ملف غير مدعوم على ويندوز");
 		return -1;
 	}

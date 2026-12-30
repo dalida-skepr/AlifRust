@@ -276,9 +276,14 @@ int alifRustC_listAppend(AlifObject* _list, AlifObject* _item) {
 
 /* alifOS_fsPath بترابط ++C: تصلها بقية النواة (_IOModule.cpp:34 وUStrObject.cpp:2766) */
 #ifndef POSIX_DEF_DUMMY
+/* على ويندوز يعرّف PosixModule.cpp (وحدة واجهة_نظام_ويندوز) الاسم نفسه،
+   والاسم هناك هو الفائز بالتفويض: وحدة NT تبقى ++C. فالتعريف هنا للينكس وحده،
+   وإلا رفض MSVC التكرار بـLNK2005 (run 52756949656). */
+#ifndef _WINDOWS
 AlifObject* alifOS_fsPath(AlifObject* _path) {
 	return alifRustPosix_fsPath(_path);
 }
+#endif
 #endif
 
 #ifdef POSIX_DEF_DUMMY
