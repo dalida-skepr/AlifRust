@@ -1,0 +1,44 @@
+# PORTED.md - which family is actually ported, and how that was measured
+
+**A family is ported only if its C++ object is filtered out of the link, and the filter list is the only place that fact lives.**
+
+"Not contributing" and "replaced" are different things. The census counted C++ objects still contributing to the binary; that is the right way to size the work, but it cannot tell you a port is live. On 2026-12-30 the posix module showed why: `alifRustPosix_stat` existed, was registered in the Rust module table, and never ran, because `PosixModule.o` was still linked and `-Wl,--allow-multiple-definition` gives the name to the first definition in link order. The Rust twin sat dead inside the same binary that shipped the C++ body.
+
+## Method
+
+1. The link recipe takes every object under `build/obj` and subtracts eight variables: `RUSTLEX_FILTER`, `RUSTC_FILTER`, `RUSTE_FILTER`, `TYPES_FILTER`, `USTR_FILTER`, `OBJECTS_FILTER`, `MODULES_FILTER`, `DTOA_FILTER` (plus `Alif/alif.o` and `Frozen.o`). So the linked set is computable, not guessable.
+2. Apply them to the shipped profile: `scripts/build-release.sh` passes `USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1`; the Makefile defaults add `USE_RUST_OBJECTS ?= 1` and `USE_RUST_RUNTIME ?= 1`, and leave `USE_RUST_DICT ?= 0`.
+3. Measure ownership instead of trusting the filters: `nm --defined-only -g` over the surviving C++ objects and over every Rust bridge object and static library, then intersect.
+
+Result on head `f61c8238`: 136 objects in `build/obj`, 121 survive the filters, and **zero symbols are defined by both a linked C++ object and any Rust object or library**. No family is left where link order decides between a C++ body and a Rust body.
+
+## The table
+
+| family | C++ object | in the link? | serves | how it is known |
+|---|---|---|---|---|
+| lexer | `AlifLexer.o` | filtered (`RUSTLEX_FILTER`) | Rust | filter + zero symbol overlap |
+| parser | `AlifParser.o`, `AlifParserEngine.o`, `ParserEngineAPI.o` | **still linked** | Rust rules, C++ engine drives them | zero overlap: the Rust parser library defines no symbol these objects also define, so this is delegation, not a collision |
+| compiler | `AlifCompile.o` | filtered (`RUSTC_FILTER`) | Rust | filter |
+| eval | `AlifEval.o` | filtered (`RUSTE_FILTER`) | Rust | filter, and the Makefile refuses to build without the Rust loop |
+| types | `TypeObject.o` | filtered (`TYPES_FILTER`) | Rust | filter |
+| ustr | `UStrObject.o` | filtered (`USTR_FILTER`) | Rust | filter |
+| objects/slice | `SliceObject.o` | filtered (`OBJECTS_FILTER`) | Rust | filter |
+| modules | `MathModule`, `_CodecsModule`, `_RandomModule`, `TimeModule`, `SignalModule`, `PosixModule` | filtered (`MODULES_FILTER`; posix added 2026-12-30) | Rust | filter |
+| dtoa | `dtoa/DoubleToASCII.o` | filtered (`DTOA_FILTER`) | Rust | filter |
+| dict | - | **not ported in the shipped profile** | C++ | `USE_RUST_DICT ?= 0`; the Rust dict is linked but the C++ dict serves |
+| runtime | no C++ object filtered | linked, `_alifRuntime_` stays C++ | Rust init behind four bridge names | zero overlap |
+| cli | `Alif/alif.o` | filtered | Rust | filter |
+
+## Two corrections this produced
+
+- **Dict is ported behind a flag the release build does not pass.** Any count that treated it as live was counting a switch that is off.
+- **The parser is the one family where a C++ object stays in the link beside a Rust port.** That is safe today because the symbol sets are disjoint, but it is also the family where the posix failure mode could appear next: nothing today stops a future Rust parser symbol from colliding with a symbol a linked C++ parser object defines.
+
+## What would prevent a repeat of posix
+
+Two routes, and the reasoning matters more than the choice:
+
+- **Filter the C++ parser objects** once the Rust parser no longer needs them to drive it. This is the same move that fixed posix, and it makes the fact visible in the filter list, which is where the answer already lives. It is the honest end state, but it cannot be done while the C++ engine is still the driver.
+- **A symbol check at link time**: after linking, assert that no symbol is defined by both a Rust object and a linked C++ object. This catches the case early and cheaply, and it would have caught posix the day the Rust stat landed. It is a guard, not a fix: it tells you a port is contested without telling you which body should win.
+
+Do both, in that order of intent: the check is what keeps the tree honest while the parser is still shared, and the filter is what retires the C++ object when the port no longer needs it. The check belongs in the build, not in a script someone remembers to run.
