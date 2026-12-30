@@ -1370,18 +1370,25 @@ Not decided yet. Until it is, every merge that touches `lib.rs` rebuilds the
 crate by hand, and the check is `nm .../libalif_objects.a | grep <sym>` before
 blaming the other branch.
 
-## The same source behaving differently as a file and as a string isolates the entry point
+## Before blaming the entry point, check that the arguments reached it
 
-When one input raises the right error and another input of the same text raises
-the internal "returned without setting an error" message, the difference is in
-the entry point, not in the shared logic. Measured on `ترجم` (t19): the file
-`/tmp/bad19.alif` raises `خطأ_نسق` with the seven-part payload, while
-`ترجم("...")` on the same text raises the internal message; the two paths split
-at `alifParser_astFromFile` (`AlifParserEngine.cpp:644`, which takes an `_error`
-callback) against `_alifParserEngine_runParserFromString` (`:690`, which passes
-`nullptr`). Drive the diagnosis this way before reading the body: find the input
-that behaves correctly, find the one that does not, and diff the entry.
+The file/string split is a good first cut: when the same source raises the right
+error as a file and the internal "returned without setting an error" message as
+a string, look at where the two paths diverge. But the divergence is not always
+in the parser.
 
+Measured on `ترجم` (t19, 30 December): `/tmp/bad19.alif` raised `خطأ_نسق` with
+the seven-part payload while `ترجم("...")` raised the internal message, and the
+two paths do split (`alifParser_astFromFile` takes an `_error` callback,
+`_alifParserEngine_runParserFromString` passes `nullptr`). The split was not the
+cause. `ترجم` takes three arguments (source, filename, mode); the test passed
+one, so the call died in the argument check, and the raise there was muted. With
+three arguments the reference itself raises `خطأ_نسق` with the payload, so there
+was never a parser gap.
+
+The rule: when a call raises the internal message, prove the arguments were
+accepted before reading the body. A missing-argument raise that is commented out
+looks exactly like a parser that returns nothing.
 ## va_list is a wall, and the hot error check is an inline that stays inline
 
 The errors/args family looks like the biggest remaining port target and is not.
