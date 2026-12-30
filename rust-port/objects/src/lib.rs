@@ -15,6 +15,7 @@ pub use layout::*;
 mod range;
 
 mod long;
+mod exceptions;
 mod long_numeric;
 
 use core::ffi::c_void;
@@ -2713,6 +2714,12 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     let rangeBad = code::rangeLayoutMismatch();
     if rangeBad != 0 {
         return rangeBad + 30;
+    }
+
+    // The base-exception struct, indices 40-47: this lane's own range.
+    let excBad = exceptions::layoutCheck();
+    if excBad != 0 {
+        return excBad + 40;
     }
     if code::unitSizeMismatch() != 0 {
         return 40;

@@ -216,3 +216,19 @@ pub struct AlifMethodDescrMirror {
     pub method: *mut c_void,
     pub vectorCall: *mut c_void,
 }
+
+/// `AlifBaseExceptionObject` (`AlifErrors.h:141`, the `ALIFEXCEPTION_HEAD` macro): the object
+/// header, then dict, args, notes, traceback, context, cause, and one `char` flag. The three
+/// getters in `exceptions.rs` read three of those fields directly, so every offset here is
+/// checked at startup.
+#[repr(C)]
+pub struct AlifBaseExceptionMirror {
+    pub objBase: AlifObjectMirror,
+    pub dict: *mut c_void,
+    pub args: *mut c_void,
+    pub notes: *mut c_void,
+    pub traceback: *mut c_void,
+    pub context: *mut c_void,
+    pub cause: *mut c_void,
+    pub suppressContext: i8,
+}
