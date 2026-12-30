@@ -1289,9 +1289,47 @@ Two rules follow.
   test is content, not the compare endpoint's `ahead_by`: fetch both refs' copies
   of the files the branch touches and compare them. If they differ, the branch has
   work.
+- A branch whose head is newer than the merge you verified is still in use. Before
+  deleting, compare the head's commit date with the time it was merged: a lane can
+  work in long stretches on a branch whose last merged commit is old, and
+  containment in the graph says nothing about whether someone is still pushing to
+  it. `eval/s4-bytes` was merged at 6ded6cd9 and deleted as contained; the lane's
+  next push was rejected as stale while it had new allocator work committed.
 - Every commit names its branch in the message. A commit message that says
   "on io/readline" survives the deletion of `io/readline`; a hash on its own does
   not, and a hash nobody can resolve is not a record.
 
 The same applies to a lane that rebases: a force-push replaces commits, and the
 old ones become unreachable the moment the reflog expires. Say what moved.
+
+## The gate's wall time is a tracked number, not a side effect
+
+A port that put eight FFI crossings on `new_reference` - about 600,000 calls per
+corpus - made the gate's own wall time climb, and nobody was reading it. The pass
+count stayed green through every one of those pushes, because a slower correct
+answer is still a correct answer to a pass/fail check.
+
+So the gate prints its wall time next to the pass count on every run, and compares
+it with a baseline kept in the workflow:
+
+    gate: 882 passed, 0 failed, 0 port regressions
+    gate wall: 24.1s against baseline 24.1s (+0.0%)
+
+- A move of more than 5% either way raises a `::warning` naming the percentage.
+  Warning, not failure: a shared runner wobbles, and a gate that goes red on
+  noise teaches people to ignore it.
+- The baseline is updated deliberately, in a commit that says why the new time is
+  the right one. A baseline that drifts by itself detects nothing.
+- Any change that touches a hot path quotes the gate's wall time before and
+  after, the same way it quotes the benchmark. A benchmark measures seven
+  programs; the gate runs the whole corpus, and it is the cheaper of the two
+  signals to collect.
+- The gate builds with `scripts/build-release.sh --clean`, the same script that
+  produces the shipped artifact, and it runs only after `linux-build` succeeds.
+  A gate that builds a different binary tests something nobody ships: run
+  52714961005 was green in the gate at 882/0/0 while `linux-build` was red in the
+  same tree, because the two built differently, and the freeze-module link was
+  broken in the one that ships.
+- A baseline recorded against a different build is not a baseline. When the
+  build itself changes, the constant goes back to zero (unset), the next green
+  run's number becomes the new one, and a commit says so.
