@@ -7283,3 +7283,29 @@ TOTAL فرق **0.4%** بين الثنائي ونفسه؛ ووسيط كل برن�
 التزام مدفوع. و`git rebase --abort` لم ينجح (`could not read head-name`) لأن
 حالة إعادة الأساس كانت ناقصة أصلًا. و**سحب فرع كامل قد يستهلك نداءً كاملًا**
 على هذا الصندوق، فلا يُدمج سحبُ الفرع مع أي عمل آخر في نداء واحد.
+## اختبارات بلا ملف متوقَّع (17 ملفًا، 2026-12-30)
+
+القائمة مقيسة: كل ملف `.alif` تحته `.expected` مفقود. صنّفها:
+
+- `NEEDS-EXPECTATION` — `tests/conformance/modules/وحدة_اثر.alif`
+- `NEEDS-EXPECTATION` — `tests/conformance/modules/وحدة_خطا.alif`
+- `NEEDS-EXPECTATION` — `tests/conformance/modules/وحدة_خطا2.alif`
+- `NEEDS-EXPECTATION` — `tests/conformance/modules/وحدة_مهارة.alif`
+- `fixture` — `tests/cli_fixtures/err.alif`
+- `fixture` — `tests/cli_fixtures/ok.alif`
+- `known-crash` — `tests/conformance/195_exception_group_star.alif`
+- `known-crash` — `tests/conformance/210_dict_comprehension.alif`
+- `known-crash` — `tests/conformance/objio29_attr_write_on_reader.alif`
+- `known-crash` — `tests/conformance/objjson01_open_file_object.alif`
+- `known-crash` — `tests/conformance/objlist02_concat_type.alif`
+- `known-crash` — `tests/conformance/objnum13_float_div_zero.alif`
+- `known-crash` — `tests/conformance/objnum14_float_mod_zero.alif`
+- `known-crash` — `tests/conformance/objnum15_float_floordiv_zero.alif`
+- `known-crash` — `tests/conformance/objnum16_float_pow_negative.alif`
+- `known-crash` — `tests/conformance/objnum17_float_pow_overflow.alif`
+- `known-crash` — `tests/conformance/objscope01_free_write.alif`
+
+**لماذا يهم**: البرنامج بلا ملف متوقَّع يُتخطّى، والبوابة تمرّ فوقه. فالعدد
+«877 نجاحًا» يعني 877 من 894، لا 894. ومن هذه القائمة ما هو مُدرَج في
+`known_crashes.txt` (انهيار معروف في المرجع كذلك)، ومنها ما هو عيّنة CLI لا
+اختبار. والباقي يحتاج توقّعًا مشتقًّا من **المرجع المؤرشف** لا مكتوبًا بالظن.
