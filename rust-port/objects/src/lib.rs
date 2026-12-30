@@ -13,6 +13,7 @@ pub use layout::*;
 mod range;
 
 mod long;
+mod long_numeric;
 
 use core::ffi::c_void;
 
@@ -2731,6 +2732,12 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     let codeObjBad = code::objectLayoutMismatch();
     if codeObjBad != 0 {
         return codeObjBad + 50;
+    }
+    // The hash constants, same rule, indices 20-21 from the lane's own module.
+    if let bad = long_numeric::layoutCheck() {
+        if bad != 0 {
+            return bad;
+        }
     }
     0
 }
