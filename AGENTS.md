@@ -1361,3 +1361,28 @@ read pair (18 and 16 call sites), the syntax-location chain (2 to 6), import
 errors (6), errno (8). Port those with a sabotage each and expect the gate's wall
 time to stay flat, which is the point - cold code moving to Rust is about the
 language owning its behaviour, not about the number.
+
+## One variadic wall is a doorway, the other is a wall
+
+Both families in errors/args are blocked by C varargs, and they are not blocked
+equally. Say which is which when you write it down, because the difference decides
+whether a workaround exists.
+
+- **errors: a thin shell around one call.** `_alifErr_formatV(thread, exception,
+  format, va_list)` is three statements - clear the thread's error, build the
+  string with `alifUStr_fromFormatV(format, vargs)`, set the exception object.
+  Only the middle statement touches the `va_list`. `alifUStr_fromFormatV`
+  (UStrObject.h:34) is the wall, and it is one call: a Rust caller holding an
+  already-built string loses nothing, and that is why the raise/read pair could
+  move at b8afd609.
+- **args: the loop itself.** `convert_simple` (GetArgs.cpp:383) calls
+  `va_arg(*_pVa, ...)` inside the per-format-character loop and then writes the
+  converted value through the pointer it just fetched, interleaved with the
+  conversion decisions - overflow checks, type checks, raising. Capture and
+  conversion are the same loop, so there is no already-built argument list to hand
+  a Rust caller. No rearrangement of the entry points gets past this; the only
+  thing that would is a non-variadic twin for each format the callers use, and that
+  is a new API, not a port.
+
+The doorway is worth walking through; the wall is worth marking so nobody spends a
+day on a workaround that cannot exist.
