@@ -1,0 +1,29 @@
+# The subclass check behind هل_نوع: a two-level hierarchy, an instance of each level, a class that
+# inherits from two parents, and the negative cases. This is the path abstract_isSubclass serves;
+# the abstract-base-class half of it needs __subclasshook__, which has no name in this language (the
+# dunder map in AlifCore_GlobalString.h has no entry for it and identifiers cannot be written in
+# ASCII), so the hook itself cannot be reached from a program and is recorded as absent, not tested.
+# What should fail: a subclass instance that is not recognised as its parent, a parent instance
+# accepted as the child, a two-parent class missing either parent, and a non-class second argument
+# that does not raise.
+صنف أساس:
+	دالة ع(ذاتي):
+		ارجع 1
+صنف فرع(أساس):
+	دالة ص(ذاتي):
+		ارجع 2
+صنف آخر:
+	مرر
+صنف مزدوج(أساس, آخر):
+	مرر
+اطبع("فرع من أساس:", هل_نوع(فرع(), أساس))
+اطبع("أساس من فرع:", هل_نوع(أساس(), فرع))
+اطبع("مزدوج من أساس:", هل_نوع(مزدوج(), أساس))
+اطبع("مزدوج من آخر:", هل_نوع(مزدوج(), آخر))
+اطبع("آخر من أساس:", هل_نوع(آخر(), أساس))
+اطبع("الصنف نفسه:", هل_نوع(فرع, أساس))
+اطبع("قيمة من صنف:", هل_نوع(5, صحيح))
+حاول:
+	هل_نوع(5, 7)
+خلل الخطأ ك خ:
+	اطبع("وسيط غير صنف:", نوع(خ), "|", نص(خ))

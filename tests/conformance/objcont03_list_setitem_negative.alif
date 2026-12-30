@@ -1,0 +1,11 @@
+# Assigning by a negative index: the path that translates from the end and is easy to leave out.
+# What should fail: a negative index that writes nothing, one that writes the wrong element, one
+# that is off by one at the far end, and a list that changes length.
+ق = [1, 2, 3, 4]
+ق[-1] = 40
+اطبع("آخر:", ق)
+ق[-2] = 30
+اطبع("قبل الأخير:", ق)
+ق[-4] = 10
+اطبع("أول:", ق)
+اطبع("الطول:", طول(ق))
