@@ -32,6 +32,9 @@ extern "C" {
 	void* alifRustObjects_bytesWriterPrepare(AlifBytesWriter*, void*, AlifSizeT);
 	void* alifRustObjects_bytesWriterResize(AlifBytesWriter*, void*, AlifSizeT);
 	AlifObject* alifRustObjects_bytesWriterFinish(AlifBytesWriter*, void*);
+	AlifSizeT alifRustObjects_bytesLength(AlifObject*);
+	AlifIntT alifRustObjects_bytesCompareEq(AlifObject*, AlifObject*);
+	AlifSizeT alifRustObjects_bytesHash(AlifObject*);
 }
 
 #define ALIFBYTESOBJECT_SIZE (offsetof(AlifBytesObject, val) + 1) // 32
@@ -309,9 +312,9 @@ static AlifObject* bytes_repr(AlifObject* op) { // 1389
 	return alifBytes_repr(op, 1);
 }
 
-static AlifSizeT bytes_length(AlifObject* _self) { // 1407
-	AlifBytesObject* a = ALIFBYTES_CAST(_self);
-	return ALIF_SIZE(a);
+static AlifSizeT bytes_length(AlifObject* _self) {
+	// شوّاظ إلى alifRustObjects_bytesLength (رست).
+	return alifRustObjects_bytesLength(_self);
 }
 
 static AlifObject* bytes_concat(AlifObject* _a, AlifObject* _b) { // 1414
@@ -362,15 +365,9 @@ static AlifIntT bytes_compareEq(AlifBytesObject* _a,
 	AlifIntT cmp{};
 	AlifSizeT len{};
 
-	len = ALIF_SIZE(_a);
-	if (ALIF_SIZE(_b) != len)
-		return 0;
-
-	if (_a->val[0] != _b->val[0])
-		return 0;
-
-	cmp = memcmp(_a->val, _b->val, len);
-	return (cmp == 0);
+	// شوّاظ إلى alifRustObjects_bytesCompareEq (رست).
+	(void)cmp; (void)len;
+	return alifRustObjects_bytesCompareEq((AlifObject*)_a, (AlifObject*)_b);
 }
 
 
@@ -441,11 +438,8 @@ static AlifHashT bytes_hash(AlifObject* self) { // 1596
 	AlifBytesObject* a = ALIFBYTES_CAST(self);
 	ALIF_COMP_DIAG_PUSH
 	ALIF_COMP_DIAG_IGNORE_DEPR_DECLS
-		if (a->hash == -1) {
-			/* Can't fail */
-			a->hash = alif_hashBuffer(a->val, ALIF_SIZE(a));
-		}
-	return a->hash;
+		// شوّاظ إلى alifRustObjects_bytesHash (رست).
+	return alifRustObjects_bytesHash((AlifObject*)a);
 	ALIF_COMP_DIAG_POP
 }
 
@@ -1171,4 +1165,17 @@ extern "C" {
 
 	// Platform fact, not a Rust constant: 4 on Linux, 2 on Windows.
 	AlifSizeT alifRustC_objects_overAllocateFactor() { return (AlifSizeT)OVERALLOCATE_FACTOR; }
+}
+
+extern "C" {
+	// The hash cache lives in the object, and the hash function is the runtime's.
+	AlifSizeT alifRustC_objects_bytesHashField(AlifObject* _o) {
+		return ((AlifBytesObject*)_o)->hash;
+	}
+	void alifRustC_objects_bytesSetHashField(AlifObject* _o, AlifSizeT _v) {
+		((AlifBytesObject*)_o)->hash = _v;
+	}
+	AlifSizeT alifRustC_objects_hashBuffer(const char* _p, AlifSizeT _len) {
+		return (AlifSizeT)alif_hashBuffer(_p, _len);
+	}
 }

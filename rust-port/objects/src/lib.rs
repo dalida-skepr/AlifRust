@@ -1218,6 +1218,9 @@ extern "C" {
     fn alifRustC_objects_bytesOverflowError(kind: AlifIntT);
     fn alifRustC_objects_bytesNegativeSizeError();
     fn alifRustC_objects_overAllocateFactor() -> AlifSizeT;
+    fn alifRustC_objects_bytesHashField(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_bytesSetHashField(o: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_hashBuffer(p: *const u8, len: AlifSizeT) -> AlifSizeT;
 }
 
 unsafe fn resizeFailed(w: *mut AlifBytesWriter) -> *mut c_void {
@@ -1477,4 +1480,54 @@ pub unsafe extern "C" fn alifRustObjects_bytesAsStringAndSize(
         }
     }
     0
+}
+
+/// `bytes_length`. No reference count, no allocation: the size in the object header.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesLength(o: *mut c_void) -> AlifSizeT {
+    alifRustC_objects_bytesLen(o)
+}
+
+/// `bytes_compareEq`: 1 when the two are byte-identical, 0 otherwise.
+///
+/// The reference compares `val[0]` first and then `memcmp`s the whole range. On equal
+/// lengths that first byte is inside the range `memcmp` reads anyway, so this is the
+/// byte loop alone - and the loop covers the empty case, where `val[0]` is the
+/// terminator on both sides.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesCompareEq(
+    a: *mut c_void,
+    b: *mut c_void,
+) -> AlifIntT {
+    let len = alifRustC_objects_bytesLen(a);
+    if alifRustC_objects_bytesLen(b) != len {
+        return 0;
+    }
+    let pa = alifRustC_objects_bytesAsStringRaw(a);
+    let pb = alifRustC_objects_bytesAsStringRaw(b);
+    let mut i: AlifSizeT = 0;
+    while i < len {
+        if *pa.offset(i as isize) != *pb.offset(i as isize) {
+            return 0;
+        }
+        i += 1;
+    }
+    1
+}
+
+/// `bytes_hash`: the cached hash, computed once and written back.
+///
+/// The cache field starts at -1 and is the object's own storage, so a second call
+/// reads it instead of rehashing. The write-back is the whole point of the function.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesHash(o: *mut c_void) -> AlifSizeT {
+    let mut h = alifRustC_objects_bytesHashField(o);
+    if h == -1 {
+        h = alifRustC_objects_hashBuffer(
+            alifRustC_objects_bytesAsStringRaw(o),
+            alifRustC_objects_bytesLen(o),
+        );
+        alifRustC_objects_bytesSetHashField(o, h);
+    }
+    h
 }
