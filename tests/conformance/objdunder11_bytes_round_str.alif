@@ -1,0 +1,31 @@
+# Three dunders from the name map, each probed by the builtin that must reach it:
+# __ثمانيات__ is __bytes__ (probed by ثمانيات), __قرب__ is __round__ (probed by قرب), and __نص__ is
+# __str__, which nothing reaches - see the DEFECT-PIN below.
+# What should fail: ثمانيات answering a dunder's non-bytes result, قرب ignoring the dunder, or a
+# class whose __نص__ starts being called when it should be (that would be the fix, and this pin would
+# need re-deriving).
+صنف ع:
+	دالة __تهيئة__(ذاتي):
+		ذاتي.ق = 5
+	دالة __ثمانيات__(ذاتي):
+		ارجع ثمانيات("ا", "utf-8")
+	دالة __قرب__(ذاتي, عدد):
+		ارجع "قرب:" + نص(عدد)
+	دالة __نص__(ذاتي):
+		ارجع "من __نص__"
+	دالة __عرض__(ذاتي):
+		ارجع "من __عرض__"
+صنف س:
+	دالة __ثمانيات__(ذاتي):
+		ارجع "نص لا ثمانيات"
+ا = ع()
+اطبع("ثمانيات:", ثمانيات(ا))
+اطبع("طول الثمانيات:", طول(ثمانيات(ا)))
+اطبع("قرب:", قرب(ا, 2))
+# DEFECT-PIN: __نص__ is in the name map as __str__ and nothing calls it. نص() and اطبع and m"" all
+# consult __عرض__ (__repr__) instead, so a class that defines only __نص__ prints its repr.
+اطبع("نص:", نص(ا))
+حاول:
+	اطبع(ثمانيات(س()))
+خلل خطأ_نوع ك خ:
+	اطبع("ثمانيات غير ثمانيات:", خ)
