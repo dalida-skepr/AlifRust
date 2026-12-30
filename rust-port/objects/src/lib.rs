@@ -1928,3 +1928,68 @@ pub unsafe extern "C" fn alifRustObjects_objectStr(v: *mut c_void) -> *mut c_voi
     }
     res
 }
+
+// ---------------------------------------------------------------- the AlifMemory mirror
+//
+// The allocator's state is a C++ class (`AlifMemory _alifMem_`) that every allocation reads
+// and writes: frag index, the fragment block, the free-segment list, the block pointers and
+// the two counters. Rust cannot reach it field by field through bridges at the rate the
+// allocator is called, so it gets a mirror here - and a mirror is only safe if its offsets
+// are checked against the C++ ones at startup, which is what `memoryLayoutCheck` does.
+//
+// An assertion that has never fired has not been checked: it was broken deliberately once
+// (see benchmarks/eval/alifmemory-mirror.md) and the failure was the expected one.
+
+#[repr(C)]
+pub struct AlifFragsBlock {
+    pub freeSize: usize,
+    pub fSegs: *mut u8,
+}
+
+#[repr(C)]
+pub struct AlifMemoryMirror {
+    pub fragIdx: usize,
+    pub fragMem: AlifFragsBlock,
+    pub curSegIdx: usize,
+    pub freedSegms: *mut u8,
+    pub freeBlocksNum: usize,
+    pub headBlock: *mut u8,
+    pub currentBlock: *mut u8,
+    pub rawAllocSize: usize,
+    pub objNums: usize,
+}
+
+extern "C" {
+    fn alifRustC_objects_memoryLayout(out: *mut usize);
+}
+
+/// Returns 0 when the mirror matches the C++ layout, or the 1-based index of the first field
+/// that does not. Called once at memory init, so a mismatch stops every program at startup
+/// rather than corrupting the heap later.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
+    let mut got = [0usize; 10];
+    alifRustC_objects_memoryLayout(got.as_mut_ptr());
+
+    let want: [usize; 10] = [
+        core::mem::size_of::<AlifMemoryMirror>(),
+        core::mem::offset_of!(AlifMemoryMirror, fragIdx),
+        core::mem::offset_of!(AlifMemoryMirror, fragMem),
+        core::mem::offset_of!(AlifMemoryMirror, curSegIdx),
+        core::mem::offset_of!(AlifMemoryMirror, freedSegms),
+        core::mem::offset_of!(AlifMemoryMirror, freeBlocksNum),
+        core::mem::offset_of!(AlifMemoryMirror, headBlock),
+        core::mem::offset_of!(AlifMemoryMirror, currentBlock),
+        core::mem::offset_of!(AlifMemoryMirror, rawAllocSize),
+        core::mem::offset_of!(AlifMemoryMirror, objNums),
+    ];
+
+    let mut i = 0;
+    while i < 10 {
+        if got[i] != want[i] {
+            return (i as AlifIntT) + 1;
+        }
+        i += 1;
+    }
+    0
+}
