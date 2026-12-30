@@ -86,6 +86,15 @@ if [ -f scripts/known_crashes.txt ]; then
 fi
 BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 
+# حارس تجاوز الجسر: نداء داخلي في كائن ++C بيستدعي جسم ++C بعد إعادة التسمية،
+# فالتخريب على جسم رست لا يثبت شيئًا عن هذا المسار. يُفحص مرة واحدة (الشريحة 0).
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-switch-bypass.sh ] && [ -d "$(dirname "$BIN")" ]; then
+    if ! bash scripts/check-switch-bypass.sh "$(dirname "$BIN")"; then
+        echo "[gate] FAIL: switch-bypass guard" >&2
+        exit 1
+    fi
+fi
+
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
 
 # أداة التجميد تُبنى بـtest -x وحده، فتبقى قديمة لو وُجدت: وحدات مجمّدة قديمة
