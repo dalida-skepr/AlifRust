@@ -1,0 +1,39 @@
+# merge_at is the merge stack's own step: it merges the run at a given stack position, and it is
+# called from two places - found_newRun when the pending-run powers break the invariant, and
+# merge_forceCollapse at the end while more than one run is pending. Reaching it needs a list that
+# keeps SEVERAL runs pending at once, which one or two runs never do.
+# The shape: four ascending runs of decreasing length, each in its own value range, so each is a
+# maximal run and the stack grows to four before collapsing.
+# What should fail: a merge_at that merges the wrong pair, or that drops a run, changes the order or
+# loses elements - the monotonic walk and the checksum catch both. The sabotage is merge_at itself;
+# a program with one or two runs cannot see it.
+دالة مقطع(بداية, عدد, خطوة):
+	ر = []
+	لكل ع في مدى(عدد):
+		ر.اضف(بداية + ع * خطوة)
+	ارجع ر
+س = []
+س.اضف(مقطع(0, 300, 1))
+س.اضف(مقطع(1000, 200, 1))
+س.اضف(مقطع(500, 100, 1))
+س.اضف(مقطع(2000, 50, 1))
+ق = []
+لكل جزء في س:
+	لكل ع في جزء:
+		ق.اضف(ع)
+اطبع("الطول:", طول(ق))
+مرتبة = مرتب(ق)
+اطبع("بعد الترتيب:", طول(مرتبة))
+منظم = صح
+سابق = -1
+مجموع = 0
+لكل ع في مرتبة:
+	اذا ع < سابق:
+		منظم = خطأ
+	سابق = ع
+	مجموع = مجموع + ع
+اطبع("منظم:", منظم)
+اطبع("المجموع:", مجموع)
+اطبع("الاول:", مرتبة[0], مرتبة[1], مرتبة[2])
+اطبع("الاخير:", مرتبة[647], مرتبة[648], مرتبة[649])
+اطبع("الاصل:", ق[0], ق[300], ق[500], ق[600], طول(ق))
