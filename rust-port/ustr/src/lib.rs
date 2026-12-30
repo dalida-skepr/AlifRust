@@ -2780,3 +2780,25 @@ unsafe fn writer_write_units(w: *mut c_void, units: &[u32], max_char: u32) -> i3
     *wp::<i64>(p, o.pos) = pos;
     0
 }
+
+/// كتابة بايتات آسكي في الكاتب عند موضع معيَّن، بنداء واحد لشريحة كاملة.
+/// كانت حلقتان في حزمة runtime تنادي `alifRustC_fmtWriteAt` لكل محرف: كتابة
+/// الثنائي وكتابة العشري. التحضير وتقديم الموضع يبقى على المنادي، كما في ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_writerWriteBytesAt(
+    w: *mut c_void,
+    pos: i64,
+    bytes: *const u8,
+    len: i64,
+) {
+    let o = writer_offsets();
+    let p = w as *mut u8;
+    let kind = *wp::<i32>(p, o.kind);
+    let data = *wp::<*mut u8>(p, o.data);
+    let src = core::slice::from_raw_parts(bytes, len as usize);
+    let mut at = pos;
+    for b in src {
+        write_unit(data, kind, at, *b as u32);
+        at += 1;
+    }
+}

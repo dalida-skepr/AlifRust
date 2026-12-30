@@ -832,6 +832,7 @@ extern "C" {
     fn alifRustC_fmtFillAt(writer: P, pos: i64, n: i64, fill: u32);
     fn alifRustC_fmtCopyAt(writer: P, pos: i64, src: P, srcStart: i64, n: i64);
     fn alifRustC_fmtWriteAt(writer: P, pos: i64, c: u32);
+    fn alifRustUStr_writerWriteBytesAt(writer: P, pos: i64, bytes: *const u8, len: i64);
     fn alifRustC_fmtReadAt(writer: P, pos: i64) -> u32;
     fn alifRustC_fmtToUpperChar(c: u32) -> u32;
     fn alifRustC_fmtWriterPos(writer: P) -> i64;
@@ -1275,9 +1276,7 @@ pub unsafe extern "C" fn alifRustFormat_longFormatBinaryWriter(
     let n = if sz > 0 { sz as usize } else { 0 };
     let start = alifRustC_fmtWriterPos(w);
     let bytes: &[u8] = if out.len() > n { &out[out.len() - n..] } else { &out[..] };
-    for (i, b) in bytes.iter().enumerate() {
-        alifRustC_fmtWriteAt(w, start + i as i64, *b as u32);
-    }
+    alifRustUStr_writerWriteBytesAt(w, start, bytes.as_ptr(), bytes.len() as i64);
     alifRustC_fmtSetWriterPos(w, start + sz);
     0
 }
@@ -1405,9 +1404,7 @@ pub unsafe extern "C" fn alifRustFormat_longToDecimalStringWriter(w: P, o: P) ->
         return -1;
     }
     let start = alifRustC_fmtWriterPos(w);
-    for (i, b) in out.iter().enumerate() {
-        alifRustC_fmtWriteAt(w, start + i as i64, *b as u32);
-    }
+    alifRustUStr_writerWriteBytesAt(w, start, out.as_ptr(), out.len() as i64);
     alifRustC_fmtSetWriterPos(w, start + str_len);
     0
 }
