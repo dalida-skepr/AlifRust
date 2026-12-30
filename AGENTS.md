@@ -1252,6 +1252,12 @@ Two rules follow.
   test is content, not the compare endpoint's `ahead_by`: fetch both refs' copies
   of the files the branch touches and compare them. If they differ, the branch has
   work.
+- A branch whose head is newer than the merge you verified is still in use. Before
+  deleting, compare the head's commit date with the time it was merged: a lane can
+  work in long stretches on a branch whose last merged commit is old, and
+  containment in the graph says nothing about whether someone is still pushing to
+  it. `eval/s4-bytes` was merged at 6ded6cd9 and deleted as contained; the lane's
+  next push was rejected as stale while it had new allocator work committed.
 - Every commit names its branch in the message. A commit message that says
   "on io/readline" survives the deletion of `io/readline`; a hash on its own does
   not, and a hash nobody can resolve is not a record.
