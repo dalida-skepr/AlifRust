@@ -382,6 +382,18 @@ So, for any script the pipeline invokes:
   efficiency, the proof is a call count or a counter you can read, or an explicit statement that the
   gate cannot prove this function and it is trusted by review alone. A non-discriminating sabotage
   reported as liveness is worse than no proof: it stops the next person looking.
+- **A sabotage that returns a plausible value can coincide with the correct answer, and a green
+  result then reads as "the code was never reached".** Forcing `gallop_right` to return 0 left every
+  sort program green, including the one built to reach it - because 0 *is* the right answer for that
+  data (the whole right run is below the left run). Returning `n/2` instead is what discriminates:
+  it produced `4096 5000 511 7047` against the expected `4096 0 2047 7047`, and the same trick in
+  `gallop_left` produced `4096 0 6023 2047`. Choose a value the data cannot produce, not the value
+  that looks obviously broken.
+- **A test shape can look like two runs and be one.** `objlist43_gallop_runs` concatenated 0..2047
+  and 5000..7047 and called it two runs; to `count_run` that is a single ascending run, so no merge
+  ever happens and instrumenting `merge_lo` recorded zero calls while the program passed. The shape
+  that reaches the merge is descending-then-ascending (5000..7047 then 0..2047). Same lesson as the
+  sort wrapper, in test form: name the property the algorithm needs, not the one the picture suggests.
 - **A stale claim is superseded in the record, not deleted.** "Not one test sorts a list" was true when
   written and false an hour later, because the corpus lane added `tests/conformance/109..112`. The
   record keeps the sentence, names the date it stopped being true and why. A lane that quietly drops
