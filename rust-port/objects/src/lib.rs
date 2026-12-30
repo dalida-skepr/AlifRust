@@ -6,6 +6,7 @@
 //! anything here - the comments marked "not redundant" are load-bearing.
 
 mod layout;
+mod astopt;
 pub use layout::*;
 
 mod range;

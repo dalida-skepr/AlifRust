@@ -126,7 +126,82 @@ static AlifIntT fold_unaryOp(ExprTy _node,
 	return make_const(_node, newval, _astMem);
 }
 
-static AlifSizeT check_complexity(AlifObject* _obj, AlifSizeT _limit) { // 147
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_astSafeMultiply(void*, void*);
+void* alifRustRun_astSafePower(void*, void*);
+void* alifRustRun_astSafeMod(void*, void*);
+int64_t alifRustRun_astCheckComplexity(void*, int64_t);
+}
+
+/* جسور الطيّ: ما ينقص الكائنات المشتركة (isPositive، bytes، عمليات الأعداد). */
+extern "C" AlifIntT alifRustC_astLongIsPositive(void* _v) {
+	return _alifLong_isPositive((AlifLongObject*)_v) ? 1 : 0;
+}
+
+extern "C" AlifIntT alifRustC_astIsBytes(void* _v) {
+	return ALIFBYTES_CHECK((AlifObject*)_v) ? 1 : 0;
+}
+
+extern "C" AlifSizeT alifRustC_astBytesSize(void* _v) {
+	return (AlifSizeT)ALIFBYTES_GET_SIZE((AlifObject*)_v);
+}
+
+extern "C" void* alifRustC_astNumberMultiply(void* _a, void* _b) {
+	return (void*)alifNumber_multiply((AlifObject*)_a, (AlifObject*)_b);
+}
+
+extern "C" void* alifRustC_astNumberPower(void* _a, void* _b) {
+	return (void*)alifNumber_power((AlifObject*)_a, (AlifObject*)_b, ALIF_NONE);
+}
+
+extern "C" void* alifRustC_astNumberRemainder(void* _a, void* _b) {
+	return (void*)alifNumber_remainder((AlifObject*)_a, (AlifObject*)_b);
+}
+
+extern "C" AlifIntT alifRustC_astIsLong(void* _v) {
+	return ALIFLONG_CHECK((AlifObject*)_v) ? 1 : 0;
+}
+
+extern "C" AlifIntT alifRustC_astLongIsZero(void* _v) {
+	return _alifLong_isZero((AlifLongObject*)_v) ? 1 : 0;
+}
+
+extern "C" int64_t alifRustC_astLongNumBits(void* _v) {
+	return (int64_t)_alifLong_numBits((AlifObject*)_v);
+}
+
+extern "C" int64_t alifRustC_astLongAsLong(void* _v) {
+	return (int64_t)alifLong_asLong((AlifObject*)_v);
+}
+
+extern "C" int64_t alifRustC_astLongAsSizeT(void* _v) {
+	return (int64_t)alifLong_asSizeT((AlifObject*)_v);
+}
+
+extern "C" AlifIntT alifRustC_astIsTuple(void* _v) {
+	return ALIFTUPLE_CHECK((AlifObject*)_v) ? 1 : 0;
+}
+
+extern "C" int64_t alifRustC_astTupleSize(void* _v) {
+	return (int64_t)ALIFTUPLE_GET_SIZE((AlifObject*)_v);
+}
+
+extern "C" void* alifRustC_astTupleItem(void* _v, int64_t _i) {
+	return (void*)ALIFTUPLE_GET_ITEM((AlifObject*)_v, (AlifSizeT)_i);
+}
+
+extern "C" AlifIntT alifRustC_astIsUStr(void* _v) {
+	return ALIFUSTR_CHECK((AlifObject*)_v) ? 1 : 0;
+}
+
+extern "C" int64_t alifRustC_astUStrLen(void* _v) {
+	return (int64_t)ALIFUSTR_GET_LENGTH((AlifObject*)_v);
+}
+#endif
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifSizeT check_complexity_cpp(AlifObject* _obj, AlifSizeT _limit) { // 147
 	if (ALIFTUPLE_CHECK(_obj)) {
 		AlifSizeT i{};
 		_limit -= ALIFTUPLE_GET_SIZE(_obj);
@@ -137,6 +212,15 @@ static AlifSizeT check_complexity(AlifObject* _obj, AlifSizeT _limit) { // 147
 	}
 	return _limit;
 }
+#endif
+
+static AlifSizeT check_complexity(AlifObject* _obj, AlifSizeT _limit) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifSizeT)alifRustRun_astCheckComplexity((void*)_obj, (int64_t)_limit);
+#else
+	return check_complexity_cpp(_obj, _limit);
+#endif
+}
 
  // 161
 #define MAX_INT_SIZE           128  /* bits */
@@ -144,7 +228,8 @@ static AlifSizeT check_complexity(AlifObject* _obj, AlifSizeT _limit) { // 147
 #define MAX_STR_SIZE          4096  /* characters */
 #define MAX_TOTAL_ITEMS       1024  /* including nested collections */
 
-static AlifObject* safe_multiply(AlifObject* _v, AlifObject* _w) { // 166
+#ifndef ALIF_RUST_RUNTIME
+static AlifObject* safe_multiply_cpp(AlifObject* _v, AlifObject* _w) { // 166
 	if (ALIFLONG_CHECK(_v) and ALIFLONG_CHECK(_w) and
 		!_alifLong_isZero((AlifLongObject*)_v) and !_alifLong_isZero((AlifLongObject*)_w)) {
 		int64_t vBits = _alifLong_numBits(_v);
@@ -185,9 +270,19 @@ static AlifObject* safe_multiply(AlifObject* _v, AlifObject* _w) { // 166
 
 	return alifNumber_multiply(_v, _w);
 }
+#endif
+
+static AlifObject* safe_multiply(AlifObject* _v, AlifObject* _w) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_astSafeMultiply((void*)_v, (void*)_w);
+#else
+	return safe_multiply_cpp(_v, _w);
+#endif
+}
 
 
-static AlifObject* safe_power(AlifObject* _v, AlifObject* _w) { // 212
+#ifndef ALIF_RUST_RUNTIME
+static AlifObject* safe_power_cpp(AlifObject* _v, AlifObject* _w) { // 212
 	if (ALIFLONG_CHECK(_v) and ALIFLONG_CHECK(_w) and
 		!_alifLong_isZero((AlifLongObject*)_v) and _alifLong_isPositive((AlifLongObject*)_w)) {
 		int64_t vBits = _alifLong_numBits(_v);
@@ -202,13 +297,32 @@ static AlifObject* safe_power(AlifObject* _v, AlifObject* _w) { // 212
 
 	return alifNumber_power(_v, _w, ALIF_NONE);
 }
+#endif
 
-static AlifObject* safe_mod(AlifObject* _v, AlifObject* _w) { // 250
+static AlifObject* safe_power(AlifObject* _v, AlifObject* _w) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_astSafePower((void*)_v, (void*)_w);
+#else
+	return safe_power_cpp(_v, _w);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifObject* safe_mod_cpp(AlifObject* _v, AlifObject* _w) { // 250
 	if (ALIFUSTR_CHECK(_v) or ALIFBYTES_CHECK(_v)) {
 		return nullptr;
 	}
 
 	return alifNumber_remainder(_v, _w);
+}
+#endif
+
+static AlifObject* safe_mod(AlifObject* _v, AlifObject* _w) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_astSafeMod((void*)_v, (void*)_w);
+#else
+	return safe_mod_cpp(_v, _w);
+#endif
 }
 
 static ExprTy parse_literal(AlifObject* _fmt,
