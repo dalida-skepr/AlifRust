@@ -1,4 +1,4 @@
 التتبع العكسي للخطأ (المعروض اولا مستدعى اخرا):
-  الملف "<repo>/tests/conformance/../conf161_buildclass_missing.alif", السطر 5, في <وحدة>
+  الملف "<repo>/tests/conf161_buildclass_missing.alif", السطر 5, في <وحدة>
     صنف س:
 خطأ_اسم: __buildClass__ غير موجود في المدمجة
