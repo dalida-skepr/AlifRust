@@ -65,6 +65,34 @@ def main():
     # كل انقسام ملف ينتج هذا الصنف، فالحارس يمسكه بالاسم لا بالتوقيع.
     # تعريف جسر في source/ مخالفة بنيوية: مكان تعريفات الجسور rust-port/**/bridges*.cpp.
     # الانقسام ينقل التعريف ويترك الأصل، فيبقى التعريفان ويختار الرابط واحدًا بهدوء.
+    # جسر ينادي نفسه: غلاف حول دالة ++C يكتب `return alifRustC_X(...)` داخل جسم
+    # `alifRustC_X` نفسه - نداء تكراري بلا نهاية، لا خطأ تصريف. حدث فعلًا مع
+    # alifRustC_eval_exceptionHandler (void* ← AlifCodeObject*).
+    recursive = []
+    for dirpath, _, names in os.walk(RUST):
+        if 'target' in dirpath.split(os.sep):
+            continue
+        for n in sorted(names):
+            if not n.endswith('.cpp') or not (n.startswith('bridges') or n.startswith('switch')):
+                continue
+            path = os.path.join(dirpath, n)
+            text = open(path, encoding='utf-8', errors='replace').read()
+            for m in DEF.finditer(text):
+                name = m.group(2)
+                body = text[m.end():m.end() + 4000]
+                depth = 1
+                cut = len(body)
+                for i, ch in enumerate(body):
+                    if ch == '{':
+                        depth += 1
+                    elif ch == '}':
+                        depth -= 1
+                        if depth == 0:
+                            cut = i
+                            break
+                if re.search(r'\b%s\s*\(' % re.escape(name), body[:cut]):
+                    recursive.append('%s: %s' % (os.path.relpath(path, ROOT), name))
+
     # جسر معرَّف في source/ وفي ملف جسور معًا: التعريفان في الهدف نفسه، والرابط
     # يختار واحدًا بهدوء. التعريف في source/ وحده مشروع (ملفات `*_switch.cpp` تملك
     # الأسماء الأصلية، و٤٢٨ تعريفًا تعيش هناك) - فالقاعدة على التقاطع لا على الموضع.
@@ -85,6 +113,14 @@ def main():
 
     clashes = {n: v for n, v in seen.items()
                if len({s for _, s in v}) > 1 or len({rel for rel, _ in v}) > 1}
+    if recursive:
+        print('FATAL: %d bridge(s) call themselves - a wrapper whose body calls its own name:'
+              % len(recursive), file=sys.stderr)
+        for item in recursive:
+            print('  %s' % item, file=sys.stderr)
+        print('  That is infinite recursion on any platform that resolves the call to this '
+              'definition, and a duplicate symbol where it does not.', file=sys.stderr)
+        return 1
     if stray:
         print('FATAL: %d bridge name(s) defined both in source/ and in a bridge file:'
               % len(stray), file=sys.stderr)
