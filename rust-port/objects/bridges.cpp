@@ -546,3 +546,47 @@ extern "C" {
 	}
 	AlifObject* alifRustC_objects_iterNext(AlifObject* _it) { return alifIter_next(_it); }
 }
+
+// ---- __مؤشر__ وفهرس الحجم -----------------------------------------------------
+extern "C" {
+	// 0 = ALIFLONG_CHECK, 1 = ALIFLONG_CHECKEXACT
+	AlifIntT alifRustC_objects_longCheckKind(AlifObject* _o, AlifIntT _kind) {
+		return (_kind == 1 ? (ALIFLONG_CHECKEXACT(_o) ? 1 : 0) : (ALIFLONG_CHECK(_o) ? 1 : 0));
+	}
+
+	AlifObject* alifRustC_objects_numberIndexSlot(AlifObject* _o) {
+		return ALIF_TYPE(_o)->asNumber->index(_o);
+	}
+
+	AlifObject* alifRustC_objects_longCopy(AlifObject* _o) {
+		return (AlifObject*)_alifLong_copy((AlifLongObject*)_o);
+	}
+
+	AlifSizeT alifRustC_objects_longAsSizeT(AlifObject* _o) { return alifLong_asSizeT(_o); }
+
+	AlifObject* alifRustC_objects_threadErrObj(void) { return _alifErr_occurred(_alifThread_get()); }
+
+	AlifIntT alifRustC_objects_givenExceptionMatchesOverflow(AlifObject* _e) {
+		return alifErr_givenExceptionMatches(_e, _alifExcOverflowError_) ? 1 : 0;
+	}
+
+	void alifRustC_objects_errClear(void) { _alifErr_clear(_alifThread_get()); }
+
+	// 0: ليس عددًا صحيحًا، 1: __مؤشر__ أعاد نوعًا غير صحيح، 2: لا يتسع لفهرس (على `exc`)
+	void alifRustC_objects_indexErr(AlifIntT _kind, AlifObject* _exc, AlifObject* _o) {
+		switch (_kind) {
+			case 0:
+				alifErr_format(_alifExcTypeError_,
+					"'%.200s' الكائن ليس من نوع عدد صحيح ", ALIF_TYPE(_o)->name);
+				break;
+			case 1:
+				alifErr_format(_alifExcTypeError_,
+					"__مؤشر__ لم يقم بإرجاع عدد صحيح (النوع %.200s)", ALIF_TYPE(_o)->name);
+				break;
+			default:
+				_alifErr_format(_alifThread_get(), _exc,
+					"cannot fit '%.200s' into an index-sized integer", ALIF_TYPE(_o)->name);
+				break;
+		}
+	}
+}

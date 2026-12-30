@@ -42,8 +42,17 @@ extern "C" {
     fn alifRustC_objects_seqContainsSlot(seq: *mut c_void, ob: *mut c_void, out: *mut AlifIntT) -> AlifIntT;
     fn alifRustC_objects_richCompareBool(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> AlifIntT;
     fn alifRustC_objects_exceptionMatchesTypeError() -> AlifIntT;
-    fn alifRustC_objects_errSetStringKind(kind: AlifIntT, msg: *const u8);
+    fn alifRustC_objects_errSetString(kind: AlifIntT, msg: *const u8);
     fn alifRustC_objects_eqOp() -> AlifIntT;
+    fn alifRustC_objects_longCheckKind(o: *mut c_void, kind: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_numberIndexSlot(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_longCopy(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_longAsSizeT(o: *mut c_void) -> crate::AlifSizeT;
+    fn alifRustC_objects_threadErrObj() -> *mut c_void;
+    fn alifRustC_objects_givenExceptionMatchesOverflow(e: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_errClear();
+    fn alifRustC_objects_longIsNegative(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_indexErr(kind: AlifIntT, exc: *mut c_void, o: *mut c_void);
     fn alifRustC_objects_callOneArg(f: *mut c_void, a: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_typeNotAliasError(o: *mut c_void);
 }
@@ -648,14 +657,14 @@ pub unsafe extern "C" fn alifRustAbstract_iterSearch(
         if cmp > 0 {
             if operation == ITERSEARCH_COUNT {
                 if n == AlifSizeT::MAX {
-                    alifRustC_objects_errSetStringKind(0, OVERFLOW_MSG.as_ptr().cast());
+                    alifRustC_objects_errSetString(0, OVERFLOW_MSG.as_ptr().cast());
                     failed = true;
                     break;
                 }
                 n += 1;
             } else if operation == ITERSEARCH_INDEX {
                 if wrapped != 0 {
-                    alifRustC_objects_errSetStringKind(0, OVERFLOW_MSG.as_ptr().cast());
+                    alifRustC_objects_errSetString(0, OVERFLOW_MSG.as_ptr().cast());
                     failed = true;
                     break;
                 }
@@ -678,7 +687,7 @@ pub unsafe extern "C" fn alifRustAbstract_iterSearch(
     }
 
     if !done && !failed && operation == ITERSEARCH_INDEX {
-        alifRustC_objects_errSetStringKind(1, NOT_FOUND_MSG.as_ptr().cast());
+        alifRustC_objects_errSetString(1, NOT_FOUND_MSG.as_ptr().cast());
         failed = true;
     }
     if failed {
@@ -700,4 +709,76 @@ pub unsafe extern "C" fn alifRustAbstract_sequenceContains(
         return res;
     }
     alifRustAbstract_iterSearch(seq, obj, ITERSEARCH_CONTAINS) as AlifIntT
+}
+
+/// `__مؤشر__` على كائن: عدد صحيح كما هو، أو خانة النوع، أو خطأ نوع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_numberIndex(item: *mut c_void) -> *mut c_void {
+    if item.is_null() {
+        return alifRustC_objects_nullError();
+    }
+    if alifRustC_objects_longCheckKind(item, 0) != 0 {
+        return alifRustC_objects_newref(item);
+    }
+    if alifRustC_objects_indexCheck(item) == 0 {
+        alifRustC_objects_indexErr(0, core::ptr::null_mut(), item);
+        return core::ptr::null_mut();
+    }
+
+    let result = alifRustC_objects_numberIndexSlot(item);
+    if result.is_null() || alifRustC_objects_longCheckKind(result, 1) != 0 {
+        return result;
+    }
+    if alifRustC_objects_longCheckKind(result, 0) == 0 {
+        alifRustC_objects_indexErr(1, core::ptr::null_mut(), result);
+        alifRustC_objects_decref(result);
+        return core::ptr::null_mut();
+    }
+    result
+}
+
+/// `__مؤشر__` مع ضمان النوع الدقيق: يُنسخ النوع الفرعي إلى عدد صحيح تام.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_numberIndexExact(item: *mut c_void) -> *mut c_void {
+    let mut result = alifRustAbstract_numberIndex(item);
+    if !result.is_null() && alifRustC_objects_longCheckKind(result, 1) == 0 {
+        let copy = alifRustC_objects_longCopy(result);
+        alifRustC_objects_decref(result);
+        result = copy;
+    }
+    result
+}
+
+/// فهرس بحجم مؤشر: يعيد -1 عند خطأ، ويستخدم `err` لرسالة «لا يتسع» إن أُعطي.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_numberAsSizeT(
+    item: *mut c_void,
+    err: *mut c_void,
+) -> crate::AlifSizeT {
+    use crate::AlifSizeT;
+
+    let value = alifRustAbstract_numberIndex(item);
+    if value.is_null() {
+        return -1;
+    }
+
+    let mut result = alifRustC_objects_longAsSizeT(value);
+    if result == -1 {
+        let run_err = alifRustC_objects_threadErrObj();
+        if !run_err.is_null() && alifRustC_objects_givenExceptionMatchesOverflow(run_err) != 0 {
+            alifRustC_objects_errClear();
+            if err.is_null() {
+                result = if alifRustC_objects_longIsNegative(value) != 0 {
+                    AlifSizeT::MIN
+                } else {
+                    AlifSizeT::MAX
+                };
+            } else {
+                alifRustC_objects_indexErr(2, err, item);
+            }
+        }
+    }
+
+    alifRustC_objects_decref(value);
+    result
 }

@@ -645,90 +645,19 @@ AlifIntT alifIndex_check(AlifObject* _obj) { // 1384
 	return _alifIndex_check(_obj);
 }
 
+extern "C" AlifObject* alifRustAbstract_numberIndex(AlifObject*);
+extern "C" AlifObject* alifRustAbstract_numberIndexExact(AlifObject*);
+extern "C" AlifSizeT alifRustAbstract_numberAsSizeT(AlifObject*, AlifObject*);
 AlifObject* _alifNumber_index(AlifObject* _item) { // 1397
-	if (_item == nullptr) {
-		return _alifAbstract_nullError();
-	}
-
-	if (ALIFLONG_CHECK(_item)) {
-		return ALIF_NEWREF(_item);
-	}
-	if (!_alifIndex_check(_item)) {
-		alifErr_format(_alifExcTypeError_,
-			"'%.200s' الكائن ليس من نوع عدد صحيح ", ALIF_TYPE(_item)->name);
-		return nullptr;
-	}
-
-	AlifObject* result = ALIF_TYPE(_item)->asNumber->index(_item);
-	if (!result or ALIFLONG_CHECKEXACT(result)) {
-		return result;
-	}
-
-	if (!ALIFLONG_CHECK(result)) {
-		alifErr_format(_alifExcTypeError_,
-			"__مؤشر__ لم يقم بإرجاع عدد صحيح (النوع %.200s)",
-			ALIF_TYPE(result)->name);
-		ALIF_DECREF(result);
-		return nullptr;
-	}
-	//if (alifErr_warnFormat(_alifExcDeprecationWarning_, 1,
-		//"__index__ returned non-int (type %.200s).  "
-		//"The ability to return an instance of a strict subclass of int "
-		//"is deprecated, and may be removed in a future version of alif.",
-		//ALIF_TYPE(result)->name)) {
-		//ALIF_DECREF(result);
-		//return nullptr;
-	//}
-	return result;
+	return alifRustAbstract_numberIndex(_item);
 }
 
 AlifObject* alifNumber_index(AlifObject* _item) { // 1442
-	AlifObject* result = _alifNumber_index(_item);
-	if (result != nullptr and !ALIFLONG_CHECKEXACT(result)) {
-		ALIF_SETREF(result, _alifLong_copy((AlifLongObject*)result));
-	}
-	return result;
+	return alifRustAbstract_numberIndexExact(_item);
 }
 
 AlifSizeT alifNumber_asSizeT(AlifObject* _item, AlifObject* _err) { // 1455
-	AlifSizeT result{};
-	AlifObject* runErr{};
-	AlifObject* value = _alifNumber_index(_item);
-	AlifThread* thread = alifThread_get();
-
-	if (value == nullptr)
-		return -1;
-
-	result = alifLong_asSizeT(value);
-	if (result != -1)
-		goto finish;
-
-	thread = _alifThread_get();
-	runErr = _alifErr_occurred(thread);
-	if (!runErr) {
-		goto finish;
-	}
-
-	if (!alifErr_givenExceptionMatches(runErr, _alifExcOverflowError_)) {
-		goto finish;
-	}
-	_alifErr_clear(thread);
-
-	if (!_err) {
-		if (_alifLong_isNegative((AlifLongObject*)value))
-			result = ALIF_SIZET_MIN;
-		else
-			result = ALIF_SIZET_MAX;
-	}
-	else {
-		_alifErr_format(thread, _err,
-			"cannot fit '%.200s' into an index-sized integer",
-			ALIF_TYPE(_item)->name);
-	}
-
-finish:
-	ALIF_DECREF(value);
-	return result;
+	return alifRustAbstract_numberAsSizeT(_item, _err);
 }
 
 
