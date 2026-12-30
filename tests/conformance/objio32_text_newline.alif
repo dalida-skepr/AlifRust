@@ -1,0 +1,16 @@
+# DEFECT-PIN: text mode does not translate line endings. A file written with \r\n is read back by
+# اقرا_سطر with the \r still on it, so the line is "a\r\n" and not "a\n", and every function built on
+# اقرا_سطر inherits it. The default text mode is supposed to translate \r\n and \r to \n.
+# What should fail: the two lines below the write are the failing case - the first should answer صح
+# and the second خطأ. Re-derive when the newline decoder is fixed.
+استورد تبادل
+مسار = "/tmp/objio32_newline.txt"
+خام = تبادل.ملف(مسار, "wb")
+خام.اكتب(ثمانيات("a\r\nb\r\n", "utf-8"))
+خام.اغلق()
+ن = تبادل.افتح(مسار, "r")
+س = ن.اقرا_سطر()
+اطبع("مترجم الى سطر جديد:", س == "a\n")
+اطبع("بقي رجوع السطر:", س == "a\r\n")
+اطبع("طول السطر:", طول(س))
+ن.اغلق()

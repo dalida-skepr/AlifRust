@@ -6,6 +6,11 @@
 # regression predates the port and lives between 0.1.0 and d4d5688c; it does not
 # build, which is itself a fact about these project files.
 #
+# /m:1: a parallel solution build has no declared project order (Alif.sln has no
+# ProjectDependencies), so FreezeModule and AlifCore race over the generated
+# FrozenModules headers. One process at a time removes the race; if the build
+# becomes reliable this way, the fix is a declared dependency.
+#
 # Manual only: it builds a tree we are not changing, so it does not need to run
 # on every push.
 name: Alif Windows Reference Build
@@ -27,7 +32,7 @@ jobs:
       - name: checkout the reference commit
         uses: actions/checkout@v4
         with:
-          ref: 3eb43b82cc0df25ef7fd6507301a75776eb77680
+          ref: 0066db85f825eae4756dce183942cedad39b629f
           fetch-depth: 0
 
       - name: Add MSBuild to PATH

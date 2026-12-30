@@ -5,7 +5,7 @@ CARGO_HOME ?= $(HOME)/.cargo
 export PATH := $(CARGO_HOME)/bin:/workspace/toolchain/cargo/bin:$(PATH)
 
 CPP = c++ # المترجم
-CPPFLAGS = -std=c++20
+CPPFLAGS = -std=c++20 -MMD -MP
 RELEASE_FLAGS = -O2 -w
 DEBUG_FLAGS = -O0 -g
 LDFLAGS = 
@@ -151,9 +151,15 @@ TYPES_DIR = $(RUSTPORT_DIR)/types
 ifeq ($(USE_RUST_TYPES), 1)
 	TYPES_FILTER = $(OBJ_DIR)/AlifCore/Objects/TypeObject.o
 	TYPES_OBJ = $(BUILD_DIR)/TypeObject_rustc.o
-	TYPES_LIBS = -Wl,--allow-multiple-definition $(TYPES_OBJ) $(TYPES_DIR)/bridges.o $(TYPES_DIR)/types_switch.o -Wl,--start-group $(TYPES_LIBDIR)/libalif_types.a -Wl,--end-group
-	TYPES_DEPS = $(TYPES_DIR)/bridges.o $(TYPES_LIBDIR)/libalif_types.a
-	TYPES_PREP = $(TYPES_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/TypeObject.o $(TYPES_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
+	TYPES_LIBS = -Wl,--allow-multiple-definition $(TYPES_DIR)/types_switch.o $(TYPES_OBJ) $(TYPES_DIR)/bridges.o -Wl,--start-group $(TYPES_LIBDIR)/libalif_types.a -Wl,--end-group
+	TYPES_DEPS = $(TYPES_DIR)/types_switch.o $(TYPES_DIR)/bridges.o $(TYPES_LIBDIR)/libalif_types.a
+	# الواجهة تُصدَّر من types_switch.o وحده، وTypeObject_rustc.o يحمل غلافًا
+	# ضعيفًا للاسم نفسه. و--allow-multiple-definition يأخذ أول تعريف يجده،
+	# فتقديم الغلاف الضعيف في الترتيب يُلغي القوي ويترك المنفذ ميتًا.
+	# types_switch.o لا يبنيه make بل السكربت في آخر سطر منه، وبالأعلام الممرَّرة
+	# هنا. فتعريف الاسم يجب أن يمرّ في هذا السطر: قاعدة هدف على الكائن نفسه
+	# لا تصل إليه أبدًا.
+	TYPES_PREP = $(TYPES_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/TypeObject.o $(TYPES_OBJ) "$(CPP)" $(CPPFLAGS) -DALIF_RUST_TYPES=1 $(INCLUDES)
 else
 	TYPES_FILTER =
 	TYPES_DEPS =
@@ -578,6 +584,28 @@ $(OBJ_DIR)/AlifCore/Objects/UStrObject.o: $(SOURCE_DIR)/AlifCore/Objects/UStrObj
 	@echo "ترجمة.." $<
 	@$(CPP) $(CPPFLAGS) $(USTR_DEF) -c $< -o $@
 
+# التجميد قبل الترجمة لا بعد الربط. كان يعمل في وصفة alif_release بعد الربط،
+# فتُترجم الكائنات على ترويسات الجيل السابق ويُربط ثنائي لا يطابق شجرته، ثم
+# يظهر الفرق في البناء التالي - أي أن كل تغيير يصل بناءً متأخرًا. الآن كل كائن
+# يعتمد على `frozen` اعتمادًا ترتيبيًا، فيُولَّد قبل أول ترجمة.
+FROZEN_DIR = ../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)
+
+.PHONY: frozen
+# Frozen.cpp لا يُبنى بقاعدة كائن، بل يُصرَّف داخل وصفتي alif وconfigcheck، فقاعدة
+# على Frozen.o لا يستعملها make ولا يشغّل التجميد أبدًا. ما يعتمد على frozen هو
+# الهدفان اللذان يصرّفانه، لا كائن لا وجود له في الشجرة.
+frozen: $(TARGET_FREEZE)
+	@mkdir -p "$(FROZEN_DIR)"
+	@./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h" \
+		|| { echo "freeze failed: GetPath" >&2; exit 1; }
+	@cmp -s "GetPath.h" "$(FROZEN_DIR)/GetPath.h" || mv -f "GetPath.h" "$(FROZEN_DIR)"
+	@./build/freezemodule "Importlib._bootstrap" "../library/مكتبة_الاستيراد/برنامج_الاقلاع.alif" "Importlib._bootstrap.h" \
+		|| { echo "freeze failed: Importlib._bootstrap" >&2; exit 1; }
+	@cmp -s "Importlib._bootstrap.h" "$(FROZEN_DIR)/Importlib._bootstrap.h" || mv -f "Importlib._bootstrap.h" "$(FROZEN_DIR)"
+	@./build/freezemodule "Importlib._bootstrap_external" "../library/مكتبة_الاستيراد/برنامج_الاقلاع_الخارجي.alif" "Importlib._bootstrap_external.h" \
+		|| { echo "freeze failed: Importlib._bootstrap_external" >&2; exit 1; }
+	@cmp -s "Importlib._bootstrap_external.h" "$(FROZEN_DIR)/Importlib._bootstrap_external.h" || mv -f "Importlib._bootstrap_external.h" "$(FROZEN_DIR)"
+
 $(OBJ_DIR)/%.o: $(SOURCE_DIR)/%.cpp | $(OBJ_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) $(CPPFLAGS) -c $< -o $@
@@ -603,7 +631,7 @@ frozen_modules_folder:
 		echo "إنشاء المجلد '$(SOURCE_DIR)/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)'...";  \
 		mkdir -p "$(SOURCE_DIR)/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)";  \
 	else \
-		echo "المجلد '$(SOURCE_DIR)/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)' موجود بالفعل. متابعة ...";  \
+		echo "المجلد '$(SOURCE_DIR)/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)' موجود بالفعل. وجود المجلد ليس وجود الترويسات المولَّدة: التوليد يقع في هدف frozen لا هنا.";  \
 	fi
 
 # القاعدة تعني أن ملف الهدف النهائي (TARGET) 
@@ -618,7 +646,12 @@ $(BUILD_DIR)/crashtrace.o: ../tools/crashtrace/crashtrace.cpp | $(BUILD_DIR)
 	@echo "ترجمة.." $<
 	@$(CPP) -std=c++20 -O0 -g -c $< -o $@
 
+# أداة التجميد تُحذف قبل إعادة بنائها: بناء فاشل يترك freezemodule قديمًا
+# صالحًا من الشيفرة المعطوبة، فيفشل البناء التالي بنفس خطأ التجميد بعد إصلاح
+# المصدر، ويشير التشخيص إلى آخر ملف عُدّل - وهو المكان الخطأ. الأداة ليست
+# ناتجًا يحتفظ به أحد، فتُبنى من جديد كل مرة.
 $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen_modules_folder
+	@rm -f $@
 	@echo "جاري ربط مجرد الشيفرة..."
 	@$(RUSTLEX_PREP)
 	@$(RUSTC_PREP)
@@ -631,27 +664,8 @@ $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPE
 	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(DICT_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
-# خطوات التجميد تُنفَّذ الآن وقت البناء لا وقت قراءة الملف: `@$(shell) ...` كان
-# ينفّذها عند التحليل ويبتلع فشلها، فبناءٌ سقط فيه التجميد يربط بلا كلمة. والمجلد
-# الهدف لم يكن ينشئه أحد، فشجرة نظيفة تموت هنا بـ«No such file or directory».
-# كل خطوة تفشل بصوت: التجميد ليس زينة، والحزمة التي لا تُكتب تعني ثنائيًا لا يطابق شجرته.
-	@mkdir -p "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
-	@./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h" \
-		|| { echo "freeze failed: GetPath" >&2; exit 1; }
-	@cmp -s "GetPath.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/GetPath.h" \
-		|| mv -f "GetPath.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
-	@./build/freezemodule "Importlib._bootstrap" "../library/مكتبة_الاستيراد/برنامج_الاقلاع.alif" "Importlib._bootstrap.h" \
-		|| { echo "freeze failed: Importlib._bootstrap" >&2; exit 1; }
-	@cmp -s "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/Importlib._bootstrap.h" \
-		|| mv -f "Importlib._bootstrap.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
-	@./build/freezemodule "Importlib._bootstrap_external" "../library/مكتبة_الاستيراد/برنامج_الاقلاع_الخارجي.alif" "Importlib._bootstrap_external.h" \
-		|| { echo "freeze failed: Importlib._bootstrap_external" >&2; exit 1; }
-	@cmp -s "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)/Importlib._bootstrap_external.h" \
-		|| mv -f "Importlib._bootstrap_external.h" "../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)"
-
-
 # مُقارن حقول التكوين: نفس ملفات الكائنات، لكن مدخلًا بديلًا بدل alif.o.
-configcheck: $(OBJECTS) $(RUST_ALL_DEPS) | $(BUILD_DIR)
+configcheck: $(OBJECTS) $(RUST_ALL_DEPS) | $(BUILD_DIR) frozen
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/../tests/config_check.cpp -o $(OBJ_DIR)/config_check.o
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp -o $(OBJ_DIR)/AlifCore/Objects/Frozen.o
@@ -661,7 +675,7 @@ configcheck: $(OBJECTS) $(RUST_ALL_DEPS) | $(BUILD_DIR)
 
 .PHONY: configcheck
 
-$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
+$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
@@ -678,6 +692,29 @@ $(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_
 	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^)	\
 	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
+
+# مدقّق عدّاد المخصّص: سائق صغير يُربط بنفس كائنات وحزم $(TARGET_ALIF) لكن بعنوان
+# برنامجه بدل alif.o، فيقيس سلوك objAlloc/objFree/dataFree على البناء الحقيقي.
+# إعادة كتابة قائمة الكائنات خارج هذا الملف هي القائمة الثانية التي تعلّم هذا
+# المستودع ألا يكتبها، فالسائق يعتمد على ما يعتمد عليه alif نفسه.
+ALLOC_DRIVER = $(RUSTPORT_DIR)/objects/alloc-counter.cpp
+
+.PHONY: alloccheck
+alloccheck: $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) | $(BUILD_DIR) frozen
+	@echo "ترجمة.. $(ALLOC_DRIVER)"
+	@$(CPP) $(CPPFLAGS) -c $(ALLOC_DRIVER) -o $(OBJ_DIR)/alloc_counter.o
+	@$(RUSTLEX_PREP)
+	@$(RUSTC_PREP)
+	@$(USTR_PREP)
+	@$(OBJECTS_PREP)
+	@$(TYPES_PREP)
+	@$(RUSTE_PREP)
+	@$(RUNTIME_PREP)
+	@$(RUNTIME_REBUILD)
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) \
+	 $(OBJ_DIR)/alloc_counter.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS) -o $(BUILD_DIR)/alloccheck
+	@out=$$($(BUILD_DIR)/alloccheck); echo "$$out"; \
+	 case "$$out" in *"ALLOC: OK"*) ;; *) echo "alloccheck: FAIL - the allocator counter does not behave as the mirror says" >&2; exit 1 ;; esac
 
 
 # إنشاء الملفات المطلوبة
@@ -749,3 +786,9 @@ CFG_STAMP_CONTENT = $(filter-out $(RELEASE_FLAGS),$(CPPFLAGS))
 $(shell mkdir -p $(BUILD_DIR); printf '%s' '$(CFG_STAMP_CONTENT)' > $(CFG_STAMP).tmp; \
 	if [ -f $(CFG_STAMP) ] && cmp -s $(CFG_STAMP).tmp $(CFG_STAMP); then rm -f $(CFG_STAMP).tmp; \
 	else mv $(CFG_STAMP).tmp $(CFG_STAMP); echo "== configuration changed: objects will rebuild"; fi)
+
+# تبعيات الترويسات. كان make لا يعرفها: تعديل ترويسة لا يعيد بناء من يضمّها،
+# فتبقى الأرقام تقيس ثنائيًا سابقًا. -MMD يكتب ملف .d بجانب كل كائن، و-MP يجعل
+# حذف ترويسة لا يوقف البناء، و-include يجعل make يقرأها.
+DEPS := $(shell find $(BUILD_DIR) $(RUSTPORT_DIR) -name '*.d' 2>/dev/null)
+-include $(DEPS)

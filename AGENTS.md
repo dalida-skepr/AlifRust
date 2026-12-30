@@ -970,7 +970,17 @@ names. Count with `nm` and match the mangled text (`nm ... | grep -o
 تُقس عليها، وأداة تفكيك أعادت كتابة الأسماء فبدت الدالة غائبة.
 
 العلاج واحد: فحص كان يمكن أن يخرج خطأً. للبناء: بصمة الثنائي (`md5sum`) في الأمر نفسه الذي يبني،
-ثم قارنها بالبصمة المتوقعة؛ وسمِّ البروفايل مع كل رقم. وللمشحون طريق واحد: `scripts/build-release.sh`
+ثم قارنها بالبصمة المتوقعة؛ وسمِّ البروفايل مع كل رقم.
+
+و`rust-port/build.sh` يخرج بصفر دون أن يعيد الربط: الصفر يعني أن الصناديق تُرجمت لا أن الثنائي
+تغيّر. بعد أي تعديل، أثبت أن الرمز الجديد صار في الثنائي والقديم ذهب - `nm` أو `strings` - أو أن
+البصمة تحرّكت. وبعد رفع تخريب: أعد كتابة الملف، احذف الأرشيف المتأثر، وتأكد أن الرمز والبصمة
+تحرّكا قبل أن تصدّق النتيجة.
+
+وميكانيكا `make` هنا لا تتتبّع ترويسات (`-MMD -MP` غير مفعّل)، فتحرير ترويسة لا يعيد تصريف
+الكائنات التي تُضمّنها: البناء بعد تعديل ترويسة قد يكون الثنائي السابق، فيبدو التخريب أو الإصلاح
+بلا أثر. حتى يُضاف التتبّع: بعد أي تعديل في ترويسة، احذف مجلد الكائنات (`build/obj`) قبل البناء،
+ثم أثبت أن البصمة أو الرمز تحرّك. وللمشحون طريق واحد: `scripts/build-release.sh`
 بأعلامه الثمانية و`ALIF_PGO=1`، وأي بناء آخر يُسمّى باسمه ("بلا PGO"، "وحدات C++") في الجملة نفسها.
 
 ## فحص لم يُرَ فاشلًا ليس فحصًا
@@ -1098,3 +1108,80 @@ inflate عند `pop`)، فصار «الثنائي القديم» ثنائيًا 
 
 **العلامة العملية**: إذا تحرّك رقم في برنامج لا يمسّه التغيير، فالشك في الأداة أولًا،
 لا في الشيفرة. كل مرة ظهرت هذه العلامة الليلة كانت الأداة هي الخطأ.
+
+## A thread-pointer read belongs to the operating system, not to the architecture
+
+`currentThreadId` in `rust-port/eval/src/evalLoop.rs` read `fs:0` for every
+`target_arch = "x86_64"`, which is right on Linux and wrong on Windows: Windows
+x64 keeps the TEB on GS (`__readgsqword(48)`, which is what the C++ stores in the
+object header) and leaves the FS base unset, so an `fs:0` read is a read of
+address 0. That is how the Windows binary died at startup - 0xC0000005, no output,
+the faulting instruction an inlined `mov rdx, fs:[0]` in every eval-loop
+monomorphization, 488 of them in the binary.
+
+Two rules follow, and both cost a night to learn:
+
+- Gate a platform read on `target_os` as well as `target_arch`, and keep the Rust
+  and the C++ reading the same place. A refcount fast path that compares a thread
+  identity against a differently-sourced one fails quietly or corrupts, so the
+  value has to be the same value, not merely a plausible one.
+- The COFF machine type cannot tell `x86_64-pc-windows-msvc` from
+  `x86_64-unknown-linux-gnu`; both are x64. What separates them is content -
+  fs-relative versus gs-relative TLS, the producer string, `_tls_index`. A
+  per-member check that looks at the machine type answers a question nobody asked.
+
+Verify a Windows-targeted crate without a Windows box: `rustup target add
+x86_64-pc-windows-msvc`, then `cargo build --release --target
+x86_64-pc-windows-msvc`, and count the prefixes in the rlib. Before the fix the
+Windows rlib carried 488 exact `fs:[0]` reads; after it, 0 fs-prefixed loads and
+489 gs-prefixed ones.
+
+## A green gate on a warm clone proves nothing about a fresh one
+
+`main` was red in CI for two and a half hours and every lane reported green,
+because every lane ran its gate in a clone that already had generated artifacts -
+the frozen module headers, the object files, the Rust archives. The failure
+(`Frozen.cpp: FrozenModules/Importlib._bootstrap.h: No such file or directory`)
+cannot happen in a tree that has built before, so no amount of local green could
+see it. The commit that caused it was 164e347e and the ten runs after it all
+failed the same way.
+
+Two rules follow.
+
+- Every gate claim says which clone it ran in: **fresh** (a clone that has never
+  built) or **warm** (any clone with objects, headers or archives from an earlier
+  build). A warm green is evidence about your box, not about `main`.
+- A generated directory is not a generated file. A rule that decides "already
+  done" by testing whether a directory exists will skip in every fresh clone,
+  because committed files (`GetPath.h`, `README.md`) make the directory exist
+  before anything has been generated into it. Test for the artifact, or generate
+  unconditionally and let `cmp` keep the result stable.
+
+Before trusting a build claim on `main`, check the run, not the tree:
+`actions/workflows/<id>/runs?branch=main` and read the conclusion.
+
+## A delta smaller than its own control is not a measurement
+
+The benchmark harness measured against itself - the same binary in both slots,
+seven rounds - and the noise floor is about **1% on a TOTAL median** and about
+**3% on a single program's median**, with individual ranges far wider because of
+outliers. So:
+
+- a TOTAL delta under 1% is not reported and not attributed to a change;
+- a single-program delta under 3% is not read as an effect;
+- anything above that is reported with its range and the canary run beside it;
+- sabotage proofs are unaffected: a crash versus a clean run is not a measurement.
+
+This is the profile rule one level down. A number without its profile is a
+rumour, and so is a delta smaller than its own control. A family-level ratio is
+usually large enough to clear the floor; say so rather than assume it.
+## بصمة تحرّكت ليست تخريبًا حيًّا
+
+خرّبتُ `list_sortImpl` فتحرّكت البصمة ولم يتحرك رقم البوابة، فبدا أن الفرز لا يستخدمه برنامج
+واحد. الحقيقة أن الدالة الحيّة كانت `alifList_sort`، والاسم الأظهر لم يكن الاسم المنفَّذ. البصمة
+تثبت أن الشيفرة تغيّرت، ولا تثبت أن الشيفرة التي خرّبتها هي التي تحت الاختبار.
+
+القاعدة: التخريب حيّ فقط عندما يسقط البرنامج الذي يجب أن يسقط، بالاسم. اذكر البرنامج
+(`objlist41_sort`)، شغّله، وانظر الفشل بعينك؛ وإن مرّ فالتخريب وقع على دالة ميتة أو على نسخة
+أخرى من الدالة، فابحث عن الرمز المنفَّذ بـ `nm` قبل أن تستنتج أن الميزة بلا استخدام. ورقم بوابة
+لم يتحرك بعد تخريب هو سؤال عن موضع التخريب، لا دليل على أن الميزة غير مستخدمة.

@@ -22,6 +22,19 @@
 
 
 
+// Bodies of this set live in rust-port/objects/src/lib.rs; each is a forwarder now.
+// benchmarks/eval/alifobject-init-checklist.md is the contract, including the type
+// reference count that no program in this corpus can observe.
+extern "C" {
+	AlifObject* alifRustObjects_objectInit(AlifObject*, AlifTypeObject*);
+	AlifVarObject* alifRustObjects_objectInitVar(AlifVarObject*, AlifTypeObject*, AlifSizeT);
+	AlifObject* alifRustObjects_objectNew(AlifTypeObject*);
+	void alifRustObjects_newReference(AlifObject*);
+	AlifSizeT alifRustObjects_objectHash(AlifObject*);
+	AlifObject* alifRustObjects_objectRepr(AlifObject*);
+	AlifObject* alifRustObjects_objectStr(AlifObject*);
+}
+
 void alif_decRefSharedDebug(AlifObject* _obj,
 	const char* _filename, AlifIntT _lineno) { // 322
 	AlifIntT shouldQueue;
@@ -80,36 +93,21 @@ void alif_mergeZeroLocalRefcount(AlifObject* _op) { // 374
 	}
 }
 
-AlifObject* alifObject_init(AlifObject* _op, AlifTypeObject* _tp) { // 437
-	if (_op == nullptr) {
-		//return alifErr_noMemory();
-		return nullptr;
-	}
-
-	_alifObject_init(_op, _tp);
-	return _op;
+AlifObject* alifObject_init(AlifObject* _op, AlifTypeObject* _tp) {
+	// شوّاظ إلى alifRustObjects_objectInit (رست).
+	return alifRustObjects_objectInit(_op, _tp);
 }
 
 AlifVarObject* alifObject_initVar(AlifVarObject* _op,
-	AlifTypeObject* _tp, AlifSizeT _size) { // 448
-	if (_op == nullptr) {
-		//return (AlifVarObject*)alifErr_noMemory();
-		return nullptr;
-	}
-
-	_alifObject_initVar(_op, _tp, _size);
-	return _op;
+	AlifTypeObject* _tp, AlifSizeT _size) {
+	// شوّاظ إلى alifRustObjects_objectInitVar (رست).
+	return alifRustObjects_objectInitVar(_op, _tp, _size);
 }
 
 
-AlifObject* alifObject_new(AlifTypeObject* _tp) { // 459
-	AlifObject* op = (AlifObject*)alifMem_objAlloc(_alifObject_size(_tp));
-	if (op == nullptr) {
-		//return alifErr_noMemory();
-		return nullptr; // temp
-	}
-	_alifObject_init(op, _tp);
-	return op;
+AlifObject* alifObject_new(AlifTypeObject* _tp) {
+	// شوّاظ إلى alifRustObjects_objectNew (رست).
+	return alifRustObjects_objectNew(_tp);
 }
 
 
@@ -206,84 +204,14 @@ AlifIntT alifObject_print(AlifObject* op, FILE* fp, AlifIntT flags) { // 535
 }
 
 
-AlifObject* alifObject_repr(AlifObject* _v) { // 662
-	AlifObject* res{};
-	//if (alifErr_checkSignals())
-	//	return nullptr;
-#ifdef USE_STACKCHECK
-	if (alifOS_checkStack()) {
-		alifErr_setString(_alifExcMemoryError_, "stack overflow");
-		return nullptr;
-	}
-#endif
-	if (_v == nullptr)
-		return alifUStr_fromString("<nullptr>"); //* alif
-	if (ALIF_TYPE(_v)->repr == nullptr)
-		return alifUStr_fromFormat("<كائن %s في %p>",
-			ALIF_TYPE(_v)->name, _v);
-
-	AlifThread* thread = _alifThread_get();
-
-	if (_alif_enterRecursiveCallThread(thread,
-		" بينما يقوم بجلب دالة العرض التابعة للكائن")) {
-		return nullptr;
-	}
-	res = (*ALIF_TYPE(_v)->repr)(_v);
-
-
-	_alif_leaveRecursiveCallThread(thread);
-
-	if (res == nullptr) {
-		return nullptr;
-	}
-	if (!ALIFUSTR_CHECK(res)) {
-		_alifErr_format(thread, _alifExcTypeError_,
-			"__عرض__ يجب أن ترجع نوع نص (النوع %.200s)",
-			ALIF_TYPE(res)->name);
-		ALIF_DECREF(res);
-		return nullptr;
-	}
-
-	return res;
+AlifObject* alifObject_repr(AlifObject* _v) {
+	// شوّاظ إلى alifRustObjects_objectRepr (رست).
+	return alifRustObjects_objectRepr(_v);
 }
 
-AlifObject* alifObject_str(AlifObject* _v) { // 711
-	AlifObject* res_{};
-	//if (alifErr_checkSignals())
-	//	return nullptr;
-#ifdef USE_STACKCHECK
-	if (alifOS_checkStack()) {
-		//alifErr_setString(_alifExcMemoryError_, "stack overflow");
-		return nullptr;
-	}
-#endif
-	if (_v == nullptr)
-		return alifUStr_fromString("<nullptr>"); //* alif
-	if (ALIFUSTR_CHECKEXACT(_v)) {
-		return ALIF_NEWREF(_v);
-	}
-	if (ALIF_TYPE(_v)->str == nullptr)
-		return alifObject_repr(_v);
-
-	AlifThread* thread = _alifThread_get();
-
-	if (_alif_enterRecursiveCallThread(thread, " أثناء الحصول على نص الكائن")) {
-		return nullptr;
-	}
-	res_ = (*ALIF_TYPE(_v)->str)(_v);
-	_alif_leaveRecursiveCallThread(thread);
-
-	if (res_ == nullptr) {
-		return nullptr;
-	}
-	if (!ALIFUSTR_CHECK(res_)) {
-		_alifErr_format(thread, _alifExcTypeError_,
-			"__نص__ يجب أن يرجع نوع نص (النوع %.200s)",
-			ALIF_TYPE(res_)->name);
-		ALIF_DECREF(res_);
-		return nullptr;
-	}
-	return res_;
+AlifObject* alifObject_str(AlifObject* _v) {
+	// شوّاظ إلى alifRustObjects_objectStr (رست).
+	return alifRustObjects_objectStr(_v);
 }
 
 AlifObject* _alifObject_functionStr(AlifObject* _x) { // 886
@@ -418,17 +346,9 @@ AlifHashT alifObject_hashNotImplemented(AlifObject* _v) { // 1059
 	return -1;
 }
 
-AlifHashT alifObject_hash(AlifObject* _v) { // 1067
-	AlifTypeObject* tp_ = ALIF_TYPE(_v);
-	if (tp_->hash != nullptr)
-		return (*tp_->hash)(_v);
-	if (!alifType_isReady(tp_)) {
-		if (alifType_ready(tp_) < 0)
-			return -1;
-		if (tp_->hash != nullptr)
-			return (*tp_->hash)(_v);
-	}
-	return alifObject_hashNotImplemented(_v);
+AlifHashT alifObject_hash(AlifObject* _v) {
+	// شوّاظ إلى alifRustObjects_objectHash (رست).
+	return alifRustObjects_objectHash(_v);
 }
 
 AlifObject* alifObject_getAttrString(AlifObject* _v, const char* _name) { // 1088
@@ -1208,15 +1128,9 @@ AlifStatus alifTypes_initTypes(AlifInterpreter* _interp) { // 2362
 }
 
 
-static inline void new_reference(AlifObject* _op) { // 2405
-	_op->threadID = alif_threadID();
-	_op->padding = 0;
-	_op->mutex = { .bits = 0 };
-	_op->gcBits = 0;
-	_op->refLocal = 1;
-	_op->refShared = 0;
-
-	_ALIFREFTRACERTRACK(_op, AlifRefTracerEvent_::Alif_RefTracer_Create);
+static inline void new_reference(AlifObject* _op) {
+	// شوّاظ إلى alifRustObjects_newReference (رست).
+	alifRustObjects_newReference(_op);
 }
 
 void _alif_newReference(AlifObject* _op) { // 2429
@@ -1390,5 +1304,89 @@ AlifObject* alif_getConstant(AlifUIntT _constantId) { // 3055
 	else {
 		//ALIFERR_BADINTERNALCALL();
 		return nullptr;
+	}
+}
+
+extern "C" {
+	// The header inlines and the allocator stay here: every translation unit has its own
+	// copy of `_alifObject_init`, so the Rust side asks for the steps by name.
+	void alifRustC_objects_setType(AlifObject* _op, AlifTypeObject* _tp) {
+		ALIF_SET_TYPE(_op, _tp);
+	}
+	void alifRustC_objects_incRefType(AlifTypeObject* _tp) { _alif_incRefType(_tp); }
+	void alifRustC_objects_newReference(AlifObject* _op) { _alif_newReference(_op); }
+	void alifRustC_objects_setSize(AlifObject* _op, AlifSizeT _size) { ALIF_SET_SIZE(_op, _size); }
+	AlifSizeT alifRustC_objects_objectSize(AlifTypeObject* _tp) { return _alifObject_size(_tp); }
+	void* alifRustC_objects_objAlloc(AlifSizeT _size) { return alifMem_objAlloc(_size); }
+}
+
+extern "C" {
+	// One field per bridge, so the Rust side never guesses a layout: the struct and the
+	// mutex's representation stay in the header where every translation unit sees them.
+	uintptr_t alifRustC_objects_threadID() { return (uintptr_t)alif_threadID(); }
+	void alifRustC_objects_setThreadID(AlifObject* _op, uintptr_t _id) { _op->threadID = _id; }
+	void alifRustC_objects_setPadding(AlifObject* _op) { _op->padding = 0; }
+	void alifRustC_objects_setMutexZero(AlifObject* _op) { _op->mutex = { .bits = 0 }; }
+	void alifRustC_objects_setGCBitsZero(AlifObject* _op) { _op->gcBits = 0; }
+	void alifRustC_objects_setRefLocal(AlifObject* _op, uint32_t _v) { _op->refLocal = _v; }
+	void alifRustC_objects_setRefShared(AlifObject* _op, AlifSizeT _v) { _op->refShared = _v; }
+	void alifRustC_objects_refTraceCreate(AlifObject* _op) {
+		_ALIFREFTRACERTRACK(_op, AlifRefTracerEvent_::Alif_RefTracer_Create);
+	}
+}
+
+extern "C" {
+	AlifObject* alifRustC_objects_typeOf(AlifObject* _o) { return (AlifObject*)ALIF_TYPE(_o); }
+	const void* alifRustC_objects_typeHashSlot(AlifObject* _tp) {
+		return (const void*)((AlifTypeObject*)_tp)->hash;
+	}
+	AlifSizeT alifRustC_objects_callHash(AlifObject* _tp, AlifObject* _o) {
+		return (AlifSizeT)(*((AlifTypeObject*)_tp)->hash)(_o);
+	}
+	AlifIntT alifRustC_objects_typeIsReady(AlifObject* _tp) {
+		return alifType_isReady((AlifTypeObject*)_tp) ? 1 : 0;
+	}
+	AlifIntT alifRustC_objects_typeReady(AlifObject* _tp) {
+		return alifType_ready((AlifTypeObject*)_tp);
+	}
+	AlifSizeT alifRustC_objects_hashNotImplemented(AlifObject* _o) {
+		return alifObject_hashNotImplemented(_o);
+	}
+}
+
+extern "C" {
+	AlifObject* alifRustC_objects_uStrFromCStr(const char* _s) { return alifUStr_fromString(_s); }
+	// The placeholder's text lives here, with its format string, rather than in Rust.
+	AlifObject* alifRustC_objects_uStrFromObjectAddress(AlifTypeObject* _tp, AlifObject* _v) {
+		return alifUStr_fromFormat("<كائن %s في %p>", _tp->name, _v);
+	}
+	// 0 = repr, 1 = str: two different messages in the reference, so the kind chooses.
+	AlifIntT alifRustC_objects_enterRecursive(AlifIntT _kind) {
+		const char* msg = _kind == 0
+			? " بينما يقوم بجلب دالة العرض التابعة للكائن"
+			: " أثناء الحصول على نص الكائن";
+		return _alif_enterRecursiveCallThread(_alifThread_get(), msg);
+	}
+	void alifRustC_objects_leaveRecursive() {
+		_alif_leaveRecursiveCallThread(_alifThread_get());
+	}
+	const void* alifRustC_objects_typeReprSlot(AlifTypeObject* _tp) { return (const void*)_tp->repr; }
+	AlifObject* alifRustC_objects_callRepr(AlifTypeObject* _tp, AlifObject* _v) {
+		return (*_tp->repr)(_v);
+	}
+	const void* alifRustC_objects_typeStrSlot(AlifTypeObject* _tp) { return (const void*)_tp->str; }
+	AlifObject* alifRustC_objects_callStr(AlifTypeObject* _tp, AlifObject* _v) {
+		return (*_tp->str)(_v);
+	}
+	AlifIntT alifRustC_objects_isExactUStr(AlifObject* _o) { return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_isUStr(AlifObject* _o) { return ALIFUSTR_CHECK(_o) ? 1 : 0; }
+	void alifRustC_objects_decref(AlifObject* _o) { ALIF_DECREF(_o); }
+	void alifRustC_objects_reprResultTypeError(AlifObject* _res) {
+		_alifErr_format(_alifThread_get(), _alifExcTypeError_,
+			"__عرض__ يجب أن ترجع نوع نص (النوع %.200s)", ALIF_TYPE(_res)->name);
+	}
+	void alifRustC_objects_strResultTypeError(AlifObject* _res) {
+		_alifErr_format(_alifThread_get(), _alifExcTypeError_,
+			"__نص__ يجب أن يرجع نوع نص (النوع %.200s)", ALIF_TYPE(_res)->name);
 	}
 }

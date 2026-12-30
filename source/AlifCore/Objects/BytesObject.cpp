@@ -2,6 +2,7 @@
 
 #include "AlifCore_Abstract.h"
 #include "AlifCore_BytesMethods.h"
+#include "ByteArrayObject.h"
 #include "AlifCore_BytesObject.h"
 #include "AlifCore_Call.h"
 #include "AlifCore_GlobalObjects.h"
@@ -14,6 +15,29 @@
 
 
 
+
+// Bodies of this family live in rust-port/objects/src/lib.rs; each function below is a
+// forwarder: one call and a return, no logic. benchmarks/eval/bytes-writer-checklist.md
+// is the reference for what each of them must do, including the branches a port is
+// tempted to tidy (the empty singleton comes back borrowed, _useCalloc is not calloc,
+// and minSize is assigned even after a failed resize).
+extern "C" {
+	AlifObject* alifRustObjects_bytesFromSize(AlifSizeT, AlifIntT);
+	AlifObject* alifRustObjects_bytesFromStringAndSize(const char*, AlifSizeT);
+	AlifObject* alifRustObjects_bytesFromString(const char*);
+	AlifIntT alifRustObjects_bytesAsStringAndSize(AlifObject*, char**, AlifSizeT*);
+	void alifRustObjects_bytesWriterInit(AlifBytesWriter*);
+	void alifRustObjects_bytesWriterDealloc(AlifBytesWriter*);
+	void* alifRustObjects_bytesWriterAlloc(AlifBytesWriter*, AlifSizeT);
+	void* alifRustObjects_bytesWriterPrepare(AlifBytesWriter*, void*, AlifSizeT);
+	void* alifRustObjects_bytesWriterResize(AlifBytesWriter*, void*, AlifSizeT);
+	AlifObject* alifRustObjects_bytesWriterFinish(AlifBytesWriter*, void*);
+	AlifSizeT alifRustObjects_bytesLength(AlifObject*);
+	AlifIntT alifRustObjects_bytesCompareEq(AlifObject*, AlifObject*);
+	AlifSizeT alifRustObjects_bytesHash(AlifObject*);
+	AlifObject* alifRustObjects_bytesRepr(AlifObject*, AlifIntT);
+	AlifObject* alifRustObjects_bytesSubscript(AlifObject*, AlifObject*);
+}
 
 #define ALIFBYTESOBJECT_SIZE (offsetof(AlifBytesObject, val) + 1) // 32
 
@@ -31,93 +55,21 @@ static inline AlifObject* bytes_getEmpty(void) { // 46
 
 
 
-static AlifObject* _alifBytes_fromSize(AlifSizeT _size, AlifIntT _useCalloc) { // 76
-	AlifBytesObject* op{};
-
-	if (_size == 0) {
-		return bytes_getEmpty();
-	}
-
-	if ((AlifUSizeT)_size > (AlifUSizeT)ALIF_SIZET_MAX - ALIFBYTESOBJECT_SIZE) {
-		alifErr_setString(_alifExcOverflowError_,
-			"نص نوع ثمانيات كبير جداً");
-		return nullptr;
-	}
-
-	if (_useCalloc) {
-		op = (AlifBytesObject*)alifMem_objAlloc(ALIFBYTESOBJECT_SIZE + _size); // this calloc and need review
-	}
-	else {
-		op = (AlifBytesObject*)alifMem_objAlloc(ALIFBYTESOBJECT_SIZE + _size);
-	}
-	if (op == nullptr) {
-		//return alifErr_noMemory();
-		return nullptr; // temp
-	}
-	alifObject_initVar((AlifVarObject*)op, &_alifBytesType_, _size);
-	op->hash = -1;
-	if (!_useCalloc) {
-		op->val[_size] = '\0';
-	}
-	return (AlifObject*)op;
+static AlifObject* _alifBytes_fromSize(AlifSizeT _size, AlifIntT _useCalloc) {
+	// شوّاظ إلى alifRustObjects_bytesFromSize (رست).
+	return alifRustObjects_bytesFromSize(_size, _useCalloc);
 }
 
 
-AlifObject* alifBytes_fromStringAndSize(const char* _str, AlifSizeT _size) { // 111
-	AlifBytesObject* op{};
-	if (_size < 0) {
-		alifErr_setString(_alifExcSystemError_,
-			"تم تمرير حجم بالقيمة السالبة لـ alifBytes_fromStringAndSize");
-		return nullptr;
-	}
-	if (_size == 1 and _str != nullptr) {
-		op = CHARACTER(*_str & 255);
-		return (AlifObject*)op;
-	}
-	if (_size == 0) {
-		return bytes_getEmpty();
-	}
-
-	op = (AlifBytesObject*)_alifBytes_fromSize(_size, 0);
-	if (op == nullptr)
-		return nullptr;
-	if (_str == nullptr)
-		return (AlifObject*)op;
-
-	memcpy(op->val, _str, _size);
-	return (AlifObject*)op;
+AlifObject* alifBytes_fromStringAndSize(const char* _str, AlifSizeT _size) {
+	// شوّاظ إلى alifRustObjects_bytesFromStringAndSize (رست).
+	return alifRustObjects_bytesFromStringAndSize(_str, _size);
 }
 
 
-AlifObject* alifBytes_fromString(const char* _str) { // 139
-	AlifUSizeT size{};
-	AlifBytesObject* op{};
-
-	size = strlen(_str);
-	if (size > ALIF_SIZET_MAX - ALIFBYTESOBJECT_SIZE) {
-		alifErr_setString(_alifExcOverflowError_,
-			"نص نوع ثمانيات طويل جداً");
-		return nullptr;
-	}
-
-	if (size == 0) {
-		return bytes_getEmpty();
-	}
-	else if (size == 1) {
-		op = CHARACTER(*_str & 255);
-		return (AlifObject*)op;
-	}
-
-	/* Inline AlifObject_NewVar */
-	op = (AlifBytesObject*)alifMem_objAlloc(ALIFBYTESOBJECT_SIZE + size);
-	if (op == nullptr) {
-		//return alifErr_noMemory();
-		return nullptr; // temp
-	}
-	_alifObject_initVar((AlifVarObject*)op, &_alifBytesType_, size);
-	op->hash = -1;
-	memcpy(op->val, _str, size + 1);
-	return (AlifObject*)op;
+AlifObject* alifBytes_fromString(const char* _str) {
+	// شوّاظ إلى alifRustObjects_bytesFromString (رست).
+	return alifRustObjects_bytesFromString(_str);
 }
 
 
@@ -262,28 +214,9 @@ char* alifBytes_asString(AlifObject* _op) { // 1221
 }
 
 
-AlifIntT alifBytes_asStringAndSize(AlifObject* _obj,
-	char** _str, AlifSizeT* _len) { // 1232
-	if (_str == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-
-	if (!ALIFBYTES_CHECK(_obj)) {
-		alifErr_format(_alifExcTypeError_,
-			"متوقع تمرير نوع ثمانيات, وليس %.200s", ALIF_TYPE(_obj)->name);
-		return -1;
-	}
-
-	*_str = ALIFBYTES_AS_STRING(_obj);
-	if (_len != nullptr)
-		*_len = ALIFBYTES_GET_SIZE(_obj);
-	else if (strlen(*_str) != (AlifUSizeT)ALIFBYTES_GET_SIZE(_obj)) {
-		alifErr_setString(_alifExcValueError_,
-			"يوجد ثمانية فارغة");
-		return -1;
-	}
-	return 0;
+AlifIntT alifBytes_asStringAndSize(AlifObject* _obj, char** _str, AlifSizeT* _len) {
+	// شوّاظ إلى alifRustObjects_bytesAsStringAndSize (رست).
+	return alifRustObjects_bytesAsStringAndSize(_obj, _str, _len);
 }
 
 
@@ -304,86 +237,18 @@ AlifIntT alifBytes_asStringAndSize(AlifObject* _obj,
 
 #undef STRINGLIB_GET_EMPTY
 
-AlifObject* alifBytes_repr(AlifObject* _obj,
-	AlifIntT _smartquotes) { // 1314
-	AlifBytesObject* op = (AlifBytesObject*)_obj;
-	AlifSizeT i{}, length = ALIF_SIZE(op);
-	AlifSizeT newsize{}, squotes{}, dquotes{};
-	AlifObject* v{};
-	unsigned char quote{};
-	const unsigned char* s{};
-	AlifUCS1* p{};
-
-	/* Compute size of output string */
-	squotes = dquotes = 0;
-	newsize = 3; /* b'' */
-	s = (const unsigned char*)op->val;
-	for (i = 0; i < length; i++) {
-		AlifSizeT incr = 1;
-		switch (s[i]) {
-		case '\'': squotes++; break;
-		case '"':  dquotes++; break;
-		case '\\': case '\t': case '\n': case '\r':
-			incr = 2; break; /* \C */
-		default:
-			if (s[i] < ' ' || s[i] >= 0x7f)
-				incr = 4; /* \xHH */
-		}
-		if (newsize > ALIF_SIZET_MAX - incr)
-			goto overflow;
-		newsize += incr;
-	}
-	quote = '\'';
-	if (_smartquotes and squotes and !dquotes)
-		quote = '"';
-	if (squotes and quote == '\'') {
-		if (newsize > ALIF_SIZET_MAX - squotes)
-			goto overflow;
-		newsize += squotes;
-	}
-
-	v = alifUStr_new(newsize, 127);
-	if (v == nullptr) {
-		return nullptr;
-	}
-	p = ALIFUSTR_1BYTE_DATA(v);
-
-	*p++ = 'b', *p++ = quote;
-	for (i = 0; i < length; i++) {
-		unsigned char c = op->val[i];
-		if (c == quote || c == '\\')
-			*p++ = '\\', *p++ = c;
-		else if (c == '\t')
-			*p++ = '\\', *p++ = 't';
-		else if (c == '\n')
-			*p++ = '\\', *p++ = 'n';
-		else if (c == '\r')
-			*p++ = '\\', *p++ = 'r';
-		else if (c < ' ' || c >= 0x7f) {
-			*p++ = '\\';
-			*p++ = 'x';
-			*p++ = _alifHexDigits_[(c & 0xf0) >> 4];
-			*p++ = _alifHexDigits_[c & 0xf];
-		}
-		else
-			*p++ = c;
-	}
-	*p++ = quote;
-	return v;
-
-overflow:
-	alifErr_setString(_alifExcOverflowError_,
-		"طول الثمانيات كبير جدا ليتم عرضه");
-	return NULL;
+AlifObject* alifBytes_repr(AlifObject* _obj, AlifIntT _smartquotes) {
+	// شوّاظ إلى alifRustObjects_bytesRepr (رست).
+	return alifRustObjects_bytesRepr(_obj, _smartquotes);
 }
 
 static AlifObject* bytes_repr(AlifObject* op) { // 1389
 	return alifBytes_repr(op, 1);
 }
 
-static AlifSizeT bytes_length(AlifObject* _self) { // 1407
-	AlifBytesObject* a = ALIFBYTES_CAST(_self);
-	return ALIF_SIZE(a);
+static AlifSizeT bytes_length(AlifObject* _self) {
+	// شوّاظ إلى alifRustObjects_bytesLength (رست).
+	return alifRustObjects_bytesLength(_self);
 }
 
 static AlifObject* bytes_concat(AlifObject* _a, AlifObject* _b) { // 1414
@@ -434,15 +299,9 @@ static AlifIntT bytes_compareEq(AlifBytesObject* _a,
 	AlifIntT cmp{};
 	AlifSizeT len{};
 
-	len = ALIF_SIZE(_a);
-	if (ALIF_SIZE(_b) != len)
-		return 0;
-
-	if (_a->val[0] != _b->val[0])
-		return 0;
-
-	cmp = memcmp(_a->val, _b->val, len);
-	return (cmp == 0);
+	// شوّاظ إلى alifRustObjects_bytesCompareEq (رست).
+	(void)cmp; (void)len;
+	return alifRustObjects_bytesCompareEq((AlifObject*)_a, (AlifObject*)_b);
 }
 
 
@@ -513,77 +372,14 @@ static AlifHashT bytes_hash(AlifObject* self) { // 1596
 	AlifBytesObject* a = ALIFBYTES_CAST(self);
 	ALIF_COMP_DIAG_PUSH
 	ALIF_COMP_DIAG_IGNORE_DEPR_DECLS
-		if (a->hash == -1) {
-			/* Can't fail */
-			a->hash = alif_hashBuffer(a->val, ALIF_SIZE(a));
-		}
-	return a->hash;
+		// شوّاظ إلى alifRustObjects_bytesHash (رست).
+	return alifRustObjects_bytesHash((AlifObject*)a);
 	ALIF_COMP_DIAG_POP
 }
 
-static AlifObject* bytes_subscript(AlifObject* op,
-	AlifObject* item) { // 1610
-	AlifBytesObject* self = ALIFBYTES_CAST(op);
-	if (_alifIndex_check(item)) {
-		AlifSizeT i = alifNumber_asSizeT(item, _alifExcIndexError_);
-		if (i == -1 and alifErr_occurred())
-			return nullptr;
-		if (i < 0)
-			i += ALIFBYTES_GET_SIZE(self);
-		if (i < 0 || i >= ALIFBYTES_GET_SIZE(self)) {
-			alifErr_setString(_alifExcIndexError_,
-				"المؤشر خارج النطاق");
-			return nullptr;
-		}
-		return _alifLong_fromUnsignedChar((unsigned char)self->val[i]);
-	}
-	else if (ALIFSLICE_CHECK(item)) {
-		AlifSizeT start{}, stop{}, step{}, slicelength{}, i{};
-		AlifUSizeT cur{};
-		const char* source_buf{};
-		char* result_buf{};
-		AlifObject* result{};
-
-		if (alifSlice_unpack(item, &start, &stop, &step) < 0) {
-			return nullptr;
-		}
-		slicelength = alifSlice_adjustIndices(ALIFBYTES_GET_SIZE(self), &start,
-			&stop, step);
-
-		if (slicelength <= 0) {
-			return alif_getConstant(ALIF_CONSTANT_EMPTY_BYTES);
-		}
-		else if (start == 0 and step == 1 and
-			slicelength == ALIFBYTES_GET_SIZE(self) and
-			ALIFBYTES_CHECKEXACT(self)) {
-			return ALIF_NEWREF(self);
-		}
-		else if (step == 1) {
-			return alifBytes_fromStringAndSize(
-				ALIFBYTES_AS_STRING(self) + start,
-				slicelength);
-		}
-		else {
-			source_buf = ALIFBYTES_AS_STRING(self);
-			result = alifBytes_fromStringAndSize(nullptr, slicelength);
-			if (result == nullptr)
-				return nullptr;
-
-			result_buf = ALIFBYTES_AS_STRING(result);
-			for (cur = start, i = 0; i < slicelength;
-				cur += step, i++) {
-				result_buf[i] = source_buf[cur];
-			}
-
-			return result;
-		}
-	}
-	else {
-		alifErr_format(_alifExcTypeError_,
-			"مؤشر الثمانية يجب أن يكون عدد صحيح او قاطع, وليس %.200s",
-			ALIF_TYPE(item)->name);
-		return nullptr;
-	}
+static AlifObject* bytes_subscript(AlifObject* op, AlifObject* item) {
+	// شوّاظ إلى alifRustObjects_bytesSubscript (رست).
+	return alifRustObjects_bytesSubscript(op, item);
 }
 
 static AlifIntT bytesBuffer_getBuffer(AlifObject* op,
@@ -1080,160 +876,42 @@ AlifIntT _alifBytes_resize(AlifObject** _pv, AlifSizeT _newSize) { // 3141
 #endif
 
 
-void _alifBytesWriter_init(AlifBytesWriter* _writer) { // 3371
-	memset(_writer, 0, offsetof(AlifBytesWriter, smallBuffer));
+void _alifBytesWriter_init(AlifBytesWriter* _writer) {
+	// شوّاظ إلى alifRustObjects_bytesWriterInit (رست).
+	alifRustObjects_bytesWriterInit(_writer);
 }
 
 
 
-void _alifBytesWriter_dealloc(AlifBytesWriter* _writer) { // 3382
-	ALIF_CLEAR(_writer->buffer);
+void _alifBytesWriter_dealloc(AlifBytesWriter* _writer) {
+	// شوّاظ إلى alifRustObjects_bytesWriterDealloc (رست).
+	alifRustObjects_bytesWriterDealloc(_writer);
 }
 
-ALIF_LOCAL_INLINE(char*)
-alifBytesWriter_asString(AlifBytesWriter* _writer) { // 3388
-	if (_writer->useSmallBuffer) {
-		return _writer->smallBuffer;
-	}
-	else if (_writer->useByteArray) {
-		return ALIFBYTEARRAY_AS_STRING(_writer->buffer);
-	}
-	else {
-		return ALIFBYTES_AS_STRING(_writer->buffer);
-	}
-}
-
-ALIF_LOCAL_INLINE(AlifSizeT)
-alifBytesWriter_getSize(AlifBytesWriter* _writer, char* _str) { // 3405
-	const char* start = alifBytesWriter_asString(_writer);
-	return _str - start;
-}
-
-void* _alifBytesWriter_resize(AlifBytesWriter* _writer, void* _str, AlifSizeT _size) { // 3452
-	AlifSizeT allocated{}, pos{};
-
-	allocated = _size;
-	if (_writer->overAllocate
-		and allocated <= (ALIF_SIZET_MAX - allocated / OVERALLOCATE_FACTOR)) {
-		/* overallocate to limit the number of realloc() */
-		allocated += allocated / OVERALLOCATE_FACTOR;
-	}
-
-	pos = alifBytesWriter_getSize(_writer, (char*)_str);
-	if (!_writer->useSmallBuffer) {
-		if (_writer->useByteArray) {
-			if (alifByteArray_resize(_writer->buffer, allocated))
-				goto error;
-		}
-		else {
-			if (_alifBytes_resize(&_writer->buffer, allocated))
-				goto error;
-		}
-	}
-	else {
-		/* convert from stack buffer to bytes object buffer */
-
-		if (_writer->useByteArray)
-			_writer->buffer = alifByteArray_fromStringAndSize(nullptr, allocated);
-		else
-			_writer->buffer = alifBytes_fromStringAndSize(nullptr, allocated);
-		if (_writer->buffer == nullptr)
-			goto error;
-
-		if (pos != 0) {
-			char* dest;
-			if (_writer->useByteArray)
-				dest = ALIFBYTEARRAY_AS_STRING(_writer->buffer);
-			else
-				dest = ALIFBYTES_AS_STRING(_writer->buffer);
-			memcpy(dest,
-				_writer->smallBuffer,
-				pos);
-		}
-
-		_writer->useSmallBuffer = 0;
-	}
-	_writer->allocated = allocated;
-
-	_str = alifBytesWriter_asString(_writer) + pos;
-	return _str;
-
-error:
-	_alifBytesWriter_dealloc(_writer);
-	return nullptr;
+void* _alifBytesWriter_resize(AlifBytesWriter* _writer, void* _str, AlifSizeT _size) {
+	// شوّاظ إلى alifRustObjects_bytesWriterResize (رست).
+	return alifRustObjects_bytesWriterResize(_writer, _str, _size);
 }
 
 
 
 
-void* _alifBytesWriter_prepare(AlifBytesWriter* _writer, void* _str, AlifSizeT _size) { // 3522
-	AlifSizeT newMinSize{};
-
-	if (_size == 0) {
-		/* nothing to do */
-		return _str;
-	}
-
-	if (_writer->minSize > ALIF_SIZET_MAX - _size) {
-		//alifErr_noMemory();
-		_alifBytesWriter_dealloc(_writer);
-		return nullptr;
-	}
-	newMinSize = _writer->minSize + _size;
-
-	if (newMinSize > _writer->allocated)
-		_str = _alifBytesWriter_resize(_writer, _str, newMinSize);
-
-	_writer->minSize = newMinSize;
-	return _str;
+void* _alifBytesWriter_prepare(AlifBytesWriter* _writer, void* _str, AlifSizeT _size) {
+	// شوّاظ إلى alifRustObjects_bytesWriterPrepare (رست).
+	return alifRustObjects_bytesWriterPrepare(_writer, _str, _size);
 }
 
 
-void* _alifBytesWriter_alloc(AlifBytesWriter* writer, AlifSizeT size) { // 3552
-	writer->useSmallBuffer = 1;
-	writer->allocated = sizeof(writer->smallBuffer);
-	return _alifBytesWriter_prepare(writer, writer->smallBuffer, size);
+void* _alifBytesWriter_alloc(AlifBytesWriter* writer, AlifSizeT size) {
+	// شوّاظ إلى alifRustObjects_bytesWriterAlloc (رست).
+	return alifRustObjects_bytesWriterAlloc(writer, size);
 }
 
 
 
-AlifObject* _alifBytesWriter_finish(AlifBytesWriter* _writer, void* _str) { // 3582
-	AlifSizeT size{};
-	AlifObject* result{};
-
-	size = alifBytesWriter_getSize(_writer, (char*)_str);
-	if (size == 0 and !_writer->useByteArray) {
-		ALIF_CLEAR(_writer->buffer);
-		/* Get the empty byte string singleton */
-		result = alifBytes_fromStringAndSize(nullptr, 0);
-	}
-	else if (_writer->useSmallBuffer) {
-		if (_writer->useByteArray) {
-			result = alifByteArray_fromStringAndSize(_writer->smallBuffer, size);
-		}
-		else {
-			result = alifBytes_fromStringAndSize(_writer->smallBuffer, size);
-		}
-	}
-	else {
-		result = _writer->buffer;
-		_writer->buffer = nullptr;
-
-		if (size != _writer->allocated) {
-			if (_writer->useByteArray) {
-				if (alifByteArray_resize(result, size)) {
-					ALIF_DECREF(result);
-					return nullptr;
-				}
-			}
-			else {
-				if (_alifBytes_resize(&result, size)) {
-					return nullptr;
-				}
-			}
-		}
-	}
-	return result;
+AlifObject* _alifBytesWriter_finish(AlifBytesWriter* _writer, void* _str) {
+	// شوّاظ إلى alifRustObjects_bytesWriterFinish (رست).
+	return alifRustObjects_bytesWriterFinish(_writer, _str);
 }
 
 
@@ -1275,5 +953,149 @@ void _alifBytes_repeat(char* _dest, AlifSizeT _lenDest,
 			memcpy(_dest + copied, _dest, bytesToCopy);
 			copied += bytesToCopy;
 		}
+	}
+}
+
+
+/* ------------------------------------------------------------------------- */
+/* What the Rust bytes family asks this side for. The struct, the singletons and */
+/* the type object stay here; Rust never sees ALIF_FREELIST_POP, the singleton   */
+/* table or the allocator.                                                      */
+
+extern "C" {
+	AlifObject* alifRustC_objects_bytesEmpty() { return bytes_getEmpty(); }
+
+	// The one-byte singleton: borrowed, never a new reference.
+	AlifObject* alifRustC_objects_bytesCharSingleton(unsigned char _c) {
+		return (AlifObject*)CHARACTER(_c & 255);
+	}
+
+	AlifSizeT alifRustC_objects_bytesObjectSize() { return (AlifSizeT)ALIFBYTESOBJECT_SIZE; }
+
+	// Allocation without the terminating NUL: the caller decides, because the two
+	// _useCalloc branches differ in exactly that and in nothing else.
+	AlifObject* alifRustC_objects_bytesAllocObject(AlifSizeT _size) {
+		AlifBytesObject* op = (AlifBytesObject*)alifMem_objAlloc(ALIFBYTESOBJECT_SIZE + _size);
+		if (op == nullptr) {
+			return nullptr;
+		}
+		alifObject_initVar((AlifVarObject*)op, &_alifBytesType_, _size);
+		op->hash = -1;
+		return (AlifObject*)op;
+	}
+
+	void alifRustC_objects_bytesNullTerminate(AlifObject* _op, AlifSizeT _size) {
+		((AlifBytesObject*)_op)->val[_size] = '\0';
+	}
+
+	char* alifRustC_objects_bytesAsStringRaw(AlifObject* _op) {
+		return ALIFBYTES_AS_STRING(_op);
+	}
+
+	char* alifRustC_objects_byteArrayAsStringRaw(AlifObject* _op) {
+		return ALIFBYTEARRAY_AS_STRING(_op);
+	}
+
+	AlifObject* alifRustC_objects_byteArrayFromStringAndSize(const char* _s, AlifSizeT _n) {
+		return alifByteArray_fromStringAndSize(_s, _n);
+	}
+
+	AlifIntT alifRustC_objects_byteArrayResize(AlifObject* _o, AlifSizeT _n) {
+		return alifByteArray_resize(_o, _n);
+	}
+
+	AlifIntT alifRustC_objects_bytesResize(AlifObject** _o, AlifSizeT _n) {
+		return _alifBytes_resize(_o, _n);
+	}
+
+	void alifRustC_objects_bytesClear(AlifObject** _o) { ALIF_CLEAR(*_o); }
+
+	AlifIntT alifRustC_objects_bytesCheck(AlifObject* _o) {
+		return ALIFBYTES_CHECK(_o) ? 1 : 0;
+	}
+
+	AlifSizeT alifRustC_objects_bytesLen(AlifObject* _o) { return ALIFBYTES_GET_SIZE(_o); }
+
+	void alifRustC_objects_bytesTypeError(AlifObject* _o) {
+		alifErr_format(_alifExcTypeError_,
+			"متوقع تمرير نوع ثمانيات, وليس %.200s", ALIF_TYPE(_o)->name);
+	}
+
+	void alifRustC_objects_bytesEmbeddedNullError() {
+		alifErr_setString(_alifExcValueError_, "يوجد ثمانية فارغة");
+	}
+
+	// 0: the object would be too large, 1: the string is too long. Two different
+	// messages in the reference, so one bridge with a kind rather than one message.
+	void alifRustC_objects_bytesOverflowError(AlifIntT _kind) {
+		alifErr_setString(_alifExcOverflowError_,
+			_kind == 0 ? "نص نوع ثمانيات كبير جداً" : "نص نوع ثمانيات طويل جداً");
+	}
+
+	void alifRustC_objects_bytesNegativeSizeError() {
+		alifErr_setString(_alifExcSystemError_,
+			"تم تمرير حجم بالقيمة السالبة لـ alifBytes_fromStringAndSize");
+	}
+
+	// Platform fact, not a Rust constant: 4 on Linux, 2 on Windows.
+	AlifSizeT alifRustC_objects_overAllocateFactor() { return (AlifSizeT)OVERALLOCATE_FACTOR; }
+}
+
+extern "C" {
+	// The hash cache lives in the object, and the hash function is the runtime's.
+	AlifSizeT alifRustC_objects_bytesHashField(AlifObject* _o) {
+		return ((AlifBytesObject*)_o)->hash;
+	}
+	void alifRustC_objects_bytesSetHashField(AlifObject* _o, AlifSizeT _v) {
+		((AlifBytesObject*)_o)->hash = _v;
+	}
+	AlifSizeT alifRustC_objects_hashBuffer(const char* _p, AlifSizeT _len) {
+		return (AlifSizeT)alif_hashBuffer(_p, _len);
+	}
+}
+
+extern "C" {
+	AlifObject* alifRustC_objects_uStrNew(AlifSizeT _size, AlifUCS4 _maxchar) {
+		return alifUStr_new(_size, _maxchar);
+	}
+	char* alifRustC_objects_uStr1ByteData(AlifObject* _o) {
+		return (char*)ALIFUSTR_1BYTE_DATA(_o);
+	}
+	// The runtime's own table, so the two sides cannot drift on a hex digit.
+	unsigned char alifRustC_objects_hexDigit(AlifIntT _n) {
+		return (unsigned char)_alifHexDigits_[_n & 0xf];
+	}
+	void alifRustC_objects_bytesReprOverflowError() {
+		alifErr_setString(_alifExcOverflowError_, "طول الثمانيات كبير جدا ليتم عرضه");
+	}
+}
+
+extern "C" {
+	AlifIntT alifRustC_objects_indexCheck(AlifObject* _o) {
+		return _alifIndex_check(_o) ? 1 : 0;
+	}
+	AlifSizeT alifRustC_objects_asSizeTIndex(AlifObject* _o) {
+		return alifNumber_asSizeT(_o, _alifExcIndexError_);
+	}
+	AlifIntT alifRustC_objects_errOccurred() { return alifErr_occurred() ? 1 : 0; }
+	AlifObject* alifRustC_objects_longFromUnsignedChar(unsigned char _c) {
+		return _alifLong_fromUnsignedChar(_c);
+	}
+	AlifIntT alifRustC_objects_sliceCheck(AlifObject* _o) {
+		return ALIFSLICE_CHECK(_o) ? 1 : 0;
+	}
+	AlifObject* alifRustC_objects_emptyBytesConstant() {
+		return alif_getConstant(ALIF_CONSTANT_EMPTY_BYTES);
+	}
+	AlifIntT alifRustC_objects_bytesCheckExact(AlifObject* _o) {
+		return ALIFBYTES_CHECKEXACT(_o) ? 1 : 0;
+	}
+	void alifRustC_objects_bytesIndexOutOfRangeError() {
+		alifErr_setString(_alifExcIndexError_, "المؤشر خارج النطاق");
+	}
+	void alifRustC_objects_bytesSubscriptTypeError(AlifObject* _item) {
+		alifErr_format(_alifExcTypeError_,
+			"مؤشر الثمانية يجب أن يكون عدد صحيح او قاطع, وليس %.200s",
+			ALIF_TYPE(_item)->name);
 	}
 }

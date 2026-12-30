@@ -4,10 +4,15 @@
 # counted twice and then fixed once. The conformance lane's
 # conformance_known_crashes.txt entries belong here.
 #
-# THE LIST IS EMPTY as of 2026-12-28: the last three entries were the missing-name
-# import family, fixed by raising the ImportError that AlifEval.cpp was building and
-# then throwing away. It stays in the tree so the next defect has a home, and an entry
-# still means a defect, never a permission.
+# This list holds ELEVEN entries as of 2026-12-30. It was empty on 2026-12-28 after
+# the missing-name import family was fixed (AlifEval.cpp built the ImportError and then
+# threw it away); entries came back when the conformance lane started measuring the
+# float arithmetic family, the free-name read-modify-write, list concatenation, اكتب on a
+# text read handle, and تبادل.افتح on a file object - each one a program where the
+# reference itself crashes, not one where our build is wrong. A program where our build
+# is wrong belongs in scripts/known_port_regressions.txt and is never excused here.
+#
+# An entry still means a defect, never a permission, and the count is printed on every run.
 #
 # Every entry is a defect, not a permission: the harness prints the count on every
 # run and the number can only go down. The cause is the same for all of them - an
@@ -44,10 +49,17 @@ tests/conformance/objlist02_concat_type.alif
 # three; plain ع = 5 inside the function does NOT crash (it just shadows), a
 # read-only reference does not crash, and mutating a captured list with اضف does
 # not crash. So the defect is the read-modify-write of a free name, which is the
-# most ordinary thing a user does with a counter. No .expected: the intended
+# most ordinary thing a user does with a counter. Measured extension: every augmented
+# assignment operator crashes the same way on a free name, not just += - ع -= 1, ع *= 2 and
+# ع \*= 2 all give rc 139 on both builds, so the defect is the read-modify-write itself rather
+# than one operator's handler. No .expected: the intended
 # semantics (does the outer name change, or is it shadowed like plain
 # assignment?) is a language decision, and pinning either reading now would be a
 # guess.
+# Measured extension 2026-12-30: declaring the name with نطاق does not change the crash. With
+# نطاق ع inside the nested function, a read returns the outer value (objscope02_nonlocal_read,
+# exit 0), and ع += 1 after it still gives rc 139 in both builds - so the declaration parses and
+# has no effect on the defect.
 tests/conformance/objscope01_free_write.alif
 
 # The float arithmetic family: every guard on the float path is missing, while the

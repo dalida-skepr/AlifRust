@@ -329,7 +329,7 @@ jobs:
           # تقرأ من سجل صفري، لا من fs:[0] (rdx يحمل عنوانًا داخل الصورة).
           # نقطة توقّف على القراءة من العنوان صفر: تتوقف عند التعليمة التي تقرأ، لا
           # بعد العطل. هذا أول أداة تقول «أي تعليمة» بلا تفكيك ولا تخمين.
-          & $cdb.FullName -g -G -c ".lines; ba r 1 0; ba r 8 0; g; r; k; u @rip L6; ln @rip; kv; q" $bin $lit 2>&1 | Out-String | Write-Host
+          & $cdb.FullName -g -G -c ".lines; g; .exr -1; r; k; u @rip L6; ln @rip; kv; q" $bin $lit 2>&1 | Out-String | Write-Host
           Write-Host "== cdb: the fault, as before"
           & $cdb.FullName -g -G -c ".lines; g; !teb; r; k; !analyze -v; u @rip L6; u poi(@rsp)-0x20 L20; ln @rip; .frame; kv; !address @rdi; q" $bin $lit 2>&1 | Out-String | Write-Host
 
@@ -373,6 +373,18 @@ jobs:
               if (-not (Test-Path $f)) { continue }
               $m = & $db.FullName /nologo /headers $f 2>$null | Select-String -Pattern "machine \((x64|x86|ARM64)\)" | Select-Object -First 1
               Write-Host ("  {0}: {1}" -f (Split-Path $f -Leaf), ($m.Line.Trim()))
+            }
+
+            # آلة لكل عضو لا لكل أرشيف: dumpbin /headers على .lib يطبع ترويسة كل
+            # عضو، فأرشيف يخلط x86 مع x64 يظهر هنا لا في السطر الأول. الحقل الذي
+            # فاتنا حين سألنا عن الأرشيف كوحدة واحدة.
+            Write-Host "== machine type of every member"
+            foreach ($l in ($targets | Where-Object { $_ -like "*.lib" })) {
+              if (-not (Test-Path $l)) { continue }
+              $machines = & $db.FullName /nologo /headers $l 2>$null |
+                          Select-String -Pattern "machine \((x64|x86|ARM64)\)" |
+                          ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique
+              Write-Host ("  {0}: {1}" -f (Split-Path $l -Leaf), ($machines -join ", "))
             }
           }
 

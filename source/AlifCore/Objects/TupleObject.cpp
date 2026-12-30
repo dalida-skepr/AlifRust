@@ -9,58 +9,51 @@
 
 #include "clinic/TupleObject.cpp.h"
 
+
+// Bodies of this family now live in rust-port/objects/src/lib.rs. Each function
+// below is a forwarder: one call and a return, no logic. Read
+// benchmarks/eval/tuple-ownership-audit.md before changing any of them - the empty
+// singleton comes back borrowed from four of them, and tuple_alloc hands out an
+// untracked object with stale slots.
+extern "C" {
+	AlifObject* alifRustObjects_tupleAlloc(AlifSizeT);
+	AlifObject* alifRustObjects_tupleEmpty();
+	AlifObject* alifRustObjects_tupleNew(AlifSizeT);
+	AlifObject* alifRustObjects_tuplePack(AlifSizeT, AlifObject* const*);
+	AlifObject* alifRustObjects_tupleFromArray(AlifObject* const*, AlifSizeT);
+	AlifObject* alifRustObjects_tupleFromStackRefSteal(const AlifStackRef*, AlifSizeT);
+	void alifRustObjects_tupleDealloc(AlifObject*);
+	AlifIntT alifRustObjects_tupleFreeListPush(AlifObject*);
+	AlifObject* alifRustObjects_tupleItem(AlifObject*, AlifSizeT);
+	AlifSizeT alifRustObjects_tupleLength(AlifObject*);
+	AlifObject* alifRustObjects_tupleSlice(AlifObject*, AlifSizeT, AlifSizeT);
+	AlifObject* alifRustObjects_tupleGetSlice(AlifObject*, AlifSizeT, AlifSizeT);
+	AlifSizeT alifRustObjects_tupleSize(AlifObject*);
+}
+
 static inline AlifIntT maybe_freeListPush(AlifTupleObject*); // 21
 
 
 
-static AlifTupleObject* tuple_alloc(AlifSizeT _size) { // 34
-	if (_size < 0) {
-		//ALIFERR_BADINTERNALCALL();
-		return nullptr;
-	}
-	AlifSizeT index = _size - 1;
-	if (index < ALIFTUPLE_MAXSAVESIZE) {
-		AlifTupleObject* op_ = ALIF_FREELIST_POP(AlifTupleObject, tuples[index]);
-		if (op_ != nullptr) {
-			return op_;
-		}
-	}
-	if ((AlifUSizeT)_size > ((AlifUSizeT)ALIF_SIZET_MAX - (sizeof(AlifTupleObject) -
-		sizeof(AlifObject*))) / sizeof(AlifObject*)) {
-		return nullptr;
-		//return (AlifTupleObject*)alifErr_noMemory();
-	}
-	return ALIFOBJECT_GC_NEWVAR(AlifTupleObject, &_alifTupleType_, _size);
+static AlifTupleObject* tuple_alloc(AlifSizeT _size) {
+	// شوّاظ إلى alifRustObjects_tupleAlloc (رست).
+	return (AlifTupleObject*)alifRustObjects_tupleAlloc(_size);
 }
 
-static inline AlifObject* tuple_getEmpty(void) { // 62
-	return (AlifObject*)&ALIF_SINGLETON(tupleEmpty);
+static inline AlifObject* tuple_getEmpty(void) {
+	// شوّاظ إلى alifRustObjects_tupleEmpty: الصفّ الفارغ يُرجَع مستعارًا.
+	return alifRustObjects_tupleEmpty();
 }
 
-AlifObject* alifTuple_new(AlifSizeT _size) { // 68
-	AlifTupleObject* op_{};
-	if (_size == 0) {
-		return tuple_getEmpty();
-	}
-	op_ = tuple_alloc(_size);
-	if (op_ == nullptr) {
-		return nullptr;
-	}
-	for (AlifSizeT i_ = 0; i_ < _size; i_++) {
-		op_->item[i_] = nullptr;
-	}
-	ALIFOBJECT_GC_TRACK(op_);
-	return (AlifObject*)op_;
+AlifObject* alifTuple_new(AlifSizeT _size) {
+	// شوّاظ إلى alifRustObjects_tupleNew (رست).
+	return alifRustObjects_tupleNew(_size);
 }
 
 
-AlifSizeT alifTuple_size(AlifObject* _op) { // 85
-	if (!ALIFTUPLE_CHECK(_op)) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-	else
-		return ALIF_SIZE(_op);
+AlifSizeT alifTuple_size(AlifObject* _op) {
+	// شوّاظ إلى alifRustObjects_tupleSize (رست).
+	return alifRustObjects_tupleSize(_op);
 }
 
 
@@ -78,55 +71,36 @@ AlifObject* alifTuple_getItem(AlifObject* _op, AlifSizeT _i) { // 96
 
 
 
-AlifObject* alifTuple_pack(AlifSizeT _n, ...) { // 153
-	AlifSizeT i_{};
-	AlifObject* o_{};
-	AlifObject** items{};
-	va_list vArgs{};
-
+AlifObject* alifTuple_pack(AlifSizeT _n, ...) {
+	// شوّاظ إلى alifRustObjects_tuplePack (رست): الوحيد الذي ليس سطرًا، لأن
+	// Rust لا يأخذ va_list. يُجمع الوسائط في مصفوفة ثم يُمرَّر المؤشر والعدد.
 	if (_n == 0) {
-		return tuple_getEmpty();
+		return alifRustObjects_tupleEmpty();
 	}
-
-	va_start(vArgs, _n);
-	AlifTupleObject* result = tuple_alloc(_n);
-	if (result == nullptr) {
-		va_end(vArgs);
+	AlifObject* small[16];
+	AlifObject** items = (_n <= 16) ? small : (AlifObject**)alifMem_dataAlloc(sizeof(AlifObject*) * (AlifUSizeT)_n);
+	if (items == nullptr) {
 		return nullptr;
 	}
-	items = result->item;
-	for (i_ = 0; i_ < _n; i_++) {
-		o_ = va_arg(vArgs, AlifObject*);
-		items[i_] = ALIF_NEWREF(o_);
+	va_list vArgs;
+	va_start(vArgs, _n);
+	for (AlifSizeT i_ = 0; i_ < _n; i_++) {
+		items[i_] = va_arg(vArgs, AlifObject*);
 	}
 	va_end(vArgs);
-	ALIFOBJECT_GC_TRACK(result);
-	return (AlifObject*)result;
+	AlifObject* result = alifRustObjects_tuplePack(_n, items);
+	if (items != small) {
+		alifMem_dataFree(items);
+	}
+	return result;
 }
 
 
 
 
-static void tuple_dealloc(AlifObject** _self) { // 184
-	AlifTupleObject* op = ALIFTUPLE_CAST(_self);
-	if (ALIF_SIZE(op) == 0) {
-		if (op == &ALIF_SINGLETON(tupleEmpty)) {
-			return;
-		}
-	}
-
-	alifObject_gcUnTrack(op);
-	ALIF_TRASHCAN_BEGIN(op, tuple_dealloc)
-
-		AlifSizeT i = ALIF_SIZE(op);
-	while (--i >= 0) {
-		ALIF_XDECREF(op->item[i]);
-	}
-	if (!maybe_freeListPush(op)) {
-		ALIF_TYPE(op)->free((AlifObject*)op);
-	}
-
-	ALIF_TRASHCAN_END
+static void tuple_dealloc(AlifObject** _self) {
+	// شوّاظ إلى alifRustObjects_tupleDealloc (رست). إطار سلة المهملات في الجسر.
+	alifRustObjects_tupleDealloc((AlifObject*)_self);
 }
 
 
@@ -241,84 +215,42 @@ static AlifHashT tuple_hash(AlifObject* _op) { // 318
 
 
 
-static AlifSizeT tuple_length(AlifObject* self) { // 346
-	AlifTupleObject* a = ALIFTUPLE_CAST(self);
-	return ALIF_SIZE(a);
+static AlifSizeT tuple_length(AlifObject* self) {
+	// شوّاظ إلى alifRustObjects_tupleLength (رست).
+	return alifRustObjects_tupleLength(self);
 }
 
 
-static AlifObject* tuple_item(AlifObject* _op, AlifSizeT _i) { // 364
-	AlifTupleObject* a = ALIFTUPLE_CAST(_op);
-	if (_i < 0 or _i >= ALIF_SIZE(a)) {
-		alifErr_setString(_alifExcIndexError_, "مؤشر المترابطة خارج النطاق");
-		return nullptr;
-	}
-	return ALIF_NEWREF(a->item[_i]);
+static AlifObject* tuple_item(AlifObject* _op, AlifSizeT _i) {
+	// شوّاظ إلى alifRustObjects_tupleItem (رست).
+	return alifRustObjects_tupleItem(_op, _i);
 }
 
 
-AlifObject* _alifTuple_fromArray(AlifObject* const* _src, AlifSizeT _n) { // 371
-	if (_n == 0) {
-		return tuple_getEmpty();
-	}
-
-	AlifTupleObject* tuple = tuple_alloc(_n);
-	if (tuple == nullptr) {
-		return nullptr;
-	}
-	AlifObject** dst = tuple->item;
-	for (AlifSizeT i_ = 0; i_ < _n; i_++) {
-		AlifObject* item = _src[i_];
-		dst[i_] = ALIF_NEWREF(item);
-	}
-	ALIFOBJECT_GC_TRACK(tuple);
-	return (AlifObject*)tuple;
+AlifObject* _alifTuple_fromArray(AlifObject* const* _src, AlifSizeT _n) {
+	// شوّاظ إلى alifRustObjects_tupleFromArray (رست).
+	return alifRustObjects_tupleFromArray(_src, _n);
 }
 
 
 
-AlifObject* _alifTuple_fromStackRefSteal(const AlifStackRef* _src, AlifSizeT _n) { // 392
-	if (_n == 0) {
-		return tuple_getEmpty();
-	}
-	AlifTupleObject* tuple = tuple_alloc(_n);
-	if (tuple == nullptr) {
-		for (AlifSizeT i = 0; i < _n; i++) {
-			ALIFSTACKREF_CLOSE(_src[i]);
-		}
-		return nullptr;
-	}
-	AlifObject** dst_ = tuple->item;
-	for (AlifSizeT i = 0; i < _n; i++) {
-		dst_[i] = alifStackRef_asAlifObjectSteal(_src[i]);
-	}
-	ALIFOBJECT_GC_TRACK(tuple);
-	return (AlifObject*)tuple;
+AlifObject* _alifTuple_fromStackRefSteal(const AlifStackRef* _src, AlifSizeT _n) {
+	// شوّاظ إلى alifRustObjects_tupleFromStackRefSteal (رست).
+	return alifRustObjects_tupleFromStackRefSteal(_src, _n);
 }
 
 
 static AlifObject* tuple_slice(AlifTupleObject* a, AlifSizeT ilow,
-	AlifSizeT ihigh) { // 434
-	if (ilow < 0)
-		ilow = 0;
-	if (ihigh > ALIF_SIZE(a))
-		ihigh = ALIF_SIZE(a);
-	if (ihigh < ilow)
-		ihigh = ilow;
-	if (ilow == 0 and ihigh == ALIF_SIZE(a) and ALIFTUPLE_CHECKEXACT(a)) {
-		return ALIF_NEWREF(a);
-	}
-	return _alifTuple_fromArray(a->item + ilow, ihigh - ilow);
+	AlifSizeT ihigh) {
+	// شوّاظ إلى alifRustObjects_tupleSlice (رست).
+	return alifRustObjects_tupleSlice((AlifObject*)a, ilow, ihigh);
 }
 
 
 AlifObject* alifTuple_getSlice(AlifObject* _op,
-	AlifSizeT _i, AlifSizeT _j) { // 450
-	if (_op == nullptr or !ALIFTUPLE_CHECK(_op)) {
-		//ALIFERR_BADINTERNALCALL();
-		return nullptr;
-	}
-	return tuple_slice((AlifTupleObject*)_op, _i, _j);
+	AlifSizeT _i, AlifSizeT _j) {
+	// شوّاظ إلى alifRustObjects_tupleGetSlice (رست).
+	return alifRustObjects_tupleGetSlice(_op, _i, _j);
 }
 
 
@@ -593,13 +525,7 @@ static AlifObject* tuple_iter(AlifObject* _seq) { // 1109
 
 
 
-static inline AlifIntT maybe_freeListPush(AlifTupleObject* _op) { // 1132
-	if (!ALIF_IS_TYPE(_op, &_alifTupleType_)) {
-		return 0;
-	}
-	AlifSizeT index = ALIF_SIZE(_op) - 1;
-	if (index < ALIFTUPLE_MAXSAVESIZE) {
-		return ALIF_FREELIST_PUSH(tuples[index], _op, ALIFTUPLE_MAXFREELIST);
-	}
-	return 0;
+static inline AlifIntT maybe_freeListPush(AlifTupleObject* _op) {
+	// شوّاظ إلى alifRustObjects_tupleFreeListPush (رست).
+	return alifRustObjects_tupleFreeListPush((AlifObject*)_op);
 }
