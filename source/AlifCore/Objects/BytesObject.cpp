@@ -36,6 +36,7 @@ extern "C" {
 	AlifIntT alifRustObjects_bytesCompareEq(AlifObject*, AlifObject*);
 	AlifSizeT alifRustObjects_bytesHash(AlifObject*);
 	AlifObject* alifRustObjects_bytesRepr(AlifObject*, AlifIntT);
+	AlifObject* alifRustObjects_bytesSubscript(AlifObject*, AlifObject*);
 }
 
 #define ALIFBYTESOBJECT_SIZE (offsetof(AlifBytesObject, val) + 1) // 32
@@ -376,69 +377,9 @@ static AlifHashT bytes_hash(AlifObject* self) { // 1596
 	ALIF_COMP_DIAG_POP
 }
 
-static AlifObject* bytes_subscript(AlifObject* op,
-	AlifObject* item) { // 1610
-	AlifBytesObject* self = ALIFBYTES_CAST(op);
-	if (_alifIndex_check(item)) {
-		AlifSizeT i = alifNumber_asSizeT(item, _alifExcIndexError_);
-		if (i == -1 and alifErr_occurred())
-			return nullptr;
-		if (i < 0)
-			i += ALIFBYTES_GET_SIZE(self);
-		if (i < 0 || i >= ALIFBYTES_GET_SIZE(self)) {
-			alifErr_setString(_alifExcIndexError_,
-				"المؤشر خارج النطاق");
-			return nullptr;
-		}
-		return _alifLong_fromUnsignedChar((unsigned char)self->val[i]);
-	}
-	else if (ALIFSLICE_CHECK(item)) {
-		AlifSizeT start{}, stop{}, step{}, slicelength{}, i{};
-		AlifUSizeT cur{};
-		const char* source_buf{};
-		char* result_buf{};
-		AlifObject* result{};
-
-		if (alifSlice_unpack(item, &start, &stop, &step) < 0) {
-			return nullptr;
-		}
-		slicelength = alifSlice_adjustIndices(ALIFBYTES_GET_SIZE(self), &start,
-			&stop, step);
-
-		if (slicelength <= 0) {
-			return alif_getConstant(ALIF_CONSTANT_EMPTY_BYTES);
-		}
-		else if (start == 0 and step == 1 and
-			slicelength == ALIFBYTES_GET_SIZE(self) and
-			ALIFBYTES_CHECKEXACT(self)) {
-			return ALIF_NEWREF(self);
-		}
-		else if (step == 1) {
-			return alifBytes_fromStringAndSize(
-				ALIFBYTES_AS_STRING(self) + start,
-				slicelength);
-		}
-		else {
-			source_buf = ALIFBYTES_AS_STRING(self);
-			result = alifBytes_fromStringAndSize(nullptr, slicelength);
-			if (result == nullptr)
-				return nullptr;
-
-			result_buf = ALIFBYTES_AS_STRING(result);
-			for (cur = start, i = 0; i < slicelength;
-				cur += step, i++) {
-				result_buf[i] = source_buf[cur];
-			}
-
-			return result;
-		}
-	}
-	else {
-		alifErr_format(_alifExcTypeError_,
-			"مؤشر الثمانية يجب أن يكون عدد صحيح او قاطع, وليس %.200s",
-			ALIF_TYPE(item)->name);
-		return nullptr;
-	}
+static AlifObject* bytes_subscript(AlifObject* op, AlifObject* item) {
+	// شوّاظ إلى alifRustObjects_bytesSubscript (رست).
+	return alifRustObjects_bytesSubscript(op, item);
 }
 
 static AlifIntT bytesBuffer_getBuffer(AlifObject* op,
@@ -1126,5 +1067,35 @@ extern "C" {
 	}
 	void alifRustC_objects_bytesReprOverflowError() {
 		alifErr_setString(_alifExcOverflowError_, "طول الثمانيات كبير جدا ليتم عرضه");
+	}
+}
+
+extern "C" {
+	AlifIntT alifRustC_objects_indexCheck(AlifObject* _o) {
+		return _alifIndex_check(_o) ? 1 : 0;
+	}
+	AlifSizeT alifRustC_objects_asSizeTIndex(AlifObject* _o) {
+		return alifNumber_asSizeT(_o, _alifExcIndexError_);
+	}
+	AlifIntT alifRustC_objects_errOccurred() { return alifErr_occurred() ? 1 : 0; }
+	AlifObject* alifRustC_objects_longFromUnsignedChar(unsigned char _c) {
+		return _alifLong_fromUnsignedChar(_c);
+	}
+	AlifIntT alifRustC_objects_sliceCheck(AlifObject* _o) {
+		return ALIFSLICE_CHECK(_o) ? 1 : 0;
+	}
+	AlifObject* alifRustC_objects_emptyBytesConstant() {
+		return alif_getConstant(ALIF_CONSTANT_EMPTY_BYTES);
+	}
+	AlifIntT alifRustC_objects_bytesCheckExact(AlifObject* _o) {
+		return ALIFBYTES_CHECKEXACT(_o) ? 1 : 0;
+	}
+	void alifRustC_objects_bytesIndexOutOfRangeError() {
+		alifErr_setString(_alifExcIndexError_, "المؤشر خارج النطاق");
+	}
+	void alifRustC_objects_bytesSubscriptTypeError(AlifObject* _item) {
+		alifErr_format(_alifExcTypeError_,
+			"مؤشر الثمانية يجب أن يكون عدد صحيح او قاطع, وليس %.200s",
+			ALIF_TYPE(_item)->name);
 	}
 }

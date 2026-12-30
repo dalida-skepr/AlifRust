@@ -1225,6 +1225,15 @@ extern "C" {
     fn alifRustC_objects_uStr1ByteData(o: *mut c_void) -> *mut u8;
     fn alifRustC_objects_hexDigit(n: AlifIntT) -> u8;
     fn alifRustC_objects_bytesReprOverflowError();
+    fn alifRustC_objects_indexCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_asSizeTIndex(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_errOccurred() -> AlifIntT;
+    fn alifRustC_objects_longFromUnsignedChar(c: u8) -> *mut c_void;
+    fn alifRustC_objects_sliceCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_emptyBytesConstant() -> *mut c_void;
+    fn alifRustC_objects_bytesCheckExact(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_bytesIndexOutOfRangeError();
+    fn alifRustC_objects_bytesSubscriptTypeError(item: *mut c_void);
 }
 
 unsafe fn resizeFailed(w: *mut AlifBytesWriter) -> *mut c_void {
@@ -1637,4 +1646,76 @@ pub unsafe extern "C" fn alifRustObjects_bytesRepr(
     }
     *p = quote;
     v
+}
+
+/// `bytes_subscript`: one index, or a slice.
+///
+/// The index path returns a fresh int for one byte; the slice path has three shapes,
+/// and the two shortcuts in it are the reference's: an empty slice returns the empty
+/// singleton **borrowed**, and a whole-value slice of an exact bytes returns `self`
+/// with a new reference. The stepped path allocates the result first and fills it
+/// byte by byte, because the indices are not contiguous.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesSubscript(
+    op: *mut c_void,
+    item: *mut c_void,
+) -> *mut c_void {
+    let len = alifRustC_objects_bytesLen(op);
+
+    if alifRustC_objects_indexCheck(item) != 0 {
+        let mut i = alifRustC_objects_asSizeTIndex(item);
+        if i == -1 && alifRustC_objects_errOccurred() != 0 {
+            return core::ptr::null_mut();
+        }
+        if i < 0 {
+            i += len;
+        }
+        if i < 0 || i >= len {
+            alifRustC_objects_bytesIndexOutOfRangeError();
+            return core::ptr::null_mut();
+        }
+        let c = *alifRustC_objects_bytesAsStringRaw(op).offset(i as isize);
+        return alifRustC_objects_longFromUnsignedChar(c);
+    }
+
+    if alifRustC_objects_sliceCheck(item) == 0 {
+        alifRustC_objects_bytesSubscriptTypeError(item);
+        return core::ptr::null_mut();
+    }
+
+    let mut start: AlifSizeT = 0;
+    let mut stop: AlifSizeT = 0;
+    let mut step: AlifSizeT = 0;
+    if alifRustObjects_sliceUnpack(item, &mut start, &mut stop, &mut step) < 0 {
+        return core::ptr::null_mut();
+    }
+    let slicelength = alifRustObjects_sliceAdjustIndices(len, &mut start, &mut stop, step);
+
+    if slicelength <= 0 {
+        return alifRustC_objects_emptyBytesConstant();
+    }
+    if start == 0 && step == 1 && slicelength == len && alifRustC_objects_bytesCheckExact(op) != 0 {
+        return alifRustC_objects_newref(op);
+    }
+    if step == 1 {
+        return alifRustObjects_bytesFromStringAndSize(
+            alifRustC_objects_bytesAsStringRaw(op).offset(start as isize),
+            slicelength,
+        );
+    }
+
+    let source = alifRustC_objects_bytesAsStringRaw(op);
+    let result = alifRustObjects_bytesFromStringAndSize(core::ptr::null(), slicelength);
+    if result.is_null() {
+        return core::ptr::null_mut();
+    }
+    let dest = alifRustC_objects_bytesAsStringRaw(result);
+    let mut cur = start;
+    let mut i: AlifSizeT = 0;
+    while i < slicelength {
+        *dest.offset(i as isize) = *source.offset(cur as isize);
+        cur += step;
+        i += 1;
+    }
+    result
 }
