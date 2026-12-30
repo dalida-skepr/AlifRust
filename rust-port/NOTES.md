@@ -7521,3 +7521,25 @@ UTF-8 → `wchar_t` ولا أنماط معالجة الخطأ.
 **القاعدة المستفادة:** قبل أن تأخذ مهمة CI مشتركة، **اسأل من يملك الملف**؛ وملكية
 `scripts/` و`.github/` للين البناء لا لمن يمرّ بها. الفرع `ci/opcode-emission` أُغلق
 لصالح `a8ff5b31` على `main`.
+
+## تعارض أسماء الجسور: القائمة الكاملة والنمط (٣٠ ديسمبر)
+
+المولِّد صار يطبع **الترويسة** التي يعيش فيها كل اسم متعارض، لأن «هذان يتعارضان»
+بلا ملف تُرسل القارئ إلى بحث يدوي في `Include/`. والجرد الكامل:
+
+| الاسم العام (`Main/`) | النظير الذي يأخذ الخيط (`Core/`) |
+|---|---|
+| `alifDict_getItemWithError(AlifObject*, AlifObject*)` | `_alifDict_getItemWithError(AlifThread*, AlifObject*)` |
+| `alifDict_next(…, 4 وسائط)` | `_alifDict_next(…, 5 وسائط، AlifHashT*)` |
+| `alifErr_clear()` | `_alifErr_clear(AlifThread*)` |
+| `alifErr_exceptionMatches(AlifObject*)` | `_alifErr_exceptionMatches(AlifThread*, …)` |
+| `alifErr_format(…)` | `_alifErr_format(AlifThread*, …)` |
+| `alifErr_getRaisedException()` | `_alifErr_getRaisedException(AlifThread*)` |
+| `alifErr_print()` | `_alifErr_print(AlifThread*)` |
+| `alifUStr_asUTF8String(…)` | `_alifUStr_asUTF8String(…)` |
+
+**النمط ليس صدفة:** كل تعارض هو **واجهة عامة في `Main/` ونظيرها الذي يأخذ الخيط
+في `Core/`**. فالتسمية الصحيحة تفصل الطبقتين لا الأسماء: بادئة من مسار الترويسة
+(`Main_` / `Core_`) تحلّ الثمانية بقاعدة واحدة، بدل ثمانية قرارات يدوية. وهذا هو
+الإصلاح المطلوب قبل أن يصير الوضع الصارم افتراضيًا وتنزل سقّاطة
+`scripts/bridges_regen_baseline.txt` من ٨ إلى ٠.

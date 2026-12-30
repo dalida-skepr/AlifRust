@@ -16,7 +16,10 @@ MAP = os.path.join(HERE, '..', 'extramap.json')
 
 
 def decls():
-    """name -> (ret, params) for every C function declared under Include/."""
+    """name -> (ret, params, header) for every C function declared under Include/.
+
+    الترويسة جزء من الناتج لا زينة: تعارض الأسماء يُحلّ بمعرفة أين يعيش كل اسم،
+    ورسالة تقول «هذان يتعارضان» بلا ملف تُرسل القارئ إلى بحث يدوي في Include/."""
     found = {}
     for root, _, files in os.walk(INC):
         for f in files:
@@ -30,11 +33,13 @@ def decls():
                 ret, name, args = m.group(1).strip(), m.group(2), m.group(3).strip()
                 if name in found or ret.split()[-1] in ('typedef', 'return', 'else'):
                     continue
-                found[name] = (ret, [] if (not args or args == 'void') else split_params(args))
+                found[name] = (ret, [] if (not args or args == 'void') else split_params(args),
+                               os.path.relpath(os.path.join(root, f), INC))
             for m in re.finditer(r'^\s*ALIFAPI_FUNC\(([^)]*)\)\s*([A-Za-z_]\w*)\s*\(([^;{]*?)\)\s*;', text, re.M):
                 ret, name, args = m.group(1).strip(), m.group(2), m.group(3).strip()
                 if name not in found:
-                    found[name] = (ret, [] if (not args or args == 'void') else split_params(args))
+                    found[name] = (ret, [] if (not args or args == 'void') else split_params(args),
+                                   os.path.relpath(os.path.join(root, f), INC))
     return found
 
 
@@ -75,7 +80,7 @@ def main():
     for name in names:
         if name not in d:
             continue
-        ret, params = d[name]
+        ret, params, _header = d[name]
         ret = RET_OVERRIDE.get(name, ret)
         cname = 'alifRustC_' + name
         cpp_args, call_args, rs_args, ok = [], [], [], True
@@ -158,7 +163,8 @@ def main():
               'underscore, so their Rust symbols differ by one character:', file=sys.stderr)
         for n in sorted(collisions):
             for m in (n, '_' + n):
-                print(f'  alifRustC_{m}  <-  {m}({", ".join(_decl[m][1])})', file=sys.stderr)
+                print(f'  alifRustC_{m}  <-  {m}({", ".join(_decl[m][1])})  [{_decl[m][2]}]',
+                      file=sys.stderr)
         print('  rename one bridge explicitly, or teach the generator which owns the name',
               file=sys.stderr)
         # صارم فقط عند الطلب: البناء العادي لا ينكسر على تعارض قائم، لكن
