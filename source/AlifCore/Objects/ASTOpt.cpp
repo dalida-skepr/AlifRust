@@ -21,10 +21,20 @@ int32_t alifRustRun_astFoldBinOp(void*, void*, void*);
 void* alifRustRun_astMakeConstTuple(void*);
 int32_t alifRustRun_astFoldIter(void*, void*, void*);
 int32_t alifRustRun_astFoldCompare(void*, void*, void*);
+int32_t alifRustRun_astFoldTuple(void*, void*, void*);
+int32_t alifRustRun_astFoldSubScr(void*, void*, void*);
+int32_t alifRustRun_astFoldExpr(void*, void*, void*);
 }
 #endif
 
 static AlifIntT optimize_format(ExprTy, AlifObject*, ASDLExprSeq*, AlifASTMem*);
+class AlifASTOptimizeState;
+typedef class Keyword* KeywordTy;
+typedef class Arguments* ArgumentsTy;
+typedef class Comprehension* ComprehensionTy;
+static AlifIntT astFold_keyword(KeywordTy, AlifASTMem*, AlifASTOptimizeState*);
+static AlifIntT astFold_arguments(ArgumentsTy, AlifASTMem*, AlifASTOptimizeState*);
+static AlifIntT astFold_comprehension(ComprehensionTy, AlifASTMem*, AlifASTOptimizeState*);
 class AlifASTOptimizeState;
 static AlifIntT fold_iter(ExprTy, AlifASTMem*, AlifASTOptimizeState*);
 
@@ -198,6 +208,33 @@ extern "C" void* alifRustC_astNumOr(void* _a, void* _b) { return (void*)alifNumb
 extern "C" void* alifRustC_astNumXor(void* _a, void* _b) { return (void*)alifNumber_xor((AlifObject*)_a, (AlifObject*)_b); }
 extern "C" void* alifRustC_astNumAnd(void* _a, void* _b) { return (void*)alifNumber_and((AlifObject*)_a, (AlifObject*)_b); }
 extern "C" void* alifRustC_astNumFloorDiv(void* _a, void* _b) { return (void*)alifNumber_floorDivide((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" AlifIntT alifRustC_astEnterRecursive(void* _st) {
+	AlifASTOptimizeState* st = (AlifASTOptimizeState*)_st;
+	if (++(st->recursionDepth) > st->recursionLimit) {
+		return 0;
+	}
+	return 1;
+}
+extern "C" void alifRustC_astLeaveRecursive(void* _st) {
+	AlifASTOptimizeState* st = (AlifASTOptimizeState*)_st;
+	--(st->recursionDepth);
+}
+extern "C" AlifIntT alifRustC_astOptimizeLevel(void* _st) { return ((AlifASTOptimizeState*)_st)->optimize; }
+extern "C" AlifIntT alifRustC_astUStrEqAscii(void* _s, const char* _p) {
+	return _alifUStr_equalToASCIIString((AlifObject*)_s, _p) ? 1 : 0;
+}
+extern "C" void* alifRustC_astGetItem(void* _a, void* _b) {
+	return (void*)alifObject_getItem((AlifObject*)_a, (AlifObject*)_b);
+}
+extern "C" AlifIntT alifRustC_astFoldKeyword(void* _k, void* _ctx, void* _st) {
+	return astFold_keyword((KeywordTy)_k, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
+}
+extern "C" AlifIntT alifRustC_astFoldArguments(void* _a, void* _ctx, void* _st) {
+	return astFold_arguments((ArgumentsTy)_a, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
+}
+extern "C" AlifIntT alifRustC_astFoldComprehension(void* _c, void* _ctx, void* _st) {
+	return astFold_comprehension((ComprehensionTy)_c, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
+}
 extern "C" void* alifRustC_astTupleNew(int64_t _n) { return (void*)alifTuple_new((AlifSizeT)_n); }
 extern "C" void alifRustC_astTupleSetItem(void* _t, int64_t _i, void* _v) { ALIFTUPLE_SET_ITEM((AlifObject*)_t, (AlifSizeT)_i, (AlifObject*)_v); }
 extern "C" void* alifRustC_astFrozenSetNew(void* _t) { return (void*)alifFrozenSet_new((AlifObject*)_t); }
@@ -722,7 +759,8 @@ static AlifObject* make_constTuple(ASDLExprSeq* _elts) {
 #endif
 }
 
-static AlifIntT fold_tuple(ExprTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT fold_tuple_cpp(ExprTy _node,
 	AlifASTMem* _astMem, AlifASTOptimizeState* _state) { // 558
 	AlifObject* newVal{};
 
@@ -732,8 +770,19 @@ static AlifIntT fold_tuple(ExprTy _node,
 	newVal = make_constTuple(_node->V.tuple.elts);
 	return make_const(_node, newVal, _astMem);
 }
+#endif
 
-static AlifIntT fold_subScr(ExprTy _node,
+static AlifIntT fold_tuple(ExprTy _node,
+	AlifASTMem* _astMem, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldTuple((void*)_node, (void*)_astMem, (void*)_state);
+#else
+	return fold_tuple_cpp(_node, _astMem, _state);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT fold_subScr_cpp(ExprTy _node,
 	AlifASTMem* _astMem, AlifASTOptimizeState* _state) { // 569
 	AlifObject* newval{};
 	ExprTy arg{}, idx{};
@@ -749,6 +798,16 @@ static AlifIntT fold_subScr(ExprTy _node,
 
 	newval = alifObject_getItem(arg->V.constant.val, idx->V.constant.val);
 	return make_const(_node, newval, _astMem);
+}
+#endif
+
+static AlifIntT fold_subScr(ExprTy _node,
+	AlifASTMem* _astMem, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldSubScr((void*)_node, (void*)_astMem, (void*)_state);
+#else
+	return fold_subScr_cpp(_node, _astMem, _state);
+#endif
 }
 
 #ifndef ALIF_RUST_RUNTIME
@@ -919,7 +978,8 @@ static AlifIntT astfold_mod(ModuleTy _node,
 }
 
 
-static AlifIntT astFold_expr(ExprTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT astFold_expr_cpp(ExprTy _node,
 	AlifASTMem* _ctx, AlifASTOptimizeState* _state) { // 721
 	ENTER_RECURSIVE(_state);
 	switch (_node->type) {
@@ -1031,6 +1091,16 @@ static AlifIntT astFold_expr(ExprTy _node,
 	}
 	LEAVE_RECURSIVE(_state);
 	return 1;
+}
+#endif
+
+static AlifIntT astFold_expr(ExprTy _node,
+	AlifASTMem* _ctx, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldExpr((void*)_node, (void*)_ctx, (void*)_state);
+#else
+	return astFold_expr_cpp(_node, _ctx, _state);
+#endif
 }
 
 static AlifIntT astFold_keyword(KeywordTy _node,

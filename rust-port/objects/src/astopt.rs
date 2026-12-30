@@ -5,7 +5,7 @@
 //! وما كان مشتركًا (`isLong`، `longZero`، `asSizeT`، `numBits`) استُعمل من
 //! `rust-port/objects/bridges.cpp` و`rust-port/modules/bridges.cpp`.
 
-use std::ffi::{c_int, c_void};
+use std::ffi::{c_char, c_int, c_void};
 
 type P = *mut c_void;
 
@@ -378,6 +378,217 @@ pub unsafe extern "C" fn alifRustRun_astFoldCompare(node: P, ast_mem: P, state: 
         if alifRustRun_astFoldIter(alifRustC_astSeqGet(args, i) as P, ast_mem, state) == 0 {
             return 0;
         }
+    }
+    1
+}
+
+
+// ── الزائر: astFold_expr وfold_tuple وfold_subScr ────────────────────────
+const EXPR_BOOLOP_K: i32 = 1;
+const EXPR_NAMEDEXPR_K: i32 = 2;
+const EXPR_IFEXPR_K: i32 = 5;
+const EXPR_LAMBDA_K: i32 = 6;
+const EXPR_DICT_K: i32 = 7;
+const EXPR_SET_K2: i32 = 8;
+const EXPR_LIST_K2: i32 = 9;
+const EXPR_DICTCOMP_K: i32 = 10;
+const EXPR_SETCOMP_K: i32 = 11;
+const EXPR_LISTCOMP_K: i32 = 12;
+const EXPR_AWAIT_K: i32 = 14;
+const EXPR_YIELD_K: i32 = 15;
+const EXPR_YIELDFROM_K: i32 = 16;
+const EXPR_COMPARE_K2: i32 = 17;
+const EXPR_CALL_K: i32 = 18;
+const EXPR_FORMATTEDVAL_K: i32 = 19;
+const EXPR_JOINSTR_K: i32 = 20;
+const EXPR_ATTRIBUTE_K: i32 = 22;
+const EXPR_SUBSCR_K: i32 = 23;
+const EXPR_STAR_K: i32 = 24;
+const EXPR_NAME_K: i32 = 25;
+const EXPR_TUPLE_K2: i32 = 26;
+const EXPR_SLICE_K: i32 = 27;
+const CTX_LOAD: i32 = 1;
+
+extern "C" {
+    fn alifRustC_astEnterRecursive(st: P) -> c_int;
+    fn alifRustC_astLeaveRecursive(st: P);
+    fn alifRustC_astOptimizeLevel(st: P) -> c_int;
+    fn alifRustC_astUStrEqAscii(s: P, p: *const c_char) -> c_int;
+    fn alifRustC_astGetItem(a: P, b: P) -> P;
+    fn alifRustC_astFoldKeyword(k: P, ctx: P, st: P) -> c_int;
+    fn alifRustC_astFoldArguments(a: P, ctx: P, st: P) -> c_int;
+    fn alifRustC_astFoldComprehension(c: P, ctx: P, st: P) -> c_int;
+}
+
+unsafe fn fold_seq(elts: P, ctx: P, st: P) -> c_int {
+    let n = alifRustC_astSeqLen(elts);
+    let mut i: i64 = 0;
+    while i < n {
+        let elt = alifRustC_astSeqGet(elts, i) as P;
+        if !elt.is_null() && alifRustRun_astFoldExpr(elt, ctx, st) == 0 {
+            return 0;
+        }
+        i += 1;
+    }
+    1
+}
+
+unsafe fn fold_opt(node: P, ctx: P, st: P) -> c_int {
+    if node.is_null() {
+        return 1;
+    }
+    alifRustRun_astFoldExpr(node, ctx, st)
+}
+
+/// `fold_tuple(node, astMem, state)`
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldTuple(node: P, ast_mem: P, _st: P) -> c_int {
+    let e = node as *mut ExprMirror;
+    if (*e).v.tuple.ctx != CTX_LOAD {
+        return 1;
+    }
+    let new_val = alifRustRun_astMakeConstTuple((*e).v.tuple.elts);
+    alifRustRun_astMakeConst(node, new_val, ast_mem)
+}
+
+/// `fold_subScr(node, astMem, state)`
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldSubScr(node: P, ast_mem: P, _st: P) -> c_int {
+    let e = node as *mut ExprMirror;
+    let arg = (*e).v.subScript.val;
+    let idx = (*e).v.subScript.slice;
+    let a = arg as *mut ExprMirror;
+    let i = idx as *mut ExprMirror;
+    if (*e).v.subScript.ctx != CTX_LOAD
+        || (*a).kind != EXPR_CONSTANT_K
+        || (*i).kind != EXPR_CONSTANT_K
+    {
+        return 1;
+    }
+    let new_val = alifRustC_astGetItem((*a).v.constant.val, (*i).v.constant.val);
+    alifRustRun_astMakeConst(node, new_val, ast_mem)
+}
+
+/// `astFold_expr(node, ctx, state)` — الزائر.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldExpr(node: P, ctx: P, st: P) -> c_int {
+    if alifRustC_astEnterRecursive(st) == 0 {
+        return 0;
+    }
+    let e = node as *mut ExprMirror;
+    let ok = match (*e).kind {
+        EXPR_BOOLOP_K => fold_seq((*e).v.boolOp.vals, ctx, st),
+        EXPR_BINOP_K => {
+            let a = alifRustRun_astFoldExpr((*e).v.binOp.left, ctx, st);
+            if a == 0 { return 0; }
+            let b = alifRustRun_astFoldExpr((*e).v.binOp.right, ctx, st);
+            if b == 0 { return 0; }
+            alifRustRun_astFoldBinOp(node, ctx, st)
+        }
+        EXPR_UNARYOP_K => {
+            if alifRustRun_astFoldExpr((*e).v.unaryOp.operand, ctx, st) == 0 { return 0; }
+            alifRustRun_astFoldUnaryOp(node, ctx, st)
+        }
+        EXPR_LAMBDA_K => {
+            if alifRustC_astFoldArguments((*e).v.lambda.args, ctx, st) == 0 { return 0; }
+            if alifRustRun_astFoldExpr((*e).v.lambda.body, ctx, st) == 0 { return 0; }
+            1
+        }
+        EXPR_IFEXPR_K => {
+            if alifRustRun_astFoldExpr((*e).v.ifExpr.condition, ctx, st) == 0 { return 0; }
+            if alifRustRun_astFoldExpr((*e).v.ifExpr.body, ctx, st) == 0 { return 0; }
+            if alifRustRun_astFoldExpr((*e).v.ifExpr.else_, ctx, st) == 0 { return 0; }
+            1
+        }
+        EXPR_DICT_K => {
+            if fold_seq((*e).v.dict.keys, ctx, st) == 0 { return 0; }
+            fold_seq((*e).v.dict.vals, ctx, st)
+        }
+        EXPR_SET_K2 => fold_seq((*e).v.set.elts, ctx, st),
+        EXPR_LISTCOMP_K => {
+            if alifRustRun_astFoldExpr((*e).v.listComp.elt, ctx, st) == 0 { return 0; }
+            fold_comp((*e).v.listComp.generators, ctx, st)
+        }
+        EXPR_SETCOMP_K => {
+            if alifRustRun_astFoldExpr((*e).v.setComp.elts, ctx, st) == 0 { return 0; }
+            fold_comp((*e).v.setComp.generators, ctx, st)
+        }
+        EXPR_DICTCOMP_K => {
+            if alifRustRun_astFoldExpr((*e).v.dictComp.key, ctx, st) == 0 { return 0; }
+            if alifRustRun_astFoldExpr((*e).v.dictComp.val, ctx, st) == 0 { return 0; }
+            fold_comp((*e).v.dictComp.generators, ctx, st)
+        }
+        EXPR_AWAIT_K => alifRustRun_astFoldExpr((*e).v.r#await.val, ctx, st),
+        EXPR_YIELD_K => fold_opt((*e).v.r#yield.val, ctx, st),
+        EXPR_YIELDFROM_K => alifRustRun_astFoldExpr((*e).v.yieldFrom.val, ctx, st),
+        EXPR_COMPARE_K2 => {
+            if alifRustRun_astFoldExpr((*e).v.compare.left, ctx, st) == 0 { return 0; }
+            if fold_seq((*e).v.compare.comparators, ctx, st) == 0 { return 0; }
+            alifRustRun_astFoldCompare(node, ctx, st)
+        }
+        EXPR_CALL_K => {
+            if alifRustRun_astFoldExpr((*e).v.call.func, ctx, st) == 0 { return 0; }
+            if fold_seq((*e).v.call.args, ctx, st) == 0 { return 0; }
+            let kw = (*e).v.call.keywords;
+            let n = alifRustC_astSeqLen(kw);
+            let mut i: i64 = 0;
+            while i < n {
+                let k = alifRustC_astSeqGet(kw, i) as P;
+                if !k.is_null() && alifRustC_astFoldKeyword(k, ctx, st) == 0 { return 0; }
+                i += 1;
+            }
+            1
+        }
+        EXPR_FORMATTEDVAL_K => {
+            if alifRustRun_astFoldExpr((*e).v.formattedValue.val, ctx, st) == 0 { return 0; }
+            fold_opt((*e).v.formattedValue.formatSpec, ctx, st)
+        }
+        EXPR_JOINSTR_K => fold_seq((*e).v.joinStr.vals, ctx, st),
+        EXPR_ATTRIBUTE_K => alifRustRun_astFoldExpr((*e).v.attribute.val, ctx, st),
+        EXPR_SUBSCR_K => {
+            if alifRustRun_astFoldExpr((*e).v.subScript.val, ctx, st) == 0 { return 0; }
+            if alifRustRun_astFoldExpr((*e).v.subScript.slice, ctx, st) == 0 { return 0; }
+            alifRustRun_astFoldSubScr(node, ctx, st)
+        }
+        EXPR_STAR_K => alifRustRun_astFoldExpr((*e).v.star.val, ctx, st),
+        EXPR_SLICE_K => {
+            if fold_opt((*e).v.slice.lower, ctx, st) == 0 { return 0; }
+            if fold_opt((*e).v.slice.upper, ctx, st) == 0 { return 0; }
+            fold_opt((*e).v.slice.step, ctx, st)
+        }
+        EXPR_LIST_K2 => fold_seq((*e).v.list.elts, ctx, st),
+        EXPR_TUPLE_K2 => {
+            if fold_seq((*e).v.tuple.elts, ctx, st) == 0 { return 0; }
+            alifRustRun_astFoldTuple(node, ctx, st)
+        }
+        EXPR_NAME_K => {
+            if (*e).v.name.ctx == CTX_LOAD
+                && alifRustC_astUStrEqAscii((*e).v.name.name, c"__debug__".as_ptr()) != 0
+            {
+                alifRustC_astLeaveRecursive(st);
+                let opt = alifRustC_astOptimizeLevel(st);
+                let b = alifRustC_astBoolFromLong(if opt != 0 { 0 } else { 1 });
+                return alifRustRun_astMakeConst(node, b, ctx);
+            }
+            1
+        }
+        EXPR_NAMEDEXPR_K => alifRustRun_astFoldExpr((*e).v.namedExpr.val, ctx, st),
+        EXPR_CONSTANT_K => 1,
+        _ => 1,
+    };
+    alifRustC_astLeaveRecursive(st);
+    ok
+}
+
+unsafe fn fold_comp(gens: P, ctx: P, st: P) -> c_int {
+    let n = alifRustC_astSeqLen(gens);
+    let mut i: i64 = 0;
+    while i < n {
+        let g = alifRustC_astSeqGet(gens, i) as P;
+        if !g.is_null() && alifRustC_astFoldComprehension(g, ctx, st) == 0 {
+            return 0;
+        }
+        i += 1;
     }
     1
 }

@@ -154,3 +154,18 @@ stat -c '%y %n' linuxBuild/build/alif rust-port/*/target/release/*.a
 
 **خطأ بناء:** `ALIF_REFCNTADD` غير متاح في هذه الوحدة؛ البديل `ALIF_INCREF` في
 حلقة. سجّلته لأن نفس الاسم يعمل في `ListObject.cpp` ولا يعمل هنا.
+
+## list-03: `astFold_expr` (الزائر) + `fold_tuple` + `fold_subScr`
+
+نحو ١٤٠ سطرًا مقابل ٧ جسور جديدة (`astEnterRecursive`، `astLeaveRecursive`،
+`astOptimizeLevel`، `astUStrEqAscii`، `astGetItem`، `astFoldKeyword`،
+`astFoldArguments`، `astFoldComprehension`) = **~٢٠ سطر/جسر**. الزائر كله صار
+رست: ٢٧ نوع عقدة، والقراءة من المرآة (`ExprMirror`) لا من جسور.
+
+**الدليل (تخريب قيمة على مسار مغطّى):** قلب القيمة المنطقية في فرع `__debug__`
+جعل `اطبع(__debug__)` يطبع **خطأ** بدل صح. بعد الإرجاع: صح، والبوابة
+٩١٥/٠/٠/١٠ على ٩٢٥ برنامجًا.
+
+**حدّ يجب قوله:** فرع `CALL` في ++C يعود صفرًا **بلا** `LEAVE_RECURSIVE`،
+فعدّاد العمق يبقى مرتفعًا عند الخطأ. نقلت السلوك كما هو (لم أُصلحه)، لأن النقل
+مطابقة لا إصلاح. يُسجَّل كسلوك مرجعي لا كعيب في المنقولة.
