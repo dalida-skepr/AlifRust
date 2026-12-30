@@ -232,7 +232,12 @@ int alifRustC_isTuple(AlifObject* _o) {
 	return ALIFTUPLE_CHECK(_o) ? 1 : 0;
 }
 
-// [removed duplicate: alifRustC_tupleSize lives in modules/bridges.cpp or UStrObject.cpp]
+/* حجم المترابطة: كرّته هنا لأن كرت هذا الملف هو الذي يُصرَّف مع أرشيف رست دائمًا.
+   نسخة modules/bridges.cpp لا تُصرَّف في مسار «المحلل وحده» (USE_RUST_LEXER=1)،
+   والأرشيف يُسحب فيه لأن المحلل داخله، فحذف هذه النسخة يترك الرمز غير معرَّف. */
+int64_t alifRustC_tupleSize(AlifObject* _o) {
+	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
+}
 
 // [removed duplicate: alifRustC_tupleItem lives in modules/bridges.cpp or UStrObject.cpp]
 
