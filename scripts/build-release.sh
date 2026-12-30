@@ -73,8 +73,9 @@ make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVA
 # كائنات ملف تصريف آخر، فيرفض بدل أن يسمّي كائنات ملفٍ باسم غيره.
 # الفشل (رمز بلا تعريف) يُسقط البناء؛ الرفض/التخطي (٢) يُطبع ولا يُسقطه، لأن
 # «لم يُفحص» ليس «فيه عيب» - لكنه ليس نجاحًا أيضًا.
-if [ -f scripts/check-link-closure.sh ]; then
-	bash scripts/check-link-closure.sh --profile full
+# المسار نسبي من linuxBuild: السطر أعلاه cd linuxBuild، وهذا الفحص يعمل من هناك.
+if [ -f ../scripts/check-link-closure.sh ]; then
+	bash ../scripts/check-link-closure.sh --profile full
 	rc=$?
 	if [ $rc -eq 1 ]; then
 		echo "FATAL: رمز تطلبه أرشيفات رست بلا تعريف في ربط هدفه - الربط سيفشل في مسار آخر" >&2
