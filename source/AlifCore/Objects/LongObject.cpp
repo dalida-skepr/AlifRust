@@ -1964,14 +1964,44 @@ static AlifIntT long_formatBinary(AlifObject* _aa, AlifIntT _base,
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+/* حدّ أرقام النصّ في حالة المفسّر؛ يقرأه منفذ رست في حارسين. */
+extern "C" int32_t alifRustC_fmtLongMaxStrDigits(void) {
+	return (int32_t)_alifInterpreter_get()->longState.maxStrDigits;
+}
+#endif
+
+#ifndef ALIF_RUST_RUNTIME
+/* مدخل النصّ في ++C للبناء المرجعي وحده. مسارا الكاتب والبايتات داخل
+   long_formatBinary يبقيان لـ_alifLong_formatWriter في البناءين. */
+static AlifIntT long_formatBinaryString(AlifObject* _aa, AlifIntT _base,
+	AlifIntT _alternate, AlifObject** _pOutput, AlifIntT _isAscii) {
+	return long_formatBinary(_aa, _base, _alternate, _pOutput, nullptr, nullptr,
+		nullptr, _isAscii);
+}
+#else
+extern "C" AlifObject* alifRustFormat_longFormatBinary(AlifObject*, int32_t, int32_t, int32_t);
+extern "C" AlifIntT alifRustFormat_longFormatBinaryWriter(void*, AlifObject*, int32_t, int32_t);
+extern "C" AlifObject* alifRustFormat_longToDecimalString(AlifObject*);
+extern "C" AlifIntT alifRustFormat_longToDecimalStringWriter(void*, AlifObject*);
+#endif
+
 AlifObject* _alifLong_format(AlifObject* _obj,
 	AlifIntT _base, AlifIntT _isAscii) { // 2477
 	AlifObject* str{};
 	AlifIntT err{};
 	if (_base == 10)
+#ifdef ALIF_RUST_RUNTIME
+		return alifRustFormat_longToDecimalString(_obj);
+#else
 		err = long_toDecimalStringInternal(_obj, &str, nullptr, nullptr, nullptr);
+#endif
 	else
-		err = long_formatBinary(_obj, _base, 1, &str, nullptr, nullptr, nullptr, _isAscii);
+#ifdef ALIF_RUST_RUNTIME
+		return alifRustFormat_longFormatBinary(_obj, (int32_t)_base, 1, (int32_t)_isAscii);
+#else
+		err = long_formatBinaryString(_obj, _base, 1, &str, _isAscii);
+#endif
 	if (err == -1)
 		return NULL;
 	return str;
@@ -1981,12 +2011,21 @@ AlifObject* _alifLong_format(AlifObject* _obj,
 AlifIntT _alifLong_formatWriter(AlifUStrWriter* _writer, AlifObject* _obj,
 	AlifIntT _base, AlifIntT _alternate) { // 2491
 	if (_base == 10)
+#ifdef ALIF_RUST_RUNTIME
+		return alifRustFormat_longToDecimalStringWriter(_writer, _obj);
+#else
 		return long_toDecimalStringInternal(_obj, nullptr, _writer,
 			nullptr, nullptr);
+#endif
 	else
+#ifdef ALIF_RUST_RUNTIME
+		return alifRustFormat_longFormatBinaryWriter(_writer, _obj, (int32_t)_base,
+			(int32_t)_alternate);
+#else
 		return long_formatBinary(_obj, _base, _alternate, nullptr, _writer,
 			nullptr, nullptr,
 			0 /* هذا المعامل يحدد طباعة النظام العددي بالأحرف العربية أم اللاتينية */); //* alif //* todo
+#endif
 }
 
 

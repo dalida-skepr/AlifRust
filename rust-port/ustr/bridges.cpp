@@ -126,24 +126,6 @@ void* alifRustC_objectStr(void* _obj) {
 	return (void*)alifObject_str((AlifObject*)_obj);
 }
 
-int alifRustC_writerWriteStr(void* _writer, void* _str) {
-	return alifUStrWriter_writeStr((AlifUStrWriter*)_writer, (AlifObject*)_str);
-}
-
-int alifRustC_writerWriteUnits(void* _writer, const uint32_t* _units, int64_t _len,
-		uint32_t _maxChar) {
-	AlifUStrWriter* writer = (AlifUStrWriter*)_writer;
-	if (ALIFUSTRWRITER_PREPARE(writer, (AlifSizeT)_len, _maxChar) < 0) {
-		return -1;
-	}
-	for (int64_t i = 0; i < _len; i++) {
-		if (alifUStrWriter_writeChar(writer, _units[i]) < 0) {
-			return -1;
-		}
-	}
-	return 0;
-}
-
 /* نداء واحد يعطي المؤشر والنوع معًا: الحلقة الساخنة لا تعبر الجسر لكل محرف */
 const void* alifRustC_ustrDataKind(AlifObject* _o, int* _kind) {
 	*_kind = (int)ALIFUSTR_KIND(_o);
@@ -174,9 +156,6 @@ int alifRustC_ustrCheck(AlifObject* _o) {
 	return ALIFUSTR_CHECK(_o) ? 1 : 0;
 }
 
-uint32_t alifRustC_ustrMaxChar(AlifObject* _o) {
-	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
-}
 
 /* ---- الإنشاء ---- */
 
@@ -470,6 +449,44 @@ int32_t alifRustC_ustrIsCased(uint32_t _c) {
 /* المسار الأسكي في ++C جدول 256 مدخلًا لا حلقة حساب؛ نمرّره كما هو. */
 void alifRustC_bytesLower(char* _dst, const char* _src, int64_t _len) {
 	_alifBytes_lower(_dst, _src, (AlifSizeT)_len);
+}
+
+}
+
+extern "C" {
+
+
+uint32_t alifRustC_ustrMaxChar(AlifObject* _o) {
+	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
+}
+
+void alifRustC_ustrWriteAt(AlifObject* _o, int64_t _pos, uint32_t _c) {
+	ALIFUSTR_WRITE(ALIFUSTR_KIND(_o), ALIFUSTR_DATA(_o), (AlifSizeT)_pos, (AlifUCS4)_c);
+}
+
+}
+
+extern "C" {
+
+int32_t alifRustC_ustrWriterLayout(uint64_t* _out, int32_t _n) {
+	if (_n < 11) return -1;
+	AlifUStrWriter w{};
+	_out[0] = (uint64_t)((char*)&w.buffer - (char*)&w);
+	_out[1] = (uint64_t)((char*)&w.data - (char*)&w);
+	_out[2] = (uint64_t)((char*)&w.kind - (char*)&w);
+	_out[3] = (uint64_t)((char*)&w.maxChar - (char*)&w);
+	_out[4] = (uint64_t)((char*)&w.size - (char*)&w);
+	_out[5] = (uint64_t)((char*)&w.pos - (char*)&w);
+	_out[6] = (uint64_t)((char*)&w.minLength - (char*)&w);
+	_out[7] = (uint64_t)((char*)&w.minChar - (char*)&w);
+	_out[8] = (uint64_t)((char*)&w.overAllocate - (char*)&w);
+	_out[9] = (uint64_t)((char*)&w.readOnly - (char*)&w);
+	_out[10] = (uint64_t)sizeof(AlifUStrWriter);
+	return 0;
+}
+
+int32_t alifRustC_ustrWriterPrepare(void* _w, int64_t _len, uint32_t _maxChar) {
+	return (int32_t)ALIFUSTRWRITER_PREPARE((AlifUStrWriter*)_w, (AlifSizeT)_len, (AlifUCS4)_maxChar);
 }
 
 }
