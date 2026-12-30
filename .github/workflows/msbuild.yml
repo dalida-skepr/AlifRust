@@ -374,6 +374,18 @@ jobs:
               $m = & $db.FullName /nologo /headers $f 2>$null | Select-String -Pattern "machine \((x64|x86|ARM64)\)" | Select-Object -First 1
               Write-Host ("  {0}: {1}" -f (Split-Path $f -Leaf), ($m.Line.Trim()))
             }
+
+            # آلة لكل عضو لا لكل أرشيف: dumpbin /headers على .lib يطبع ترويسة كل
+            # عضو، فأرشيف يخلط x86 مع x64 يظهر هنا لا في السطر الأول. الحقل الذي
+            # فاتنا حين سألنا عن الأرشيف كوحدة واحدة.
+            Write-Host "== machine type of every member"
+            foreach ($l in ($targets | Where-Object { $_ -like "*.lib" })) {
+              if (-not (Test-Path $l)) { continue }
+              $machines = & $db.FullName /nologo /headers $l 2>$null |
+                          Select-String -Pattern "machine \((x64|x86|ARM64)\)" |
+                          ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique
+              Write-Host ("  {0}: {1}" -f (Split-Path $l -Leaf), ($machines -join ", "))
+            }
           }
 
 
