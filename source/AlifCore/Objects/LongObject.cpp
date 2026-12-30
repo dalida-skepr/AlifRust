@@ -1047,53 +1047,18 @@ unsigned long long alifLong_asUnsignedLongLong(AlifObject* vv) { // 1540
 	return alifRustLong_asUnsignedLongLong(vv);
 }
 
-static unsigned long long _alifLong_asUnsignedLongLongMask(AlifObject* _vv) { // 1583
-	AlifLongObject* v_{};
-	unsigned long long x_{};
-	AlifSizeT i_{};
-	AlifIntT sign{};
+extern "C" unsigned long long alifRustLong_unsignedLongLongMaskOf(AlifObject*);
 
-	if (_vv == nullptr or !ALIFLONG_CHECK(_vv)) {
-		//ALIFERR_BADINTERNALCALL();
-		return (unsigned long long) - 1;
-	}
-	v_ = (AlifLongObject*)_vv;
-	if (alifLong_isCompact(v_)) {
-	#if SIZEOF_LONG_LONG < SIZEOF_SIZE_T
-		return (unsigned long long)(AlifUSizeT)alifLong_compactValue(v_);
-	#else
-		return (unsigned long long)(long long)alifLong_compactValue(v_);
-	#endif
-	}
-	i_ = _alifLong_digitCount(v_);
-	sign = alifLong_nonCompactSign(v_);
-	x_ = 0;
-	while (--i_ >= 0) {
-		x_ = (x_ << ALIFLONG_SHIFT) | v_->longValue.digit[i_];
-	}
-	return x_ * sign;
+static unsigned long long _alifLong_asUnsignedLongLongMask(AlifObject* _vv) { // 1583
+	// شوّاظ إلى alifRustLong_unsignedLongLongMaskOf (رست).
+	return alifRustLong_unsignedLongLongMaskOf(_vv);
 }
 
+extern "C" unsigned long long alifRustLong_asUnsignedLongLongMask(AlifObject*);
+
 unsigned long long alifLong_asUnsignedLongLongMask(AlifObject* _op) { // 1612
-	AlifLongObject* lo{};
-	unsigned long long val{};
-
-	if (_op == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return (unsigned long long) - 1;
-	}
-
-	if (ALIFLONG_CHECK(_op)) {
-		return _alifLong_asUnsignedLongLongMask(_op);
-	}
-
-	lo = (AlifLongObject*)_alifNumber_index(_op);
-	if (lo == nullptr)
-		return (unsigned long long) - 1;
-
-	val = _alifLong_asUnsignedLongLongMask((AlifObject*)lo);
-	ALIF_DECREF(lo);
-	return val;
+	// شوّاظ إلى alifRustLong_asUnsignedLongLongMask (رست).
+	return alifRustLong_asUnsignedLongLongMask(_op);
 }
 
 
