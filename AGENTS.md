@@ -1130,3 +1130,24 @@ usually large enough to clear the floor; say so rather than assume it.
 (`objlist41_sort`)، شغّله، وانظر الفشل بعينك؛ وإن مرّ فالتخريب وقع على دالة ميتة أو على نسخة
 أخرى من الدالة، فابحث عن الرمز المنفَّذ بـ `nm` قبل أن تستنتج أن الميزة بلا استخدام. ورقم بوابة
 لم يتحرك بعد تخريب هو سؤال عن موضع التخريب، لا دليل على أن الميزة غير مستخدمة.
+
+## A job that cannot run its check must fail, and a platform header can rename your field
+
+Two more members of the build-lies family, both found on the Windows job.
+
+**continue-on-error turns a broken job into a green one.** The Windows job carried
+it, so every failure inside it reported success to the run. The exe step printed
+`alif.exe missing, skipping` and passed, which is why windows-build looked green
+all night while producing no binary at all. A step that cannot find the thing it
+is supposed to test must fail: "missing, skipping" is a lie with a friendly face.
+When you see continue-on-error on a job whose whole purpose is verification, the
+job is not verifying anything.
+
+**A platform header can rename a field out from under you.** `TupleObject.cpp:80`
+declares `AlifObject* small[16]`. `rpcndr.h` does `#define small char`, so MSVC
+reads it as `AlifObject* char[16]` and stops with C2062/C2143. Every Windows build
+since that line landed died there. g++ on Linux has no such macro, so nothing
+local could see it. Two habits follow: a struct member named like a common English
+word (`small`, `near`, `far`, `interface`, `min`, `max`, `byte`) is a portability
+hazard, and a Windows compile failure at a line that looks perfectly ordinary is
+often a macro from a system header rather than a syntax error.
