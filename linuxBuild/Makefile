@@ -257,7 +257,10 @@ $(OBJECTS_LIBDIR)/libalif_objects.a: $(wildcard $(OBJECTS_DIR)/src/*.rs) $(OBJEC
 
 # Derived like ustr: the crate's C++ side is whatever .cpp files it holds today,
 # and the tuple family made that more than two.
-OBJECTS_CXX = $(wildcard $(OBJECTS_DIR)/*.cpp)
+# سائق alloccheck يُترجم بيد الهدف نفسه إلى شجرة الكائنات. لو بقي داخل هذا
+# النمط لدخل الثنائيَ المشحونَ ككائن ثانٍ فيه main - وهو ما حدث فعلًا حين
+# حُذف --allow-multiple-definition فظهر «multiple definition of main».
+OBJECTS_CXX = $(filter-out $(OBJECTS_DIR)/alloc-counter.cpp, $(wildcard $(OBJECTS_DIR)/*.cpp))
 OBJECTS_OBJDEPS = $(OBJECTS_CXX:.cpp=.o)
 $(OBJECTS_DIR)/%.o: $(OBJECTS_DIR)/%.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
