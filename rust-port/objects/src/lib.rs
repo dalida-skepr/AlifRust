@@ -146,3 +146,29 @@ pub unsafe extern "C" fn alifRustObjects_sliceAdjustIndices(
     }
     0
 }
+
+extern "C" {
+    fn alifRustC_objects_dkMask(dk: *mut c_void) -> u64;
+    fn alifRustC_objects_dkIndex(dk: *mut c_void, i: u64) -> AlifSizeT;
+}
+
+const DKIX_DUMMY: AlifSizeT = -2;
+
+#[inline]
+fn isUnusableSlot(ix: AlifSizeT) -> bool {
+    ix >= 0 || ix == DKIX_DUMMY
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_findEmptySlot(dk: *mut c_void, hash: u64) -> u64 {
+    let mask = alifRustC_objects_dkMask(dk);
+    let mut i = hash & mask;
+    let mut ix = alifRustC_objects_dkIndex(dk, i);
+    let mut perturb = hash;
+    while isUnusableSlot(ix) {
+        perturb >>= 5;
+        i = (i.wrapping_mul(5).wrapping_add(perturb).wrapping_add(1)) & mask;
+        ix = alifRustC_objects_dkIndex(dk, i);
+    }
+    i
+}

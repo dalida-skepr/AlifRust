@@ -883,6 +883,18 @@ static inline AlifIntT is_unusableSlot(AlifSizeT _ix) { // 1585
 	return _ix >= 0 or _ix == DKIX_DUMMY;
 }
 
+/* للجسور: `dictKeys_getIndex` و`DK_SIZE` ساكنتان/ماكرو هنا، والجسر لا يصل إليهما. */
+AlifSizeT alifDict_dkIndexAt(AlifDictKeysObject* _dk, AlifSizeT _i) {
+	return dictKeys_getIndex(_dk, _i);
+}
+
+uint64_t alifDict_dkMask(AlifDictKeysObject* _dk) {
+	return (uint64_t)DK_MASK(_dk);
+}
+
+/* ربط C: تعريف داخل جسم الدالة يورث ربط ++C فيُمانجَل، ولا يجده الرابط. */
+extern "C" int64_t alifRustObjects_findEmptySlot(void*, uint64_t);
+
 static AlifSizeT find_emptySlot(AlifDictKeysObject* _keys, AlifHashT _hash) { // 1598
 	const AlifUSizeT mask = DK_MASK(_keys);
 	AlifUSizeT i_ = _hash & mask;
@@ -891,6 +903,14 @@ static AlifSizeT find_emptySlot(AlifDictKeysObject* _keys, AlifHashT _hash) { //
 		perturb >>= PERTURB_SHIFT;
 		i_ = (i_ * 5 + perturb + 1) & mask;
 		ix_ = dictKeys_getIndex(_keys, i_);
+	}
+	/* بجوار ++C: رست يحسب الفتحة نفسها، وأي فرق يُعلن نفسه. */
+	{
+		uint64_t r = (uint64_t)alifRustObjects_findEmptySlot((void*)_keys, (uint64_t)_hash);
+		if (r != (uint64_t)i_) {
+			fprintf(stderr, "[DICT-ALONGSIDE] mismatch cpp=%llu rust=%llu\n",
+				(unsigned long long)i_, (unsigned long long)r);
+		}
 	}
 	return i_;
 }

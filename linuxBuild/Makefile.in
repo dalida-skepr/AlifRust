@@ -546,6 +546,23 @@ $(OBJECTS): $(CFG_STAMP)
 CPPFLAGS += $(addprefix ,$(INCLUDES))
 CPPFLAGS += $(RUSTPARSE_DEF)
 CPPFLAGS += $(RUSTCLI_DEF)
+CPPFLAGS += $(DICT_DEF)
+
+# USE_RUST_DICT=1: دوال القاموس المنقولة إلى رست. الحزمة هي حزمة objects نفسها،
+# لكن `DictObject.o` يدخل في `freezemodule` أيضًا، وذلك الهدف لا يحمل
+# `OBJECTS_LIBS` (تلك على سطر ربط البرنامج وحده). فالأرشيف يُضاف هنا صراحة
+# تحت هذا المفتاح، وإلا انتقل الفشل من "غير معرَّف في البرنامج" إلى "غير معرَّف
+# في freezemodule" - وهو ما حدث فعلًا.
+# لا مسافة بادئة في هذه الأسطر: المسافة البادئة تجعلها أوامر وصفة لا إسنادات.
+USE_RUST_DICT ?= 1
+ifeq ($(USE_RUST_DICT), 1)
+DICT_DEF = -DALIF_RUST_DICT=1
+DICT_LIBS = $(OBJECTS_LIBDIR)/libalif_objects.a
+else
+DICT_DEF =
+DICT_LIBS =
+endif
+
 
 
 # تقوم هذه التعليمة
@@ -611,7 +628,7 @@ $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPE
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(DICT_LIBS) $(MODULES_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 # خطوات التجميد تُنفَّذ الآن وقت البناء لا وقت قراءة الملف: `@$(shell) ...` كان
