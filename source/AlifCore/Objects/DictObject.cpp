@@ -893,7 +893,9 @@ uint64_t alifDict_dkMask(AlifDictKeysObject* _dk) {
 }
 
 /* ربط C: تعريف داخل جسم الدالة يورث ربط ++C فيُمانجَل، ولا يجده الرابط. */
+#if defined(ALIF_RUST_DICT_ALONGSIDE)
 extern "C" int64_t alifRustObjects_findEmptySlot(void*, uint64_t);
+#endif
 
 static AlifSizeT find_emptySlot(AlifDictKeysObject* _keys, AlifHashT _hash) { // 1598
 	const AlifUSizeT mask = DK_MASK(_keys);
@@ -904,7 +906,9 @@ static AlifSizeT find_emptySlot(AlifDictKeysObject* _keys, AlifHashT _hash) { //
 		i_ = (i_ * 5 + perturb + 1) & mask;
 		ix_ = dictKeys_getIndex(_keys, i_);
 	}
-	/* بجوار ++C: رست يحسب الفتحة نفسها، وأي فرق يُعلن نفسه. */
+#if defined(ALIF_RUST_DICT_ALONGSIDE)
+	/* بجوار ++C: رست يحسب الفتحة نفسها، وأي فرق يُعلن نفسه.
+	   مطفأ افتراضيًا: يكلّف نداءً على كل إدراج. يُشغَّل بـ -DALIF_RUST_DICT_ALONGSIDE. */
 	{
 		uint64_t r = (uint64_t)alifRustObjects_findEmptySlot((void*)_keys, (uint64_t)_hash);
 		if (r != (uint64_t)i_) {
@@ -912,6 +916,7 @@ static AlifSizeT find_emptySlot(AlifDictKeysObject* _keys, AlifHashT _hash) { //
 				(unsigned long long)i_, (unsigned long long)r);
 		}
 	}
+#endif
 	return i_;
 }
 
