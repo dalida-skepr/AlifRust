@@ -1353,22 +1353,29 @@ rust-port/objects/src/lib.rs`, `cargo build --release` inside
 | grep <sym>`, then `make`. At `af5441f9` that linked and gated green
 (887 passed, 0 failed, 898 programs).
 
-## Open question: cargo does not track `lib.rs` as an input
+## cargo does not track `lib.rs` as an input: closed with `build.rs`
 
-`touch` before `cargo build` fixes the symptom and is not a fix. Three times in
-one day the build reported success while linking a stale archive; the clearest
-case is `af5441f9`, where the freeze step failed with `undefined reference` to
-functions that were already in the merged `lib.rs`. Manual `touch` will not
-hold. One of two permanent answers is needed:
+Cargo does not treat a crate's sources as build inputs by default, so a merge
+that rewrites `lib.rs` (or an edit that leaves the mtime alone) can leave a
+stale archive that the build then links while reporting success. That cost three
+manual `touch` rebuilds in one day, the clearest at `af5441f9`, where the freeze
+step failed with `undefined reference` to functions that were already in the
+merged `lib.rs`.
 
-1. a `build.rs` per Rust crate that declares the dependency
-   (`cargo:rerun-if-changed=src/lib.rs`), or
-2. the Makefile running `cargo build` after touching the files that change
-   (`lib.rs` and every module it declares).
+Every crate under `rust-port/` now carries a `build.rs` that declares its whole
+source directory:
 
-Not decided yet. Until it is, every merge that touches `lib.rs` rebuilds the
-crate by hand, and the check is `nm .../libalif_objects.a | grep <sym>` before
-blaming the other branch.
+```rust
+fn main() {
+    println!("cargo:rerun-if-changed=src");
+    println!("cargo:rerun-if-changed=build.rs");
+}
+```
+
+Proven, not assumed: editing `rust-port/objects/src/lib.rs` without `touch` now
+prints `Compiling alif-objects`, and a second run with no edit prints only
+`Finished` (0.07s), so the declaration does not cause gratuitous rebuilds. The
+manual `touch` step is gone from the merge routine.
 
 ## Before blaming the entry point, check that the arguments reached it
 
