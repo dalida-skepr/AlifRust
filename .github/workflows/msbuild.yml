@@ -537,6 +537,10 @@ jobs:
             $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
             $wantN = ($want -replace [regex]::Escape($root), '<repo>' -replace [regex]::Escape($rootFwd), '<repo>')
             $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            # فاصل المسار: الملفات المتوقعة تستعمل '/'، وويندوز يطبع '\'. يُطبَّق
+            # على الطرفين معًا، فأي '' حقيقي في الخرج يبقى متساويًا على الجانبين.
+            $outN = $outN -replace '\\', '/'
+            $wantN = $wantN -replace '\\', '/'
             if ($outN.TrimEnd() -eq $wantN.TrimEnd()) {
               $pass++
               Write-Host "PASS $name"
