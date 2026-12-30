@@ -2215,6 +2215,35 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 }
                 stackPointer = stackPointer.sub(1);
             }
+            opcodes::MAP_ADD => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                // MAP_ADD: the dict sits `oparg` deep under the key and the value. The
+                // compiler emits it instead of BUILD_MAP n once 2n passes
+                // STACK_USE_GUIDELINE (Codegen.cpp 3391 and 3938, guideline 30), so every
+                // dict literal, keyword dict and dict comprehension of sixteen entries or
+                // more arrives here. The reference has no arm for it at all: the opcode
+                // does nothing, the dict is never built, and the name binds to a leftover
+                // value. This arm is a deliberate divergence - the port runs the language,
+                // the reference is broken - recorded in documents/opcode-gaps.md.
+                let v = *stackPointer.sub(1);
+                let k = *stackPointer.sub(2);
+                let dict = *stackPointer.sub(oparg + 2);
+                (*frame).stackPointer = stackPointer;
+                let dictArg = Boundary::new(dict.bits, opcode);
+                let keyArg = Boundary::new(k.bits, opcode);
+                let valueArg = Boundary::new(v.bits, opcode);
+                let err = alifRustC_eval_dictSetItem(dictArg.ptr(), keyArg.ptr(), valueArg.ptr());
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                stackRefClose(k);
+                stackRefClose(v);
+                stackPointer = stackPointer.sub(2);
+                if err != 0 {
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+            }
             opcodes::MAKE_FUNCTION => {
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);

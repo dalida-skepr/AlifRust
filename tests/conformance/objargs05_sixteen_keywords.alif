@@ -1,11 +1,11 @@
 # Sixteen keyword arguments: one past the boundary where the reference stops binding. The reference
 # raises خطأ_نوع «الكائن 'نص' غير قابل للإستدعاء» from the call itself - a spurious message, since the
 # same call with fifteen keywords, and the same call with sixteen positional arguments, both work.
-# Our build does not reach that message: the compiler builds the keyword dictionary with MAP_ADD
-# (opcode 93), which the Rust evaluator has no arm for, so it aborts. DEFECT-PIN + PORT-GAP: the
-# expected output is the reference's spurious error, and it will change when either side is fixed.
-# What should fail: nothing here is correct on either side - the value of the program is that it is
-# the only input found so far where the reference does not crash and our build still does.
+# The compiler builds that keyword dictionary with MAP_ADD, and the port implements MAP_ADD while the
+# reference does not, so the call binds correctly here and the expected output is the correct one.
+# Deliberate divergence, recorded in documents/opcode-gaps.md and listed as `deliberate` in
+# scripts/conformance_known_diffs.txt. What should fail: any keyword on the wrong parameter, a dropped
+# keyword, or a value that moves when sixteen keywords are passed in a different order.
 دالة ع(أأ=1, أب=2, أت=3, أث=4, أج=5, أح=6, أخ=7, أد=8, أذ=9, أر=10, أز=11, أس=12, أش=13, أص=14, أض=15, أط=16):
 	ارجع [أأ, أب, أت, أث, أج, أح, أخ, أد, أذ, أر, أز, أس, أش, أص, أض, أط]
 اطبع("معكوس:", ع(أط=16, أض=15, أص=14, أش=13, أس=12, أز=11, أر=10, أذ=9, أد=8, أخ=7, أح=6, أج=5, أث=4, أت=3, أب=2, أأ=1))
