@@ -29,6 +29,8 @@ const SIZET_MAX: AlifSizeT = AlifSizeT::MAX;
 const ABS_LONG_MIN: c_ulong = 1 << (c_ulong::BITS - 1);
 
 extern "C" {
+    fn alifRustC_objects_longBothAreCompact(a: *mut c_void, b: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_longSignedDigitCount(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_objects_isLong(o: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_numberIndex(o: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_decref(o: *mut c_void);
@@ -268,4 +270,43 @@ pub unsafe extern "C" fn alifRustLong_sign(vv: *mut c_void) -> AlifIntT {
         return if alifRustC_objects_longIsNegative(vv) != 0 { -1 } else { 1 };
     }
     alifRustC_objects_longNonCompactSign(vv)
+}
+
+/// `alifLong_asLong`: the `long` conversion, with the overflow turned into the error the
+/// C++ raises. The message is the C++ one, byte for byte: the traceback prints it.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_countArabicDigits(
+    a: *mut c_void,
+    size_a: AlifSizeT,
+    ndigits: AlifSizeT,
+) -> AlifSizeT {
+    let shift = alifRustC_objects_longShift();
+    let mut count: AlifSizeT = 0;
+    let mut internal_index: AlifSizeT = 0;
+    let mut offset: AlifIntT = 0;
+    let mut i: AlifSizeT = 0;
+    while i < ndigits {
+        let digit_val: u32;
+        if offset <= shift - 4 {
+            digit_val = (alifRustC_objects_longDigit(a, internal_index) >> offset) & 0xF;
+        } else {
+            let low = alifRustC_objects_longDigit(a, internal_index) >> offset;
+            let high = if internal_index + 1 < size_a {
+                alifRustC_objects_longDigit(a, internal_index + 1)
+            } else {
+                0
+            };
+            digit_val = (low | (high << (shift - offset))) & 0xF;
+        }
+        if digit_val >= 10 {
+            count += 1;
+        }
+        offset += 4;
+        if offset >= shift {
+            offset -= shift;
+            internal_index += 1;
+        }
+        i += 1;
+    }
+    count
 }
