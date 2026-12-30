@@ -1691,3 +1691,24 @@ sessions built the same code. Behaviour is proved by the gate; a restored tree i
 proved by the gate, not by an md5 that happens to match. A future reader who
 compares hashes across sessions will otherwise conclude a tree is dirty when it is
 not, or clean when nobody checked.
+
+## Removing a duplicate is not removing dead code
+
+The six `alifRustC_*` definitions deleted from `rust-port/ustr/bridges.cpp` were
+not dead. They were duplicates: `modules/bridges.o` and `UStrObject.cpp` provided
+the same symbols on the Linux link, so removing one copy changed nothing there -
+and the Windows link, which includes neither of those objects, lost all six and
+failed with LNK1120.
+
+So the deletion test proves less than it looks. It proves that **on the links you
+can build**, one provider was enough. A duplicate is safe to remove only if every
+link keeps a provider.
+
+The check for a duplicate is therefore not "does the gate stay green" but: **which
+objects define this symbol, and which of them is in every link?** A green gate on
+one platform answers that for one platform.
+
+The general form is worth running whenever a symbol's provider changes: list what
+each platform's link resolves from where, and compare. A symbol one platform needs
+and the other does not is the shape of this bug, and it is cheaper to find by
+comparison than by a red build on the platform nobody is watching.
