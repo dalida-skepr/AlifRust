@@ -1,0 +1,23 @@
+# The two forms of ترجم take different failure paths, and only one of them is a syntax error.
+# Measured: ترجم("...") with one argument on bad source raises خطأ_نظام "قام بالإرجاع بدون ضبط خطأ"
+# - the internal no-exception-set message - while ترجم("...", "<name>", "نفذ") with three arguments
+# raises the proper خطأ_نسق carrying file, line, column and source text. So the entry point's default
+# form returns without setting an exception, and the mode form works.
+# objerr04 uses the three-argument form for that reason: it is the form that reaches the syntax path.
+# What should fail: the single-argument form raising a language error instead of the internal one
+# (that would be the fix), or the three-argument form losing its location fields.
+# DEFECT-PIN: the first case below is the defect; it is pinned so a fix shows as a diff.
+دالة جرب(اسم, ع):
+	حاول:
+		ع()
+	خلل خطأ_نسق ك خ:
+		اطبع(اسم, "|نسق|", خ)
+	خلل خطأ_نظام ك خ:
+		اطبع(اسم, "|نظام|", خ)
+	خلل الخطأ ك خ:
+		اطبع(اسم, "|اخر|", نوع(خ))
+جرب("وسيط واحد", خطية: ترجم("س = 1\nص = 2 + \n"))
+جرب("ثلاثة وسائط", خطية: ترجم("س = 1\nص = 2 + \n", "<اسم>", "نفذ"))
+جرب("وضع خاطئ", خطية: ترجم("س = 1", "<اسم>", "وضع"))
+جرب("نص صحيح", خطية: ترجم("س = 1", "<اسم>", "نفذ"))
+اطبع("انتهى")
