@@ -526,6 +526,22 @@ jobs:
             } else {
               $fail++
               Write-Host "FAIL $name"
+              # اطبع الفرق نفسه، لا الاسم وحده: سطر واحد من الفرق يفرّق بين
+              # نهايات أسطر (CRLF) وبين أرقام مختلفة، وهما عطلان في مكانين
+              # مختلفين تمامًا. أول ثلاثة أسطر مختلفة فقط، مع علامة CR.
+              $oLines = ($out -split "`r?`n")
+              $wLines = ($want -split "`r?`n")
+              $shown = 0
+              for ($i = 0; $i -lt [Math]::Max($oLines.Count, $wLines.Count) -and $shown -lt 3; $i++) {
+                $o = if ($i -lt $oLines.Count) { $oLines[$i] } else { '<none>' }
+                $w = if ($i -lt $wLines.Count) { $wLines[$i] } else { '<none>' }
+                if ($o -ne $w) {
+                  $oc = $o -replace "`r", '<CR>'
+                  $wc = $w -replace "`r", '<CR>'
+                  Write-Host ("  line {0}: want [{1}] got [{2}]" -f ($i + 1), $wc, $oc)
+                  $shown++
+                }
+              }
               if ($listed -contains $name) { $regressions += $name }
             }
           }
