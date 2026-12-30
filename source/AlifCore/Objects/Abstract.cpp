@@ -77,60 +77,11 @@ AlifIntT alifObject_hasLen(AlifObject* _o) { // 79
 
 
 
+extern "C" AlifSizeT alifRustAbstract_lengthHint(AlifObject*, AlifSizeT);
+
 AlifSizeT alifObject_lengthHint(AlifObject* _o,
 	AlifSizeT _defaultValue) { // 91
-	AlifObject* hint{}, * result{};
-	AlifSizeT res{};
-	if (alifObject_hasLen(_o)) {
-		res = ALIFOBJECT_LENGTH(_o);
-		if (res < 0) {
-			AlifThread* thread = _alifThread_get();
-			if (!_alifErr_exceptionMatches(thread, _alifExcTypeError_)) {
-				return -1;
-			}
-			_alifErr_clear(thread);
-		}
-		else {
-			return res;
-		}
-	}
-	hint = _alifObject_lookupSpecial(_o, &ALIF_ID(__lengthHint__));
-	if (hint == nullptr) {
-		if (alifErr_occurred()) {
-			return -1;
-		}
-		return _defaultValue;
-	}
-	result = _alifObject_callNoArgs(hint);
-	ALIF_DECREF(hint);
-	if (result == nullptr) {
-		AlifThread* tstate = _alifThread_get();
-		if (_alifErr_exceptionMatches(tstate, _alifExcTypeError_)) {
-			_alifErr_clear(tstate);
-			return _defaultValue;
-		}
-		return -1;
-	}
-	else if (result == ALIF_NOTIMPLEMENTED) {
-		ALIF_DECREF(result);
-		return _defaultValue;
-	}
-	if (!ALIFLONG_CHECK(result)) {
-		alifErr_format(_alifExcTypeError_, "__lengthHint__ من المفترض أن تكون عدد صحيح, وليس %.100s",
-			ALIF_TYPE(result)->name);
-		ALIF_DECREF(result);
-		return -1;
-	}
-	res = alifLong_asSizeT(result);
-	ALIF_DECREF(result);
-	if (res < 0 and alifErr_occurred()) {
-		return -1;
-	}
-	if (res < 0) {
-		alifErr_format(_alifExcValueError_, "__lengthHint__() يجب أن ترجع >= 0");
-		return -1;
-	}
-	return res;
+	return alifRustAbstract_lengthHint(_o, _defaultValue);
 }
 
 AlifObject* alifObject_getItem(AlifObject* _o, AlifObject* _key) {

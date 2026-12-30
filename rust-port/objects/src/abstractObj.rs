@@ -53,6 +53,11 @@ extern "C" {
     fn alifRustC_objects_errClear();
     fn alifRustC_objects_longIsNegative(o: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_indexErr(kind: AlifIntT, exc: *mut c_void, o: *mut c_void);
+    fn alifRustC_objects_lenSlot(o: *mut c_void, out: *mut crate::AlifSizeT) -> AlifIntT;
+    fn alifRustC_objects_typeErrorMatchesAndClear() -> AlifIntT;
+    fn alifRustC_objects_lengthHintMethod(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_callNoArgs(f: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_lengthHintErr(kind: AlifIntT, o: *mut c_void);
     fn alifRustC_objects_callOneArg(f: *mut c_void, a: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_typeNotAliasError(o: *mut c_void);
 }
@@ -781,4 +786,61 @@ pub unsafe extern "C" fn alifRustAbstract_numberAsSizeT(
 
     alifRustC_objects_decref(value);
     result
+}
+
+/// تقدير الحجم: `طول()` إن وُجد، ثم `__lengthHint__`، وإلا القيمة الافتراضية.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAbstract_lengthHint(
+    o: *mut c_void,
+    defaultValue: crate::AlifSizeT,
+) -> crate::AlifSizeT {
+    use crate::AlifSizeT;
+
+    let mut res: AlifSizeT = 0;
+    if alifRustC_objects_lenSlot(o, &mut res) != 0 {
+        if res < 0 {
+            if alifRustC_objects_typeErrorMatchesAndClear() == 0 {
+                return -1;
+            }
+        } else {
+            return res;
+        }
+    }
+
+    let hint = alifRustC_objects_lengthHintMethod(o);
+    if hint.is_null() {
+        if alifRustC_objects_errOccurred() != 0 {
+            return -1;
+        }
+        return defaultValue;
+    }
+
+    let result = alifRustC_objects_callNoArgs(hint);
+    alifRustC_objects_decref(hint);
+    if result.is_null() {
+        if alifRustC_objects_typeErrorMatchesAndClear() != 0 {
+            return defaultValue;
+        }
+        return -1;
+    }
+    if result == alifRustC_objects_notImplementedBorrowed() {
+        alifRustC_objects_decref(result);
+        return defaultValue;
+    }
+    if alifRustC_objects_longCheckKind(result, 0) == 0 {
+        alifRustC_objects_lengthHintErr(0, result);
+        alifRustC_objects_decref(result);
+        return -1;
+    }
+
+    let res = alifRustC_objects_longAsSizeT(result);
+    alifRustC_objects_decref(result);
+    if res < 0 && alifRustC_objects_errOccurred() != 0 {
+        return -1;
+    }
+    if res < 0 {
+        alifRustC_objects_lengthHintErr(1, core::ptr::null_mut());
+        return -1;
+    }
+    res
 }

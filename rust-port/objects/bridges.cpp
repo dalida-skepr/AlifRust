@@ -590,3 +590,44 @@ extern "C" {
 		}
 	}
 }
+
+// ---- تقدير الحجم (`__lengthHint__`) ------------------------------------------
+extern "C" {
+	AlifIntT alifRustC_objects_lenSlot(AlifObject* _o, AlifSizeT* _out) {
+		if (!alifObject_hasLen(_o)) {
+			return 0;
+		}
+		*_out = ALIFOBJECT_LENGTH(_o);
+		return 1;
+	}
+
+	// 1 إن كان الخطأ المرفوع من النوع، ويُمسح في الحالتين كما في ++C.
+	AlifIntT alifRustC_objects_typeErrorMatchesAndClear(void) {
+		AlifThread* t = _alifThread_get();
+		if (!_alifErr_exceptionMatches(t, _alifExcTypeError_)) {
+			return 0;
+		}
+		_alifErr_clear(t);
+		return 1;
+	}
+
+	AlifObject* alifRustC_objects_lengthHintMethod(AlifObject* _o) {
+		return _alifObject_lookupSpecial(_o, &ALIF_ID(__lengthHint__));
+	}
+
+	AlifObject* alifRustC_objects_callNoArgs(AlifObject* _f) {
+		return alifObject_callNoArgs(_f);
+	}
+
+	// 0: النوع ليس عددًا صحيحًا (على `_o`)، 1: القيمة سالبة
+	void alifRustC_objects_lengthHintErr(AlifIntT _kind, AlifObject* _o) {
+		if (_kind == 0) {
+			alifErr_format(_alifExcTypeError_,
+				"__lengthHint__ من المفترض أن تكون عدد صحيح, وليس %.100s",
+				ALIF_TYPE(_o)->name);
+		}
+		else {
+			alifErr_format(_alifExcValueError_, "__lengthHint__() يجب أن ترجع >= 0");
+		}
+	}
+}
