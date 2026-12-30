@@ -1287,3 +1287,12 @@ it with a baseline kept in the workflow:
   after, the same way it quotes the benchmark. A benchmark measures seven
   programs; the gate runs the whole corpus, and it is the cheaper of the two
   signals to collect.
+- The gate builds with `scripts/build-release.sh --clean`, the same script that
+  produces the shipped artifact, and it runs only after `linux-build` succeeds.
+  A gate that builds a different binary tests something nobody ships: run
+  52714961005 was green in the gate at 882/0/0 while `linux-build` was red in the
+  same tree, because the two built differently, and the freeze-module link was
+  broken in the one that ships.
+- A baseline recorded against a different build is not a baseline. When the
+  build itself changes, the constant goes back to zero (unset), the next green
+  run's number becomes the new one, and a commit says so.

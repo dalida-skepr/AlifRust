@@ -322,6 +322,11 @@ jobs:
   # Three configurations, no tests, one runner. It is the cheapest thing in this
   # workflow and it is the one that would have caught the whole afternoon.
   gate:
+    # لا بوابة على بناء أحمر: تشغيل 52714961005 أعطى بوابة خضراء 882/0/0 وجانب
+    # لينكس أحمر في الشجرة نفسها، لأن كل واحد منهما يبني نسخته. البوابة تُبنى
+    # الآن بسكربت الإصدار نفسه (build-release.sh) وبعد نجاح linux-build، فلا
+    # تُقاس إلا الشجرة التي تُشحن ولا تعلن أخضر فوق بناء ساقط.
+    needs: linux-build
     # البوابة على main، لا في تقرير كل حارة. الليلة أظهرت أربعة أ greens كاذبة:
     # نسخة دافئة، وبناء استأنف كائنات قديمة، ووظيفة continue-on-error تعلن النجاح
     # وهي لا تنتج ثنائيًا، وعدّاءان بديلان بأخطائهما. كلها كان سيكشفها فحص واحد
@@ -355,12 +360,14 @@ jobs:
           echo "reference verified: $got, $(stat -c%s linuxBuild/build/alif_cpp) bytes"
 
       - name: build the shipped profile
-        working-directory: ./linuxBuild
+        # السكربت نفسه الذي يبني المُصدَر (scripts/build-release.sh)، لا أمر make
+        # شبيه به: بوابة تبني بناءً مختلفًا تقيس ثنائيًا لا يُشحن. و--clean لأن
+        # البوابة على عدّاء جديد: الاستئناف هنا لا معنى له.
         run: |
           set -eu
-          ./configure
-          make -j"$(nproc)" release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 \
-            USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1
+          cd linuxBuild && ./configure
+          cd ..
+          bash scripts/build-release.sh --clean
 
       - name: the corpus, in two shards
         run: |
@@ -397,12 +404,19 @@ jobs:
           # الأساس ٢٤١٠٠ مللي: 0e64b1ae على ubuntu-22.04، من خطوة الشرائح نفسها.
           # يُحدَّث بقصد في التزام يذكر السبب، لا تلقائيًا: أساس يتحرك وحده لا
           # يكشف انحرافًا.
-          gate_base_ms=24100
-          gate_dev=$(awk -v a="$gate_ms" -v b="$gate_base_ms" 'BEGIN{printf "%+.1f", (a-b)*100/b}')
+          # صفر = لا أساس بعد: يُطبع الزمن ولا تُقارن، ويُكتب الرقم في التزام يذكر
+          # من أين جاء. الأساس القديم ٢٤١٠٠ مللي كان لبناء make لا لبناء الإصدار،
+          # ومقارنة بناءين مختلفين أسوأ من عدم المقارنة.
+          gate_base_ms=0
           echo "gate: $total_pass passed, $total_fail failed, $total_regress port regressions"
-          echo "gate wall: ${gate_s}s against baseline $(awk -v b="$gate_base_ms" 'BEGIN{printf "%.1f", b/1000}')s (${gate_dev}%)"
-          if awk -v d="$gate_dev" 'BEGIN{exit !((d+0>5)||(d+0<-5))}'; then
-            echo "::warning ::gate wall time moved ${gate_dev}% against the ${gate_base_ms}ms baseline - a slowdown on a hot path shows here first"
+          if [ "$gate_base_ms" -gt 0 ]; then
+            gate_dev=$(awk -v a="$gate_ms" -v b="$gate_base_ms" 'BEGIN{printf "%+.1f", (a-b)*100/b}')
+            echo "gate wall: ${gate_s}s against baseline $(awk -v b="$gate_base_ms" 'BEGIN{printf "%.1f", b/1000}')s (${gate_dev}%)"
+            if awk -v d="$gate_dev" 'BEGIN{exit !((d+0>5)||(d+0<-5))}'; then
+              echo "::warning ::gate wall time moved ${gate_dev}% against the ${gate_base_ms}ms baseline - a slowdown on a hot path shows here first"
+            fi
+          else
+            echo "gate wall: ${gate_s}s (no baseline recorded yet - this run's number becomes it)"
           fi
           if [ "$total_fail" -ne 0 ]; then
             echo "::error ::the corpus has $total_fail failure(s)"
