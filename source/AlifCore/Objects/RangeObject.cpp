@@ -133,42 +133,22 @@ static AlifObject* range_vectorCall(AlifObject* rangeType, AlifObject* const* ar
 
 
 
+// Bodies of this half of the family now live in rust-port/objects/src/range.rs. Both
+// functions below are forwarders: one call and a return, no logic. The object builders
+// (make_rangeObject, range_fromArray, range_iter, range_reverse, fast_rangeIter,
+// rangeIter_next, longRangeIter_next, validate_step, compute_rangeLength) stay here because
+// they allocate, and the four type objects are data.
+extern "C" {
+	unsigned long alifRustRange_lenOfRange(long, long, long);
+	long alifRustRange_computeLengthLong(AlifObject*, AlifObject*, AlifObject*);
+}
+
 static unsigned long get_lenOfRange(long, long, long); // 176
 
-static long compute_rangeLengthLong(AlifObject* start,
-	AlifObject* stop, AlifObject* step) { // 183
-	AlifIntT overflow = 0;
-
-	long long_start = alifLong_asLongAndOverflow(start, &overflow);
-	if (overflow) {
-		return -2;
-	}
-	if (long_start == -1 and alifErr_occurred()) {
-		return -1;
-	}
-	long long_stop = alifLong_asLongAndOverflow(stop, &overflow);
-	if (overflow) {
-		return -2;
-	}
-	if (long_stop == -1 and alifErr_occurred()) {
-		return -1;
-	}
-	long long_step = alifLong_asLongAndOverflow(step, &overflow);
-	if (overflow) {
-		return -2;
-	}
-	if (long_step == -1 and alifErr_occurred()) {
-		return -1;
-	}
-
-	unsigned long ulen = get_lenOfRange(long_start, long_stop, long_step);
-	if (ulen > (unsigned long)LONG_MAX) {
-		/* length too large for a long */
-		return -2;
-	}
-	else {
-		return (long)ulen;
-	}
+static long compute_rangeLengthLong(AlifObject* _start,
+	AlifObject* _stop, AlifObject* _step) { // 183
+	// شوّاظ إلى alifRustRange_computeLengthLong (رست).
+	return alifRustRange_computeLengthLong(_start, _stop, _step);
 }
 
 
@@ -317,12 +297,8 @@ AlifTypeObject _alifRangeIterType_ = { // 896
 
 
 static unsigned long get_lenOfRange(long _lo, long _hi, long _step) { // 932
-	if (_step > 0 and _lo < _hi)
-		return 1UL + (_hi - 1UL - _lo) / _step;
-	else if (_step < 0 and _lo > _hi)
-		return 1UL + (_lo - 1UL - _hi) / (0UL - _step);
-	else
-		return 0UL;
+	// شوّاظ إلى alifRustRange_lenOfRange (رست).
+	return alifRustRange_lenOfRange(_lo, _hi, _step);
 }
 
 

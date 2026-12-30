@@ -493,3 +493,15 @@ extern "C" {
 	// مستعار: ++C كان يُعيد ALIF_NOTIMPLEMENTED بلا مرجع جديد، والمفرد خالد.
 	AlifObject* alifRustC_objects_notImplementedBorrowed() { return ALIF_NOTIMPLEMENTED; }
 }
+
+// RangeObject.cpp: the length arithmetic reads two things and allocates nothing, so these
+// are readers, not builders. `alifLong_asLongAndOverflow` sets the error itself; the bridge
+// only reports it, so the Rust side never has to know which exception was raised.
+extern "C" {
+	long alifRustC_objects_longAsLongAndOverflow(AlifObject* _o, AlifIntT* _overflow) {
+		return alifLong_asLongAndOverflow(_o, _overflow);
+	}
+	AlifIntT alifRustC_objects_errOccurred() {
+		return alifErr_occurred() != 0 ? 1 : 0;
+	}
+}
