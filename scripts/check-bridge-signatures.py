@@ -60,9 +60,14 @@ def main():
                 defs += 1
                 seen.setdefault(name, []).append((rel, sig))
 
-    clashes = {n: v for n, v in seen.items() if len({s for _, s in v}) > 1}
+    # التكرار المتماثل أيضًا عيب: نفس الاسم في ملفين يعني تعريفين في نفس الهدف،
+    # ولينكس يمرّره بـ--allow-multiple-definition بينما ويندوز يعطي LNK2005.
+    # كل انقسام ملف ينتج هذا الصنف، فالحارس يمسكه بالاسم لا بالتوقيع.
+    clashes = {n: v for n, v in seen.items()
+               if len({s for _, s in v}) > 1 or len({rel for rel, _ in v}) > 1}
     if clashes:
-        print('FATAL: %d symbol(s) defined with different signatures:' % len(clashes),
+        print('FATAL: %d symbol(s) defined in more than one file (or with different '
+              'signatures):' % len(clashes),
               file=sys.stderr)
         for name in sorted(clashes):
             print('  %s' % name, file=sys.stderr)
