@@ -30,6 +30,7 @@ extern "C" {
 	AlifVarObject* alifRustObjects_objectInitVar(AlifVarObject*, AlifTypeObject*, AlifSizeT);
 	AlifObject* alifRustObjects_objectNew(AlifTypeObject*);
 	void alifRustObjects_newReference(AlifObject*);
+	AlifSizeT alifRustObjects_objectHash(AlifObject*);
 }
 
 void alif_decRefSharedDebug(AlifObject* _obj,
@@ -413,17 +414,9 @@ AlifHashT alifObject_hashNotImplemented(AlifObject* _v) { // 1059
 	return -1;
 }
 
-AlifHashT alifObject_hash(AlifObject* _v) { // 1067
-	AlifTypeObject* tp_ = ALIF_TYPE(_v);
-	if (tp_->hash != nullptr)
-		return (*tp_->hash)(_v);
-	if (!alifType_isReady(tp_)) {
-		if (alifType_ready(tp_) < 0)
-			return -1;
-		if (tp_->hash != nullptr)
-			return (*tp_->hash)(_v);
-	}
-	return alifObject_hashNotImplemented(_v);
+AlifHashT alifObject_hash(AlifObject* _v) {
+	// شوّاظ إلى alifRustObjects_objectHash (رست).
+	return alifRustObjects_objectHash(_v);
 }
 
 AlifObject* alifObject_getAttrString(AlifObject* _v, const char* _name) { // 1088
@@ -1407,5 +1400,24 @@ extern "C" {
 	void alifRustC_objects_setRefShared(AlifObject* _op, AlifSizeT _v) { _op->refShared = _v; }
 	void alifRustC_objects_refTraceCreate(AlifObject* _op) {
 		_ALIFREFTRACERTRACK(_op, AlifRefTracerEvent_::Alif_RefTracer_Create);
+	}
+}
+
+extern "C" {
+	AlifObject* alifRustC_objects_typeOf(AlifObject* _o) { return (AlifObject*)ALIF_TYPE(_o); }
+	const void* alifRustC_objects_typeHashSlot(AlifObject* _tp) {
+		return (const void*)((AlifTypeObject*)_tp)->hash;
+	}
+	AlifSizeT alifRustC_objects_callHash(AlifObject* _tp, AlifObject* _o) {
+		return (AlifSizeT)(*((AlifTypeObject*)_tp)->hash)(_o);
+	}
+	AlifIntT alifRustC_objects_typeIsReady(AlifObject* _tp) {
+		return alifType_isReady((AlifTypeObject*)_tp) ? 1 : 0;
+	}
+	AlifIntT alifRustC_objects_typeReady(AlifObject* _tp) {
+		return alifType_ready((AlifTypeObject*)_tp);
+	}
+	AlifSizeT alifRustC_objects_hashNotImplemented(AlifObject* _o) {
+		return alifObject_hashNotImplemented(_o);
 	}
 }

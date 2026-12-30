@@ -1817,3 +1817,35 @@ pub unsafe extern "C" fn alifRustObjects_newReference(op: *mut c_void) {
     // still called: the hook is part of the contract, not of the current build.
     alifRustC_objects_refTraceCreate(op);
 }
+
+// The hash dispatcher. The work is in each type's own `hash` slot; what moves here is
+// the order the reference asks in: slot if present, else ready the type and ask again,
+// else the not-implemented error. 823 programs reach it and the call count is 230,000,
+// so this is a dispatcher on a hot path rather than a leaf.
+extern "C" {
+    fn alifRustC_objects_typeOf(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_typeHashSlot(tp: *mut c_void) -> *const c_void;
+    fn alifRustC_objects_callHash(tp: *mut c_void, o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_typeIsReady(tp: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_typeReady(tp: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_hashNotImplemented(o: *mut c_void) -> AlifSizeT;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectHash(v: *mut c_void) -> AlifSizeT {
+    let tp = alifRustC_objects_typeOf(v);
+    if !alifRustC_objects_typeHashSlot(tp).is_null() {
+        return alifRustC_objects_callHash(tp, v);
+    }
+    // Not ready yet: ready it and ask once more. A type that is readied here can gain a
+    // hash slot, and a type that cannot be readied reports its own failure as -1.
+    if alifRustC_objects_typeIsReady(tp) == 0 {
+        if alifRustC_objects_typeReady(tp) < 0 {
+            return -1;
+        }
+        if !alifRustC_objects_typeHashSlot(tp).is_null() {
+            return alifRustC_objects_callHash(tp, v);
+        }
+    }
+    alifRustC_objects_hashNotImplemented(v)
+}
