@@ -31,6 +31,8 @@ extern "C" {
     fn alifRustC_ustrLatin1Char(ch: u8) -> P;
     fn alifRustC_ustrSetFirst2Byte(o: P, ch: u32);
     fn alifRustC_ustrSetFirst4Byte(o: P, ch: u32);
+    fn alifRustC_ustrReadChar(o: P, i: i64) -> u32;
+    fn alifRustC_ustrWriteChar(o: P, i: i64, ch: u32);
     fn alifRustC_ustrData(o: P) -> *const c_void;
     fn alifRustC_ustrDataMut(o: P) -> *mut c_void;
     fn alifRustC_systemError() -> *mut c_void;
@@ -583,6 +585,59 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
 /// خطأ نظام آخر، و`nullptr` مع صفر هو النص الفارغ، وما عدا ذلك فكّ UTF-8.
 /// حرف واحد كنص: أقل من ٢٥٦ يأتي من كاش latin-1 في C (بدائية تمثيل)، وما فوقه
 /// يُبنى بطول ١ ثم تُكتب أول خانة بحسب نوع التمثيل. المنطق هنا لا في C.
+/// حدّ النوع الذي يُنهي حساب أكبر محرف: نفس `kind_maxCharLimit` في ++C.
+fn kind_max_char_limit(kind: i32) -> u32 {
+    match kind {
+        1 => 0x80,
+        2 => 0x100,
+        _ => 0x10000,
+    }
+}
+
+/// الحالة العامة لشريحة النص: خطوة لا تساوي ١. الحلقة هنا لا في ++C، ومعه
+/// اختيار أكبر محرف (الذي يحدّد نوع تمثيل الناتج) والكتابة بموضعها.
+/// الدليل: تخريب `cur += step` ← `cur += 1` أسقط ١٦ برنامجًا قبل النقل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_sliceStep(
+    self_: P,
+    start: i64,
+    slicelength: i64,
+    step: i64,
+) -> P {
+    let mut max_char: u32 = 0;
+    if alifRustC_ustrIsAscii(self_) == 0 {
+        let kind_limit = kind_max_char_limit(alifRustC_ustrKind(self_));
+        let mut cur = start;
+        let mut i: i64 = 0;
+        while i < slicelength {
+            let ch = alifRustC_ustrReadChar(self_, cur);
+            if ch > max_char {
+                max_char = ch;
+                if max_char >= kind_limit {
+                    break;
+                }
+            }
+            cur += step;
+            i += 1;
+        }
+    } else {
+        max_char = 127;
+    }
+    let result = alifRustC_ustrNew(slicelength, max_char);
+    if result.is_null() {
+        return null_mut();
+    }
+    let mut cur = start;
+    let mut i: i64 = 0;
+    while i < slicelength {
+        let ch = alifRustC_ustrReadChar(self_, cur);
+        alifRustC_ustrWriteChar(result, i, ch);
+        cur += step;
+        i += 1;
+    }
+    result
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustUStr_char(ch: u32) -> P {
     if ch < 256 {
