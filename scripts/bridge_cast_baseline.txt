@@ -2,7 +2,7 @@
 # الحارس scripts/check-bridge-widths.py: العدد لا يزيد، وأي موضع جديد يُسقط الفحص.
 # السبب الموحّد: قيد واجهة ++C نفسها - `alifBit_length` يأخذ `unsigned long`، فلا
 # توجد اليوم دالة ٦٤ بت تقيس طول البتات. القيم فوق ٢^٣١ تُقاس خطأ على MSVC (بند مفتوح).
-rust-port/compiler/bridges_extra_gen.cpp 1 alifRustC_Main_alifList_new: مؤشر إلى long، يحتاج جوابًا
-rust-port/modules/bridges.cpp 1 alifRustC_bitLength: قيد alifBit_length(unsigned long)
+rust-port/compiler/bridges_extra_gen.cpp 1 alifRustC_Main_alifList_new: لا قصّ - alifList_new يأخذ AlifSizeT (٦٤ بت)؛ إشارة الكاشف من نافذة الجسم
+rust-port/modules/bridges.cpp 1 alifRustC_bitLength: وُسّع alifBit_length إلى unsigned long long في 40baaf20+1 - السطر باقٍ للعدّ
 rust-port/modules/time_def.cpp 1 alifRustC_clockNanosleepAbs: tv_nsec < ١e٩ دائمًا، لا قصّ
-rust-port/objects/bridges_numeric.cpp 1 alifRustC_objects_bitLength: قيد alifBit_length(unsigned long)
+rust-port/objects/bridges_numeric.cpp 1 alifRustC_objects_bitLength: وُسّع alifBit_length - السطر باقٍ للعدّ

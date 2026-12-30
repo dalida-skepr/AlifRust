@@ -417,7 +417,7 @@ AlifIntT _alifLong_sign(AlifObject* _vv) { // 772
 static AlifIntT bit_lengthDigit(digit _x) { // 813
 	static_assert(ALIFLONG_SHIFT <= sizeof(unsigned long) * 8,
 		"الرقم أكبر من قيمة unsigned long");
-	return alifBit_length((unsigned long)_x);
+	return alifBit_length((unsigned long long)_x);
 }
 
 extern "C" int64_t alifRustLong_numBits(AlifObject*);

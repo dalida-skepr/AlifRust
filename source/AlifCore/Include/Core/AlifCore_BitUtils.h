@@ -27,7 +27,7 @@ _alif_bswap32(uint32_t word) { // 48
 
 
 
-static inline AlifIntT alifBit_length(unsigned long x) { // 145
+static inline AlifIntT alifBit_length(unsigned long long x) { // 145
 #if (defined(__clang__) or defined(__GNUC__))
 	if (x != 0) {
 		return (int)sizeof(unsigned long) * 8 - __builtin_clzl(x);

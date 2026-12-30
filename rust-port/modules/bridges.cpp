@@ -290,7 +290,7 @@ int alifRustC_moduleAddType(AlifObject* _module, AlifObject* _type) {
 /* ---- متفرقات ---- */
 
 int alifRustC_bitLength(uint64_t _v) {
-	return (int)alifBit_length((unsigned long)_v);
+	return (int)alifBit_length((unsigned long long)_v);
 }
 
 int alifRustC_errno(void) {
