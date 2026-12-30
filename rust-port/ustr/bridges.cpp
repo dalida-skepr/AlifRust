@@ -155,6 +155,22 @@ int alifRustC_ustrCheck(AlifObject* _o) {
 }
 
 
+/* ---- الحرف الواحد ---- */
+
+/* الكاش والنوع والكتابة في أول خانة: ثلاث بدائيات تمثيل، لا منطق. القرار
+   (أقل من ٢٥٦؟ أي نوع؟ أي خانة؟) صار في رست في alifRustUStr_char. */
+AlifObject* alifRustC_ustrLatin1Char(unsigned char _ch) {
+	return ALIF_LATIN1_CHR(_ch);
+}
+
+void alifRustC_ustrSetFirst2Byte(AlifObject* _o, uint32_t _ch) {
+	ALIFUSTR_2BYTE_DATA(_o)[0] = (AlifUCS2)_ch;
+}
+
+void alifRustC_ustrSetFirst4Byte(AlifObject* _o, uint32_t _ch) {
+	ALIFUSTR_4BYTE_DATA(_o)[0] = (AlifUCS4)_ch;
+}
+
 /* ---- الإنشاء ---- */
 
 AlifObject* alifRustC_ustrNew(int64_t _len, uint32_t _maxChar) {

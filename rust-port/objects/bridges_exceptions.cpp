@@ -15,4 +15,33 @@ extern "C" {
 		_out[6] = offsetof(AlifBaseExceptionObject, suppressContext);
 		_out[7] = sizeof(AlifObject);
 	}
+
+	// The tuple macros are the authority on a tuple's layout; Rust asks through these rather
+	// than mirroring a layout it does not own.
+	long long alifRustC_excTupleSize(AlifObject* _t) {
+		return (long long)ALIFTUPLE_GET_SIZE(_t);
+	}
+	AlifObject* alifRustC_excTupleItem(AlifObject* _t, long long _i) {
+		return ALIFTUPLE_GET_ITEM(_t, (AlifSizeT)_i);
+	}
+	// `alifObject_str` and `alif_getConstant` are C++ linkage; Rust reaches them through these.
+	AlifObject* alifRustC_excObjectStr(AlifObject* _o) {
+		return alifObject_str(_o);
+	}
+	AlifObject* alifRustC_excObjectRepr(AlifObject* _o) {
+		return alifObject_repr(_o);
+	}
+	AlifObject* alifRustC_excConstant(unsigned int _c) {
+		return alif_getConstant((AlifUIntT)_c);
+	}
+	// The ImportError layout and the ustr check stay in C++: Rust asks, it does not mirror.
+	AlifObject* alifRustC_excImportMsg(AlifObject* _o) {
+		return ((AlifImportErrorObject*)_o)->msg;
+	}
+	int alifRustC_excUStrCheckExact(AlifObject* _o) {
+		return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0;
+	}
+	unsigned int alifRustC_excEmptyStrConstant(void) {
+		return (unsigned int)ALIF_CONSTANT_EMPTY_STR;
+	}
 }

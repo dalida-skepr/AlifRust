@@ -516,3 +516,162 @@ extern "C" {
 /* تعريفات المفاتيح النصية والخالد انتقلت إلى bridges_abstract.cpp في الانقسام،
    وبقيت هنا أيضًا: لينكس يمرّرها بـ--allow-multiple-definition، وويندوز يراها
    LNK2005 (١٨ خطأ في FreezeModule/AlifCore). الانقسام ينقل ولا ينسخ. */
+
+
+// ---- tuple() ----------------------------------------------------------------
+extern "C" {
+	AlifIntT alifRustC_objects_tupleCheckExact(AlifObject* _o) { return ALIFTUPLE_CHECKEXACT(_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_listCheckExact(AlifObject* _o) { return ALIFLIST_CHECKEXACT(_o) ? 1 : 0; }
+	AlifObject* alifRustC_objects_listAsTuple(AlifObject* _o) { return alifList_asTuple(_o); }
+	AlifObject* alifRustC_objects_getIter(AlifObject* _o) { return alifObject_getIter(_o); }
+	AlifSizeT alifRustC_objects_lengthHint(AlifObject* _o, AlifSizeT _d) { return alifObject_lengthHint(_o, _d); }
+	AlifObject* alifRustC_objects_tupleNew(AlifSizeT _n) { return alifTuple_new(_n); }
+	AlifIntT alifRustC_objects_tupleResize(AlifObject** _res, AlifSizeT _n) { return _alifTuple_resize(_res, _n); }
+	void alifRustC_objects_tupleSetItem(AlifObject* _t, AlifSizeT _i, AlifObject* _v) {
+		ALIFTUPLE_SET_ITEM(_t, _i, _v);
+	}
+	AlifObject* alifRustC_objects_iterNext(AlifObject* _it) { return alifIter_next(_it); }
+}
+
+// ---- __مؤشر__ وفهرس الحجم -----------------------------------------------------
+extern "C" {
+	// 0 = ALIFLONG_CHECK, 1 = ALIFLONG_CHECKEXACT
+	AlifIntT alifRustC_objects_longCheckKind(AlifObject* _o, AlifIntT _kind) {
+		return (_kind == 1 ? (ALIFLONG_CHECKEXACT(_o) ? 1 : 0) : (ALIFLONG_CHECK(_o) ? 1 : 0));
+	}
+
+	AlifObject* alifRustC_objects_numberIndexSlot(AlifObject* _o) {
+		return ALIF_TYPE(_o)->asNumber->index(_o);
+	}
+
+	AlifObject* alifRustC_objects_longCopy(AlifObject* _o) {
+		return (AlifObject*)_alifLong_copy((AlifLongObject*)_o);
+	}
+
+	AlifSizeT alifRustC_objects_longAsSizeT(AlifObject* _o) { return alifLong_asSizeT(_o); }
+
+	AlifObject* alifRustC_objects_threadErrObj(void) { return _alifErr_occurred(_alifThread_get()); }
+
+	AlifIntT alifRustC_objects_givenExceptionMatchesOverflow(AlifObject* _e) {
+		return alifErr_givenExceptionMatches(_e, _alifExcOverflowError_) ? 1 : 0;
+	}
+
+	void alifRustC_objects_errClear(void) { _alifErr_clear(_alifThread_get()); }
+
+	// 0: ليس عددًا صحيحًا، 1: __مؤشر__ أعاد نوعًا غير صحيح، 2: لا يتسع لفهرس (على `exc`)
+	void alifRustC_objects_indexErr(AlifIntT _kind, AlifObject* _exc, AlifObject* _o) {
+		switch (_kind) {
+			case 0:
+				alifErr_format(_alifExcTypeError_,
+					"'%.200s' الكائن ليس من نوع عدد صحيح ", ALIF_TYPE(_o)->name);
+				break;
+			case 1:
+				alifErr_format(_alifExcTypeError_,
+					"__مؤشر__ لم يقم بإرجاع عدد صحيح (النوع %.200s)", ALIF_TYPE(_o)->name);
+				break;
+			default:
+				_alifErr_format(_alifThread_get(), _exc,
+					"cannot fit '%.200s' into an index-sized integer", ALIF_TYPE(_o)->name);
+				break;
+		}
+	}
+}
+
+// ---- تقدير الحجم (`__lengthHint__`) ------------------------------------------
+extern "C" {
+	AlifIntT alifRustC_objects_lenSlot(AlifObject* _o, AlifSizeT* _out) {
+		if (!alifObject_hasLen(_o)) {
+			return 0;
+		}
+		*_out = ALIFOBJECT_LENGTH(_o);
+		return 1;
+	}
+
+	// 1 إن كان الخطأ المرفوع من النوع، ويُمسح في الحالتين كما في ++C.
+	AlifIntT alifRustC_objects_typeErrorMatchesAndClear(void) {
+		AlifThread* t = _alifThread_get();
+		if (!_alifErr_exceptionMatches(t, _alifExcTypeError_)) {
+			return 0;
+		}
+		_alifErr_clear(t);
+		return 1;
+	}
+
+	AlifObject* alifRustC_objects_lengthHintMethod(AlifObject* _o) {
+		return _alifObject_lookupSpecial(_o, &ALIF_ID(__lengthHint__));
+	}
+
+	AlifObject* alifRustC_objects_callNoArgs(AlifObject* _f) {
+		return alifObject_callNoArgs(_f);
+	}
+
+	// 0: النوع ليس عددًا صحيحًا (على `_o`)، 1: القيمة سالبة
+	void alifRustC_objects_lengthHintErr(AlifIntT _kind, AlifObject* _o) {
+		if (_kind == 0) {
+			alifErr_format(_alifExcTypeError_,
+				"__lengthHint__ من المفترض أن تكون عدد صحيح, وليس %.100s",
+				ALIF_TYPE(_o)->name);
+		}
+		else {
+			alifErr_format(_alifExcValueError_, "__lengthHint__() يجب أن ترجع >= 0");
+		}
+	}
+}
+
+// ---- المخزن (AlifBuffer) ------------------------------------------------------
+extern "C" {
+	void alifRustC_objects_bufferOffsets(size_t* _out) {
+		_out[0] = offsetof(AlifBuffer, buf);
+		_out[1] = offsetof(AlifBuffer, obj);
+		_out[2] = offsetof(AlifBuffer, len);
+		_out[3] = offsetof(AlifBuffer, itemSize);
+		_out[4] = offsetof(AlifBuffer, readonly);
+		_out[5] = offsetof(AlifBuffer, nDim);
+		_out[6] = offsetof(AlifBuffer, format);
+		_out[7] = offsetof(AlifBuffer, shape);
+		_out[8] = offsetof(AlifBuffer, strides);
+		_out[9] = offsetof(AlifBuffer, subOffsets);
+		_out[10] = offsetof(AlifBuffer, internal);
+	}
+
+	void alifRustC_objects_bufConsts(unsigned long long* _out) {
+		_out[0] = ALIFBUF_SIMPLE;
+		_out[1] = ALIFBUF_READ;
+		_out[2] = ALIFBUF_WRITE;
+		_out[3] = ALIFBUF_WRITABLE;
+		_out[4] = ALIFBUF_FORMAT;
+		_out[5] = ALIFBUF_ND;
+		_out[6] = ALIFBUF_STRIDES;
+	}
+
+	void alifRustC_objects_bufferReleaseProcs(AlifObject* _obj, AlifBuffer* _view) {
+		AlifBufferProcs* pb = ALIF_TYPE(_obj)->asBuffer;
+		if (pb and pb->releaseBuffer) {
+			pb->releaseBuffer(_obj, _view);
+		}
+	}
+}
+
+// ---- توريث الأصناف -----------------------------------------------------------
+extern "C" {
+	// انتقلت من Abstract.cpp: كانت ساكنة، وهدف `freezemodule` لا يربط Abstract.o.
+	AlifObject* _alifAbstract_getBases(AlifObject* _cls) {
+		AlifObject* bases{};
+		(void)alifObject_getOptionalAttr(_cls, &ALIF_ID(__bases__), &bases);
+		if (bases != nullptr and !ALIFTUPLE_CHECK(bases)) {
+			ALIF_DECREF(bases);
+			return nullptr;
+		}
+		return bases;
+	}
+
+	AlifObject* alifRustC_objects_abstractGetBases(AlifObject* _o) {
+		return _alifAbstract_getBases(_o);
+	}
+
+	AlifIntT alifRustC_objects_enterRecursiveCall(const char* _name) {
+		return _alif_enterRecursiveCall(_name) ? 1 : 0;
+	}
+
+	void alifRustC_objects_leaveRecursiveCall(void) { _alif_leaveRecursiveCall(); }
+}
