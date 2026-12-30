@@ -46,7 +46,12 @@ extern "C" {
         frame: *mut AlifInterpreterFrame,
         oparg: i32,
     ) -> i32;
-    fn alifRustC_eval_trueBits() -> usize;
+
+    fn alifRustC_eval_deleteGlobal(
+        thread: *mut c_void,
+        frame: *mut AlifInterpreterFrame,
+        oparg: i32,
+    ) -> i32;    fn alifRustC_eval_trueBits() -> usize;
     fn alifRustC_eval_refFromSteal(o: *mut c_void) -> usize;
     fn alifRustC_eval_richCompare(l: *mut c_void, r: *mut c_void, op: i32) -> *mut c_void;
     fn alifRustC_eval_isTrue(o: *mut c_void) -> i32;
@@ -1415,6 +1420,17 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 }
             }
 
+            opcodes::DELETE_GLOBAL => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                (*frame).stackPointer = stackPointer;
+                let err = alifRustC_eval_deleteGlobal(thread, frame, oparg as i32);
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                if err != 0 {
+                    break 'dispatch;
+                }
+            }
             // ---- slicing and deletion -------------------------------------------
             opcodes::BINARY_SLICE => {
                 (*frame).instrPtr = nextInstr;

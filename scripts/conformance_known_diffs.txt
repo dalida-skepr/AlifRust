@@ -17,3 +17,4 @@ objslic33_variable_bounds_and_step  deliberate  # DELIBERATE DIVERGENCE, same ca
 objdict10_sixteen_entries  deliberate  # البورت ينفّذ MAP_ADD؛ المرجع لا. المرجع مكسور عند ≥١٦ عنصرًا: القاموس لا يُبنى ويحلّ عدد صحيح محلّه. documents/opcode-gaps.md
 objargs05_sixteen_keywords  deliberate  # نفس السبب من جهة النداء: ١٦ كلمة مفتاحية تُبنى بـMAP_ADD، فالمرجع يرفع «الكائن 'نص' غير قابل للإستدعاء» والبورت يربطها. documents/opcode-gaps.md
 210_dict_comprehension  deliberate  # MAP_ADD ينفّذه البورت ولا ينفّذه المرجع، فالفهم يعمل هنا ويسقط المرجع بـSIGSEGV. خرج من known_crashes.txt يوم نُقل MAP_ADD. documents/opcode-gaps.md
+objscope04_global_delete  deliberate  # البورت ينفّذ DELETE_GLOBAL (62) والمرجع لا: المتغير العام يبقى بعد الحذف، وحذف الغائب لا يرفع شيئًا. documents/opcode-gaps.md

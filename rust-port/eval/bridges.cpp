@@ -157,6 +157,34 @@ extern "C" int alifRustC_eval_deleteName(AlifThread* _thread, AlifInterpreterFra
 	return -1;
 }
 
+// DELETE_GLOBAL: the reference has no arm for this opcode either, so `عام ع` followed
+// by `احذف ع` leaves the global in place and deleting a global that is not there
+// raises nothing. That is a missing arm, not a language decision, so this deletes
+// from the globals mapping and raises خطأ_اسم when the name is absent - a deliberate
+// divergence, recorded in documents/opcode-gaps.md.
+extern "C" int alifRustC_eval_deleteGlobal(AlifThread* _thread, AlifInterpreterFrame* _frame, int _oparg) {
+	AlifObject* name = (AlifObject*)alifRustC_eval_codeName(_frame, _oparg);
+	AlifObject* globals = _frame->globals;
+	if (globals == nullptr) {
+		_alifErr_format(_thread, _alifExcSystemError_,
+			"قيمة globals اصبحت فارغة عند حذف %R", name);
+		return -1;
+	}
+	if (ALIF_IS_TYPE(globals, &_alifDictType_)) {
+		AlifIntT has = alifDict_contains(globals, name);
+		if (has < 0) {
+			return -1;
+		}
+		if (has == 0) {
+			const char* missing = alifUStr_asUTF8(name);
+			_alifErr_format(_thread, _alifExcNameError_,
+				NAME_ERROR_MSG, missing != nullptr ? missing : "");
+			return -1;
+		}
+	}
+	return alifObject_delItem(globals, name) != 0 ? -1 : 0;
+}
+
 // A new reference to an integer of any size (the i32 bridge only covers the
 // values a frame's lasti can take).
 extern "C" void* alifRustC_eval_longFromSizeT(size_t _v) {
