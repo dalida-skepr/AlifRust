@@ -287,9 +287,24 @@ static void calc_padding(AlifSizeT _nchars, AlifSizeT _width, AlifUCS4 _align,
 
 /* Do the padding, and return a pointer to where the caller-supplied
 content goes. */
+/* جسر الحشو الفعلي: `_alifUStr_fastFill` تكتب في مخزن النص. المنطق (أي جهة
+   وأي موضع) في رست، والكتابة نفسها هنا. */
+extern "C" void alifRustC_ustrFastFill(AlifObject* _o, int64_t _pos, int64_t _n, uint32_t _ch) {
+	_alifUStr_fastFill(_o, (AlifSizeT)_pos, (AlifSizeT)_n, (AlifUCS4)_ch);
+}
+
+#if defined(ALIF_RUST_USTR)
+extern "C" int32_t alifRustUStr_fillPadding(void*, int64_t, uint32_t, int64_t, int64_t);
+#endif
+
 static AlifIntT fill_padding(AlifUStrWriter* _writer,
 	AlifSizeT _nchars, AlifUCS4 _fillChar,
 	AlifSizeT _nLPadding, AlifSizeT _nRPadding) { // 368
+#if defined(ALIF_RUST_USTR)
+	/* المنقول: المواضع والعدّ في رست، والكتابة عبر جسر واحد. */
+	return (AlifIntT)alifRustUStr_fillPadding((void*)_writer, (int64_t)_nchars,
+		(uint32_t)_fillChar, (int64_t)_nLPadding, (int64_t)_nRPadding);
+#else
 	AlifSizeT pos{};
 
 	/* Pad on left. */
@@ -307,6 +322,7 @@ static AlifIntT fill_padding(AlifUStrWriter* _writer,
 	/* Pointer to the user content. */
 	_writer->pos += _nLPadding;
 	return 0;
+#endif
 }
 
 

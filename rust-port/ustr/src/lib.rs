@@ -2904,3 +2904,36 @@ pub unsafe extern "C" fn alifRustUStr_writerCreate(length: i64) -> *mut c_void {
     *wp::<u8>(p, o.overalloc) = 1;
     w
 }
+
+extern "C" {
+    fn alifRustC_ustrFastFill(o: P, pos: i64, n: i64, ch: u32);
+}
+
+/// `fill_padding`: الحشو يمينًا ويسارًا حول المحتوى.
+///
+/// المواضع: اليسار عند `pos` الحالي، واليمين عند `pos + nchars + nLPadding`
+/// (أي بعد المحتوى وبعد الحشو الأيسر)، ثم يُقدَّم `pos` بمقدار الحشو الأيسر
+/// فقط - لأن المحتوى نفسه يُكتب بعد ذلك.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fillPadding(
+    w: *mut c_void,
+    nchars: i64,
+    fill_char: u32,
+    n_l: i64,
+    n_r: i64,
+) -> i32 {
+    let o = writer_offsets();
+    let p = w as *mut u8;
+    let buffer = *wp::<P>(p, o.buffer);
+    if n_l != 0 {
+        let pos = *wp::<i64>(p, o.pos);
+        alifRustC_ustrFastFill(buffer, pos, n_l, fill_char);
+    }
+    if n_r != 0 {
+        let pos = *wp::<i64>(p, o.pos) + nchars + n_l;
+        alifRustC_ustrFastFill(buffer, pos, n_r, fill_char);
+    }
+    let pos = *wp::<i64>(p, o.pos);
+    *wp::<i64>(p, o.pos) = pos + n_l;
+    0
+}
