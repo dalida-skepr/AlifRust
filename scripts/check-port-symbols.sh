@@ -3,6 +3,11 @@
 #   * <name>_cpp exists      - the C++ original was renamed, so the switch owns the name
 #   * <name> exists          - something defines it (demangled: the switch may be C++)
 #   * the two are not the same address
+# What this census cannot see: a function reached through a function pointer has no
+# `call` or `jmp` to find (the C bridges: 6 counted against 1,118 exported), and a
+# crate whose symbols are used inside itself shows one external entry point (AST,
+# Parser). Read it as "every symbol in this family is zero", never per symbol.
+#
 # A port that links and passes the tests can still be dead code (the rename follows
 # internal references), so this runs next to the stale-object and opcode-emission
 # checks: the family where the build succeeds and nothing was actually ported.
