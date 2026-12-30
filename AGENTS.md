@@ -1353,6 +1353,18 @@ rust-port/objects/src/lib.rs`, `cargo build --release` inside
 | grep <sym>`, then `make`. At `af5441f9` that linked and gated green
 (887 passed, 0 failed, 898 programs).
 
+## Build traps that produce a stale binary that still runs
+
+1. Every call inside a build gets an internal `timeout` shorter than the outer
+   call's. An outer kill cuts the build between archiving and linking, which
+   leaves a **new archive and an old binary**, and the next build continues from
+   there. Its signature is a fingerprint that does not move after a source edit.
+2. After any build, `stat` the binary against the archives; the binary must be
+   newer. `scripts/build-release.sh` now ends with that check and exits 1 with
+   `FATAL: ... ربط قديم` instead of letting a stale binary be measured.
+3. Before a measurement run, `rm -f linuxBuild/build/alif` - cheap, and it closes
+   the class.
+
 ## A fingerprint means nothing unless the binary is newer than the archives it links
 
 A gate number or a binary fingerprint is only evidence about the sources when the

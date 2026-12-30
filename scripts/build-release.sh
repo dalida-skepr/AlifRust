@@ -35,3 +35,12 @@ cd linuxBuild
 # wrong way, it goes back off with the number attached.
 make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 \
              USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1
+
+# الحارس: الثنائي الأقدم من أرشيف يعني ربطًا قديمًا، والقياس عليه قياس على كود
+# غير الذي عدّلته. القتل الخارجي لنداء البناء يقطع بين الأرشفة والربط ويترك هذه
+# الحالة بالضبط، فتفشل بصوت عالٍ بدل أن تُقاس.
+NEWEST_A=$(ls -t rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
+if [ -n "${NEWEST_A:-}" ] && [ linuxBuild/build/alif -ot "$NEWEST_A" ]; then
+	echo "FATAL: linuxBuild/build/alif أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2
+	exit 1
+fi
