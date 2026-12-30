@@ -533,14 +533,16 @@ jobs:
             # ويندوز الحقيقي فتفشل 122 سطرًا لسبب لا علاقة له بالنقل.
             $root = (Get-Location).Path
             $rootFwd = $root -replace '\\', '/'
-            $outN = ($out -replace [regex]::Escape($root), '<repo>' -replace [regex]::Escape($rootFwd), '<repo>')
+            # الترتيب مهم: وحّد الفاصل أولًا ثم استبدل الجذر. العكس يترك
+            # 'D:\\a\\...' بلا مطابقة للجذر 'D:\a\...' (run 52765478332).
+            $outN = $out -replace '\\', '/'
+            $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
+            $outN = $outN -replace [regex]::Escape($root), '<repo>'
             $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
-            $wantN = ($want -replace [regex]::Escape($root), '<repo>' -replace [regex]::Escape($rootFwd), '<repo>')
+            $wantN = $want -replace '\\', '/'
+            $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
+            $wantN = $wantN -replace [regex]::Escape($root), '<repo>'
             $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
-            # فاصل المسار: الملفات المتوقعة تستعمل '/'، وويندوز يطبع '\'. يُطبَّق
-            # على الطرفين معًا، فأي '' حقيقي في الخرج يبقى متساويًا على الجانبين.
-            $outN = $outN -replace '\\', '/'
-            $wantN = $wantN -replace '\\', '/'
             if ($outN.TrimEnd() -eq $wantN.TrimEnd()) {
               $pass++
               Write-Host "PASS $name"
