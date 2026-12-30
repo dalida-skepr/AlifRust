@@ -1386,3 +1386,36 @@ whether a workaround exists.
 
 The doorway is worth walking through; the wall is worth marking so nobody spends a
 day on a workaround that cannot exist.
+
+## Filtering the entry object is not porting the family
+
+A family was counted as ported when its C++ object left the link. That test is not
+sufficient, and the front-end experiment on 2026-12-30 is the proof: `AlifCompile.o`
+is filtered out of the link and the compiler family reads as Rust, but
+`nm -u rust-port/compiler/target/release/libalif_compiler.a` lists undefined
+references to `_alifCodegen_body`, `alifAST_optimize`, `alifAssemble_makeCodeObject`,
+`alifST_isFunctionLike` and `alifSymtable_build`. The Rust compiler is a driver that
+calls C++ for symtable, codegen, AST, CFG and assembly.
+
+So a family is ported when both hold:
+
+1. its C++ objects are filtered out of the link, **and**
+2. the Rust side implements the behaviour instead of calling back into C++ for it.
+
+The measurable column is `nm -u` on the crate against the global symbols defined in
+`build/obj` alone (not the crate's own bridges). Current reading, in
+`documents/implemented-or-driving.md`: runtime 249 callbacks, objects 73, modules 44,
+parser 19, ustr 13, compiler 4, eval 2, lexer 1, types 0, cli 0. Three families
+implement; the rest drive C++ to some degree, and the number says how much.
+
+## A filter that changes nothing is not a filter that worked
+
+The first front-end deletion attempt reported a successful build, a byte-identical
+binary (md5 027ddb26) and no undefined references - because `FRONTEND_FILTER` had
+been defined inside the `USE_RUST_MODULES` else-branch, so it expanded to nothing and
+the filter removed nothing. The build passing was the symptom, not the evidence.
+
+Verify a link filter by reading the link command: `make -n <target>` and count the
+filtered object's name. It must appear once, in the `filter-out` list, and never in
+the object list. A filter whose object appears nowhere in the command is not applied,
+and a build that succeeds with it proves nothing.
