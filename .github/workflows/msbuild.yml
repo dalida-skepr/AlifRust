@@ -592,13 +592,17 @@ jobs:
             # فيُستبدل المزدوج أولًا ثم المفرد، وإلا صار 'D://a//' (run 52767402650).
             # كل سطر يبني على سابقه. كان السطر الثاني يبدأ من $out لا $outN، فيمحو
             # توحيد نهايات الأسطر - فمقارنة CRLF بـLF تفشل على كل برنامج.
-            $outN = $out -replace "`r`n", "`n"
+            # `\r+\n` لا `\r\n`: مخرَج cmd في وضع النص يحوّل كل `\n` إلى `\r\n`،
+            # فالبرنامج الذي يطبع `\r\n` بنفسه يخرج `\r\r\n`؛ واستبدال واحد
+            # يترك `\r` واحدة - وهي بالضبط فرق بايت واحد عند كل كسر سطر، وهو
+            # شكل ٥٠ من ٦٩ فشلًا في تشغيل 52855859088. النقل لا الدلالة.
+            $outN = $out -replace "`r+`n", "`n"
             $outN = $outN -replace '\\\\', '/'
             $outN = $outN -replace '\\', '/'
             $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
             $outN = $outN -replace [regex]::Escape($root), '<repo>'
             $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
-            $wantN = $want -replace "`r`n", "`n"
+            $wantN = $want -replace "`r+`n", "`n"
             $wantN = $wantN -replace '\\\\', '/'
             $wantN = $wantN -replace '\\', '/'
             $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
@@ -715,11 +719,11 @@ jobs:
             $want = Get-Content $exp -Raw
             $root = (Get-Location).Path
             $rootFwd = $root -replace '\\', '/'
-            $outN = ($out -replace "`r`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
+            $outN = ($out -replace "`r+`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
             $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
             $outN = $outN -replace [regex]::Escape($root), '<repo>'
             $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
-            $wantN = ($want -replace "`r`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
+            $wantN = ($want -replace "`r+`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
             $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
             $wantN = $wantN -replace [regex]::Escape($root), '<repo>'
             $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
