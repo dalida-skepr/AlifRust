@@ -171,6 +171,15 @@ void alifRustC_ustrSetFirst4Byte(AlifObject* _o, uint32_t _ch) {
 	ALIFUSTR_4BYTE_DATA(_o)[0] = (AlifUCS4)_ch;
 }
 
+/* قراءة وكتابة خانة بموضعها: تمثيل لا منطق - الحلقة ونوع التمثيل في رست. */
+uint32_t alifRustC_ustrReadChar(AlifObject* _o, int64_t _i) {
+	return (uint32_t)ALIFUSTR_READ(ALIFUSTR_KIND(_o), ALIFUSTR_DATA(_o), (AlifSizeT)_i);
+}
+
+void alifRustC_ustrWriteChar(AlifObject* _o, int64_t _i, uint32_t _ch) {
+	ALIFUSTR_WRITE(ALIFUSTR_KIND(_o), ALIFUSTR_DATA(_o), (AlifSizeT)_i, (AlifUCS4)_ch);
+}
+
 /* ---- الإنشاء ---- */
 
 AlifObject* alifRustC_ustrNew(int64_t _len, uint32_t _maxChar) {

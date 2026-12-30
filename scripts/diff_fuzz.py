@@ -4,11 +4,13 @@
 الاستعمال: diff_fuzz.py <seed> <ops> [outdir]
 يخرج 0 لو لا فرق، و1 لو فيه فرق (ويطبع العملية والمدخلين والمخرجين).
 """
-import random, subprocess, sys, os, os
+import random, subprocess, sys, os
 
-_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OURS = os.environ.get('ALIF_OURS', os.path.join(_HERE, 'linuxBuild', 'build', 'alif'))
-REF = os.environ.get('ALIF_REF', os.path.join(_HERE, 'alif-release-baseline'))
+# المسارات تُؤخذ من البيئة، والافتراضي من جذر الشجرة - لا مسار مثبّت.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OURS = os.environ.get('ALIF_OURS', os.path.join(ROOT, 'linuxBuild', 'build', 'alif'))
+REF = os.environ.get('ALIF_REF', os.path.join(ROOT, 'alif-release-baseline'))
+
 
 OPS = ['+', '-', '*', '<', '>', '==', '!=']  # '%' مش عامل في ألف: اتحقق منه وأُخرج
 

@@ -1,5 +1,15 @@
+# فهرس has no ازل method; the call is caught below and its message pinned (DEFECT-PIN). The
+# working delete is the احذف statement.
+# What should fail: a key that survives احذف, a wrong length, or an ازل that starts working
+# without a re-derivation.
 ق = {}
 ق["ا"] = 1
-اطبع("قبل")
-ق.ازل("ا")
-اطبع("بعد")
+ق["ب"] = 2
+اطبع("قبل:", ق)
+حاول:
+	ق.ازل("ا")
+	اطبع("بعد ازل:", ق)
+خلل الخطأ ك خ:
+	اطبع("ازل فشل:", نص(خ))
+احذف ق["ا"]
+اطبع("بعد احذف:", ق, طول(ق))

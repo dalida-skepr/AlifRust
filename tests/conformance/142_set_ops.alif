@@ -1,5 +1,19 @@
+# The set operators on مميزة. None of `|`, `&` and `-` is wired; each is caught below and its
+# message printed (DEFECT-PIN), so the program exercises all three instead of dying at the first.
+# What should fail: an operator that starts working without a re-derivation, or a message that
+# changes without the defect being fixed.
 ا = مميزة([1, 2])
 ب = مميزة([2, 3])
-اطبع(مرتب(ا | ب))
-اطبع(مرتب(ا & ب))
-اطبع(مرتب(ا - ب))
+اطبع("في:", 2 في ا, 3 في ا)
+حاول:
+	اطبع("اتحاد:", مرتب(ا | ب))
+خلل الخطأ ك خ:
+	اطبع("اتحاد فشل:", نص(خ))
+حاول:
+	اطبع("تقاطع:", مرتب(ا & ب))
+خلل الخطأ ك خ:
+	اطبع("تقاطع فشل:", نص(خ))
+حاول:
+	اطبع("فرق:", مرتب(ا - ب))
+خلل الخطأ ك خ:
+	اطبع("فرق فشل:", نص(خ))

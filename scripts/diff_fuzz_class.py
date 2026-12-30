@@ -2,9 +2,11 @@
 """فارق تفاضلي على الأصناف: خانات الحساب والنص والفهرسة والوراثة، بين بنائنا والمرجع ++C."""
 import random, re, subprocess, sys, os
 
-_HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OURS = os.environ.get('ALIF_OURS', os.path.join(_HERE, 'linuxBuild', 'build', 'alif'))
-REF = os.environ.get('ALIF_REF', os.path.join(_HERE, 'alif-release-baseline'))
+# المسارات تُؤخذ من البيئة، والافتراضي من جذر الشجرة - لا مسار مثبّت.
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OURS = os.environ.get('ALIF_OURS', os.path.join(ROOT, 'linuxBuild', 'build', 'alif'))
+REF = os.environ.get('ALIF_REF', os.path.join(ROOT, 'alif-release-baseline'))
+
 
 HEAD = '''صنف أساس:
 	دالة __اجمع__(ذاتي, آخر):

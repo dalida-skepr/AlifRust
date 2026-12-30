@@ -1153,6 +1153,7 @@ static AlifIntT uStr_resize(AlifObject** _pUStr, AlifSizeT _length) { // 1758
 
 
 extern "C" AlifObject* alifRustUStr_char(AlifUCS4); // rust-port/ustr/src/lib.rs
+extern "C" AlifObject* alifRustUStr_sliceStep(AlifObject*, AlifSizeT, AlifSizeT, AlifSizeT);
 
 static AlifObject* get_latin1Char(AlifUCS1 _ch) { // 1867
 	/* الكاش نفسه يبقى في C: ALIF_LATIN1_CHR تقرأ حالة المفسّر، وهي تمثيل لا منطق. */
@@ -6665,13 +6666,7 @@ static AlifObject* uStr_subScript(AlifObject* self, AlifObject* item) { // 14067
 			i += ALIFUSTR_GET_LENGTH(self);
 		return uStr_getItem(self, i);
 	} else if (ALIFSLICE_CHECK(item)) {
-		AlifSizeT start{}, stop{}, step{}, slicelength{}, i{};
-		AlifUSizeT cur{};
-		AlifObject* result{};
-		const void* src_data{};
-		void* dest_data{};
-		AlifIntT src_kind{}, dest_kind{};
-		AlifUCS4 ch{}, max_char{}, kind_limit{};
+		AlifSizeT start{}, stop{}, step{}, slicelength{};
 
 		if (alifSlice_unpack(item, &start, &stop, &step) < 0) {
 			return nullptr;
@@ -6688,34 +6683,9 @@ static AlifObject* uStr_subScript(AlifObject* self, AlifObject* item) { // 14067
 			return alifUStr_subString(self,
 				start, start + slicelength);
 		}
-		/* General case */
-		src_kind = ALIFUSTR_KIND(self);
-		src_data = ALIFUSTR_DATA(self);
-		if (!ALIFUSTR_IS_ASCII(self)) {
-			kind_limit = kind_maxCharLimit(src_kind);
-			max_char = 0;
-			for (cur = start, i = 0; i < slicelength; cur += step, i++) {
-				ch = ALIFUSTR_READ(src_kind, src_data, cur);
-				if (ch > max_char) {
-					max_char = ch;
-					if (max_char >= kind_limit)
-						break;
-				}
-			}
-		}
-		else
-			max_char = 127;
-		result = alifUStr_new(slicelength, max_char);
-		if (result == nullptr)
-			return nullptr;
-		dest_kind = ALIFUSTR_KIND(result);
-		dest_data = ALIFUSTR_DATA(result);
-
-		for (cur = start, i = 0; i < slicelength; cur += step, i++) {
-			AlifUCS4 ch = ALIFUSTR_READ(src_kind, src_data, cur);
-			ALIFUSTR_WRITE(dest_kind, dest_data, i, ch);
-		}
-		return result;
+		/* الحالة العامة في رست: الحلقة، ونوع تمثيل الناتج، والكتابة بموضعها.
+		   الدليل: تخريب `cur += step` ← `cur += 1` أسقط ١٦ برنامجًا قبل النقل. */
+		return alifRustUStr_sliceStep(self, start, slicelength, step);
 	} else {
 		alifErr_format(_alifExcTypeError_, "مؤشرات النص يجب أن تكون اعداد صحيحة, وليس '%.200s'",
 			ALIF_TYPE(item)->name);

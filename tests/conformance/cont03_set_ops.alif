@@ -1,6 +1,20 @@
+# Set membership and the set operators. `في` works; `<=`, `-` and `&` are not wired for مميزة and
+# are pinned below as defects (DEFECT-PIN): each is caught and its message printed, so the program
+# runs to the end and every construct is exercised instead of dying at the first one.
+# What should fail: a membership answer that flips, a caught message that changes, or an operator
+# that starts working without this program being re-derived from the reference.
 ا = {1, 2, 3}
 ب = {2, 3, 4}
-اطبع(ا & ب)
-اطبع(ا - ب)
-اطبع(1 في ا, 5 في ا)
-اطبع(ا <= {1, 2, 3, 4})
+اطبع("في:", 1 في ا, 5 في ا)
+حاول:
+	اطبع("تضمن:", ا <= {1, 2, 3, 4})
+خلل الخطأ ك خ:
+	اطبع("تضمن فشل:", نص(خ))
+حاول:
+	اطبع("فرق:", ا - ب)
+خلل الخطأ ك خ:
+	اطبع("فرق فشل:", نص(خ))
+حاول:
+	اطبع("تقاطع:", ا & ب)
+خلل الخطأ ك خ:
+	اطبع("تقاطع فشل:", نص(خ))

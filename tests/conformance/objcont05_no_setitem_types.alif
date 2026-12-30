@@ -1,0 +1,16 @@
+# The types that do NOT support element assignment: a string and a tuple refuse it, and the refusal
+# is a type error naming the type. This is recorded rather than tested as a feature - the language
+# has no way to write into either, so there is nothing to write correctly.
+# What should fail: a write that silently does nothing, a refusal of the wrong class, a message that
+# does not name the type, and a value that changed despite the refusal.
+س = "نصع"
+حاول:
+	س[0] = "ب"
+خلل الخطأ ك خ:
+	اطبع("نص:", نوع(خ), "|", نص(خ))
+م = (1, 2, 3)
+حاول:
+	م[0] = 9
+خلل الخطأ ك خ:
+	اطبع("مترابطة:", نوع(خ), "|", نص(خ))
+اطبع("بعد المحاولتين:", س, م)
