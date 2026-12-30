@@ -2856,13 +2856,21 @@ pub unsafe extern "C" fn alifRustUStr_writerFinish(w: *mut c_void) -> P {
     if *wp::<u8>(p, o.readonly) != 0 {
         return s;
     }
-    if alifRustC_ustrLen(s) != pos {
+    // الطول من الحقل مباشرة: الإزاحة متحقَّق منها في ensure_layout، فلا عبور جسر
+    // لقراءة حقل في مسار يُنفَّذ لكل عملية تنسيق.
+    ensure_layout();
+    if directLen(s) != pos {
         let s2 = alifRustC_ustrResizeCompact(s, pos);
         if s2.is_null() {
             alifRustC_ustrDecRef(s);
             return std::ptr::null_mut();
         }
         s = s2;
+    }
+    // `uStr_result` تعيد النص نفسه حين يكون طوله > 1، فلا داعي لعبور الجسر في
+    // الحالة الشائعة؛ ولا تُنادى إلا لطول 0 أو 1 (طيّ النص الفارغ أو حرف لاتيني).
+    if directLen(s) > 1 {
+        return s;
     }
     alifRustC_ustrResult(s)
 }
