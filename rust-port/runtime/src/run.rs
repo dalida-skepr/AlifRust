@@ -4,6 +4,7 @@
 //! كل عمليات الكائنات تبقى في ++C وتُنادى عبر حواشٍ؛ رست تحمل القرار فقط.
 
 use std::ffi::{c_char, c_int, c_void};
+use std::ptr::null_mut;
 
 pub type P = *mut c_void;
 
@@ -319,6 +320,20 @@ extern "C" {
     fn alifRustC_runExcInstanceCheck(v: P) -> c_int;
     fn alifRustC_runTracebackCheck(v: P) -> c_int;
     fn alifRustC_runExcSetTraceback(exc: P, tb: P);
+    fn alifRustC_modDict(m: P) -> P;
+    fn alifRustC_modGenericGetAttrWithDict(m: P, name: P, suppress: c_int) -> P;
+    fn alifRustC_modErrOccurred() -> c_int;
+    fn alifRustC_modErrMatchesAttr() -> c_int;
+    fn alifRustC_modKey(which: c_int) -> P;
+    fn alifRustC_modDictGetItemRef(dict: P, key: P, out: *mut P) -> c_int;
+    fn alifRustC_modCallOneArg(f: P, arg: P) -> P;
+    fn alifRustC_modSysGetObject(name: *const c_char) -> P;
+    fn alifRustC_modSpecGetFileOrigin(spec: P, out: *mut P) -> c_int;
+    fn alifRustC_modSpecIsInitializing(spec: P) -> c_int;
+    fn alifRustC_modIsPossiblyShadowing(origin: P) -> c_int;
+    fn alifRustC_modAnySetCheck(v: P) -> c_int;
+    fn alifRustC_modErrFormat(fmt: *const c_char, a: P, b: P, c: P, d: P) -> c_int;
+    fn alifRustC_modDecRef(o: P);
     fn alifRustC_runSetNew() -> P;
     fn alifRustC_runCtxNew(file: P) -> P;
     fn alifRustC_runCtxSetSeen(ctx: P, seen: P);
@@ -814,4 +829,120 @@ pub unsafe extern "C" fn alifRustRun_flushIO() {
         }
     }
     alifRustC_runErrSetRaised(thread, exc);
+}
+
+// ---------------------------------------------------------------------------
+// `alifModule_getAttroImpl`: توجيه الصفات على الوحدة
+// ---------------------------------------------------------------------------
+//
+// الجسم كله قرارات ورسائل؛ بنية الوحدة نفسها (القاموس، الحالة، الحيات) تبقى في
+// ++C وتُقرأ عبر حواشٍ. الرسائل منقولة بحرفها من ModuleObject.cpp.
+
+const MOD_MSG_NO_ATTR: &str = "الوحدة لا تملك الصفة '%U'\0";
+const MOD_MSG_NO_ATTR2: &str = "الوحدة '%U' لا تملك هذه الصفة '%U'\0";
+const MOD_MSG_SHADOW_STDLIB: &str = "الوحدة '%U' لا تحتوي على الصفة '%U' (يُنصح بإعادة تسمية '%U' لأنها تحمل نفس اسم الوحدة النمطية للمكتبة القياسية المسماة '%U' وتمنع استيراد تلك المكتبة القياسية)\0";
+const MOD_MSG_INIT_SHADOW: &str = "الوحدة '%U' لا تحتوي على الصفة '%U' (يُنصح بإعادة تسمية '%U' إذا كانت تحمل نفس الاسم المكتبة التي تحاول استيرادها)\0";
+const MOD_MSG_INIT_ORIGIN: &str = "مهيئ بشكل جزئي الوحدة '%U' من '%U' لا تملك الصفة '%U' (على الأرجح بسبب استيراد دائري)\0";
+const MOD_MSG_INIT: &str = "مهيئ بشكل جزئي الوحدة '%U' لا تملك الصفة '%U' (على الأرجح بسبب استيراد دائري)\0";
+const MOD_MSG_SUBMODULE_DEAD: &str = "لا يمكن الوصول إلى الوحدة الفرعية '%U' من الوحدة '%U' (على الأرجح بسبب استيراد دائري)\0";
+const MOD_MSG_PLAIN: &str = "الوحدة '%U' لا تملك الصفة '%U'\0";
+const MOD_SYS_STDLIB: &str = "stdlib_module_names\0";
+
+fn modFmt(s: &str) -> *const c_char { s.as_ptr() as *const c_char }
+
+/// `alifModule_getAttroImpl(m, name, suppress)` — الصفة من القاموس، ثم
+/// `__getAttr__`، ثم رسالة الخطأ المناسبة لحالة الاستيراد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_moduleGetAttroImpl(m: P, name: P, suppress: c_int) -> P {
+    let dict = alifRustC_modDict(m);
+    let attr = alifRustC_modGenericGetAttrWithDict(m, name, suppress);
+    if !attr.is_null() {
+        return attr;
+    }
+    if suppress == 1 {
+        if alifRustC_modErrOccurred() != 0 {
+            return null_mut();
+        }
+    }
+    else {
+        if alifRustC_modErrMatchesAttr() == 0 {
+            return null_mut();
+        }
+        alifRustC_runErrClear();
+    }
+
+    let mut get_attr: P = null_mut();
+    if alifRustC_modDictGetItemRef(dict, alifRustC_modKey(0), &mut get_attr) < 0 {
+        return null_mut();
+    }
+    if !get_attr.is_null() {
+        let result = alifRustC_modCallOneArg(get_attr, name);
+        alifRustC_runXDecRef(get_attr);
+        return result;
+    }
+    if suppress == 1 {
+        return null_mut();
+    }
+
+    let mut mod_name: P = null_mut();
+    if alifRustC_modDictGetItemRef(dict, alifRustC_modKey(1), &mut mod_name) < 0 {
+        return null_mut();
+    }
+    if mod_name.is_null() || alifRustC_runUStrCheck(mod_name) == 0 {
+        alifRustC_runXDecRef(mod_name);
+        alifRustC_modErrFormat(modFmt(MOD_MSG_NO_ATTR), name, null_mut(), null_mut(), null_mut());
+        return null_mut();
+    }
+
+    let mut spec: P = null_mut();
+    if alifRustC_modDictGetItemRef(dict, alifRustC_modKey(2), &mut spec) < 0 {
+        alifRustC_modDecRef(mod_name);
+        return null_mut();
+    }
+    if spec.is_null() {
+        alifRustC_modErrFormat(modFmt(MOD_MSG_NO_ATTR2), mod_name, name, null_mut(), null_mut());
+        alifRustC_modDecRef(mod_name);
+        return null_mut();
+    }
+
+    let mut origin: P = null_mut();
+    if alifRustC_modSpecGetFileOrigin(spec, &mut origin) >= 0 {
+        let mut shadow = alifRustC_modIsPossiblyShadowing(origin);
+        let mut stdlib: c_int = 0;
+        if shadow != 0 {
+            let names = alifRustC_modSysGetObject(modFmt(MOD_SYS_STDLIB));
+            if !names.is_null() && alifRustC_modAnySetCheck(names) != 0 {
+                stdlib = alifRustC_runSetContains(names, mod_name);
+                if stdlib < 0 {
+                    shadow = -1;
+                }
+            }
+        }
+        if shadow >= 0 {
+            if stdlib != 0 {
+                alifRustC_modErrFormat(modFmt(MOD_MSG_SHADOW_STDLIB), mod_name, name, origin, mod_name);
+            }
+            else {
+                let rc = alifRustC_modSpecIsInitializing(spec);
+                if rc > 0 {
+                    if shadow != 0 {
+                        alifRustC_modErrFormat(modFmt(MOD_MSG_INIT_SHADOW), mod_name, name, origin, null_mut());
+                    }
+                    else if !origin.is_null() {
+                        alifRustC_modErrFormat(modFmt(MOD_MSG_INIT_ORIGIN), mod_name, origin, name, null_mut());
+                    }
+                    else {
+                        alifRustC_modErrFormat(modFmt(MOD_MSG_INIT), mod_name, name, null_mut(), null_mut());
+                    }
+                }
+                else if rc == 0 {
+                    alifRustC_modErrFormat(modFmt(MOD_MSG_PLAIN), mod_name, name, null_mut(), null_mut());
+                }
+            }
+        }
+    }
+    alifRustC_runXDecRef(origin);
+    alifRustC_modDecRef(spec);
+    alifRustC_modDecRef(mod_name);
+    null_mut()
 }
