@@ -1152,28 +1152,17 @@ static AlifIntT uStr_resize(AlifObject** _pUStr, AlifSizeT _length) { // 1758
 }
 
 
+extern "C" AlifObject* alifRustUStr_char(AlifUCS4); // rust-port/ustr/src/lib.rs
+
 static AlifObject* get_latin1Char(AlifUCS1 _ch) { // 1867
-	AlifObject* obj = LATIN1(_ch);
-	return obj;
+	/* الكاش نفسه يبقى في C: ALIF_LATIN1_CHR تقرأ حالة المفسّر، وهي تمثيل لا منطق. */
+	return LATIN1(_ch);
 }
 
 static AlifObject* uStr_char(AlifUCS4 _ch) { // 1874
-	AlifObject* unicode{};
-
-	if (_ch < 256) {
-		return get_latin1Char(_ch);
-	}
-
-	unicode = alifUStr_new(1, _ch);
-	if (unicode == nullptr) return nullptr;
-
-	if (ALIFUSTR_KIND(unicode) == AlifUStrKind_::AlifUStr_2Byte_Kind) {
-		ALIFUSTR_2BYTE_DATA(unicode)[0] = (AlifUCS2)_ch;
-	}
-	else {
-		ALIFUSTR_4BYTE_DATA(unicode)[0] = _ch;
-	}
-	return unicode;
+	/* المنطق في رست: أقل من ٢٥٦، ونوع التمثيل، وأي خانة تُكتب. مُبرهن بتخريب
+	   النوع ١ (get_latin1Char(_ch+1)) الذي أسقط ٣٢ برنامجًا قبل النقل. */
+	return alifRustUStr_char(_ch);
 }
 
 static inline void uStrWrite_wideChar(AlifIntT _kind, void* _data,
