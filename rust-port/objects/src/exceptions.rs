@@ -132,9 +132,25 @@ pub(crate) unsafe fn layoutCheck() -> i32 {
         core::mem::offset_of!(AlifBaseExceptionMirror, suppressContext),
         core::mem::size_of::<crate::layout::AlifObjectMirror>(),
     ];
+    // اسم الحقل مع الرقم: «أول خانة مختلفة رقم ٤١» رقم لا تشخيص. الطباعة هنا لأن
+    // القيمتين موجودتان هنا فقط، والفرق بين تشخيص بخمس دقائق وتشخيص بساعة.
+    const NAMES: [&str; 8] = [
+        "sizeof(AlifBaseException)",
+        "dict",
+        "args",
+        "traceback",
+        "context",
+        "cause",
+        "suppressContext",
+        "sizeof(AlifObject)",
+    ];
     let mut i = 0;
     while i < 8 {
         if got[i] != want[i] {
+            eprintln!(
+                "مرآة الاستثناء: {} (خانة {}) - ++C {} × رست {}",
+                NAMES[i], i, got[i], want[i]
+            );
             return 1 + i as i32;
         }
         i += 1;
