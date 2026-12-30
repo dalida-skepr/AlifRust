@@ -366,8 +366,18 @@ jobs:
         run: |
           set -eu
           total_pass=0; total_fail=0; total_regress=0
+          # أول تشغيل على عدّاء بارد أعطى صفر ناجح ومهلة مرة، ثم ٢٢٢ في ٢٥ ثانية
+          # عند الإعادة: بطء إقلاع لا عيب. تشغيل برنامج واحد قبل الشرائح يسخّن
+          # الصفحات، وشريحة تعود بصفر تُعاد مرة واحدة قبل أن تُحسب فشلًا - بوابة
+          # حمراء كاذبة تعلّم الناس تجاهل البوابة.
+          printf 'اطبع(1)\n' > "$RUNNER_TEMP/warm.alif"
+          linuxBuild/build/alif "$RUNNER_TEMP/warm.alif" >/dev/null 2>&1 || true
           for shard in 0 1; do
             out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$?
+            case "$out" in
+              *"passed: 0 "*) echo "shard $shard returned zero passes - retrying once (cold start)" >&2
+                              out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$? ;;
+            esac
             printf '%s\n' "$out" | tail -5
             p=$(printf '%s\n' "$out" | sed -n 's/.*passed: \([0-9]*\).*/\1/p' | tail -1)
             f=$(printf '%s\n' "$out" | sed -n 's/.*failed: \([0-9]*\).*/\1/p' | tail -1)
