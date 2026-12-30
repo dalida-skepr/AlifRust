@@ -345,6 +345,7 @@ extern "C" {
     fn alifRustC_runUStrLength(o: P) -> i64;
     fn alifRustC_runFileWriteRaw(o: P, f: P) -> c_int;
     fn alifRustC_runObjGetOptionalAttr(o: P, name: P, out: *mut *mut std::ffi::c_void) -> c_int;
+    fn alifRustC_runObjType(o: P) -> P;
     fn alifRustC_runIdPrintFileAndLine() -> P;
     fn alifRustC_runIdFilename() -> P;
     fn alifRustC_runStrAnonString() -> P;
@@ -442,6 +443,43 @@ pub unsafe extern "C" fn alifRustRun_printExceptionTraceback(ctx: P, value: P) -
     }
     alifRustC_runXDecRef(tb);
     err
+}
+
+/// `print_exception(ctx, value)` — تنسيق السطر كله: التتبع، ثم الملف والسطر،
+/// ثم الوحدة والصنف والنص، ثم سطر جديد. منقولة بحرفها، بما فيها فحص النوع الفارغ
+/// (الذي جسمه فارغ في ++C لأن دالة النوع غير الصالح معلَّقة) وfflush قبل الطباعة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_printException(ctx: P, value: P) -> c_int {
+    let f = alifRustC_runCtxFile(ctx);
+
+    if alifRustC_runExcInstanceCheck(value) == 0 {
+        // جسم فارغ في ++C: printException_invalidType معلَّقة هناك، فتُترك كما هي.
+    }
+
+    alifRustC_runIncref(value);
+    alifRustC_runFflushStdout();
+
+    if alifRustRun_printExceptionTraceback(ctx, value) < 0 {
+        alifRustC_runDecRef(value);
+        return -1;
+    }
+
+    let type_ = alifRustC_runObjType(value);
+
+    if alifRustRun_printExceptionFileAndLine(ctx, value) < 0 {
+        alifRustC_runDecRef(value);
+        return -1;
+    }
+    if alifRustRun_printExceptionMessage(ctx, type_, value) < 0 {
+        alifRustC_runDecRef(value);
+        return -1;
+    }
+    if alifRustC_runFileWriteString(f, MSG_NEWLINE.as_ptr() as *const _) < 0 {
+        alifRustC_runDecRef(value);
+        return -1;
+    }
+    alifRustC_runDecRef(value);
+    0
 }
 
 /// `printException_fileAndLine(ctx, value)` — سطر «الملف "…"، السطر N».

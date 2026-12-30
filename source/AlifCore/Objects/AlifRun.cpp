@@ -645,6 +645,7 @@ static AlifIntT printException_message(ExceptionPrintContext* ctx, AlifObject* t
 #endif /* ALIF_RUST_RUNTIME */
 
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT print_exception(ExceptionPrintContext* ctx, AlifObject* value) { // 908
 	AlifObject* f = ctx->file;
 
@@ -678,6 +679,13 @@ error:
 	ALIF_DECREF(value);
 	return -1;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" int32_t alifRustRun_printException(void*, void*);
+
+static AlifIntT print_exception(ExceptionPrintContext* ctx, AlifObject* value) { // 908
+	return (AlifIntT)alifRustRun_printException((void*)ctx, (void*)value);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 // 959
 static const char _causeMessage_[] =
@@ -1333,6 +1341,7 @@ void* alifRustC_runObjStr(void* _o) { return (void*)alifObject_str((AlifObject*)
 int64_t alifRustC_runUStrLength(void* _o) {
 	return (int64_t)alifUStr_getLength((AlifObject*)_o);
 }
+void* alifRustC_runObjType(void* _o) { return (void*)ALIF_TYPE((AlifObject*)_o); }
 int32_t alifRustC_runObjGetOptionalAttr(void* _o, void* _name, void** _out) {
 	return (int32_t)alifObject_getOptionalAttr((AlifObject*)_o, (AlifObject*)_name,
 		(AlifObject**)_out);
