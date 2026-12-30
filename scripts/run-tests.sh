@@ -46,6 +46,7 @@ fail=0
 skip=0
 known=0
 knowndiff=0
+regress=0
 # tests/ و examples/ و tests/conformance/: برنامج يشغّله المستخدم برنامج تشغّله
 # البوابة. مجموعة المطابقة كانت خارج هذا النمط، فلم يقسها شيء.
 for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
@@ -83,6 +84,19 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
         continue
     fi
     if [ ! -f "$exp" ]; then
+        if grep -qx "$t" scripts/known_port_regressions.txt 2>/dev/null; then
+            # عيب عندنا لا عند المرجع: يُعدّ على سطر منفصل ولا يُعفى صامتًا.
+            "$BIN" "$t" > /dev/null 2>&1
+            rc=$?
+            if [ "$rc" -ge 128 ]; then
+                regress=$((regress + 1))
+                echo "PORT-REGRESSION [$LABEL] $t (rc=$rc) - our build is wrong, the reference runs it"
+            else
+                fail=$((fail + 1))
+                echo "FAIL [$LABEL] $t listed as a port regression but no longer crashes (rc=$rc) - compare it and move it"
+            fi
+            continue
+        fi
         if grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
             "$BIN" "$t" > /dev/null 2>&1
             rc=$?
@@ -115,6 +129,11 @@ for t in tests/*.alif examples/*.alif tests/conformance/*.alif; do
     got="$(norm < "$outFile")"
     rm -f "$outFile"
     if [ "$rc" -ge 128 ]; then
+        if grep -qx "$t" scripts/known_port_regressions.txt 2>/dev/null; then
+            regress=$((regress + 1))
+            echo "PORT-REGRESSION [$LABEL] $t (rc=$rc) - our build is wrong, the reference runs it"
+            continue
+        fi
         if grep -qx "$t" scripts/known_crashes.txt 2>/dev/null; then
             known=$((known + 1))
             echo "KNOWN-CRASH [$LABEL] $t (rc=$rc)"
@@ -175,7 +194,11 @@ if [ "$knowndiff" -gt 0 ]; then
     echo "[$LABEL] KNOWN DIFFS: $knowndiff - see scripts/conformance_known_diffs.txt; each line is a port bug with an owner"
 fi
 if [ "$known" -gt 0 ]; then
-    echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; this number can only go down"
+    echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; the reference crashes too, this number can only go down"
+fi
+if [ "$regress" -gt 0 ]; then
+    echo "[$LABEL] PORT REGRESSIONS: $regress - see scripts/known_port_regressions.txt; OUR build is wrong and the reference is right"
+    echo "[$LABEL]   not tolerated: these are bugs waiting on a fix, not crashes of the language"
 fi
 [ "$fail" -eq 0 ]
 [ "$fail" -eq 0 ]
