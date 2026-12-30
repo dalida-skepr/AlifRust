@@ -66,3 +66,69 @@ extern "C" {
 			"عمليات غير مدعومة %.100s: '%.100s', '%.100s', '%.100s'", _op, _t1, _t2, _t3);
 	}
 }
+
+// ---- المتتاليات: رسائل الخطأ ------------------------------------------------
+extern "C" {
+	// معرَّفتان هنا لا في Abstract.cpp: هدف `freezemodule` لا يربط Abstract.o،
+	// والجسر يحتاجهما، فنصّ الرسالة يُكتب مرة واحدة في المكان الذي يُربط في كل هدف.
+	AlifObject* _alifAbstract_typeError(const char* _msg, AlifObject* _obj) {
+		alifErr_format(_alifExcTypeError_, _msg, ALIF_TYPE(_obj)->name);
+		return nullptr;
+	}
+
+	AlifObject* _alifAbstract_nullError(void) {
+		AlifThread* thread = _alifThread_get();
+		if (!_alifErr_occurred(thread)) {
+			_alifErr_setString(thread, _alifExcSystemError_, "معامل عدم ضمن إجراء داخلي");
+		}
+		return nullptr;
+	}
+
+	AlifObject* alifRustC_objects_nullError() { return _alifAbstract_nullError(); }
+
+	// خمس رسائل، كل واحدة بصيغتها: `type_error` متغيّرة الوسائط فلا تُنادى من رست.
+	AlifObject* alifRustC_objects_typeError1(AlifIntT _kind, AlifObject* _o) {
+		switch (_kind) {
+			case 0: return _alifAbstract_typeError("%.200s ليست سلسلة", _o);
+			case 1: return _alifAbstract_typeError("الكائن '%.200s' لا يدعم المؤشر", _o);
+			case 2: return _alifAbstract_typeError("'%.200s' ليس متتالية", _o);
+			case 3: return _alifAbstract_typeError("الكائن '%.200s' لا يدعم إسناد العنصر", _o);
+			case 4: return _alifAbstract_typeError("الكائن '%.200s' لا يدعم حذف العنصر", _o);
+			case 5: return _alifAbstract_typeError("مؤشر التكرار يجب أن يكون عدد صحيح, وليس '%.200s'", _o);
+			default: return _alifAbstract_typeError("'%.200s' كائن ليس من نوع نص جزئي", _o);
+		}
+	}
+}
+
+// ---- الفهرس: جسور `alifObject_getItem`/`delItem`/`setItem` ------------------
+extern "C" {
+	AlifIntT alifRustC_objects_indexCheck(AlifObject* _o) { return _alifIndex_check(_o) ? 1 : 0; }
+
+	// نسخة الفهرس: `alifNumber_asSizeT` بنوع خطأ الفهرس لا بالعام.
+	AlifSizeT alifRustC_objects_asSizeTIndex(AlifObject* _o) {
+		return alifNumber_asSizeT(_o, _alifExcIndexError_);
+	}
+
+	AlifIntT alifRustC_objects_isTypeObj(AlifObject* _o) { return ALIFTYPE_CHECK(_o) ? 1 : 0; }
+
+	AlifIntT alifRustC_objects_isTypeType(AlifObject* _o) {
+		return ((AlifObject*)_o == (AlifObject*)&_alifTypeType_) ? 1 : 0;
+	}
+
+	AlifObject* alifRustC_objects_genericAlias(AlifObject* _o, AlifObject* _k) {
+		return alif_genericAlias(_o, _k);
+	}
+
+	AlifIntT alifRustC_objects_classGetItem(AlifObject* _o, AlifObject** _meth) {
+		return alifObject_getOptionalAttr(_o, &ALIF_ID(__classGetItem__), _meth);
+	}
+
+	AlifObject* alifRustC_objects_callOneArg(AlifObject* _f, AlifObject* _a) {
+		return alifObject_callOneArg(_f, _a);
+	}
+
+	void alifRustC_objects_typeNotAliasError(AlifObject* _o) {
+		alifErr_format(_alifExcTypeError_, "نوع '%.200s' ليس نص جزئي",
+			((AlifTypeObject*)_o)->name);
+	}
+}
