@@ -227,3 +227,73 @@ pub unsafe extern "C" fn alifRustRun_astFoldUnaryOp(node: P, ast_mem: P, _state:
     };
     alifRustRun_astMakeConst(node, new_val, ast_mem)
 }
+
+
+// ── طيّ العوامل الثنائية (fold_binOp) ────────────────────────────────────
+const EXPR_BINOP_K: i32 = 3;
+const EXPR_TUPLE_K: i32 = 26;
+
+const OP_ADD: i32 = 1;
+const OP_SUB: i32 = 2;
+const OP_MULT: i32 = 3;
+const OP_DIV: i32 = 4;
+const OP_MOD: i32 = 5;
+const OP_POW: i32 = 6;
+const OP_RSHIFT: i32 = 8;
+const OP_BITOR: i32 = 9;
+const OP_BITXOR: i32 = 10;
+const OP_BITAND: i32 = 11;
+const OP_FLOORDIV: i32 = 12;
+
+extern "C" {
+    fn alifRustC_astNumAdd(a: P, b: P) -> P;
+    fn alifRustC_astNumSub(a: P, b: P) -> P;
+    fn alifRustC_astNumTrueDiv(a: P, b: P) -> P;
+    fn alifRustC_astNumRShift(a: P, b: P) -> P;
+    fn alifRustC_astNumOr(a: P, b: P) -> P;
+    fn alifRustC_astNumXor(a: P, b: P) -> P;
+    fn alifRustC_astNumAnd(a: P, b: P) -> P;
+    fn alifRustC_astNumFloorDiv(a: P, b: P) -> P;
+    fn alifRustC_astHasStarred(s: P) -> c_int;
+    fn alifRustC_astOptimizeFormat(n: P, f: P, e: P, m: P) -> c_int;
+}
+
+/// `fold_binOp(node, astMem, state)` — يطوي عملية ثنائية معاملها الأيسر ثابت.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldBinOp(node: P, ast_mem: P, _state: P) -> c_int {
+    let e = node as *mut ExprMirror;
+    let lhs = (*e).v.binOp.left;
+    let rhs = (*e).v.binOp.right;
+    let l = lhs as *mut ExprMirror;
+    if (*l).kind != EXPR_CONSTANT_K {
+        return 1;
+    }
+    let lv = (*l).v.constant.val;
+    let r = rhs as *mut ExprMirror;
+    if (*e).v.binOp.op == OP_MOD
+        && (*r).kind == EXPR_TUPLE_K
+        && alifRustC_astIsUStr(lv) != 0
+        && alifRustC_astHasStarred((*r).v.tuple.elts) == 0
+    {
+        return alifRustC_astOptimizeFormat(node, lv, (*r).v.tuple.elts, ast_mem);
+    }
+    if (*r).kind != EXPR_CONSTANT_K {
+        return 1;
+    }
+    let rv = (*r).v.constant.val;
+    let new_val = match (*e).v.binOp.op {
+        OP_ADD => alifRustC_astNumAdd(lv, rv),
+        OP_SUB => alifRustC_astNumSub(lv, rv),
+        OP_MULT => alifRustRun_astSafeMultiply(lv, rv),
+        OP_DIV => alifRustC_astNumTrueDiv(lv, rv),
+        OP_MOD => alifRustRun_astSafeMod(lv, rv),
+        OP_POW => alifRustRun_astSafePower(lv, rv),
+        OP_RSHIFT => alifRustC_astNumRShift(lv, rv),
+        OP_BITOR => alifRustC_astNumOr(lv, rv),
+        OP_BITXOR => alifRustC_astNumXor(lv, rv),
+        OP_BITAND => alifRustC_astNumAnd(lv, rv),
+        OP_FLOORDIV => alifRustC_astNumFloorDiv(lv, rv),
+        _ => std::ptr::null_mut(),
+    };
+    alifRustRun_astMakeConst(node, new_val, ast_mem)
+}

@@ -17,8 +17,11 @@ int64_t alifRustRun_astCheckComplexity(void*, int64_t);
 int32_t alifRustRun_astMakeConst(void*, void*, void*);
 int32_t alifRustRun_astFoldUnaryOp(void*, void*, void*);
 void* alifRustRun_astUnaryNot(void*);
+int32_t alifRustRun_astFoldBinOp(void*, void*, void*);
 }
 #endif
+
+static AlifIntT optimize_format(ExprTy, AlifObject*, ASDLExprSeq*, AlifASTMem*);
 
 class AlifASTOptimizeState { // 10
 public:
@@ -182,6 +185,18 @@ extern "C" AlifIntT alifRustC_astMemListAdd(void* _m, void* _v) {
 
 extern "C" void alifRustC_astErrClear(void) { alifErr_clear(); }
 
+extern "C" void* alifRustC_astNumAdd(void* _a, void* _b) { return (void*)alifNumber_add((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumSub(void* _a, void* _b) { return (void*)alifNumber_subtract((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumTrueDiv(void* _a, void* _b) { return (void*)alifNumber_trueDivide((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumRShift(void* _a, void* _b) { return (void*)alifNumber_rshift((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumOr(void* _a, void* _b) { return (void*)alifNumber_or((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumXor(void* _a, void* _b) { return (void*)alifNumber_xor((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumAnd(void* _a, void* _b) { return (void*)alifNumber_and((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumFloorDiv(void* _a, void* _b) { return (void*)alifNumber_floorDivide((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" AlifIntT alifRustC_astHasStarred(void* _s) { return has_starred((ASDLExprSeq*)_s); }
+extern "C" AlifIntT alifRustC_astOptimizeFormat(void* _n, void* _f, void* _e, void* _m) {
+	return optimize_format((ExprTy)_n, (AlifObject*)_f, (ASDLExprSeq*)_e, (AlifASTMem*)_m);
+}
 extern "C" void* alifRustC_astNumInvert(void* _v) { return (void*)alifNumber_invert((AlifObject*)_v); }
 extern "C" void* alifRustC_astNumPositive(void* _v) { return (void*)alifNumber_positive((AlifObject*)_v); }
 extern "C" void* alifRustC_astNumNegative(void* _v) { return (void*)alifNumber_negative((AlifObject*)_v); }
@@ -581,7 +596,8 @@ static AlifIntT optimize_format(ExprTy _node,
 }
 
 
-static AlifIntT fold_binOp(ExprTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT fold_binOp_cpp(ExprTy _node,
 	AlifASTMem* _astMem, AlifASTOptimizeState* _state) { // 461
 	ExprTy lhs{}, rhs{};
 	lhs = _node->V.binOp.left;
@@ -651,6 +667,15 @@ static AlifIntT fold_binOp(ExprTy _node,
 	}
 
 	return make_const(_node, newval, _astMem);
+}
+#endif
+
+static AlifIntT fold_binOp(ExprTy _node, AlifASTMem* _astMem, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldBinOp((void*)_node, (void*)_astMem, (void*)_state);
+#else
+	return fold_binOp_cpp(_node, _astMem, _state);
+#endif
 }
 
 static AlifObject* make_constTuple(ASDLExprSeq* _elts) { // 534
