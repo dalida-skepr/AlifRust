@@ -25,6 +25,7 @@ AlifMemory _alifMem_{};
 
 // يُعرَّف أسفل الملف مع بقية جسور رست؛ الإعلان هنا لأن فحص المرآة في الإقلاع.
 extern "C" AlifIntT alifRustObjects_memoryLayoutCheck();
+extern "C" AlifIntT alifRustAST_layoutCheck();
 
 /* forward decleration */
 static void* freeSeg_alloc();
@@ -170,6 +171,12 @@ void FreeSegments::freeSeg_dealloc(Frag* _seg) {
 AlifIntT alif_mainMemoryInit() {
 	// مرآة رست لبنية AlifMemory تُفحص هنا مرة واحدة: اختلاف إزاحة يعني أن الموزِّع سيقرأ
 	// أو يكتب خانة خطأ، وهو أسوأ من فشل في الإقلاع.
+	// مرآة شجرة الصياغة: نفس المبدأ، وتُفحص في الإقلاع نفسه لأن عقدة خاطئة التخطيط
+	// تعني قراءة حقل في غير موضعه في كل تحليل.
+	if (AlifIntT bad = alifRustAST_layoutCheck()) {
+		std::cout << "مرآة شجرة رست لا تطابق بنية ++C: أول خانة مختلفة رقم " << bad << std::endl;
+		return -1;
+	}
 	if (AlifIntT bad = alifRustObjects_memoryLayoutCheck()) {
 		std::cout << "مرآة ذاكرة رست لا تطابق بنية ++C: أول خانة مختلفة رقم " << bad << std::endl;
 		return -1;

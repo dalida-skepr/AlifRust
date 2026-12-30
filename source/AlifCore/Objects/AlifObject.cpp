@@ -18,6 +18,7 @@
 #include "AlifCore_TypeObject.h"
 #include "AlifCore_UStrObject.h"
 #include "AlifCore_Errors.h" //* delete
+#include "AlifCore_AST.h"
 
 
 
@@ -1386,6 +1387,26 @@ extern "C" {
 	AlifObject* alifRustC_err_currentException(AlifThread* _thread) { return _thread->currentException; }
 	void alifRustC_err_setCurrentException(AlifThread* _thread, AlifObject* _exc) {
 		_thread->currentException = _exc;
+	}
+	class NameVariantMirrorProbe {
+	public:
+		AlifObject* name{};
+		int ctx{};
+	};
+
+	/* إزاحات شجرة الصياغة: تُقارن بمرآة رست عند الإقلاع. هنا لأن AlifObject.cpp في كل
+	   رابط، والقياس offsetof على البنية الحقيقية لا على نسخة. */
+	void alifRustC_astLayout(uintptr_t* _out) {
+		_out[0] = sizeof(Expr);
+		_out[1] = offsetof(Expr, type);
+		_out[2] = offsetof(Expr, lineNo);
+		_out[3] = offsetof(Expr, colOffset);
+		_out[4] = offsetof(Expr, endLineNo);
+		_out[5] = offsetof(Expr, endColOffset);
+		_out[6] = offsetof(Expr, V);
+		_out[7] = offsetof(Expr, V.name.name);
+		_out[8] = offsetof(Expr, V.name.ctx);
+		_out[9] = sizeof(NameVariantMirrorProbe);
 	}
 	/* الخمسة التالية يحتاجها أي رابط يشمل حزم رست، ومنها أداة التجميد: حزمة
 	   ustr وحدها تطلب alifRustC_none وalifRustC_tupleItem وalifRustC_incref
