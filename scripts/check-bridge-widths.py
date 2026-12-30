@@ -76,6 +76,50 @@ def rust_hits_in(text):
     return out
 
 
+# الفخّ الثالث: معامل ٦٤ بت يُقصّ **داخل جسم الجسر**. `alifRustC_longFromUnsignedLong(
+# uint64_t _v)` كان يمرّر `(unsigned long)_v` إلى واجهة ++C، فيُقصّ إلى ٣٢ بت على MSVC
+# (mod01_math: ٢٠! رجع 2192834560 = ٢٠! بقيّة ٢^٣٢). توقيع الجسر نظيف، والقصّ في السطر
+# الثاني - فحارس التوقيعات لا يراه.
+WIDE_PARAM = re.compile(r'\b(?:uint64_t|int64_t|size_t|unsigned\s+long\s+long|long\s+long)\s+'
+                        r'([A-Za-z_][A-Za-z0-9_]*)')
+
+
+def narrow_casts_in(name, params, body):
+    """أسماء معاملات ٦٤ بت تُقصّ إلى long/unsigned long داخل الجسم."""
+    out = []
+    wide = WIDE_PARAM.findall(params)
+    for pname in wide:
+        for m in re.finditer(r'\((?:unsigned\s+long|long)\)\s*' + re.escape(pname) + r'\b', body):
+            out.append((name, pname))
+            break
+    return out
+
+
+def scan_casts():
+    per_file = {}
+    for dirpath, _, names in os.walk(RUST):
+        if 'target' in dirpath.split(os.sep):
+            continue
+        for n in sorted(names):
+            if not n.endswith('.cpp'):
+                continue
+            path = os.path.join(dirpath, n)
+            text = open(path, encoding='utf-8', errors='replace').read()
+            for m in FN.finditer(text):
+                name, plist = m.group(1), m.group(2)
+                if not (name.startswith('alifRustC_') or name.startswith('_alif')):
+                    continue
+                body = text[m.end():m.end() + 1200]
+                body = body.split('\n}')[0]
+                # التعليقات تُشال قبل الفحص: تعليق يشرح الفخّ كان يُقرأ مخالفةً.
+                body = re.sub(r'/\*.*?\*/', ' ', body, flags=re.S)
+                body = re.sub(r'//[^\n]*', ' ', body)
+                hits = narrow_casts_in(name, plist, body)
+                if hits:
+                    per_file.setdefault(os.path.relpath(path, ROOT), []).extend(hits)
+    return per_file
+
+
 def scan_rust():
     per_file = {}
     for dirpath, _, names in os.walk(RUST):
@@ -94,12 +138,16 @@ def scan_rust():
 BASELINE = os.path.join(ROOT, 'scripts', 'rust_long_baseline.txt')
 
 
-def read_baseline():
+CAST_BASELINE = os.path.join(ROOT, 'scripts', 'bridge_cast_baseline.txt')
+
+
+def read_baseline(path=None):
     """relpath -> العدد المسموح. سطر: `path  count  reason`."""
     allowed = {}
-    if not os.path.exists(BASELINE):
+    path = path or BASELINE
+    if not os.path.exists(path):
         return allowed
-    for line in open(BASELINE, encoding='utf-8'):
+    for line in open(path, encoding='utf-8'):
         line = line.strip()
         if not line or line.startswith('#'):
             continue
@@ -121,11 +169,23 @@ pub unsafe extern "C" fn alifRustC_bad2(x: i64) -> c_long { 0 }
 """
     hits = rust_hits_in(sample)
     names = sorted(n for n, _ in hits)
+    cast_sample = 'AlifObject* alifRustC_x(uint64_t _v) { return f((unsigned long)_v); }\n'
+    cm = FN.search(cast_sample)
+    cast_hits = narrow_casts_in(cm.group(1), cm.group(2), cast_sample[cm.end():]) if cm else []
+    cast_ok = [h for h in cast_hits if h[0] == 'alifRustC_x']
+    clean_sample = 'AlifObject* alifRustC_y(uint64_t _v) { return f((unsigned long long)_v); }\n'
+    cm2 = FN.search(clean_sample)
+    cast_clean = narrow_casts_in(cm2.group(1), cm2.group(2), clean_sample[cm2.end():]) if cm2 else []
+    if not cast_ok or cast_clean:
+        print('FATAL: selftest - cast detector: narrow=%r clean=%r' % (cast_hits, cast_clean),
+              file=sys.stderr)
+        return 1
     if names != ['alifRustC_bad', 'alifRustC_bad2']:
         print('FATAL: selftest - الكاشف لم يمسك c_ulong/c_long في نموذج معروف: %r' % (names,),
               file=sys.stderr)
         return 1
-    print('check-bridge-widths --selftest: caught %s, left c_longlong/u64/usize alone' % (names,))
+    print('check-bridge-widths --selftest: caught %s and the (unsigned long)_v cast, left '
+          'c_longlong/u64/usize and (unsigned long long)_v alone' % (names,))
     return 0
 
 
@@ -153,6 +213,8 @@ def main():
                     params += 1
                     if BAD.search(normalise(p)):
                         hits.append('%s: %s(%s)' % (os.path.relpath(path, ROOT), name, p))
+    # القصّ داخل جسم الجسر: توقيع نظيف وسطر ثانٍ يقتطع.
+    casts = scan_casts()
     # الجانب الرست: نفس السؤال على التوقيعات التي تعبر الحدّ من الجهة الأخرى.
     rust = scan_rust()
     allowed = read_baseline()
@@ -179,6 +241,30 @@ def main():
         print('  Use size_t (the counterpart of usize) or uint64_t/int64_t. `unsigned long` is '
               '64 bits on Linux and 32 on MSVC: the bytes are written at one width and read at '
               'another, silently.', file=sys.stderr)
+        return 1
+    if casts:
+        total_c = sum(len(v) for v in casts.values())
+        print('check-bridge-widths: %d bridge(s) narrow a 64-bit parameter to long/unsigned long '
+              'inside the body (baseline in scripts/bridge_cast_baseline.txt)' % total_c)
+        for path, chits in sorted(casts.items()):
+            for nm, pn in chits:
+                print('  %s: %s narrows %s' % (path, nm, pn))
+    cast_allowed = read_baseline(CAST_BASELINE)
+    cast_new = []
+    for path, chits in sorted(casts.items()):
+        cap = cast_allowed.get(path)
+        if cap is None or len(chits) > cap:
+            cast_new.append('%s: %d site(s), baseline %s: %s'
+                            % (path, len(chits), cap if cap is not None else 'absent',
+                               ', '.join('%s(%s)' % h for h in chits)))
+    if cast_new:
+        print('FATAL: %d bridge file(s) narrow a 64-bit parameter beyond the committed baseline:'
+              % len(cast_new), file=sys.stderr)
+        for h in cast_new:
+            print('  %s' % h, file=sys.stderr)
+        print('  Use alifLong_fromLongLong / alifLong_fromUnsignedLongLong (or an API that takes '
+              '64 bits). The signature looks clean and the truncation happens one line down.',
+              file=sys.stderr)
         return 1
     if rust_new:
         print('FATAL: %d rust file(s) carry c_long/c_ulong in a bridge signature beyond the '
