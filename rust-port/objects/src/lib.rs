@@ -2688,6 +2688,12 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
         }
         j += 1;
     }
+
+    // The digit shift, from `LongIntRepr.h`. A constant that exists twice must be checked, or
+    // it is two constants that will drift apart silently - index 19 so the message names it.
+    if !long::layoutCheck() {
+        return 19;
+    }
     0
 }
 // ---------------------------------------------------------------- the error state

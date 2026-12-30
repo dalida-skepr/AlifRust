@@ -17,7 +17,12 @@ type AlifIntT = i32;
 type AlifSizeT = i64;
 
 /// `ALIFLONG_SHIFT` from `LongIntRepr.h`: 30 bits per digit on the 64-bit build.
-const ALIFLONG_SHIFT: u32 = 30;
+/// A constant copied across the language boundary is only safe with a check, so this one is
+/// compared against `alifRustC_objects_longShift()` at startup - see `layoutCheck`.
+pub(crate) const ALIFLONG_SHIFT: u32 = 30;
+/// `ALIF_ABS_SIZET_MIN`, i.e. `0 - (AlifUSizeT)ALIF_SIZET_MIN`.
+const ABS_SIZET_MIN: c_ulong = 1u64 << 63;
+const SIZET_MAX: AlifSizeT = AlifSizeT::MAX;
 /// `ALIF_ABS_LONG_MIN`, i.e. `0 - (unsigned long)LONG_MIN`.
 const ABS_LONG_MIN: c_ulong = 1u64 << 63;
 
@@ -30,6 +35,21 @@ extern "C" {
     fn alifRustC_objects_longDigitCount(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_objects_longNonCompactSign(o: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_longDigit(o: *mut c_void, i: AlifSizeT) -> u32;
+    fn alifRustC_objects_longShift() -> AlifIntT;
+    fn alifRustC_objects_errSetString(exc: *mut c_void, msg: *const core::ffi::c_char);
+    fn alifRustC_objects_overflowError() -> *mut c_void;
+    fn alifRustC_objects_typeError() -> *mut c_void;
+}
+
+const TYPE_ERROR_MSG: &[u8] = "يتطلب وجود عدد صحيح\0".as_bytes();
+const SIZE_T_OVERFLOW_MSG: &[u8] =
+    "نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp ssize_t\0".as_bytes();
+
+/// The startup half of this module: the digit shift is the one number that exists twice, here
+/// and in `LongIntRepr.h`. A wrong shift does not crash, it gives wrong numbers, so it is
+/// compared once at init rather than trusted.
+pub(crate) unsafe fn layoutCheck() -> bool {
+    alifRustC_objects_longShift() as u32 == ALIFLONG_SHIFT
 }
 
 /// `alifLong_asLongAndOverflow`. `*overflow` is set to 0, -1 or +1: the sign of the value
@@ -97,4 +117,98 @@ pub unsafe extern "C" fn alifRustLong_asLongAndOverflow(
         alifRustC_objects_decref(v);
     }
     res
+}
+
+/// `alifLong_asSizeT`. Same digit walk as the `long` door, with `AlifSizeT`'s own limits and
+/// its own message: a size that does not fit is an error the caller must see, not a wrap.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_asSizeT(vv: *mut c_void) -> AlifSizeT {
+    if vv.is_null() {
+        return -1;
+    }
+    if alifRustC_objects_isLong(vv) == 0 {
+        alifRustC_objects_errSetString(
+            alifRustC_objects_typeError(),
+            TYPE_ERROR_MSG.as_ptr() as *const core::ffi::c_char,
+        );
+        return -1;
+    }
+    if alifRustC_objects_longIsCompact(vv) != 0 {
+        return alifRustC_objects_longCompactValue(vv);
+    }
+
+    let sign = alifRustC_objects_longNonCompactSign(vv);
+    let mut i = alifRustC_objects_longDigitCount(vv);
+    let mut x: c_ulong = 0;
+    let mut over = false;
+    while {
+        i -= 1;
+        i >= 0
+    } {
+        let prev = x;
+        x = (x << ALIFLONG_SHIFT) | alifRustC_objects_longDigit(vv, i) as c_ulong;
+        if (x >> ALIFLONG_SHIFT) != prev {
+            over = true;
+            break;
+        }
+    }
+    if !over {
+        if x <= SIZET_MAX as c_ulong {
+            return (x as AlifSizeT) * (sign as AlifSizeT);
+        } else if sign < 0 && x == ABS_SIZET_MIN {
+            return AlifSizeT::MIN;
+        }
+    }
+    alifRustC_objects_errSetString(
+        alifRustC_objects_overflowError(),
+        SIZE_T_OVERFLOW_MSG.as_ptr() as *const core::ffi::c_char,
+    );
+    -1
+}
+
+/// `_alifLong_asUnsignedLongMask`: no overflow test at all, the value is truncated to the
+/// machine word on purpose, which is what a mask is for.
+unsafe fn unsignedLongMask(vv: *mut c_void) -> c_ulong {
+    if vv.is_null() || alifRustC_objects_isLong(vv) == 0 {
+        return c_ulong::MAX;
+    }
+    if alifRustC_objects_longIsCompact(vv) != 0 {
+        return alifRustC_objects_longCompactValue(vv) as c_ulong;
+    }
+    let sign = alifRustC_objects_longNonCompactSign(vv);
+    let mut i = alifRustC_objects_longDigitCount(vv);
+    let mut x: c_ulong = 0;
+    while {
+        i -= 1;
+        i >= 0
+    } {
+        x = (x << ALIFLONG_SHIFT) | alifRustC_objects_longDigit(vv, i) as c_ulong;
+    }
+    x.wrapping_mul(sign as c_ulong)
+}
+
+/// The C++ `_alifLong_asUnsignedLongMask` entry point: the same mask, reachable by name
+/// because `AlifLongObject` callers inside `LongObject.cpp` call it directly.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_unsignedLongMaskOf(vv: *mut c_void) -> c_ulong {
+    unsignedLongMask(vv)
+}
+
+/// `alifLong_asUnsignedLongMask`: a non-long is converted through `_alifNumber_index` first,
+/// and that temporary is closed here.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_asUnsignedLongMask(op: *mut c_void) -> c_ulong {
+    if op.is_null() {
+        return c_ulong::MAX;
+    }
+    if alifRustC_objects_isLong(op) != 0 {
+        return unsignedLongMask(op);
+    }
+    let lo = alifRustC_objects_numberIndex(op);
+    if lo.is_null() {
+        return c_ulong::MAX;
+    }
+    let val = unsignedLongMask(lo);
+    alifRustC_objects_decref(lo);
+    val
 }

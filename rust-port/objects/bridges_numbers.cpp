@@ -15,3 +15,14 @@ extern "C" {
 	AlifIntT alifRustC_objects_longNonCompactSign(AlifObject* _o) { return alifLong_nonCompactSign((AlifLongObject*)_o); }
 	uint32_t alifRustC_objects_longDigit(AlifObject* _o, AlifSizeT _i) { return ((AlifLongObject*)_o)->longValue.digit[_i]; }
 }
+
+// LongObject.cpp, second slice: the digit shift (the one number that exists in both
+// languages, compared at startup) and the two error objects the size_t door reports with.
+extern "C" {
+	AlifIntT alifRustC_objects_longShift() { return ALIFLONG_SHIFT; }
+	void alifRustC_objects_errSetString(AlifObject* _exc, const char* _msg) {
+		alifErr_setString(_exc, _msg);
+	}
+	AlifObject* alifRustC_objects_overflowError() { return _alifExcOverflowError_; }
+	AlifObject* alifRustC_objects_typeError() { return _alifExcTypeError_; }
+}
