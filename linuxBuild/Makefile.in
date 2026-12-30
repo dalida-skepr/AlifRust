@@ -574,12 +574,10 @@ $(OBJ_DIR)/AlifCore/Objects/UStrObject.o: $(SOURCE_DIR)/AlifCore/Objects/UStrObj
 FROZEN_DIR = ../source/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)
 
 .PHONY: frozen
-# Frozen.o وحده يضمّ الترويسات المولَّدة، فوحده ينتظر التجميد. بقية الكائنات
-# لا تنتظره، فيُبنى freezemodule من كائنات لا تحتاجه، ثم يُولّد، ثم يُترجم
-# Frozen.o، ثم يُربط. الدورة تنكسر عند Frozen.o لا عند كل كائن.
-$(OBJ_DIR)/AlifCore/Objects/Frozen.o: | frozen
-
-frozen:
+# Frozen.cpp لا يُبنى بقاعدة كائن، بل يُصرَّف داخل وصفتي alif وconfigcheck، فقاعدة
+# على Frozen.o لا يستعملها make ولا يشغّل التجميد أبدًا. ما يعتمد على frozen هو
+# الهدفان اللذان يصرّفانه، لا كائن لا وجود له في الشجرة.
+frozen: $(TARGET_FREEZE)
 	@mkdir -p "$(FROZEN_DIR)"
 	@./build/freezemodule "GetPath" "../source/Modules/تحديد_المسارات.alif" "GetPath.h" \
 		|| { echo "freeze failed: GetPath" >&2; exit 1; }
@@ -616,7 +614,7 @@ frozen_modules_folder:
 		echo "إنشاء المجلد '$(SOURCE_DIR)/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)'...";  \
 		mkdir -p "$(SOURCE_DIR)/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)";  \
 	else \
-		echo "المجلد '$(SOURCE_DIR)/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)' موجود بالفعل. متابعة ...";  \
+		echo "المجلد '$(SOURCE_DIR)/AlifCore/Include/Main/$(TARGET_FROZEN_MODULES)' موجود بالفعل. وجود المجلد ليس وجود الترويسات المولَّدة: التوليد يقع في هدف frozen لا هنا.";  \
 	fi
 
 # القاعدة تعني أن ملف الهدف النهائي (TARGET) 
@@ -650,7 +648,7 @@ $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPE
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 # مُقارن حقول التكوين: نفس ملفات الكائنات، لكن مدخلًا بديلًا بدل alif.o.
-configcheck: $(OBJECTS) $(RUST_ALL_DEPS) | $(BUILD_DIR)
+configcheck: $(OBJECTS) $(RUST_ALL_DEPS) | $(BUILD_DIR) frozen
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/../tests/config_check.cpp -o $(OBJ_DIR)/config_check.o
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp -o $(OBJ_DIR)/AlifCore/Objects/Frozen.o
@@ -660,7 +658,7 @@ configcheck: $(OBJECTS) $(RUST_ALL_DEPS) | $(BUILD_DIR)
 
 .PHONY: configcheck
 
-$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR)
+$(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS) $(CRASHTRACE_OBJ) | $(BUILD_DIR) frozen
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp
 	@echo "ترجمة.." $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/GetPath.cpp -o $(OBJ_DIR)/AlifCore/Objects/GetPath.o
