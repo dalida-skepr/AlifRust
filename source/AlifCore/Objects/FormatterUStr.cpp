@@ -1497,15 +1497,6 @@ AlifObject* alifRustC_fmtUStrFromAscii(const char* _s, int64_t _n) {
 	return _alifUStr_fromASCII(_s, (AlifSizeT)_n);
 }
 
-int32_t alifRustC_fmtFloatInternalFromObj(AlifObject* _o, const InternalFormatSpec* _f, void* _w) {
-	AlifObject* tmp = alifNumber_float(_o);
-	if (tmp == nullptr) {
-		return -1;
-	}
-	int32_t r = (int32_t)format_floatInternal(tmp, _f, (AlifUStrWriter*)_w);
-	ALIF_DECREF(tmp);
-	return r;
-}
 }
 
 AlifIntT _alifLong_formatAdvancedWriter(AlifUStrWriter* _writer,

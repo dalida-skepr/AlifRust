@@ -386,7 +386,6 @@ extern "C" {
     fn alifRustC_fmtLongExact(o: P) -> i32;
     fn alifRustC_fmtLongWriter(writer: P, o: P, base: i32, alternate: i32) -> i32;
     fn alifRustC_fmtLongInternal(o: P, f: *const Spec, writer: P) -> i32;
-    fn alifRustC_fmtFloatInternalFromObj(o: P, f: *const Spec, writer: P) -> i32;
 }
 
 /// `_alifLong_formatAdvancedWriter`.
