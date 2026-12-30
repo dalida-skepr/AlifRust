@@ -303,3 +303,18 @@
 ## `patch --dry-run` يكذب كما يكذب `git apply`
 
 إذا كان الهنج يشبه هنجًا مطبَّقًا، يرد `patch` بـ«Reversed (or previously applied)» ويسقط **كل** الهنجانات، حتى لو الرمز غير موجود في الملف. الحكم العدّ على الرمز (`grep -c`) بعد التطبيق أو قبله، لا على رسالة الأداة: الرسالة تصف ما ظنّه `patch` عن الملف، لا ما فيه.
+
+## أزمنة البرامج: سجل قياس لا مدخل حارس
+
+قيس ٣٠ ديسمبر على ثنائي نظيف `d4e1b241` (8,353,032 بايت، شجرة `ebb7ea4b`)، ٩١٧ برنامجًا، مهلة ٣٠ ثانية أثناء القياس ولا واحد لمسها:
+
+| البرنامج | مللي |
+|---|---|
+| `examples/شريط_التقدم.alif` | ٣٦٠١ — **نوم مقصود** (شريط تقدّم) |
+| `tests/conformance/153_mutual_recursion.alif` | ١٩٧ |
+| `tests/conformance/objdunder08_operator_dispatch.alif` | ١٧١ |
+| `tests/conformance/objerr05_exception_objects.alif` | ١٤٨ |
+| `tests/conf160_div_zero_vars.alif` | ١٤٣ |
+| `tests/conformance/objfmt17_user_format_spec.alif` | ١٤٠ |
+
+مهلة الحارس ٣٦ ثانية = ١٠× الأبطأ. `scripts/known_hangs.txt` يبقى **قائمة أسماء** لا أزمنة: مدخل الحارس صغير وثابت، وإعادة القياس لا تعدّل مدخل الحارس.
