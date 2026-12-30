@@ -1178,3 +1178,108 @@ pub unsafe extern "C" fn alifRustRun_listBinarySort(
     }
     0
 }
+
+/// `sortSlice_advance`: تحريك المقطع `n` عنصرًا.
+unsafe fn slice_advance(s: *mut SortSlice, n: i64) {
+    (*s).keys = (*s).keys.offset(n as isize);
+    if !(*s).values.is_null() {
+        (*s).values = (*s).values.offset(n as isize);
+    }
+}
+
+/// `reverse_slice`: عكس `[lo, hi)` في المصفوفة.
+unsafe fn reverse_ptr_slice(lo: *mut P, hi: *mut P) {
+    let mut a = lo;
+    let mut b = hi.offset(-1);
+    while a < b {
+        core::mem::swap(&mut *a, &mut *b);
+        a = a.offset(1);
+        b = b.offset(-1);
+    }
+}
+
+/// `sortSlice_reverse`: عكس المقطع (المفاتيح، والقيم إن وُجدت).
+unsafe fn slice_reverse(s: *mut SortSlice, n: i64) {
+    reverse_ptr_slice((*s).keys, (*s).keys.offset(n as isize));
+    if !(*s).values.is_null() {
+        reverse_ptr_slice((*s).values, (*s).values.offset(n as isize));
+    }
+}
+
+/// `count_run(ms, slo, nremaining)` — طول المقطع المرتّب، مع عكس الهابط.
+///
+/// ترجمة حرفية لماكروهات ++C: `IFLT(x, y)` تعني «قارن؛ سالب = فشل، وغير
+/// الصفري صحيح»، و`REVERSE_LAST_NEQ` تعكس ذيل المتساويات قبل الخروج.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listCountRun(
+    ms: *mut MergeState,
+    slo: *mut SortSlice,
+    nremaining: i64,
+) -> i64 {
+    ensure_merge_layout();
+    let lo_ = (*slo).keys;
+    let mut n_: i64 = 1;
+    let mut neq_: i64;
+
+    macro_rules! islt {
+        ($a:expr, $b:expr) => {{
+            let k_ = match (*ms).key_compare {
+                Some(f) => f($a, $b, ms),
+                None => return -1,
+            };
+            if k_ < 0 {
+                return -1;
+            }
+            k_
+        }};
+    }
+
+    while n_ < nremaining {
+        if islt!(*lo_.offset(n_ as isize), *lo_.offset((n_ - 1) as isize)) != 0 {
+            break;
+        }
+        n_ += 1;
+    }
+    if n_ == nremaining {
+        return n_;
+    }
+    if n_ > 1 {
+        if islt!(*lo_.offset(0), *lo_.offset((n_ - 1) as isize)) != 0 {
+            return n_;
+        }
+        slice_reverse(slo, n_);
+    }
+    n_ += 1;
+
+    neq_ = 0;
+    while n_ < nremaining {
+        if islt!(*lo_.offset(n_ as isize), *lo_.offset((n_ - 1) as isize)) != 0 {
+            if neq_ != 0 {
+                let mut slice = *slo;
+                neq_ += 1;
+                slice_advance(&mut slice, n_ - neq_);
+                slice_reverse(&mut slice, neq_);
+                neq_ = 0;
+            }
+        } else if islt!(*lo_.offset((n_ - 1) as isize), *lo_.offset(n_ as isize)) != 0 {
+            break;
+        } else {
+            neq_ += 1;
+        }
+        n_ += 1;
+    }
+    if neq_ != 0 {
+        let mut slice = *slo;
+        neq_ += 1;
+        slice_advance(&mut slice, n_ - neq_);
+        slice_reverse(&mut slice, neq_);
+    }
+    slice_reverse(slo, n_);
+    while n_ < nremaining {
+        if islt!(*lo_.offset(n_ as isize), *lo_.offset((n_ - 1) as isize)) != 0 {
+            break;
+        }
+        n_ += 1;
+    }
+    n_
+}

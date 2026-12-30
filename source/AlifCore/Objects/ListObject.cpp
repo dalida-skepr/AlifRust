@@ -1342,6 +1342,7 @@ static AlifIntT binarySort(MergeState* _ms, const SortSlice* _ss, AlifSizeT _n,
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifSizeT count_run(MergeState* _ms, SortSlice* _slo, AlifSizeT _nremaining) { // 1819
 	AlifSizeT k_{};
 	AlifSizeT n_{};
@@ -1403,6 +1404,18 @@ fail:
 #undef IF_NEXT_SMALLER
 #undef IF_NEXT_LARGER
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `count_run` منقولة إلى رست: عدّ المقطع المرتّب وعكس الهابط. لا جسر — البنية
+   والمقطع مقلَّدان، والمقارنة مؤشر دالة داخلهما. */
+extern "C" {
+int64_t alifRustRun_listCountRun(void*, void*, int64_t);
+}
+
+static AlifSizeT count_run(MergeState* _ms, SortSlice* _slo, AlifSizeT _nremaining) { // 1819
+	return (AlifSizeT)alifRustRun_listCountRun((void*)_ms, (void*)_slo,
+		(int64_t)_nremaining);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static AlifSizeT gallop_left(MergeState* _ms, AlifObject* _key, AlifObject** _a, AlifSizeT _n, AlifSizeT _hint) { // 1935
 	AlifSizeT ofs_{};
