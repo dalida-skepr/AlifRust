@@ -1371,9 +1371,6 @@ void* alifRustC_runCtxFile(void* _ctx) {
 	return (void*)((ExceptionPrintContext*)_ctx)->file;
 }
 const char* alifRustC_runTbHeader(void) { return EXCEPTION_TB_HEADER; }
-int32_t alifRustC_runTraceBackPrint(void* _tb, const char* _header, void* _f) {
-	return (int32_t)_alifTraceBack_print((AlifObject*)_tb, _header, (AlifObject*)_f);
-}
 void* alifRustC_runVectorCall3(void* _f, void* _a, void* _b, void* _c) {
 	AlifObject* args[3] = { (AlifObject*)_a, (AlifObject*)_b, (AlifObject*)_c };
 	return (void*)alifObject_vectorCall((AlifObject*)_f, args, 3, nullptr);

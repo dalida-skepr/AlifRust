@@ -3,7 +3,7 @@
 //! البداية بـ`parse_exitCode` وحدها: قراءة رمز الخروج من كائن `SystemExit`.
 //! كل عمليات الكائنات تبقى في ++C وتُنادى عبر حواشٍ؛ رست تحمل القرار فقط.
 
-use std::ffi::{c_int, c_void};
+use std::ffi::{c_char, c_int, c_void};
 
 pub type P = *mut c_void;
 
@@ -314,7 +314,8 @@ extern "C" {
     fn alifRustC_runXDecRef(o: P);
     fn alifRustC_runCtxFile(ctx: P) -> P;
     fn alifRustC_runTbHeader() -> *const std::ffi::c_char;
-    fn alifRustC_runTraceBackPrint(tb: P, header: *const std::ffi::c_char, f: P) -> c_int;
+    fn alifRustC_runTracebackLimit(out: *mut i64) -> c_int;
+    fn alifRustC_runTbPrintInternal(tb: P, f: P, limit: i64) -> c_int;
     fn alifRustC_runExcInstanceCheck(v: P) -> c_int;
     fn alifRustC_runTracebackCheck(v: P) -> c_int;
     fn alifRustC_runExcSetTraceback(exc: P, tb: P);
@@ -439,10 +440,35 @@ pub unsafe extern "C" fn alifRustRun_printExceptionTraceback(ctx: P, value: P) -
     let mut err: c_int = 0;
     let tb = alifRustC_runExcTraceback(value);
     if !tb.is_null() && tb != alifRustC_nonePtr() {
-        err = alifRustC_runTraceBackPrint(tb, alifRustC_runTbHeader(), f);
+        err = alifRustRun_traceBackPrint(tb, alifRustC_runTbHeader(), f);
     }
     alifRustC_runXDecRef(tb);
     err
+}
+
+/// حدّ التتبع الافتراضي، كما في `ALIFTRACEBACK_LIMIT`.
+const TRACEBACK_LIMIT: i64 = 1000;
+
+/// `_alifTraceBack_print`: رأس التتبع ثم إطاراته، محكومةً بـ`tracebacklimit`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_traceBackPrint(v: P, header: *const c_char, f: P) -> c_int {
+    if v.is_null() {
+        return 0;
+    }
+    if alifRustC_runTracebackCheck(v) == 0 {
+        return -1;
+    }
+    let mut limit: i64 = TRACEBACK_LIMIT;
+    if alifRustC_runTracebackLimit(&mut limit) < 0 {
+        return 0;
+    }
+    if alifRustC_runFileWriteString(f, header) < 0 {
+        return -1;
+    }
+    if alifRustC_runTbPrintInternal(v, f, limit) < 0 {
+        return -1;
+    }
+    0
 }
 
 /// `print_exception(ctx, value)` — تنسيق السطر كله: التتبع، ثم الملف والسطر،
