@@ -1,0 +1,18 @@
+# DEFECT-PIN: a user object in an m"" format spec does not raise a language error - it raises
+# خطأ_نظام "قام بالإرجاع بدون ضبط خطأ", which is a builtin returning with no error set. A program
+# sees a message that names nothing: no type, no attribute, no format string.
+# What should fail: the m"" line below should either call __نسق__ or raise خطأ_نوع naming the object.
+# Re-derive when the format path sets its error.
+صنف ع:
+	دالة __تهيئة__(ذاتي):
+		ذاتي.ق = 7
+	دالة __نسق__(ذاتي, مواصفات):
+		ارجع "نسق:" + مواصفات
+ا = ع()
+حاول:
+	اطبع(م"{ا:^9}")
+خلل خطأ_نظام ك خ:
+	اطبع("خطأ_نظام:", خ)
+خلل خطأ_نوع ك خ:
+	اطبع("خطأ_نوع:", خ)
+اطبع("نهاية")
