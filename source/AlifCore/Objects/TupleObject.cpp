@@ -77,8 +77,11 @@ AlifObject* alifTuple_pack(AlifSizeT _n, ...) {
 	if (_n == 0) {
 		return alifRustObjects_tupleEmpty();
 	}
-	AlifObject* small[16];
-	AlifObject** items = (_n <= 16) ? small : (AlifObject**)alifMem_dataAlloc(sizeof(AlifObject*) * (AlifUSizeT)_n);
+	/* `small` اسم ماكرو في ترويسات ويندوز (rpcndr.h: #define small char)، فـMSVC
+	   يقرأ `AlifObject* small[16]` كـ`AlifObject* char[16]` ويسقط بـC2062.
+	   الاسم هنا محلي ولا يُصدَّر، فتغييره لا يمسّ شيئًا خارج هذا الملف. */
+	AlifObject* localItems[16];
+	AlifObject** items = (_n <= 16) ? localItems : (AlifObject**)alifMem_dataAlloc(sizeof(AlifObject*) * (AlifUSizeT)_n);
 	if (items == nullptr) {
 		return nullptr;
 	}
@@ -89,7 +92,7 @@ AlifObject* alifTuple_pack(AlifSizeT _n, ...) {
 	}
 	va_end(vArgs);
 	AlifObject* result = alifRustObjects_tuplePack(_n, items);
-	if (items != small) {
+	if (items != localItems) {
 		alifMem_dataFree(items);
 	}
 	return result;
