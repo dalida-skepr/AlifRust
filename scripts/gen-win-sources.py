@@ -62,7 +62,10 @@ EXCLUDE = {
     'source/Modules/MathModule.cpp',
     'source/Modules/_CodecsModule.cpp',
     'source/Modules/_RandomModule.cpp',
-    'source/Modules/TimeModule.cpp',
+    # TimeModule.cpp يبقى مترجمًا: time_def.cpp (جسور رست) مستبعد لسبعة
+    # تراكيب POSIX، فلو استُبعد الاثنان لا يبقى من يعرّف alifInit_time -
+    # وهو ما قاله الرابط بعد إصلاح كل شيء آخر (run 52758079413). الوقت يبقى
+    # ++C على ويندوز حتى تُكتب جسوره.
     # PosixModule.cpp وSignalModule.cpp يبقيان في بناء ويندوز بالتفويض:
     # PosixModule يعرّف هناك alifInit_nt (وحدة واجهة_نظام_ويندوز) لا
     # alifInit_posix، فلا تصادم مع وحدة رست؛ ويعرّف _alifOS_getFullPathName
