@@ -1237,6 +1237,14 @@ extern "C" int32_t alifRustC_listMergeStateLayout(uint64_t* _out, int32_t _n) {
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+static void sortSlice_reverse(SortSlice* _s, AlifSizeT _n) { // 1803
+	reverse_slice(_s->keys, &_s->keys[_n]);
+	if (_s->values != nullptr)
+		reverse_slice(_s->values, &_s->values[_n]);
+}
+
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT binarySort(MergeState* _ms, const SortSlice* _ss, AlifSizeT _n, AlifSizeT _ok) { // 1681
 	AlifSizeT k_{};
 	AlifObject** const a_ = _ss->keys;
@@ -1320,6 +1328,19 @@ static void sortSlice_reverse(SortSlice* _s, AlifSizeT _n) { // 1803
 	if (_s->values != nullptr)
 		reverse_slice(_s->values, &_s->values[_n]);
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `binarySort` منقولة إلى رست. لا جسر لها: `MergeState` و`SortSlice` مقلَّدتان
+   هناك، والمقارنة مؤشر دالة محفوظ في البنية نفسها. */
+extern "C" {
+int32_t alifRustRun_listBinarySort(void*, const void*, int64_t, int64_t);
+}
+
+static AlifIntT binarySort(MergeState* _ms, const SortSlice* _ss, AlifSizeT _n,
+	AlifSizeT _ok) { // 1681
+	return (AlifIntT)alifRustRun_listBinarySort((void*)_ms, (const void*)_ss,
+		(int64_t)_n, (int64_t)_ok);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static AlifSizeT count_run(MergeState* _ms, SortSlice* _slo, AlifSizeT _nremaining) { // 1819
 	AlifSizeT k_{};

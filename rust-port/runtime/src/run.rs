@@ -1045,9 +1045,9 @@ pub struct MergeState {
     pub n_: c_int,
     pub pending: [SSlice; MAX_MERGE_PENDING],
     pub temparray: [P; MERGESTATE_TEMP_SIZE],
-    pub key_compare: *mut c_void,
-    pub key_richcompare: *mut c_void,
-    pub tuple_elem_compare: *mut c_void,
+    pub key_compare: Option<unsafe extern "C" fn(P, P, *mut MergeState) -> c_int>,
+    pub key_richcompare: Option<unsafe extern "C" fn(P, P, c_int) -> P>,
+    pub tuple_elem_compare: Option<unsafe extern "C" fn(P, P, *mut MergeState) -> c_int>,
 }
 
 extern "C" {
@@ -1114,4 +1114,67 @@ pub unsafe extern "C" fn alifRustRun_listMergeInit(
     (*ms).min_gallop = MIN_GALLOP;
     (*ms).list_len = list_size;
     (*ms).base_keys = (*lo).keys;
+}
+
+/// `binarySort(ms, ss, n, ok)` — إدراج ثنائي على المقطع.
+///
+/// لا جسر: المقطع مقلَّد، والمقارنة مؤشر دالة في البنية. `IFLT` في ++C تعني
+/// «قارن؛ إن كان الناتج سالبًا فشل، وإلا فالقيمة غير الصفرية تعني r = m».
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listBinarySort(
+    ms: *mut MergeState,
+    ss: *const SortSlice,
+    n: i64,
+    ok_in: i64,
+) -> c_int {
+    ensure_merge_layout();
+    let a_ = (*ss).keys;
+    let v_ = (*ss).values;
+    let has_values = !v_.is_null();
+    let mut pivot: P;
+    let mut m_: i64;
+    let mut ok = ok_in;
+    if ok == 0 {
+        ok += 1;
+    }
+    while ok < n {
+        let mut l_: i64 = 0;
+        let mut r_: i64 = ok;
+        pivot = *a_.add(ok as usize);
+        loop {
+            m_ = (l_ + r_) >> 1;
+            let k_ = match (*ms).key_compare {
+                Some(f) => f(pivot, *a_.add(m_ as usize), ms),
+                None => return -1,
+            };
+            if k_ < 0 {
+                return -1;
+            }
+            if k_ != 0 {
+                r_ = m_;
+            } else {
+                l_ = m_ + 1;
+            }
+            if l_ >= r_ {
+                break;
+            }
+        }
+        m_ = ok;
+        while m_ > l_ {
+            *a_.add(m_ as usize) = *a_.add((m_ - 1) as usize);
+            m_ -= 1;
+        }
+        *a_.add(l_ as usize) = pivot;
+        if has_values {
+            pivot = *v_.add(ok as usize);
+            m_ = ok;
+            while m_ > l_ {
+                *v_.add(m_ as usize) = *v_.add((m_ - 1) as usize);
+                m_ -= 1;
+            }
+            *v_.add(l_ as usize) = pivot;
+        }
+        ok += 1;
+    }
+    0
 }
