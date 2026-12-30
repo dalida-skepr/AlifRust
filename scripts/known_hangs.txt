@@ -7,11 +7,15 @@
 # That is the only reason a hang cannot stall a gate - not a property of the
 # language.
 #
-# THIS FILE IS NOT READ BY run-tests.sh YET. Until it is, a program listed here
-# still fails as TIMEOUT, so no program is listed: the reproduction lives in the
-# comment below instead of in a file that would turn the gate red on every run.
-# The runner needs the branch that a known crash already has: if the program is
-# listed here and exits 124, count it on its own line and keep going.
+# THE RUNNER BRANCH IS NOT ON origin/main YET (verified 2026-12-30 17:46: origin/main
+# is 50b7fd81 and `grep KNOWN-HANG scripts/run-tests.sh` finds nothing). Until it
+# lands, a program listed here still fails as TIMEOUT, so no path is listed: the
+# reproduction lives in the comment below instead of in a file that would turn the
+# gate red on every run. The program itself is written and measured -
+# `tests/t99_hang_big_power.alif` with an .expected holding the one line printed
+# before the call, rc=124 at a ten-second timeout on the shipped build - and it goes
+# in, with its line below, the moment the runner counts a listed hang instead of
+# failing it.
 #
 # Reproduction (both builds, measured 2026-12-30):
 #   ب = 12345678901234567
