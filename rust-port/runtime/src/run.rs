@@ -1090,6 +1090,100 @@ unsafe fn ensure_merge_layout() {
     MERGE_LAYOUT_OK.store(1, Ordering::Relaxed);
 }
 
+// ── مرآة `AlifListObject` ──────────────────────────────────────────────────
+// مؤقتًا في `run.rs`: نقلها إلى `layout.rs` يحتاج سطرًا في `lib.rs` وهو ممنوع
+// على هذا المسار اليوم. الإزاحة أدناه هي إزاحة `item` وحدها (رقم يملكه هذا
+// الملف)؛ إزاحات رأس `AlifObject` تُؤخذ من تصدير مسار نموذج الكائنات.
+const LIST_ITEM_OFF: usize = 40;
+
+#[repr(C)]
+pub struct ListMirror {
+    head: [u8; LIST_ITEM_OFF],
+    pub item: *mut P,
+    pub allocated: i64,
+}
+
+extern "C" {
+    fn alifRustC_listLayout(out: *mut u64, n: c_int) -> c_int;
+    fn alifRustC_lsSizeGet(op: *mut c_void) -> i64;
+    fn alifRustC_lsSizeSet(op: *mut c_void, n: i64);
+    fn alifRustC_lsNew0() -> *mut c_void;
+    fn alifRustC_lsNewPrealloc(n: i64) -> *mut c_void;
+    fn alifRustC_lsRefcntAddN(o: *mut c_void, n: i64);
+    fn alifRustC_lsMemRepeat(dest: *mut c_void, total: i64, unit: i64);
+}
+
+static LIST_LAYOUT_OK: AtomicU32 = AtomicU32::new(0);
+
+unsafe fn ensure_list_layout() {
+    if LIST_LAYOUT_OK.load(Ordering::Relaxed) == 1 {
+        return;
+    }
+    let mut c = [0u64; 3];
+    if alifRustC_listLayout(c.as_mut_ptr(), 3) != 0 {
+        eprintln!("[list] فشل قراءة تخطيط AlifListObject من ++C");
+        std::process::abort();
+    }
+    let mine: [u64; 3] = [
+        core::mem::size_of::<ListMirror>() as u64,
+        core::mem::offset_of!(ListMirror, item) as u64,
+        core::mem::offset_of!(ListMirror, allocated) as u64,
+    ];
+    for i in 0..3 {
+        if c[i] != mine[i] {
+            eprintln!(
+                "[list] تخطيط AlifListObject مختلف عند {i}: ++C {} ورست {}",
+                c[i], mine[i]
+            );
+            std::process::abort();
+        }
+    }
+    LIST_LAYOUT_OK.store(1, Ordering::Relaxed);
+}
+
+/// `listRepeat_lockHeld(a, n)` — `أ * ن` لقائمة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listRepeatLockHeld(a: *mut c_void, n: i64) -> *mut c_void {
+    ensure_list_layout();
+    let input_size = alifRustC_lsSizeGet(a);
+    if input_size == 0 || n <= 0 {
+        return alifRustC_lsNew0();
+    }
+    let output_size = input_size * n;
+    let np = alifRustC_lsNewPrealloc(output_size);
+    if np.is_null() {
+        return core::ptr::null_mut();
+    }
+    let src = *((a as *mut u8).add(LIST_ITEM_OFF) as *mut *mut P);
+    let dest = *((np as *mut u8).add(LIST_ITEM_OFF) as *mut *mut P);
+    if input_size == 1 {
+        let elem = *src;
+        alifRustC_lsRefcntAddN(elem, n);
+        let mut d = dest;
+        for _ in 0..output_size {
+            *d = elem;
+            d = d.add(1);
+        }
+    } else {
+        let mut sp = src;
+        let mut d = dest;
+        for _ in 0..input_size {
+            let o = *sp;
+            alifRustC_lsRefcntAddN(o, n);
+            *d = o;
+            sp = sp.add(1);
+            d = d.add(1);
+        }
+        alifRustC_lsMemRepeat(
+            dest as *mut c_void,
+            output_size * core::mem::size_of::<P>() as i64,
+            input_size * core::mem::size_of::<P>() as i64,
+        );
+    }
+    alifRustC_lsSizeSet(np, output_size);
+    np
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(

@@ -531,7 +531,16 @@ static AlifObject* list_concat(AlifObject* aa, AlifObject* bb) { // 716
 	return ret;
 }
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_listRepeatLockHeld(void*, int64_t);
+}
+#endif
+
 static AlifObject* listRepeat_lockHeld(AlifListObject* _a, AlifSizeT _n) { // 735
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_listRepeatLockHeld((void*)_a, (int64_t)_n);
+#else
 	const AlifSizeT inputSize = ALIF_SIZE(_a);
 	if (inputSize == 0 or _n <= 0)
 		return alifList_new(0);
@@ -567,6 +576,7 @@ static AlifObject* listRepeat_lockHeld(AlifListObject* _a, AlifSizeT _n) { // 73
 
 	ALIF_SET_SIZE(np_, outputSize);
 	return (AlifObject*)np_;
+#endif
 }
 
 static AlifObject* list_repeat(AlifObject* _aa, AlifSizeT _n) { // 775
@@ -1215,6 +1225,42 @@ void alifRustRun_listMergeInit(void*, int64_t, int32_t, const void*);
 
 /* تخطيط `MergeState` لرست: الحجم وإزاحة كل حقل من مترجم ++C نفسه لا من تقدير.
    رست يتحقق منها عند أول استعمال ويُجهض إن اختلفت. */
+/* تخطيط `AlifListObject` لرست: الحجم وإزاحتا الحقلين اللذين يقرأهما المنطق
+   المنقول. إزاحات رأس `AlifObject` ليست هنا: تُؤخذ من تصدير مسار نموذج الكائنات. */
+extern "C" int32_t alifRustC_listLayout(uint64_t* _out, int32_t _n) {
+	if (_n < 3) {
+		return -1;
+	}
+	_out[0] = (uint64_t)sizeof(AlifListObject);
+	_out[1] = (uint64_t)offsetof(AlifListObject, item);
+	_out[2] = (uint64_t)offsetof(AlifListObject, allocated);
+	return 0;
+}
+
+extern "C" AlifSizeT alifRustC_lsSizeGet(void* _op) {
+	return (AlifSizeT)ALIFLIST_GET_SIZE((AlifObject*)_op);
+}
+
+extern "C" void alifRustC_lsSizeSet(void* _op, AlifSizeT _n) {
+	ALIF_SET_SIZE((AlifObject*)_op, _n);
+}
+
+extern "C" void* alifRustC_lsNew0(void) {
+	return (void*)alifList_new(0);
+}
+
+extern "C" void* alifRustC_lsNewPrealloc(AlifSizeT _n) {
+	return (void*)list_newPrealloc(_n);
+}
+
+extern "C" void alifRustC_lsRefcntAddN(void* _o, AlifSizeT _n) {
+	ALIF_REFCNTADD((AlifObject*)_o, _n);
+}
+
+extern "C" void alifRustC_lsMemRepeat(void* _dest, AlifSizeT _total, AlifSizeT _unit) {
+	alif_memoryRepeat((char*)_dest, (size_t)_total, (size_t)_unit);
+}
+
 extern "C" int32_t alifRustC_listMergeStateLayout(uint64_t* _out, int32_t _n) {
 	if (_n < 14) {
 		return -1;
