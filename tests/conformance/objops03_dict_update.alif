@@ -1,0 +1,9 @@
+# PORT REGRESSION: `{**أ}` compiles to DICT_UPDATE, opcode 65, and the eval port answers
+# "alif-eval: opcode 65 is not ported yet" and aborts. The reference merges the dicts and prints the
+# result, so this is ordinary syntax a user can write today and the port cannot run it.
+أ = {"ا": 1}
+ب = {**أ}
+اطبع("نسخة:", ب, طول(ب))
+ب["ب"] = 2
+اطبع("بعد الإضافة:", ب, أ)
+اطبع("انتهى")

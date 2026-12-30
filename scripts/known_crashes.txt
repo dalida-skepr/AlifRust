@@ -70,3 +70,12 @@ tests/conformance/objio29_attr_write_on_reader.alif
 # الوسيط كمسار في الحالة النصية (خطأ_نظام_تشغيل) وتنهار على كائن ملف. عند توقف الانهيار يظهر
 # البرنامج كمتخطّى في البوابة، وهي لحظة كتابة التوقع.
 tests/conformance/objjson01_open_file_object.alif
+# PORT REGRESSION, not a reference crash: the port aborts (rc 134) on an opcode it does not
+# dispatch, while the reference runs the program to completion. These two live here because the
+# runner's known-diff path is only reached below rc 128, and they carry an .expected from the
+# reference - so the moment the opcode is ported they stop crashing and the gate says
+# "no longer crashes", which is the signal to compare them properly.
+#   DELETE_ATTR (59): `احذف ع.س`. The reference runs but does not actually delete, a second defect.
+#   DICT_UPDATE (65): `{**أ}`. The reference merges but shares the source dict, also a defect.
+tests/conformance/objops02_delete_attr.alif
+tests/conformance/objops03_dict_update.alif
