@@ -359,3 +359,53 @@ pub unsafe extern "C" fn alifRustObjects_buildIndicesUStr(
         ix += 1;
     }
 }
+
+extern "C" {
+    fn alifRustC_objects_dictOffsets(out: *mut i64) -> i64;
+}
+
+/// معقود إزاحات كائن القاموس: أرقام **مثبَّتة** تُقارن بإزاحات ++C عند أول
+/// مفاتيح. `ALIFOBJECT_HEAD` يملكه نموذج الكائن، فلا ننسخه؛ نثبّت ما ينتج عنه
+/// ونُجهض إن تغيّر.
+pub const DICT_OFF_USED: usize = 32;
+pub const DICT_OFF_WATCHER_TAG: usize = 40;
+pub const DICT_OFF_KEYS: usize = 48;
+pub const DICT_OFF_VALUES: usize = 56;
+pub const DICT_SIZE: usize = 64;
+pub const VALUES_OFF_CAPACITY: usize = 0;
+pub const VALUES_OFF_SIZE: usize = 1;
+pub const VALUES_OFF_EMBEDDED: usize = 2;
+pub const VALUES_OFF_VALID: usize = 3;
+pub const VALUES_OFF_VALUES: usize = 8;
+pub const VALUES_SIZE: usize = 16;
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_checkDictObjectOffsets() {
+    let mut cpp = [0i64; 11];
+    alifRustC_objects_dictOffsets(cpp.as_mut_ptr());
+    let rust: [i64; 11] = [
+        DICT_OFF_USED as i64,
+        DICT_OFF_WATCHER_TAG as i64,
+        DICT_OFF_KEYS as i64,
+        DICT_OFF_VALUES as i64,
+        DICT_SIZE as i64,
+        VALUES_OFF_CAPACITY as i64,
+        VALUES_OFF_SIZE as i64,
+        VALUES_OFF_EMBEDDED as i64,
+        VALUES_OFF_VALID as i64,
+        VALUES_OFF_VALUES as i64,
+        VALUES_SIZE as i64,
+    ];
+    const NAMES: [&str; 11] = [
+        "used", "watcherTag", "keys", "values", "dict.sizeof",
+        "val.capacity", "val.size", "val.embedded", "val.valid", "val.values", "val.sizeof",
+    ];
+    let mut i = 0;
+    while i < 11 {
+        if cpp[i] != rust[i] {
+            eprintln!("[DICT-OBJ] {} cpp={} rust={}", NAMES[i], cpp[i], rust[i]);
+            std::process::abort();
+        }
+        i += 1;
+    }
+}

@@ -247,6 +247,7 @@ static inline AlifIntT getIndex_fromOrder(AlifDictObject* _mp, AlifSizeT _i) { /
    `mutex` بايت واحد اليوم؛ لو تغيّر حجمه انزاحت كل الحقول بعده، والمقارنة
    تكشفه بدل أن يقرأ رست حقلًا في مكان آخر. */
 extern "C" void alifRustObjects_checkDictLayout(void);
+extern "C" void alifRustObjects_checkDictObjectOffsets(void);
 #endif
 
 static AlifDictKeysObject* new_keysObject(AlifInterpreter* _interp,
@@ -257,6 +258,7 @@ static AlifDictKeysObject* new_keysObject(AlifInterpreter* _interp,
 		if (not checked_) {
 			checked_ = true;
 			alifRustObjects_checkDictLayout();
+			alifRustObjects_checkDictObjectOffsets();
 		}
 	}
 #endif
@@ -946,6 +948,24 @@ extern "C" int64_t alifRustC_objects_dkOffsets(int64_t* _out) {
 	_out[15] = (int64_t)offsetof(AlifDictUStrEntry, value);
 	_out[16] = (int64_t)sizeof(AlifDictUStrEntry);
 	return 17;
+}
+
+/* إزاحات كائن القاموس وحاوية القيم. `ALIFOBJECT_HEAD` يخصّ شريحة نموذج الكائن،
+   فالمعقود هنا **أرقام مثبَّتة تُقارن في وقت التشغيل** لا نسخة من التخطيط:
+   أي انزياح يُجهض عند أول مفاتيح بدل قراءة `used` من منتصف الرأس. */
+extern "C" int64_t alifRustC_objects_dictOffsets(int64_t* _out) {
+	_out[0] = (int64_t)offsetof(AlifDictObject, used);
+	_out[1] = (int64_t)offsetof(AlifDictObject, watcherTag);
+	_out[2] = (int64_t)offsetof(AlifDictObject, keys);
+	_out[3] = (int64_t)offsetof(AlifDictObject, values);
+	_out[4] = (int64_t)sizeof(AlifDictObject);
+	_out[5] = (int64_t)offsetof(DictValues, capacity);
+	_out[6] = (int64_t)offsetof(DictValues, size);
+	_out[7] = (int64_t)offsetof(DictValues, embedded);
+	_out[8] = (int64_t)offsetof(DictValues, valid);
+	_out[9] = (int64_t)offsetof(DictValues, values);
+	_out[10] = (int64_t)sizeof(DictValues);
+	return 11;
 }
 
 /* ربط C: تعريف داخل جسم الدالة يورث ربط ++C فيُمانجَل، ولا يجده الرابط. */
