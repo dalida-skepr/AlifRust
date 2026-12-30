@@ -5,6 +5,8 @@
 //! a translation. Read `benchmarks/eval/slice-ownership-audit.md` before changing
 //! anything here - the comments marked "not redundant" are load-bearing.
 
+mod cell;
+mod code;
 mod layout;
 pub use layout::*;
 
@@ -2693,6 +2695,21 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     // it is two constants that will drift apart silently - index 19 so the message names it.
     if !long::layoutCheck() {
         return 19;
+    }
+
+    // The cell, its own index range again.
+    let cellBad = cell::layoutMismatch();
+    if cellBad != 0 {
+        return cellBad + 20;
+    }
+
+    // The line-table range and the size of a code unit.
+    let rangeBad = code::rangeLayoutMismatch();
+    if rangeBad != 0 {
+        return rangeBad + 30;
+    }
+    if code::unitSizeMismatch() != 0 {
+        return 40;
     }
     0
 }
