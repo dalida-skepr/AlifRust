@@ -268,3 +268,11 @@
 ## wildcard في لينكس + قائمة صريحة في ويندوز = ملفات تختفي من ويندوز بصمت
 
 `linuxBuild/Makefile` يأخذ `rust-port/objects/*.cpp` بـ`$(wildcard …)`، و`winBuild/AlifCore.vcxproj` قائمة صريحة. فانقسام `bridges.cpp` إلى سبعة ملفات دخل لينكس بلا تعديل، وبقيت غائبة عن ويندوز: ١٠٥ رمز غير محلول في الربط (`alifRustC_objects_isTypeType`، `callOneArg`، `longDigitCount` …) ولا عيب في الكود المنقول. القاعدة: **أي إضافة ملف ترجمة تتأكد في المشروعين، أو فحص آلي يقارن** — و`scripts/check-win-bridges.py` يقارن «ما يترجمه لينكس فعلًا» (مشتقًا من `libalif_<crate>.a`) بما في المشروع، ويتخطى الكريت غير الموصول بسبب مطبوع.
+
+## `--allow-multiple-definition` لا يكشف المكرر، بل يختار واحدًا بهدوء
+
+جسران بنفس الاسم وتوقيعين مختلفين: `alifRustC_objects_errSetString(AlifObject*, const char*)` و`(AlifIntT, const char*)`. الرابط أخذ واحدًا بلا شكوى، فنداءات لين الأرقام مرّرت مؤشر استثناء فقُرئ كـ«نوع» (المؤشر ≠ ٠) ⇒ `ValueError` بدل `OverflowError` — برنامجان سقطا في البوابة لا في الربط.
+
+**الفحص بالتوقيع لا بالاسم:** `scripts/check-bridge-signatures.sh` يستخرج (الاسم، التوقيع) من كل تعريف جسور ويفشل لو حمل اسم واحد توقيعين، ويطبع الملفين والتوقيعين. نفس الاسم بنفس التوقيع مكرر لكنه ليس اختطافًا.
+
+**العلم لا يُشال**: `--allow-multiple-definition` هو آلية `*_switch.o`، وشيله يعطي `multiple definition of main`. الحارس هو الحل.

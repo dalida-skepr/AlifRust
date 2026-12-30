@@ -18,16 +18,17 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MK = os.path.join(ROOT, 'linuxBuild', 'Makefile.in')
-VCX = os.path.join(ROOT, 'winBuild', 'AlifCore.vcxproj')
+PROJECTS = ['AlifCore.vcxproj', 'FreezeModule.vcxproj']
 
 
 def main():
-    for p in (MK, VCX):
+    paths = [MK] + [os.path.join(ROOT, 'winBuild', p) for p in PROJECTS]
+    for p in paths:
         if not os.path.isfile(p):
             print('check-win-bridges: missing %s' % p, file=sys.stderr)
             return 2
     mk = open(MK, encoding='utf-8').read()
-    vcx = open(VCX, encoding='utf-8').read()
+    vcx = {p: open(os.path.join(ROOT, 'winBuild', p), encoding='utf-8').read() for p in PROJECTS}
     linked = set(re.findall(r'libalif_([a-z0-9_]+)\.a', mk))
 
     missing = []
@@ -48,14 +49,15 @@ def main():
             continue
         for f in files:
             needle = '..\\rust-port\\%s\\%s' % (crate, f)
-            if needle not in vcx:
-                missing.append('%s/%s' % (crate, f))
+            for proj in PROJECTS:
+                if needle not in vcx[proj]:
+                    missing.append('%s: rust-port/%s/%s' % (proj, crate, f))
 
     for s in skipped:
         print('check-win-bridges: skipped crate %s (no libalif_%s.a in the Linux link)'
               % (s, s.replace('-', '_')))
     if missing:
-        print('FATAL: %d bridge file(s) build on Linux and not in winBuild/AlifCore.vcxproj:'
+        print('FATAL: %d bridge file(s) build on Linux and are missing from a Windows project:'
               % len(missing), file=sys.stderr)
         for m in missing:
             print('  rust-port/%s' % m, file=sys.stderr)
