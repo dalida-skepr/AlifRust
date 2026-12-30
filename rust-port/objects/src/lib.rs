@@ -8,6 +8,7 @@
 mod cell;
 mod code;
 mod layout;
+mod method;
 pub use layout::*;
 
 mod range;
@@ -2713,21 +2714,6 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
         return 40;
     }
 
-    // The cell, its own index range again.
-    let cellBad = cell::layoutMismatch();
-    if cellBad != 0 {
-        return cellBad + 20;
-    }
-
-    // The line-table range and the size of a code unit.
-    let rangeBad = code::rangeLayoutMismatch();
-    if rangeBad != 0 {
-        return rangeBad + 30;
-    }
-    if code::unitSizeMismatch() != 0 {
-        return 40;
-    }
-
     // The code object itself, the biggest mirror in this crate.
     let codeObjBad = code::objectLayoutMismatch();
     if codeObjBad != 0 {
@@ -2740,25 +2726,16 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
         }
     }
 
-    // The cell, its own index range again.
-    let cellBad = cell::layoutMismatch();
-    if cellBad != 0 {
-        return cellBad + 20;
+    // The code constructor the code object is built from.
+    let ctorBad = code::ctorLayoutMismatch();
+    if ctorBad != 0 {
+        return ctorBad + 90;
     }
 
-    // The line-table range and the size of a code unit.
-    let rangeBad = code::rangeLayoutMismatch();
-    if rangeBad != 0 {
-        return rangeBad + 30;
-    }
-    if code::unitSizeMismatch() != 0 {
-        return 40;
-    }
-
-    // The code object itself, the biggest mirror in this crate.
-    let codeObjBad = code::objectLayoutMismatch();
-    if codeObjBad != 0 {
-        return codeObjBad + 50;
+    // The builtin function, method and method-definition shapes.
+    let methBad = method::layoutMismatch();
+    if methBad != 0 {
+        return methBad + 200;
     }
     0
 }

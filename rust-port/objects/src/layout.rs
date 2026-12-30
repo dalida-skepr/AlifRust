@@ -170,3 +170,30 @@ pub struct AlifCodeConstructorMirror {
     pub exceptionTable: *mut c_void,
 }
 
+
+/// `AlifMethodDef` (`MethodObject.h:21`): a builtin method's name, entry point and flags.
+#[repr(C)]
+pub struct AlifMethodDefMirror {
+    pub name: *const u8,
+    pub method: *mut c_void,
+    pub flags: i32,
+}
+
+/// `AlifCPPFunctionObject` (`MethodObject.h:61`): a builtin function, or the head of a
+/// builtin method. The vector-call slot sits at the end, where the type object points.
+#[repr(C)]
+pub struct AlifCPPFunctionMirror {
+    pub objBase: AlifObjectMirror,
+    pub ml_: *mut c_void,
+    pub self_: *mut c_void,
+    pub module_: *mut c_void,
+    pub weakRefList: *mut c_void,
+    pub vectorCall: *mut c_void,
+}
+
+/// `AlifCPPMethodObject` (`MethodObject.h:75`): the same head plus the class it is bound to.
+#[repr(C)]
+pub struct AlifCPPMethodMirror {
+    pub func: AlifCPPFunctionMirror,
+    pub class_: *mut c_void,
+}
