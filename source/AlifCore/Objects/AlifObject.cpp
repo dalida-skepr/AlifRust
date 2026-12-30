@@ -22,6 +22,15 @@
 
 
 
+// Bodies of this set live in rust-port/objects/src/lib.rs; each is a forwarder now.
+// benchmarks/eval/alifobject-init-checklist.md is the contract, including the type
+// reference count that no program in this corpus can observe.
+extern "C" {
+	AlifObject* alifRustObjects_objectInit(AlifObject*, AlifTypeObject*);
+	AlifVarObject* alifRustObjects_objectInitVar(AlifVarObject*, AlifTypeObject*, AlifSizeT);
+	AlifObject* alifRustObjects_objectNew(AlifTypeObject*);
+}
+
 void alif_decRefSharedDebug(AlifObject* _obj,
 	const char* _filename, AlifIntT _lineno) { // 322
 	AlifIntT shouldQueue;
@@ -80,36 +89,21 @@ void alif_mergeZeroLocalRefcount(AlifObject* _op) { // 374
 	}
 }
 
-AlifObject* alifObject_init(AlifObject* _op, AlifTypeObject* _tp) { // 437
-	if (_op == nullptr) {
-		//return alifErr_noMemory();
-		return nullptr;
-	}
-
-	_alifObject_init(_op, _tp);
-	return _op;
+AlifObject* alifObject_init(AlifObject* _op, AlifTypeObject* _tp) {
+	// شوّاظ إلى alifRustObjects_objectInit (رست).
+	return alifRustObjects_objectInit(_op, _tp);
 }
 
 AlifVarObject* alifObject_initVar(AlifVarObject* _op,
-	AlifTypeObject* _tp, AlifSizeT _size) { // 448
-	if (_op == nullptr) {
-		//return (AlifVarObject*)alifErr_noMemory();
-		return nullptr;
-	}
-
-	_alifObject_initVar(_op, _tp, _size);
-	return _op;
+	AlifTypeObject* _tp, AlifSizeT _size) {
+	// شوّاظ إلى alifRustObjects_objectInitVar (رست).
+	return alifRustObjects_objectInitVar(_op, _tp, _size);
 }
 
 
-AlifObject* alifObject_new(AlifTypeObject* _tp) { // 459
-	AlifObject* op = (AlifObject*)alifMem_objAlloc(_alifObject_size(_tp));
-	if (op == nullptr) {
-		//return alifErr_noMemory();
-		return nullptr; // temp
-	}
-	_alifObject_init(op, _tp);
-	return op;
+AlifObject* alifObject_new(AlifTypeObject* _tp) {
+	// شوّاظ إلى alifRustObjects_objectNew (رست).
+	return alifRustObjects_objectNew(_tp);
 }
 
 
@@ -1391,4 +1385,17 @@ AlifObject* alif_getConstant(AlifUIntT _constantId) { // 3055
 		//ALIFERR_BADINTERNALCALL();
 		return nullptr;
 	}
+}
+
+extern "C" {
+	// The header inlines and the allocator stay here: every translation unit has its own
+	// copy of `_alifObject_init`, so the Rust side asks for the steps by name.
+	void alifRustC_objects_setType(AlifObject* _op, AlifTypeObject* _tp) {
+		ALIF_SET_TYPE(_op, _tp);
+	}
+	void alifRustC_objects_incRefType(AlifTypeObject* _tp) { _alif_incRefType(_tp); }
+	void alifRustC_objects_newReference(AlifObject* _op) { _alif_newReference(_op); }
+	void alifRustC_objects_setSize(AlifObject* _op, AlifSizeT _size) { ALIF_SET_SIZE(_op, _size); }
+	AlifSizeT alifRustC_objects_objectSize(AlifTypeObject* _tp) { return _alifObject_size(_tp); }
+	void* alifRustC_objects_objAlloc(AlifSizeT _size) { return alifMem_objAlloc(_size); }
 }

@@ -1719,3 +1719,67 @@ pub unsafe extern "C" fn alifRustObjects_bytesSubscript(
     }
     result
 }
+
+// ---------------------------------------------------------------- AlifObject
+//
+// The first set of the refcount family, and the only one that touches no refcount
+// decision: initialisation. `benchmarks/eval/alifobject-init-checklist.md` is the
+// contract, including the line it records as unobservable in this tree - the type's
+// own reference count, which is carried here verbatim because no program in the
+// corpus can tell whether it is there, and deleting it as dead code would be wrong.
+
+extern "C" {
+    fn alifRustC_objects_setType(op: *mut c_void, tp: *mut c_void);
+    fn alifRustC_objects_incRefType(tp: *mut c_void);
+    fn alifRustC_objects_newReference(op: *mut c_void);
+    fn alifRustC_objects_setSize(op: *mut c_void, size: AlifSizeT);
+    fn alifRustC_objects_objectSize(tp: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_objAlloc(size: AlifSizeT) -> *mut c_void;
+}
+
+/// `alifObject_init`: a null object comes back null with **no exception set** - the
+/// reference's `alifErr_noMemory` is commented out - so the caller sees a null, not a
+/// MemoryError. Kept identical on purpose.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectInit(
+    op: *mut c_void,
+    tp: *mut c_void,
+) -> *mut c_void {
+    if op.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_setType(op, tp);
+    // The type's own reference count. Only heap types move here, and no program in the
+    // corpus can observe the difference (see the checklist) - so this line is carried
+    // verbatim and is not provable by the gate.
+    alifRustC_objects_incRefType(tp);
+    alifRustC_objects_newReference(op);
+    op
+}
+
+/// `alifObject_initVar`: the same, then the var-object size, which is written after the
+/// reference count is already 1.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectInitVar(
+    op: *mut c_void,
+    tp: *mut c_void,
+    size: AlifSizeT,
+) -> *mut c_void {
+    if op.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustObjects_objectInit(op, tp);
+    alifRustC_objects_setSize(op, size);
+    op
+}
+
+/// `alifObject_new`: allocate, then the same initialisation. Allocation failure returns
+/// null with no exception, as in the reference.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectNew(tp: *mut c_void) -> *mut c_void {
+    let op = alifRustC_objects_objAlloc(alifRustC_objects_objectSize(tp));
+    if op.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustObjects_objectInit(op, tp)
+}
