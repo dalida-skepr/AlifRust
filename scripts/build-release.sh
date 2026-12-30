@@ -32,6 +32,13 @@ fi
 # قيس فعلًا: الأرشيف فيه رموز جديدة بتاريخ 16:17 والثنائي على 16:12. الحذف رخيص (ربط
 # فقط) وواجب في كل بناء، لا مع --clean وحده.
 rm -f linuxBuild/build/alif
+# regen-check: مولِّدات هذه الشجرة تُفحص قبل البناء. التوليد الذي يغيّر المرتكب
+# يعني أن الملف المرتكب ليس ناتج المولِّد الحالي، والانحراف يُكتشف هنا لا في ربط
+# يفشل بعد أسبوع. الفحص لا يعدّل الشجرة.
+python3 scripts/ast_mirror_gen.py --check || {
+	echo "FATAL: مولِّد مرآة الشجرة ينتج غير المرتكب - لا تبنِ على ملف منحرف" >&2
+	exit 1
+}
 cd linuxBuild
 # USE_RUST_TYPES is on deliberately: the type-object ports cannot move a
 # benchmark, and code that measures the same is code we ship - the point is
