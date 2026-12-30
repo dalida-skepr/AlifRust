@@ -1,0 +1,8 @@
+# DEFECT-PIN: a duplicate keyword argument exits the interpreter with status 1 and NO output at all -
+# no traceback, no message, nothing on either stream. Every other argument mistake produces a message,
+# so this is the one case a user cannot diagnose: their program stops and says nothing.
+# This program is the whole case: the call below is the only statement, and the .expected file is
+# empty on purpose. When the fix lands it will print a message and this pin needs re-deriving.
+دالة ع(أ, ب=2):
+	ارجع أ + ب
+اطبع(ع(أ=1, أ=2))
