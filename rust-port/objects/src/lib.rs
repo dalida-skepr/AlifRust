@@ -10,6 +10,7 @@ mod code;
 mod descr;
 mod layout;
 mod method;
+mod astopt;
 pub use layout::*;
 
 mod range;

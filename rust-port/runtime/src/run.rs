@@ -4,6 +4,7 @@
 //! كل عمليات الكائنات تبقى في ++C وتُنادى عبر حواشٍ؛ رست تحمل القرار فقط.
 
 use std::ffi::{c_char, c_int, c_void};
+use crate::layout::{ensure_list_layout, LIST_ITEM_OFF};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -1093,6 +1094,584 @@ unsafe fn ensure_merge_layout() {
     MERGE_LAYOUT_OK.store(1, Ordering::Relaxed);
 }
 
+extern "C" {
+    fn alifRustC_lsSizeGet(op: *mut c_void) -> i64;
+    fn alifRustC_lsSizeSet(op: *mut c_void, n: i64);
+    fn alifRustC_lsNew0() -> *mut c_void;
+    fn alifRustC_lsNewPrealloc(n: i64) -> *mut c_void;
+    fn alifRustC_lsRefcntAddN(o: *mut c_void, n: i64);
+    fn alifRustC_lsMemRepeat(dest: *mut c_void, total: i64, unit: i64);
+}
+
+/// `listRepeat_lockHeld(a, n)` — `أ * ن` لقائمة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listRepeatLockHeld(a: *mut c_void, n: i64) -> *mut c_void {
+    ensure_list_layout();
+    let input_size = alifRustC_lsSizeGet(a);
+    if input_size == 0 || n <= 0 {
+        return alifRustC_lsNew0();
+    }
+    let output_size = input_size * n;
+    let np = alifRustC_lsNewPrealloc(output_size);
+    if np.is_null() {
+        return std::ptr::null_mut();
+    }
+    let src = *((a as *mut u8).add(LIST_ITEM_OFF) as *mut *mut P);
+    let dest = *((np as *mut u8).add(LIST_ITEM_OFF) as *mut *mut P);
+    if input_size == 1 {
+        let elem = *src;
+        alifRustC_lsRefcntAddN(elem, n);
+        let mut d = dest;
+        for _ in 0..output_size {
+            *d = elem;
+            d = d.add(1);
+        }
+    } else {
+        let mut sp = src;
+        let mut d = dest;
+        for _ in 0..input_size {
+            let o = *sp;
+            alifRustC_lsRefcntAddN(o, n);
+            *d = o;
+            sp = sp.add(1);
+            d = d.add(1);
+        }
+        alifRustC_lsMemRepeat(
+            dest as *mut c_void,
+            output_size * core::mem::size_of::<P>() as i64,
+            input_size * core::mem::size_of::<P>() as i64,
+        );
+    }
+    alifRustC_lsSizeSet(np, output_size);
+    np
+}
+
+extern "C" {
+    fn alifRustC_lsSequenceFast(v: *mut c_void, msg: *const c_char) -> *mut c_void;
+    fn alifRustC_lsFastSize(o: *mut c_void) -> i64;
+    fn alifRustC_lsFastItems(o: *mut c_void) -> *mut P;
+    fn alifRustC_lsListResize(a: *mut c_void, n: i64) -> c_int;
+    fn alifRustC_lsListClear(a: *mut c_void);
+    fn alifRustC_lsDataAlloc(n: usize) -> *mut c_void;
+    fn alifRustC_lsDataFree(p: *mut c_void);
+    fn alifRustC_lsDecRef(o: *mut c_void);
+}
+
+unsafe fn list_items(a: *mut c_void) -> *mut P {
+    *((a as *mut u8).add(LIST_ITEM_OFF) as *mut *mut P)
+}
+
+/// `listAssSlice_lockHeld(a, iLow, iHigh, v)` — `أ[لو:عالي] = قيمة`.
+/// النقل يحاكي `goto Error` بحلقة تُنفَّذ مرة واحدة: `break` هي `goto`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listAssSliceLockHeld(
+    a: *mut c_void,
+    mut i_low: i64,
+    mut i_high: i64,
+    v: *mut c_void,
+) -> c_int {
+    ensure_list_layout();
+    let mut recycle_on_stack: [P; 8] = [null_mut(); 8];
+    let stack_ptr: *mut P = recycle_on_stack.as_mut_ptr();
+    let mut recycle: *mut P = stack_ptr;
+    let mut v_as_sf: *mut c_void = null_mut();
+    let mut v_item: *mut P = null_mut();
+    let mut n_: i64 = 0;
+    let mut result: c_int = -1;
+
+    loop {
+        if v.is_null() {
+            n_ = 0;
+        } else {
+            v_as_sf = alifRustC_lsSequenceFast(v, c"can only assign an iterable".as_ptr());
+            if v_as_sf.is_null() {
+                break;
+            }
+            n_ = alifRustC_lsFastSize(v_as_sf);
+            v_item = alifRustC_lsFastItems(v_as_sf);
+        }
+        let size = alifRustC_lsSizeGet(a);
+        if i_low < 0 {
+            i_low = 0;
+        } else if i_low > size {
+            i_low = size;
+        }
+        if i_high < i_low {
+            i_high = i_low;
+        } else if i_high > size {
+            i_high = size;
+        }
+        let norig = i_high - i_low;
+        let d_ = n_ - norig;
+        if size + d_ == 0 {
+            if !v_as_sf.is_null() {
+                alifRustC_lsDecRef(v_as_sf);
+            }
+            alifRustC_lsListClear(a);
+            return 0;
+        }
+        let mut item = list_items(a);
+        let s_ = (norig as usize) * core::mem::size_of::<P>();
+        if s_ != 0 {
+            if s_ > core::mem::size_of::<[P; 8]>() {
+                recycle = alifRustC_lsDataAlloc(s_) as *mut P;
+                if recycle.is_null() {
+                    recycle = stack_ptr;
+                    break;
+                }
+            }
+            core::ptr::copy_nonoverlapping(item.add(i_low as usize), recycle, norig as usize);
+        }
+        if d_ < 0 {
+            let tail = ((size - i_high) as usize) * core::mem::size_of::<P>();
+            core::ptr::copy(
+                item.add(i_high as usize),
+                item.offset((i_high + d_) as isize) as *mut P,
+                tail / core::mem::size_of::<P>(),
+            );
+            if alifRustC_lsListResize(a, size + d_) < 0 {
+                core::ptr::copy(
+                    item.offset((i_high + d_) as isize) as *mut P,
+                    item.add(i_high as usize),
+                    tail / core::mem::size_of::<P>(),
+                );
+                core::ptr::copy_nonoverlapping(recycle, item.add(i_low as usize), norig as usize);
+                break;
+            }
+            item = list_items(a);
+        } else if d_ > 0 {
+            let k_ = size;
+            if alifRustC_lsListResize(a, k_ + d_) < 0 {
+                break;
+            }
+            item = list_items(a);
+            core::ptr::copy(
+                item.add(i_high as usize),
+                item.offset((i_high + d_) as isize) as *mut P,
+                ((k_ - i_high) as usize),
+            );
+        }
+        let mut k_: i64 = 0;
+        while k_ < n_ {
+            let w_ = *v_item.add(k_ as usize);
+            *item.add(i_low as usize) = w_;
+            alifRustC_lsRefcntAddN(w_, 1);
+            k_ += 1;
+            i_low += 1;
+        }
+        let mut k2 = norig - 1;
+        while k2 >= 0 {
+            let o = *recycle.add(k2 as usize);
+            if !o.is_null() {
+                alifRustC_lsDecRef(o);
+            }
+            k2 -= 1;
+        }
+        result = 0;
+        break;
+    }
+    if recycle != stack_ptr {
+        alifRustC_lsDataFree(recycle as *mut c_void);
+    }
+    if !v_as_sf.is_null() {
+        alifRustC_lsDecRef(v_as_sf);
+    }
+    result
+}
+
+extern "C" {
+    fn alifRustC_lsPreallocateExact(a: *mut c_void, n: i64) -> c_int;
+    fn alifRustC_lsAtomicStoreNewRef(slot: *mut P, o: *mut c_void);
+}
+
+/// `list_extendFast(self, iterable)` — إلحاق تسلسل سريع (قائمة أو tuple).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listExtendFast(
+    self_: *mut c_void,
+    iterable: *mut c_void,
+) -> c_int {
+    ensure_list_layout();
+    let n_ = alifRustC_lsFastSize(iterable);
+    if n_ == 0 {
+        return 0;
+    }
+    let m_ = alifRustC_lsSizeGet(self_);
+    if list_items(self_).is_null() {
+        if alifRustC_lsPreallocateExact(self_, n_) < 0 {
+            return -1;
+        }
+        alifRustC_lsSizeSet(self_, n_);
+    } else if alifRustC_lsListResize(self_, m_ + n_) < 0 {
+        return -1;
+    }
+    let src = alifRustC_lsFastItems(iterable);
+    let dest = list_items(self_).add(m_ as usize);
+    let mut i: i64 = 0;
+    while i < n_ {
+        alifRustC_lsAtomicStoreNewRef(dest.add(i as usize), *src.add(i as usize));
+        i += 1;
+    }
+    0
+}
+
+/// `ins1(self, where, v)` — إدراج عنصر واحد في موضع. صفر جسور جديدة:
+/// المرآة و`lsSizeGet`/`lsListResize`/`lsRefcntAddN` من الشرائح السابقة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listIns1(
+    self_: *mut c_void,
+    mut where_: i64,
+    v: *mut c_void,
+) -> c_int {
+    ensure_list_layout();
+    let n = alifRustC_lsSizeGet(self_);
+    if v.is_null() {
+        return -1;
+    }
+    if alifRustC_lsListResize(self_, n + 1) < 0 {
+        return -1;
+    }
+    if where_ < 0 {
+        where_ += n;
+        if where_ < 0 {
+            where_ = 0;
+        }
+    }
+    if where_ > n {
+        where_ = n;
+    }
+    let items = list_items(self_);
+    let mut i = n;
+    loop {
+        i -= 1;
+        if i < where_ {
+            break;
+        }
+        *items.add((i + 1) as usize) = *items.add(i as usize);
+    }
+    *items.add(where_ as usize) = v;
+    alifRustC_lsRefcntAddN(v, 1);
+    0
+}
+
+/// `listInplaceRepeat_lockHeld(self, n)` — `أ *= ن`. صفر جسور جديدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listInplaceRepeatLockHeld(
+    self_: *mut c_void,
+    n: i64,
+) -> c_int {
+    ensure_list_layout();
+    let input_size = alifRustC_lsSizeGet(self_);
+    if input_size == 0 || n == 1 {
+        return 0;
+    }
+    if n < 1 {
+        alifRustC_lsListClear(self_);
+        return 0;
+    }
+    if input_size > i64::MAX / n {
+        return -1;
+    }
+    let output_size = input_size * n;
+    if alifRustC_lsListResize(self_, output_size) < 0 {
+        return -1;
+    }
+    let items = list_items(self_);
+    let mut j: i64 = 0;
+    while j < input_size {
+        alifRustC_lsRefcntAddN(*items.add(j as usize), n - 1);
+        j += 1;
+    }
+    alifRustC_lsMemRepeat(
+        items as *mut c_void,
+        output_size * core::mem::size_of::<P>() as i64,
+        input_size * core::mem::size_of::<P>() as i64,
+    );
+    0
+}
+
+/// `list_sliceLockHeld(a, iLow, iHigh)` — `أ[لو:عالي]` قراءةً. صفر جسور جديدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listSliceLockHeld(
+    a: *mut c_void,
+    i_low: i64,
+    i_high: i64,
+) -> *mut c_void {
+    ensure_list_layout();
+    let len_ = i_high - i_low;
+    if len_ <= 0 {
+        return alifRustC_lsNew0();
+    }
+    let np = alifRustC_lsNewPrealloc(len_);
+    if np.is_null() {
+        return null_mut();
+    }
+    let src = list_items(a).offset(i_low as isize);
+    let dest = list_items(np);
+    let mut i: i64 = 0;
+    while i < len_ {
+        let v = *src.add(i as usize);
+        *dest.add(i as usize) = v;
+        alifRustC_lsRefcntAddN(v, 1);
+        i += 1;
+    }
+    alifRustC_lsSizeSet(np, len_);
+    np
+}
+
+/// `listConcat_lockHeld(a, b)` — `أ + ب`. صفر جسور جديدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listConcatLockHeld(
+    a: *mut c_void,
+    b: *mut c_void,
+) -> *mut c_void {
+    ensure_list_layout();
+    let sa = alifRustC_lsSizeGet(a);
+    let sb = alifRustC_lsSizeGet(b);
+    let size = sa + sb;
+    if size == 0 {
+        return alifRustC_lsNew0();
+    }
+    let np = alifRustC_lsNewPrealloc(size);
+    if np.is_null() {
+        return null_mut();
+    }
+    let src_a = list_items(a);
+    let dest = list_items(np);
+    let mut i: i64 = 0;
+    while i < sa {
+        let v = *src_a.add(i as usize);
+        *dest.add(i as usize) = v;
+        alifRustC_lsRefcntAddN(v, 1);
+        i += 1;
+    }
+    let src_b = list_items(b);
+    let dest_b = list_items(np).add(sa as usize);
+    let mut j: i64 = 0;
+    while j < sb {
+        let v = *src_b.add(j as usize);
+        *dest_b.add(j as usize) = v;
+        alifRustC_lsRefcntAddN(v, 1);
+        j += 1;
+    }
+    alifRustC_lsSizeSet(np, size);
+    np
+}
+
+/// `reverse_slice(lo, hi)` — قلب مقطع في مكانه. صفر جسور.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_reverseSlice(lo: *mut P, hi: *mut P) {
+    let mut lo = lo;
+    let mut hi = hi.sub(1);
+    while lo < hi {
+        let t = *lo;
+        *lo = *hi;
+        *hi = t;
+        lo = lo.add(1);
+        hi = hi.sub(1);
+    }
+}
+
+extern "C" {
+    fn alifRustC_lsGetIter(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_lsIterNextFn(it: *mut c_void) -> *mut c_void;
+    fn alifRustC_lsLengthHint(o: *mut c_void, d: i64) -> i64;
+    fn alifRustC_lsAtomicStoreTakeRef(slot: *mut P, o: *mut c_void);
+    fn alifRustC_lsAppendTakeRef(l: *mut c_void, o: *mut c_void) -> c_int;
+    fn alifRustC_lsErrOccurred() -> c_int;
+    fn alifRustC_lsErrMatchesStopIteration() -> c_int;
+    fn alifRustC_lsErrClear();
+}
+
+unsafe fn list_allocated(a: *mut c_void) -> i64 {
+    *((a as *mut u8).add(LIST_ITEM_OFF + core::mem::size_of::<P>()) as *mut i64)
+}
+
+/// `listExtendIter_lockHeld(self, iterable)` — مدّ القائمة من مكرّر حتى نهايته.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listExtendIterLockHeld(
+    self_: *mut c_void,
+    iterable: *mut c_void,
+) -> c_int {
+    ensure_list_layout();
+    let it = alifRustC_lsGetIter(iterable);
+    if it.is_null() {
+        return -1;
+    }
+    let next_fn: unsafe extern "C" fn(*mut c_void) -> *mut c_void =
+        core::mem::transmute(alifRustC_lsIterNextFn(it));
+
+    let n = alifRustC_lsLengthHint(iterable, 8);
+    if n < 0 {
+        alifRustC_lsDecRef(it);
+        return -1;
+    }
+    let m = alifRustC_lsSizeGet(self_);
+    if m > i64::MAX - n {
+        // m + n فاض، نتجاهل التقدير
+    } else if list_items(self_).is_null() {
+        if n != 0 && alifRustC_lsPreallocateExact(self_, n) < 0 {
+            alifRustC_lsDecRef(it);
+            return -1;
+        }
+    } else {
+        if alifRustC_lsListResize(self_, m + n) < 0 {
+            alifRustC_lsDecRef(it);
+            return -1;
+        }
+        alifRustC_lsSizeSet(self_, m);
+    }
+
+    loop {
+        let item = next_fn(it);
+        if item.is_null() {
+            if alifRustC_lsErrOccurred() != 0 {
+                if alifRustC_lsErrMatchesStopIteration() != 0 {
+                    alifRustC_lsErrClear();
+                } else {
+                    alifRustC_lsDecRef(it);
+                    return -1;
+                }
+            }
+            break;
+        }
+        let size = alifRustC_lsSizeGet(self_);
+        if size < list_allocated(self_) {
+            let items = list_items(self_);
+            alifRustC_lsAtomicStoreTakeRef(items.add(size as usize), item);
+            alifRustC_lsSizeSet(self_, size + 1);
+        } else if alifRustC_lsAppendTakeRef(self_, item) < 0 {
+            alifRustC_lsDecRef(it);
+            return -1;
+        }
+    }
+
+    let size = alifRustC_lsSizeGet(self_);
+    if size < list_allocated(self_) && alifRustC_lsListResize(self_, size) < 0 {
+        alifRustC_lsDecRef(it);
+        return -1;
+    }
+    alifRustC_lsDecRef(it);
+    0
+}
+
+extern "C" {
+    fn alifRustC_objects_reprEnter(o: *mut c_void) -> c_int;
+    fn alifRustC_objects_reprLeave(o: *mut c_void);
+    fn alifRustC_objects_uStrWriterCreate(n: i64) -> *mut c_void;
+    fn alifRustC_objects_uStrWriterWriteChar(w: *mut c_void, ch: u32) -> c_int;
+    fn alifRustC_objects_uStrWriterWriteRepr(w: *mut c_void, o: *mut c_void) -> c_int;
+    fn alifRustC_objects_uStrWriterFinish(w: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_uStrWriterDiscard(w: *mut c_void);
+    fn alifRustC_objects_uStrFromString(p: *const c_char) -> *mut c_void;
+}
+
+/// `list_reprImpl(v)` — `[1, 'أ', 2.5]`. جسر خاص واحد: صفر، كل الواجهات مشتركة
+/// (`rust-port/objects/bridges.cpp`).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listReprImpl(v: *mut c_void) -> *mut c_void {
+    ensure_list_layout();
+    let res = alifRustC_objects_reprEnter(v);
+    if res != 0 {
+        return if res > 0 {
+            alifRustC_objects_uStrFromString(c"[...]".as_ptr())
+        } else {
+            null_mut()
+        };
+    }
+    let size = alifRustC_lsSizeGet(v);
+    let prealloc = 1 + 1 + 3 * (size - 1) + 1;
+    let w = alifRustC_objects_uStrWriterCreate(prealloc);
+    if w.is_null() {
+        alifRustC_objects_reprLeave(v);
+        return null_mut();
+    }
+    let mut ok = alifRustC_objects_uStrWriterWriteChar(w, '[' as u32) >= 0;
+    let mut i: i64 = 0;
+    while ok && i < alifRustC_lsSizeGet(v) {
+        if i > 0 {
+            if alifRustC_objects_uStrWriterWriteChar(w, ',' as u32) < 0 {
+                ok = false;
+                break;
+            }
+            if alifRustC_objects_uStrWriterWriteChar(w, ' ' as u32) < 0 {
+                ok = false;
+                break;
+            }
+        }
+        let items = list_items(v);
+        if alifRustC_objects_uStrWriterWriteRepr(w, *items.add(i as usize)) < 0 {
+            ok = false;
+            break;
+        }
+        i += 1;
+    }
+    if ok {
+        ok = alifRustC_objects_uStrWriterWriteChar(w, ']' as u32) >= 0;
+    }
+    if !ok {
+        alifRustC_objects_uStrWriterDiscard(w);
+        alifRustC_objects_reprLeave(v);
+        return null_mut();
+    }
+    alifRustC_objects_reprLeave(v);
+    alifRustC_objects_uStrWriterFinish(w)
+}
+
+extern "C" {
+    fn alifRustC_lsAllocateArray(n: u64) -> *mut u8;
+    fn alifRustC_lsFreeItems(items: *mut c_void, qsbr: c_int);
+    fn alifRustC_lsGcIsShared(o: *mut c_void) -> c_int;
+    fn alifRustC_lsAtomicStoreItem(self_: *mut c_void, p: *mut c_void);
+}
+
+/// `list_resize(self, newSize)` — إعادة تحجيم المخزن. ٤ جسور مقابل ٤٠ سطرًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listResize(self_: *mut c_void, new_size: i64) -> c_int {
+    ensure_list_layout();
+    let allocated = list_allocated(self_);
+    if allocated >= new_size && new_size >= (allocated >> 1) {
+        alifRustC_lsSizeSet(self_, new_size);
+        return 0;
+    }
+    let mut new_alloc: u64 = ((new_size as u64) + ((new_size >> 3) as u64) + 6) & !(3u64);
+    let cur_size = alifRustC_lsSizeGet(self_);
+    if new_size - cur_size > (new_alloc as i64 - new_size) {
+        new_alloc = ((new_size as u64) + 3) & !(3u64);
+    }
+    if new_size == 0 {
+        new_alloc = 0;
+    }
+    let array = alifRustC_lsAllocateArray(new_alloc);
+    if array.is_null() {
+        return -1;
+    }
+    let old_items = list_items(self_);
+    let array_items = array.add(core::mem::size_of::<i64>());
+    let ptr_size = core::mem::size_of::<P>();
+    if !old_items.is_null() {
+        let target_bytes = if (new_alloc as i64) < allocated {
+            new_alloc as usize * ptr_size
+        } else {
+            allocated as usize * ptr_size
+        };
+        core::ptr::copy_nonoverlapping(old_items as *const u8, array_items, target_bytes);
+    }
+    if (new_alloc as i64) > allocated {
+        core::ptr::write_bytes(
+            array_items.add(allocated as usize * ptr_size),
+            0,
+            (new_alloc as usize - allocated as usize) * ptr_size,
+        );
+    }
+    alifRustC_lsAtomicStoreItem(self_, array_items as *mut c_void);
+    *((self_ as *mut u8).add(LIST_ITEM_OFF + ptr_size) as *mut i64) = new_alloc as i64;
+    alifRustC_lsSizeSet(self_, new_size);
+    if !old_items.is_null() {
+        alifRustC_lsFreeItems(old_items as *mut c_void, alifRustC_lsGcIsShared(self_));
+    }
+    0
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(
@@ -1826,4 +2405,306 @@ pub unsafe extern "C" fn alifRustRun_listMergeHi(
         slice_memcpy(&mut dest, -(nb - 1), &mut baseb_mut, 0, nb);
     }
     result
+}
+
+/// `merge_at(ms, i)` — يدمج المقطعين `i` و`i+1` بعد تقليم ما لا يلزم منهما.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listMergeAt(ms: *mut MergeState, i_in: i64) -> i64 {
+    ensure_merge_layout();
+    let i = i_in as usize;
+    let mut ssa = (*ms).pending[i].base;
+    let mut na = (*ms).pending[i].len_;
+    let mut ssb = (*ms).pending[i + 1].base;
+    let mut nb = (*ms).pending[i + 1].len_;
+
+    (*ms).pending[i].len_ = na + nb;
+    if i_in == (*ms).n_ as i64 - 3 {
+        (*ms).pending[i + 1] = (*ms).pending[i + 2];
+    }
+    (*ms).n_ -= 1;
+
+    let k = alifRustRun_listGallopRight(ms, *ssb.keys, ssa.keys, na, 0);
+    if k < 0 {
+        return -1;
+    }
+    slice_advance(&mut ssa, k);
+    na -= k;
+    if na == 0 {
+        return 0;
+    }
+
+    let nb2 = alifRustRun_listGallopLeft(
+        ms,
+        *ssa.keys.add((na - 1) as usize),
+        ssb.keys,
+        nb,
+        nb - 1,
+    );
+    if nb2 <= 0 {
+        return nb2;
+    }
+    nb = nb2;
+
+    if na <= nb {
+        alifRustRun_listMergeLo(
+            ms,
+            &ssa as *const SortSlice as *const SortSlice,
+            na,
+            &ssb as *const SortSlice as *const SortSlice,
+            nb,
+        )
+    } else {
+        alifRustRun_listMergeHi(
+            ms,
+            &ssa as *const SortSlice as *const SortSlice,
+            na,
+            &ssb as *const SortSlice as *const SortSlice,
+            nb,
+        )
+    }
+}
+
+/// `powerLoop` — رتبة الدمج لنقطتين في مخطّط القوى (powersort).
+unsafe fn power_loop(s1: i64, n1: i64, n2: i64, n: i64) -> c_int {
+    let mut result: c_int = 0;
+    let mut a = 2 * s1 + n1;
+    let mut b = a + n1 + n2;
+    loop {
+        result += 1;
+        if a >= n {
+            a -= n;
+            b -= n;
+        } else if b >= n {
+            break;
+        }
+        a <<= 1;
+        b <<= 1;
+    }
+    result
+}
+
+/// `found_newRun(ms, n2)` — يحسب رتبة المقطع الجديد ويُدمج ما يجب قبل دفعه.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listFoundNewRun(ms: *mut MergeState, n2: i64) -> c_int {
+    ensure_merge_layout();
+    if (*ms).n_ != 0 {
+        let idx = ((*ms).n_ - 1) as usize;
+        let s1 = (*ms).pending[idx]
+            .base
+            .keys
+            .offset_from((*ms).base_keys) as i64;
+        let n1 = (*ms).pending[idx].len_;
+        let power = power_loop(s1, n1, n2, (*ms).list_len);
+        while (*ms).n_ > 1
+            && (*ms).pending[((*ms).n_ - 2) as usize].power > power
+        {
+            if alifRustRun_listMergeAt(ms, (*ms).n_ as i64 - 2) < 0 {
+                return -1;
+            }
+        }
+        (*ms).pending[((*ms).n_ - 1) as usize].power = power;
+    }
+    0
+}
+
+/// `merge_forceCollapse(ms)` — يدمج ما تبقّى من مقاطع حتى يبقى واحد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listMergeForceCollapse(ms: *mut MergeState) -> c_int {
+    ensure_merge_layout();
+    while (*ms).n_ > 1 {
+        let mut n = (*ms).n_ - 2;
+        if n > 0
+            && (*ms).pending[(n - 1) as usize].len_ < (*ms).pending[(n + 1) as usize].len_
+        {
+            n -= 1;
+        }
+        if alifRustRun_listMergeAt(ms, n as i64) < 0 {
+            return -1;
+        }
+    }
+    0
+}
+
+// --- `list_sortImpl`: حلقة الفرز كلها ----------------------------------------
+
+extern "C" {
+    fn alifRustC_lsCmpLatin() -> P;
+    fn alifRustC_lsCmpLong() -> P;
+    fn alifRustC_lsCmpFloat() -> P;
+    fn alifRustC_lsCmpObjectUnsafe() -> P;
+    fn alifRustC_lsCmpObjectSafe() -> P;
+    fn alifRustC_lsCmpTupleUnsafe() -> P;
+    fn alifRustC_lsTypeOf(o: P) -> P;
+    fn alifRustC_lsTypeIs(o: P, t: P) -> c_int;
+    fn alifRustC_lsTypeKind(t: P) -> c_int;
+    fn alifRustC_lsTupleLen(o: P) -> i64;
+    fn alifRustC_lsTupleItem(o: P, i: i64) -> P;
+    fn alifRustC_lsLongCompact(o: P) -> c_int;
+    fn alifRustC_lsUStrKind(o: P) -> c_int;
+    fn alifRustC_lsTypeRichCompare(t: P) -> P;
+}
+
+type KeyCmp = unsafe extern "C" fn(P, P, *mut MergeState) -> c_int;
+type RichCmp = unsafe extern "C" fn(P, P, c_int) -> P;
+
+#[inline]
+unsafe fn cmp_from(p: P) -> Option<KeyCmp> {
+    if p.is_null() {
+        None
+    } else {
+        Some(core::mem::transmute::<P, KeyCmp>(p))
+    }
+}
+
+/// `merge_computeMinRun`.
+fn merge_compute_minrun(mut n: i64) -> i64 {
+    let mut r: i64 = 0;
+    while n >= 64 {
+        r |= n & 1;
+        n >>= 1;
+    }
+    n + r
+}
+
+/// `list_sortImpl` — الحلقة كاملة: اختيار المقارن، ثم بناء المقاطع ودمجها.
+/// ذاكرة كائن القائمة تبقى في ++C؛ هنا المقاطع و`MergeState` فقط.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listSortRuns(
+    ms: *mut MergeState,
+    keys: *mut P,
+    values: *mut P,
+    size: i64,
+    reverse: c_int,
+    keyed: c_int,
+) -> c_int {
+    ensure_merge_layout();
+    let mut lo = SortSlice { keys, values };
+
+    if size > 1 {
+        let first_key = if alifRustC_lsTypeKind(alifRustC_lsTypeOf(*keys)) == 0
+            && alifRustC_lsTupleLen(*keys) > 0
+        {
+            alifRustC_lsTupleItem(*keys, 0)
+        } else {
+            *keys
+        };
+        let mut keys_are_in_tuples: bool = alifRustC_lsTypeKind(alifRustC_lsTypeOf(*keys)) == 0
+            && alifRustC_lsTupleLen(*keys) > 0;
+        let key_type = alifRustC_lsTypeOf(first_key);
+        let key_kind = alifRustC_lsTypeKind(key_type);
+
+        let mut keys_are_all_same_type: c_int = 1;
+        let mut strings_are_latin: c_int = 1;
+        let mut ints_are_bounded: c_int = 1;
+
+        let mut i: i64 = 0;
+        while i < size {
+            if keys_are_in_tuples
+                && !(alifRustC_lsTypeKind(alifRustC_lsTypeOf(*keys.offset(i as isize))) == 0
+                    && alifRustC_lsTupleLen(*keys.offset(i as isize)) != 0)
+            {
+                keys_are_in_tuples = false;
+                keys_are_all_same_type = 0;
+                break;
+            }
+            let key = if keys_are_in_tuples {
+                alifRustC_lsTupleItem(*keys.offset(i as isize), 0)
+            } else {
+                *keys.offset(i as isize)
+            };
+            if alifRustC_lsTypeIs(key, key_type) == 0 {
+                keys_are_all_same_type = 0;
+                if !keys_are_in_tuples {
+                    break;
+                }
+            }
+            if keys_are_all_same_type != 0 {
+                if key_kind == 1 && ints_are_bounded != 0 && alifRustC_lsLongCompact(key) == 0 {
+                    ints_are_bounded = 0;
+                } else if key_kind == 3
+                    && strings_are_latin != 0
+                    && alifRustC_lsUStrKind(key) != 1
+                {
+                    strings_are_latin = 0;
+                }
+            }
+            i += 1;
+        }
+
+        if keys_are_all_same_type != 0 {
+            if key_kind == 3 && strings_are_latin != 0 {
+                (*ms).key_compare = cmp_from(alifRustC_lsCmpLatin());
+            } else if key_kind == 1 && ints_are_bounded != 0 {
+                (*ms).key_compare = cmp_from(alifRustC_lsCmpLong());
+            } else if key_kind == 2 {
+                (*ms).key_compare = cmp_from(alifRustC_lsCmpFloat());
+            } else {
+                let rc = alifRustC_lsTypeRichCompare(key_type);
+                if !rc.is_null() {
+                    (*ms).key_richcompare =
+                        Some(core::mem::transmute::<P, RichCmp>(rc));
+                    (*ms).key_compare = cmp_from(alifRustC_lsCmpObjectUnsafe());
+                } else {
+                    (*ms).key_compare = cmp_from(alifRustC_lsCmpObjectSafe());
+                }
+            }
+        } else {
+            (*ms).key_compare = cmp_from(alifRustC_lsCmpObjectSafe());
+        }
+
+        if keys_are_in_tuples {
+            if key_kind == 0 {
+                (*ms).tuple_elem_compare = cmp_from(alifRustC_lsCmpObjectSafe());
+            } else {
+                (*ms).tuple_elem_compare = (*ms).key_compare;
+            }
+            (*ms).key_compare = cmp_from(alifRustC_lsCmpTupleUnsafe());
+        }
+    }
+
+    alifRustRun_listMergeInit(ms, size, keyed, &lo as *const SortSlice);
+
+    let mut nremaining = size;
+    if nremaining < 2 {
+        return 0;
+    }
+    if reverse != 0 {
+        // ++C يعكس مصفوفة المفاتيح (عند وجود دالة مفتاح) ثم العناصر. هنا
+        // `keys` هو أحدهما: مصفوفة المفاتيح، أو العناصر نفسها عند غياب المفتاح.
+        reverse_ptr_slice(keys, keys.add(size as usize));
+        if !values.is_null() {
+            reverse_ptr_slice(values, values.add(size as usize));
+        }
+    }
+
+    let minrun = merge_compute_minrun(nremaining);
+    loop {
+        let mut n = alifRustRun_listCountRun(ms, &mut lo as *mut SortSlice, nremaining);
+        if n < 0 {
+            return -1;
+        }
+        if n < minrun {
+            let force = if nremaining <= minrun { nremaining } else { minrun };
+            if alifRustRun_listBinarySort(ms, &lo as *const SortSlice, force, n) < 0 {
+                return -1;
+            }
+            n = force;
+        }
+        if alifRustRun_listFoundNewRun(ms, n) < 0 {
+            return -1;
+        }
+        let idx = (*ms).n_ as usize;
+        (*ms).pending[idx].base = lo;
+        (*ms).pending[idx].len_ = n;
+        (*ms).n_ += 1;
+        slice_advance(&mut lo, n);
+        nremaining -= n;
+        if nremaining == 0 {
+            break;
+        }
+    }
+    if alifRustRun_listMergeForceCollapse(ms) < 0 {
+        return -1;
+    }
+    0
 }
