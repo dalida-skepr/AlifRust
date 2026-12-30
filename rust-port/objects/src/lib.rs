@@ -2389,70 +2389,37 @@ pub unsafe extern "C" fn alifRustErr_setRaisedException(thread: *mut c_void, exc
     }
 }
 
-// ---------------------------------------------------------------- the AST mirror, stage one
+// ---------------------------------------------------------------- the AST mirror
 //
 // A node is not an AlifObject: `alifAST_name` allocates it with `alifASTMem_malloc`, with
 // no reference count and no type slot, so the AlifObject mirror does not carry it. The
-// layout is one enum, one union and four location ints - measured on this tree as
-// sizeof(Expr) 48, type at 0, V at 8 (24 bytes), lineNo 32, colOffset 36, endLineNo 40,
-// endColOffset 44 - and every one of those numbers is asserted against `offsetof` at
-// startup, not written down as a fact here.
+// mirror below is generated from AlifCore_AST.h by scripts/ast_mirror_gen.py, because a
+// hand-written offset list drifts the first time the header changes and a stale assertion
+// that still passes is worse than none. Every offset it believes is compared against the
+// C++ `offsetof` list at memory init.
 //
-// Stage one mirrors the header and one variant (NameK). The union is a `#[repr(C)]`
-// union, which is what lets Rust compute a variant's offsets itself instead of assuming
-// them; the check then compares Rust's own layout with the C++ one field by field.
+// UNION_BYTES is the size of the C++ union `Expr::V` on this tree. It is not trusted:
+// offset 0 of the generated list is sizeof(Expr), so a union of the wrong width fails the
+// check at startup instead of corrupting the arena later.
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct NameVariantMirror {
-    pub name: *mut c_void,
-    pub ctx: i32,
-}
+const UNION_BYTES: usize = 24;
 
-#[repr(C)]
-pub union ExprVUnionMirror {
-    pub name: NameVariantMirror,
-    pub raw: [u8; 24],
-}
-
-#[repr(C)]
-pub struct ExprMirror {
-    pub kind: i32,
-    pub _pad: i32,
-    pub v: ExprVUnionMirror,
-    pub lineNo: i32,
-    pub colOffset: i32,
-    pub endLineNo: i32,
-    pub endColOffset: i32,
-}
+include!("ast_mirror_gen.rs");
 
 extern "C" {
     fn alifRustC_astLayout(out: *mut usize);
 }
 
 /// 0 when the mirror matches the C++ layout, otherwise the 1-based index of the first
-/// field that disagrees. Called once at memory init; a mismatch stops every program at
-/// startup rather than corrupting the arena later.
+/// offset that disagrees. Called once at memory init; a mismatch stops every program at
+/// startup and names the field, so a wrong mirror reads as a wrong mirror.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustAST_layoutCheck() -> AlifIntT {
-    let mut got = [0usize; 10];
+    let want = ast_mirror_offsets();
+    let mut got = [0usize; AST_LAYOUT_FIELDS];
     alifRustC_astLayout(got.as_mut_ptr());
-
-    let want: [usize; 10] = [
-        core::mem::size_of::<ExprMirror>(),
-        core::mem::offset_of!(ExprMirror, kind),
-        core::mem::offset_of!(ExprMirror, lineNo),
-        core::mem::offset_of!(ExprMirror, colOffset),
-        core::mem::offset_of!(ExprMirror, endLineNo),
-        core::mem::offset_of!(ExprMirror, endColOffset),
-        core::mem::offset_of!(ExprMirror, v),
-        core::mem::offset_of!(ExprMirror, v) + core::mem::offset_of!(NameVariantMirror, name),
-        core::mem::offset_of!(ExprMirror, v) + core::mem::offset_of!(NameVariantMirror, ctx),
-        core::mem::size_of::<NameVariantMirror>(),
-    ];
-
     let mut i = 0;
-    while i < 10 {
+    while i < AST_LAYOUT_FIELDS {
         if got[i] != want[i] {
             return (i as AlifIntT) + 1;
         }
