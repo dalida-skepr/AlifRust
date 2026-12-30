@@ -1,0 +1,24 @@
+# The subtype rule in binary_op1 (Abstract.cpp:508): when the right operand's type is a proper
+# subclass of the left's and it has its own slot, the right slot is tried FIRST. A program that uses
+# bool and int cannot see this, because both slots answer the same thing; these types answer
+# differently on purpose, so the printed word names which slot ran.
+# What should fail: a result from the base slot where the subclass slot should have run, a subclass
+# slot that is never reached, and a NOTIMPLEMENTED from the subclass that does not fall back.
+صنف أساس:
+	دالة __اجمع__(ذاتي, آخر):
+		ارجع "أساس"
+	دالة __طرح__(ذاتي, آخر):
+		ارجع "أساس-"
+صنف فرع(أساس):
+	دالة __اجمع__(ذاتي, آخر):
+		ارجع "فرع"
+	دالة __طرح__(ذاتي, آخر):
+		ارجع "فرع-"
+صنف ممتنع(أساس):
+	دالة __اجمع__(ذاتي, آخر):
+		ارجع عدم
+اطبع("أساس + فرع:", أساس() + فرع())
+اطبع("فرع + أساس:", فرع() + أساس())
+اطبع("أساس + أساس:", أساس() + أساس())
+اطبع("أساس - فرع:", أساس() - فرع())
+اطبع("ممتنع + أساس:", ممتنع() + أساس())
