@@ -395,18 +395,22 @@ jobs:
             # إعادة واحدة لم تكفِ: بعد بناء طازج، شريحة ترجع بصفر لأن الصفحات لم تُسخَّن
             # بعد، والبوابة تُقرأ حمراء على بطء إقلاع. ثلاث محاولات بفاصل قصير: الأولى
             # تسخّن، والثانية تكفي عادة، والثالثة سقف. أي محاولة ترجع بصفر تُطبع بسببها.
-            attempt=1
-            while [ "$attempt" -le 3 ]; do
-              out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$?
-              case "$out" in
-                *"passed: 0 "*)
-                  echo "shard $shard returned zero passes - attempt $attempt of 3 (cold start)" >&2
-                  attempt=$((attempt + 1))
-                  [ "$attempt" -le 3 ] && sleep 10
-                  ;;
-                *) break ;;
-              esac
-            done
+            # السقف بحسب الترتيب لا بحسب الحظ: شريحة ٠ بعد بناء طازج قِيست ٤٥-٩٠ ثانية
+            # (١٣-٢١ ثانية على ثنائي دافئ)، والباقي ١٧-٤٠. الفشل كان `rc=124` بمهلة مع
+            # ناجحين جزئيين، لا صفر ناجح - أي أن الإعادة كانت تعالج عَرَضًا. السقف الآن
+            # ١٨٠ للشريحة الأولى و٩٠ لغيرها، والمهلة **تُفشل التشغيل** ولا تُحسب صفرًا.
+            if [ "$shard" = "0" ]; then shard_cap=180; else shard_cap=90; fi
+            rc=0
+            shard_start=$(date +%s)
+            out=$(timeout "$shard_cap" sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$?
+            shard_elapsed=$(( $(date +%s) - shard_start ))
+            if [ "$rc" -ne 0 ]; then
+              p_partial=$(printf '%s\n' "$out" | sed -n 's/.*passed: \([0-9]*\).*/\1/p' | tail -1)
+              echo "shard $shard FAILED rc=$rc after ${shard_elapsed}s (cap ${shard_cap}s, partial passes ${p_partial:-none})" >&2
+              printf '%s\n' "$out" | tail -20 >&2
+              exit 1
+            fi
+            echo "shard $shard finished in ${shard_elapsed}s (cap ${shard_cap}s)"
             printf '%s\n' "$out" | tail -5
             p=$(printf '%s\n' "$out" | sed -n 's/.*passed: \([0-9]*\).*/\1/p' | tail -1)
             f=$(printf '%s\n' "$out" | sed -n 's/.*failed: \([0-9]*\).*/\1/p' | tail -1)
