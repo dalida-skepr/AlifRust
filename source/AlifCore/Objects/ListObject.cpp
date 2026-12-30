@@ -833,7 +833,16 @@ static AlifObject* list_appendImpl(AlifListObject* _self, AlifObject* _object) {
 	return ALIF_NONE;
 }
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listExtendFast(void*, void*);
+}
+#endif
+
 static AlifIntT list_extendFast(AlifListObject* _self, AlifObject* _iterable) { // 1120
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listExtendFast((void*)_self, (void*)_iterable);
+#else
 	AlifSizeT n_ = ALIFSEQUENCE_FAST_GET_SIZE(_iterable);
 	if (n_ == 0) {
 		return 0;
@@ -856,6 +865,7 @@ static AlifIntT list_extendFast(AlifListObject* _self, AlifObject* _iterable) { 
 		alifAtomic_storePtrRelaxed(&dest[i_], ALIF_NEWREF(o_));
 	}
 	return 0;
+#endif
 }
 
 
@@ -1265,6 +1275,14 @@ extern "C" void* alifRustC_lsNewPrealloc(AlifSizeT _n) {
 
 extern "C" void alifRustC_lsRefcntAddN(void* _o, AlifSizeT _n) {
 	ALIF_REFCNTADD((AlifObject*)_o, _n);
+}
+
+extern "C" AlifIntT alifRustC_lsPreallocateExact(void* _a, AlifSizeT _n) {
+	return list_preallocateExact((AlifListObject*)_a, _n);
+}
+
+extern "C" void alifRustC_lsAtomicStoreNewRef(void** _slot, void* _o) {
+	alifAtomic_storePtrRelaxed((AlifObject**)_slot, ALIF_NEWREF((AlifObject*)_o));
 }
 
 extern "C" void* alifRustC_lsSequenceFast(void* _v, const char* _msg) {

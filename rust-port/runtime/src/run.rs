@@ -1276,6 +1276,41 @@ pub unsafe extern "C" fn alifRustRun_listAssSliceLockHeld(
     result
 }
 
+extern "C" {
+    fn alifRustC_lsPreallocateExact(a: *mut c_void, n: i64) -> c_int;
+    fn alifRustC_lsAtomicStoreNewRef(slot: *mut P, o: *mut c_void);
+}
+
+/// `list_extendFast(self, iterable)` — إلحاق تسلسل سريع (قائمة أو tuple).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listExtendFast(
+    self_: *mut c_void,
+    iterable: *mut c_void,
+) -> c_int {
+    ensure_list_layout();
+    let n_ = alifRustC_lsFastSize(iterable);
+    if n_ == 0 {
+        return 0;
+    }
+    let m_ = alifRustC_lsSizeGet(self_);
+    if list_items(self_).is_null() {
+        if alifRustC_lsPreallocateExact(self_, n_) < 0 {
+            return -1;
+        }
+        alifRustC_lsSizeSet(self_, n_);
+    } else if alifRustC_lsListResize(self_, m_ + n_) < 0 {
+        return -1;
+    }
+    let src = alifRustC_lsFastItems(iterable);
+    let dest = list_items(self_).add(m_ as usize);
+    let mut i: i64 = 0;
+    while i < n_ {
+        alifRustC_lsAtomicStoreNewRef(dest.add(i as usize), *src.add(i as usize));
+        i += 1;
+    }
+    0
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(
