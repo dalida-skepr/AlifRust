@@ -1,5 +1,7 @@
 #include "alif.h"
 
+#include <cstdlib>
+
 #include "AlifCore_Interpreter.h"
 #include "AlifCore_State.h"
 #include "AlifCore_Memory.h"
@@ -173,13 +175,16 @@ AlifIntT alif_mainMemoryInit() {
 	// أو يكتب خانة خطأ، وهو أسوأ من فشل في الإقلاع.
 	// مرآة شجرة الصياغة: نفس المبدأ، وتُفحص في الإقلاع نفسه لأن عقدة خاطئة التخطيط
 	// تعني قراءة حقل في غير موضعه في كل تحليل.
+	// والفشل هنا يخرج بـ1 لا يرجع -1: المستدعي الذي يتجاهل -1 يتابع فيسقط، وسقوط
+	// بعد رسالة صحيحة يُقرأ «البناء مكسور» لا «المرآة خاطئة». الرسالة تسمّي الخانة،
+	// ورمز الخروج يقول إنها فحص إقلاع فشل.
 	if (AlifIntT bad = alifRustAST_layoutCheck()) {
 		std::cout << "مرآة شجرة رست لا تطابق بنية ++C: أول خانة مختلفة رقم " << bad << std::endl;
-		return -1;
+		std::exit(1);
 	}
 	if (AlifIntT bad = alifRustObjects_memoryLayoutCheck()) {
 		std::cout << "مرآة ذاكرة رست لا تطابق بنية ++C: أول خانة مختلفة رقم " << bad << std::endl;
-		return -1;
+		std::exit(1);
 	}
 	/* --- تهيئة ذاكرة الشظايا --- */
 	ALIFMEM_FRAGMEM = FragsBlock();
