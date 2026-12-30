@@ -1657,3 +1657,21 @@ Both are the same shape as everything else here: the change appears to apply and
 does something else. The habit that catches them is to read the *generated*
 Makefile's link line after `./configure`, not the template you edited, and to
 confirm the new thing appears exactly once and in the right place.
+
+## A port claim names the branch and the gate
+
+The Windows lines in this tree are not a separate module. `#ifdef _WINDOWS` blocks
+live inside functions that also serve POSIX - the directory and pipe handling sits
+in the same stat function as the POSIX branch - so "port the Windows half" is not
+something that can be done. Porting a function ports both branches.
+
+Which means every port claim must say which branch and which gate:
+
+- "ported, proved by the Linux gate" covers the POSIX branch and nothing else.
+- A Windows branch is unproven until a Windows build runs it, and no Linux gate
+  result makes it proven.
+- A function with no caller in any corpus program is not ported, it is recorded.
+
+The failure this prevents is the one the moved-hash rule prevents, in a different
+costume: a claim stronger than the evidence behind it. "Ported" without the branch
+and the gate reads as done on both platforms when it is done on one.

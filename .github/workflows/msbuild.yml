@@ -480,6 +480,64 @@ jobs:
           foreach ($s in $skipped) { Write-Host ("SKIP {0}: {1}" -f $s.program, $s.why) }
           Write-Host "this step cannot fail the build: it is a denominator, not a gate"
 
+      # تشغيل مُبلِّغ: يشغّل كل مرشَّح ويطبع النتيجة، ولا يُفشل البناء إلا على
+      # برنامج مذكور في scripts/windows_pass_list.txt. القائمة ملف مُلتزَم لا
+      # نتيجة تُحسب وقت التشغيل: لو اشتُقّت من التشغيل نفسه، لسقط البرنامج
+      # الفاشل من القائمة فاتّسعت البوابة صامتة - وهو الخطأ نفسه الذي أزلناه
+      # صباح اليوم بلبوس آخر. فالتوسيع قرار يُلتزم، والتقهقر بناء أحمر.
+      - name: Windows conformance report
+        shell: pwsh
+        run: |
+          $bin = "winBuild\x64\Release\Alif.exe"
+          if (-not (Test-Path $bin)) { throw "$bin is missing: there is nothing to run" }
+          $listPath = "scripts\windows_pass_list.txt"
+          $listed = @()
+          if (Test-Path $listPath) {
+            $listed = Get-Content $listPath | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
+          }
+          Write-Host "programs the build is responsible for: $($listed.Count)"
+
+          $rules = @(
+            @{ why = 'POSIX path (/tmp or /proc)';  re = '/tmp/|/proc/|/dev/' },
+            @{ why = 'process or shell invocation'; re = 'شل\(|subprocess|system\(' },
+            @{ why = 'working-directory semantics'; re = 'getcwd|chdir' },
+            @{ why = 'filesystem open by path';     re = 'افتح\(' },
+            @{ why = 'posix module';                re = 'posix|الملفات\.' }
+          )
+
+          $pass = 0; $fail = 0; $skip = 0; $regressions = @()
+          foreach ($f in (Get-ChildItem tests\conformance\*.alif | Where-Object { Test-Path ($_.FullName -replace '\.alif$', '.expected') })) {
+            $name = $f.BaseName
+            $text = Get-Content $f.FullName -Raw
+            $why = $null
+            foreach ($r in $rules) { if ($text -match $r.re) { $why = $r.why; break } }
+            if ($why) {
+              $skip++
+              Write-Host ("SKIP {0}: {1}" -f $name, $why)
+              if ($listed -contains $name) { $regressions += "$name (skipped: $why)" }
+              continue
+            }
+            $exp = $f.FullName -replace '\.alif$', '.expected'
+            $out = & $bin $f.FullName 2>&1 | Out-String
+            $want = Get-Content $exp -Raw
+            if ($out.TrimEnd() -eq $want.TrimEnd()) {
+              $pass++
+              Write-Host "PASS $name"
+            } else {
+              $fail++
+              Write-Host "FAIL $name"
+              if ($listed -contains $name) { $regressions += $name }
+            }
+          }
+          Write-Host ("report: {0} passed, {1} failed, {2} skipped, {3} total" -f $pass, $fail, $skip, ($pass + $fail + $skip))
+          Write-Host "to widen the gate: add a passing program to scripts/windows_pass_list.txt in a commit with a reason"
+          if ($regressions.Count -gt 0) {
+            Write-Host "REGRESSIONS against the committed list:"
+            foreach ($r in $regressions) { Write-Host "  $r" }
+            throw "windows gate: $($regressions.Count) program(s) on the committed pass list did not pass"
+          }
+          Write-Host "windows gate: every program on the committed pass list passed"
+
       - name: the Windows binary runs programs
         shell: pwsh
         run: |
