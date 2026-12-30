@@ -5462,3 +5462,36 @@ b1_nested - وهو لا ينسّق شيئًا - أبطأ 5.6%، أي أن 130 س
 **الدرس المتكرر الرابع في ليلة واحدة**: «موجودة في ++C» ليست «حية». الترتيب
 الصحيح دائمًا: إبطال بعلامة أولًا، ثم نقل. ثلاث شرائح أُعيدت الليلة لهذا السبب أو
 لما يشبهه، وكلها كانت ستُشحن كـ«منقولة» لو لم يُجرَّب الإبطال.
+
+
+## خريطة ما بقي في منطقة الكاتب والمنسّق (2026-12-30)
+
+جدول خشن، بندًا لكل دالة باقية في **منطقة هذه الشريحة** (الكاتب في UStrObject.cpp
+والمنسّق في FormatterUStr.cpp)، مع سبب من سطر واحد. الحالة `ميت` لا تُقال إلا
+بإبطال بعلامة؛ وما لم يُختبر بعد يُكتب «غير معروف، يحتاج علامة» ولا يُخمَّن.
+بقية UStrObject.cpp (الترميز والفكّ والضمّ والمقارنة والتقسيم، نحو 150 دالة) لم
+تُمسح بعد.
+
+| الدالة | الحالة | السبب |
+|---|---|---|
+| `alifUStrWriter_writeCharInline` | منقولة | تُنادي `alifRustUStr_writerWriteChar`؛ صارت دالة حقيقية بدل static inline |
+| `_alifUStrWriter_writeStr` | منقولة | `alifRustUStr_writerWriteStr`، النص كله بعبور واحد |
+| `alifUStrWriter_writeString` | منقولة | `alifRustUStr_writerWriteString` |
+| `alifUStrWriter_writeRepr` | منقولة (المسار) | `alifRustUStr_writerWriteReprStr`؛ حالة AlifLong في ++C لأن كاتبها في حزمة runtime |
+| `alifUStrWriter_writeStr` (نسخة الكائن) | منقولة (المسار) | `alifRustUStr_writerWriteObjStr`، والسبب نفسه |
+| `alifUStrWriter_writeSubString` | غلاف فاحص في ++C | الفحص والرسائل هنا؛ النسخ في الداخل |
+| `_alifUStrWriter_writeSubString` | ميت | إبطال بعلامة: العلامة تُطبع من مسار الاستيراد، والخرج لا يتغيّر حتى بصنفين بالاسم الخاص نفسه. السبب: التشويه لا يُستدعى لوصول الصفات (الاسم فيه نقطة) |
+| `_alifUStrWriter_finish` | مؤجَّلة بالاسم | أربعة جسور (resize_compact، uStr_result، uStr_getEmpty، LATIN1) لخمسة وعشرين سطرًا في مسار ساخن |
+| `alifUStrWriter_writeASCIIString` | ميت | لا منادي في المسار الحقيقي؛ نداء ASCII معلَّق في UStrObject.cpp:2083، والمنسّق ينادي writeString |
+| `alifUStrWriter_writeWideChar` | غير معروف، يحتاج علامة | لا يُعرف من اللغة اليوم |
+| `parse_number` | ميت | إبطال بعلامة على خمس حالات عائمة: لا علامة ولا تغيّر في الخرج |
+| `format_floatInternal` (++C) | ميت في المشحون | مسار العائم في رست يمرّ به؟ لا: إبطال `parse_number` داخله لم يُبلَغ، فالجسم لا يُنفَّذ |
+| `fill_padding` | مشتركة عن قصد | يستعملها مسار النص والمسارات العددية، وبقيت في ++C ويُنادَى إليها بجسر |
+| `get_localeInfo` / `free_localeInfo` | تقرأ حالة المفسّر | إعدادات اللغة من الحالة، لا تُنقل قبل نقل تلك الحالة |
+| `format_obj` | قشرة توزيع | تنادي مداخل رست |
+| `_alifUStr_formatAdvancedWriter` (++C) | غير معروف، يحتاج علامة | يُظنّ أنها للمرجع؛ يُثبَت بعلامة قبل أي نقل |
+| `alifRustC_fmtFloatInternalFromObj` | غير معروف، يحتاج علامة | جسر إلى `format_floatInternal`؛ إن ثبت أن الجسم ميت فهو جسر بلا مستعمل ويُحذف |
+| `calc_padding`، `calc_numberWidths`، `fill_number` | منقولة | في `formatspec.rs` |
+
+**الخلاصة العملية**: ما تبقى الحي في هذه المنطقة قليل، وما تبقى كثيرًا ميت أو مشترك
+عن قصد. من يقرأ الملف ويعدّ الدوال يظنّ أمامه عملًا كبيرًا؛ هذا الجدول هو الجواب.
