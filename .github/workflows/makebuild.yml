@@ -321,6 +321,71 @@ jobs:
   #
   # Three configurations, no tests, one runner. It is the cheapest thing in this
   # workflow and it is the one that would have caught the whole afternoon.
+  gate:
+    # البوابة على main، لا في تقرير كل حارة. الليلة أظهرت أربعة أ greens كاذبة:
+    # نسخة دافئة، وبناء استأنف كائنات قديمة، ووظيفة continue-on-error تعلن النجاح
+    # وهي لا تنتج ثنائيًا، وعدّاءان بديلان بأخطائهما. كلها كان سيكشفها فحص واحد
+    # يعمل في المستودع نفسه.
+    #
+    # المرجع يُنزَّل من أصل الإصدار ويُتحقق ببصمته قبل أي استخدام: مرجع خطأ يجعل
+    # كل مقارنة بلا معنى. وإن تعذّر التنزيل تفشل الوظيفة - البوابة المتخطّاة هي
+    # أصل ما سبق.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: fetch the archived reference and verify its digest
+        run: |
+          set -eu
+          mkdir -p linuxBuild/build
+          curl -sSL --retry 5 --retry-connrefused -o linuxBuild/build/alif_cpp \
+            "https://github.com/dalida-skepr/AlifRust/releases/download/reference-d4d5688c/alif-reference-d4d5688c"
+          want=5437c8948e4e4dbb3c49eaa8e4f39493c767cbb9fab044714d965d8c20e17332
+          got=$(sha256sum linuxBuild/build/alif_cpp | cut -d' ' -f1)
+          if [ "$got" != "$want" ]; then
+            echo "::error ::the reference digest is $got, expected $want - a wrong reference makes every comparison meaningless"
+            exit 1
+          fi
+          chmod +x linuxBuild/build/alif_cpp
+          echo "reference verified: $got, $(stat -c%s linuxBuild/build/alif_cpp) bytes"
+
+      - name: build the shipped profile
+        working-directory: ./linuxBuild
+        run: |
+          set -eu
+          ./configure
+          make -j"$(nproc)" release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 \
+            USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1
+
+      - name: the corpus, in two shards
+        run: |
+          set -eu
+          total_pass=0; total_fail=0; total_regress=0
+          for shard in 0 1; do
+            out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$?
+            printf '%s\n' "$out" | tail -5
+            p=$(printf '%s\n' "$out" | sed -n 's/.*passed: \([0-9]*\).*/\1/p' | tail -1)
+            f=$(printf '%s\n' "$out" | sed -n 's/.*failed: \([0-9]*\).*/\1/p' | tail -1)
+            r=$(printf '%s\n' "$out" | sed -n 's/.*PORT REGRESSIONS: \([0-9]*\).*/\1/p' | tail -1)
+            total_pass=$((total_pass + ${p:-0}))
+            total_fail=$((total_fail + ${f:-0}))
+            total_regress=$((total_regress + ${r:-0}))
+          done
+          echo "gate: $total_pass passed, $total_fail failed, $total_regress port regressions"
+          if [ "$total_fail" -ne 0 ]; then
+            echo "::error ::the corpus has $total_fail failure(s)"
+            exit 1
+          fi
+          if [ "$total_regress" -ne 0 ]; then
+            echo "::error ::$total_regress port regression(s): our build is wrong and the reference is right"
+            exit 1
+          fi
+
   compile-matrix:
     runs-on: ubuntu-22.04
     defaults:
@@ -429,7 +494,7 @@ jobs:
     # android-build is here on the same argument: it was green on the five runs
     # before this line went in, so it can hold a release without holding it
     # hostage.
-    needs: [linux-build, opcode-emission, windows-build, android-build]
+    needs: [linux-build, gate, opcode-emission, windows-build, android-build]
     # القاعدة من المالك: لا إصدار حتى يصير المجموع أسرع من ++C. ودفعة خضراء إلى
     # main ليست إصدارًا: الشرط القديم كان `refs/heads/main`، فكل دفعة خضراء كانت
     # تعيد كتابة إصدار `latest` بأصوله ونصّه المسمّى لذلك الالتزام. أي أن البوابة

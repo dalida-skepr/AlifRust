@@ -417,6 +417,7 @@ error:
 #define ALIFTRACEBACK_LIMIT 1000 // 707
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT _alifTraceBack_print(AlifObject* _v, const char* header, AlifObject* _f) { // 709
 	AlifObject* limitv{};
 	long limit = ALIFTRACEBACK_LIMIT;
@@ -450,3 +451,40 @@ AlifIntT _alifTraceBack_print(AlifObject* _v, const char* header, AlifObject* _f
 
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `_alifTraceBack_print` منقولة إلى رست (rust-port/runtime/src/run.rs).
+   يبقى هنا `tb_printInternal` لأنها تنزل على الإطارات وتطبع أسطرها، ويبقى
+   الرأس `EXCEPTION_TB_HEADER` في AlifRun.cpp. */
+extern "C" {
+int32_t alifRustRun_traceBackPrint(AlifObject*, const char*, AlifObject*);
+int32_t alifRustC_runTracebackLimit(long*);
+int32_t alifRustC_runTbPrintInternal(AlifObject*, AlifObject*, long);
+}
+
+AlifIntT _alifTraceBack_print(AlifObject* _v, const char* header, AlifObject* _f) { // 709
+	return (AlifIntT)alifRustRun_traceBackPrint(_v, header, _f);
+}
+
+/* كتلة `tracebacklimit` كاملة في جسر واحد: تقرأ المتغيّر، وتتحقق من كونه
+   عددًا، وتضبط الفائض على LONG_MAX. تعيد -1 حين يكون الحد صفرًا أو سالبًا
+   (فيتوقف الطباعة)، و0 حين لا حدّ مضبوط أو ضُبط في `_out`. */
+int32_t alifRustC_runTracebackLimit(long* _out) {
+	AlifObject* limitv = alifSys_getObject("tracebacklimit");
+	if (limitv and ALIFLONG_CHECK(limitv)) {
+		AlifIntT overflow{};
+		long limit = alifLong_asLongAndOverflow(limitv, &overflow);
+		if (overflow > 0) {
+			limit = LONG_MAX;
+		}
+		else if (limit <= 0) {
+			return -1;
+		}
+		*_out = limit;
+	}
+	return 0;
+}
+
+int32_t alifRustC_runTbPrintInternal(AlifObject* _tb, AlifObject* _f, long _limit) {
+	return (int32_t)tb_printInternal((AlifTracebackObject*)_tb, _f, _limit);
+}
+#endif /* ALIF_RUST_RUNTIME */

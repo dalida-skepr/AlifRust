@@ -239,7 +239,9 @@ extern "C" {
 	// alifNumber_index also copies a non-exact long, which would change the value
 	// this slot returns.
 	AlifObject* alifRustC_objects_indexOf(AlifObject* _o) { return _alifNumber_index(_o); }
-	void alifRustC_objects_decref(AlifObject* _o) { ALIF_DECREF(_o); }
+	// لا تعريف هنا: AlifObject.cpp يعرّف alifRustC_objects_decref بنفس الجسم.
+	// لينكس كان يمرّره بـ-Wl,--allow-multiple-definition (أول تعريف يفوز)، وMSVC
+	// لا يمرّره: LNK2005. التعريف الواحد يبقى في نواة ++C، وهذا الملف يعلن فقط.
 
 	char* alifRustC_objects_doubleToString(double _v) {
 		return alifOS_doubleToString(_v, 'r', 0, ALIF_DTSF_ADD_DOT_0, nullptr);
@@ -306,7 +308,6 @@ extern "C" {
 	}
 	AlifIntT alifRustC_objects_eqOp() { return ALIF_EQ; }
 
-	AlifIntT alifRustC_objects_isExactUStr(AlifObject* _o) { return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0; }
 	AlifIntT alifRustC_objects_uStrEq(AlifObject* _a, AlifObject* _b) { return uStr_eq(_a, _b) ? 1 : 0; }
 
 	void alifRustC_objects_incref(AlifObject* _o) { ALIF_INCREF(_o); }

@@ -220,6 +220,20 @@ unsafe fn stackRefDup(r: AlifStackRef) -> AlifStackRef {
     r
 }
 
+/// Compare two stack-ref bit patterns as object pointers.
+///
+/// Bit 0 of a stack ref is a tag: it marks an object that is immortal, so the
+/// reference it holds is deferred. The same object therefore reaches the loop
+/// tagged from one producer (a dict lookup hands back an immortal ref) and
+/// untagged from another (a constant). Comparing raw bits against a singleton's
+/// pointer reads the tagged form as a different object - that is the bug that
+/// made `اذا الموجد هو ليس عدم:` run its body for a None out of the import
+/// path cache. Compare through here, never on raw bits.
+#[inline(always)]
+pub(crate) fn sameObjectBits(a: usize, b: usize) -> bool {
+    a & !1 == b & !1
+}
+
 /// `ALIFSTACKREF_CLOSE`.
 #[inline(always)]
 unsafe fn stackRefClose(r: AlifStackRef) {
@@ -1511,7 +1525,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);
                 let value = *stackPointer.sub(1);
-                let res = if value.bits == alifRustC_eval_falseBits() {
+                let res = if sameObjectBits(value.bits, alifRustC_eval_falseBits()) {
                     alifRustC_eval_trueBits()
                 } else {
                     alifRustC_eval_falseBits()
@@ -1522,7 +1536,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(2);
                 let cond = *stackPointer.sub(1);
-                let flag = if cond.bits == alifRustC_eval_falseBits() {
+                let flag = if sameObjectBits(cond.bits, alifRustC_eval_falseBits()) {
                     1
                 } else {
                     0
@@ -1885,7 +1899,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(2);
                 let cond = *stackPointer.sub(1);
-                if cond.bits == alifRustC_eval_trueBits() {
+                if sameObjectBits(cond.bits, alifRustC_eval_trueBits()) {
                     nextInstr = nextInstr.add(oparg);
                 }
                 stackPointer = stackPointer.sub(1);
@@ -2294,7 +2308,13 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(2);
                 let value = *stackPointer.sub(1);
-                let isNone = value.bits == alifRustC_eval_noneBits();
+                // The stack ref is tagged: bit 0 marks an object that is
+                // immortal, so its reference is deferred. None arrives tagged
+                // from a subscript (a dict lookup hands back an immortal ref)
+                // and untagged from a constant, so comparing raw bits said
+                // "not None" for a None that came out of a dict, and the
+                // guard ran its body. Compare the object pointer, not the tag.
+                let isNone = sameObjectBits(value.bits, alifRustC_eval_noneBits());
                 if !isNone {
                     stackRefClose(value);
                 }
@@ -2668,6 +2688,20 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 stackPointer = stackPointer.add(1);
             }
 
+            opcodes::DELETE_ATTR => {
+                // المرجع لا يملك حالة لهذا الأوبكود (101 TARGET بلا واحد له)،
+                // ونهاية switch عنده `ALIF_UNREACHABLE()` أي سلوك غير معرّف في
+                // الإصدار: الثنائي المشحون يتجاوزه ولا يمسّ المكدس. النقل ينقل
+                // ذلك: تقديم التعليمات وحده. عيب المرجع مسجَّل في defects/.
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+            }
+            opcodes::DICT_UPDATE => {
+                // كما فوق: يتخطّاه المرجع، فيبقى القاموس المصدر على القمة
+                // ويصير `{**أ}` هو `أ` نفسه.
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+            }
             other => unported(other),
         }
         }

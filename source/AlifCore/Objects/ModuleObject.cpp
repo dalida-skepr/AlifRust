@@ -402,6 +402,7 @@ AlifIntT alifUnstable_moduleSetGIL(AlifObject* _module, void* _gil) { // 442
 }
 
 
+#ifndef ALIF_RUST_RUNTIME
 AlifIntT alifModule_execDef(AlifObject* _module, AlifModuleDef* _def) { // 460
 	AlifModuleDefSlot* curSlot{};
 	const char* name{};
@@ -466,9 +467,17 @@ AlifIntT alifModule_execDef(AlifObject* _module, AlifModuleDef* _def) { // 460
 	}
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `alifModule_execDef` منقولة إلى رست: قرارات الخانات وتشغيل `ALIF_MOD_EXEC`.
+   تعريف الوحدة (`AlifModuleDef`) وبنيتها يبقيان هنا، وتُقرأ خاناته عبر حواشٍ. */
+extern "C" {
+int32_t alifRustRun_moduleExecDef(void*, void*);
+}
 
-
-
+AlifIntT alifModule_execDef(AlifObject* _module, AlifModuleDef* _def) { // 460
+	return (AlifIntT)alifRustRun_moduleExecDef((void*)_module, (void*)_def);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 AlifIntT alifModule_addFunctions(AlifObject* _m,
 	AlifMethodDef* _functions) { // 523
@@ -710,6 +719,7 @@ AlifIntT _alifModule_isPossiblyShadowing(AlifObject* _origin) { // 870
 	return result;
 }
 
+#ifndef ALIF_RUST_RUNTIME
 AlifObject* alifModule_getAttroImpl(AlifModuleObject* _m,
 	AlifObject* _name, AlifIntT _suppress) { // 921
 	AlifObject* attr{}, * modName{}, * getAttr{};
@@ -850,7 +860,104 @@ done:
 	ALIF_DECREF(modName);
 	return nullptr;
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `alifModule_getAttroImpl` منقولة إلى رست (rust-port/runtime/src/run.rs):
+   القرارات ورسائل الخطأ. بنية الوحدة نفسها تبقى هنا، وتُقرأ عبر الحواشي أدناه. */
+extern "C" {
+void* alifRustRun_moduleGetAttroImpl(AlifObject*, AlifObject*, int32_t);
+}
 
+AlifObject* alifModule_getAttroImpl(AlifModuleObject* _m,
+	AlifObject* _name, AlifIntT _suppress) { // 921
+	return (AlifObject*)alifRustRun_moduleGetAttroImpl((AlifObject*)_m, _name,
+		(int32_t)_suppress);
+}
+
+extern "C" {
+void* alifRustC_modDict(void* _m) {
+	return (void*)((AlifModuleObject*)_m)->dict;
+}
+void* alifRustC_modGenericGetAttrWithDict(void* _m, void* _name, int32_t _suppress) {
+	return (void*)_alifObject_genericGetAttrWithDict((AlifObject*)_m,
+		(AlifObject*)_name, nullptr, (AlifIntT)_suppress);
+}
+int32_t alifRustC_modErrOccurred(void) { return alifErr_occurred() ? 1 : 0; }
+int32_t alifRustC_modErrMatchesAttr(void) {
+	return (int32_t)alifErr_exceptionMatches(_alifExcAttributeError_);
+}
+/* مفاتيح القاموس الثلاثة التي تبحث عنها الدالة: `__getAttr__`, `__name__`,
+   `__spec__`. رقم لا نص، لأن النص المُدوَّل يبقى في ++C. */
+void* alifRustC_modKey(int32_t _which) {
+	switch (_which) {
+	case 0: return (void*)&ALIF_ID(__getAttr__);
+	case 1: return (void*)&ALIF_STR(__name__);
+	case 2: return (void*)&ALIF_STR(__spec__);
+	}
+	return nullptr;
+}
+int32_t alifRustC_modDictGetItemRef(void* _dict, void* _key, void** _out) {
+	return (int32_t)alifDict_getItemRef((AlifObject*)_dict, (AlifObject*)_key,
+		(AlifObject**)_out);
+}
+void* alifRustC_modCallOneArg(void* _f, void* _arg) {
+	return (void*)alifObject_callOneArg((AlifObject*)_f, (AlifObject*)_arg);
+}
+void* alifRustC_modSysGetObject(const char* _name) {
+	return (void*)alifSys_getObject(_name);
+}
+int32_t alifRustC_modSpecGetFileOrigin(void* _spec, void** _out) {
+	return (int32_t)_alifModuleSpec_getFileOrigin((AlifObject*)_spec, (AlifObject**)_out);
+}
+int32_t alifRustC_modSpecIsInitializing(void* _spec) {
+	return (int32_t)_alifModuleSpec_isInitializing((AlifObject*)_spec);
+}
+int32_t alifRustC_modIsPossiblyShadowing(void* _origin) {
+	return (int32_t)_alifModule_isPossiblyShadowing((AlifObject*)_origin);
+}
+int32_t alifRustC_modAnySetCheck(void* _v) {
+	return (int32_t)ALIFANYSET_CHECK((AlifObject*)_v);
+}
+int32_t alifRustC_modErrFormat(const char* _fmt, void* _a, void* _b, void* _c, void* _d) {
+	alifErr_format(_alifExcAttributeError_, _fmt, _a, _b, _c, _d);
+	return 0;
+}
+void alifRustC_modDecRef(void* _o) { ALIF_DECREF((AlifObject*)_o); }
+const char* alifRustC_modGetName(void* _m) {
+	return alifModule_getName((AlifObject*)_m);
+}
+int32_t alifRustC_modDefSize(void* _def) {
+	return (int32_t)((AlifModuleDef*)_def)->size;
+}
+/* الحالة تُنشأ هنا لا في رست: التخصيص وحياته ملك المحرّك. */
+int32_t alifRustC_modEnsureState(void* _m, int32_t _size) {
+	AlifModuleObject* md = (AlifModuleObject*)_m;
+	if (md->state == nullptr) {
+		md->state = alifMem_dataAlloc(_size ? _size : 1);
+		if (!md->state) {
+			return -1;
+		}
+		memset(md->state, 0, _size);
+	}
+	return 0;
+}
+void* alifRustC_modDefSlots(void* _def) {
+	return (void*)((AlifModuleDef*)_def)->slots;
+}
+int32_t alifRustC_modSlotKind(void* _slots, int32_t _i) {
+	return (int32_t)((AlifModuleDefSlot*)_slots)[_i].slot;
+}
+void* alifRustC_modSlotValue(void* _slots, int32_t _i) {
+	return (void*)((AlifModuleDefSlot*)_slots)[_i].value;
+}
+int32_t alifRustC_modCallExec(void* _f, void* _module) {
+	return (int32_t)((AlifIntT(*)(AlifObject*))_f)((AlifObject*)_module);
+}
+int32_t alifRustC_modErrFormatSystem(const char* _fmt, const char* _name, int32_t _slot) {
+	alifErr_format(_alifExcSystemError_, _fmt, _name, _slot);
+	return 0;
+}
+} /* extern "C" */
+#endif /* ALIF_RUST_RUNTIME */
 
 AlifObject* alifModule_getAttro(AlifObject* _self, AlifObject* _name) { // 1065
 	AlifModuleObject* m = ALIFMODULE_CAST(_self);
