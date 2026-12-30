@@ -118,6 +118,15 @@ def main():
                 call_args.append(nm)
                 rs_args.append(f'{nm}: {rt}')
             else:
+                # long في MSVC عرضه 32 بت و64 في LP64: أي قيمة 64 بت تمرّ عليه
+                # تُقصّ في صمت على ويندوز. لا تُصلح هنا آليًا (الدالة ++C نفسها
+                # تأخذ long)، لكن اطبع تحذيرًا حتى لا يمرّ الجسر بلا انتباه -
+                # الصنف يُجرَد بالنمط السلوكي لا بالاسم (PROVIDERS.md).
+                if ty.strip() == 'long':
+                    import sys as _sys
+                    print(f'gen_extra: WARNING {name}: parameter {nm} is long - '
+                          f'32 bits on MSVC, 64 on LP64; 64-bit values truncate on Windows',
+                          file=_sys.stderr)
                 cpp_args.append(f'void* {nm}')
                 call_args.append(f'({ty}){nm}')
                 rs_args.append(f'{nm}: *mut c_void')
