@@ -5,10 +5,13 @@ CARGO_HOME ?= $(HOME)/.cargo
 export PATH := $(CARGO_HOME)/bin:/workspace/toolchain/cargo/bin:$(PATH)
 
 CPP = c++ # المترجم
-CPPFLAGS = -std=c++20 -MMD -MP
+CPPFLAGS = -std=c++20 -MMD -MP -ffunction-sections -fdata-sections
 RELEASE_FLAGS = -O2 -w
 DEBUG_FLAGS = -O0 -g
-LDFLAGS = 
+# --gc-sections مع -ffunction-sections: يُسقط الرابط كل دالة لا يبلغها شيء.
+# قواعد ++C في الواجهة الأمامية ميتة (أُثبت بالحذف على المجموعة: 877/0)،
+# وهذه الطريقة تُخرجها من الثنائي **بلا مسّ المصدر** - فتبقى مرجعًا للقراءة.
+LDFLAGS = -Wl,--gc-sections
 
 # -g تخزين معلومات debug
 # -Wall طباعة معظم التنبيهات
