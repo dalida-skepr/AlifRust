@@ -29,6 +29,7 @@ extern "C" {
 	AlifObject* alifRustObjects_objectInit(AlifObject*, AlifTypeObject*);
 	AlifVarObject* alifRustObjects_objectInitVar(AlifVarObject*, AlifTypeObject*, AlifSizeT);
 	AlifObject* alifRustObjects_objectNew(AlifTypeObject*);
+	void alifRustObjects_newReference(AlifObject*);
 }
 
 void alif_decRefSharedDebug(AlifObject* _obj,
@@ -1202,15 +1203,9 @@ AlifStatus alifTypes_initTypes(AlifInterpreter* _interp) { // 2362
 }
 
 
-static inline void new_reference(AlifObject* _op) { // 2405
-	_op->threadID = alif_threadID();
-	_op->padding = 0;
-	_op->mutex = { .bits = 0 };
-	_op->gcBits = 0;
-	_op->refLocal = 1;
-	_op->refShared = 0;
-
-	_ALIFREFTRACERTRACK(_op, AlifRefTracerEvent_::Alif_RefTracer_Create);
+static inline void new_reference(AlifObject* _op) {
+	// شوّاظ إلى alifRustObjects_newReference (رست).
+	alifRustObjects_newReference(_op);
 }
 
 void _alif_newReference(AlifObject* _op) { // 2429
@@ -1398,4 +1393,19 @@ extern "C" {
 	void alifRustC_objects_setSize(AlifObject* _op, AlifSizeT _size) { ALIF_SET_SIZE(_op, _size); }
 	AlifSizeT alifRustC_objects_objectSize(AlifTypeObject* _tp) { return _alifObject_size(_tp); }
 	void* alifRustC_objects_objAlloc(AlifSizeT _size) { return alifMem_objAlloc(_size); }
+}
+
+extern "C" {
+	// One field per bridge, so the Rust side never guesses a layout: the struct and the
+	// mutex's representation stay in the header where every translation unit sees them.
+	uintptr_t alifRustC_objects_threadID() { return (uintptr_t)alif_threadID(); }
+	void alifRustC_objects_setThreadID(AlifObject* _op, uintptr_t _id) { _op->threadID = _id; }
+	void alifRustC_objects_setPadding(AlifObject* _op) { _op->padding = 0; }
+	void alifRustC_objects_setMutexZero(AlifObject* _op) { _op->mutex = { .bits = 0 }; }
+	void alifRustC_objects_setGCBitsZero(AlifObject* _op) { _op->gcBits = 0; }
+	void alifRustC_objects_setRefLocal(AlifObject* _op, uint32_t _v) { _op->refLocal = _v; }
+	void alifRustC_objects_setRefShared(AlifObject* _op, AlifSizeT _v) { _op->refShared = _v; }
+	void alifRustC_objects_refTraceCreate(AlifObject* _op) {
+		_ALIFREFTRACERTRACK(_op, AlifRefTracerEvent_::Alif_RefTracer_Create);
+	}
 }

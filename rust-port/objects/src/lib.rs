@@ -1783,3 +1783,37 @@ pub unsafe extern "C" fn alifRustObjects_objectNew(tp: *mut c_void) -> *mut c_vo
     }
     alifRustObjects_objectInit(op, tp)
 }
+
+// The increment side: `new_reference` and its two public aliases.
+//
+// Six field writes and a tracer hook, and about 600,000 calls per corpus. There is no
+// branch to hide in and no output to compare, so the evidence for this function is not
+// the gate alone - it is the gate plus a call-count instrument run before and after,
+// and a sabotage that makes a fresh object look alive or dead.
+//
+// `refLocal = 1` is the reference the caller now owns: a port that leaves it at zero
+// frees the object on its first decref, and a port that writes it twice leaks.
+
+extern "C" {
+    fn alifRustC_objects_threadID() -> usize;
+    fn alifRustC_objects_setThreadID(op: *mut c_void, id: usize);
+    fn alifRustC_objects_setPadding(op: *mut c_void);
+    fn alifRustC_objects_setMutexZero(op: *mut c_void);
+    fn alifRustC_objects_setGCBitsZero(op: *mut c_void);
+    fn alifRustC_objects_setRefLocal(op: *mut c_void, v: u32);
+    fn alifRustC_objects_setRefShared(op: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_refTraceCreate(op: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_newReference(op: *mut c_void) {
+    alifRustC_objects_setThreadID(op, alifRustC_objects_threadID());
+    alifRustC_objects_setPadding(op);
+    alifRustC_objects_setMutexZero(op);
+    alifRustC_objects_setGCBitsZero(op);
+    alifRustC_objects_setRefLocal(op, 1);
+    alifRustC_objects_setRefShared(op, 0);
+    // The tracer is a no-op unless one is installed, and none is in this tree. It is
+    // still called: the hook is part of the contract, not of the current build.
+    alifRustC_objects_refTraceCreate(op);
+}
