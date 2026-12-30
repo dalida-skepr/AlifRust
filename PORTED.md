@@ -14,20 +14,20 @@ Result on head `f61c8238`: 136 objects in `build/obj`, 121 survive the filters, 
 
 ## The table
 
-| family | C++ object | in the link? | serves | how it is known |
-|---|---|---|---|---|
-| lexer | `AlifLexer.o` | filtered (`RUSTLEX_FILTER`) | Rust | filter + zero symbol overlap |
-| parser | `AlifParser.o`, `AlifParserEngine.o`, `ParserEngineAPI.o` | **still linked** | Rust rules, C++ engine drives them | zero overlap: the Rust parser library defines no symbol these objects also define, so this is delegation, not a collision |
-| compiler | `AlifCompile.o` | filtered (`RUSTC_FILTER`) | Rust | filter |
-| eval | `AlifEval.o` | filtered (`RUSTE_FILTER`) | Rust | filter, and the Makefile refuses to build without the Rust loop |
-| types | `TypeObject.o` | filtered (`TYPES_FILTER`) | Rust | filter |
-| ustr | `UStrObject.o` | filtered (`USTR_FILTER`) | Rust | filter |
-| objects/slice | `SliceObject.o` | filtered (`OBJECTS_FILTER`) | Rust | filter |
-| modules | `MathModule`, `_CodecsModule`, `_RandomModule`, `TimeModule`, `SignalModule`, `PosixModule` | filtered (`MODULES_FILTER`; posix added 2026-12-30) | Rust | filter |
-| dtoa | `dtoa/DoubleToASCII.o` | filtered (`DTOA_FILTER`) | Rust | filter |
-| dict | `DictObject.o` | **not filtered, and its switch is inert** | C++ | `USE_RUST_DICT ?= 0`, but flipping it changes nothing: `ALIF_RUST_DICT` is defined in the Makefile and read by no translation unit, and a rebuild with it on is byte-identical |
-| runtime | no C++ object filtered | linked, `_alifRuntime_` stays C++ | Rust init behind four bridge names | zero overlap |
-| cli | `Alif/alif.o` | filtered | Rust | filter |
+| family | C++ object | in the link? | serves | implements or drives? | how it is known |
+|---|---|---|---|---|---|
+| lexer | `AlifLexer.o` | filtered (`RUSTLEX_FILTER`) | Rust | filter + zero symbol overlap | implements (0 calls back into C++) |
+| parser | `AlifParser.o`, `AlifParserEngine.o`, `ParserEngineAPI.o` | **still linked** | Rust rules, C++ engine drives them | zero overlap: the Rust parser library defines no symbol these objects also define, so this is delegation, not a collision | implements (0 calls back) |
+| compiler | `AlifCompile.o` | filtered (`RUSTC_FILTER`) | Rust | filter | **drives C++** (1,370 lines, 384 calls to 140 distinct C++ helpers) |
+| eval | `AlifEval.o` | filtered (`RUSTE_FILTER`) | Rust | filter, and the Makefile refuses to build without the Rust loop | mixed (4,891 lines, 455 calls) |
+| types | `TypeObject.o` | filtered (`TYPES_FILTER`) | Rust | filter | implements (537 lines, 0 calls) |
+| ustr | `UStrObject.o` | filtered (`USTR_FILTER`) | Rust | filter | mixed (4,388 lines, 289 calls) |
+| objects/slice | `SliceObject.o` | filtered (`OBJECTS_FILTER`) | Rust | filter | mixed (2,353 lines, 479 calls) |
+| modules | `MathModule`, `_CodecsModule`, `_RandomModule`, `TimeModule`, `SignalModule`, `PosixModule` | filtered (`MODULES_FILTER`; posix added 2026-12-30) | Rust | filter | mostly drives C++ (2,813 lines, 808 calls) |
+| dtoa | `dtoa/DoubleToASCII.o` | filtered (`DTOA_FILTER`) | Rust | filter | implements (2,288 lines, 0 calls) |
+| dict | `DictObject.o` | **not filtered, and its switch is inert** | C++ | `USE_RUST_DICT ?= 0`, but flipping it changes nothing: `ALIF_RUST_DICT` is defined in the Makefile and read by no translation unit, and a rebuild with it on is byte-identical | - |
+| runtime | no C++ object filtered | linked, `_alifRuntime_` stays C++ | Rust init behind four bridge names | zero overlap | mixed (5,496 lines, 639 calls) |
+| cli | `Alif/alif.o` | filtered | Rust | filter | drives C++ (593 lines, 136 calls) |
 
 ## Two corrections this produced
 
@@ -42,3 +42,23 @@ Two routes, and the reasoning matters more than the choice:
 - **A symbol check at link time**: after linking, assert that no symbol is defined by both a Rust object and a linked C++ object. This catches the case early and cheaply, and it would have caught posix the day the Rust stat landed. It is a guard, not a fix: it tells you a port is contested without telling you which body should win.
 
 Do both, in that order of intent: the check is what keeps the tree honest while the parser is still shared, and the filter is what retires the C++ object when the port no longer needs it. The check belongs in the build, not in a script someone remembers to run.
+
+## Implements or drives
+
+A filtered C++ object says the Rust side owns the names. It does not say the Rust side owns the behaviour. Measured by counting calls from each crate's sources into C++ helpers (`alifRustC_*`), on the same tree:
+
+| crate | lines | calls into C++ | reading |
+|---|---|---|---|
+| parser | 17,273 | 0 | implements |
+| runtime | 5,496 | 639 | mixed |
+| eval | 4,891 | 455 | mixed |
+| ustr | 4,388 | 289 | mixed |
+| modules | 2,813 | 808 | mostly drives C++ |
+| objects | 2,353 | 479 | mixed |
+| dtoa | 2,288 | 0 | implements |
+| compiler | 1,370 | 384 (140 distinct) | **drives C++**: symtable, codegen, AST, CFG, assembly |
+| lexer | 694 | 0 | implements |
+| cli | 593 | 136 | drives C++ |
+| types | 537 | 0 | implements |
+
+The compiler is the clear shell: a filtered object over a C++ engine, so "compiler ported" means the driver is Rust, not the compilation. Lexer, dtoa, types and parser implement their behaviour outright. The rest are mixed, and a mixed crate is not a shell, but the number says how much of its work is still C++.
