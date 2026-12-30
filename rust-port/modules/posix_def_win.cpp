@@ -32,6 +32,8 @@
 #include <cstring>
 #include <string>
 #include <windows.h>
+#include <sddl.h>   /* SDDL_REVISION_1 و ConvertStringSecurityDescriptorToSecurityDescriptorW */
+#include <stdlib.h> /* _dosmaperr على MSVC في النطاق العام، لا في std:: */
 #include <io.h>
 #include <fcntl.h>
 #include <cstdlib>
@@ -120,7 +122,7 @@ int alifRustC_dirFdConverter(AlifObject* _o, int* _out) {
 	long value = alifLong_asLongAndOverflow(index, &overflow);
 	ALIF_DECREF(index);
 	if (overflow or value != -100) {
-		alifErr_setString(_alifExcNotImplementedError_,
+		alifErr_setString(_alifExcNotImplementedError,
 			"مجلد_واصف_ملف غير مدعوم على ويندوز");
 		return 0;
 	}
@@ -133,7 +135,7 @@ int alifRustC_dirFdConverter(AlifObject* _o, int* _out) {
 int alifRustC_mkdir(const char* _narrow, int _mode, int _dirFd) {
 	(void)_mode;
 	if (_dirFd != -100) {
-		alifErr_setString(_alifExcNotImplementedError_,
+		alifErr_setString(_alifExcNotImplementedError,
 			"مجلد_واصف_ملف غير مدعوم على ويندوز");
 		return -1;
 	}
