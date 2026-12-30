@@ -63,8 +63,34 @@ def main():
     # التكرار المتماثل أيضًا عيب: نفس الاسم في ملفين يعني تعريفين في نفس الهدف،
     # ولينكس يمرّره بـ--allow-multiple-definition بينما ويندوز يعطي LNK2005.
     # كل انقسام ملف ينتج هذا الصنف، فالحارس يمسكه بالاسم لا بالتوقيع.
+    # تعريف جسر في source/ مخالفة بنيوية: مكان تعريفات الجسور rust-port/**/bridges*.cpp.
+    # الانقسام ينقل التعريف ويترك الأصل، فيبقى التعريفان ويختار الرابط واحدًا بهدوء.
+    # جسر معرَّف في source/ وفي ملف جسور معًا: التعريفان في الهدف نفسه، والرابط
+    # يختار واحدًا بهدوء. التعريف في source/ وحده مشروع (ملفات `*_switch.cpp` تملك
+    # الأسماء الأصلية، و٤٢٨ تعريفًا تعيش هناك) - فالقاعدة على التقاطع لا على الموضع.
+    stray = []
+    src = os.path.join(ROOT, 'source')
+    for dirpath, _, names in os.walk(src):
+        for n in sorted(names):
+            if not n.endswith('.cpp'):
+                continue
+            path = os.path.join(dirpath, n)
+            text = open(path, encoding='utf-8', errors='replace').read()
+            for m in DEF.finditer(text):
+                name = m.group(2)
+                if name.startswith('alifRustC_') and name in seen:
+                    where = ', '.join(sorted({rel for rel, _ in seen[name]}))
+                    stray.append('%s: %s (also in %s)'
+                                 % (os.path.relpath(path, ROOT), name, where))
+
     clashes = {n: v for n, v in seen.items()
                if len({s for _, s in v}) > 1 or len({rel for rel, _ in v}) > 1}
+    if stray:
+        print('FATAL: %d bridge name(s) defined both in source/ and in a bridge file:'
+              % len(stray), file=sys.stderr)
+        for item in stray:
+            print('  %s' % item, file=sys.stderr)
+        return 1
     if clashes:
         print('FATAL: %d symbol(s) defined in more than one file (or with different '
               'signatures):' % len(clashes),
