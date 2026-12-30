@@ -54,6 +54,7 @@ alifDict_getItemWithError
 alifDict_keys
 alifDict_new
 alifDict_next
+_alifDict_next
 alifDict_setDefaultRef
 alifDict_setItem
 alifErr_format
