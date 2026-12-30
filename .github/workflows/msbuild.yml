@@ -329,7 +329,7 @@ jobs:
           # تقرأ من سجل صفري، لا من fs:[0] (rdx يحمل عنوانًا داخل الصورة).
           # نقطة توقّف على القراءة من العنوان صفر: تتوقف عند التعليمة التي تقرأ، لا
           # بعد العطل. هذا أول أداة تقول «أي تعليمة» بلا تفكيك ولا تخمين.
-          & $cdb.FullName -g -G -c ".lines; ba r 1 0; g; r; k; u @rip L6; ln @rip; kv; q" $bin $lit 2>&1 | Out-String | Write-Host
+          & $cdb.FullName -g -G -c ".lines; ba r 1 0; ba r 8 0; g; r; k; u @rip L6; ln @rip; kv; q" $bin $lit 2>&1 | Out-String | Write-Host
           Write-Host "== cdb: the fault, as before"
           & $cdb.FullName -g -G -c ".lines; g; !teb; r; k; !analyze -v; u @rip L6; u poi(@rsp)-0x20 L20; ln @rip; .frame; kv; !address @rdi; q" $bin $lit 2>&1 | Out-String | Write-Host
 
