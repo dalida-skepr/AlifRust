@@ -15,6 +15,12 @@ extern "C" {
     fn alifRustC_objects_incref(o: *mut c_void);
     fn alifRustC_objects_decref(o: *mut c_void);
     fn alifRustC_exceptions_layout(out: *mut usize);
+    fn alifRustC_excTupleSize(t: *mut c_void) -> i64;
+    fn alifRustC_excTupleItem(t: *mut c_void, i: i64) -> *mut c_void;
+    fn alifRustC_excEmptyStrConstant() -> u32;
+    fn alifRustC_excConstant(c: u32) -> *mut c_void;
+    fn alifRustC_excObjectStr(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_excObjectRepr(o: *mut c_void) -> *mut c_void;
 }
 
 /// `ALIF_XNEWREF`: a null field stays null and is not increfed.
@@ -75,6 +81,31 @@ pub unsafe extern "C" fn alifRustException_setContext(self_: *mut c_void, contex
 
 /// The startup half: the eight offsets this module reads, compared against `offsetof` on the
 /// real C++ struct. Returns 0 or the 1-based index of the first disagreement (30-37).
+/// `ALIF_CONSTANT_EMPTY_STR`: mirrored here only so the C++ value can be checked against it.
+const ALIF_CONSTANT_EMPTY_STR: u32 = 7;
+
+/// `baseException_str`: the exception's text. Zero args is the empty string, one arg is that
+/// arg's `str`, and more than one is the tuple's `str`. It builds nothing itself.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustException_str(self_: *mut c_void) -> *mut c_void {
+    let args = (*base(self_)).args;
+    match alifRustC_excTupleSize(args) {
+        0 => alifRustC_excConstant(alifRustC_excEmptyStrConstant()),
+        1 => alifRustC_excObjectStr(alifRustC_excTupleItem(args, 0)),
+        _ => alifRustC_excObjectStr(args),
+    }
+}
+
+/// `keyError_str`: a single key prints as its `repr`, not as the args tuple.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustException_keyErrorStr(self_: *mut c_void) -> *mut c_void {
+    let args = (*base(self_)).args;
+    if alifRustC_excTupleSize(args) == 1 {
+        return alifRustC_excObjectRepr(alifRustC_excTupleItem(args, 0));
+    }
+    alifRustException_str(self_)
+}
+
 pub(crate) unsafe fn layoutCheck() -> i32 {
     let mut got = [0usize; 8];
     alifRustC_exceptions_layout(got.as_mut_ptr());
@@ -94,6 +125,9 @@ pub(crate) unsafe fn layoutCheck() -> i32 {
             return 1 + i as i32;
         }
         i += 1;
+    }
+    if alifRustC_excEmptyStrConstant() != ALIF_CONSTANT_EMPTY_STR {
+        return 9;
     }
     0
 }
