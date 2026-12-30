@@ -505,7 +505,7 @@ jobs:
             @{ why = 'posix module';                re = 'posix|الملفات\.' }
           )
 
-          $pass = 0; $fail = 0; $skip = 0; $regressions = @()
+          $pass = 0; $fail = 0; $skip = 0; $regressions = @(); $unnamed = 0
           # ثلاثة مجلدات، لا `tests\conformance` وحدها: التقرير كان يرى ٨٠٩ من ٩٢٠
           # برنامجًا له متوقَّع، و١٠٣ في `tests` و٨ في `examples` لم يُشغَّلوا أصلًا.
           # ٩٣٠ − ٨٠٩ = ١٢١، و١١١ منهم لهم `.expected`: تغطية ناقصة تُقرأ كأنها نجاح.
@@ -589,6 +589,32 @@ jobs:
                 Write-Host ("  first40 want [{0}]" -f $w40)
                 Write-Host ("  first40 got  [{0}]" -f $o40)
               }
+              # موضع الفرق الأول بالرمز، لا الطول وحده: في run 52827506018
+              # (build/ci bbd66eb7) طُبع «FAIL» لـ٨١ من ٨٣ برنامجًا بلا سطر
+              # فرق واحد - كل سطر بعد التقسيم يتساوى عند المقارنة، والنصّان
+              # مختلفان. تقرير يقول «فشل» ولا يسمّي الموضع لا يُصلَح عنه شيء.
+              # هنا يُطبع أول موضع يختلف بمقارنة حرفية (`-ceq` على المحارف)
+              # مع رموز ما حوله وبعض الذيل، فيسمّي التشغيل التالي العطل.
+              function ShowCodes([string]$s) {
+                if ($null -eq $s -or $s.Length -eq 0) { return '<empty>' }
+                (($s.ToCharArray() | ForEach-Object {
+                  $c = [int][char]$_
+                  if ($c -lt 32 -or $c -gt 126) { 'U+{0:X4}' -f $c } else { [string][char]$c }
+                }) -join ' ')
+              }
+              $d = 0
+              $minL = [Math]::Min($outN.Length, $wantN.Length)
+              while ($d -lt $minL -and $outN[$d] -ceq $wantN[$d]) { $d++ }
+              Write-Host ("  ordinal first difference at char {0} of {1} (want {2})" -f $d, $outN.Length, $wantN.Length)
+              $cs = [Math]::Max(0, $d - 12)
+              $octx = if ($outN.Length -gt $cs) { $outN.Substring($cs, [Math]::Min(24, $outN.Length - $cs)) } else { '' }
+              $wctx = if ($wantN.Length -gt $cs) { $wantN.Substring($cs, [Math]::Min(24, $wantN.Length - $cs)) } else { '' }
+              Write-Host ("  out  ctx codes [{0}]" -f (ShowCodes $octx))
+              Write-Host ("  want ctx codes [{0}]" -f (ShowCodes $wctx))
+              $otail = if ($outN.Length -gt 16) { $outN.Substring($outN.Length - 16) } else { $outN }
+              $wtail = if ($wantN.Length -gt 16) { $wantN.Substring($wantN.Length - 16) } else { $wantN }
+              Write-Host ("  out  tail codes [{0}]" -f (ShowCodes $otail))
+              Write-Host ("  want tail codes [{0}]" -f (ShowCodes $wtail))
               # اطبع الفرق نفسه، لا الاسم وحده: سطر واحد من الفرق يفرّق بين
               # نهايات أسطر (CRLF) وبين أرقام مختلفة، وهما عطلان في مكانين
               # مختلفين تمامًا. أول ثلاثة أسطر مختلفة فقط، مع علامة CR.
@@ -605,8 +631,12 @@ jobs:
                   $shown++
                 }
               }
+              if ($shown -eq 0) { $unnamed++ }
               if ($listed -contains $name) { $regressions += $name }
             }
+          }
+          if ($unnamed -gt 0) {
+            Write-Host ("report: {0} failure(s) showed no line-level difference - the ordinal diagnostic above names their position" -f $unnamed)
           }
           foreach ($k in ($counts.Keys | Sort-Object)) { Write-Host ("corpus dir {0}: {1} program(s)" -f $k, $counts[$k]) }
           Write-Host ("report: {0} passed, {1} failed, {2} skipped, {3} total" -f $pass, $fail, $skip, ($pass + $fail + $skip))

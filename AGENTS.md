@@ -1796,3 +1796,11 @@ Three times in one day a real problem surfaced only because the Windows link ref
 ## `--allow-multiple-definition` يختار واحدًا بهدوء، فلا تُصدِّق رابطًا صامتًا
 
 جسران بنفس الاسم وتوقيعين مختلفين يمرّان في ربط لينكس بلا خطأ: الرابط يأخذ واحدًا ويترك الآخر. النتيجة دلالة لين كاملة تُقرأ غلط (مؤشر استثناء يُقرأ كـ«نوع» ⇒ `ValueError` بدل `OverflowError`). القاعدة: **افحص التوقيعات لا الأسماء** — `scripts/check-bridge-signatures.sh` يفشل لو حمل اسم واحد توقيعين، ويسمّي الملفين. ولا تشيل `--allow-multiple-definition`؛ هو آلية `*_switch.o`، وشيله يعطي `multiple definition of main`.
+
+## A failing report prints the first differing position, not only the verdict
+
+The Windows conformance report failed 83 programs on 920 (run 52827506018, `build/ci` `bbd66eb7`) and printed no differing line for 81 of them: the verdict compares `TrimEnd()` of the two strings, the diagnosis compares the split lines, and the two do not agree, so the diagnosis found nothing to show. A report that counts failures and cannot name one leaves 81 unknown defects behind a number that looks complete.
+
+- **Every failing comparison prints the first position that differs under a literal (`-ceq` / `CompareOrdinal`) comparison, with the code points around it.** Length alone (`outLen` vs `wantLen`) is not a position.
+- **Print how many failures found no line-level difference.** A count of unnamed failures is the measure of how much the report cannot tell you.
+- **`long` on MSVC is 32 bits.** `mod01_math` expected `2432902008176640000` and got `2192834560` (20! mod 2^32): an integer multiply on the Windows path goes through 32-bit `long`. `check-bridge-widths.py` rejects `long` in bridges, and this path is not a bridge, so the guard does not see it. Integer arithmetic in code MSVC compiles uses `int64_t`/`long long` explicitly, and the check is one program that prints 20!.
