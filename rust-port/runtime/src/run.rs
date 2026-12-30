@@ -4,6 +4,7 @@
 //! كل عمليات الكائنات تبقى في ++C وتُنادى عبر حواشٍ؛ رست تحمل القرار فقط.
 
 use std::ffi::{c_char, c_int, c_void};
+use crate::layout::{ensure_list_layout, LIST_ITEM_OFF};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -1090,55 +1091,13 @@ unsafe fn ensure_merge_layout() {
     MERGE_LAYOUT_OK.store(1, Ordering::Relaxed);
 }
 
-// ── مرآة `AlifListObject` ──────────────────────────────────────────────────
-// مؤقتًا في `run.rs`: نقلها إلى `layout.rs` يحتاج سطرًا في `lib.rs` وهو ممنوع
-// على هذا المسار اليوم. الإزاحة أدناه هي إزاحة `item` وحدها (رقم يملكه هذا
-// الملف)؛ إزاحات رأس `AlifObject` تُؤخذ من تصدير مسار نموذج الكائنات.
-const LIST_ITEM_OFF: usize = 40;
-
-#[repr(C)]
-pub struct ListMirror {
-    head: [u8; LIST_ITEM_OFF],
-    pub item: *mut P,
-    pub allocated: i64,
-}
-
 extern "C" {
-    fn alifRustC_listLayout(out: *mut u64, n: c_int) -> c_int;
     fn alifRustC_lsSizeGet(op: *mut c_void) -> i64;
     fn alifRustC_lsSizeSet(op: *mut c_void, n: i64);
     fn alifRustC_lsNew0() -> *mut c_void;
     fn alifRustC_lsNewPrealloc(n: i64) -> *mut c_void;
     fn alifRustC_lsRefcntAddN(o: *mut c_void, n: i64);
     fn alifRustC_lsMemRepeat(dest: *mut c_void, total: i64, unit: i64);
-}
-
-static LIST_LAYOUT_OK: AtomicU32 = AtomicU32::new(0);
-
-unsafe fn ensure_list_layout() {
-    if LIST_LAYOUT_OK.load(Ordering::Relaxed) == 1 {
-        return;
-    }
-    let mut c = [0u64; 3];
-    if alifRustC_listLayout(c.as_mut_ptr(), 3) != 0 {
-        eprintln!("[list] فشل قراءة تخطيط AlifListObject من ++C");
-        std::process::abort();
-    }
-    let mine: [u64; 3] = [
-        core::mem::size_of::<ListMirror>() as u64,
-        core::mem::offset_of!(ListMirror, item) as u64,
-        core::mem::offset_of!(ListMirror, allocated) as u64,
-    ];
-    for i in 0..3 {
-        if c[i] != mine[i] {
-            eprintln!(
-                "[list] تخطيط AlifListObject مختلف عند {i}: ++C {} ورست {}",
-                c[i], mine[i]
-            );
-            std::process::abort();
-        }
-    }
-    LIST_LAYOUT_OK.store(1, Ordering::Relaxed);
 }
 
 /// `listRepeat_lockHeld(a, n)` — `أ * ن` لقائمة.
@@ -1152,7 +1111,7 @@ pub unsafe extern "C" fn alifRustRun_listRepeatLockHeld(a: *mut c_void, n: i64) 
     let output_size = input_size * n;
     let np = alifRustC_lsNewPrealloc(output_size);
     if np.is_null() {
-        return core::ptr::null_mut();
+        return std::ptr::null_mut();
     }
     let src = *((a as *mut u8).add(LIST_ITEM_OFF) as *mut *mut P);
     let dest = *((np as *mut u8).add(LIST_ITEM_OFF) as *mut *mut P);

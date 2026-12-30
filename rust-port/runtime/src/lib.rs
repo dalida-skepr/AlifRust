@@ -81,6 +81,7 @@ pub mod getpath;
 pub mod formatspec;
 pub mod gil;
 pub mod hashtable;
+pub mod layout;
 pub mod pathconfig;
 pub mod preconfig;
 pub mod run;
