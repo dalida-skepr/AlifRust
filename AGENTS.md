@@ -1296,3 +1296,44 @@ it with a baseline kept in the workflow:
 - A baseline recorded against a different build is not a baseline. When the
   build itself changes, the constant goes back to zero (unset), the next green
   run's number becomes the new one, and a commit says so.
+
+## "Faster than C++" means the whole spread is below the reference
+
+The owner's rule is that nothing is released until the total is faster than C++.
+With a noise floor of 1% on a TOTAL median, that cannot mean "the point estimate
+is under 1.0". A tree measured 0.989 with a spread of 0.977-1.001 contains 1.0:
+one round in it was not faster, so the tree is at parity, and rounding that to
+"faster" is the kind of claim this repository has spent the night disproving.
+
+- The bar is the spread: every round's ratio below 1.0, so the slowest round is
+  still faster than the reference. Quote the spread with the total, always.
+- A total under 1.0 whose spread crosses 1.0 is parity. Report it as parity, say
+  which rounds crossed, and say what the gap would have to be to clear it.
+- The same measurement rules apply: shipped profile, quiet box, archived
+  reference named with its digest, five rounds minimum, and the binary's own hash
+  quoted beside the number.
+
+## A sabotaged Rust port needs the freeze step bypassed, not the proof skipped
+
+`build/freezemodule` links the same Rust objects as the language binary, and the
+`frozen` target runs it before the final link. So a sabotage that makes object
+creation crash (`refLocal = 2`) crashes the freeze tool first, the build stops at
+`freeze failed: GetPath`, and no sabotaged binary is ever linked - the port stays
+unproven by the one proof this repository relies on.
+
+The obvious workarounds do not work: the rule for `build/freezemodule` starts
+with `@rm -f $@`, so it is relinked on every run, and `-o build/freezemodule` on
+`release` does not reach the sub-make that does it.
+
+What works, and was run at `ca395ed9`:
+
+1. Build clean, and keep the tool: `cp -p build/freezemodule /tmp/freezemodule.real`.
+2. Sabotage `rust-port/objects/src/lib.rs`, `touch` it (cargo does not notice an
+   edit that leaves the mtime alone), and rebuild - the build fails at the freeze
+   step, which is expected.
+3. `cp -p /tmp/freezemodule.real build/freezemodule`, then
+   `make -o build/freezemodule alif_release <the eight flags>`. The frozen step
+   runs the clean tool and the final link uses the sabotaged archive.
+4. Run the gate: 0 passed, 884 failed, every program crashing.
+5. Restore the source, `rm -f build/freezemodule`, rebuild, and require the
+   binary's md5 to come back exactly (`9532986298608dbd96c6caa31b8ef630`).
