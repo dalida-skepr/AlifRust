@@ -1338,6 +1338,21 @@ What works, and was run at `ca395ed9`:
 5. Restore the source, `rm -f build/freezemodule`, rebuild, and require the
    binary's md5 to come back exactly (`9532986298608dbd96c6caa31b8ef630`).
 
+## A merge that changes `rust-port/objects/src/lib.rs` needs the crate rebuilt first
+
+Seen at `af5441f9` (merging `eval/s4-bytes` into `main`): the merge itself was
+clean, and the build then failed at the freeze step with `undefined reference` to
+functions that are defined in the merged `lib.rs` (`alifRustBool_fromLong`,
+`alifRustObjects_tupleRepr`). The cause was not the merge. Cargo had not rebuilt
+the archive, so the frozen step linked a stale one, and the missing symbols read
+exactly like a conflict between the two branches.
+
+Fix, and the check before blaming the other branch: `touch
+rust-port/objects/src/lib.rs`, `cargo build --release` inside
+`rust-port/objects`, confirm the symbol with `nm target/release/libalif_objects.a
+| grep <sym>`, then `make`. At `af5441f9` that linked and gated green
+(887 passed, 0 failed, 898 programs).
+
 ## va_list is a wall, and the hot error check is an inline that stays inline
 
 The errors/args family looks like the biggest remaining port target and is not.
