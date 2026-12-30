@@ -7,6 +7,7 @@
 #include "AlifCore_Eval.h"
 #include "AlifCore_Errors.h"
 #include "SliceObject.h"
+#include "DictObject.h"
 #include "TupleObject.h"
 #include "FloatObject.h"
 #include "LongObject.h"
@@ -470,4 +471,25 @@ extern "C" {
 				return alifUStr_fromFormat("{%U}", _inner);
 		}
 	}
+}
+
+// ---- القاموس: المقارنة -------------------------------------------------------
+//
+// البحث (`alifDict_lookupThreadSafe`) يبقى على هذا الجانب: فيه أقفال مفاتيح وفحص
+// `version`، والبوابة تقيس المخرج لا السباق. المنقول هو منطق المقارنة فقط.
+extern "C" {
+	AlifIntT alifRustC_dict_isDict(AlifObject* _o) { return ALIFDICT_CHECK(_o) ? 1 : 0; }
+	AlifSizeT alifRustC_dict_size(AlifObject* _o) { return alifDict_size(_o); }
+
+	AlifIntT alifRustC_dict_next(AlifObject* _o, AlifSizeT* _pos,
+		AlifObject** _key, AlifObject** _value) {
+		return alifDict_next(_o, _pos, _key, _value);
+	}
+
+	AlifObject* alifRustC_dict_getItemWithError(AlifObject* _o, AlifObject* _key) {
+		return alifDict_getItemWithError(_o, _key);
+	}
+
+	// مستعار: ++C كان يُعيد ALIF_NOTIMPLEMENTED بلا مرجع جديد، والمفرد خالد.
+	AlifObject* alifRustC_objects_notImplementedBorrowed() { return ALIF_NOTIMPLEMENTED; }
 }
