@@ -1,5 +1,7 @@
 #include "alif.h"
 
+#include <cstdlib>
+
 #include "AlifCore_Interpreter.h"
 #include "AlifCore_State.h"
 #include "AlifCore_Memory.h"
@@ -25,6 +27,9 @@ AlifMemory _alifMem_{};
 
 // يُعرَّف أسفل الملف مع بقية جسور رست؛ الإعلان هنا لأن فحص المرآة في الإقلاع.
 extern "C" AlifIntT alifRustObjects_memoryLayoutCheck();
+extern "C" AlifIntT alifRustAST_layoutCheck();
+extern "C" AlifIntT alifRustObjects_refTracerInit();
+extern "C" AlifIntT alifRustObjects_typeInit();
 
 /* forward decleration */
 static void* freeSeg_alloc();
@@ -170,9 +175,20 @@ void FreeSegments::freeSeg_dealloc(Frag* _seg) {
 AlifIntT alif_mainMemoryInit() {
 	// مرآة رست لبنية AlifMemory تُفحص هنا مرة واحدة: اختلاف إزاحة يعني أن الموزِّع سيقرأ
 	// أو يكتب خانة خطأ، وهو أسوأ من فشل في الإقلاع.
+	alifRustObjects_refTracerInit();
+	alifRustObjects_typeInit();
+	// مرآة شجرة الصياغة: نفس المبدأ، وتُفحص في الإقلاع نفسه لأن عقدة خاطئة التخطيط
+	// تعني قراءة حقل في غير موضعه في كل تحليل.
+	// والفشل هنا يخرج بـ1 لا يرجع -1: المستدعي الذي يتجاهل -1 يتابع فيسقط، وسقوط
+	// بعد رسالة صحيحة يُقرأ «البناء مكسور» لا «المرآة خاطئة». الرسالة تسمّي الخانة،
+	// ورمز الخروج يقول إنها فحص إقلاع فشل.
+	if (AlifIntT bad = alifRustAST_layoutCheck()) {
+		std::cout << "مرآة شجرة رست لا تطابق بنية ++C: أول خانة مختلفة رقم " << bad << std::endl;
+		std::exit(1);
+	}
 	if (AlifIntT bad = alifRustObjects_memoryLayoutCheck()) {
 		std::cout << "مرآة ذاكرة رست لا تطابق بنية ++C: أول خانة مختلفة رقم " << bad << std::endl;
-		return -1;
+		std::exit(1);
 	}
 	/* --- تهيئة ذاكرة الشظايا --- */
 	ALIFMEM_FRAGMEM = FragsBlock();

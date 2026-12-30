@@ -181,7 +181,7 @@ static AlifIntT vGetArgs1_impl(AlifObject* _compatArgs,
 		freelist.entries = ((AlifUSizeT)max > ALIF_SIZET_MAX / sizeof(FreeListEntryT)) ? nullptr : \
 			(FreeListEntryT*)alifMem_dataAlloc(max * sizeof(FreeListEntryT)); //* alif //* todo
 		if (freelist.entries == nullptr) {
-			//alifErr_noMemory();
+			alifErr_noMemory();
 			return 0;
 		}
 		freelist.entries_malloced = 1;
@@ -644,7 +644,7 @@ static const char* convert_simple(AlifObject* _arg, const char** _pFormat, va_li
 		}
 		else {
 			if (strlen((const char*)*p) != (AlifUSizeT)count) { //* alif
-				//alifErr_setString(_alifExcValueError_, "embedded null byte");
+				alifErr_setString(_alifExcValueError_, "بايت صفري داخل النص");
 				RETURN_ERR_OCCURRED;
 			}
 		}
@@ -724,7 +724,7 @@ static const char* convert_simple(AlifObject* _arg, const char** _pFormat, va_li
 				//	return convert_err(CONV_UNICODE,
 				//		_arg, _mSGBuf, _bufSize);
 				if (strlen(sarg) != (AlifUSizeT)len) {
-					//alifErr_setString(_alifExcValueError_, "embedded null character");
+					alifErr_setString(_alifExcValueError_, "محرف صفري داخل النص");
 					RETURN_ERR_OCCURRED;
 				}
 				*p = sarg;
@@ -814,7 +814,7 @@ static const char* convert_simple(AlifObject* _arg, const char** _pFormat, va_li
 					((char*)alifMem_dataAlloc((size + 1) * sizeof(char)))); //* alif
 				if (*buffer == nullptr) {
 					ALIF_DECREF(s);
-					//alifErr_noMemory();
+					alifErr_noMemory();
 					RETURN_ERR_OCCURRED;
 				}
 				if (add_cleanup(buffer, _freeList, cleanup_ptr)) {
@@ -827,10 +827,9 @@ static const char* convert_simple(AlifObject* _arg, const char** _pFormat, va_li
 			else {
 				if (size + 1 > *psize) {
 					ALIF_DECREF(s);
-					//alifErr_format(_alifExcValueError_,
-					//	"encoded string too long "
-					//	"(%zd, maximum length %zd)",
-					//	(AlifSizeT)size, (AlifSizeT)(*psize - 1));
+					alifErr_format(_alifExcValueError_,
+						"النص المُرمَّز أطول من الحد (%zd، والحد الأقصى %zd)",
+						(AlifSizeT)size, (AlifSizeT)(*psize - 1));
 					RETURN_ERR_OCCURRED;
 				}
 			}
@@ -849,7 +848,7 @@ static const char* convert_simple(AlifObject* _arg, const char** _pFormat, va_li
 				((char*)alifMem_dataAlloc((size + 1) * sizeof(char)))); //* alif
 			if (*buffer == nullptr) {
 				ALIF_DECREF(s);
-				//alifErr_noMemory();
+				alifErr_noMemory();
 				RETURN_ERR_OCCURRED;
 			}
 			if (add_cleanup(buffer, _freeList, cleanup_ptr)) {
@@ -1006,7 +1005,7 @@ AlifIntT alifArg_parseTupleAndKeywords(AlifObject* args,
 		format == nullptr or
 		kwlist == nullptr)
 	{
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return 0;
 	}
 
@@ -1078,7 +1077,7 @@ static AlifIntT vGet_argsKeywords(AlifObject* args, AlifObject* kwargs,
 		freelist.entries = ((AlifUSizeT)len > ALIF_SIZET_MAX / sizeof(FreeListEntryT)) ? nullptr : \
 			(FreeListEntryT*)alifMem_dataAlloc(len * sizeof(FreeListEntryT)); //* alif
 		if (freelist.entries == nullptr) {
-			//alifErr_noMemory();
+			alifErr_noMemory();
 			return 0;
 		}
 		freelist.entries_malloced = 1;
@@ -1557,12 +1556,12 @@ static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nar
 	freelist.entries_malloced = 0;
 
 	if (parser == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return 0;
 	}
 
 	if (kwnames != nullptr and !ALIFTUPLE_CHECK(kwnames)) {
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return 0;
 	}
 
@@ -1578,7 +1577,7 @@ static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nar
 		freelist.entries = (AlifUSizeT)(len) > ALIF_SIZET_MAX / sizeof(FreeListEntryT)
 			? nullptr : (FreeListEntryT*)alifMem_dataAlloc(len * sizeof(FreeListEntryT)); //* alif
 		if (freelist.entries == nullptr) {
-			//alifErr_noMemory();
+			alifErr_noMemory();
 			return 0;
 		}
 		freelist.entries_malloced = 1;
@@ -1595,32 +1594,31 @@ static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nar
 		nkwargs = 0;
 	}
 	if (nargs + nkwargs > len) {
-		//alifErr_format(_alifExcTypeError_,
-		//	"%.200s%s takes at most %d %sargument%s (%zd given)",
-		//	(parser->fname == nullptr) ? "function" : parser->fname,
-		//	(parser->fname == nullptr) ? "" : "()",
-		//	len,
-		//	(nargs == 0) ? "keyword " : "",
-		//	(len == 1) ? "" : "s",
-		//	nargs + nkwargs);
+		alifErr_format(_alifExcTypeError_,
+			"%.150s%s تحتاج على الأكثر %d معامل%s (%zd المعطى)",
+			(parser->fname == nullptr) ? "دالة" : parser->fname,
+			(parser->fname == nullptr) ? "" : "()",
+			len,
+			(len == 1) ? "" : "ات",
+			nargs + nkwargs);
 		return clean_return(0, &freelist);
 	}
 	if (parser->max < nargs) {
 		if (parser->max == 0) {
-			//alifErr_format(_alifExcTypeError_,
-			//	"%.200s%s takes no positional arguments",
-			//	(parser->fname == nullptr) ? "function" : parser->fname,
-			//	(parser->fname == nullptr) ? "" : "()");
+			alifErr_format(_alifExcTypeError_,
+				"%.200s%s لا تحتاج إلى أي معاملات مكانية",
+				(parser->fname == nullptr) ? "دالة" : parser->fname,
+				(parser->fname == nullptr) ? "" : "()");
 		}
 		else {
-			//alifErr_format(_alifExcTypeError_,
-			//	"%.200s%s takes %s %d positional argument%s (%zd given)",
-			//	(parser->fname == nullptr) ? "function" : parser->fname,
-			//	(parser->fname == nullptr) ? "" : "()",
-			//	(parser->min < parser->max) ? "at most" : "exactly",
-			//	parser->max,
-			//	parser->max == 1 ? "" : "s",
-			//	nargs);
+			alifErr_format(_alifExcTypeError_,
+				"%.200s%s تحتاج %s %d معامل%s مكانية (المعطى %zd)",
+				(parser->fname == nullptr) ? "دالة" : parser->fname,
+				(parser->fname == nullptr) ? "" : "()",
+				(parser->min < parser->max) ? "على الأكثر" : "تماماً",
+				parser->max,
+				parser->max == 1 ? "" : "ات",
+				nargs);
 		}
 		return clean_return(0, &freelist);
 	}
@@ -1670,23 +1668,22 @@ static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nar
 		if (i < parser->min) {
 			if (i < pos) {
 				AlifSizeT min = ALIF_MIN(pos, parser->min);
-				//alifErr_format(_alifExcTypeError_,
-				//	"%.200s%s takes %s %d positional argument%s"
-				//	" (%zd given)",
-				//	(parser->fname == nullptr) ? "function" : parser->fname,
-				//	(parser->fname == nullptr) ? "" : "()",
-				//	min < parser->max ? "at least" : "exactly",
-				//	min,
-				//	min == 1 ? "" : "s",
-				//	nargs);
+				alifErr_format(_alifExcTypeError_,
+					"%.200s%s تحتاج %s %d معامل%s مكاني (%zd المعطى)",
+					(parser->fname == nullptr) ? "دالة" : parser->fname,
+					(parser->fname == nullptr) ? "" : "()",
+					min < parser->max ? "على الأقل" : "تماماً",
+					min,
+					min == 1 ? "" : "ات",
+					nargs);
 			}
 			else {
 				keyword = ALIFTUPLE_GET_ITEM(kwtuple, i - pos);
-				//alifErr_format(_alifExcTypeError_, "%.200s%s missing required "
-				//	"argument '%U' (pos %d)",
-				//	(parser->fname == nullptr) ? "function" : parser->fname,
-				//	(parser->fname == nullptr) ? "" : "()",
-				//	keyword, i + 1);
+				alifErr_format(_alifExcTypeError_, "%.200s%s معامل مطلوب "
+					"مفقود '%S' (الموقع %d)",
+					(parser->fname == nullptr) ? "دالة" : parser->fname,
+					(parser->fname == nullptr) ? "" : "()",
+					keyword, (AlifIntT)(i + 1));
 			}
 			return clean_return(0, &freelist);
 		}
@@ -1712,17 +1709,67 @@ static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nar
 			if (current_arg) {
 				ALIF_DECREF(current_arg);
 				/* arg present in tuple and in dict */
-				//alifErr_format(_alifExcTypeError_,
-				//	"argument for %.200s%s given by name ('%U') "
-				//	"and position (%d)",
-				//	(parser->fname == nullptr) ? "function" : parser->fname,
-				//	(parser->fname == nullptr) ? "" : "()",
-				//	keyword, i + 1);
+				alifErr_format(_alifExcTypeError_,
+					"معامل لـ %.200s%s معطى بالأسم ('%S') "
+					"والموقع (%d)",
+					(parser->fname == nullptr) ? "دالة" : parser->fname,
+					(parser->fname == nullptr) ? "" : "()",
+					keyword, (AlifIntT)(i + 1));
 				return clean_return(0, &freelist);
 			}
 		}
 
-		//error_unexpectedKeywordArg(kwargs, kwnames, kwtuple, parser->fname);
+		{
+			AlifObject* unexpected = nullptr;
+			if (kwargs != nullptr) {
+				AlifSizeT j = 0;
+				AlifObject* key{};
+				while (alifDict_next(kwargs, &j, &key, nullptr)) {
+					AlifIntT known = 0;
+					for (AlifSizeT t = 0; t < ALIFTUPLE_GET_SIZE(kwtuple); t++) {
+						AlifObject* candidate = ALIFTUPLE_GET_ITEM(kwtuple, t);
+						if (candidate == key or _alifUStr_equal(candidate, key)) {
+							known = 1;
+							break;
+						}
+					}
+					if (!known) {
+						unexpected = key;
+						break;
+					}
+				}
+			}
+			else if (kwnames != nullptr) {
+				for (AlifSizeT t = 0; t < ALIFTUPLE_GET_SIZE(kwnames); t++) {
+					AlifObject* key = ALIFTUPLE_GET_ITEM(kwnames, t);
+					AlifIntT known = 0;
+					for (AlifSizeT u = 0; u < ALIFTUPLE_GET_SIZE(kwtuple); u++) {
+						AlifObject* candidate = ALIFTUPLE_GET_ITEM(kwtuple, u);
+						if (candidate == key or _alifUStr_equal(candidate, key)) {
+							known = 1;
+							break;
+						}
+					}
+					if (!known) {
+						unexpected = key;
+						break;
+					}
+				}
+			}
+			if (unexpected != nullptr) {
+				alifErr_format(_alifExcTypeError_,
+					"%.200s%s حصلت على معامل كلمة مفتاحية غير متوقعة '%S'",
+					(parser->fname == nullptr) ? "هذه الدالة" : parser->fname,
+					(parser->fname == nullptr) ? "" : "()",
+					unexpected);
+			}
+			else {
+				alifErr_format(_alifExcTypeError_,
+					"%.200s%s حصلت على معامل كلمة مفتاحية غير متوقعة",
+					(parser->fname == nullptr) ? "هذه الدالة" : parser->fname,
+					(parser->fname == nullptr) ? "" : "()");
+			}
+		}
 		return clean_return(0, &freelist);
 	}
 
@@ -1742,12 +1789,12 @@ AlifObject* const* _alifArg_unpackKeywords(AlifObject* const* args, AlifSizeT na
 	AlifObject* const* kwstack = nullptr;
 
 	if (parser == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return nullptr;
 	}
 
 	if (kwnames != nullptr and !ALIFTUPLE_CHECK(kwnames)) {
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return nullptr;
 	}
 
@@ -1779,45 +1826,43 @@ AlifObject* const* _alifArg_unpackKeywords(AlifObject* const* args, AlifSizeT na
 		return args;
 	}
 	if (!varpos and nargs + nkwargs > maxargs) {
-		//alifErr_format(_alifExcTypeError_,
-		//	"%.200s%s takes at most %d %sargument%s (%zd given)",
-		//	(parser->fname == nullptr) ? "function" : parser->fname,
-		//	(parser->fname == nullptr) ? "" : "()",
-		//	maxargs,
-		//	(nargs == 0) ? "keyword " : "",
-		//	(maxargs == 1) ? "" : "s",
-		//	nargs + nkwargs);
+		alifErr_format(_alifExcTypeError_,
+			"%.150s%s تحتاج على الأكثر %d معامل%s (%zd المعطى)",
+			(parser->fname == nullptr) ? "دالة" : parser->fname,
+			(parser->fname == nullptr) ? "" : "()",
+			maxargs,
+			(maxargs == 1) ? "" : "ات",
+			nargs + nkwargs);
 		return nullptr;
 	}
 	if (!varpos and nargs > maxpos) {
 		if (maxpos == 0) {
-			//alifErr_format(_alifExcTypeError_,
-			//	"%.200s%s takes no positional arguments",
-			//	(parser->fname == nullptr) ? "function" : parser->fname,
-			//	(parser->fname == nullptr) ? "" : "()");
+			alifErr_format(_alifExcTypeError_,
+				"%.200s%s لا تحتاج إلى أي معاملات مكانية",
+				(parser->fname == nullptr) ? "دالة" : parser->fname,
+				(parser->fname == nullptr) ? "" : "()");
 		}
 		else {
-			//alifErr_format(_alifExcTypeError_,
-			//	"%.200s%s takes %s %d positional argument%s (%zd given)",
-			//	(parser->fname == nullptr) ? "function" : parser->fname,
-			//	(parser->fname == nullptr) ? "" : "()",
-			//	(minpos < maxpos) ? "at most" : "exactly",
-			//	maxpos,
-			//	(maxpos == 1) ? "" : "s",
-			//	nargs);
+			alifErr_format(_alifExcTypeError_,
+				"%.200s%s تحتاج %s %d معامل%s مكانية (المعطى %zd)",
+				(parser->fname == nullptr) ? "دالة" : parser->fname,
+				(parser->fname == nullptr) ? "" : "()",
+				(minpos < maxpos) ? "على الأكثر" : "تماماً",
+				maxpos,
+				(maxpos == 1) ? "" : "ات",
+				nargs);
 		}
 		return nullptr;
 	}
 	if (nargs < minposonly) {
-		//alifErr_format(_alifExcTypeError_,
-		//	"%.200s%s takes %s %d positional argument%s"
-		//	" (%zd given)",
-		//	(parser->fname == nullptr) ? "function" : parser->fname,
-		//	(parser->fname == nullptr) ? "" : "()",
-		//	(varpos or minposonly < maxpos) ? "at least" : "exactly",
-		//	minposonly,
-		//	minposonly == 1 ? "" : "s",
-		//	nargs);
+		alifErr_format(_alifExcTypeError_,
+			"%.200s%s تحتاج %s %d معامل%s مكاني (%zd المعطى)",
+			(parser->fname == nullptr) ? "دالة" : parser->fname,
+			(parser->fname == nullptr) ? "" : "()",
+			(varpos or minposonly < maxpos) ? "على الأقل" : "تماماً",
+			minposonly,
+			minposonly == 1 ? "" : "ات",
+			nargs);
 		return nullptr;
 	}
 
@@ -1860,11 +1905,11 @@ AlifObject* const* _alifArg_unpackKeywords(AlifObject* const* args, AlifSizeT na
 		else if (i < minpos or (maxpos <= i and i < reqlimit)) {
 			/* Less arguments than required */
 			keyword = ALIFTUPLE_GET_ITEM(kwtuple, i - posonly);
-			//alifErr_format(_alifExcTypeError_, "%.200s%s missing required "
-			//	"argument '%U' (pos %d)",
-			//	(parser->fname == nullptr) ? "function" : parser->fname,
-			//	(parser->fname == nullptr) ? "" : "()",
-			//	keyword, i + 1);
+			alifErr_format(_alifExcTypeError_, "%.200s%s معامل مطلوب "
+				"مفقود '%S' (الموقع %d)",
+				(parser->fname == nullptr) ? "دالة" : parser->fname,
+				(parser->fname == nullptr) ? "" : "()",
+				keyword, (AlifIntT)(i + 1));
 			return nullptr;
 		}
 	}
@@ -1885,12 +1930,12 @@ AlifObject* const* _alifArg_unpackKeywords(AlifObject* const* args, AlifSizeT na
 			if (current_arg) {
 				ALIF_DECREF(current_arg);
 				/* arg present in tuple and in dict */
-				//alifErr_format(_alifExcTypeError_,
-				//	"argument for %.200s%s given by name ('%U') "
-				//	"and position (%d)",
-				//	(parser->fname == nullptr) ? "function" : parser->fname,
-				//	(parser->fname == nullptr) ? "" : "()",
-				//	keyword, i + 1);
+				alifErr_format(_alifExcTypeError_,
+					"معامل لـ %.200s%s معطى بالأسم ('%S') "
+					"والموقع (%d)",
+					(parser->fname == nullptr) ? "دالة" : parser->fname,
+					(parser->fname == nullptr) ? "" : "()",
+					keyword, (AlifIntT)(i + 1));
 				return nullptr;
 			}
 		}
@@ -2139,15 +2184,15 @@ AlifIntT _alifArg_noKeywords(const char* funcname, AlifObject* kwargs) { // 2885
 		return 1;
 	}
 	if (!ALIFDICT_CHECKEXACT(kwargs)) {
-		//ALIFERR_BADINTERNALCALL();
+		alifErr_badInternalCall();
 		return 0;
 	}
 	if (ALIFDICT_GET_SIZE(kwargs) == 0) {
 		return 1;
 	}
 
-	//alifErr_format(_alifExcTypeError_, "%.200s() takes no keyword arguments",
-	//	funcname);
+	alifErr_format(_alifExcTypeError_, "%.200s() لا تقبل معاملات بالكلمة المفتاحية",
+		funcname);
 	return 0;
 }
 
@@ -2161,6 +2206,6 @@ AlifIntT _alifArg_noKwnames(const char* funcname, AlifObject* kwnames) { // 2921
 		return 1;
 	}
 
-	//alifErr_format(_alifExcTypeError_, "%s() takes no keyword arguments", funcname);
+	alifErr_format(_alifExcTypeError_, "%s() لا تقبل معاملات بالكلمة المفتاحية", funcname);
 	return 0;
 }

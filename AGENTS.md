@@ -1423,6 +1423,117 @@ What works, and was run at `ca395ed9`:
 5. Restore the source, `rm -f build/freezemodule`, rebuild, and require the
    binary's md5 to come back exactly (`9532986298608dbd96c6caa31b8ef630`).
 
+## A merge that changes `rust-port/objects/src/lib.rs` needs the crate rebuilt first
+
+Seen at `af5441f9` (merging `eval/s4-bytes` into `main`): the merge itself was
+clean, and the build then failed at the freeze step with `undefined reference` to
+functions that are defined in the merged `lib.rs` (`alifRustBool_fromLong`,
+`alifRustObjects_tupleRepr`). The cause was not the merge. Cargo had not rebuilt
+the archive, so the frozen step linked a stale one, and the missing symbols read
+exactly like a conflict between the two branches.
+
+Fix, and the check before blaming the other branch: `touch
+rust-port/objects/src/lib.rs`, `cargo build --release` inside
+`rust-port/objects`, confirm the symbol with `nm target/release/libalif_objects.a
+| grep <sym>`, then `make`. At `af5441f9` that linked and gated green
+(887 passed, 0 failed, 898 programs).
+
+## Build traps that produce a stale binary that still runs
+
+1. Every call inside a build gets an internal `timeout` shorter than the outer
+   call's. An outer kill cuts the build between archiving and linking, which
+   leaves a **new archive and an old binary**, and the next build continues from
+   there. Its signature is a fingerprint that does not move after a source edit.
+2. After any build, `stat` the binary against the archives; the binary must be
+   newer. `scripts/build-release.sh` now ends with that check and exits 1 with
+   `FATAL: ... ربط قديم` instead of letting a stale binary be measured.
+3. Before a measurement run, `rm -f linuxBuild/build/alif` - cheap, and it closes
+   the class.
+
+## A fingerprint means nothing unless the binary is newer than the archives it links
+
+A gate number or a binary fingerprint is only evidence about the sources when the
+binary was linked after the archives it contains. Check with `stat`, do not
+assume `make` is wrong everywhere:
+
+    stat -c '%y %n' linuxBuild/build/alif rust-port/*/target/release/*.a
+
+Measured in this tree: touching `rust-port/objects/src/lib.rs` with no content
+change rebuilt the archive (16:23:47) and relinked the binary (16:24:19), so the
+dependency chain here is intact: both link targets (`linuxBuild/Makefile:685`
+for `alif`, `:660` for `freezemodule`) list `$(USTR_DEPS) $(OBJECTS_DEPS)
+$(RUNTIME_DEPS) $(TYPES_DEPS) $(RUST_ALL_DEPS)`. A binary older than any archive
+is the case to chase, and the lane that measured it owns the missing target.
+
+Cheap precaution before a measurement run, which closes the whole class:
+`rm -f linuxBuild/build/alif` first.
+
+## cargo does not track `lib.rs` as an input: closed with `build.rs`
+
+Cargo does not treat a crate's sources as build inputs by default, so a merge
+that rewrites `lib.rs` (or an edit that leaves the mtime alone) can leave a
+stale archive that the build then links while reporting success. That cost three
+manual `touch` rebuilds in one day, the clearest at `af5441f9`, where the freeze
+step failed with `undefined reference` to functions that were already in the
+merged `lib.rs`.
+
+Every crate under `rust-port/` now carries a `build.rs` that declares its whole
+source directory:
+
+```rust
+fn main() {
+    println!("cargo:rerun-if-changed=src");
+    println!("cargo:rerun-if-changed=build.rs");
+}
+```
+
+Proven, not assumed: editing `rust-port/objects/src/lib.rs` without `touch` now
+prints `Compiling alif-objects`, and a second run with no edit prints only
+`Finished` (0.07s), so the declaration does not cause gratuitous rebuilds. The
+manual `touch` step is gone from the merge routine.
+
+## Before blaming the entry point, check that the arguments reached it
+
+The file/string split is a good first cut: when the same source raises the right
+error as a file and the internal "returned without setting an error" message as
+a string, look at where the two paths diverge. But the divergence is not always
+in the parser.
+
+Measured on `ترجم` (t19, 30 December): `/tmp/bad19.alif` raised `خطأ_نسق` with
+the seven-part payload while `ترجم("...")` raised the internal message, and the
+two paths do split (`alifParser_astFromFile` takes an `_error` callback,
+`_alifParserEngine_runParserFromString` passes `nullptr`). The split was not the
+cause. `ترجم` takes three arguments (source, filename, mode); the test passed
+one, so the call died in the argument check, and the raise there was muted. With
+three arguments the reference itself raises `خطأ_نسق` with the payload, so there
+was never a parser gap.
+
+The rule: when a call raises the internal message, prove the arguments were
+accepted before reading the body. A missing-argument raise that is commented out
+looks exactly like a parser that returns nothing.
+## The port-or-leave threshold: 8 C++ lines deleted per new bridge
+
+A function is worth porting when the port deletes at least eight lines of C++ for
+every new bridge it needs. Below that the bridge adds more crossing than it
+removes. Report the ratio for each slice, not the size and not an impression:
+88 lines were ported in the lists family and 40 were left, so size does not
+decide.
+
+| function | C++ lines / bridges | ratio | decision |
+| --- | --- | --- | --- |
+| `list_extendFast` | 27 / 2 | 13.5 | ported |
+| `listAssSlice` | 88 / 7 | 12.6 | ported |
+| `listExtendIter` | 74 / 8 | 9.3 | ported |
+| `listRepeat` | 38 / 5 | 7.6 | ported, close to the line, a judgement call |
+| `list_reprImpl` | 40 / 7 | 5.7 | left: a wrapper around the UStr writer |
+| `list_clearImpl` | 14 / 3 | 4.7 | left: deallocation and GC protocol |
+| `list_resize` | - | - | left: raw memory management |
+| `list_popImpl` | - | - | dead code: defined, called nowhere in the repository |
+
+The threshold is evidence, not law. A function under it that sits on a startup
+path, or that is the only door to something larger, can still be ported, and the
+report says the reason out loud.
+
 ## va_list is a wall, and the hot error check is an inline that stays inline
 
 The errors/args family looks like the biggest remaining port target and is not.
@@ -1471,3 +1582,36 @@ whether a workaround exists.
 
 The doorway is worth walking through; the wall is worth marking so nobody spends a
 day on a workaround that cannot exist.
+
+## Filtering the entry object is not porting the family
+
+A family was counted as ported when its C++ object left the link. That test is not
+sufficient, and the front-end experiment on 2026-12-30 is the proof: `AlifCompile.o`
+is filtered out of the link and the compiler family reads as Rust, but
+`nm -u rust-port/compiler/target/release/libalif_compiler.a` lists undefined
+references to `_alifCodegen_body`, `alifAST_optimize`, `alifAssemble_makeCodeObject`,
+`alifST_isFunctionLike` and `alifSymtable_build`. The Rust compiler is a driver that
+calls C++ for symtable, codegen, AST, CFG and assembly.
+
+So a family is ported when both hold:
+
+1. its C++ objects are filtered out of the link, **and**
+2. the Rust side implements the behaviour instead of calling back into C++ for it.
+
+The measurable column is `nm -u` on the crate against the global symbols defined in
+`build/obj` alone (not the crate's own bridges). Current reading, in
+`documents/implemented-or-driving.md`: runtime 249 callbacks, objects 73, modules 44,
+parser 19, ustr 13, compiler 4, eval 2, lexer 1, types 0, cli 0. Three families
+implement; the rest drive C++ to some degree, and the number says how much.
+
+## A filter that changes nothing is not a filter that worked
+
+The first front-end deletion attempt reported a successful build, a byte-identical
+binary (md5 027ddb26) and no undefined references - because `FRONTEND_FILTER` had
+been defined inside the `USE_RUST_MODULES` else-branch, so it expanded to nothing and
+the filter removed nothing. The build passing was the symptom, not the evidence.
+
+Verify a link filter by reading the link command: `make -n <target>` and count the
+filtered object's name. It must appear once, in the `filter-out` list, and never in
+the object list. A filter whose object appears nowhere in the command is not applied,
+and a build that succeeds with it proves nothing.
