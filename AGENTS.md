@@ -1207,3 +1207,16 @@ word (`small`, `near`, `far`, `interface`, `min`, `max`, `byte`) is a portabilit
 hazard, and a Windows compile failure at a line that looks perfectly ordinary is
 often a macro from a system header rather than a syntax error.
 لم يتحرك بعد تخريب هو سؤال عن موضع التخريب، لا دليل على أن الميزة غير مستخدمة.
+
+## بناء على نواة واحدة: نوافذ متعددة، والسكربت يستأنف
+
+على صندوق بنواة واحدة لا يكتمل بناء المشحون في نافذة أمر واحدة. هذا ليس فشلًا:
+`scripts/build-release.sh` بلا `--clean` يستأنف من الكائنات الموجودة، فتشغيله أربع مرات متتالية
+يُكمل البناء، وآخر تشغيل يربط ويطبع «تم بناء لغة ألف بنجاح». أما `--clean` فيحذف كل كائن في كل مرة،
+فبناء لا يكتمل في نافذة لا يكتمل أبدًا معه. ومتى نجح البناء، اذكر البصمة في الأمر نفسه:
+`md5sum linuxBuild/build/alif`.
+
+وبعد إعادة تشغيل الصندوق لا يكون `cargo` على المسار، فيفشل البناء فورًا برسالة
+`cargo: command not found` التي تُقرأ كعيب في الشيفرة وليست إلا تصديرًا ناقصًا:
+`export PATH="/workspace/toolchain/cargo/bin:$PATH"` قبل كل استدعاء. الرسالة لا تسمّي المسار،
+فمن يقرأ سجل البناء أول مرة يظن أن المشروع لا يُبنى.
