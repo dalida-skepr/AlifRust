@@ -1,3 +1,5 @@
+# ERROR-EXPECTED: `انتظر` (await) is a reserved word, so the second half does not parse and the
+# file fails before running. The parse error is the expected output.
 حاول:
 	س = غير_متزامن
 	اطبع("غير_متزامن موجود")
