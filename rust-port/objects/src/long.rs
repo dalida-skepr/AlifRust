@@ -21,10 +21,18 @@ type AlifSizeT = i64;
 /// compared against `alifRustC_objects_longShift()` at startup - see `layoutCheck`.
 pub(crate) const ALIFLONG_SHIFT: u32 = 30;
 /// `ALIF_ABS_SIZET_MIN`, i.e. `0 - (AlifUSizeT)ALIF_SIZET_MIN`.
-const ABS_SIZET_MIN: c_ulong = 1u64 << 63;
+/// `ALIF_SIZET_MIN` is `i64` on every platform, so its unsigned counterpart is `u64`
+/// everywhere - not `c_ulong`, which is 32 bits on MSVC. The comparison widens the
+/// accumulator instead (see the use below): a 32-bit `c_ulong` cannot reach 2^63,
+/// so on MSVC the branch is unreachable and the overflow path answers, which is the
+/// truth for a 32-bit accumulator.
+const ABS_SIZET_MIN: u64 = 1u64 << 63;
 const SIZET_MAX: AlifSizeT = AlifSizeT::MAX;
 /// `ALIF_ABS_LONG_MIN`, i.e. `0 - (unsigned long)LONG_MIN`.
-const ABS_LONG_MIN: c_ulong = 1u64 << 63;
+/// `LONG_MIN` is 32 bits wide on MSVC and 64 on LP64, so the value itself differs by
+/// platform: the top bit of `c_ulong` is the answer on both, and it matches the
+/// reference on each rather than unifying them.
+const ABS_LONG_MIN: c_ulong = 1 << (c_ulong::BITS - 1);
 
 extern "C" {
     fn alifRustC_objects_isLong(o: *mut c_void) -> AlifIntT;
@@ -162,7 +170,7 @@ pub unsafe extern "C" fn alifRustLong_asSizeT(vv: *mut c_void) -> AlifSizeT {
     if !over {
         if x <= SIZET_MAX as c_ulong {
             return (x as AlifSizeT) * (sign as AlifSizeT);
-        } else if sign < 0 && x == ABS_SIZET_MIN {
+        } else if sign < 0 && x as u64 == ABS_SIZET_MIN {
             return AlifSizeT::MIN;
         }
     }
