@@ -1,0 +1,13 @@
+# DEFECT-PIN for defect ٣٢: a class that defines only __نص__ (__str__) is printed by its repr.
+# Three call sites, all agreeing: نص(كائن), اطبع(كائن) and m"{كائن}" consult __عرض__ (__repr__) and
+# never ask for __نص__. The class here defines __نص__ and NOT __عرض__, so the repr is the default one
+# and the runner's normalisation turns its address into <addr>.
+# What should fail: all three lines should print the text __نص__ returns. When they do, this pin is
+# fixed and needs re-deriving.
+صنف ع:
+	دالة __نص__(ذاتي):
+		ارجع "من __نص__"
+ا = ع()
+اطبع("نص:", نص(ا))
+اطبع("اطبع:", ا)
+اطبع("م:", م"{ا}")
