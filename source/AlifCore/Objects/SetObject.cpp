@@ -30,6 +30,7 @@ extern "C" {
 	void alifRustObjects_setInsertClean(SetEntry*, AlifUSizeT, AlifObject*, AlifHashT);
 	AlifObject* alifRustObjects_setPop(AlifSetObject*);
 	void alifRustObjects_setDealloc(AlifObject*);
+	AlifObject* alifRustObjects_setReprLockHeld(AlifObject*);
 }
 
 
@@ -175,54 +176,12 @@ static void set_dealloc(AlifObject* _self) {
 }
 
 
-static AlifObject * setRepr_lockHeld(AlifSetObject *_so) { // 520
-	AlifObject *result=nullptr, *keys{}, * listrepr{}, * tmp{};
-	AlifIntT status = alif_reprEnter((AlifObject*)_so);
-
-	if (status != 0) {
-		if (status < 0)
-			return nullptr;
-		return alifUStr_fromFormat("%s(...)", ALIF_TYPE(_so)->name);
-	}
-
-	/* shortcut for the empty set */
-	if (!_so->used) {
-		alif_reprLeave((AlifObject*)_so);
-		return alifUStr_fromFormat("%s()", ALIF_TYPE(_so)->name);
-	}
-
-	keys = alifSequence_list((AlifObject *)_so);
-	if (keys == nullptr)
-		goto done;
-
-	/* repr(keys)[1:-1] */
-	listrepr = alifObject_repr(keys);
-	ALIF_DECREF(keys);
-	if (listrepr == nullptr)
-		goto done;
-	tmp = alifUStr_subString(listrepr, 1, ALIFUSTR_GET_LENGTH(listrepr)-1);
-	ALIF_DECREF(listrepr);
-	if (tmp == nullptr)
-		goto done;
-	listrepr = tmp;
-
-	if (!ALIFSET_CHECKEXACT(_so))
-		result = alifUStr_fromFormat("%s({%U})",
-			ALIF_TYPE(_so)->name,
-			listrepr);
-	else
-		result = alifUStr_fromFormat("{%U}", listrepr);
-	ALIF_DECREF(listrepr);
-done:
-	alif_reprLeave((AlifObject*)_so);
-	return result;
-}
-
 static AlifObject* set_repr(AlifObject *_self) { // 565
+	// المقطع الحرج يبقى هنا (ماكرو على قفل الكائن)، والجسم في رست.
 	AlifSetObject *so = ALIFSET_CAST(_self);
 	AlifObject* result{};
 	ALIF_BEGIN_CRITICAL_SECTION(so);
-	result = setRepr_lockHeld(so);
+	result = alifRustObjects_setReprLockHeld((AlifObject*)so);
 	ALIF_END_CRITICAL_SECTION();
 	return result;
 }

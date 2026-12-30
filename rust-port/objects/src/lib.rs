@@ -5,6 +5,11 @@
 //! a translation. Read `benchmarks/eval/slice-ownership-audit.md` before changing
 //! anything here - the comments marked "not redundant" are load-bearing.
 
+mod layout;
+pub use layout::*;
+
+mod range;
+
 use core::ffi::c_void;
 
 type AlifIntT = i32;
@@ -736,6 +741,81 @@ pub unsafe extern "C" fn alifRustObjects_tupleSize(op: *mut c_void) -> AlifSizeT
         return -1;
     }
     alifRustC_objects_tupleSize(op)
+}
+
+// ---- tuple: repr ------------------------------------------------------------
+//
+// `tuple_repr` used to stay in C++ "because of the writer loop". The writer loop is
+// six calls, and the re-entry guard is one; both are here now.
+
+extern "C" {
+    fn alifRustC_objects_uStrFromString(p: *const core::ffi::c_char) -> *mut c_void;
+    fn alifRustC_objects_reprEnter(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_reprLeave(o: *mut c_void);
+    fn alifRustC_objects_uStrWriterCreate(n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_uStrWriterWriteChar(w: *mut c_void, ch: u32) -> AlifIntT;
+    fn alifRustC_objects_uStrWriterWriteRepr(w: *mut c_void, o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_uStrWriterFinish(w: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_uStrWriterDiscard(w: *mut c_void);
+}
+
+/// `tuple_repr`. The re-entry guard is not decoration: a tuple can hold an object that
+/// holds the tuple, and the second entry has to print `(...)` instead of recursing. The
+/// empty tuple answers before the guard, as the C++ did, because it cannot be re-entered.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleRepr(t: *mut c_void) -> *mut c_void {
+    let n = alifRustC_objects_tupleSize(t);
+    if n == 0 {
+        return alifRustC_objects_uStrFromString(c"()".as_ptr());
+    }
+    let res = alifRustC_objects_reprEnter(t);
+    if res != 0 {
+        if res > 0 {
+            return alifRustC_objects_uStrFromString(c"(...)".as_ptr());
+        }
+        return core::ptr::null_mut();
+    }
+    // "(" + "1" + ", 2" * (n - 1) + ")", or "(1,)".
+    let prealloc: AlifSizeT = if n > 1 { 1 + 1 + 3 * (n - 1) + 1 } else { 4 };
+    let writer = alifRustC_objects_uStrWriterCreate(prealloc);
+    if writer.is_null() {
+        // The C++ discarded the null pointer too: the error path is shared.
+        alifRustC_objects_uStrWriterDiscard(writer);
+        alifRustC_objects_reprLeave(t);
+        return core::ptr::null_mut();
+    }
+    let mut failed = alifRustC_objects_uStrWriterWriteChar(writer, '(' as u32) < 0;
+    let mut i: AlifSizeT = 0;
+    while !failed && i < n {
+        if i > 0 {
+            if alifRustC_objects_uStrWriterWriteChar(writer, ',' as u32) < 0
+                || alifRustC_objects_uStrWriterWriteChar(writer, ' ' as u32) < 0
+            {
+                failed = true;
+                break;
+            }
+        }
+        if alifRustC_objects_uStrWriterWriteRepr(writer, alifRustC_objects_tupleSlot(t, i)) < 0 {
+            failed = true;
+            break;
+        }
+        i += 1;
+    }
+    if !failed && n == 1 && alifRustC_objects_uStrWriterWriteChar(writer, ',' as u32) < 0 {
+        failed = true;
+    }
+    if !failed && alifRustC_objects_uStrWriterWriteChar(writer, ')' as u32) < 0 {
+        failed = true;
+    }
+    if failed {
+        alifRustC_objects_uStrWriterDiscard(writer);
+        alifRustC_objects_reprLeave(t);
+        return core::ptr::null_mut();
+    }
+    // Leave before finishing, the same order the C++ used: `finish` can allocate and
+    // therefore run arbitrary code.
+    alifRustC_objects_reprLeave(t);
+    alifRustC_objects_uStrWriterFinish(writer)
 }
 
 // ---------------------------------------------------------------------------
@@ -1534,6 +1614,75 @@ pub unsafe extern "C" fn alifRustObjects_setPop(so: *mut c_void) -> *mut c_void 
     }
 }
 
+// ---- set: repr --------------------------------------------------------------
+//
+// `setRepr_lockHeld` was on the audit's "stays in C++" list with the reason "the repr
+// re-entry guard". The guard is one call and the print is a list built from the table,
+// so the body is here now. What stays in C++ is the critical section, because it is a
+// macro over the object's own lock and the C++ keeps that shape at every other entry.
+
+extern "C" {
+    fn alifRustC_objects_setReprFormat(
+        so: *mut c_void,
+        inner: *mut c_void,
+        kind: AlifIntT,
+    ) -> *mut c_void;
+    fn alifRustC_objects_sequenceList(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_objectRepr(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_uStrSubString(s: *mut c_void, a: AlifSizeT, b: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_uStrLength(s: *mut c_void) -> AlifSizeT;
+}
+
+/// The repr prints in **slot order, not insertion order**: it goes through a list built
+/// from the table, strips the list's brackets, and formats the rest. That is what makes
+/// `278_set_geometry_witness` able to see a resize.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setReprLockHeld(so: *mut c_void) -> *mut c_void {
+    let status = alifRustC_objects_reprEnter(so);
+    if status != 0 {
+        if status < 0 {
+            return core::ptr::null_mut();
+        }
+        // Already being printed further up the stack: `name(...)`, and no leave, because
+        // the enter did not take.
+        return alifRustC_objects_setReprFormat(so, core::ptr::null_mut(), 0);
+    }
+
+    // The empty set is `name()`, not `set()`, and it is answered before the list is built.
+    if alifRustC_objects_setUsed(so) == 0 {
+        alifRustC_objects_reprLeave(so);
+        return alifRustC_objects_setReprFormat(so, core::ptr::null_mut(), 1);
+    }
+
+    let keys = alifRustC_objects_sequenceList(so);
+    if keys.is_null() {
+        alifRustC_objects_reprLeave(so);
+        return core::ptr::null_mut();
+    }
+    let listrepr = alifRustC_objects_objectRepr(keys);
+    alifRustC_objects_decref(keys);
+    if listrepr.is_null() {
+        alifRustC_objects_reprLeave(so);
+        return core::ptr::null_mut();
+    }
+    // repr(keys)[1:-1]
+    let tmp = alifRustC_objects_uStrSubString(
+        listrepr,
+        1,
+        alifRustC_objects_uStrLength(listrepr) - 1,
+    );
+    alifRustC_objects_decref(listrepr);
+    if tmp.is_null() {
+        alifRustC_objects_reprLeave(so);
+        return core::ptr::null_mut();
+    }
+
+    let result = alifRustC_objects_setReprFormat(so, tmp, 2);
+    alifRustC_objects_decref(tmp);
+    alifRustC_objects_reprLeave(so);
+    result
+}
+
 // ---------------------------------------------------------------- bytes
 //
 // Fourth family. `benchmarks/eval/bytes-writer-checklist.md` is the reference for
@@ -2163,17 +2312,37 @@ extern "C" {
     fn alifRustC_objects_refTraceCreate(op: *mut c_void);
 }
 
+/// The OS thread pointer, read the way the reference reads it: fs:0 on x86_64 Linux.
+/// Everywhere else it falls back to the bridge, which is one call and the same value.
+#[cfg(all(target_arch = "x86_64", target_os = "linux"))]
+#[inline(always)]
+unsafe fn threadID() -> usize {
+    let r: usize;
+    core::arch::asm!("mov {}, qword ptr fs:[0]", out(reg) r, options(nostack, readonly, preserves_flags));
+    r
+}
+
+#[cfg(not(all(target_arch = "x86_64", target_os = "linux")))]
+#[inline(always)]
+unsafe fn threadID() -> usize {
+    alifRustC_objects_threadID()
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_newReference(op: *mut c_void) {
-    alifRustC_objects_setThreadID(op, alifRustC_objects_threadID());
-    alifRustC_objects_setPadding(op);
-    alifRustC_objects_setMutexZero(op);
-    alifRustC_objects_setGCBitsZero(op);
-    alifRustC_objects_setRefLocal(op, 1);
-    alifRustC_objects_setRefShared(op, 0);
-    // The tracer is a no-op unless one is installed, and none is in this tree. It is
-    // still called: the hook is part of the contract, not of the current build.
-    alifRustC_objects_refTraceCreate(op);
+    let o = op as *mut AlifObjectMirror;
+    (*o).threadID = threadID();
+    (*o).padding = 0;
+    (*o).mutexBits = 0;
+    (*o).gcBits = 0;
+    (*o).refLocal = 1;
+    (*o).refShared = 0;
+    if !REF_TRACER
+        .load(core::sync::atomic::Ordering::Relaxed)
+        .is_null()
+    {
+        alifRustC_objects_refTraceCreate(op);
+    }
 }
 
 // The hash dispatcher. The work is in each type's own `hash` slot; what moves here is
@@ -2298,25 +2467,6 @@ pub unsafe extern "C" fn alifRustObjects_objectStr(v: *mut c_void) -> *mut c_voi
 // An assertion that has never fired has not been checked: it was broken deliberately once
 // (see benchmarks/eval/alifmemory-mirror.md) and the failure was the expected one.
 
-#[repr(C)]
-pub struct AlifFragsBlock {
-    pub freeSize: usize,
-    pub fSegs: *mut u8,
-}
-
-#[repr(C)]
-pub struct AlifMemoryMirror {
-    pub fragIdx: usize,
-    pub fragMem: AlifFragsBlock,
-    pub curSegIdx: usize,
-    pub freedSegms: *mut u8,
-    pub freeBlocksNum: usize,
-    pub headBlock: *mut u8,
-    pub currentBlock: *mut u8,
-    pub rawAllocSize: usize,
-    pub objNums: usize,
-}
-
 extern "C" {
     fn alifRustC_objects_memoryLayout(out: *mut usize);
 }
@@ -2324,6 +2474,101 @@ extern "C" {
 /// Returns 0 when the mirror matches the C++ layout, or the 1-based index of the first field
 /// that does not. Called once at memory init, so a mismatch stops every program at startup
 /// rather than corrupting the heap later.
+/// `BoolObject.cpp`: the smallest complete type, and the one with no allocation in it at
+/// all - the two values are singletons, so this slice needs no allocator and no bridge on a
+/// hot path. What stays in C++ is `bool_vectorCall`, which is argument parsing
+/// (`_ALIFARG_*` and `ALIFVECTORCALL_NARGS`) rather than type semantics; that belongs with
+/// the argument helpers, not here.
+extern "C" {
+    fn alifRustC_bool_trueObj() -> *mut c_void;
+    fn alifRustC_bool_falseObj() -> *mut c_void;
+    fn alifRustC_bool_strTrue() -> *mut c_void;
+    fn alifRustC_bool_strFalse() -> *mut c_void;
+    fn alifRustC_bool_type() -> *mut c_void;
+    fn alifRustC_bool_longOp(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> *mut c_void;
+}
+
+#[inline(always)]
+unsafe fn isBool(o: *mut c_void) -> bool {
+    (*(o as *mut AlifObjectMirror)).tp == alifRustC_bool_type()
+}
+
+/// `bool_repr`: the two values are the only ones this type owns, so the representation is a
+/// constant, not a conversion.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBool_repr(o: *mut c_void) -> *mut c_void {
+    if o == alifRustC_bool_trueObj() {
+        alifRustC_bool_strTrue()
+    } else {
+        alifRustC_bool_strFalse()
+    }
+}
+
+/// `alifBool_fromLong`: truthiness already decided by the caller, so this only picks the
+/// singleton. No allocation, which is why the allocator slice does not block this one.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBool_fromLong(ok: isize) -> *mut c_void {
+    if ok != 0 {
+        alifRustC_bool_trueObj()
+    } else {
+        alifRustC_bool_falseObj()
+    }
+}
+
+/// The three logical operators share one shape: if either operand is not a bool, the answer
+/// belongs to the long type's number methods; otherwise it is the singleton for the result.
+#[inline(always)]
+unsafe fn boolOp(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> *mut c_void {
+    if !isBool(a) || !isBool(b) {
+        return alifRustC_bool_longOp(a, b, op);
+    }
+    let at = a == alifRustC_bool_trueObj();
+    let bt = b == alifRustC_bool_trueObj();
+    let r = match op {
+        0 => at & bt,
+        1 => at | bt,
+        _ => at ^ bt,
+    };
+    alifRustBool_fromLong(r as isize)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBool_and(a: *mut c_void, b: *mut c_void) -> *mut c_void {
+    boolOp(a, b, 0)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBool_or(a: *mut c_void, b: *mut c_void) -> *mut c_void {
+    boolOp(a, b, 1)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustBool_xor(a: *mut c_void, b: *mut c_void) -> *mut c_void {
+    boolOp(a, b, 2)
+}
+
+/// The object header, mirrored. Same rule as the allocator's: repr(C) over exactly the
+/// C++ field order, offsets asserted at startup, direct writes afterwards. Eight crossings
+/// per reference increment became none, which is what the 11% regression was.
+extern "C" {
+    fn alifRustC_objects_objectLayout(out: *mut usize);
+    fn alifRustC_objects_refTracerFunc() -> *const c_void;
+}
+
+/// The tracer is read once, at init: nothing in this tree installs one, so the per-call
+/// check is a null compare and the hook stays in the contract without sitting on the hot path.
+static REF_TRACER: core::sync::atomic::AtomicPtr<c_void> =
+    core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_refTracerInit() -> AlifIntT {
+    REF_TRACER.store(
+        alifRustC_objects_refTracerFunc() as *mut c_void,
+        core::sync::atomic::Ordering::Relaxed,
+    );
+    0
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     let mut got = [0usize; 10];
@@ -2348,6 +2593,27 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
             return (i as AlifIntT) + 1;
         }
         i += 1;
+    }
+
+    // The object header, same mechanism, its own index range so the message says which.
+    let mut ogot = [0usize; 8];
+    alifRustC_objects_objectLayout(ogot.as_mut_ptr());
+    let owant: [usize; 8] = [
+        core::mem::size_of::<AlifObjectMirror>(),
+        core::mem::offset_of!(AlifObjectMirror, threadID),
+        core::mem::offset_of!(AlifObjectMirror, padding),
+        core::mem::offset_of!(AlifObjectMirror, mutexBits),
+        core::mem::offset_of!(AlifObjectMirror, gcBits),
+        core::mem::offset_of!(AlifObjectMirror, refLocal),
+        core::mem::offset_of!(AlifObjectMirror, refShared),
+        core::mem::offset_of!(AlifObjectMirror, tp),
+    ];
+    let mut j = 0;
+    while j < 8 {
+        if ogot[j] != owant[j] {
+            return (j as AlifIntT) + 11;
+        }
+        j += 1;
     }
     0
 }
@@ -2425,3 +2691,5 @@ pub unsafe extern "C" fn alifRustAST_layoutCheck() -> AlifIntT {
     }
     0
 }
+
+mod dict;

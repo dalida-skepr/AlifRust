@@ -1,0 +1,39 @@
+# The two reallocs: alifMem_objRealloc (a list's item array) and alifMem_dataRealloc (a text buffer).
+# The four allocator calls every program makes are alloc and free; realloc only happens when
+# something GROWS, so a wrong realloc shows here as truncated or aliased data rather than as a crash.
+# What should fail: a list that loses its old items when it grows, a text that loses or repeats
+# characters when its buffer grows, and a bytes conversion whose length disagrees with its text.
+ل = []
+لكل ع في مدى(50000):
+	ل.اضف(ع)
+اطبع("طول القائمة:", طول(ل))
+اطبع("الاول:", ل[0], ل[1], ل[2])
+اطبع("الاوسط:", ل[25000])
+اطبع("الاخير:", ل[49997], ل[49998], ل[49999])
+مجموع = 0
+منتظم = صح
+سابق = -1
+لكل ع في ل:
+	اذا ع != سابق + 1:
+		منتظم = خطأ
+	سابق = ع
+	مجموع = مجموع + ع
+اطبع("منتظم:", منتظم)
+اطبع("المجموع:", مجموع)
+# نص ينمو بالضم: كل ضم يعيد التخصيص أو يوسّع المخزن
+ن = ""
+لكل ع في مدى(2000):
+	ن = ن + "ا"
+اطبع("طول النص:", طول(ن))
+ن2 = ""
+لكل ع في مدى(500):
+	ن2 = ن2 + "بج"
+اطبع("طول النص2:", طول(ن2))
+اطبع("اول النص2:", ن2[0], ن2[1], ن2[2], ن2[3])
+اطبع("اخر النص2:", ن2[997], ن2[998], ن2[999])
+ث = ثمانيات(ن2, "utf-8")
+اطبع("طول الثمانيات:", طول(ث))
+اطبع("اول الثمانيات:", ث[0], ث[1])
+# القائمة تحتفظ بهويتها بعد النمو
+ل2 = ل
+اطبع("نفس الكائن:", ل2[49999], طول(ل2))
