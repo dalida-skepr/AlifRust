@@ -1849,3 +1849,82 @@ pub unsafe extern "C" fn alifRustObjects_objectHash(v: *mut c_void) -> AlifSizeT
     }
     alifRustC_objects_hashNotImplemented(v)
 }
+
+// repr and str: two dispatchers that look alike and are not.
+//
+// benchmarks/eval/alifobject-repr-checklist.md is the contract. The three differences that
+// are behaviour, not style: an exact text returns itself with a new reference before any
+// slot is consulted; a missing str slot falls back to repr, not to a placeholder; and the
+// recursion guard must be left on every path out, including the one that returns null.
+
+extern "C" {
+    fn alifRustC_objects_uStrFromCStr(s: *const u8) -> *mut c_void;
+    fn alifRustC_objects_uStrFromObjectAddress(tp: *mut c_void, v: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_enterRecursive(kind: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_leaveRecursive();
+    fn alifRustC_objects_typeReprSlot(tp: *mut c_void) -> *const c_void;
+    fn alifRustC_objects_callRepr(tp: *mut c_void, v: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_typeStrSlot(tp: *mut c_void) -> *const c_void;
+    fn alifRustC_objects_callStr(tp: *mut c_void, v: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_isUStr(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_reprResultTypeError(res: *mut c_void);
+    fn alifRustC_objects_strResultTypeError(res: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectRepr(v: *mut c_void) -> *mut c_void {
+    if v.is_null() {
+        return alifRustC_objects_uStrFromCStr(b"<nullptr>\0".as_ptr());
+    }
+    let tp = alifRustC_objects_typeOf(v);
+    if alifRustC_objects_typeReprSlot(tp).is_null() {
+        // The placeholder carries the object's address, so its text differs per run. It is
+        // kept in C++ so the format string is not duplicated across two languages.
+        return alifRustC_objects_uStrFromObjectAddress(tp, v);
+    }
+    if alifRustC_objects_enterRecursive(0) != 0 {
+        return core::ptr::null_mut();
+    }
+    let res = alifRustC_objects_callRepr(tp, v);
+    // Left before any return: a raised depth counter makes every later call in this thread
+    // fail, which looks like an unrelated bug much later.
+    alifRustC_objects_leaveRecursive();
+    if res.is_null() {
+        return core::ptr::null_mut();
+    }
+    if alifRustC_objects_isUStr(res) == 0 {
+        alifRustC_objects_reprResultTypeError(res);
+        alifRustC_objects_decref(res);
+        return core::ptr::null_mut();
+    }
+    res
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_objectStr(v: *mut c_void) -> *mut c_void {
+    if v.is_null() {
+        return alifRustC_objects_uStrFromCStr(b"<nullptr>\0".as_ptr());
+    }
+    if alifRustC_objects_isExactUStr(v) != 0 {
+        // An exact text is its own string: a new reference, no slot, no copy.
+        return alifRustC_objects_newref(v);
+    }
+    let tp = alifRustC_objects_typeOf(v);
+    if alifRustC_objects_typeStrSlot(tp).is_null() {
+        return alifRustObjects_objectRepr(v);
+    }
+    if alifRustC_objects_enterRecursive(1) != 0 {
+        return core::ptr::null_mut();
+    }
+    let res = alifRustC_objects_callStr(tp, v);
+    alifRustC_objects_leaveRecursive();
+    if res.is_null() {
+        return core::ptr::null_mut();
+    }
+    if alifRustC_objects_isUStr(res) == 0 {
+        alifRustC_objects_strResultTypeError(res);
+        alifRustC_objects_decref(res);
+        return core::ptr::null_mut();
+    }
+    res
+}
