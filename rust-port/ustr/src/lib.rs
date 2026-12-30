@@ -3520,3 +3520,110 @@ mod utf8_encode_tests {
         );
     }
 }
+
+// ---- مسار ويندوز: wchar_t عرضه 2 بايت ----
+//
+// على ويندوز `SIZEOF_WCHAR_T == 2`، فالجسم الأصلي في UStrObject.cpp يكتب أزواج
+// بدائل وما فوق U+FFFF يخرج بوحدتين. هذه نظيرات الدالتين أعلاه بمخرج/مدخل u16،
+// لتكون جاهزة حين يصير للمسار الويندوزي بناء يقيسه.
+
+const HIGH_SURROGATE: u32 = 0xD800;
+const LOW_SURROGATE: u32 = 0xDC00;
+
+fn to_u16_units(cp: u32, out: &mut Vec<u16>) {
+    if cp > 0xFFFF {
+        let c = cp - 0x10000;
+        out.push((HIGH_SURROGATE as u16) + ((c >> 10) as u16));
+        out.push((LOW_SURROGATE as u16) + ((c & 0x3FF) as u16));
+    } else {
+        out.push(cp as u16);
+    }
+}
+
+/// نظير `alif_decodeUTF8Ex` على ويندوز: نفس المفكّك، والمخرج وحدات 16 بت.
+pub fn utf8_decode_to_u16(bytes: &[u8], errors: DecodeErrors) -> Result<Vec<u16>, (usize, u32)> {
+    let mut out: Vec<u16> = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match decode_one(bytes, i, errors) {
+            Ok((cp, next)) => {
+                to_u16_units(cp, &mut out);
+                i = next;
+            }
+            Err((pos, r)) => {
+                if errors == DecodeErrors::SurrogateEscape {
+                    out.push((0xDC00 + bytes[pos] as u32) as u16);
+                    i = pos + 1;
+                } else {
+                    return Err((pos, r));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// نظير `_alif_encodeUTF8Ex` على ويندوز: الوحدات 16 بت، ووصل أزواج البدائل
+/// قبل الترميز كما في `ALIF_UNICODE_SIZE == 2` هناك.
+pub fn utf8_encode_from_u16(units: &[u16], errors: DecodeErrors) -> Result<Vec<u8>, (usize, u32)> {
+    let mut out = Vec::with_capacity(units.len() + 1);
+    let mut i = 0usize;
+    while i < units.len() {
+        let mut ch = units[i] as u32;
+        let pos = i;
+        i += 1;
+        if (0xD800..0xDC00).contains(&ch) && i < units.len() {
+            let lo = units[i] as u32;
+            if (0xDC00..0xE000).contains(&lo) {
+                ch = 0x10000 + ((ch - 0xD800) << 10) + (lo - 0xDC00);
+                i += 1;
+            }
+        }
+        if encode_one(ch, &mut out, errors).is_err() {
+            return Err((pos, 0));
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod utf16_tests {
+    use super::*;
+
+    #[test]
+    fn decodes_astral_to_surrogate_pair() {
+        // 😀 = F0 9F 98 80 = U+1F600 = D83D DE00
+        let units = utf8_decode_to_u16(&[0xF0, 0x9F, 0x98, 0x80], DecodeErrors::Strict).unwrap();
+        assert_eq!(units, vec![0xD83D, 0xDE00]);
+    }
+
+    #[test]
+    fn bmp_stays_one_unit() {
+        let units = utf8_decode_to_u16(&[0xD8, 0xB9], DecodeErrors::Strict).unwrap();
+        assert_eq!(units, vec![0x639]);
+    }
+
+    #[test]
+    fn round_trips_through_utf16() {
+        let text = "مرحبا 😀 123";
+        let bytes = text.as_bytes();
+        let units = utf8_decode_to_u16(bytes, DecodeErrors::Strict).unwrap();
+        let back = utf8_encode_from_u16(&units, DecodeErrors::Strict).unwrap();
+        assert_eq!(back, bytes);
+    }
+
+    #[test]
+    fn surrogateescape_round_trips_on_utf16() {
+        // بايت غير صالح يصير وحدة DC80..، ويعود بايتًا واحدًا
+        let units = utf8_decode_to_u16(&[0x61, 0x80, 0x62], DecodeErrors::SurrogateEscape).unwrap();
+        assert_eq!(units, vec![0x61, 0xDC80, 0x62]);
+        let back = utf8_encode_from_u16(&units, DecodeErrors::SurrogateEscape).unwrap();
+        assert_eq!(back, vec![0x61, 0x80, 0x62]);
+    }
+
+    #[test]
+    fn lone_high_surrogate_is_an_error_in_strict() {
+        assert!(utf8_encode_from_u16(&[0xD83D], DecodeErrors::Strict).is_err());
+        assert!(utf8_encode_from_u16(&[0xD83D], DecodeErrors::SurrogatePass).is_ok());
+    }
+}
