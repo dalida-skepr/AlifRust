@@ -5,6 +5,12 @@
 # seventy would prove nothing: no merge happens, and a broken merge would print the same.
 # What should fail: a method that answers to another method's name, a method that disappears
 # from the table, and any answer that moves when the definition order changes.
+# MEASURED NEGATIVE (2026-12-30): sabotaging the merge advance twice - once in the gallop block
+# of merge_lo and once in its plain loop - left this program's output unchanged (binary hashes
+# 4b298842 and cceff8ee). So the seventy methods do NOT reach list_sortImpl through a merge at
+# all, and this program proves only that a wide class works. It is not yet a witness for the
+# internal sort: a program that reaches it needs a path measured to merge, which the keyword
+# dictionary of a call with more than fifteen keywords now is, since MAP_ADD was ported.
 صنف عريض:
 	دالة عبذ(ذاتي):
 		ارجع "بذ"
