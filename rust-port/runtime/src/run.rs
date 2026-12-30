@@ -1942,3 +1942,187 @@ pub unsafe extern "C" fn alifRustRun_listMergeForceCollapse(ms: *mut MergeState)
     }
     0
 }
+
+// --- `list_sortImpl`: حلقة الفرز كلها ----------------------------------------
+
+extern "C" {
+    fn alifRustC_lsCmpLatin() -> P;
+    fn alifRustC_lsCmpLong() -> P;
+    fn alifRustC_lsCmpFloat() -> P;
+    fn alifRustC_lsCmpObjectUnsafe() -> P;
+    fn alifRustC_lsCmpObjectSafe() -> P;
+    fn alifRustC_lsCmpTupleUnsafe() -> P;
+    fn alifRustC_lsTypeOf(o: P) -> P;
+    fn alifRustC_lsTypeIs(o: P, t: P) -> c_int;
+    fn alifRustC_lsTypeKind(t: P) -> c_int;
+    fn alifRustC_lsTupleLen(o: P) -> i64;
+    fn alifRustC_lsTupleItem(o: P, i: i64) -> P;
+    fn alifRustC_lsLongCompact(o: P) -> c_int;
+    fn alifRustC_lsUStrKind(o: P) -> c_int;
+    fn alifRustC_lsTypeRichCompare(t: P) -> P;
+}
+
+type KeyCmp = unsafe extern "C" fn(P, P, *mut MergeState) -> c_int;
+type RichCmp = unsafe extern "C" fn(P, P, c_int) -> P;
+
+#[inline]
+unsafe fn cmp_from(p: P) -> Option<KeyCmp> {
+    if p.is_null() {
+        None
+    } else {
+        Some(core::mem::transmute::<P, KeyCmp>(p))
+    }
+}
+
+/// `merge_computeMinRun`.
+fn merge_compute_minrun(mut n: i64) -> i64 {
+    let mut r: i64 = 0;
+    while n >= 64 {
+        r |= n & 1;
+        n >>= 1;
+    }
+    n + r
+}
+
+/// `list_sortImpl` — الحلقة كاملة: اختيار المقارن، ثم بناء المقاطع ودمجها.
+/// ذاكرة كائن القائمة تبقى في ++C؛ هنا المقاطع و`MergeState` فقط.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listSortRuns(
+    ms: *mut MergeState,
+    keys: *mut P,
+    values: *mut P,
+    size: i64,
+    reverse: c_int,
+    keyed: c_int,
+) -> c_int {
+    ensure_merge_layout();
+    let mut lo = SortSlice { keys, values };
+
+    if size > 1 {
+        let first_key = if alifRustC_lsTypeKind(alifRustC_lsTypeOf(*keys)) == 0
+            && alifRustC_lsTupleLen(*keys) > 0
+        {
+            alifRustC_lsTupleItem(*keys, 0)
+        } else {
+            *keys
+        };
+        let mut keys_are_in_tuples: bool = alifRustC_lsTypeKind(alifRustC_lsTypeOf(*keys)) == 0
+            && alifRustC_lsTupleLen(*keys) > 0;
+        let key_type = alifRustC_lsTypeOf(first_key);
+        let key_kind = alifRustC_lsTypeKind(key_type);
+
+        let mut keys_are_all_same_type: c_int = 1;
+        let mut strings_are_latin: c_int = 1;
+        let mut ints_are_bounded: c_int = 1;
+
+        let mut i: i64 = 0;
+        while i < size {
+            if keys_are_in_tuples
+                && !(alifRustC_lsTypeKind(alifRustC_lsTypeOf(*keys.offset(i as isize))) == 0
+                    && alifRustC_lsTupleLen(*keys.offset(i as isize)) != 0)
+            {
+                keys_are_in_tuples = false;
+                keys_are_all_same_type = 0;
+                break;
+            }
+            let key = if keys_are_in_tuples {
+                alifRustC_lsTupleItem(*keys.offset(i as isize), 0)
+            } else {
+                *keys.offset(i as isize)
+            };
+            if alifRustC_lsTypeIs(key, key_type) == 0 {
+                keys_are_all_same_type = 0;
+                if !keys_are_in_tuples {
+                    break;
+                }
+            }
+            if keys_are_all_same_type != 0 {
+                if key_kind == 1 && ints_are_bounded != 0 && alifRustC_lsLongCompact(key) == 0 {
+                    ints_are_bounded = 0;
+                } else if key_kind == 3
+                    && strings_are_latin != 0
+                    && alifRustC_lsUStrKind(key) != 1
+                {
+                    strings_are_latin = 0;
+                }
+            }
+            i += 1;
+        }
+
+        if keys_are_all_same_type != 0 {
+            if key_kind == 3 && strings_are_latin != 0 {
+                (*ms).key_compare = cmp_from(alifRustC_lsCmpLatin());
+            } else if key_kind == 1 && ints_are_bounded != 0 {
+                (*ms).key_compare = cmp_from(alifRustC_lsCmpLong());
+            } else if key_kind == 2 {
+                (*ms).key_compare = cmp_from(alifRustC_lsCmpFloat());
+            } else {
+                let rc = alifRustC_lsTypeRichCompare(key_type);
+                if !rc.is_null() {
+                    (*ms).key_richcompare =
+                        Some(core::mem::transmute::<P, RichCmp>(rc));
+                    (*ms).key_compare = cmp_from(alifRustC_lsCmpObjectUnsafe());
+                } else {
+                    (*ms).key_compare = cmp_from(alifRustC_lsCmpObjectSafe());
+                }
+            }
+        } else {
+            (*ms).key_compare = cmp_from(alifRustC_lsCmpObjectSafe());
+        }
+
+        if keys_are_in_tuples {
+            if key_kind == 0 {
+                (*ms).tuple_elem_compare = cmp_from(alifRustC_lsCmpObjectSafe());
+            } else {
+                (*ms).tuple_elem_compare = (*ms).key_compare;
+            }
+            (*ms).key_compare = cmp_from(alifRustC_lsCmpTupleUnsafe());
+        }
+    }
+
+    alifRustRun_listMergeInit(ms, size, keyed, &lo as *const SortSlice);
+
+    let mut nremaining = size;
+    if nremaining < 2 {
+        return 0;
+    }
+    if reverse != 0 {
+        // ++C يعكس مصفوفة المفاتيح (عند وجود دالة مفتاح) ثم العناصر. هنا
+        // `keys` هو أحدهما: مصفوفة المفاتيح، أو العناصر نفسها عند غياب المفتاح.
+        reverse_ptr_slice(keys, keys.add(size as usize));
+        if !values.is_null() {
+            reverse_ptr_slice(values, values.add(size as usize));
+        }
+    }
+
+    let minrun = merge_compute_minrun(nremaining);
+    loop {
+        let mut n = alifRustRun_listCountRun(ms, &mut lo as *mut SortSlice, nremaining);
+        if n < 0 {
+            return -1;
+        }
+        if n < minrun {
+            let force = if nremaining <= minrun { nremaining } else { minrun };
+            if alifRustRun_listBinarySort(ms, &lo as *const SortSlice, force, n) < 0 {
+                return -1;
+            }
+            n = force;
+        }
+        if alifRustRun_listFoundNewRun(ms, n) < 0 {
+            return -1;
+        }
+        let idx = (*ms).n_ as usize;
+        (*ms).pending[idx].base = lo;
+        (*ms).pending[idx].len_ = n;
+        (*ms).n_ += 1;
+        slice_advance(&mut lo, n);
+        nremaining -= n;
+        if nremaining == 0 {
+            break;
+        }
+    }
+    if alifRustRun_listMergeForceCollapse(ms) < 0 {
+        return -1;
+    }
+    0
+}

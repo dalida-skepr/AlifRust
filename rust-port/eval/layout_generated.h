@@ -74,7 +74,7 @@ static_assert(sizeof(((struct AlifTypeObject*)0)->asMapping) == 8, "layout: size
 #endif
 
 #if defined(_WIN32)
-/* windows: 32 field assertions */
+/* windows: asserting the 32 linux offsets - no windows dump supplied yet */
 static_assert(sizeof(AlifStackRef) == 8, "layout: sizeof(AlifStackRef) is not 8");
 static_assert(sizeof(AlifCodeUnit) == 2, "layout: sizeof(AlifCodeUnit) is not 2");
 static_assert(sizeof(AlifInterpreterFrame) == 96, "layout: sizeof(AlifInterpreterFrame) is not 96");

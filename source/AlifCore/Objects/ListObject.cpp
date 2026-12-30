@@ -2089,6 +2089,68 @@ static AlifIntT unsafe_tupleCompare(AlifObject* _v, AlifObject* _w, MergeState* 
 		return alifObject_richCompareBool(vt_->item[i_], wt_->item[i_], ALIF_LT);
 }
 
+#ifdef ALIF_RUST_RUNTIME
+/* `list_sortImpl` تحتفظ بذاكرة كائن القائمة (الحجم، العناصر، المخزن الذري،
+   الحيات) في ++C، وتُمرّر حلقة الفرز كلها إلى رست: اختيار المقارن، وبناء
+   المقاطع، والدمج. الحواشي هنا قراءة أنواع وأخذ عناوين مقارنات فقط. */
+extern "C" {
+int32_t alifRustRun_listSortRuns(void*, void*, void*, int64_t, int32_t, int32_t);
+void* alifRustC_lsCmpLatin(void);
+void* alifRustC_lsCmpLong(void);
+void* alifRustC_lsCmpFloat(void);
+void* alifRustC_lsCmpObjectUnsafe(void);
+void* alifRustC_lsCmpObjectSafe(void);
+void* alifRustC_lsCmpTupleUnsafe(void);
+void* alifRustC_lsTypeOf(void*);
+int32_t alifRustC_lsTypeIs(void*, void*);
+int32_t alifRustC_lsTypeKind(void*);
+int64_t alifRustC_lsTupleLen(void*);
+void* alifRustC_lsTupleItem(void*, int64_t);
+int32_t alifRustC_lsLongCompact(void*);
+int32_t alifRustC_lsUStrKind(void*);
+void* alifRustC_lsTypeRichCompare(void*);
+void* alifRustC_lsCallOneArg(void*, void*);
+void alifRustC_lsDecRef(void*);
+void alifRustC_lsMergeFreeMem(void*);
+}
+
+void* alifRustC_lsCmpLatin(void) { return (void*)unsafe_latinCompare; }
+void* alifRustC_lsCmpLong(void) { return (void*)unsafe_longCompare; }
+void* alifRustC_lsCmpFloat(void) { return (void*)unsafe_floatCompare; }
+void* alifRustC_lsCmpObjectUnsafe(void) { return (void*)unsafe_objectCompare; }
+void* alifRustC_lsCmpObjectSafe(void) { return (void*)safe_objectCompare; }
+void* alifRustC_lsCmpTupleUnsafe(void) { return (void*)unsafe_tupleCompare; }
+void* alifRustC_lsTypeOf(void* _o) { return (void*)ALIF_TYPE((AlifObject*)_o); }
+int32_t alifRustC_lsTypeIs(void* _o, void* _t) {
+	return (int32_t)ALIF_IS_TYPE((AlifObject*)_o, (AlifTypeObject*)_t);
+}
+int32_t alifRustC_lsTypeKind(void* _t) {
+	if (_t == (void*)&_alifTupleType_) return 0;
+	if (_t == (void*)&_alifLongType_) return 1;
+	if (_t == (void*)&_alifFloatType_) return 2;
+	if (_t == (void*)&_alifUStrType_) return 3;
+	return -1;
+}
+int64_t alifRustC_lsTupleLen(void* _o) { return (int64_t)ALIF_SIZE((AlifObject*)_o); }
+void* alifRustC_lsTupleItem(void* _o, int64_t _i) {
+	return (void*)ALIFTUPLE_GET_ITEM((AlifObject*)_o, (AlifSizeT)_i);
+}
+int32_t alifRustC_lsLongCompact(void* _o) {
+	return (int32_t)alifLong_isCompact((AlifLongObject*)_o);
+}
+int32_t alifRustC_lsUStrKind(void* _o) {
+	return (int32_t)ALIFUSTR_KIND((AlifObject*)_o);
+}
+void* alifRustC_lsTypeRichCompare(void* _t) {
+	return (void*)((AlifTypeObject*)_t)->richCompare;
+}
+void* alifRustC_lsCallOneArg(void* _f, void* _a) {
+	return (void*)alifObject_callOneArg((AlifObject*)_f, (AlifObject*)_a);
+}
+void alifRustC_lsDecRef(void* _o) { ALIF_DECREF((AlifObject*)_o); }
+void alifRustC_lsMergeFreeMem(void* _ms) { merge_freeMem((MergeState*)_ms); }
+#endif /* ALIF_RUST_RUNTIME */
+
 static AlifObject* list_sortImpl(AlifListObject* _self,
 	AlifObject* _keyFunc, AlifIntT _reverse) { // 2814
 	MergeState ms{};
@@ -2144,136 +2206,10 @@ static AlifObject* list_sortImpl(AlifListObject* _self,
 	}
 
 
-	if (savedObjSize > 1) {
-		/* Assume the first element is representative of the whole list. */
-		AlifIntT keysAreInTuples = (ALIF_IS_TYPE(lo.keys[0], &_alifTupleType_) and
-			ALIF_SIZE(lo.keys[0]) > 0);
-
-		AlifTypeObject* keyType = (keysAreInTuples ?
-			ALIF_TYPE(ALIFTUPLE_GET_ITEM(lo.keys[0], 0)) :
-			ALIF_TYPE(lo.keys[0]));
-
-		AlifIntT keysAreAllSameType = 1;
-		AlifIntT stringsAreLatin = 1;
-		AlifIntT intsAreBounded = 1;
-
-		/* Prove that assumption by checking every key. */
-		for (i = 0; i < savedObjSize; i++) {
-
-			if (keysAreInTuples and
-				!(ALIF_IS_TYPE(lo.keys[i], &_alifTupleType_)
-					and ALIF_SIZE(lo.keys[i]) != 0)) {
-				keysAreInTuples = 0;
-				keysAreAllSameType = 0;
-				break;
-			}
-
-			AlifObject* key = (keysAreInTuples ?
-				ALIFTUPLE_GET_ITEM(lo.keys[i], 0) :
-				lo.keys[i]);
-
-			if (!ALIF_IS_TYPE(key, keyType)) {
-				keysAreAllSameType = 0;
-				if (!keysAreInTuples) {
-					break;
-				}
-			}
-
-			if (keysAreAllSameType) {
-				if (keyType == &_alifLongType_ and
-					intsAreBounded and
-					!alifLong_isCompact((AlifLongObject*)key)) {
-
-					intsAreBounded = 0;
-				}
-				else if (keyType == &_alifUStrType_ and
-					stringsAreLatin and
-					ALIFUSTR_KIND(key) != AlifUStrKind_::AlifUStr_1Byte_Kind) {
-
-					stringsAreLatin = 0;
-				}
-			}
-		}
-
-		/* Choose the best compare, given what we now know about the keys. */
-		if (keysAreAllSameType) {
-
-			if (keyType == &_alifUStrType_ and stringsAreLatin) {
-				ms.KeyCompare = unsafe_latinCompare;
-			}
-			else if (keyType == &_alifLongType_ and intsAreBounded) {
-				ms.KeyCompare = unsafe_longCompare;
-			}
-			else if (keyType == &_alifFloatType_) {
-				ms.KeyCompare = unsafe_floatCompare;
-			}
-			else if ((ms.KeyRichcompare = keyType->richCompare) != nullptr) {
-				ms.KeyCompare = unsafe_objectCompare;
-			}
-			else {
-				ms.KeyCompare = safe_objectCompare;
-			}
-		}
-		else {
-			ms.KeyCompare = safe_objectCompare;
-		}
-
-		if (keysAreInTuples) {
-			/* Make sure we're not dealing with tuples of tuples
-			 * (remember: here, key_type refers list [key[0] for key in keys]) */
-			if (keyType == &_alifTupleType_) {
-				ms.TupleElemCompare = safe_objectCompare;
-			}
-			else {
-				ms.TupleElemCompare = ms.KeyCompare;
-			}
-
-			ms.KeyCompare = unsafe_tupleCompare;
-		}
-	}
-
-	merge_init(&ms, savedObjSize, keys != nullptr, &lo);
-
-	nremaining = savedObjSize;
-	if (nremaining < 2) goto succeed;
-
-	if (_reverse) {
-		if (keys != nullptr)
-			reverse_slice(&keys[0], &keys[savedObjSize]);
-		reverse_slice(&savedObjItem[0], &savedObjItem[savedObjSize]);
-	}
-
-	minrun = merge_computeMinRun(nremaining);
-	do {
-		AlifSizeT n{};
-
-		/* Identify next run. */
-		n = count_run(&ms, &lo, nremaining);
-		if (n < 0) goto fail;
-		/* If short, extend to min(minrun, nremaining). */
-		if (n < minrun) {
-			const AlifSizeT force = nremaining <= minrun ?
-				nremaining : minrun;
-			if (binarySort(&ms, &lo, force, n) < 0)
-				goto fail;
-			n = force;
-		}
-		/* Maybe merge pending runs. */
-		if (found_newRun(&ms, n) < 0)
-			goto fail;
-		/* Push new run on stack. */
-		ms.pending[ms.n_].base = lo;
-		ms.pending[ms.n_].len_ = n;
-		++ms.n_;
-		/* Advance to find next run. */
-		sortSlice_advance(&lo, n);
-		nremaining -= n;
-	}
-	while (nremaining);
-
-	if (merge_forceCollapse(&ms) < 0)
+	if (alifRustRun_listSortRuns((void*)&ms, (void*)lo.keys, (void*)lo.values,
+		(int64_t)savedObjSize, (int32_t)_reverse, (int32_t)(keys != nullptr)) < 0) {
 		goto fail;
-	lo = ms.pending[0].base;
+	}
 
 succeed:
 	result = ALIF_NONE;
