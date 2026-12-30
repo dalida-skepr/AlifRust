@@ -392,6 +392,22 @@ jobs:
           $o = & $old $f 2>&1 | Out-String
           Write-Host ("[released exe] exit={0} out=<{1}>" -f $LASTEXITCODE, $o.TrimEnd())
 
+      # ثلاثة مؤشرات عند أول إطار: الخيط، المفسّر، ودالة التقييم. القراءة من
+      # العنوان صفر تقع في alifEval_evalFrame على _tstate->interpreter، فإن كان
+      # أحدهما صفرًا عرفنا السبب من بيانات لا من تفكيك.
+      - name: which pointers exist at the first frame
+        if: always()
+        shell: pwsh
+        run: |
+          $bin = "winBuild\x64\Release\alif.exe"
+          if (-not (Test-Path $bin)) { Write-Host "$bin missing, skipping"; exit 0 }
+          $f = Join-Path $env:RUNNER_TEMP "probe.alif"
+          Set-Content -Path $f -Value 'اطبع("hello")' -Encoding utf8
+          $env:ALIF_EVAL_PROBE = "1"
+          $o = & $bin $f 2>&1 | Out-String
+          Write-Host ("[eval probe] exit={0} out=<{1}>" -f $LASTEXITCODE, $o.TrimEnd())
+          Remove-Item Env:\ALIF_EVAL_PROBE -ErrorAction SilentlyContinue
+
       - name: which loop does the Windows binary pick
         if: always()
         shell: pwsh

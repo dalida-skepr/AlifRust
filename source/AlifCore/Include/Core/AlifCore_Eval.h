@@ -29,8 +29,17 @@ extern AlifObject* _alifEval_getBuiltins(AlifThread*); // 85
 
 
 
+#if defined(_MSC_VER)
+// تشخيص ويندوز: أول إطار يطبع المؤشرات الثلاثة. هذا السطر هو الذي يقرأ
+// _tstate->interpreter، فإن كان أحدهما صفرًا فالقراءة من العنوان صفر هنا.
+extern void alifEval_probeFrame(AlifThread*); // 114-أ
+#endif
+
 static inline AlifObject* alifEval_evalFrame(AlifThread* _tstate,
 	class AlifInterpreterFrame* _frame, AlifIntT _throwflag) { // 114
+#if defined(_MSC_VER)
+	alifEval_probeFrame(_tstate);
+#endif
 	if (_tstate->interpreter->evalFrame == nullptr) {
 		return alifEval_evalFrameDefault(_tstate, _frame, _throwflag);
 	}
