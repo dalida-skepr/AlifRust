@@ -26,11 +26,12 @@
 # الاستعمال: scripts/check-link-closure.sh [--profile lexer|full] [--verbose]
 # الخروج: 0 سليم، 1 رمز بلا تعريف، 2 لم يُفحص أو رُفض (وهذا ليس نجاحًا)، 64 استعمال.
 set -u
-verbose=0; only=""
+verbose=0; only=""; windows_only=0
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--verbose) verbose=1; shift ;;
 		--profile) only="${2:-}"; shift 2 ;;
+		--windows-projects) windows_only=1; shift ;;
 		*) echo "unknown argument: $1" >&2; exit 64 ;;
 	esac
 done
@@ -69,6 +70,70 @@ libsyms=$(mktemp)
 # ومسمّاة، لا نمط يبتلع ما لا نعرفه.
 printf '%s\n' _GLOBAL_OFFSET_TABLE_ __bss_start _edata _end __ehdr_start __dso_handle atexit >> "$libsyms"
 sort -u -o "$libsyms" "$libsyms"
+
+
+# ---- ملفّ ويندوز: رموز رست مقابل قائمة مصادر المشروع ----
+# على لينكس قائمة الربط تُقرأ من make، وعلى ويندوز لكل مشروع قائمة <ClCompile>
+# خاصة به. والفئتان اللتان أسقطتا ويندوز في يوم واحد: ملف جسر موجود ومترجم على
+# لينكس وليس في المشروع (LNK2019)، وملفان في المشروع لا يُصرَّفان معًا على لينكس
+# أبدًا (LNK2005). هذا الفحص يقرأ الأولى من جهة الرمز: كل رمز تطلبه أرشيفات رست
+# يجب أن يكون الملف الذي يعرّفه ضمن مصادر المشروع.
+windows_projects() {
+	local index proj src bad=0
+	index=$(mktemp)
+	# رمز ← الملف الذي يعرّفه، من الكائنات المصرَّفة لا من نص المصدر: مطابقة
+	# النداء بالتعريف بتعبير نمطي تُخطئ (كل نداء يشبه تعريفًا)، والكائن يعرف
+	# الحقيقة. ملف .d بجانب كل كائن يحمل مسار المصدر في سطره الأول.
+	for o in $(find linuxBuild/build/obj rust-port -name '*.o' | sort); do
+		src=""
+		# ملف .d يكتب الهدف ثم \\ ثم التبعيات على أسطر: أول تبعية هي المصدر.
+		[ -f "${o%.o}.d" ] && src=$(tr '\\\n' '  ' < "${o%.o}.d" | sed 's/^[^:]*://' | awk '{print $1}')
+		[ -z "$src" ] && continue
+		# الجسور فقط: رمز يعرّفه ملف ++C في source/ يخصّ مشروع AlifCore، وهو
+		# مسؤول عن قائمته. ما يُفحص هنا هو ما يجب أن يُصرَّف مع أرشيف رست.
+		case "$src" in *rust-port/*) ;; *) continue ;; esac
+		nm --defined-only -g "$o" 2>/dev/null | awk -v f="$src" 'NF>=3{s=$3; sub(/@.*/,"",s); if (s ~ /^alifRustC_/) print s"\t"f}'
+	done | sed 's|^\.\./||; s|^linuxBuild/\.\./||' | sort -u > "$index"
+	# رموز تطلبها أرشيفات رست.
+	local undef
+	undef=$(mktemp)
+	nm -u -g $(find rust-port -path '*/target/release/*.a' | sort) 2>/dev/null \
+		| awk '$1=="U"{s=$2; sub(/@.*/,"",s); print s}' | sort -u > "$undef"
+	for proj in winBuild/*.vcxproj; do
+		[ -f "$proj" ] || continue
+		local listed
+		listed=$(mktemp)
+		# مصادر المشروع + مصادر كل مشروع يشير إليه (ProjectReference): مشروع
+		# يربط مكتبة مشروع آخر لا يُطلب منه أن يضمّ مصادره، ورموزه تُحلّ من
+		# مكتبته. بلا هذا يصير كل رمز في مشروع مرجوع إليه «ناقصًا» كاذبًا.
+		{ grep -oE 'ClCompile Include="[^"]+"' "$proj"
+		  for ref in $(grep -oE 'ProjectReference Include="[^"]+"' "$proj" | sed 's/.*Include="//; s/"$//'); do
+			grep -oE 'ClCompile Include="[^"]+"' "winBuild/$ref" 2>/dev/null
+		  done
+		} | sed 's/.*Include="//; s/"$//' | sed 's|\\|/|g; s|^\.\./||' | sort -u > "$listed"
+		while IFS=$'\t' read -r sym file; do
+			[ -z "$sym" ] && continue
+			grep -qx "$sym" "$undef" || continue
+			[ -n "$file" ] || continue
+			# المساران يأتيان بصيغتين (..\ و/): التطبيع قبل المقارنة.
+			local norm
+			norm=$(printf '%s' "$file" | sed 's|^\.\./||; s|^\./||; s|\\|/|g')
+			grep -qx "$norm" "$listed" && continue
+			printf 'FAIL: %s يعرّفه %s وليس في مصادر %s\n' "$sym" "$file" "$proj" >&2
+			bad=1
+		done < "$index"
+		rm -f "$listed"
+	done
+	rm -f "$index" "$undef"
+	if [ $bad -ne 0 ]; then return 1; fi
+	echo "PASS: كل رمز جسر تطلبه أرشيفات رست يعرّفه ملف داخل مشاريع winBuild"
+	return 0
+}
+
+if [ "${windows_only:-0}" = 1 ]; then
+	windows_projects || exit 1
+	exit 0
+fi
 
 stamp=linuxBuild/build/.config-stamp
 stamp_before=$(mktemp)
