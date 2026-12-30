@@ -754,7 +754,16 @@ AlifIntT alifList_setSlice(AlifObject* _a, AlifSizeT _iLow,
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listInplaceRepeatLockHeld(void*, int64_t);
+}
+#endif
+
 static AlifIntT listInplaceRepeat_lockHeld(AlifListObject* _self, AlifSizeT _n) { // 968
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listInplaceRepeatLockHeld((void*)_self, (int64_t)_n);
+#else
 	AlifSizeT inputSize = ALIFLIST_GET_SIZE(_self);
 	if (inputSize == 0 or _n == 1) {
 		return 0;
@@ -782,6 +791,7 @@ static AlifIntT listInplaceRepeat_lockHeld(AlifListObject* _self, AlifSizeT _n) 
 	alif_memoryRepeat((char*)items, sizeof(AlifObject*) * outputSize,
 		sizeof(AlifObject*) * inputSize);
 	return 0;
+#endif
 }
 
 static AlifObject* list_inplaceRepeat(AlifObject* _self, AlifSizeT n) { // 999

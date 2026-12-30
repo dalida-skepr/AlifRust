@@ -1350,6 +1350,42 @@ pub unsafe extern "C" fn alifRustRun_listIns1(
     0
 }
 
+/// `listInplaceRepeat_lockHeld(self, n)` — `أ *= ن`. صفر جسور جديدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listInplaceRepeatLockHeld(
+    self_: *mut c_void,
+    n: i64,
+) -> c_int {
+    ensure_list_layout();
+    let input_size = alifRustC_lsSizeGet(self_);
+    if input_size == 0 || n == 1 {
+        return 0;
+    }
+    if n < 1 {
+        alifRustC_lsListClear(self_);
+        return 0;
+    }
+    if input_size > i64::MAX / n {
+        return -1;
+    }
+    let output_size = input_size * n;
+    if alifRustC_lsListResize(self_, output_size) < 0 {
+        return -1;
+    }
+    let items = list_items(self_);
+    let mut j: i64 = 0;
+    while j < input_size {
+        alifRustC_lsRefcntAddN(*items.add(j as usize), n - 1);
+        j += 1;
+    }
+    alifRustC_lsMemRepeat(
+        items as *mut c_void,
+        output_size * core::mem::size_of::<P>() as i64,
+        input_size * core::mem::size_of::<P>() as i64,
+    );
+    0
+}
+
 /// `merge_init(ms, listSize, hasKeyFunc, lo)` — تهيئة حالة الفرز.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustRun_listMergeInit(
