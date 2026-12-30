@@ -1,0 +1,17 @@
+# The shape that catches a missing null-slot skip: a small LITERAL dict of four integer keys with
+# one deleted. The large integer-keyed dict in objdict08 covers growth and deletion but does not
+# reach the generic-entry branch with a hole; this one does, which is why both exist.
+د = {0: "ص", 1: "و", 2: "ث", 3: "ر"}
+احذف د[1]
+اطبع("طول:", طول(د))
+لكل ز في د.عناصر():
+	اطبع("زوج:", ز[0], ز[1])
+اطبع("احضر 1:", د.احضر(1, "غائب"))
+اطبع("احضر 2:", د[2])
+ه = {10: "ا", 20: "ب", 30: "ج", 40: "د"}
+احذف ه[10]
+احذف ه[30]
+اطبع("طول:", طول(ه))
+لكل ز في ه.عناصر():
+	اطبع("زوج:", ز[0], ز[1])
+اطبع("انتهى")

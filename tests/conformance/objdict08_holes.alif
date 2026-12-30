@@ -1,7 +1,9 @@
 # Integer keys with a hole in them: a deleted key must leave the length alone, must not answer a
 # lookup, and must be skipped by iteration while the rest keep their order. Then the first and last
 # keys go, the hole is refilled at the end, and the whole dict is emptied. A string-keyed dict is
-# the control, because it takes a different internal branch.
+# the control, because it takes a different internal branch. NOTE: this program builds the dict in a
+# loop, so it covers growth and deletion but does NOT reach the generic-entry branch with a hole -
+# the small literal case in objdict09_small_hole is the one that does.
 د = {}
 لكل ع في مدى(6):
 	د[ع] = ع * 10
