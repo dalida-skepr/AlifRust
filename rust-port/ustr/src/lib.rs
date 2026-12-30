@@ -3169,3 +3169,136 @@ mod utf8_ex_tests {
         );
     }
 }
+
+/// خطوة واحدة: تفكّ محرفًا واحدًا من `bytes[i..]`.
+/// عند النجاح (المحرف، الموضع التالي)، وعند الفشل (بداية التسلسل السيئ، رمز السبب).
+fn decode_step(bytes: &[u8], i: usize, errors: DecodeErrors) -> Result<(u32, usize), (usize, u32)> {
+    let end = bytes.len();
+    let ch = bytes[i] as u32;
+    if ch < 0x80 {
+        return Ok((ch, i + 1));
+    }
+    if errors == DecodeErrors::SurrogatePass
+        && end - i >= 3
+        && (bytes[i] & 0xF0) == 0xE0
+        && (bytes[i + 1] & 0xC0) == 0x80
+        && (bytes[i + 2] & 0xC0) == 0x80
+    {
+        let cp = (((bytes[i] as u32) & 0x0F) << 12)
+            | (((bytes[i + 1] as u32) & 0x3F) << 6)
+            | ((bytes[i + 2] as u32) & 0x3F);
+        if (0xD800..0xE000).contains(&cp) {
+            return Ok((cp, i + 3));
+        }
+    }
+    // نُعيد استعمال المفكّك الكامل على البقية: يتوقف عند أول خطأ أو نهاية.
+    match utf8_decode_ex(&bytes[i..], errors) {
+        Ok(units) => {
+            if units.is_empty() {
+                Err((i, 0))
+            } else {
+                Ok((units[0], i + 1))
+            }
+        }
+        Err((0, r)) => Err((i, r)),
+        Err((pos, _)) => Ok((0, i + pos)),
+    }
+}
+
+/// `surrogateescape` بمرور واحد: كل بايت غير صالح يصير `0xDC00 + البايت`.
+pub fn utf8_decode_ex_surrogateescape_fast(bytes: &[u8]) -> Vec<u32> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        match decode_step(bytes, i, DecodeErrors::Strict) {
+            Ok((cp, next)) => {
+                out.push(cp);
+                i = next;
+            }
+            Err((pos, _)) => {
+                out.push(0xDC00 + bytes[pos] as u32);
+                i = pos + 1;
+            }
+        }
+    }
+    out
+}
+
+/// السطح الخارجي: يُملأ مخزون يستدعيه ++C بـ`alifMem_dataAlloc`.
+/// `dest` فارغ: يُعاد العدد المطلوب من الوحدات. غير فارغ: تُكتب الوحدات ويُعاد عددها.
+/// الأخطاء: -1 حجم غير صالح، -2 فكّ فاشل (errpos وreason مضبوطان)، -3 نمط غير معروف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_decodeUTF8Ex(
+    s: *const u8,
+    size: i64,
+    dest: *mut u32,
+    errors: i32,
+    errpos: *mut i64,
+    reason: *mut i32,
+) -> i64 {
+    if size < 0 {
+        return -1;
+    }
+    let mode = match errors {
+        0 => DecodeErrors::Strict,
+        1 => DecodeErrors::SurrogateEscape,
+        2 => DecodeErrors::SurrogatePass,
+        _ => return -3,
+    };
+    let bytes = core::slice::from_raw_parts(s, size as usize);
+
+    // مرور أوّل بلا تخصيص: عدّ الوحدات فقط (أو الخطأ)، ثم يُحجز في ++C مرة واحدة.
+    if dest.is_null() {
+        let mut i = 0usize;
+        let mut n = 0i64;
+        while i < bytes.len() {
+            match mode {
+                DecodeErrors::SurrogateEscape => match decode_step(bytes, i, DecodeErrors::Strict) {
+                    Ok((_, next)) => {
+                        n += 1;
+                        i = next;
+                    }
+                    Err((pos, _)) => {
+                        n += 1;
+                        i = pos + 1;
+                    }
+                },
+                _ => match decode_step(bytes, i, mode) {
+                    Ok((_, next)) => {
+                        n += 1;
+                        i = next;
+                    }
+                    Err((pos, r)) => {
+                        if !errpos.is_null() {
+                            *errpos = pos as i64;
+                        }
+                        if !reason.is_null() {
+                            *reason = r as i32;
+                        }
+                        return -2;
+                    }
+                },
+            }
+        }
+        return n;
+    }
+
+    let units: Vec<u32> = match mode {
+        DecodeErrors::SurrogateEscape => utf8_decode_ex_surrogateescape_fast(bytes),
+        _ => match utf8_decode_ex(bytes, mode) {
+            Ok(u) => u,
+            Err((pos, r)) => {
+                if !errpos.is_null() {
+                    *errpos = pos as i64;
+                }
+                if !reason.is_null() {
+                    *reason = r as i32;
+                }
+                return -2;
+            }
+        },
+    };
+
+    core::ptr::copy_nonoverlapping(units.as_ptr(), dest, units.len());
+    units.len() as i64
+}
