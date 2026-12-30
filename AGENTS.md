@@ -1712,3 +1712,21 @@ The general form is worth running whenever a symbol's provider changes: list wha
 each platform's link resolves from where, and compare. A symbol one platform needs
 and the other does not is the shape of this bug, and it is cheaper to find by
 comparison than by a red build on the platform nobody is watching.
+
+## A symbol that exists and is still unresolved is a linkage question
+
+When the linker says "unresolved external symbol alifRustC_incref" it is showing
+you the name it wanted. The object may define the function perfectly well under a
+different name - C++-mangled, because the definition sat outside an `extern "C"`
+block.
+
+That is what happened when six definitions were restored at the end of
+`rust-port/ustr/bridges.cpp`: the file has one `extern "C" {` block near the top,
+and anything appended after its closing brace is outside it. Five of the six came
+back mangled and "missing"; the sixth, written `extern "C"` by habit, resolved.
+One symbol resolving and five not, from the same block, is the signature of this.
+
+So anything that adds a bridge definition answers for its linkage explicitly - on
+the definition or by placing it inside the block - rather than inheriting whatever
+the surrounding file does. And when a symbol looks missing, check the name in the
+object before adding a definition: the fix is often `extern "C"`, not new code.
