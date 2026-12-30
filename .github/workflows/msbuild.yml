@@ -518,7 +518,15 @@ jobs:
               continue
             }
             $exp = $f.FullName -replace '\.alif$', '.expected'
-            $out = & $bin $f.FullName 2>&1 | Out-String
+            # نفس ما يفعله لينكس حرفيًا: "$BIN" "$t" > "$outFile" 2>&1
+            # (scripts/run-tests.sh:152) - دمج على مستوى نظام التشغيل بترتيب
+            # الكتابة. PowerShell يعيد ترتيب سجلات stderr حين يدمجها بنفسه،
+            # فكانت رسائل الخطأ تظهر سطرًا متأخرًا عن المتوقع في ~130 سطرًا.
+            $outFile = [System.IO.Path]::GetTempFileName()
+            $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $f.FullName, $outFile
+            & cmd /c $cmdLine | Out-Null
+            $out = Get-Content $outFile -Raw
+            Remove-Item $outFile -Force -ErrorAction SilentlyContinue
             $want = Get-Content $exp -Raw
             # نفس تطبيع لينكس (scripts/run-tests.sh:86 norm): جذر المستودع يصير
             # <repo> والعناوين <addr>. بدونه تقارن الملفات المتوقعة <repo> بمسار
