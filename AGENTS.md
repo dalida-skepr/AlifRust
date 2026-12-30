@@ -1070,3 +1070,27 @@ x86_64-pc-windows-msvc`, then `cargo build --release --target
 x86_64-pc-windows-msvc`, and count the prefixes in the rlib. Before the fix the
 Windows rlib carried 488 exact `fs:[0]` reads; after it, 0 fs-prefixed loads and
 489 gs-prefixed ones.
+
+## A green gate on a warm clone proves nothing about a fresh one
+
+`main` was red in CI for two and a half hours and every lane reported green,
+because every lane ran its gate in a clone that already had generated artifacts -
+the frozen module headers, the object files, the Rust archives. The failure
+(`Frozen.cpp: FrozenModules/Importlib._bootstrap.h: No such file or directory`)
+cannot happen in a tree that has built before, so no amount of local green could
+see it. The commit that caused it was 164e347e and the ten runs after it all
+failed the same way.
+
+Two rules follow.
+
+- Every gate claim says which clone it ran in: **fresh** (a clone that has never
+  built) or **warm** (any clone with objects, headers or archives from an earlier
+  build). A warm green is evidence about your box, not about `main`.
+- A generated directory is not a generated file. A rule that decides "already
+  done" by testing whether a directory exists will skip in every fresh clone,
+  because committed files (`GetPath.h`, `README.md`) make the directory exist
+  before anything has been generated into it. Test for the artifact, or generate
+  unconditionally and let `cmp` keep the result stable.
+
+Before trusting a build claim on `main`, check the run, not the tree:
+`actions/workflows/<id>/runs?branch=main` and read the conclusion.
