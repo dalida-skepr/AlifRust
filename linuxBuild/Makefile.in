@@ -195,9 +195,26 @@ endif
 # Makefile's job, not something every caller has to remember to do first. A job
 # that ran make release without rust-port/build.sh used to fail with "cannot find
 # ../rust-port/ustr/target/release/libalif_ustr.a".
+# بناء كريت رست مع حارس صدأ الأرشيف.
+# cargo يرد «fresh» لأسباب لا تُرى من make: ملف .rs داخل مجلد الكريت لا يدخله
+# الـcrate، أو أرشيف من هدف/عَلم بناء آخر. حينها «ينجح» البناء والربط يأخذ
+# أرشيفًا قديمًا، والبصمة لا تتحرك - وهو أسوأ من فشل لأنه يُقرأ أخضر.
+# الحارس: إن كان مصدر أحدث من الأرشيف **ولم يتغيّر** الأرشيف بعد cargo، فافشل
+# وسمِّ الملف. هذا يمسك «cargo رد fresh» لا «cargo لم يُنادَ» فقط.
+define rust_build_guarded
+	@_a=$(2); _b=$$(stat -c %Y "$$_a" 2>/dev/null || echo 0); \
+	( cd $(1) && cargo build --release $(3) ) || exit 1; \
+	_n=$$(ls -t $(4) 2>/dev/null | head -1); \
+	if [ -n "$$_n" ] && [ "$$_n" -nt "$$_a" ] && [ "$$(stat -c %Y "$$_a" 2>/dev/null || echo 0)" = "$$_b" ]; then \
+		echo "FATAL: $$_a was not rebuilt by cargo although $$_n is newer." >&2; \
+		echo "  The crate does not compile that file, or this archive belongs to another target/profile. Refusing to link a stale archive." >&2; \
+		exit 1; \
+	fi
+endef
+
 $(USTR_LIBDIR)/libalif_ustr.a: $(wildcard $(USTR_DIR)/src/*.rs) $(USTR_DIR)/Cargo.toml
 	@echo "== cargo: ustr $(USTR_TARGET)"
-	@cd $(USTR_DIR) && cargo build --release $(if $(USTR_TARGET),--target $(USTR_TARGET),)
+	$(call rust_build_guarded,$(USTR_DIR),$(USTR_LIBDIR)/libalif_ustr.a,$(if $(USTR_TARGET),--target $(USTR_TARGET),),$(wildcard $(USTR_DIR)/src/*.rs) $(USTR_DIR)/Cargo.toml)
 
 $(USTR_DIR)/bridges.o: $(USTR_DIR)/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
@@ -258,7 +275,7 @@ endif
 $(OBJECTS_LIBDIR)/libalif_objects.a: $(wildcard $(OBJECTS_DIR)/src/*.rs) $(OBJECTS_DIR)/Cargo.toml
 	@if [ ! -f $(OBJECTS_DIR)/Cargo.toml ]; then \
 		echo "the objects crate is missing: $(OBJECTS_DIR)/Cargo.toml does not exist. Build with USE_RUST_OBJECTS=0 only if you mean the C++-only profile." >&2; exit 1; fi
-	@cd $(OBJECTS_DIR) && cargo build --release $(if $(OBJECTS_TARGET),--target $(OBJECTS_TARGET),)
+	$(call rust_build_guarded,$(OBJECTS_DIR),$(OBJECTS_LIBDIR)/libalif_objects.a,$(if $(OBJECTS_TARGET),--target $(OBJECTS_TARGET),),$(wildcard $(OBJECTS_DIR)/src/*.rs) $(OBJECTS_DIR)/Cargo.toml)
 
 # Derived like ustr: the crate's C++ side is whatever .cpp files it holds today,
 # and the tuple family made that more than two.
@@ -314,7 +331,7 @@ RUST_ALL_DEPS = \
 define rust_crate_rule
 $(RUSTPORT_DIR)/$(1)/target/$(CRATE_TARGETDIR)/libalif_$(2).a: $(wildcard $(RUSTPORT_DIR)/$(1)/src/*.rs) $(RUSTPORT_DIR)/$(1)/Cargo.toml
 	@echo "== cargo: $(1) $(RUST_TARGET)"
-	@cd $(RUSTPORT_DIR)/$(1) && cargo build --release $(if $(RUST_TARGET),--target $(RUST_TARGET),)
+	$(call rust_build_guarded,$(RUSTPORT_DIR)/$(1),$(RUSTPORT_DIR)/$(1)/target/$(CRATE_TARGETDIR)/libalif_$(2).a,$(if $(RUST_TARGET),--target $(RUST_TARGET),),$(wildcard $(RUSTPORT_DIR)/$(1)/src/*.rs) $(RUSTPORT_DIR)/$(1)/Cargo.toml)
 
 endef
 # ustr and types keep their own explicit rules above: the strings crate carries the
@@ -324,7 +341,7 @@ $(foreach _c,parser compiler eval cli modules,$(eval $(call rust_crate_rule,$(_c
 
 $(LEXER_LIBDIR)/libalif_lexer_abi.a: $(wildcard $(RUSTPORT_DIR)/abiport/src/*.rs) $(RUSTPORT_DIR)/abiport/Cargo.toml
 	@echo "== cargo: abiport $(RUST_TARGET)"
-	@cd $(RUSTPORT_DIR)/abiport && cargo build --release $(if $(RUST_TARGET),--target $(RUST_TARGET),)
+	$(call rust_build_guarded,$(RUSTPORT_DIR)/abiport,$(LEXER_LIBDIR)/libalif_lexer_abi.a,$(if $(RUST_TARGET),--target $(RUST_TARGET),),$(wildcard $(RUSTPORT_DIR)/abiport/src/*.rs) $(RUSTPORT_DIR)/abiport/Cargo.toml)
 
 # A configuration change must rebuild the objects.
 #
@@ -388,7 +405,7 @@ $(TYPES_DIR)/bridges.o: $(TYPES_DIR)/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 $(TYPES_LIBDIR)/libalif_types.a: $(wildcard $(TYPES_DIR)/src/*.rs) $(TYPES_DIR)/Cargo.toml
-	@cd $(TYPES_DIR) && cargo build --release $(if $(RUST_TARGET),--target $(RUST_TARGET),)
+	$(call rust_build_guarded,$(TYPES_DIR),$(TYPES_LIBDIR)/libalif_types.a,$(if $(RUST_TARGET),--target $(RUST_TARGET),),$(wildcard $(TYPES_DIR)/src/*.rs) $(TYPES_DIR)/Cargo.toml)
 
 # Cross builds are the one exception: the strings crate is built for the host, so
 # the android job cross-builds the crate for aarch64 (USTR_TARGET) and passes the
@@ -446,7 +463,7 @@ $(RUNTIME_DIR)/bridges.o: $(RUNTIME_DIR)/bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -DALIF_RUST_RUNTIME -c $< -o $@
 
 $(RUNTIME_LIBDIR)/libalif_runtime.a: $(wildcard $(RUNTIME_DIR)/src/*.rs) $(RUNTIME_DIR)/Cargo.toml
-	@cd $(RUNTIME_DIR) && cargo build --release $(if $(RUNTIME_TARGET),--target $(RUNTIME_TARGET),)
+	$(call rust_build_guarded,$(RUNTIME_DIR),$(RUNTIME_LIBDIR)/libalif_runtime.a,$(if $(RUNTIME_TARGET),--target $(RUNTIME_TARGET),),$(wildcard $(RUNTIME_DIR)/src/*.rs) $(RUNTIME_DIR)/Cargo.toml)
 # هذان الكائنان يحملان تعريفات ++C المحاطة بـ#ifndef ALIF_RUST_RUNTIME، فلا بد من
 # إعادة بنائهما في كل بناء بغضّ النظر عن العلم، وإلا بقي كائن قديم من البناء السابق
 # يمرّر المسار الآخر بصمت (خطأ ربط أو سلوك مختلط).
