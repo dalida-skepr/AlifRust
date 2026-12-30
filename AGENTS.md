@@ -250,6 +250,28 @@ The CLI series is separate: `scripts/run-cli-tests.sh <binary> [label]` runs `te
 `.expected` (the scripts are shell, not Alif programs, so `run-tests.sh` skips them), and `--record`
 rewrites the expectations from the binary given, which should be the C++ reference.
 
+### Where a `.expected` comes from
+
+A `.expected` file is the record of what the language does, and every gate compares against it, so its
+source is not a detail. It is generated from **the frozen reference binary**
+`/workspace/refd4d/linuxBuild/build/alif-reference`, md5 `164af019a7da7f60fb72d0c2d63d8c30`, built from
+`d4d5688c`, run through the same `norm` the runner uses (repo root becomes `<repo>`, hex addresses become
+`<addr>`). When that binary is absent, generate from a fresh C++ build of the current tree and say so in
+the commit message.
+
+**Never generate a `.expected` from a saved binary in the tree.** `alif-cpp-current` is a snapshot from
+2026-12-28 and it answers `{1: 2} == {1: 2}` with `خطأ` while both the frozen reference and the tree build
+answer `صح`. A `.expected` generated from it pins a behaviour the language no longer has, and no gate can
+catch that: the gate compares our build against the expectation, never the expectation against the
+reference.
+
+The one exception is a **deliberate divergence**: a program whose `.expected` is the correct behaviour
+while the reference is broken. It carries `deliberate` in the second column of
+`scripts/conformance_known_diffs.txt`, a written reason, and the record that explains it. `scripts/check-expected-source.sh`
+re-derives every `.expected` from the frozen reference and fails on any mismatch that is not recorded
+that way; run it after touching an expectation or a reference, and treat a mismatch it reports as a
+wrong pin, not a flaky test.
+
 `عيوب-الـ-C++-الأصلية.md` is the record of defects in the original C++ implementation: **eleven
 entries**, each with a minimal reproducer, the actual and expected result, the file and function at
 fault, and why the fault is in C++ rather than in the port. Entries 6-11 came from the library
