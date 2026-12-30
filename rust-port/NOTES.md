@@ -6868,3 +6868,21 @@ TOTAL **0.973**، لكن الكاناري `b1_nested` تحرّك **0.946**، أ�
 تُنفَّذ عند كل استدعاء من البرنامج. الدليل: تخريب دالة واحدة في Random وTime
 وCodecs غيّر خرج `mod02`/`mod03`/`mod04`، وهي «صفر نداء» في العدّاد.
 المقاس الصحيح: نداء، أو عنوان مأخوذ في قسم بيانات.
+
+## Two build traps that cost a window (2026-12-30)
+
+1. **`cargo build --release` missed a `sed` edit to `rust-port/objects/src/lib.rs`.** The
+   source on disk said `refLocal = 2` while the static library kept the `= 1` build: the
+   edit did not invalidate cargo's fingerprint, so the object stayed as it was and the
+   final binary kept its old hash. After editing Rust source, `touch` the file and confirm
+   `Compiling alif-objects` appears in the output before believing any measurement.
+2. **A sabotaged `linuxBuild/build/freezemodule` survives the restore.** The `frozen` target
+   only relinks it when it is missing (`test -x`), so a freezemodule built from sabotaged
+   Rust keeps crashing the freeze step long after the source is clean, and `make release`
+   fails with `freeze failed: GetPath` while `build/alif` still looks correct because the
+   link never ran. Delete `linuxBuild/build/freezemodule` after any sabotaged build, and
+   treat a build that ends in `Error 2` as "the binary you are about to measure is the
+   previous one", not as a green build.
+
+Both have the same shape as the header rule: the build system does not notice everything
+that changed, so prove the artifact moved (hash) rather than trusting that the build ran.
