@@ -7607,3 +7607,30 @@ UTF-8 → `wchar_t` ولا أنماط معالجة الخطأ.
 
 **وبهذا صار لـ`uStr_subScript` مساران من ثلاثة منقولين ومُبرهنين**، والثالث
 (خطوة = ١) تفويض إلى `alifUStr_subString` فيُقاس معها.
+
+## سدّ الرموز كشف أن `time_def.cpp` لا يُصرَّف على ويندوز (٣٠ ديسمبر)
+
+بعد أن أضافت لين البناء `modules/time_def.cpp` إلى `AlifCore` و`FreezeModule` (وهو
+الصح لسدّ الرموز)، صار المشروع يصرّفه - **وسقط التصريف**:
+
+```
+time_def.cpp(94,6):   error C3861: '_alifTime_asTimeSpec': identifier not found
+time_def.cpp(109,24): error C2065: 'CLOCK_MONOTONIC': undeclared identifier
+time_def.cpp(109,41): error C2065: 'TIMER_ABSTIME': undeclared identifier
+time_def.cpp(109,8):  error C3861: 'clock_nanosleep': identifier not found
+time_def.cpp(242,19): error C3861: 'timegm': identifier not found
+time_def.cpp(255,34): error C2039: 'tm_zone': is not a member of 'tm'
+time_def.cpp(276,21): error C2039: 'tm_gmtoff': is not a member of 'tm'
+```
+
+**وهذا يوضح حدّ الحارس على مستوى الرمز:** الحارس يثبت أن الملف موجود في القائمة،
+ولا يثبت أن الملف يُصرَّف على المنصة. **الاثنان لازمان ولا يُغني أحدهما عن الآخر.**
+
+**ولم أكتب الفروع الويندوزية عمياء.** التصحيح يحتاج بدائل: `timegm` ← `_mkgmtime`
+(واحد لواحد)، و`clock_nanosleep` ← مؤقّت انتظار (ليست واحدًا لواحد: الفرق بين
+مهلة مطلقة ومهلة نسبية يُخطئ فيه المرء بسهولة)، و`tm_zone`/`tm_gmtoff` تحت
+`HAVE_STRUCT_TM_TM_ZONE`. **الثلاثة تُتحقَّق ببناء ويندوز فقط، ولا يوجد MSVC هنا** -
+فكتابة كود يُصرَّف ويؤجّل خطأً بصمت أسوأ من بناء أحمر يقوله.
+
+**الطريق الآمن:** المرآة من المرجع - `source/Modules/TimeModule.cpp:209` تعرّف
+`timegm` بنفسها، فهي الجواب لسؤال «كيف يفعلها المرجع على هذه المنصة».
