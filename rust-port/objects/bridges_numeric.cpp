@@ -45,7 +45,7 @@ extern "C" {
 extern "C" {
 	AlifIntT alifRustC_objects_longIsNonNegativeCompact(AlifObject* _o) { return _alifLong_isNonNegativeCompact((AlifLongObject*)_o) ? 1 : 0; }
 	AlifIntT alifRustC_objects_longIsNegative(AlifObject* _o) { return _alifLong_isNegative((AlifLongObject*)_o) ? 1 : 0; }
-	AlifIntT alifRustC_objects_bitLength(uint64_t _x) { return alifBit_length((unsigned long)_x); }
+	AlifIntT alifRustC_objects_bitLength(uint64_t _x) { return alifBit_length((unsigned long long)_x); }
 }
 
 // LongObject.cpp, fourth slice: comparison and hashing. Two readers of the packed tag and

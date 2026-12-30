@@ -171,10 +171,52 @@ void alifRustC_ustrSetFirst4Byte(AlifObject* _o, uint32_t _ch) {
 	ALIFUSTR_4BYTE_DATA(_o)[0] = (AlifUCS4)_ch;
 }
 
+/* قراءة وكتابة خانة بموضعها: تمثيل لا منطق - الحلقة ونوع التمثيل في رست. */
+uint32_t alifRustC_ustrReadChar(AlifObject* _o, int64_t _i) {
+	return (uint32_t)ALIFUSTR_READ(ALIFUSTR_KIND(_o), ALIFUSTR_DATA(_o), (AlifSizeT)_i);
+}
+
+void alifRustC_ustrWriteChar(AlifObject* _o, int64_t _i, uint32_t _ch) {
+	ALIFUSTR_WRITE(ALIFUSTR_KIND(_o), ALIFUSTR_DATA(_o), (AlifSizeT)_i, (AlifUCS4)_ch);
+}
+
 /* ---- الإنشاء ---- */
 
 AlifObject* alifRustC_ustrNew(int64_t _len, uint32_t _maxChar) {
 	return alifUStr_new((AlifSizeT)_len, (AlifUCS4)_maxChar);
+}
+
+/* ---- إنشاء كائن نص جديد: القرار في رست والتخطيط هنا ---- */
+
+uint32_t alifRustC_ustrAsciiSize(void) { return (uint32_t)sizeof(AlifASCIIObject); }
+uint32_t alifRustC_ustrCompactSize(void) { return (uint32_t)sizeof(AlifCompactUStrObject); }
+
+/* تخصيص وتهيئة الرأس فقط. الحجم الكلي يصل محسوبًا من رست، فلا يُعاد حسابه هنا. */
+AlifObject* alifRustC_ustrAllocCompact(int64_t _size, int32_t _charSize, uint32_t _structSize) {
+	void* obj = alifMem_objAlloc((size_t)_structSize + (size_t)(_size + 1) * (size_t)_charSize);
+	if (obj == nullptr) {
+		return nullptr;
+	}
+	alifObject_init((AlifObject*)obj, &_alifUStrType_);
+	return (AlifObject*)obj;
+}
+
+/* حقول التخطيط: الطول والبصمة والحالة. لا قرار في هذه الدالة، ولا قراءة لغير ما تكتبه. */
+void alifRustC_ustrSetState(AlifObject* _o, int64_t _size, int32_t _kind, int32_t _ascii) {
+	AlifCompactUStrObject* u = (AlifCompactUStrObject*)_o;
+	/* الحقول مباشرة: ماكروات ALIFUSTR_LENGTH/HASH/STATE معرَّفة داخل UStrObject.cpp
+	   لا في الترويسة، فاستعمالها هنا لا يُصرَّف. */
+	u->base.length = (AlifSizeT)_size;
+	u->base.hash = -1;
+	u->base.state.interned = 0;
+	u->base.state.kind = (AlifUIntT)_kind;
+	u->base.state.compact = 1;
+	u->base.state.ascii = (AlifUIntT)_ascii;
+	u->base.state.staticallyAllocated = 0;
+	if (_ascii == 0) {
+		u->utf8 = nullptr;
+		u->utf8Length = 0;
+	}
 }
 
 AlifObject* alifRustC_ustrFromAscii(const char* _s, int64_t _len) {

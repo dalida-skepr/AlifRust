@@ -29,10 +29,17 @@ jobs:
       # يختلف بين LP64 وMSVC (تلف ذاكرة: ٤ بايتات تُكتب في خانة ٨). الفحص هنا يفشل
       # البناء - لا تحذير: إصلاح بلا حارس يرجع مع أول جسر جديد.
       - name: bridge guards (signatures, duplicates, widths)
+        # المسار من $GITHUB_WORKSPACE لا نسبيًا: مهنة linux-build مجلد عملها
+        # linuxBuild، فـ`scripts/...` نسبيًا يعني linuxBuild/scripts (تشغيل
+        # 52823402925: "can't open file .../linuxBuild/scripts/...").
         run: |
           set -eu
-          python3 scripts/check-bridge-signatures.py
-          python3 scripts/check-bridge-widths.py
+          python3 "$GITHUB_WORKSPACE/scripts/check-bridge-signatures.py"
+          # الحارس يفحص نفسه أولًا على مدخل فاسد متعمّد: حارس لم يفشل على مخالفة
+          # معروفة ليس حارسًا. الكاشف الجديد (c_long/c_ulong في توقيع رست) كان
+          # أعمى عن نصف الشجرة قبل 8f33d677، و`--selftest` هو ما يمنع رجوع العمى.
+          python3 "$GITHUB_WORKSPACE/scripts/check-bridge-widths.py" --selftest
+          python3 "$GITHUB_WORKSPACE/scripts/check-bridge-widths.py"
 
       - name: install Rust ${{ env.RUST_TOOLCHAIN }}
         uses: dtolnay/rust-toolchain@master

@@ -72,7 +72,11 @@ AlifObject* alifRustC_longFromLong(int64_t _v) {
 }
 
 AlifObject* alifRustC_longFromUnsignedLong(uint64_t _v) {
-	return alifLong_fromUnsignedLong((unsigned long)_v);
+	/* نفس فخّ الشقيق أعلاه، من الجهة غير الموقّعة: `(unsigned long)_v` يُقصّ إلى
+	   ٣٢ بت على MSVC. كشفه mod01_math: ٢٠! رجع 2192834560 = ٢٠! بقيّة ٢^٣٢، وهو
+	   الصحيح على لينكس. الجدول في رست `[u64; 21]` كامل (المرجع ++C يحرسه بـ
+	   `#if SIZEOF_LONG >= 8`)، فالقصّ هنا لا هناك. */
+	return alifLong_fromUnsignedLongLong((unsigned long long)_v);
 }
 
 AlifObject* alifRustC_longFromDouble(double _v) {
@@ -286,7 +290,7 @@ int alifRustC_moduleAddType(AlifObject* _module, AlifObject* _type) {
 /* ---- متفرقات ---- */
 
 int alifRustC_bitLength(uint64_t _v) {
-	return (int)alifBit_length((unsigned long)_v);
+	return (int)alifBit_length((unsigned long long)_v);
 }
 
 int alifRustC_errno(void) {

@@ -1,0 +1,18 @@
+--- unknown_flag
+exit: 1
+stdout:
+<eof>
+stderr:
+unknown-flag: present
+usage: present
+help-hint: present
+<eof>
+--- unknown_flag_before_file
+exit: 1
+stdout:
+<eof>
+stderr:
+unknown-flag: present
+usage: present
+help-hint: present
+<eof>

@@ -417,7 +417,7 @@ AlifIntT _alifLong_sign(AlifObject* _vv) { // 772
 static AlifIntT bit_lengthDigit(digit _x) { // 813
 	static_assert(ALIFLONG_SHIFT <= sizeof(unsigned long) * 8,
 		"الرقم أكبر من قيمة unsigned long");
-	return alifBit_length((unsigned long)_x);
+	return alifBit_length((unsigned long long)_x);
 }
 
 extern "C" int64_t alifRustLong_numBits(AlifObject*);
@@ -1065,40 +1065,18 @@ unsigned long long alifLong_asUnsignedLongLongMask(AlifObject* _op) { // 1612
     } while(0)
 
 
-static digit v_iadd(digit* _x, AlifSizeT _m, digit* _y, AlifSizeT _n) { // 1830
-	AlifSizeT i_{};
-	digit carry = 0;
+extern "C" digit alifRustLong_vIadd(digit*, AlifSizeT, const digit*, AlifSizeT);
 
-	for (i_ = 0; i_ < _n; ++i_) {
-		carry += _x[i_] + _y[i_];
-		_x[i_] = carry & ALIFLONG_MASK;
-		carry >>= ALIFLONG_SHIFT;
-	}
-	for (; carry and i_ < _m; ++i_) {
-		carry += _x[i_];
-		_x[i_] = carry & ALIFLONG_MASK;
-		carry >>= ALIFLONG_SHIFT;
-	}
-	return carry;
+static digit v_iadd(digit* _x, AlifSizeT _m, digit* _y, AlifSizeT _n) { // 1830
+	// شوّاظ إلى alifRustLong_vIadd (رست).
+	return alifRustLong_vIadd(_x, _m, _y, _n);
 }
 
-static digit v_isub(digit* _x, AlifSizeT _m, digit* _y, AlifSizeT _n) { // 1856
-	AlifSizeT i_{};
-	digit borrow = 0;
+extern "C" digit alifRustLong_vIsub(digit*, AlifSizeT, const digit*, AlifSizeT);
 
-	for (i_ = 0; i_ < _n; ++i_) {
-		borrow = _x[i_] - _y[i_] - borrow;
-		_x[i_] = borrow & ALIFLONG_MASK;
-		borrow >>= ALIFLONG_SHIFT;
-		borrow &= 1;            /* keep only 1 sign bit */
-	}
-	for (; borrow and i_ < _m; ++i_) {
-		borrow = _x[i_] - borrow;
-		_x[i_] = borrow & ALIFLONG_MASK;
-		borrow >>= ALIFLONG_SHIFT;
-		borrow &= 1;
-	}
-	return borrow;
+static digit v_isub(digit* _x, AlifSizeT _m, digit* _y, AlifSizeT _n) { // 1856
+	// شوّاظ إلى alifRustLong_vIsub (رست).
+	return alifRustLong_vIsub(_x, _m, _y, _n);
 }
 
 static digit v_lShift(digit* _z, digit* _a, AlifSizeT _m, AlifIntT _d) { // 1882

@@ -1,0 +1,8 @@
+--- file
+exit: 0
+stdout:
+سطر أول
+5
+<eof>
+stderr:
+<eof>

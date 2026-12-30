@@ -1,0 +1,5 @@
+# قصّ معامل ٦٤ بت إلى long/unsigned long داخل جسم الجسر، بعدده وسببه.
+# الحارس scripts/check-bridge-widths.py: العدد لا يزيد، وأي موضع جديد يُسقط الفحص.
+# الجسم يُقرأ بقوسه المطابق لا بنافذة ثابتة: نافذة ١٢٠٠ حرف قرأت الدالة اللي بعدها
+# فأشارت على `alifRustC_Main_alifList_new` وهي سليمة (alifList_new يأخذ AlifSizeT).
+rust-port/modules/time_def.cpp 1 alifRustC_clockNanosleepAbs: tv_nsec < ١e٩ دائمًا، لا قصّ
