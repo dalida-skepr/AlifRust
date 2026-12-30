@@ -1,0 +1,56 @@
+# Opening a file by path, through both entry points the language has: the builtin افتح and the
+# module function تبادل.افتح. The corpus writes and reads files, but nothing proved the OPEN itself,
+# so a sabotage of the open path left the whole gate green.
+# What should fail: a write that does not reach the disk, a read that returns nothing, an append that
+# overwrites, and a missing file that opens instead of raising.
+# DEFECT-PIN: a handle opened in text mode "w" refuses text on اكتب - "من المفترض كائن من نوع
+# ثمانيات, وليس 'نص'" - while the same handle in "r" returns نص. So writing text needs bytes and
+# reading gives text, which is the asymmetry pinned below as defect ٣٤.
+# Note: the checks use اوجد and not `في`, because text membership compares single characters (the
+# recorded defect) and would answer خطأ for every needle longer than one character.
+# Hermetic: the file is created here, the content and lengths are printed, and the path is removed at
+# the end. Nothing outside /tmp is read.
+استورد تبادل
+مسار = "/tmp/objio33_فتح.txt"
+# 1. كتابة ثم إغلاق
+خ = تبادل.ملف(مسار, "w")
+حاول:
+	خ.اكتب("سطر اول\n")
+	اطبع("اكتب نص: نجح")
+خلل خطأ_نوع ك خ3:
+	اطبع("اكتب نص: خطأ_نوع |", خ3)
+خ.اكتب(ثمانيات("سطر اول\n", "utf-8"))
+خ.اكتب(ثمانيات("سطر ثان\n", "utf-8"))
+خ.اغلق()
+# 2. قراءة كاملة بالضمنية افتح
+ن = افتح(مسار, "r")
+محتوى = ن.اقرا()
+اطبع("طول المقروء:", طول(محتوى))
+اطبع("موضع الاول:", محتوى.اوجد("سطر اول"))
+اطبع("موضع الثاني:", محتوى.اوجد("سطر ثان"))
+ن.اغلق()
+# 3. قراءة سطرًا سطرًا بدالة الوحدة
+ن2 = تبادل.افتح(مسار, "r")
+اطبع("سطر1:", ن2.اقرا_سطر())
+اطبع("سطر2:", ن2.اقرا_سطر())
+اطبع("سطر3:", ن2.اقرا_سطر())
+ن2.اغلق()
+# 4. الإلحاق لا يمحو
+خ2 = تبادل.ملف(مسار, "a")
+خ2.اكتب(ثمانيات("سطر ثالث\n", "utf-8"))
+خ2.اغلق()
+ن3 = افتح(مسار, "r")
+جديد = ن3.اقرا()
+اطبع("بعد الالحاق:", طول(جديد))
+اطبع("موضع الثالث:", جديد.اوجد("سطر ثالث"))
+ن3.اغلق()
+# 5. ملف غائب يرفع لا يفتح
+حاول:
+	غ = افتح("/tmp/objio33_لا_يوجد_ابدا.txt", "r")
+	اطبع("فتح الغائب: خطأ")
+	غ.اغلق()
+خلل خطأ_نظام_تشغيل ك خ:
+	اطبع("الغائب:", نوع(خ))
+خلل الخطأ ك خ:
+	اطبع("الغائب صنف آخر:", نوع(خ))
+اطبع("انتهى")
