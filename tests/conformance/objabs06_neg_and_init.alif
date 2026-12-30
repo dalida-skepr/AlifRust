@@ -1,0 +1,25 @@
+# Two slots a class can really reach: __سالب__ (unary minus) and __تهيئة__ (the constructor, with a
+# default argument). The third, __نص__, is defined in the dunder map and named in this class, and
+# still does not run - the object prints its default representation instead (defect ٣٢). That line
+# is a DEFECT-PIN: the expected output is the wrong one, and it changes the day __نص__ is wired.
+# What should fail: a unary minus that ignores the class slot, a constructor that ignores its
+# arguments or its default, and a __نص__ that starts working without the record being updated.
+صنف ع:
+	دالة __سالب__(ذاتي):
+		ارجع "سالب"
+	دالة __نص__(ذاتي):
+		ارجع "ع-نص"
+اطبع(-ع())
+اطبع(نص(ع()))
+صنف كك:
+	دالة __تهيئة__(ذاتي, أ, ب=5):
+		ذاتي.أ = أ
+		ذاتي.ب = ب
+س = كك(1)
+اطبع(س.أ, س.ب)
+ص = كك(2, 3)
+اطبع(ص.أ, ص.ب)
+حاول:
+	كك()
+خلل الخطأ ك خ:
+	اطبع("بلا وسائط:", نوع(خ), "|", نص(خ))
