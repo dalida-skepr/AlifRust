@@ -25,6 +25,8 @@ int32_t alifRustRun_astFoldTuple(void*, void*, void*);
 int32_t alifRustRun_astFoldSubScr(void*, void*, void*);
 int32_t alifRustRun_astFoldExpr(void*, void*, void*);
 int32_t alifRustRun_astFoldStmt(void*, void*, void*);
+int32_t alifRustRun_astFoldMod(void*, void*, void*);
+int32_t alifRustRun_astFoldBody(void*, void*, void*);
 }
 #endif
 
@@ -216,6 +218,18 @@ extern "C" void* alifRustC_astNumOr(void* _a, void* _b) { return (void*)alifNumb
 extern "C" void* alifRustC_astNumXor(void* _a, void* _b) { return (void*)alifNumber_xor((AlifObject*)_a, (AlifObject*)_b); }
 extern "C" void* alifRustC_astNumAnd(void* _a, void* _b) { return (void*)alifNumber_and((AlifObject*)_a, (AlifObject*)_b); }
 extern "C" void* alifRustC_astNumFloorDiv(void* _a, void* _b) { return (void*)alifNumber_floorDivide((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astDocString(void* _seq) { return (void*)alifAST_getDocString((ASDLStmtSeq*)_seq); }
+extern "C" void alifRustC_astSeqSetSize(void* _s, int64_t _n) { ((ASDLStmtSeq*)_s)->size = (AlifSizeT)_n; }
+extern "C" void* alifRustC_astNewExprSeq(int64_t _n, void* _ctx) { return (void*)alifNew_exprSeq((AlifSizeT)_n, (AlifASTMem*)_ctx); }
+extern "C" void* alifRustC_astJoinedStr(void* _v, int32_t _l, int32_t _c, int32_t _el, int32_t _ec, void* _ctx) {
+	return (void*)alifAST_joinedStr((ASDLExprSeq*)_v, _l, _c, _el, _ec, (AlifASTMem*)_ctx);
+}
+extern "C" int32_t alifRustC_astStmtLine(void* _s) { return ((StmtTy)_s)->lineNo; }
+extern "C" int32_t alifRustC_astStmtCol(void* _s) { return ((StmtTy)_s)->colOffset; }
+extern "C" int32_t alifRustC_astStmtEndLine(void* _s) { return ((StmtTy)_s)->endLineNo; }
+extern "C" int32_t alifRustC_astStmtEndCol(void* _s) { return ((StmtTy)_s)->endColOffset; }
+extern "C" void* alifRustC_astStmtExprVal(void* _s) { return (void*)((StmtTy)_s)->V.expression.val; }
+extern "C" void alifRustC_astStmtSetExprVal(void* _s, void* _v) { ((StmtTy)_s)->V.expression.val = (ExprTy)_v; }
 extern "C" AlifIntT alifRustC_astFoldBody(void* _seq, void* _ctx, void* _st) {
 	return astFold_body((ASDLStmtSeq*)_seq, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
 }
@@ -947,7 +961,8 @@ static AlifIntT stmtSeq_removeItem(ASDLStmtSeq* _stmts, AlifSizeT _idx) { // 676
 }
 
 
-static AlifIntT astFold_body(ASDLStmtSeq* _stmts,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT astFold_body_cpp(ASDLStmtSeq* _stmts,
 	AlifASTMem* _ctx, AlifASTOptimizeState* _state) { // 690
 	AlifIntT docstring = alifAST_getDocString(_stmts) != nullptr;
 	if (docstring and (_state->optimize >= 2)) {
@@ -975,9 +990,19 @@ static AlifIntT astFold_body(ASDLStmtSeq* _stmts,
 	}
 	return 1;
 }
+#endif
+
+static AlifIntT astFold_body(ASDLStmtSeq* _stmts, AlifASTMem* _ctx, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldBody((void*)_stmts, (void*)_ctx, (void*)_state);
+#else
+	return astFold_body_cpp(_stmts, _ctx, _state);
+#endif
+}
 
 
-static AlifIntT astfold_mod(ModuleTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT astfold_mod_cpp(ModuleTy _node,
 	AlifASTMem* _ctx, AlifASTOptimizeState* _state) { // 699
 	switch (_node->type) {
 	case ModK_::ModuleK:
@@ -996,6 +1021,15 @@ static AlifIntT astfold_mod(ModuleTy _node,
 		// compilation nodes are added without being handled here
 	}
 	return 1;
+}
+#endif
+
+static AlifIntT astfold_mod(ModuleTy _node, AlifASTMem* _ctx, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldMod((void*)_node, (void*)_ctx, (void*)_state);
+#else
+	return astfold_mod_cpp(_node, _ctx, _state);
+#endif
 }
 
 
