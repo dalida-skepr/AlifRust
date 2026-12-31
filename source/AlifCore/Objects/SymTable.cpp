@@ -2077,3 +2077,57 @@ extern "C" AlifIntT _alifSymtable_ustrEqualToUTF8(AlifObject* _uStr, const char*
 extern "C" AlifIntT _alifSymtable_visitKeyword(AlifSymTable* _st, KeywordTy _k) {
 	return symtable_visitKeyword(_st, _k);
 }
+
+// ---- طبقة وصول لزائر البيانات في رست ----
+// الحقول والماكروات (ALIF_ID/ALIF_STR/ALIF_DECREF/SET_ERROR_LOCATION) تبقى هنا،
+// والمنطق ينتقل إلى symtable.rs. كل دالة هنا غلاف بلا منطق زائر.
+extern "C" AlifIntT _alifSymtable_visitTypeParam(AlifSymTable* _st, TypeParamTy _tp) {
+	return symtable_visitTypeParam(_st, _tp);
+}
+extern "C" AlifIntT _alifSymtable_visitAlias(AlifSymTable* _st, AliasTy _a) {
+	return symtable_visitAlias(_st, _a);
+}
+extern "C" AlifIntT _alifSymtable_visitExcepthandler(AlifSymTable* _st, ExcepthandlerTy _eh) {
+	return symtable_visitExcepthandler(_st, _eh);
+}
+extern "C" AlifIntT _alifSymtable_visitWithItem(AlifSymTable* _st, WithItemTy _item) {
+	return symtable_visitWithItem(_st, _item);
+}
+extern "C" AlifIntT _alifSymtable_getDocString(void* _seq) {
+	return alifAST_getDocString((ASDLStmtSeq*)_seq) != nullptr;
+}
+extern "C" void* _alifSymtable_getPrivate(AlifSymTable* _st) { return (void*)_st->private_; }
+extern "C" void _alifSymtable_setPrivate(AlifSymTable* _st, void* _v) { _st->private_ = (AlifObject*)_v; }
+extern "C" AlifIntT _alifSymtable_newMangledNames(AlifSymTable* _st) {
+	_st->cur->mangledNames = alifSet_new(nullptr);
+	return _st->cur->mangledNames ? 1 : 0;
+}
+extern "C" void _alifSymtable_setHasDocstring(AlifSymTable* _st, AlifIntT _v) { _st->cur->hasDocstring = _v ? 1u : 0u; }
+extern "C" void _alifSymtable_setReturnsValue(AlifSymTable* _st, AlifIntT _v) { _st->cur->returnsValue = _v ? 1u : 0u; }
+extern "C" void _alifSymtable_setCanSeeClassScope(AlifSymTable* _st, AlifIntT _v) { _st->cur->canSeeClassScope = _v ? 1u : 0u; }
+extern "C" AlifIntT _alifSymtable_curType(AlifSymTable* _st) { return (AlifIntT)_st->cur->type; }
+extern "C" void* _alifSymtable_idTypeParams(void) { return (void*)&ALIF_ID(__typeParams__); }
+extern "C" void* _alifSymtable_strTypeParams(void) { return (void*)&ALIF_STR(TypeParams); }
+extern "C" void* _alifSymtable_idClassDict(void) { return (void*)&ALIF_ID(__classDict__); }
+extern "C" void _alifSymtable_decref(void* _o) { ALIF_DECREF((AlifObject*)_o); }
+
+// رسائل GlobalK/NonlocalK: النصوص وموضع الخطأ ماكروات هنا، فالاختيار هنا أيضًا.
+extern "C" AlifIntT _alifSymtable_scopeError(AlifSymTable* _st, int64_t _cur,
+		AlifObject* _name, AlifSourceLocation _loc, AlifIntT _isGlobal) {
+	const char* msg;
+	if (_cur & DEF_PARAM) {
+		msg = _isGlobal ? GLOBAL_PARAM : NONLOCAL_PARAM;
+	}
+	else if (_cur & USE) {
+		msg = _isGlobal ? GLOBAL_AFTER_USE : NONLOCAL_AFTER_USE;
+	}
+	else if (_cur & DEF_ANNOT) {
+		msg = _isGlobal ? GLOBAL_ANNOT : NONLOCAL_ANNOT;
+	}
+	else {
+		msg = _isGlobal ? GLOBAL_AFTER_ASSIGN : NONLOCAL_AFTER_ASSIGN;
+	}
+	alifErr_format(_alifExcSyntaxError_, msg, _name);
+	SET_ERROR_LOCATION(_st->fileName, _loc);
+	return 0;
+}

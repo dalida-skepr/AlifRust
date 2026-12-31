@@ -139,6 +139,45 @@ AlifIntT _alifSymtable_enterBlockAt(AlifSymTable*, AlifObject*, BlockType_, void
 AlifSTEntryObject* _alifSymtable_steNewAt(AlifSymTable*, AlifObject*, BlockType_, void*);
 AlifIntT _alifSymtable_recordDirectiveAt(AlifSymTable*, AlifObject*, void*);
 
+// طبقة وصول زائر البيانات (تُعرَّف في SymTable.cpp).
+AlifIntT _alifSymtable_visitTypeParam(AlifSymTable*, TypeParamTy);
+AlifIntT _alifSymtable_visitAlias(AlifSymTable*, AliasTy);
+AlifIntT _alifSymtable_visitExcepthandler(AlifSymTable*, ExcepthandlerTy);
+AlifIntT _alifSymtable_visitWithItem(AlifSymTable*, WithItemTy);
+AlifIntT _alifSymtable_getDocString(void*);
+void* _alifSymtable_getPrivate(AlifSymTable*);
+void _alifSymtable_setPrivate(AlifSymTable*, void*);
+AlifIntT _alifSymtable_newMangledNames(AlifSymTable*);
+void _alifSymtable_setHasDocstring(AlifSymTable*, AlifIntT);
+void _alifSymtable_setReturnsValue(AlifSymTable*, AlifIntT);
+void _alifSymtable_setCanSeeClassScope(AlifSymTable*, AlifIntT);
+AlifIntT _alifSymtable_curType(AlifSymTable*);
+void* _alifSymtable_idTypeParams(void);
+void* _alifSymtable_strTypeParams(void);
+void* _alifSymtable_idClassDict(void);
+void _alifSymtable_decref(void*);
+AlifIntT _alifSymtable_scopeError(AlifSymTable*, int64_t, AlifObject*, AlifSourceLocation, AlifIntT);
+
+int64_t alifRustC_symtableVisitTypeParam(void* _st, void* _tp) { return (int64_t)_alifSymtable_visitTypeParam((AlifSymTable*)_st, (TypeParamTy)_tp); }
+int64_t alifRustC_symtableVisitAlias(void* _st, void* _a) { return (int64_t)_alifSymtable_visitAlias((AlifSymTable*)_st, (AliasTy)_a); }
+int64_t alifRustC_symtableVisitExcepthandler(void* _st, void* _eh) { return (int64_t)_alifSymtable_visitExcepthandler((AlifSymTable*)_st, (ExcepthandlerTy)_eh); }
+int64_t alifRustC_symtableVisitWithItem(void* _st, void* _it) { return (int64_t)_alifSymtable_visitWithItem((AlifSymTable*)_st, (WithItemTy)_it); }
+int64_t alifRustC_symtableGetDocString(void* _seq) { return (int64_t)_alifSymtable_getDocString(_seq); }
+void* alifRustC_symtableGetPrivate(void* _st) { return _alifSymtable_getPrivate((AlifSymTable*)_st); }
+void alifRustC_symtableSetPrivate(void* _st, void* _v) { _alifSymtable_setPrivate((AlifSymTable*)_st, _v); }
+int64_t alifRustC_symtableNewMangledNames(void* _st) { return (int64_t)_alifSymtable_newMangledNames((AlifSymTable*)_st); }
+void alifRustC_steSetHasDocstring(void* _st, int64_t _v) { _alifSymtable_setHasDocstring((AlifSymTable*)_st, (AlifIntT)_v); }
+void alifRustC_steSetReturnsValue(void* _st, int64_t _v) { _alifSymtable_setReturnsValue((AlifSymTable*)_st, (AlifIntT)_v); }
+void alifRustC_steSetCanSeeClassScope(void* _st, int64_t _v) { _alifSymtable_setCanSeeClassScope((AlifSymTable*)_st, (AlifIntT)_v); }
+int64_t alifRustC_steCurType(void* _st) { return (int64_t)_alifSymtable_curType((AlifSymTable*)_st); }
+void* alifRustC_idTypeParams(void) { return _alifSymtable_idTypeParams(); }
+void* alifRustC_strTypeParams(void) { return _alifSymtable_strTypeParams(); }
+void* alifRustC_idClassDict(void) { return _alifSymtable_idClassDict(); }
+void alifRustC_decref(void* _o) { _alifSymtable_decref(_o); }
+int64_t alifRustC_symtableScopeError(void* _st, int64_t _cur, void* _name, const void* _loc, int64_t _isGlobal) {
+	return (int64_t)_alifSymtable_scopeError((AlifSymTable*)_st, _cur, (AlifObject*)_name, *(const AlifSourceLocation*)_loc, (AlifIntT)_isGlobal);
+}
+
 // ما ينادي عليه `symtable_visitExpr` ولا جسر له بعد.
 AlifIntT _alifSymtable_addDefCtx(AlifSymTable*, AlifObject*, AlifIntT, AlifSourceLocation, ExprContext_);
 AlifIntT _alifSymtable_visitArguments(AlifSymTable*, ArgumentsTy);
