@@ -183,10 +183,6 @@ const char* alifRustC_bytesAsString(AlifObject* _bytes) {
 	return ALIFBYTES_AS_STRING(_bytes);
 }
 
-int64_t alifRustC_bytesSize(AlifObject* _bytes) {
-	return (int64_t)ALIFBYTES_GET_SIZE(_bytes);
-}
-
 AlifObject* alifRustC_bytesFromStringAndSize(const char* _s, int64_t _len) {
 	return alifBytes_fromStringAndSize(_s, (AlifSizeT)_len);
 }
