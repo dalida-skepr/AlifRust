@@ -8749,3 +8749,5 @@ CellObject ١ · DescrObject ١ · MethodObject ١ · TypeObject ١**.
 
 إعادة الإرجاع: الملفات الثلاثة إلى `2df6c6a1^`. والبناء بعدها يجب أن يعطي بصمة
 `97477823bbb9db1071803ba488d9b256` وحجم 8,407,968 بايت - أي ثنائي بوابة `4a045a37` نفسه.
+
+**قرار نهائي، ليس بندًا مفتوحًا:** التعليقات غير موصولة من اللغة في هذا المحلّل (كل `Arg` بـ`annotation=nullptr`، و`returns=nullptr` في `functionDef`/`asyncFunctionDef`). لا يُعاد نقل `visitAnnotations` إلى رست قبل أن يصبح للمحلّل إنتاجٌ للتعليقات.
