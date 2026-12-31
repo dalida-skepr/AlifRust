@@ -2693,28 +2693,23 @@ AlifIntT alifUStr_fsDecoder(AlifObject* _arg, void* _addr) { // 4138
 
 static AlifIntT uStr_fillUTF8(AlifObject*); // 4164
 
+/* ---- جسور UTF-8: uStr_fillUTF8 ساكنة هنا، والماكروان يُقرآن من موضعهما ---- */
+
+extern "C" int32_t alifRustC_ustrFillUTF8(AlifObject*);
+int32_t alifRustC_ustrFillUTF8(AlifObject* _o) { return (int32_t)uStr_fillUTF8(_o); }
+
+extern "C" int64_t alifRustC_ustrUTF8Length(AlifObject*);
+int64_t alifRustC_ustrUTF8Length(AlifObject* _o) { return (int64_t)ALIFUSTR_UTF8_LENGTH(_o); }
+
+extern "C" const char* alifRustC_ustrUTF8(AlifObject*);
+const char* alifRustC_ustrUTF8(AlifObject* _o) { return ALIFUSTR_UTF8(_o); }
+
+extern "C" const char* alifRustUStr_asUTF8AndSize(AlifObject*, AlifSizeT*); // rust-port/ustr/src/lib.rs
+
 const char* alifUStr_asUTF8AndSize(AlifObject* _uStr, AlifSizeT* _pSize) { // 4167
-	if (!ALIFUSTR_CHECK(_uStr)) {
-		//alifErr_badArgument();
-		if (_pSize) {
-			*_pSize = -1;
-		}
-		return nullptr;
-	}
-
-	if (ALIFUSTR_UTF8(_uStr) == nullptr) {
-		if (uStr_fillUTF8(_uStr) == -1) {
-			if (_pSize) {
-				*_pSize = -1;
-			}
-			return nullptr;
-		}
-	}
-
-	if (_pSize) {
-		*_pSize = ALIFUSTR_UTF8_LENGTH(_uStr);
-	}
-	return ALIFUSTR_UTF8(_uStr);
+	/* المنطق في رست: فحص النوع، وملء UTF-8 عند غيابه، وحجمه.
+	   مُبرهن بتخريب الحجم (-١): أسقط كل برامج الشريحة قبل النقل. */
+	return alifRustUStr_asUTF8AndSize(_uStr, _pSize);
 }
 
 const char* alifUStr_asUTF8(AlifObject* _uStr) { // 4193
