@@ -979,3 +979,29 @@ extern "C" {
 		_alifObject_setAttributeErrorContext((AlifObject*)_v, (AlifObject*)_name);
 	}
 }
+
+// ===== نقل alifObject_getOptionalAttr =====
+// الدالة تقارن فتحة `getAttro` بعناوين دوال ++C بعينها، فالثلاثة تُعرَّض هنا كعناوين
+// لا كنداءات - والمقارنة نفسها تبقى في رست.
+AlifObject* _alifObject_genericGetAttrWithDict(AlifObject*, AlifObject*, AlifObject*, AlifIntT);
+AlifObject* _alifType_getAttroImpl(AlifTypeObject*, AlifObject*, AlifIntT*);
+AlifObject* alifModule_getAttroImpl(AlifModuleObject*, AlifObject*, AlifIntT);
+
+extern "C" {
+	void* alifRustC_objects_genericGetAttrAddr(void) { return (void*)alifObject_genericGetAttr; }
+	void* alifRustC_objects_typeGetAttroAddr(void) { return (void*)_alifType_getAttro; }
+	void* alifRustC_objects_moduleGetAttroAddr(void) { return (void*)alifModule_getAttro; }
+	void* alifRustC_objects_genericGetAttrWithDict(void* _v, void* _name, void* _dict, AlifIntT _sup) {
+		return (void*)_alifObject_genericGetAttrWithDict((AlifObject*)_v, (AlifObject*)_name,
+			(AlifObject*)_dict, _sup);
+	}
+	void* alifRustC_objects_typeGetAttroImpl(void* _v, void* _name, AlifIntT* _sup) {
+		return (void*)_alifType_getAttroImpl((AlifTypeObject*)_v, (AlifObject*)_name, _sup);
+	}
+	void* alifRustC_objects_moduleGetAttroImpl(void* _v, void* _name, AlifIntT _sup) {
+		return (void*)alifModule_getAttroImpl((AlifModuleObject*)_v, (AlifObject*)_name, _sup);
+	}
+	AlifIntT alifRustC_objects_exceptionMatchesAttributeError(void) {
+		return alifErr_exceptionMatches(_alifExcAttributeError_);
+	}
+}

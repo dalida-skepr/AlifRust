@@ -372,69 +372,12 @@ AlifObject* alifObject_getAttr(AlifObject* _v, AlifObject* _name) { // 1204
 	return (AlifObject*)alifRustObjects_getAttr((void*)_v, (void*)_name);
 }
 
+extern "C" AlifIntT alifRustObjects_getOptionalAttr(void*, void*, void**);
+
+// قراءة الصفة الاختيارية انتقلت إلى رست فوق مرآة النوع. غلاف فقط.
 AlifIntT alifObject_getOptionalAttr(AlifObject* _v,
 	AlifObject* _name, AlifObject** _result) { // 1238
-	AlifTypeObject* tp_ = ALIF_TYPE(_v);
-
-	if (!ALIFUSTR_CHECK(_name)) {
-		alifErr_format(_alifExcTypeError_,
-			"اسم الصفة يجب أن يكون نص, وليس '%.200s'",
-			ALIF_TYPE(_name)->name);
-		*_result = nullptr;
-		return -1;
-	}
-
-	if (tp_->getAttro == alifObject_genericGetAttr) {
-		*_result = _alifObject_genericGetAttrWithDict(_v, _name, nullptr, 1);
-		if (*_result != nullptr) {
-			return 1;
-		}
-		if (alifErr_occurred()) {
-			return -1;
-		}
-		return 0;
-	}
-	if (tp_->getAttro == _alifType_getAttro) {
-		AlifIntT suppressMissingAttributeException = 0;
-		*_result = _alifType_getAttroImpl((AlifTypeObject*)_v, _name, &suppressMissingAttributeException);
-		if (suppressMissingAttributeException) {
-			return 0;
-		}
-	}
-	else if (tp_->getAttro == (GetAttroFunc)alifModule_getAttro) {
-		*_result = alifModule_getAttroImpl((AlifModuleObject*)_v, _name, 1);
-		if (*_result != nullptr) {
-			return 1;
-		}
-		if (alifErr_occurred()) {
-			return -1;
-		}
-		return 0;
-	}
-	else if (tp_->getAttro != nullptr) {
-		*_result = (*tp_->getAttro)(_v, _name);
-	}
-	else if (tp_->getAttr != nullptr) {
-		const char* nameStr = alifUStr_asUTF8(_name);
-		if (nameStr == nullptr) {
-			*_result = nullptr;
-			return -1;
-		}
-		*_result = (*tp_->getAttr)(_v, (char*)nameStr);
-	}
-	else {
-		*_result = nullptr;
-		return 0;
-	}
-
-	if (*_result != nullptr) {
-		return 1;
-	}
-	if (!alifErr_exceptionMatches(_alifExcAttributeError_)) {
-		return -1;
-	}
-	alifErr_clear();
-	return 0;
+	return alifRustObjects_getOptionalAttr((void*)_v, (void*)_name, (void**)_result);
 }
 
 

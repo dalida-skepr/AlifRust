@@ -3527,3 +3527,90 @@ pub unsafe extern "C" fn alifRustObjects_getAttr(
     }
     result
 }
+
+// `alifObject_getOptionalAttr` (AlifObject.cpp:375): نفس فتحات المرآة، لكنها تفرّق
+// بين ثلاث حالات خاصة بمقارنة عنوان الفتحة - والمقارنة نفسها هنا لا في ++C.
+extern "C" {
+    fn alifRustC_objects_genericGetAttrAddr() -> *mut c_void;
+    fn alifRustC_objects_typeGetAttroAddr() -> *mut c_void;
+    fn alifRustC_objects_moduleGetAttroAddr() -> *mut c_void;
+    fn alifRustC_objects_genericGetAttrWithDict(v: *mut c_void, name: *mut c_void,
+                                                dict: *mut c_void, suppress: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_typeGetAttroImpl(v: *mut c_void, name: *mut c_void,
+                                          suppress: *mut AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_moduleGetAttroImpl(v: *mut c_void, name: *mut c_void,
+                                            suppress: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_exceptionMatchesAttributeError() -> AlifIntT;
+    fn alifRustC_objects_threadErrObj() -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_getOptionalAttr(
+    v: *mut c_void,
+    name: *mut c_void,
+    result: *mut *mut c_void,
+) -> AlifIntT {
+    let tp = alifRustC_objects_typeOf(v);
+    if alifRustC_objects_isUStr(name) == 0 {
+        alifRustC_objects_getAttrNameTypeError(name);
+        *result = core::ptr::null_mut();
+        return -1;
+    }
+    let t = tp as *const AlifTypeMirror;
+    let getAttro = (*t).getAttro;
+    if getAttro == alifRustC_objects_genericGetAttrAddr() {
+        *result = alifRustC_objects_genericGetAttrWithDict(v, name, core::ptr::null_mut(), 1);
+        if !(*result).is_null() {
+            return 1;
+        }
+        if !alifRustC_objects_threadErrObj().is_null() {
+            return -1;
+        }
+        return 0;
+    }
+    if getAttro == alifRustC_objects_typeGetAttroAddr() {
+        let mut suppress: AlifIntT = 0;
+        *result = alifRustC_objects_typeGetAttroImpl(v, name, &mut suppress);
+        if suppress != 0 {
+            return 0;
+        }
+    }
+    else if getAttro == alifRustC_objects_moduleGetAttroAddr() {
+        *result = alifRustC_objects_moduleGetAttroImpl(v, name, 1);
+        if !(*result).is_null() {
+            return 1;
+        }
+        if !alifRustC_objects_threadErrObj().is_null() {
+            return -1;
+        }
+        return 0;
+    }
+    else if !getAttro.is_null() {
+        let f: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+            core::mem::transmute(getAttro);
+        *result = f(v, name);
+    }
+    else {
+        let getAttr = (*t).getAttr;
+        if getAttr.is_null() {
+            *result = core::ptr::null_mut();
+            return 0;
+        }
+        let nameStr = alifRustC_objects_uStrAsUTF8(name);
+        if nameStr.is_null() {
+            *result = core::ptr::null_mut();
+            return -1;
+        }
+        let f: unsafe extern "C" fn(*mut c_void, *const u8) -> *mut c_void =
+            core::mem::transmute(getAttr);
+        *result = f(v, nameStr);
+    }
+    if !(*result).is_null() {
+        return 1;
+    }
+    if alifRustC_objects_exceptionMatchesAttributeError() == 0 {
+        return -1;
+    }
+    alifRustC_objects_errClear();
+    0
+}
