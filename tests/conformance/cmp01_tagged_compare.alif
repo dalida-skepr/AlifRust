@@ -1,0 +1,33 @@
+# The comparison family with tagged values on both sides: a None that came out of a
+# dict, identity on ints and floats, membership, and the truthiness jumps on empty
+# containers and on 0.0. Every arm here unboxes before comparing (IS_OP and
+# CONTAINS_OP through Boundary, POP_JUMP_IF_NONE through sameObjectBits, the truth
+# jumps after TO_BOOL); this program is the measurement, not the reading - both builds
+# agree line for line.
+# What should fail: a None from a dict read as "not None", identity answering by value,
+# membership missing an equal element, or an empty container reading as true.
+ب = {"م": عدم}
+ق = ب["م"]
+اذا ليس ق هو عدم:
+	اطبع("من القاموس: ليس عدم (خطأ)")
+وإلا:
+	اطبع("من القاموس: عدم")
+اطبع(0 هو 0, 0.0 هو 0.0, 0 هو 0.0, 0 هو ليس 0.0)
+اطبع(عدم هو عدم, عدم هو 0, "" هو "")
+اطبع(عدم في [عدم], 0 في [0.0], 0.0 في [0], عدم في [1])
+اذا []:
+	اطبع("قائمة فارغة صادقة (خطأ)")
+وإلا:
+	اطبع("قائمة فارغة كاذبة")
+اذا "":
+	اطبع("نص فارغ صادق (خطأ)")
+وإلا:
+	اطبع("نص فارغ كاذب")
+اذا 0.0:
+	اطبع("صفر عشري صادق (خطأ)")
+وإلا:
+	اطبع("صفر عشري كاذب")
+اذا {}:
+	اطبع("قاموس فارغ صادق (خطأ)")
+وإلا:
+	اطبع("قاموس فارغ كاذب")
