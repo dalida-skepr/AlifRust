@@ -10,7 +10,7 @@
 
 use core::ffi::{c_char, c_void};
 
-use crate::ast_mirror::{ExprMirror, StmtMirror, TypeParamMirror};
+use crate::ast_mirror::{ExprMirror, StmtMirror};
 use crate::AlifSourceLocation;
 
 
@@ -105,6 +105,7 @@ extern "C" {
     pub fn alifRustC_argumentsKwOnlyArgs(args: *mut c_void) -> *mut c_void;
 
     // زيارة البيانات: أنواعها الخاصة بها.
+    pub fn alifRustC_symtableVisitTypeParam(st: *mut SymTable, tp: *mut c_void) -> i64;
     pub fn alifRustC_symtableVisitAlias(st: *mut SymTable, a: *mut c_void) -> i64;
     pub fn alifRustC_symtableVisitExcepthandler(st: *mut SymTable, eh: *mut c_void) -> i64;
     pub fn alifRustC_symtableVisitWithItem(st: *mut SymTable, item: *mut c_void) -> i64;
@@ -959,45 +960,4 @@ pub unsafe extern "C" fn alifRustC_symtableVisitStmt(st: *mut SymTable, s: *mut 
         _alifSymtable_leaveRecursive(st);
     }
     ok
-}
-
-// أنواع معاملات النوع: `enum TypeParamK` (TypeVarK = 0 ... ParamSpecK = 2).
-const TYPE_VAR_K: i32 = 0;
-const TYPE_VAR_TUPLE_K: i32 = 1;
-const PARAM_SPEC_K: i32 = 2;
-const DEF_TYPE_PARAM: i64 = 512;
-
-/// `symtable_visitTypeParam` منقولة. زيارة الحدود والافتراضيات معلَّقة في ++C أصلًا
-/// (كل نداءات `symtable_visitTypeParamBoundOrDefault` هناك داخل تعليق)، فالبورت
-/// يطابق المرجع: تسجيل الاسم فقط، بلا زيارة.
-#[no_mangle]
-pub unsafe extern "C" fn alifRustC_symtableVisitTypeParam(
-    st: *mut SymTable,
-    tp: *mut c_void,
-) -> i64 {
-    if _alifSymtable_enterRecursive(st) == 0 {
-        return 0;
-    }
-    let node = &*(tp as *const TypeParamMirror);
-    let loc = AlifSourceLocation {
-        lineNo: node.lineNo,
-        endLineNo: node.endLineNo,
-        colOffset: node.colOffset,
-        endColOffset: node.endColOffset,
-    };
-    let locp = &loc as *const AlifSourceLocation as *const c_void;
-    let name = match node.kind {
-        TYPE_VAR_K => node.v.typeVar.name,
-        TYPE_VAR_TUPLE_K => node.v.typeVarTuple.name,
-        PARAM_SPEC_K => node.v.paramSpec.name,
-        _ => {
-            _alifSymtable_leaveRecursive(st);
-            return 1;
-        }
-    };
-    let r = alifRustC_symtableAddDef(st, name, DEF_TYPE_PARAM | DEF_LOCAL, locp);
-    if r != 0 {
-        _alifSymtable_leaveRecursive(st);
-    }
-    r
 }

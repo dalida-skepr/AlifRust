@@ -1357,13 +1357,55 @@ static AlifIntT symtable_visitExpr(AlifSymTable* _st, ExprTy _e) { // 2334
 }
 
 
-extern "C" int64_t alifRustC_symtableVisitTypeParam(void* _st, void* _tp);
-
-// زائر معاملات النوع انتقل إلى رست. غلاف فقط: الحالات الثلاث حُذفت من هنا.
 static AlifIntT symtable_visitTypeParam(AlifSymTable* _st, TypeParamTy _tp) { // 2538
-	return (AlifIntT)alifRustC_symtableVisitTypeParam((void*)_st, (void*)_tp);
-}
+	ENTER_RECURSIVE(_st);
+	switch (_tp->type) {
+	case TypeParamK::TypeVarK: {
+		if (!_alifSymtable_addDef(_st, _tp->V.typeVar.name, DEF_TYPE_PARAM | DEF_LOCAL, LOCATION(_tp)))
+			return 0;
 
+		const char* steScopeInfo = nullptr;
+		const ExprTy bound = _tp->V.typeVar.bound;
+		if (bound != nullptr) {
+			steScopeInfo = bound->type == ExprK_::TupleK ? "a TypeVar constraint" : "a TypeVar bound";
+		}
+		//if (!symtable_visitTypeParamBoundOrDefault(_st, _tp->V.typeVar.bound, _tp->V.typeVar.name,
+		//	(void*)_tp, ste_scope_info)) {
+		//	return 0;
+		//}
+
+		//if (!symtable_visitTypeParamBoundOrDefault(_st, _tp->V.typeVar.defaultValue, _tp->V.typeVar.name,
+		//	(void*)((uintptr_t)_tp + 1), "a TypeVar default")) {
+		//	return 0;
+		//}
+		break;
+	}
+	case TypeParamK::TypeVarTupleK: {
+
+		if (!_alifSymtable_addDef(_st, _tp->V.typeVarTuple.name, DEF_TYPE_PARAM | DEF_LOCAL, LOCATION(_tp))) {
+			return 0;
+		}
+
+		//if (!symtable_visitTypeParamBoundOrDefault(_st, _tp->V.typeVarTuple.defaultValue, _tp->V.typeVarTuple.name,
+		//	(void*)_tp, "a TypeVarTuple default")) {
+		//	return 0;
+		//}
+		break;
+	}
+	case TypeParamK::ParamSpecK:
+			if (!_alifSymtable_addDef(_st, _tp->V.paramSpec.name, DEF_TYPE_PARAM | DEF_LOCAL, LOCATION(_tp))) {
+				return 0;
+			}
+
+		//	if (!symtable_visitTypeParamBoundOrDefault(_st, _tp->V.paramSpec.defaultValue, _tp->V.paramSpec.name,
+		//		(void*)_tp, "a ParamSpec default")) {
+		//		return 0;
+		//	}
+		break;
+	}
+	LEAVE_RECURSIVE(_st);
+	return 1;
+}
 
 static AlifIntT symtable_implicitArg(AlifSymTable* _st, AlifIntT _pos) { // 2650
 	AlifObject* id = alifUStr_fromFormat(".%d", _pos);
@@ -1758,6 +1800,9 @@ extern "C" AlifIntT _alifSymtable_visitKeyword(AlifSymTable* _st, KeywordTy _k) 
 // ---- طبقة وصول لزائر البيانات في رست ----
 // الحقول والماكروات (ALIF_ID/ALIF_STR/ALIF_DECREF/SET_ERROR_LOCATION) تبقى هنا،
 // والمنطق ينتقل إلى symtable.rs. كل دالة هنا غلاف بلا منطق زائر.
+extern "C" AlifIntT _alifSymtable_visitTypeParam(AlifSymTable* _st, TypeParamTy _tp) {
+	return symtable_visitTypeParam(_st, _tp);
+}
 extern "C" AlifIntT _alifSymtable_visitAlias(AlifSymTable* _st, AliasTy _a) {
 	return symtable_visitAlias(_st, _a);
 }
