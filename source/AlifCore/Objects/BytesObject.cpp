@@ -22,6 +22,9 @@
 // tempted to tidy (the empty singleton comes back borrowed, _useCalloc is not calloc,
 // and minSize is assigned even after a failed resize).
 extern "C" {
+	AlifObject* alifRustObjects_bytesFromObject(AlifObject*);
+	AlifObject* alifRustObjects_bytesFromTuple(AlifObject*);
+	AlifObject* alifRustObjects_bytesFromIterator(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_bytesFromList(AlifObject*);
 	AlifObject* alifRustObjects_bytesNewImpl(AlifObject*, AlifObject*, const char*, const char*);
 	AlifObject* alifRustObjects_bytesRichCompare(AlifObject*, AlifObject*, AlifIntT);
@@ -407,136 +410,19 @@ static AlifObject* _alifBytes_fromList(AlifObject* x) { // 2802
 }
 
 static AlifObject* _alifBytes_fromTuple(AlifObject* x) { // 2847
-	AlifObject* bytes{};
-	AlifSizeT i{}, size = ALIFTUPLE_GET_SIZE(x);
-	AlifSizeT value{};
-	char* str{};
-	AlifObject* item{};
-
-	bytes = alifBytes_fromStringAndSize(nullptr, size);
-	if (bytes == nullptr)
-		return nullptr;
-	str = ((AlifBytesObject*)bytes)->val;
-
-	for (i = 0; i < size; i++) {
-		item = ALIFTUPLE_GET_ITEM(x, i);
-		value = alifNumber_asSizeT(item, nullptr);
-		if (value == -1 and alifErr_occurred())
-			goto error;
-
-		if (value < 0 or value >= 256) {
-			alifErr_setString(_alifExcValueError_,
-				"الثمانية يجب أن تكون في المدى(0, 256)");
-			goto error;
-		}
-		*str++ = (char)value;
-	}
-	return bytes;
-
-error:
-	ALIF_DECREF(bytes);
-	return nullptr;
+	// شوّاظ إلى alifRustObjects_bytesFromTuple (رست).
+	return alifRustObjects_bytesFromTuple(x);
 }
 
 static AlifObject* _alifBytes_fromIterator(AlifObject* it,
 	AlifObject* x) { // 2881
-	char* str{};
-	AlifSizeT i{}, size{};
-	AlifBytesWriter writer{};
-
-	/* For iterator version, create a bytes object and resize as needed */
-	size = alifObject_lengthHint(x, 64);
-	if (size == -1 and alifErr_occurred())
-		return nullptr;
-
-	_alifBytesWriter_init(&writer);
-	str = (char*)_alifBytesWriter_alloc(&writer, size);
-	if (str == nullptr)
-		return nullptr;
-	writer.overAllocate = 1;
-	size = writer.allocated;
-
-	/* Run the iterator to exhaustion */
-	for (i = 0; ; i++) {
-		AlifObject* item{};
-		AlifSizeT value{};
-
-		/* Get the next item */
-		item = alifIter_next(it);
-		if (item == nullptr) {
-			if (alifErr_occurred())
-				goto error;
-			break;
-		}
-
-		/* Interpret it as an int (__index__) */
-		value = alifNumber_asSizeT(item, nullptr);
-		ALIF_DECREF(item);
-		if (value == -1 and alifErr_occurred())
-			goto error;
-
-		/* Range check */
-		if (value < 0 or value >= 256) {
-			alifErr_setString(_alifExcValueError_,
-				"الثمانية يجب أن تكون في المدى(0, 256)");
-			goto error;
-		}
-
-		/* Append the byte */
-		if (i >= size) {
-			str = (char*)_alifBytesWriter_resize(&writer, str, size + 1);
-			if (str == nullptr)
-				return nullptr;
-			size = writer.allocated;
-		}
-		*str++ = (char)value;
-	}
-
-	return _alifBytesWriter_finish(&writer, str);
-
-error:
-	_alifBytesWriter_dealloc(&writer);
-	return nullptr;
+	// شوّاظ إلى alifRustObjects_bytesFromIterator (رست).
+	return alifRustObjects_bytesFromIterator(it, x);
 }
 
 AlifObject* alifBytes_fromObject(AlifObject* _x) { // 2943
-	AlifObject* it{}, * result{};
-
-	if (_x == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return nullptr;
-	}
-
-	if (ALIFBYTES_CHECKEXACT(_x)) {
-		return ALIF_NEWREF(_x);
-	}
-
-	/* Use the modern buffer interface */
-	if (alifObject_checkBuffer(_x))
-		return _alifBytes_fromBuffer(_x);
-
-	if (ALIFLIST_CHECKEXACT(_x))
-		return _alifBytes_fromList(_x);
-
-	if (ALIFTUPLE_CHECKEXACT(_x))
-		return _alifBytes_fromTuple(_x);
-
-	if (!ALIFUSTR_CHECK(_x)) {
-		it = alifObject_getIter(_x);
-		if (it != nullptr) {
-			result = _alifBytes_fromIterator(it, _x);
-			ALIF_DECREF(it);
-			return result;
-		}
-		if (!alifErr_exceptionMatches(_alifExcTypeError_)) {
-			return nullptr;
-		}
-	}
-
-	alifErr_format(_alifExcTypeError_,
-		"لا يمكن تحويل الكائن '%.200s' إلى نوع ثمانيات",
-		ALIF_TYPE(_x)->name);
-	return nullptr;
+	// شوّاظ إلى alifRustObjects_bytesFromObject (رست).
+	return alifRustObjects_bytesFromObject(_x);
 }
 
 
@@ -944,4 +830,9 @@ extern "C" AlifIntT _alifBytes_subTypeNewForRust(AlifObject** _out, AlifObject* 
 	AlifObject* _bytes) {
 	*_out = bytes_subTypeNew((AlifTypeObject*)_type, _bytes);
 	return *_out == nullptr ? -1 : 0;
+}
+
+// Static in this object; the Rust dispatcher reaches it through this wrapper.
+extern "C" AlifObject* _alifBytes_fromBufferForRust(AlifObject* _x) {
+	return _alifBytes_fromBuffer(_x);
 }

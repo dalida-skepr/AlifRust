@@ -547,7 +547,6 @@ extern "C" {
     fn alifRustC_objects_tupleEmpty() -> *mut c_void;
     fn alifRustC_objects_tupleNullSlots(t: *mut c_void, n: AlifSizeT);
     fn alifRustC_objects_tupleFillSlots(t: *mut c_void, src: *const *mut c_void, n: AlifSizeT);
-    fn alifRustC_objects_tupleSlot(t: *mut c_void, i: AlifSizeT) -> *mut c_void;
     fn alifRustC_objects_tupleSetSlot(t: *mut c_void, i: AlifSizeT, v: *mut c_void);
     fn alifRustC_objects_tupleItems(t: *mut c_void, low: AlifSizeT) -> *const *mut c_void;
     fn alifRustC_objects_tupleTrack(t: *mut c_void);
@@ -3174,6 +3173,8 @@ pub unsafe extern "C" fn alifRustObjects_bytesNewImpl(
 
 extern "C" {
     fn alifRustC_objects_bytesWriterNew() -> *mut c_void;
+    fn alifRustC_objects_lengthHint(o: *mut c_void, dflt: AlifSizeT) -> AlifSizeT;
+    fn alifRustC_objects_iterNext(it: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_bytesWriterFree(w: *mut c_void);
     fn alifRustC_objects_bytesWriterAlloc(w: *mut c_void, n: AlifSizeT) -> *mut i8;
     fn alifRustC_objects_bytesWriterResize(w: *mut c_void, p: *mut i8, n: AlifSizeT) -> *mut i8;
@@ -3226,4 +3227,303 @@ pub unsafe extern "C" fn alifRustObjects_bytesFromList(x: *mut c_void) -> *mut c
         i += 1;
     }
     alifRustC_objects_bytesWriterFinish(w, str)
+}
+
+// ---- _alifBytes_fromIterator --------------------------------------------------
+//
+// Same writer as the list path, but the hint comes from the iterable and the source
+// is pulled one item at a time. A missing `lengthHint` is 64, not an error; the loop
+// stops on a null item only when no exception is set.
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromIterator(
+    it: *mut c_void,
+    x: *mut c_void,
+) -> *mut c_void {
+    let mut size = alifRustC_objects_lengthHint(x, 64);
+    if size == -1 && alifRustC_objects_errorOccurred() != 0 {
+        return core::ptr::null_mut();
+    }
+    let w = alifRustC_objects_bytesWriterNew();
+    let mut str = alifRustC_objects_bytesWriterAlloc(w, size);
+    if str.is_null() {
+        alifRustC_objects_bytesWriterFree(w);
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_bytesWriterSetOverAllocate(w, 1);
+    size = alifRustC_objects_bytesWriterAllocated(w);
+
+    let mut i: AlifSizeT = 0;
+    loop {
+        let item = alifRustC_objects_iterNext(it);
+        if item.is_null() {
+            if alifRustC_objects_errorOccurred() != 0 {
+                alifRustC_objects_bytesWriterDealloc(w);
+                return core::ptr::null_mut();
+            }
+            break;
+        }
+        let value = alifRustC_objects_asSizeT(item);
+        alifRustC_objects_decref(item);
+        if value == -1 && alifRustC_objects_errorOccurred() != 0 {
+            alifRustC_objects_bytesWriterDealloc(w);
+            return core::ptr::null_mut();
+        }
+        if value < 0 || value >= 256 {
+            alifRustC_objects_baRangeError();
+            alifRustC_objects_bytesWriterDealloc(w);
+            return core::ptr::null_mut();
+        }
+        if i >= size {
+            str = alifRustC_objects_bytesWriterResize(w, str, size + 1);
+            if str.is_null() {
+                alifRustC_objects_bytesWriterFree(w);
+                return core::ptr::null_mut();
+            }
+            size = alifRustC_objects_bytesWriterAllocated(w);
+        }
+        *str = value as i8;
+        str = str.add(1);
+        i += 1;
+    }
+    alifRustC_objects_bytesWriterFinish(w, str)
+}
+
+// ---- _alifBytes_fromTuple -----------------------------------------------------
+//
+// Unlike the list path there is no writer: the length is known up front, so the
+// object is allocated at the final size and filled in place. On any error the
+// half-filled object is dropped rather than returned.
+
+extern "C" {
+    fn alifRustC_objects_bytesFromStringAndSizeNull(n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_tupleSlot(t: *mut c_void, i: AlifSizeT) -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromTuple(x: *mut c_void) -> *mut c_void {
+    let size = alifRustC_objects_tupleSize(x);
+    let bytes = alifRustC_objects_bytesFromStringAndSizeNull(size);
+    if bytes.is_null() {
+        return core::ptr::null_mut();
+    }
+    let mut str = alifRustC_objects_bytesVal(bytes);
+    let mut i: AlifSizeT = 0;
+    while i < size {
+        let item = alifRustC_objects_tupleSlot(x, i);
+        let value = alifRustC_objects_asSizeT(item);
+        if value == -1 && alifRustC_objects_errorOccurred() != 0 {
+            alifRustC_objects_decref(bytes);
+            return core::ptr::null_mut();
+        }
+        if value < 0 || value >= 256 {
+            alifRustC_objects_baRangeError();
+            alifRustC_objects_decref(bytes);
+            return core::ptr::null_mut();
+        }
+        *str = value as i8;
+        str = str.add(1);
+        i += 1;
+    }
+    bytes
+}
+
+// ---- alifBytes_fromObject -----------------------------------------------------
+//
+// The dispatch order is the reference's: exact bytes are returned as-is (with a new
+// reference), a buffer object goes through the C++ buffer path, exact list and tuple
+// have their own builders, and everything else is iterated. A `TypeError` from
+// `getIter` is swallowed only to produce the reference's own message.
+
+extern "C" {
+    fn alifRustC_objects_isExactBytes(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_checkBuffer(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_objectGetIter(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_isExactList(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_bytesFromBuffer(x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_bytesFromObjectError(x: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromObject(x: *mut c_void) -> *mut c_void {
+    if x.is_null() {
+        return core::ptr::null_mut();
+    }
+    if alifRustC_objects_isExactBytes(x) != 0 {
+        alifRustC_objects_incref(x);
+        return x;
+    }
+    if alifRustC_objects_checkBuffer(x) != 0 {
+        return alifRustC_objects_bytesFromBuffer(x);
+    }
+    if alifRustC_objects_isExactList(x) != 0 {
+        return alifRustObjects_bytesFromList(x);
+    }
+    if alifRustC_objects_isExactTuple(x) != 0 {
+        return alifRustObjects_bytesFromTuple(x);
+    }
+    if alifRustC_objects_isUStr(x) == 0 {
+        let it = alifRustC_objects_objectGetIter(x);
+        if !it.is_null() {
+            let result = alifRustObjects_bytesFromIterator(it, x);
+            alifRustC_objects_decref(it);
+            return result;
+        }
+        if alifRustC_objects_typeErrorMatches() == 0 {
+            return core::ptr::null_mut();
+        }
+    }
+    alifRustC_objects_bytesFromObjectError(x);
+    core::ptr::null_mut()
+}
+
+/// حارس مرآة النوع: يقارن ١٨ إزاحة بـ`offsetof` من ++C. أول اختلاف يطبع اسم الحقل
+/// والإزاحتين، ثم يعيد رقم الخانة ليقتل المستدعي البرنامج. **لا يشتغل بأرقام غلط.**
+extern "C" {
+    fn alifRustC_objects_typeLayout(out: *mut usize);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_typeLayoutCheck() -> AlifIntT {
+    let mut got = [0usize; 18];
+    alifRustC_objects_typeLayout(got.as_mut_ptr());
+    let want: [usize; 18] = [
+        core::mem::offset_of!(AlifTypeMirror, objBase),
+        core::mem::offset_of!(AlifTypeMirror, objSize),
+        core::mem::offset_of!(AlifTypeMirror, name),
+        core::mem::offset_of!(AlifTypeMirror, basicSize),
+        core::mem::offset_of!(AlifTypeMirror, itemSize),
+        core::mem::offset_of!(AlifTypeMirror, dealloc),
+        core::mem::offset_of!(AlifTypeMirror, vectorCallOffset),
+        core::mem::offset_of!(AlifTypeMirror, getAttr),
+        core::mem::offset_of!(AlifTypeMirror, setAttr),
+        core::mem::offset_of!(AlifTypeMirror, repr),
+        core::mem::offset_of!(AlifTypeMirror, asNumber),
+        core::mem::offset_of!(AlifTypeMirror, asSequence),
+        core::mem::offset_of!(AlifTypeMirror, asMapping),
+        core::mem::offset_of!(AlifTypeMirror, hash),
+        core::mem::offset_of!(AlifTypeMirror, call),
+        core::mem::offset_of!(AlifTypeMirror, str),
+        core::mem::offset_of!(AlifTypeMirror, getAttro),
+        core::mem::offset_of!(AlifTypeMirror, setAttro),
+    ];
+    let names: [&str; 18] = [
+        "objBase", "objSize", "name", "basicSize", "itemSize", "dealloc",
+        "vectorCallOffset", "getAttr", "setAttr", "repr", "asNumber", "asSequence",
+        "asMapping", "hash", "call", "str", "getAttro", "setAttro",
+    ];
+    let mut i = 0;
+    while i < 18 {
+        if got[i] != want[i] {
+            std::eprintln!(
+                "مرآة النوع: الحقل {} — رست {}، ++C {}",
+                names[i], want[i], got[i]
+            );
+            return (i as AlifIntT) + 1;
+        }
+        i += 1;
+    }
+    0
+}
+
+// `alifObject_setAttr` (AlifObject.cpp) منقولة فوق `AlifTypeMirror`.
+// الترتيب عقد: INCREF على الاسم، ثم internMortal **والذي قد يغيّر المؤشر**،
+// ثم التوزيع، ثم DECREF على **المؤشر المحدَّث**.
+extern "C" {
+    fn alifRustC_objects_incRef(o: *mut c_void);
+    fn alifRustC_objects_interpreterGet() -> *mut c_void;
+    fn alifRustC_objects_internMortal(interp: *mut c_void, name: *mut *mut c_void);
+    fn alifRustC_objects_uStrAsUTF8(o: *mut c_void) -> *const u8;
+    fn alifRustC_objects_setAttrNameTypeError(name: *mut c_void);
+    fn alifRustC_objects_setAttrError(tp: *mut c_void, name: *mut c_void,
+                                      value: *mut c_void, hasGetAttr: AlifIntT);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setAttr(
+    v: *mut c_void,
+    name: *mut c_void,
+    value: *mut c_void,
+) -> AlifIntT {
+    let tp = alifRustC_objects_typeOf(v);
+    if alifRustC_objects_isUStr(name) == 0 {
+        alifRustC_objects_setAttrNameTypeError(name);
+        return -1;
+    }
+    alifRustC_objects_incRef(name);
+    let interp = alifRustC_objects_interpreterGet();
+    let mut n = name;
+    alifRustC_objects_internMortal(interp, &mut n);
+
+    let t = tp as *const AlifTypeMirror;
+    let setAttro = (*t).setAttro;
+    if !setAttro.is_null() {
+        let f: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> AlifIntT =
+            core::mem::transmute(setAttro);
+        let err = f(v, n, value);
+        alifRustC_objects_decref(n);
+        return err;
+    }
+    let setAttr = (*t).setAttr;
+    if !setAttr.is_null() {
+        let nameStr = alifRustC_objects_uStrAsUTF8(n);
+        if nameStr.is_null() {
+            alifRustC_objects_decref(n);
+            return -1;
+        }
+        let f: unsafe extern "C" fn(*mut c_void, *const u8, *mut c_void) -> AlifIntT =
+            core::mem::transmute(setAttr);
+        let err = f(v, nameStr, value);
+        alifRustC_objects_decref(n);
+        return err;
+    }
+    alifRustC_objects_decref(n);
+    let hasGetAttr = if (*t).getAttr.is_null() && (*t).getAttro.is_null() { 0 } else { 1 };
+    alifRustC_objects_setAttrError(tp, n, value, hasGetAttr);
+    -1
+}
+
+// `alifObject_getAttr` (AlifObject.cpp): نفس فتحات المرآة، والخطأ يمرّ على
+// `_alifObject_setAttributeErrorContext` بعد النتيجة الفارغة.
+extern "C" {
+    fn alifRustC_objects_getAttrNameTypeError(name: *mut c_void);
+    fn alifRustC_objects_attributeError(tp: *mut c_void, name: *mut c_void);
+    fn alifRustC_objects_setAttributeErrorContext(v: *mut c_void, name: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_getAttr(
+    v: *mut c_void,
+    name: *mut c_void,
+) -> *mut c_void {
+    let tp = alifRustC_objects_typeOf(v);
+    if alifRustC_objects_isUStr(name) == 0 {
+        alifRustC_objects_getAttrNameTypeError(name);
+        return core::ptr::null_mut();
+    }
+    let t = tp as *const AlifTypeMirror;
+    let getAttro = (*t).getAttro;
+    let getAttr = (*t).getAttr;
+    let mut result: *mut c_void = core::ptr::null_mut();
+    if !getAttro.is_null() {
+        let f: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+            core::mem::transmute(getAttro);
+        result = f(v, name);
+    }
+    else if !getAttr.is_null() {
+        let nameStr = alifRustC_objects_uStrAsUTF8(name);
+        if nameStr.is_null() {
+            return core::ptr::null_mut();
+        }
+        let f: unsafe extern "C" fn(*mut c_void, *const u8) -> *mut c_void =
+            core::mem::transmute(getAttr);
+        result = f(v, nameStr);
+    }
+    else {
+        alifRustC_objects_attributeError(tp, name);
+    }
+    if result.is_null() {
+        alifRustC_objects_setAttributeErrorContext(v, name);
+    }
+    result
 }

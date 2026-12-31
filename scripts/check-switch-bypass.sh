@@ -12,7 +12,7 @@ LIST=$(mktemp); printf '%s\n' "$ALLOWED" > "$LIST"
 FOUND=$(mktemp)
 for f in "$BUILD"/*.o; do
 	[ -e "$f" ] || continue
-	objdump -dr "$f" 2>/dev/null | grep 'R_X86_64_PLT32' | awk '{print $3}' \
+	objdump -dr "$f" 2>/dev/null | grep -E 'R_X86_64_(PLT32|PC32)' | awk '{print $3}' \
 		| sed 's/-0x[0-9a-f]*$//' | grep '_cpp$' | sort -u | while read -r sym; do
 			plain=$(printf '%s' "$sym" | c++filt | sed 's/(.*//')
 			printf '%s:%s\n' "$(basename "$f")" "$plain"
