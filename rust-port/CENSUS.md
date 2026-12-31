@@ -343,7 +343,7 @@ LDFLAGS في `Makefile.in` (بلا مسّ المصدر)، ثم بناء كامل
 | --- | --- | --- |
 | مثبتة بتخريب وعدد | 7 | `uStr_char` (٣٢)، `uStr_sliceStep` (١٦)، `uStr_repeat` (٢)، `uStr_repr` (١٠٠)، `alifUStr_richCompare` (٧)، `_alifUStr_findMaxChar` (٨)، `alifUStr_fromObject` (١٨) |
 | مُثبتة بالإقلاع، بلا رقم | 1 | `alifUStr_new` |
-| منقولة بلا إثبات مزدوج | 1 | `alifUStr_asUTF8AndSize` - مسار الحجم إقلاعيّ: لا يرى إلا أسماء الوحدات |
+| منقولة بلا إثبات مزدوج | 2 | `alifUStr_asUTF8AndSize` - مسار الحجم إقلاعيّ: لا يرى إلا أسماء الوحدات · `alifUStr_fsConverter` - شاهد ++C مسمّى (`fsconv01_null_path`)، ونصف رست معلَّق |
 | بلا دليل | 1 | `alifUStr_findChar` - تخريبه يعلّق البوابة بلا حد |
 | غير قابلة | 1 | `decodeUTF16/32` - اللغة لا تعرض `decode` على البايتات |
 | بلا باب من اللغة | 1 | `uStr_splitImpl` - المرجع نفسه يرفض `انقسم` |

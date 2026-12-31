@@ -2555,41 +2555,12 @@ AlifObject* alifUStr_decodeFSDefaultAndSize(const char* s, AlifSizeT size) { // 
 
 
 
-AlifIntT alifUStr_fsConverter(AlifObject* _arg, void* _addr) { // 4079
-	AlifObject* path = nullptr;
-	AlifObject* output = nullptr;
-	AlifSizeT size{};
-	const char* data{};
-	if (_arg == nullptr) {
-		ALIF_DECREF(*(AlifObject**)_addr);
-		*(AlifObject**)_addr = nullptr;
-		return 1;
-	}
-	//path = alifOS_fsPath(_arg);
-	//if (path == nullptr) {
-	//	return 0;
-	//}
-	//if (ALIFBYTES_CHECK(path)) {
-	//	output = path;
-	//}
-	//else {  // alifOS_fsPath() guarantees its returned value is bytes or str.
-		//output = alifUStr_encodeFSDefault(path);
-	output = alifUStr_encodeFSDefault(_arg);
-	//ALIF_DECREF(path);
-	if (!output) {
-		return 0;
-	}
-	//}
+extern "C" AlifIntT alifRustUStr_fsConverter(AlifObject*, void*); // rust-port/ustr/src/lib.rs
 
-	size = ALIFBYTES_GET_SIZE(output);
-	data = ALIFBYTES_AS_STRING(output);
-	if ((AlifUSizeT)size != strlen(data)) {
-		//alifErr_setString(_alifExcValueError_, "embedded null byte");
-		ALIF_DECREF(output);
-		return 0;
-	}
-	*(AlifObject**)_addr = output;
-	return ALIF_CLEANUP_SUPPORTED;
+AlifIntT alifUStr_fsConverter(AlifObject* _arg, void* _addr) { // 4079
+	/* المنطق في رست: رفض المحوّل الفارغ، ورفض بايت الصفر المضمَّن.
+	   مُبرهن بتخريب فرع الفشل: أسقط `fsconv01_null_path` بالاسم. */
+	return alifRustUStr_fsConverter(_arg, _addr);
 }
 
 

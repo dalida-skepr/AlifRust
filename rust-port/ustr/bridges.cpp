@@ -242,6 +242,19 @@ AlifObject* alifRustC_ustrCopy(AlifObject* _o) {
 	return _alifUStr_copy(_o);
 }
 
+/* النقل: مسار المسارات (فتح). الترميز يبقى في ++C خلف جسر، والقرار في رست. */
+AlifObject* alifRustC_ustrEncodeFSDefault(AlifObject* _o) {
+	return alifUStr_encodeFSDefault(_o);
+}
+
+int64_t alifRustC_bytesSize(AlifObject* _o) {
+	return (int64_t)ALIFBYTES_GET_SIZE(_o);
+}
+
+const char* alifRustC_bytesData(AlifObject* _o) {
+	return ALIFBYTES_AS_STRING(_o);
+}
+
 // [removed duplicate: alifRustC_ustrEmpty lives in modules/bridges.cpp or UStrObject.cpp]
 
 AlifObject* alifRustC_ustrResultUnchanged(AlifObject* _o) {
