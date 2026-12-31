@@ -3174,6 +3174,8 @@ pub unsafe extern "C" fn alifRustObjects_bytesNewImpl(
 
 extern "C" {
     fn alifRustC_objects_bytesWriterNew() -> *mut c_void;
+    fn alifRustC_objects_lengthHint(o: *mut c_void, dflt: AlifSizeT) -> AlifSizeT;
+    fn alifRustC_objects_iterNext(it: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_bytesWriterFree(w: *mut c_void);
     fn alifRustC_objects_bytesWriterAlloc(w: *mut c_void, n: AlifSizeT) -> *mut i8;
     fn alifRustC_objects_bytesWriterResize(w: *mut c_void, p: *mut i8, n: AlifSizeT) -> *mut i8;
@@ -3202,6 +3204,66 @@ pub unsafe extern "C" fn alifRustObjects_bytesFromList(x: *mut c_void) -> *mut c
     while i < len {
         let item = alifRustC_objects_listItem(x, i);
         alifRustC_objects_incref(item);
+        let value = alifRustC_objects_asSizeT(item);
+        alifRustC_objects_decref(item);
+        if value == -1 && alifRustC_objects_errorOccurred() != 0 {
+            alifRustC_objects_bytesWriterDealloc(w);
+            return core::ptr::null_mut();
+        }
+        if value < 0 || value >= 256 {
+            alifRustC_objects_baRangeError();
+            alifRustC_objects_bytesWriterDealloc(w);
+            return core::ptr::null_mut();
+        }
+        if i >= size {
+            str = alifRustC_objects_bytesWriterResize(w, str, size + 1);
+            if str.is_null() {
+                alifRustC_objects_bytesWriterFree(w);
+                return core::ptr::null_mut();
+            }
+            size = alifRustC_objects_bytesWriterAllocated(w);
+        }
+        *str = value as i8;
+        str = str.add(1);
+        i += 1;
+    }
+    alifRustC_objects_bytesWriterFinish(w, str)
+}
+
+// ---- _alifBytes_fromIterator --------------------------------------------------
+//
+// Same writer as the list path, but the hint comes from the iterable and the source
+// is pulled one item at a time. A missing `lengthHint` is 64, not an error; the loop
+// stops on a null item only when no exception is set.
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromIterator(
+    it: *mut c_void,
+    x: *mut c_void,
+) -> *mut c_void {
+    let mut size = alifRustC_objects_lengthHint(x, 64);
+    if size == -1 && alifRustC_objects_errorOccurred() != 0 {
+        return core::ptr::null_mut();
+    }
+    let w = alifRustC_objects_bytesWriterNew();
+    let mut str = alifRustC_objects_bytesWriterAlloc(w, size);
+    if str.is_null() {
+        alifRustC_objects_bytesWriterFree(w);
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_bytesWriterSetOverAllocate(w, 1);
+    size = alifRustC_objects_bytesWriterAllocated(w);
+
+    let mut i: AlifSizeT = 0;
+    loop {
+        let item = alifRustC_objects_iterNext(it);
+        if item.is_null() {
+            if alifRustC_objects_errorOccurred() != 0 {
+                alifRustC_objects_bytesWriterDealloc(w);
+                return core::ptr::null_mut();
+            }
+            break;
+        }
         let value = alifRustC_objects_asSizeT(item);
         alifRustC_objects_decref(item);
         if value == -1 && alifRustC_objects_errorOccurred() != 0 {

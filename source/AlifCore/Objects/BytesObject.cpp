@@ -22,6 +22,7 @@
 // tempted to tidy (the empty singleton comes back borrowed, _useCalloc is not calloc,
 // and minSize is assigned even after a failed resize).
 extern "C" {
+	AlifObject* alifRustObjects_bytesFromIterator(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_bytesFromList(AlifObject*);
 	AlifObject* alifRustObjects_bytesNewImpl(AlifObject*, AlifObject*, const char*, const char*);
 	AlifObject* alifRustObjects_bytesRichCompare(AlifObject*, AlifObject*, AlifIntT);
@@ -440,63 +441,8 @@ error:
 
 static AlifObject* _alifBytes_fromIterator(AlifObject* it,
 	AlifObject* x) { // 2881
-	char* str{};
-	AlifSizeT i{}, size{};
-	AlifBytesWriter writer{};
-
-	/* For iterator version, create a bytes object and resize as needed */
-	size = alifObject_lengthHint(x, 64);
-	if (size == -1 and alifErr_occurred())
-		return nullptr;
-
-	_alifBytesWriter_init(&writer);
-	str = (char*)_alifBytesWriter_alloc(&writer, size);
-	if (str == nullptr)
-		return nullptr;
-	writer.overAllocate = 1;
-	size = writer.allocated;
-
-	/* Run the iterator to exhaustion */
-	for (i = 0; ; i++) {
-		AlifObject* item{};
-		AlifSizeT value{};
-
-		/* Get the next item */
-		item = alifIter_next(it);
-		if (item == nullptr) {
-			if (alifErr_occurred())
-				goto error;
-			break;
-		}
-
-		/* Interpret it as an int (__index__) */
-		value = alifNumber_asSizeT(item, nullptr);
-		ALIF_DECREF(item);
-		if (value == -1 and alifErr_occurred())
-			goto error;
-
-		/* Range check */
-		if (value < 0 or value >= 256) {
-			alifErr_setString(_alifExcValueError_,
-				"الثمانية يجب أن تكون في المدى(0, 256)");
-			goto error;
-		}
-
-		/* Append the byte */
-		if (i >= size) {
-			str = (char*)_alifBytesWriter_resize(&writer, str, size + 1);
-			if (str == nullptr)
-				return nullptr;
-			size = writer.allocated;
-		}
-		*str++ = (char)value;
-	}
-
-	return _alifBytesWriter_finish(&writer, str);
-
-error:
-	_alifBytesWriter_dealloc(&writer);
-	return nullptr;
+	// شوّاظ إلى alifRustObjects_bytesFromIterator (رست).
+	return alifRustObjects_bytesFromIterator(it, x);
 }
 
 AlifObject* alifBytes_fromObject(AlifObject* _x) { // 2943
