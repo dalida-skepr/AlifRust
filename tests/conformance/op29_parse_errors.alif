@@ -1,0 +1,14 @@
+# The three failure shapes of text to number: empty text, a trailing letter, and a base
+# out of range. Each must raise the same exception class.
+حاول:
+	صحيح("")
+خلل خطأ_قيمة ك خ:
+	اطبع("فارغ:", نوع(خ))
+حاول:
+	صحيح("12a")
+خلل خطأ_قيمة ك خ:
+	اطبع("حرف:", نوع(خ))
+حاول:
+	صحيح("ff", 37)
+خلل خطأ_قيمة ك خ:
+	اطبع("أساس:", نوع(خ))
