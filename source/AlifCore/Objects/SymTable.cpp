@@ -2178,3 +2178,23 @@ extern "C" AlifSTEntryObject* _alifSymtable_steNewAt(AlifSymTable* _st, AlifObje
 extern "C" AlifIntT _alifSymtable_recordDirectiveAt(AlifSymTable* _st, AlifObject* _name, void* _node) {
 	return _alifSymtable_recordDirective(_st, (Identifier)_name, LOCATION((ExprTy)_node));
 }
+
+// جسران إلى الرست: الدالتان static هنا، و`symtable_visitExpr` في رست يحتاجهما.
+// الربط C صريح لأن الجسور في rust-port/compiler/symtable_bridges.cpp تنادي من
+// داخل extern "C" - وبدونه يُشوَّش الاسم ويقول الرابط «غير معرَّف» على دالة موجودة.
+extern "C" AlifIntT _alifSymtable_addDefCtx(AlifSymTable* _st, AlifObject* _name,
+		AlifIntT _flag, AlifSourceLocation _loc, ExprContext_ _ctx) {
+	return symtable_addDefCtx(_st, _name, _flag, _loc, _ctx);
+}
+
+extern "C" AlifIntT _alifSymtable_visitArguments(AlifSymTable* _st, ArgumentsTy _a) {
+	return symtable_visitArguments(_st, _a);
+}
+
+// الكائنات المدموجة ومقارنة UStr: تبقى هنا لأن ALIF_ID/ALIF_STR يحتاجان `strings`
+// و`ALIF_SINGLETON` من ترويسة الإقلاع، ولأن `alifUStr_equalToUTF8` بربط C++ لا C.
+extern "C" void* _alifSymtable_idClass(void) { return (void*)&ALIF_ID(__class__); }
+extern "C" void* _alifSymtable_strLambda(void) { return (void*)&ALIF_STR(lambda); }
+extern "C" AlifIntT _alifSymtable_ustrEqualToUTF8(AlifObject* _uStr, const char* _s) {
+	return alifUStr_equalToUTF8(_uStr, _s);
+}

@@ -8,7 +8,7 @@
 //! `AlifCore_AST.h` ومفحوصة عند الإقلاع)، وتسلسلات ASDL عبر جسرين يُبقيان شكل
 //! `size`/`typedElements` في ++C حيث الماكرو.
 
-use core::ffi::c_void;
+use core::ffi::{c_char, c_void};
 
 
 /// مقبض جدول الرموز (`AlifSymTable*`) - لا نقرأ حقوله من رست بعد.
@@ -77,6 +77,22 @@ extern "C" {
     pub fn alifRustC_symtableVisitListComp(st: *mut SymTable, e: *mut c_void) -> i64;
     pub fn alifRustC_symtableVisitSetComp(st: *mut SymTable, e: *mut c_void) -> i64;
     pub fn alifRustC_symtableVisitDictComp(st: *mut SymTable, e: *mut c_void) -> i64;
+
+    // ما ينادي عليه زائر التعبير.
+    pub fn alifRustC_symtableAddDefCtx(
+        st: *mut SymTable,
+        name: *mut c_void,
+        flag: i64,
+        loc: *const c_void,
+        ctx: i64,
+    ) -> i64;
+    pub fn alifRustC_symtableVisitArguments(st: *mut SymTable, args: *mut c_void) -> i64;
+    pub fn alifRustC_steSetGenerator(st: *mut SymTable, v: i64);
+    pub fn alifRustC_steGetComprehension(st: *mut SymTable) -> i64;
+    pub fn alifRustC_steIsFunctionLike(st: *mut SymTable) -> i64;
+    pub fn alifRustC_idClass() -> *mut c_void;
+    pub fn alifRustC_strLambda() -> *mut c_void;
+    pub fn alifRustC_ustrEqualToUTF8(uStr: *mut c_void, s: *const c_char) -> i64;
 
     // تسلسلات ASDL: الطول والعنصر.
     pub fn alifRustC_asdlSeqLen(seq: *const c_void) -> i64;

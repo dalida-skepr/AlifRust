@@ -139,6 +139,46 @@ AlifIntT _alifSymtable_enterBlockAt(AlifSymTable*, AlifObject*, BlockType_, void
 AlifSTEntryObject* _alifSymtable_steNewAt(AlifSymTable*, AlifObject*, BlockType_, void*);
 AlifIntT _alifSymtable_recordDirectiveAt(AlifSymTable*, AlifObject*, void*);
 
+// ما ينادي عليه `symtable_visitExpr` ولا جسر له بعد.
+AlifIntT _alifSymtable_addDefCtx(AlifSymTable*, AlifObject*, AlifIntT, AlifSourceLocation, ExprContext_);
+AlifIntT _alifSymtable_visitArguments(AlifSymTable*, ArgumentsTy);
+// الكائنات المدموجة ومقارنة UStr تبقى في SymTable.cpp: ALIF_ID/ALIF_STR يحتاجان
+// `strings` و`ALIF_SINGLETON` من ترويسة الإقلاع، و`alifUStr_equalToUTF8` بربط C++.
+void* _alifSymtable_idClass(void);
+void* _alifSymtable_strLambda(void);
+AlifIntT _alifSymtable_ustrEqualToUTF8(AlifObject*, const char*);
+
+int64_t alifRustC_symtableAddDefCtx(void* _st, void* _name, int64_t _flag,
+		const void* _loc, int64_t _ctx) {
+	return (int64_t)_alifSymtable_addDefCtx((AlifSymTable*)_st, (AlifObject*)_name,
+		(AlifIntT)_flag, *(const AlifSourceLocation*)_loc, (ExprContext_)_ctx);
+}
+
+int64_t alifRustC_symtableVisitArguments(void* _st, void* _a) {
+	return (int64_t)_alifSymtable_visitArguments((AlifSymTable*)_st, (ArgumentsTy)_a);
+}
+
+// حقول الكتلة الحالية: الزائر يضبط generator ويقرأ comprehension.
+void alifRustC_steSetGenerator(void* _st, int64_t _v) {
+	((AlifSymTable*)_st)->cur->generator = _v ? 1u : 0u;
+}
+
+int64_t alifRustC_steGetComprehension(void* _st) {
+	return (int64_t)((AlifSymTable*)_st)->cur->comprehension;
+}
+
+int64_t alifRustC_steIsFunctionLike(void* _st) {
+	return (int64_t)alifST_isFunctionLike(((AlifSymTable*)_st)->cur);
+}
+
+// الكائنان المدموجان: يُعاد عنوان المتغيّر كما تفعل ++C في `&ALIF_ID(__class__)`.
+void* alifRustC_idClass(void) { return _alifSymtable_idClass(); }
+void* alifRustC_strLambda(void) { return _alifSymtable_strLambda(); }
+
+int64_t alifRustC_ustrEqualToUTF8(void* _uStr, const char* _s) {
+	return (int64_t)_alifSymtable_ustrEqualToUTF8((AlifObject*)_uStr, _s);
+}
+
 int64_t alifRustC_asdlSeqLen(const void* _s) {
 	return (int64_t)ASDL_SEQ_LEN((const ASDLGenericSeq*)_s);
 }
