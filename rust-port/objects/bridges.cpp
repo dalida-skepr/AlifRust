@@ -736,3 +736,14 @@ extern "C" {
 			"لا يمكن إضافة كائنات أكثر إلى مصفوفة_ثمانية");
 	}
 }
+
+// ===== عدّ المراجع: ما تحتاجه الحلقة المنقولة =====
+// `alif_dealloc` و`alifBRC_queueObject` أسماء ++C مُشوَّهة، فلا تصلح لتصريح extern "C"
+// من رست مباشرةً. الجسران هنا يمرّران الكائن كما هو.
+extern "C" void alifRustObjects_dealloc(void* _o) {
+	alif_dealloc((AlifObject*)_o);
+}
+
+extern "C" void alifRustObjects_queueObject(void* _o) {
+	alifBRC_queueObject((AlifObject*)_o);
+}

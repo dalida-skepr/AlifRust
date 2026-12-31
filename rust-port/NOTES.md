@@ -8447,3 +8447,20 @@ ImportFrom 19, Expr 20, Global 24, Nonlocal 25).
 
 **اختيار شريحة النقل بحرارة النداء لا بحجم الملف:** `AlifObject.o` ٣,٩٦٢، `Errors.o` ١,١٥٤،
 `AlifCompile.o` ٦٣٩، `AlifMemory.o` ٥٧١، `UStrObject.o` ٤٤٠.
+
+## نقل alif_decRefSharedDebug إلى رست (٢٨ سطرًا → ٠)
+
+أعلى دالة حرارةً في `AlifObject.o`: ١,٧٦٤ نداء خارجيًا. الجسم كله حلقة CAS على `refShared`،
+فنُقلت إلى `rust-port/objects/src/lib.rs` بترتيبات الذاكرة نفسها المقروءة من `AlifAtomicGCC.h`:
+تحميل `Relaxed` (سطر ٢٥٢)، و`compare_exchange` بـ**SeqCst على النجاح والفشل** (سطر ٩١).
+الثوابت من `RefCount.h`: `SHARED_SHIFT=2` (٢:١٦)، `MAYBE_WEAKREF=0x1`، `QUEUED=0x2`، `MERGED=0x3`.
+
+`alif_decRefShared` (٣ أسطر) بقيت في ++C وتنادي `alif_decRefSharedDebug` كما هي - **لم تُنقل
+وحدها لأنها غلاف بلا جسم**. والوصول إلى الحقل عبر `offset_of!(AlifObjectMirror, refShared)`
+المُثبَّت في حارس الإزاحات.
+
+جسران جديدان في `rust-port/objects/bridges.cpp` (`alifRustObjects_dealloc`،
+`alifRustObjects_queueObject`) لأن الاسمين في ++C مُشوَّهان ولا يصلحان لتصريح `extern "C"`.
+
+**القياس:** بوابة ١٦ شردة على ٩٥٩: **٩٤٧ ناجح / ٠ فاشل / ١١ انهيار معروف / ١ معلَّق معروف**،
+ثنائي ٨,٤٠٣,٩٧٦ بايت، md5 `5b605f9e3a6209b14722e672c12d11ed`. **لا انهيار جديد ولا انحدار.**
