@@ -20,10 +20,15 @@ done
 
 # أرشيفات رست: `.a` أقدم من أي `.rs` أو `Cargo.toml` في حزمته = أرشيف من شجرة أخرى.
 # `make` لا يعيد بناء الحزمة دائمًا (cargo يقرر بنفسه)، فحارس الكائنات وحده لا يرى هذا.
-for a in $(find rust-port -path '*/target/release/*.a' 2>/dev/null); do
-	crate=$(echo "$a" | sed -E 's|(.*)/target/release/.*|\1|')
+# الأرشيف الذي يدخل الربط هو `target/<profile>/lib*.a` وحده. أرشيفات `target/*/deps/`
+# وسيطة بتتولد بالبناء ولا تدخل الربط، فمقارنتها بالمصدر تعطي فشلًا وهميًا في كل
+# بناء - وحارس بيصرخ على الفاضي بيتقفل بعد أسبوع. والمقارنة بالملفات لا بالمجلدات:
+# mtime مجلد `src` بيتغيّر لما أي ملف جواه يتلمس، حتى لو ده مش ملف بناء.
+for a in $(find rust-port -path '*/target/*/lib*.a' 2>/dev/null); do
+	case "$a" in */deps/*) continue;; esac
+	crate=$(echo "$a" | sed -E 's|(.*)/target/[^/]+/.*|\1|')
 	[ -d "$crate/src" ] || continue
-	newer=$(find "$crate/src" "$crate/Cargo.toml" -newer "$a" -print -quit 2>/dev/null)
+	newer=$(find "$crate/src" -type f -newer "$a" -print -quit 2>/dev/null)
 	if [ -n "$newer" ]; then
 		echo "stale-objects: $a أقدم من $newer" >&2
 		stale=$((stale+1))
