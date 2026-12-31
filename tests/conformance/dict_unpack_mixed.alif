@@ -1,0 +1,14 @@
+# DEFECT-PIN — a defect in Alif itself, not in the port. Both builds print the same thing.
+# A dict literal that unpacks a source dict AND carries an entry of its own keeps only one side:
+# {**أ, "ب": 2} prints {'ب': 2} (the unpacked entries are dropped) and {"ب": 2, **أ} prints
+# {'ا': 1} (the literal entry is dropped). Neither raises; the loss is silent. The unpack alone,
+# assigned to a name, is correct ({**أ} -> {'ا': 1}).
+# What should fail: a merge that keeps the right keys, or a defect that changes without a
+# re-derivation from the reference.
+أ = {"ا": 1}
+ب = {**أ}
+اطبع("وحده:", ب)
+ج = {**أ, "ب": 2}
+اطبع("توسيع أولا:", ج)
+د = {"ب": 2, **أ}
+اطبع("توسيع أخيرا:", د)

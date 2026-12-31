@@ -1,0 +1,10 @@
+# Deleting a name that lives in an enclosing function's scope, from a nested function, crashes
+# both builds: rc=139 with no output. It is a crash, not an expectation, so it carries no
+# .expected and is listed in scripts/known_crashes.txt.
+دالة خارج():
+	س = 1
+	دالة داخل():
+		احذف س
+		ارجع 1
+	ارجع داخل()
+اطبع(خارج())

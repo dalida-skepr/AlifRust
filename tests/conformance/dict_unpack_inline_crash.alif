@@ -1,0 +1,7 @@
+# A dict literal that unpacks a source dict, used inline as a call argument, crashes both builds:
+# rc=139 with no output. The same literal assigned to a name runs (see dict_unpack_mixed.alif),
+# so the crash is in the inline path, not in the unpack itself.
+# It is a crash, not an expectation, so it carries no .expected and is listed in
+# scripts/known_crashes.txt.
+أ = {"ا": 1}
+اطبع({**أ})

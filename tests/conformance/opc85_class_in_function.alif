@@ -1,0 +1,16 @@
+# A class defined inside a function, whose body reads a variable from the enclosing function
+# scope. The compiler emits LOAD_FROM_DICT_OR_DEREF (85) for that read.
+# OUR HOLE, NOT THE LANGUAGE'S: the Rust eval loop has no arm for opcode 85 and aborts with
+# "alif-eval: opcode 85 is not ported yet" (rc=134), while the reference runs the program (rc=0).
+# The .expected is the reference's own output, and the program is listed in
+# scripts/known_port_regressions.txt until the arm lands; then it becomes an ordinary test.
+# A second defect is visible in that output: the reference resolves the enclosing variable to the
+# class namespace dict (<صنف 'فهرس'>) instead of the value 5, so the fallback to the closure is
+# wrong even where the opcode runs. Recorded as a language defect, not as ours.
+# What should fail: a class body that cannot see the enclosing variable, or a wrong value.
+دالة خارج():
+	س = 5
+	صنف ص:
+		ع = نوع(س)
+	ارجع ص
+اطبع("نوع:", خارج().ع)
