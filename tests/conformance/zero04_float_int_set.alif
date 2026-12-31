@@ -1,0 +1,7 @@
+# Set construction hashes and compares: with zero unequal to 0.0, the set held both.
+# The reference keeps one element.
+# What should fail: a set that prints two elements, or a crash.
+اطبع(نص({0.0, 0}))
+اطبع(نص({0.0, 0.0}))
+م = {0.0, 0}
+اطبع(0.0 في م, 0 في م, 1 في م)

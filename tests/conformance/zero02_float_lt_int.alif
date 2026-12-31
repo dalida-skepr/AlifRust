@@ -1,0 +1,7 @@
+# The ordering half of the same defect: with zero reported as +1, `0.0 < 0` compared
+# 0.0 < 1.0 and answered صح.
+# What should fail: any line that answers صح, or a crash.
+اطبع(0.0 < 0)
+اطبع(0.0 > 0)
+اطبع(0.0 <= 0)
+اطبع(0.0 >= 0)
