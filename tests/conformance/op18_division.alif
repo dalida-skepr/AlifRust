@@ -1,0 +1,6 @@
+# True division \\, floor division \*, and their negatives, on a 2^70 integer.
+ك1 = 2 ^ 70
+اطبع(ك1 \ 3)
+اطبع(ك1 \* 3)
+اطبع(-ك1 \* 3)
+اطبع(7 \ 2, -7 \ 2, 7 \* 2, -7 \* 2)
