@@ -248,6 +248,8 @@ pub extern "C" fn alifRustCompiler_layout(out: *mut usize) {
 
 #[path = "rules.rs"]
 pub mod rules;
+// زائر جدول الرموز: إعلانات الجسور وأدوات قراءة الشجرة. لا يُستدعى من ++C بعد.
+pub mod symtable;
 
 // extramap generated: bridges for the remaining C helpers.
 include!("extramap.rs");

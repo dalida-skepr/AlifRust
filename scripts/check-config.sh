@@ -30,7 +30,7 @@ mkdir -p "$run_dir/work"
 
 build_one() { # $1 = label, rest = make variables
     label="$1"; shift
-    if ! ( cd linuxBuild && make "$@" configcheck -j4 > "$run_dir/build-$label.log" 2>&1 ); then
+    if ! ( cd linuxBuild && make "$@" configcheck -j4 > "$run_dir/build-$label.log" 2>&1 < /dev/null ); then
         echo "BUILD FAILED ($label) - see $run_dir/build-$label.log"
         tail -10 "$run_dir/build-$label.log"
         exit 1

@@ -32,6 +32,6 @@ if old not in s:
 open(p, 'w').write(s.replace(old, new, 1))
 PY
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)
-( cd "$wt/linuxBuild" && make release -j"$jobs" >/dev/null )
+( cd "$wt/linuxBuild" && make release -j"$jobs" >/dev/null < /dev/null )
 cp "$wt/linuxBuild/build/alif" "$root/linuxBuild/build/alif_cpp_nospec"
 echo "built $root/linuxBuild/build/alif_cpp_nospec (no specialisation)"

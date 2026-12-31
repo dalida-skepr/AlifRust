@@ -55,7 +55,7 @@ fi
 # يبنها أحد بعد. وصفة لا تُتبع من الصفر ليست وصفة، فيُنشأ المجلد وتُبنى حزمة
 # النصوص هنا قبل أي فحص.
 echo "build-reference: preparing a clean tree: build/ and the string archive"
-make "../rust-port/ustr/target/release/libalif_ustr.a" $FLAGS
+make "../rust-port/ustr/target/release/libalif_ustr.a" $FLAGS < /dev/null
 
 # القيم الفعلية كما يراها make بعد كل الشروط في الملف، لا كما مرّرناها.
 echo "build-reference: effective USE_RUST_* as make sees them:"
@@ -109,7 +109,7 @@ if [ "$CLEAN" = 1 ]; then
 elif [ -d build/obj ] && [ -n "$(find build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
 	echo "build-reference: resuming an existing build (pass --clean for a from-zero build)"
 fi
-make release $FLAGS
+make release $FLAGS < /dev/null
 
 cp -f build/alif "../$OUT"
 echo "build-reference: $OUT"

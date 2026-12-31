@@ -101,7 +101,7 @@ COMPILER_DIR = $(RUSTPORT_DIR)/compiler
 ifeq ($(USE_RUST_COMPILER), 1)
 	RUSTC_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o
 	RUSTC_OBJ = $(BUILD_DIR)/AlifCompile_rustc.o
-	RUSTC_LIBS = -Wl,--allow-multiple-definition $(COMPILER_DIR)/bridges.o $(COMPILER_DIR)/bridges_extra.o $(COMPILER_DIR)/bridges_extra_gen.o $(RUSTC_OBJ) $(COMPILER_DIR)/compiler_switch.o -Wl,--start-group $(COMPILER_LIBDIR)/libalif_compiler.a -Wl,--end-group
+	RUSTC_LIBS = -Wl,--allow-multiple-definition $(COMPILER_DIR)/bridges.o $(COMPILER_DIR)/bridges_extra.o $(COMPILER_DIR)/bridges_extra_gen.o $(COMPILER_DIR)/symtable_bridges.o $(RUSTC_OBJ) $(COMPILER_DIR)/compiler_switch.o -Wl,--start-group $(COMPILER_LIBDIR)/libalif_compiler.a -Wl,--end-group
 	RUSTC_PREP = $(COMPILER_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o $(RUSTC_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	RUSTC_FILTER =
@@ -827,5 +827,9 @@ $(shell mkdir -p $(BUILD_DIR); printf '%s' '$(CFG_STAMP_CONTENT)' > $(CFG_STAMP)
 # تبعيات الترويسات. كان make لا يعرفها: تعديل ترويسة لا يعيد بناء من يضمّها،
 # فتبقى الأرقام تقيس ثنائيًا سابقًا. -MMD يكتب ملف .d بجانب كل كائن، و-MP يجعل
 # حذف ترويسة لا يوقف البناء، و-include يجعل make يقرأها.
-DEPS := $(shell find $(BUILD_DIR) $(RUSTPORT_DIR) -name '*.d' 2>/dev/null)
+# $RUSTPORT_DIR في الجذر كان بيلتقط ١٦٢ ملف .d بتاع cargo تحت */target/release/deps،
+# وبعضها مساراته من صندوق قديم: make بيعمل stat لكل واحد فيعلّق ٤٠ ثانية بلا مخرج
+# (user 0.058). قياس: `make -n <target>` = ٤٠ث، ونفس الأمر بـDEPS= = ٠٫٠٨ث.
+# ملفات .d المطلوبة هي ملفات ترجمة ++C وحدها، وهي تحت BUILD_DIR.
+DEPS := $(shell find $(BUILD_DIR) -name '*.d' 2>/dev/null)
 -include $(DEPS)
