@@ -27,6 +27,9 @@ int32_t alifRustRun_astFoldExpr(void*, void*, void*);
 int32_t alifRustRun_astFoldStmt(void*, void*, void*);
 int32_t alifRustRun_astFoldMod(void*, void*, void*);
 int32_t alifRustRun_astFoldBody(void*, void*, void*);
+int32_t alifRustRun_astFoldKeyword(void*, void*, void*);
+int32_t alifRustRun_astFoldComprehension(void*, void*, void*);
+int32_t alifRustRun_astFoldArguments(void*, void*, void*);
 }
 #endif
 
@@ -270,6 +273,12 @@ extern "C" AlifIntT alifRustC_astFoldArguments(void* _a, void* _ctx, void* _st) 
 extern "C" AlifIntT alifRustC_astFoldComprehension(void* _c, void* _ctx, void* _st) {
 	return astFold_comprehension((ComprehensionTy)_c, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
 }
+extern "C" void* alifRustC_astKwVal(void* _k) { return (void*)((KeywordTy)_k)->val; }
+extern "C" void* alifRustC_astCompTarget(void* _c) { return (void*)((ComprehensionTy)_c)->target; }
+extern "C" void* alifRustC_astCompIter(void* _c) { return (void*)((ComprehensionTy)_c)->iter; }
+extern "C" void* alifRustC_astCompIfs(void* _c) { return (void*)((ComprehensionTy)_c)->ifs; }
+extern "C" void* alifRustC_astArgsKwDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->kwDefaults; }
+extern "C" void* alifRustC_astArgsDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->defaults; }
 extern "C" void* alifRustC_astTupleNew(int64_t _n) { return (void*)alifTuple_new((AlifSizeT)_n); }
 extern "C" void alifRustC_astTupleSetItem(void* _t, int64_t _i, void* _v) { ALIFTUPLE_SET_ITEM((AlifObject*)_t, (AlifSizeT)_i, (AlifObject*)_v); }
 extern "C" void* alifRustC_astFrozenSetNew(void* _t) { return (void*)alifFrozenSet_new((AlifObject*)_t); }
@@ -1158,13 +1167,24 @@ static AlifIntT astFold_expr(ExprTy _node,
 #endif
 }
 
-static AlifIntT astFold_keyword(KeywordTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT astFold_keyword_cpp(KeywordTy _node,
 	AlifASTMem* _ctx, AlifASTOptimizeState* _state) { // 840
 	CALL(astFold_expr, ExprTy, _node->val);
 	return 1;
 }
+#endif
 
-static AlifIntT astFold_comprehension(ComprehensionTy _node,
+static AlifIntT astFold_keyword(KeywordTy _node, AlifASTMem* _ctx, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldKeyword((void*)_node, (void*)_ctx, (void*)_state);
+#else
+	return astFold_keyword_cpp(_node, _ctx, _state);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT astFold_comprehension_cpp(ComprehensionTy _node,
 	AlifASTMem* _ctx, AlifASTOptimizeState* _state) { // 847
 	CALL(astFold_expr, ExprTy, _node->target);
 	CALL(astFold_expr, ExprTy, _node->iter);
@@ -1173,8 +1193,18 @@ static AlifIntT astFold_comprehension(ComprehensionTy _node,
 	CALL(fold_iter, ExprTy, _node->iter);
 	return 1;
 }
+#endif
 
-static AlifIntT astFold_arguments(ArgumentsTy _node,
+static AlifIntT astFold_comprehension(ComprehensionTy _node, AlifASTMem* _ctx, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldComprehension((void*)_node, (void*)_ctx, (void*)_state);
+#else
+	return astFold_comprehension_cpp(_node, _ctx, _state);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT astFold_arguments_cpp(ArgumentsTy _node,
 	AlifASTMem* _ctx, AlifASTOptimizeState* _state) { // 858
 	CALL_SEQ(astFold_arg, Arg, _node->posOnlyArgs);
 	CALL_SEQ(astFold_arg, Arg, _node->args);
@@ -1184,6 +1214,15 @@ static AlifIntT astFold_arguments(ArgumentsTy _node,
 	CALL_OPT(astFold_arg, ArgTy, _node->kwArg);
 	CALL_SEQ(astFold_expr, Expr, _node->defaults);
 	return 1;
+}
+#endif
+
+static AlifIntT astFold_arguments(ArgumentsTy _node, AlifASTMem* _ctx, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldArguments((void*)_node, (void*)_ctx, (void*)_state);
+#else
+	return astFold_arguments_cpp(_node, _ctx, _state);
+#endif
 }
 
 static AlifIntT astFold_arg(ArgTy _node, AlifASTMem* _ctx,

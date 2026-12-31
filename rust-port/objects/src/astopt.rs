@@ -885,3 +885,48 @@ pub unsafe extern "C" fn alifRustRun_astFoldMod(node: P, ctx: P, st: P) -> c_int
     }
     1
 }
+
+
+// ── astFold_keyword وastFold_comprehension وastFold_arguments ─────────────
+extern "C" {
+    fn alifRustC_astKwVal(k: P) -> P;
+    fn alifRustC_astCompTarget(c: P) -> P;
+    fn alifRustC_astCompIter(c: P) -> P;
+    fn alifRustC_astCompIfs(c: P) -> P;
+    fn alifRustC_astArgsKwDefaults(a: P) -> P;
+    fn alifRustC_astArgsDefaults(a: P) -> P;
+}
+
+/// `astFold_keyword` — يزور قيمة الوسيط المسمّى.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldKeyword(k: P, ctx: P, st: P) -> c_int {
+    fold_opt(alifRustC_astKwVal(k), ctx, st)
+}
+
+/// `astFold_comprehension` — الهدف والمكرَّر والشروط، ثم `fold_iter` على المكرَّر.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldComprehension(c: P, ctx: P, st: P) -> c_int {
+    if fold_opt(alifRustC_astCompTarget(c), ctx, st) == 0 {
+        return 0;
+    }
+    let iter = alifRustC_astCompIter(c);
+    if fold_opt(iter, ctx, st) == 0 {
+        return 0;
+    }
+    if fold_seq(alifRustC_astCompIfs(c), ctx, st) == 0 {
+        return 0;
+    }
+    alifRustRun_astFoldIter(iter, ctx, st)
+}
+
+/// `astFold_arguments` — يطابق الأصل حرفًا بحرف، بما فيه أنه **لا** يزور
+/// `posOnlyArgs`/`args`/`kwOnlyArgs`/`varArg`/`kwArg`: الأصل يمرّرها على
+/// `astFold_arg`، وجسم `astFold_arg` في ++C تعليقٌ فقط (زيارة الـannotation
+/// معلَّقة) فيرجع 1 بلا أثر. فالزيارة الفعلية هنا على `kwDefaults` و`defaults` وحدها.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldArguments(a: P, ctx: P, st: P) -> c_int {
+    if fold_seq(alifRustC_astArgsKwDefaults(a), ctx, st) == 0 {
+        return 0;
+    }
+    fold_seq(alifRustC_astArgsDefaults(a), ctx, st)
+}
