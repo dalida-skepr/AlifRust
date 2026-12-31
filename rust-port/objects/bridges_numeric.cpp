@@ -77,3 +77,10 @@ extern "C" {
 		return (const uint32_t*)((AlifLongObject*)_o)->longValue.digit;
 	}
 }
+
+// `ALIF_ISSPACE` يقرأ `_alifCppTypeTable_`؛ الجدول لا يُنسخ في رست.
+#include "AlifCppType.h"
+extern "C" {
+	AlifIntT alifRustC_objects_isSpace(AlifIntT _c) { return ALIF_ISSPACE(_c) ? 1 : 0; }
+	AlifObject* alifRustC_objects_valueError() { return _alifExcValueError_; }
+}
