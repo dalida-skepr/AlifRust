@@ -831,7 +831,34 @@ pub fn typeparam_offsets() -> [usize; TYPEPARAM_LAYOUT_FIELDS] {
     ]
 }
 
-pub const AST_LAYOUT_FIELDS: usize = 225;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ArgMirror {
+    pub arg: *mut c_void,
+    pub annotation: *mut c_void,
+    pub typeComment: *mut c_void,
+    pub lineNo: i32,
+    pub colOffset: i32,
+    pub endLineNo: i32,
+    pub endColOffset: i32,
+}
+
+pub const ARG_LAYOUT_FIELDS: usize = 8;
+
+pub fn arg_offsets() -> [usize; ARG_LAYOUT_FIELDS] {
+    [
+        core::mem::size_of::<ArgMirror>(),
+        core::mem::offset_of!(ArgMirror, arg),
+        core::mem::offset_of!(ArgMirror, annotation),
+        core::mem::offset_of!(ArgMirror, typeComment),
+        core::mem::offset_of!(ArgMirror, lineNo),
+        core::mem::offset_of!(ArgMirror, colOffset),
+        core::mem::offset_of!(ArgMirror, endLineNo),
+        core::mem::offset_of!(ArgMirror, endColOffset),
+    ]
+}
+
+pub const AST_LAYOUT_FIELDS: usize = 233;
 
 /// Every offset the mirror believes, Expr block first, then Stmt.
 pub fn ast_mirror_offsets() -> [usize; AST_LAYOUT_FIELDS] {
@@ -842,5 +869,6 @@ pub fn ast_mirror_offsets() -> [usize; AST_LAYOUT_FIELDS] {
     for v in module_offsets() { out[i] = v; i += 1; }
     for v in excepthandler_offsets() { out[i] = v; i += 1; }
     for v in typeparam_offsets() { out[i] = v; i += 1; }
+    for v in arg_offsets() { out[i] = v; i += 1; }
     out
 }

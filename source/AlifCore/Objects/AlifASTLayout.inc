@@ -224,3 +224,11 @@
 	_out[222] = offsetof(TypeParam, V.typeVarTuple);
 	_out[223] = offsetof(TypeParam, V.typeVarTuple.name);
 	_out[224] = offsetof(TypeParam, V.typeVarTuple.defaultValue);
+	_out[225] = sizeof(Arg);
+	_out[226] = offsetof(Arg, arg);
+	_out[227] = offsetof(Arg, annotation);
+	_out[228] = offsetof(Arg, typeComment);
+	_out[229] = offsetof(Arg, lineNo);
+	_out[230] = offsetof(Arg, colOffset);
+	_out[231] = offsetof(Arg, endLineNo);
+	_out[232] = offsetof(Arg, endColOffset);
