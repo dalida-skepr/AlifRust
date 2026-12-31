@@ -88,6 +88,8 @@ extern "C" {
 
     // ---- الضم (join) ----
     fn alifRustC_ustrCheckExact(o: P) -> i32;
+    fn alifRustC_ustrNewRef(o: P) -> P;
+    fn alifRustC_ustrCopy(o: P) -> P;
     fn alifRustC_ustrFromOrdinal(ordinal: i32) -> P;
     fn alifRustC_incref(o: P);
     fn alifRustC_xdecref(o: P);
@@ -774,6 +776,23 @@ pub unsafe extern "C" fn alifRustUStr_repr(s: P) -> P {
 ///
 /// ثوابت `ALIF_LT..ALIF_GE` تُقرأ من الجسر لا تُنسخ هنا: نسخها يعني ثابتين يفترقان.
 /// الإثبات: تخريب فرع «النص يساوي نفسه» (نوع ١) أسقط ٧ برامج قبل النقل بتوزيع ١/٣/٢/١.
+
+/// `alifUStr_fromObject`: النص التام يُعاد بمرجع جديد، والنص الفرعي يُنسخ نصًا تامًا،
+/// وغيرهما `عدم` بلا استثناء (العيب d19: النداء في `+` لا يفحص `عدم`).
+///
+/// الإثبات: تخريب فرع النص التام (إرجاع `عدم`) أسقط ١٨ برنامجًا قبل النقل،
+/// بتوزيع ٣/٦/٥/٤ على الشرائح الأربع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fromObject(o: P) -> P {
+    if alifRustC_ustrCheckExact(o) != 0 {
+        return alifRustC_ustrNewRef(o);
+    }
+    if alifRustC_ustrCheck(o) != 0 {
+        return alifRustC_ustrCopy(o);
+    }
+    null_mut()
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustUStr_richCompare(left: P, right: P, op: i32) -> P {
     let mut ops = [0i32; 6];

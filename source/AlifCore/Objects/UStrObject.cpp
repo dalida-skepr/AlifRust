@@ -2125,20 +2125,14 @@ AlifObject* alifUStr_fromOrdinal(AlifIntT _ordinal) { // 3434
 	return uStr_char((AlifUCS4)_ordinal);
 }
 
+extern "C" AlifObject* alifRustUStr_fromObject(AlifObject*); // rust-port/ustr/src/lib.rs
+
 AlifObject* alifUStr_fromObject(AlifObject* _obj) { // 3446
-	if (ALIFUSTR_CHECKEXACT(_obj)) {
-		return ALIF_NEWREF(_obj);
-	}
-	if (ALIFUSTR_CHECK(_obj)) {
-		/* For a Unicode subtype that's not a Unicode object,
-		   return a true Unicode object with the same data. */
-		return _alifUStr_copy(_obj);
-	}
-	//alifErr_format(_alifExcTypeError_,
-		//"Can't convert '%.100s' object to str implicitly",
-		//ALIF_TYPE(obj)->name);
-	return nullptr;
+	/* المنطق في رست: النص التام بمرجع جديد، والنص الفرعي بنسخة، وغيرهما `عدم`.
+	   مُبرهن بتخريب فرع واحد: أسقط ١٨ برنامجًا قبل النقل (٣/٦/٥/٤). */
+	return alifRustUStr_fromObject(_obj);
 }
+
 
 AlifObject* alifUStr_fromEncodedObject(AlifObject* _obj,
 	const char* _encoding, const char* _errors) { // 3483

@@ -341,7 +341,7 @@ LDFLAGS في `Makefile.in` (بلا مسّ المصدر)، ثم بناء كامل
 
 | الحالة | العدد | الأسماء |
 | --- | --- | --- |
-| مثبتة بتخريب وعدد | 6 | `uStr_char` (٣٢)، `uStr_sliceStep` (١٦)، `uStr_repeat` (٢)، `uStr_repr` (١٠٠)، `alifUStr_richCompare` (٧)، `_alifUStr_findMaxChar` (٨) |
+| مثبتة بتخريب وعدد | 7 | `uStr_char` (٣٢)، `uStr_sliceStep` (١٦)، `uStr_repeat` (٢)، `uStr_repr` (١٠٠)، `alifUStr_richCompare` (٧)، `_alifUStr_findMaxChar` (٨)، `alifUStr_fromObject` (١٨) |
 | مُثبتة بالإقلاع، بلا رقم | 1 | `alifUStr_new` |
 | منقولة بلا إثبات مزدوج | 1 | `alifUStr_asUTF8AndSize` - مسار الحجم إقلاعيّ: لا يرى إلا أسماء الوحدات |
 | بلا دليل | 1 | `alifUStr_findChar` - تخريبه يعلّق البوابة بلا حد |
@@ -349,5 +349,5 @@ LDFLAGS في `Makefile.in` (بلا مسّ المصدر)، ثم بناء كامل
 | بلا باب من اللغة | 1 | `uStr_splitImpl` - المرجع نفسه يرفض `انقسم` |
 | دود ميت محذوف | 2 | `uStr_compareCpp` (١١١ سطرًا، ٣٠ ديسمبر) · `alifUStr_copyCharacters` (٥١ سطرًا، ٣١ ديسمبر) |
 
-**الأسطر المحذوفة من ++C: ٣٦٨.** البصمة المرجعية الحالية `99a98b59` (٩٬١٤٠٬٢٩٦ بايت)،
+**الأسطر المحذوفة من ++C: ٣٧٤.** البصمة المرجعية الحالية `c80646bb` (٩٬١٤٠٬٤٣٢ بايت)،
 والبوابة ٩٢٠/٠ من ٩٣٠ بتوزيع ٢٣١/٢٣١/٢٢٩/٢٢٩ على صندوق هادئ.

@@ -24,6 +24,7 @@
 extern AlifObject* alifUStr_fromObject(AlifObject*);
 extern void _alifBytes_lower(char*, const char*, AlifSizeT);
 extern AlifObject* alifUStr_new(AlifSizeT, AlifUCS4);
+extern AlifObject* _alifUStr_copy(AlifObject*);
 
 /* بذرة البصمة من مصدرها الوحيد في ++C. تصريحها هنا لا داخل extern "C":
    المتغيّر معرَّف في AlifHash.cpp برباطة ++C، وMSVC يبكّر أسماء المتغيّرات
@@ -229,6 +230,16 @@ AlifObject* alifRustC_ustrFromKindAndData(int _kind, const void* _data, int64_t 
 
 AlifObject* alifRustC_ustrFromObject(AlifObject* _o) {
 	return alifUStr_fromObject(_o);
+}
+
+/* النقل: `alifUStr_fromObject` صار غلافًا ينادي رست، فهذان الجسران يخدمان
+   النسخة المنقولة: مرجع جديد للنص التام، ونسخة حقيقية للنص الفرعي. */
+AlifObject* alifRustC_ustrNewRef(AlifObject* _o) {
+	return alif_newRef(_o);
+}
+
+AlifObject* alifRustC_ustrCopy(AlifObject* _o) {
+	return _alifUStr_copy(_o);
 }
 
 // [removed duplicate: alifRustC_ustrEmpty lives in modules/bridges.cpp or UStrObject.cpp]
