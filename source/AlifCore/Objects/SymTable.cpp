@@ -186,7 +186,7 @@ AlifTypeObject _alifSTEntryType_ = { // 192
 };
 
 
-static AlifIntT symtable_analyze(AlifSymTable*); // 233
+AlifIntT _alifSymtable_analyze(AlifSymTable*); // 233
 static AlifIntT symtable_enterBlock(AlifSymTable*, AlifObject*, BlockType_, void*, AlifSourceLocation); // 234
 AlifIntT _alifSymtable_exitBlock(AlifSymTable*); // 236
 static AlifIntT symtable_visitStmt(AlifSymTable*, StmtTy); // 237
@@ -301,7 +301,7 @@ AlifSymTable* alifSymtable_build(ModuleTy _mod, AlifObject* _filename,
 		alifSymtable_free(st);
 		return nullptr;
 	}
-	if (symtable_analyze(st)) {
+	if (_alifSymtable_analyze(st)) {
 		return st;
 	}
 	alifSymtable_free(st);
@@ -944,7 +944,7 @@ error:
 	return 0;
 }
 
-static AlifIntT symtable_analyze(AlifSymTable* _st) { // 1333
+AlifIntT _alifSymtable_analyze(AlifSymTable* _st) { // 1333
 	AlifObject* free{}, * global{}, * typeParams{};
 	AlifIntT r_{};
 
@@ -983,7 +983,7 @@ AlifIntT _alifSymtable_exitBlock(AlifSymTable* _st) { // 1365
 	return 1;
 }
 
-static AlifIntT symtable_enterExistingBlock(AlifSymTable* _st, AlifSTEntryObject* _ste) { // 1381
+AlifIntT _alifSymtable_enterExistingBlock(AlifSymTable* _st, AlifSTEntryObject* _ste) { // 1381
 	if (alifList_append(_st->stack, (AlifObject*)_ste) < 0) {
 		return 0;
 	}
@@ -1019,7 +1019,7 @@ static AlifIntT symtable_enterBlock(AlifSymTable* _st, AlifObject* _name, BlockT
 	AlifSTEntryObject* _ste = ste_new(_st, _name, _block, _ast, _loc);
 	if (_ste == nullptr) return 0;
 
-	AlifIntT result = symtable_enterExistingBlock(_st, _ste);
+	AlifIntT result = _alifSymtable_enterExistingBlock(_st, _ste);
 	ALIF_DECREF(_ste);
 	if (_block == BlockType_::Annotation_Block
 		or _block == BlockType_::Type_Variable_Block
@@ -1048,7 +1048,7 @@ static long symtable_lookupEntry(AlifSymTable* _st,
 	return ret;
 }
 
-static long symtable_lookup(AlifSymTable* _st, AlifObject* _name) { // 1456
+int64_t _alifSymtable_lookupScope(AlifSymTable* _st, AlifObject* _name) { // 1456
 	return symtable_lookupEntry(_st, _st->cur, _name);
 }
 
@@ -1376,7 +1376,7 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 			ALIF_DECREF(newSte);
 			return 0;
 		}
-		if (!symtable_enterExistingBlock(_st, newSte)) {
+		if (!_alifSymtable_enterExistingBlock(_st, newSte)) {
 			ALIF_DECREF(newSte);
 			return 0;
 		}
@@ -1550,7 +1550,7 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 		ASDLIdentifierSeq* seq = _s->V.global.names;
 		for (i = 0; i < ASDL_SEQ_LEN(seq); i++) {
 			Identifier name = (Identifier)ASDL_SEQ_GET(seq, i);
-			long cur = symtable_lookup(_st, name);
+			int64_t cur = _alifSymtable_lookupScope(_st, name);
 			if (cur < 0)
 				return 0;
 			if (cur & (DEF_PARAM | DEF_LOCAL | USE | DEF_ANNOT)) {
@@ -1586,7 +1586,7 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 		ASDLIdentifierSeq* seq = _s->V.nonlocal.names;
 		for (i = 0; i < ASDL_SEQ_LEN(seq); i++) {
 			Identifier name = (Identifier)ASDL_SEQ_GET(seq, i);
-			long cur = symtable_lookup(_st, name);
+			int64_t cur = _alifSymtable_lookupScope(_st, name);
 			if (cur < 0)
 				return 0;
 			if (cur & (DEF_PARAM | DEF_LOCAL | USE | DEF_ANNOT)) {
