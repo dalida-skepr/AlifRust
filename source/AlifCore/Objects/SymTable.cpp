@@ -1496,15 +1496,13 @@ static AlifIntT symtable_visitArguments(AlifSymTable* _st, ArgumentsTy _a) { // 
 	return 1;
 }
 
+extern "C" int64_t alifRustC_symtableVisitExcepthandler(void* _st, void* _eh);
+
+// زائر معالج الاستثناء انتقل إلى رست. غلاف فقط.
 static AlifIntT symtable_visitExcepthandler(AlifSymTable* _st, ExcepthandlerTy _eh) { // 2792
-	if (_eh->V.exceptHandler.type)
-		VISIT(_st, Expr, _eh->V.exceptHandler.type);
-	if (_eh->V.exceptHandler.name)
-		if (!_alifSymtable_addDef(_st, _eh->V.exceptHandler.name, DEF_LOCAL, LOCATION(_eh)))
-			return 0;
-	VISIT_SEQ(_st, Stmt, _eh->V.exceptHandler.body);
-	return 1;
+	return (AlifIntT)alifRustC_symtableVisitExcepthandler((void*)_st, (void*)_eh);
 }
+
 
 static AlifIntT symtable_visitWithItem(AlifSymTable* _st, WithItemTy _item) { // 2822
 	VISIT(_st, Expr, _item->contextExpr);
@@ -1779,9 +1777,6 @@ extern "C" AlifIntT _alifSymtable_visitKeyword(AlifSymTable* _st, KeywordTy _k) 
 // والمنطق ينتقل إلى symtable.rs. كل دالة هنا غلاف بلا منطق زائر.
 extern "C" AlifIntT _alifSymtable_visitTypeParam(AlifSymTable* _st, TypeParamTy _tp) {
 	return symtable_visitTypeParam(_st, _tp);
-}
-extern "C" AlifIntT _alifSymtable_visitExcepthandler(AlifSymTable* _st, ExcepthandlerTy _eh) {
-	return symtable_visitExcepthandler(_st, _eh);
 }
 extern "C" AlifIntT _alifSymtable_visitWithItem(AlifSymTable* _st, WithItemTy _item) {
 	return symtable_visitWithItem(_st, _item);

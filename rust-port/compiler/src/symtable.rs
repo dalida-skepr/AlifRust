@@ -10,7 +10,7 @@
 
 use core::ffi::{c_char, c_void};
 
-use crate::ast_mirror::{ExprMirror, StmtMirror};
+use crate::ast_mirror::{ExcepthandlerMirror, ExprMirror, StmtMirror, TypeParamMirror};
 use crate::AlifSourceLocation;
 
 
@@ -106,7 +106,6 @@ extern "C" {
 
     // زيارة البيانات: أنواعها الخاصة بها.
     pub fn alifRustC_symtableVisitTypeParam(st: *mut SymTable, tp: *mut c_void) -> i64;
-    pub fn alifRustC_symtableVisitExcepthandler(st: *mut SymTable, eh: *mut c_void) -> i64;
     pub fn alifRustC_symtableVisitWithItem(st: *mut SymTable, item: *mut c_void) -> i64;
     pub fn alifRustC_symtableGetDocString(seq: *mut c_void) -> i64;
     pub fn alifRustC_symtableGetPrivate(st: *mut SymTable) -> *mut c_void;
@@ -998,4 +997,30 @@ pub unsafe extern "C" fn alifRustC_symtableVisitAlias(st: *mut SymTable, a: *mut
     }
     alifRustC_decref(storeName);
     1
+}
+
+/// `symtable_visitExcepthandler` منقولة. لا حارس عودية هنا في ++C، فلا هنا: الدالة
+/// تزور نوع الاستثناء واسمه ثم جسم المعالج.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustC_symtableVisitExcepthandler(
+    st: *mut SymTable,
+    eh: *mut c_void,
+) -> i64 {
+    let node = &*(eh as *const ExcepthandlerMirror);
+    let loc = AlifSourceLocation {
+        lineNo: node.lineNo,
+        endLineNo: node.endLineNo,
+        colOffset: node.colOffset,
+        endColOffset: node.endColOffset,
+    };
+    let locp = &loc as *const AlifSourceLocation as *const c_void;
+    let ty = node.v.exceptHandler.r#type;
+    if !ty.is_null() && visitExpr(st, ty) == 0 {
+        return 0;
+    }
+    let name = node.v.exceptHandler.name;
+    if !name.is_null() && alifRustC_symtableAddDef(st, name, DEF_LOCAL, locp) == 0 {
+        return 0;
+    }
+    visitSeqStmt(st, node.v.exceptHandler.body)
 }

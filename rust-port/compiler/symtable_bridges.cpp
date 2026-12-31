@@ -138,7 +138,6 @@ AlifIntT _alifSymtable_recordDirectiveAt(AlifSymTable*, AlifObject*, void*);
 // طبقة وصول زائر البيانات (تُعرَّف في SymTable.cpp).
 AlifIntT _alifSymtable_visitTypeParam(AlifSymTable*, TypeParamTy);
 AlifIntT _alifSymtable_visitAlias(AlifSymTable*, AliasTy);
-AlifIntT _alifSymtable_visitExcepthandler(AlifSymTable*, ExcepthandlerTy);
 AlifIntT _alifSymtable_visitWithItem(AlifSymTable*, WithItemTy);
 AlifIntT _alifSymtable_getDocString(void*);
 void* _alifSymtable_getPrivate(AlifSymTable*);
@@ -155,7 +154,6 @@ void _alifSymtable_decref(void*);
 AlifIntT _alifSymtable_scopeError(AlifSymTable*, int64_t, AlifObject*, AlifSourceLocation, AlifIntT);
 
 int64_t alifRustC_symtableVisitTypeParam(void* _st, void* _tp) { return (int64_t)_alifSymtable_visitTypeParam((AlifSymTable*)_st, (TypeParamTy)_tp); }
-int64_t alifRustC_symtableVisitExcepthandler(void* _st, void* _eh) { return (int64_t)_alifSymtable_visitExcepthandler((AlifSymTable*)_st, (ExcepthandlerTy)_eh); }
 int64_t alifRustC_symtableVisitWithItem(void* _st, void* _it) { return (int64_t)_alifSymtable_visitWithItem((AlifSymTable*)_st, (WithItemTy)_it); }
 int64_t alifRustC_symtableGetDocString(void* _seq) { return (int64_t)_alifSymtable_getDocString(_seq); }
 void* alifRustC_symtableGetPrivate(void* _st) { return _alifSymtable_getPrivate((AlifSymTable*)_st); }
