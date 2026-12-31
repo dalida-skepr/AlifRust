@@ -1,0 +1,19 @@
+# Attribute get and set on an instance and on its class, a computed 2^70 value stored and
+# read back through a method, a new attribute created at runtime with a float zero, and a
+# missing attribute caught by name. main ported getAttr and setAttr to Rust today.
+صنف ص:
+	صنفي = 10
+	دالة __تهيئة__(هذا):
+		هذا.مثيلي = 20
+	دالة ق(هذا):
+		ارجع هذا.مثيلي + هذا.صنفي
+ك1 = ص()
+اطبع(ك1.صنفي, ك1.مثيلي, ك1.ق())
+ك1.مثيلي = 2 ^ 70
+اطبع(ك1.مثيلي, ك1.ق())
+ك1.جديد = 0.0
+اطبع(ك1.جديد)
+حاول:
+	اطبع(ك1.غائب)
+خلل خطأ_صفة ك خ:
+	اطبع("غائب:", نص(خ))
