@@ -142,6 +142,7 @@ AlifIntT _alifSymtable_recordDirectiveAt(AlifSymTable*, AlifObject*, void*);
 // ما ينادي عليه `symtable_visitExpr` ولا جسر له بعد.
 AlifIntT _alifSymtable_addDefCtx(AlifSymTable*, AlifObject*, AlifIntT, AlifSourceLocation, ExprContext_);
 AlifIntT _alifSymtable_visitArguments(AlifSymTable*, ArgumentsTy);
+AlifIntT _alifSymtable_visitKeyword(AlifSymTable*, KeywordTy);
 // الكائنات المدموجة ومقارنة UStr تبقى في SymTable.cpp: ALIF_ID/ALIF_STR يحتاجان
 // `strings` و`ALIF_SINGLETON` من ترويسة الإقلاع، و`alifUStr_equalToUTF8` بربط C++.
 void* _alifSymtable_idClass(void);
@@ -157,6 +158,14 @@ int64_t alifRustC_symtableAddDefCtx(void* _st, void* _name, int64_t _flag,
 int64_t alifRustC_symtableVisitArguments(void* _st, void* _a) {
 	return (int64_t)_alifSymtable_visitArguments((AlifSymTable*)_st, (ArgumentsTy)_a);
 }
+
+int64_t alifRustC_symtableVisitKeyword(void* _st, void* _k) {
+	return (int64_t)_alifSymtable_visitKeyword((AlifSymTable*)_st, (KeywordTy)_k);
+}
+
+// حقلا الوسائط اللذان يزورهما زائر اللامبدا (Arguments غير ممثَّل في مرآة الشجرة).
+void* alifRustC_argumentsDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->defaults; }
+void* alifRustC_argumentsKwDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->kwDefaults; }
 
 // حقول الكتلة الحالية: الزائر يضبط generator ويقرأ comprehension.
 void alifRustC_steSetGenerator(void* _st, int64_t _v) {

@@ -109,6 +109,14 @@ extern "C" {
     pub fn alifRustC_newref(o: *mut c_void) -> *mut c_void;
 }
 
+// مرآة الشجرة مولَّدة من AlifCore_AST.h؛ تُضمَّن بالمصدر لا كاعتماد على كريت objects
+// حتى لا يدخل كود objects في أرشيف compiler.
+pub mod ast_mirror {
+    // الملف المولَّد يستعمل c_void بلا استيراد، فنستورده قبل تضمينه بالمصدر.
+    use core::ffi::c_void;
+    include!("../../objects/src/ast_mirror_gen.rs");
+}
+
 pub const ERROR: AlifIntT = -1;
 pub const SUCCESS: AlifIntT = 0;
 
