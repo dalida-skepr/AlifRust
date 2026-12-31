@@ -2807,144 +2807,25 @@ static AlifObject* long_div(AlifObject* _a, AlifObject* _b) { // 4490
 #define MANT_DIG_BITS (DBL_MANT_DIG % ALIFLONG_SHIFT) // 4509
 
 
+/* `long_trueDivide` انتقلت إلى Rust: `alifRustLongArith_longTrueDivide` في `long_arith.rs`.
+   الشواهد: اطبع(7 \ 2) = 3.5، اطبع(1 \ 3) = 0.3333333333333333، اطبع(7 \ 0) = خطأ حسابي. */
+extern "C" AlifObject* alifRustLongArith_longTrueDivide(AlifObject* _v, AlifObject* _w);
+
+/* جسور مساعدة لهذه الشريحة: دالتان `static` في هذا الملف، وثلاثة رموز من النواة. */
+extern "C" uint32_t alifRustC_objects_inplaceDivrem1(uint32_t* _z, const uint32_t* _a,
+	AlifSizeT _size, uint32_t _n) {
+	return inplace_divrem1(_z, (digit*)_a, _size, _n);
+}
+
+extern "C" void* alifRustC_objects_xDivrem(void* _a, void* _b, void** _rem) {
+	return (void*)x_divrem((AlifLongObject*)_a, (AlifLongObject*)_b, (AlifLongObject**)_rem);
+}
+
+extern "C" void* alifRustC_objects_floatFromDouble(double _v) { return alifFloat_fromDouble(_v); }
+extern "C" void* alifRustC_objects_arithmeticError() { return _alifExcArithmeticError_; }
+
 static AlifObject* long_trueDivide(AlifObject* _v, AlifObject* _w) { // 4512
-	AlifLongObject* a_{}, * b_{}, * x_{};
-	AlifSizeT aSize{}, bSize{}, shift{}, extraBits{}, diff{}, xSize{}, xBits{};
-	digit mask{}, low_{};
-	AlifIntT inexact{}, negate{}, aIsSmall{}, bIsSmall{};
-	double dx_{}, result{};
-
-	CHECK_BINOP(_v, _w);
-	a_ = (AlifLongObject*)_v;
-	b_ = (AlifLongObject*)_w;
-	aSize = _alifLong_digitCount(a_);
-	bSize = _alifLong_digitCount(b_);
-	negate = (_alifLong_isNegative(a_)) != (_alifLong_isNegative(b_));
-	if (bSize == 0) {
-		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
-		goto error;
-	}
-	if (aSize == 0)
-		goto underflow_or_zero;
-
-	aIsSmall = aSize <= MANT_DIG_DIGITS or
-		(aSize == MANT_DIG_DIGITS + 1 and
-			a_->longValue.digit[MANT_DIG_DIGITS] >> MANT_DIG_BITS == 0);
-	bIsSmall = bSize <= MANT_DIG_DIGITS or
-		(bSize == MANT_DIG_DIGITS + 1 and
-			b_->longValue.digit[MANT_DIG_DIGITS] >> MANT_DIG_BITS == 0);
-	if (aIsSmall and bIsSmall) {
-		double da_{}, db_{};
-		da_ = a_->longValue.digit[--aSize];
-		while (aSize > 0)
-			da_ = da_ * ALIFLONG_BASE + a_->longValue.digit[--aSize];
-		db_ = b_->longValue.digit[--bSize];
-		while (bSize > 0)
-			db_ = db_ * ALIFLONG_BASE + b_->longValue.digit[--bSize];
-		result = da_ / db_;
-		goto success;
-	}
-
-	diff = aSize - bSize;
-	if (diff > ALIF_SIZET_MAX / ALIFLONG_SHIFT - 1)
-		goto overflow;
-	else if (diff < 1 - ALIF_SIZET_MAX / ALIFLONG_SHIFT)
-		goto underflow_or_zero;
-	diff = diff * ALIFLONG_SHIFT + bit_lengthDigit(a_->longValue.digit[aSize - 1]) -
-		bit_lengthDigit(b_->longValue.digit[bSize - 1]);
-	if (diff > DBL_MAX_EXP)
-		goto overflow;
-	else if (diff < DBL_MIN_EXP - DBL_MANT_DIG - 1)
-		goto underflow_or_zero;
-
-	shift = ALIF_MAX(diff, DBL_MIN_EXP) - DBL_MANT_DIG - 2;
-
-	inexact = 0;
-
-	if (shift <= 0) {
-		AlifSizeT i_{}, shiftDigits = -shift / ALIFLONG_SHIFT;
-		digit rem_{};
-		if (aSize >= ALIF_SIZET_MAX - 1 - shiftDigits) {
-
-			alifErr_setString(_alifExcOverflowError_,
-				"التجاوز المتوسط أثناء القسمة");
-			goto error;
-		}
-		x_ = _alifLong_new(aSize + shiftDigits + 1);
-		if (x_ == nullptr)
-			goto error;
-		for (i_ = 0; i_ < shiftDigits; i_++)
-			x_->longValue.digit[i_] = 0;
-		rem_ = v_lShift(x_->longValue.digit + shiftDigits, a_->longValue.digit,
-			aSize, -shift % ALIFLONG_SHIFT);
-		x_->longValue.digit[aSize + shiftDigits] = rem_;
-	}
-	else {
-		AlifSizeT shiftDigits = shift / ALIFLONG_SHIFT;
-		digit rem_{};
-		x_ = _alifLong_new(aSize - shiftDigits);
-		if (x_ == nullptr)
-			goto error;
-		rem_ = v_rShift(x_->longValue.digit, a_->longValue.digit + shiftDigits,
-			aSize - shiftDigits, shift % ALIFLONG_SHIFT);
-		if (rem_)
-			inexact = 1;
-		while (!inexact and shiftDigits > 0)
-			if (a_->longValue.digit[--shiftDigits])
-				inexact = 1;
-	}
-	long_normalize(x_);
-	xSize = _alifLong_signedDigitCount(x_);
-
-	if (bSize == 1) {
-		digit rem_ = inplace_divrem1(x_->longValue.digit, x_->longValue.digit, xSize,
-			b_->longValue.digit[0]);
-		long_normalize(x_);
-		if (rem_)
-			inexact = 1;
-	}
-	else {
-		AlifLongObject* div_{}, * rem_{};
-		div_ = x_divrem(x_, b_, &rem_);
-		ALIF_SETREF(x_, div_);
-		if (x_ == nullptr)
-			goto error;
-		if (!_alifLong_isZero(rem_))
-			inexact = 1;
-		ALIF_DECREF(rem_);
-	}
-	xSize = _alifLong_digitCount(x_);
-	xBits = (xSize - 1) * ALIFLONG_SHIFT + bit_lengthDigit(x_->longValue.digit[xSize - 1]);
-
-	extraBits = ALIF_MAX(xBits, DBL_MIN_EXP - shift) - DBL_MANT_DIG;
-
-	mask = (digit)1 << (extraBits - 1);
-	low_ = x_->longValue.digit[0] | inexact;
-	if ((low_ & mask) and (low_ & (3U * mask - 1U)))
-		low_ += mask;
-	x_->longValue.digit[0] = low_ & ~(2U * mask - 1U);
-
-	dx_ = x_->longValue.digit[--xSize];
-	while (xSize > 0)
-		dx_ = dx_ * ALIFLONG_BASE + x_->longValue.digit[--xSize];
-	ALIF_DECREF(x_);
-
-	if (shift + xBits >= DBL_MAX_EXP and
-		(shift + xBits > DBL_MAX_EXP or dx_ == ldexp(1.0, (AlifIntT)xBits)))
-		goto overflow;
-	result = ldexp(dx_, (AlifIntT)shift);
-
-success:
-	return alifFloat_fromDouble(negate ? -result : result);
-
-underflow_or_zero:
-	return alifFloat_fromDouble(negate ? -0.0 : 0.0);
-
-overflow:
-	alifErr_setString(_alifExcOverflowError_,
-		"نتيجة قسمة عدد صحيح أكبر بكثير من القيمة التي يمكن أن يخزنها عدد عشري");
-error:
-	return nullptr;
+	return alifRustLongArith_longTrueDivide(_v, _w);
 }
 
 static AlifObject* long_mod(AlifObject* _a, AlifObject* _b) { // 4768

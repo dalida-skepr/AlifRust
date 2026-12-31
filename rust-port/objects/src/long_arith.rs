@@ -27,6 +27,10 @@ extern "C" {
     fn alifRustC_objects_digitValue(ch: AlifIntT) -> AlifIntT;
     fn alifRustC_objects_isSpace(ch: AlifIntT) -> AlifIntT;
     fn alifRustC_objects_overflowError() -> *mut c_void;
+    fn alifRustC_objects_inplaceDivrem1(z: *mut u32, a: *const u32, size: crate::AlifSizeT, n: u32) -> u32;
+    fn alifRustC_objects_xDivrem(a: *mut c_void, b: *mut c_void, rem: *mut *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_floatFromDouble(v: f64) -> *mut c_void;
+    fn alifRustC_objects_arithmeticError() -> *mut c_void;
     fn alifRustC_objects_maxStrDigits() -> AlifIntT;
     fn alifRustC_objects_valueError() -> *mut c_void;
     fn alifRustC_objects_errSetString(exc: *mut c_void, msg: *const u8);
@@ -1968,3 +1972,202 @@ pub unsafe extern "C" fn alifRustLongArith_longFromNonBinaryBase(
     *res = z;
     0
 }
+
+const ZERO_DIV_MSG: &[u8] = "القسمة على صفر\0".as_bytes();
+const MID_OVERFLOW_MSG: &[u8] = "التجاوز المتوسط أثناء القسمة\0".as_bytes();
+const RESULT_OVERFLOW_MSG: &[u8] =
+    "نتيجة قسمة عدد صحيح أكبر بكثير من القيمة التي يمكن أن يخزنها عدد عشري\0".as_bytes();
+
+/// `ldexp` بدقة كاملة: الضرب في قوة اثنين دقيق، والتجزئة تمنع تجاوز الوسيط.
+unsafe fn ldexp2(mut x: f64, mut n: AlifIntT) -> f64 {
+    while n > 1000 {
+        x *= 2f64.powi(1000);
+        n -= 1000;
+    }
+    while n < -1000 {
+        x *= 2f64.powi(-1000);
+        n += 1000;
+    }
+    x * 2f64.powi(n)
+}
+
+unsafe fn digitAt(o: *mut c_void, i: crate::AlifSizeT) -> u32 {
+    *alifRustC_objects_longDigits(o).offset(i as isize)
+}
+
+/// `long_trueDivide`: قسمة حقيقية بين عددين صحيحين، تُرجع عددًا عشريًا.
+///
+/// الشواهد: `اطبع(7 \ 2)` = 3.5، `اطبع(1 \ 3)` = 0.3333333333333333،
+/// `اطبع(2 ^ 100 \ 3)` = 4.2255020007607644هـ+29، و`اطبع(7 \ 0)` = خطأ حسابي.
+/// عيب المرجع (فقدان الدقة في الأعداد الكبيرة) يُورَّث ولا يُصلح.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longTrueDivide(vv: *mut c_void, ww: *mut c_void) -> *mut c_void {
+    /* CHECK_BINOP: الطرفان يجب أن يكونا صحيحين، وإلا فالتنفيذ ليس لنا */
+    if alifRustC_objects_isLong(vv) == 0 || alifRustC_objects_isLong(ww) == 0 {
+        return alifRustC_objects_notImplementedBorrowed();
+    }
+    let a = vv;
+    let b = ww;
+    let mut a_size = alifRustC_objects_longDigitCount(a);
+    let mut b_size = alifRustC_objects_longDigitCount(b);
+    let negate = (alifRustC_objects_longIsNegative(a) != 0) != (alifRustC_objects_longIsNegative(b) != 0);
+    let mut result: f64;
+
+    if b_size == 0 {
+        alifRustC_objects_errSetString(alifRustC_objects_arithmeticError(), ZERO_DIV_MSG.as_ptr());
+        return core::ptr::null_mut();
+    }
+    if a_size == 0 {
+        return alifRustC_objects_floatFromDouble(if negate { -0.0 } else { 0.0 });
+    }
+
+    let mant_dig_digits = (f64::MANTISSA_DIGITS as u32 / LONG_SHIFT) as crate::AlifSizeT;
+    let mant_dig_bits = f64::MANTISSA_DIGITS as u32 % LONG_SHIFT;
+    let dbl_max_exp = f64::MAX_EXP as crate::AlifSizeT;
+    let dbl_min_exp = f64::MIN_EXP as crate::AlifSizeT;
+    let dbl_mant_dig = f64::MANTISSA_DIGITS as crate::AlifSizeT;
+
+    let a_is_small = a_size <= mant_dig_digits
+        || (a_size == mant_dig_digits + 1 && (digitAt(a, mant_dig_digits) >> mant_dig_bits) == 0);
+    let b_is_small = b_size <= mant_dig_digits
+        || (b_size == mant_dig_digits + 1 && (digitAt(b, mant_dig_digits) >> mant_dig_bits) == 0);
+    if a_is_small && b_is_small {
+        a_size -= 1;
+        let mut da = digitAt(a, a_size) as f64;
+        while a_size > 0 {
+            a_size -= 1;
+            da = da * LONG_BASE as f64 + digitAt(a, a_size) as f64;
+        }
+        b_size -= 1;
+        let mut db = digitAt(b, b_size) as f64;
+        while b_size > 0 {
+            b_size -= 1;
+            db = db * LONG_BASE as f64 + digitAt(b, b_size) as f64;
+        }
+        result = da / db;
+        return alifRustC_objects_floatFromDouble(if negate { -result } else { result });
+    }
+
+    let mut diff = a_size - b_size;
+    if diff > i64::MAX / LONG_SHIFT as i64 - 1 {
+        alifRustC_objects_errSetString(alifRustC_objects_overflowError(), RESULT_OVERFLOW_MSG.as_ptr());
+        return core::ptr::null_mut();
+    } else if diff < 1 - i64::MAX / LONG_SHIFT as i64 {
+        return alifRustC_objects_floatFromDouble(if negate { -0.0 } else { 0.0 });
+    }
+    diff = diff * LONG_SHIFT as i64
+        + alifRustC_objects_bitLengthDigit(digitAt(a, a_size - 1)) as i64
+        - alifRustC_objects_bitLengthDigit(digitAt(b, b_size - 1)) as i64;
+    if diff > dbl_max_exp {
+        alifRustC_objects_errSetString(alifRustC_objects_overflowError(), RESULT_OVERFLOW_MSG.as_ptr());
+        return core::ptr::null_mut();
+    } else if diff < dbl_min_exp - dbl_mant_dig - 1 {
+        return alifRustC_objects_floatFromDouble(if negate { -0.0 } else { 0.0 });
+    }
+
+    let mut shift = core::cmp::max(diff, dbl_min_exp) - dbl_mant_dig - 2;
+    let mut inexact: AlifIntT = 0;
+    let mut x: *mut c_void;
+
+    if shift <= 0 {
+        let mut shift_digits = -shift / LONG_SHIFT as i64;
+        if a_size >= i64::MAX - 1 - shift_digits {
+            alifRustC_objects_errSetString(alifRustC_objects_overflowError(), MID_OVERFLOW_MSG.as_ptr());
+            return core::ptr::null_mut();
+        }
+        x = alifRustC_objects_longNew(a_size + shift_digits + 1);
+        if x.is_null() {
+            return core::ptr::null_mut();
+        }
+        let mut i: crate::AlifSizeT = 0;
+        while i < shift_digits {
+            *alifRustC_objects_longDigits(x).offset(i as isize) = 0;
+            i += 1;
+        }
+        let rem = alifRustC_objects_vLShift(
+            alifRustC_objects_longDigits(x).offset(shift_digits as isize),
+            alifRustC_objects_longDigits(a),
+            a_size,
+            (-shift % LONG_SHIFT as i64) as AlifIntT,
+        );
+        *alifRustC_objects_longDigits(x).offset((a_size + shift_digits) as isize) = rem;
+    } else {
+        let mut shift_digits = shift / LONG_SHIFT as i64;
+        x = alifRustC_objects_longNew(a_size - shift_digits);
+        if x.is_null() {
+            return core::ptr::null_mut();
+        }
+        let rem = alifRustC_objects_vRShift(
+            alifRustC_objects_longDigits(x),
+            alifRustC_objects_longDigits(a).offset(shift_digits as isize),
+            a_size - shift_digits,
+            (shift % LONG_SHIFT as i64) as AlifIntT,
+        );
+        if rem != 0 {
+            inexact = 1;
+        }
+        while inexact == 0 && shift_digits > 0 {
+            shift_digits -= 1;
+            if digitAt(a, shift_digits) != 0 {
+                inexact = 1;
+            }
+        }
+    }
+    x = alifRustC_objects_longNormalize(x);
+    let mut x_size = alifRustC_objects_longSignedDigitCount(x);
+
+    if b_size == 1 {
+        let rem = alifRustC_objects_inplaceDivrem1(
+            alifRustC_objects_longDigits(x),
+            alifRustC_objects_longDigits(x),
+            x_size,
+            digitAt(b, 0),
+        );
+        x = alifRustC_objects_longNormalize(x);
+        if rem != 0 {
+            inexact = 1;
+        }
+    } else {
+        let mut rem: *mut c_void = core::ptr::null_mut();
+        let div = alifRustC_objects_xDivrem(x, b, &mut rem);
+        alifRustC_objects_decref(x);
+        x = div;
+        if x.is_null() {
+            return core::ptr::null_mut();
+        }
+        if alifRustC_objects_longIsZero(rem) == 0 {
+            inexact = 1;
+        }
+        alifRustC_objects_decref(rem);
+    }
+    x_size = alifRustC_objects_longDigitCount(x);
+    let x_bits = (x_size - 1) * LONG_SHIFT as i64
+        + alifRustC_objects_bitLengthDigit(digitAt(x, x_size - 1)) as i64;
+
+    let extra_bits = core::cmp::max(x_bits, dbl_min_exp - shift) - dbl_mant_dig;
+
+    let mask: u32 = 1u32 << (extra_bits - 1);
+    let mut low = digitAt(x, 0) | inexact as u32;
+    if (low & mask) != 0 && (low & (3u32.wrapping_mul(mask).wrapping_sub(1))) != 0 {
+        low = low.wrapping_add(mask);
+    }
+    *alifRustC_objects_longDigits(x) = low & !(2u32.wrapping_mul(mask).wrapping_sub(1));
+
+    x_size -= 1;
+    let mut dx = digitAt(x, x_size) as f64;
+    while x_size > 0 {
+        x_size -= 1;
+        dx = dx * LONG_BASE as f64 + digitAt(x, x_size) as f64;
+    }
+    alifRustC_objects_decref(x);
+
+    if shift + x_bits >= dbl_max_exp
+        && (shift + x_bits > dbl_max_exp || dx == ldexp2(1.0, x_bits as AlifIntT))
+    {
+        alifRustC_objects_errSetString(alifRustC_objects_overflowError(), RESULT_OVERFLOW_MSG.as_ptr());
+        return core::ptr::null_mut();
+    }
+    result = ldexp2(dx, shift as AlifIntT);
+    alifRustC_objects_floatFromDouble(if negate { -result } else { result })
+}
+
