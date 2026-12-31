@@ -3376,3 +3376,109 @@ pub unsafe extern "C" fn alifRustObjects_bytesFromObject(x: *mut c_void) -> *mut
     alifRustC_objects_bytesFromObjectError(x);
     core::ptr::null_mut()
 }
+
+/// حارس مرآة النوع: يقارن ١٨ إزاحة بـ`offsetof` من ++C. أول اختلاف يطبع اسم الحقل
+/// والإزاحتين، ثم يعيد رقم الخانة ليقتل المستدعي البرنامج. **لا يشتغل بأرقام غلط.**
+extern "C" {
+    fn alifRustC_objects_typeLayout(out: *mut usize);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_typeLayoutCheck() -> AlifIntT {
+    let mut got = [0usize; 18];
+    alifRustC_objects_typeLayout(got.as_mut_ptr());
+    let want: [usize; 18] = [
+        core::mem::offset_of!(AlifTypeMirror, objBase),
+        core::mem::offset_of!(AlifTypeMirror, objSize),
+        core::mem::offset_of!(AlifTypeMirror, name),
+        core::mem::offset_of!(AlifTypeMirror, basicSize),
+        core::mem::offset_of!(AlifTypeMirror, itemSize),
+        core::mem::offset_of!(AlifTypeMirror, dealloc),
+        core::mem::offset_of!(AlifTypeMirror, vectorCallOffset),
+        core::mem::offset_of!(AlifTypeMirror, getAttr),
+        core::mem::offset_of!(AlifTypeMirror, setAttr),
+        core::mem::offset_of!(AlifTypeMirror, repr),
+        core::mem::offset_of!(AlifTypeMirror, asNumber),
+        core::mem::offset_of!(AlifTypeMirror, asSequence),
+        core::mem::offset_of!(AlifTypeMirror, asMapping),
+        core::mem::offset_of!(AlifTypeMirror, hash),
+        core::mem::offset_of!(AlifTypeMirror, call),
+        core::mem::offset_of!(AlifTypeMirror, str),
+        core::mem::offset_of!(AlifTypeMirror, getAttro),
+        core::mem::offset_of!(AlifTypeMirror, setAttro),
+    ];
+    let names: [&str; 18] = [
+        "objBase", "objSize", "name", "basicSize", "itemSize", "dealloc",
+        "vectorCallOffset", "getAttr", "setAttr", "repr", "asNumber", "asSequence",
+        "asMapping", "hash", "call", "str", "getAttro", "setAttro",
+    ];
+    let mut i = 0;
+    while i < 18 {
+        if got[i] != want[i] {
+            std::eprintln!(
+                "مرآة النوع: الحقل {} — رست {}، ++C {}",
+                names[i], want[i], got[i]
+            );
+            return (i as AlifIntT) + 1;
+        }
+        i += 1;
+    }
+    0
+}
+
+// `alifObject_setAttr` (AlifObject.cpp) منقولة فوق `AlifTypeMirror`.
+// الترتيب عقد: INCREF على الاسم، ثم internMortal **والذي قد يغيّر المؤشر**،
+// ثم التوزيع، ثم DECREF على **المؤشر المحدَّث**.
+extern "C" {
+    fn alifRustC_objects_incRef(o: *mut c_void);
+    fn alifRustC_objects_interpreterGet() -> *mut c_void;
+    fn alifRustC_objects_internMortal(interp: *mut c_void, name: *mut *mut c_void);
+    fn alifRustC_objects_uStrAsUTF8(o: *mut c_void) -> *const u8;
+    fn alifRustC_objects_setAttrNameTypeError(name: *mut c_void);
+    fn alifRustC_objects_setAttrError(tp: *mut c_void, name: *mut c_void,
+                                      value: *mut c_void, hasGetAttr: AlifIntT);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setAttr(
+    v: *mut c_void,
+    name: *mut c_void,
+    value: *mut c_void,
+) -> AlifIntT {
+    let tp = alifRustC_objects_typeOf(v);
+    if alifRustC_objects_isUStr(name) == 0 {
+        alifRustC_objects_setAttrNameTypeError(name);
+        return -1;
+    }
+    alifRustC_objects_incRef(name);
+    let interp = alifRustC_objects_interpreterGet();
+    let mut n = name;
+    alifRustC_objects_internMortal(interp, &mut n);
+
+    let t = tp as *const AlifTypeMirror;
+    let setAttro = (*t).setAttro;
+    if !setAttro.is_null() {
+        let f: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> AlifIntT =
+            core::mem::transmute(setAttro);
+        let err = f(v, n, value);
+        alifRustC_objects_decref(n);
+        return err;
+    }
+    let setAttr = (*t).setAttr;
+    if !setAttr.is_null() {
+        let nameStr = alifRustC_objects_uStrAsUTF8(n);
+        if nameStr.is_null() {
+            alifRustC_objects_decref(n);
+            return -1;
+        }
+        let f: unsafe extern "C" fn(*mut c_void, *const u8, *mut c_void) -> AlifIntT =
+            core::mem::transmute(setAttr);
+        let err = f(v, nameStr, value);
+        alifRustC_objects_decref(n);
+        return err;
+    }
+    alifRustC_objects_decref(n);
+    let hasGetAttr = if (*t).getAttr.is_null() && (*t).getAttro.is_null() { 0 } else { 1 };
+    alifRustC_objects_setAttrError(tp, n, value, hasGetAttr);
+    -1
+}

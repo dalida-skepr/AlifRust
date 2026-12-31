@@ -907,3 +907,54 @@ extern "C" {
 			"لا يمكن تحويل الكائن '%.200s' إلى نوع ثمانيات", ALIF_TYPE(_x)->name);
 	}
 }
+
+// ===== إزاحات AlifTypeObject: تُقاس هنا بـoffsetof وتُقارن في رست عند الإقلاع =====
+extern "C" void alifRustC_objects_typeLayout(size_t* _out) {
+	_out[0] = offsetof(AlifTypeObject, objBase);
+	_out[1] = offsetof(AlifTypeObject, objBase) + offsetof(AlifVarObject, objSize);
+	_out[2] = offsetof(AlifTypeObject, name);
+	_out[3] = offsetof(AlifTypeObject, basicSize);
+	_out[4] = offsetof(AlifTypeObject, itemSize);
+	_out[5] = offsetof(AlifTypeObject, dealloc);
+	_out[6] = offsetof(AlifTypeObject, vectorCallOffset);
+	_out[7] = offsetof(AlifTypeObject, getAttr);
+	_out[8] = offsetof(AlifTypeObject, setAttr);
+	_out[9] = offsetof(AlifTypeObject, repr);
+	_out[10] = offsetof(AlifTypeObject, asNumber);
+	_out[11] = offsetof(AlifTypeObject, asSequence);
+	_out[12] = offsetof(AlifTypeObject, asMapping);
+	_out[13] = offsetof(AlifTypeObject, hash);
+	_out[14] = offsetof(AlifTypeObject, call);
+	_out[15] = offsetof(AlifTypeObject, str);
+	_out[16] = offsetof(AlifTypeObject, getAttro);
+	_out[17] = offsetof(AlifTypeObject, setAttro);
+}
+
+// ===== نقل alifObject_setAttr: ما تحتاجه الدالة من ++C =====
+extern "C" {
+	void alifRustC_objects_incRef(void* _o) { ALIF_INCREF((AlifObject*)_o); }
+	void* alifRustC_objects_interpreterGet(void) { return (void*)_alifInterpreter_get(); }
+	void alifRustC_objects_internMortal(void* _interp, void** _name) {
+		_alifUStr_internMortal((AlifInterpreter*)_interp, (AlifObject**)_name);
+	}
+	const char* alifRustC_objects_uStrAsUTF8(void* _o) { return alifUStr_asUTF8((AlifObject*)_o); }
+	void alifRustC_objects_setAttrNameTypeError(void* _name) {
+		alifErr_format(_alifExcTypeError_,
+			"اسم الصفة يجب أن يكون نص, وليس '%.200s'",
+			ALIF_TYPE((AlifObject*)_name)->name);
+	}
+	// رسالتا «للقراءة فقط» و«لا يملك الخواص»: فيهما %.100s و%U ونص عربي، فتبقيان هنا.
+	void alifRustC_objects_setAttrError(void* _tp, void* _name, void* _value, AlifIntT _hasGetAttr) {
+		AlifTypeObject* tp_ = (AlifTypeObject*)_tp;
+		if (!_hasGetAttr) {
+			alifErr_format(_alifExcTypeError_,
+				"'%.100s' كائن لا يملك الخواص (%s .%U)", tp_->name,
+				_value == nullptr ? "احذف" : "اسناد إلى", (AlifObject*)_name);
+		}
+		else {
+			alifErr_format(_alifExcTypeError_,
+				"'%.100s' كائن يملك خواص للقراءة فقط (%s .%U)", tp_->name,
+				_value == nullptr ? "احذف" : "اسناد إلى", (AlifObject*)_name);
+		}
+	}
+}

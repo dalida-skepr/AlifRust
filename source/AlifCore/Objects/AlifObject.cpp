@@ -471,50 +471,12 @@ AlifIntT alifObject_hasAttrWithError(AlifObject* _obj, AlifObject* _name) { // 1
 }
 
 
+extern "C" AlifIntT alifRustObjects_setAttr(void*, void*, void*);
+
+// دالة الخواص انتقلت إلى رست فوق مرآة النوع. غلاف فقط.
 AlifIntT alifObject_setAttr(AlifObject* _v,
 	AlifObject* _name, AlifObject* _value) { // 1354
-	AlifTypeObject* tp_ = ALIF_TYPE(_v);
-	AlifIntT err{};
-
-	if (!ALIFUSTR_CHECK(_name)) {
-		alifErr_format(_alifExcTypeError_,
-			"اسم الصفة يجب أن يكون نص, وليس '%.200s'",
-			ALIF_TYPE(_name)->name);
-		return -1;
-	}
-	ALIF_INCREF(_name);
-
-	AlifInterpreter* interp = _alifInterpreter_get();
-	_alifUStr_internMortal(interp, &_name);
-	if (tp_->setAttro != nullptr) {
-		err = (*tp_->setAttro)(_v, _name, _value);
-		ALIF_DECREF(_name);
-		return err;
-	}
-	if (tp_->setAttr != nullptr) {
-		const char* nameStr = alifUStr_asUTF8(_name);
-		if (nameStr == nullptr) {
-			ALIF_DECREF(_name);
-			return -1;
-		}
-		err = (*tp_->setAttr)(_v, (char*)nameStr, _value);
-		ALIF_DECREF(_name);
-		return err;
-	}
-	ALIF_DECREF(_name);
-	if (tp_->getAttr == nullptr and tp_->getAttro == nullptr) {
-		alifErr_format(_alifExcTypeError_,
-			"'%.100s' كائن لا يملك الخواص "
-			"(%s .%U)", tp_->name,
-			_value == nullptr ? "احذف" : "اسناد إلى", _name);
-	}
-	else {
-		alifErr_format(_alifExcTypeError_,
-			"'%.100s' كائن يملك خواص للقراءة فقط "
-			"(%s .%U)", tp_->name,
-			_value == nullptr ? "احذف" : "اسناد إلى", _name);
-	}
-	return -1;
+	return alifRustObjects_setAttr((void*)_v, (void*)_name, (void*)_value);
 }
 
 AlifIntT alifObject_delAttr(AlifObject* _v, AlifObject* _name) { // 1404
