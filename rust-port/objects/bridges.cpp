@@ -765,6 +765,7 @@ extern "C" {
 		alifErr_format(_alifExcTypeError_,
 			"من المتوقع مجموعة تكرار من الاعداد الصحيحة; ولكن تم تمرير: 'نص'");
 	}
+}
 
 // ===== عدّ المراجع: ما تحتاجه الحلقة المنقولة =====
 // `alif_dealloc` و`alifBRC_queueObject` أسماء ++C مُشوَّهة، فلا تصلح لتصريح extern "C"
