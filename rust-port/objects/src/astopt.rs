@@ -788,3 +788,100 @@ pub unsafe extern "C" fn alifRustRun_astFoldStmt(node: P, ctx: P, st: P) -> c_in
     alifRustC_astLeaveRecursive(st);
     ok
 }
+
+
+// ── astfold_mod وastFold_body ────────────────────────────────────────────
+use crate::ModuleMirror;
+
+const MOD_MODULE: i32 = 1;
+const MOD_INTERACTIVE: i32 = 2;
+const MOD_EXPRESSION: i32 = 3;
+
+extern "C" {
+    fn alifRustC_astDocString(seq: P) -> P;
+    fn alifRustC_astSeqSetSize(s: P, n: i64);
+    fn alifRustC_astNewExprSeq(n: i64, ctx: P) -> P;
+    fn alifRustC_astJoinedStr(v: P, l: i32, c: i32, el: i32, ec: i32, ctx: P) -> P;
+    fn alifRustC_astStmtLine(s: P) -> i32;
+    fn alifRustC_astStmtCol(s: P) -> i32;
+    fn alifRustC_astStmtEndLine(s: P) -> i32;
+    fn alifRustC_astStmtEndCol(s: P) -> i32;
+    fn alifRustC_astStmtExprVal(s: P) -> P;
+    fn alifRustC_astStmtSetExprVal(s: P, v: P);
+}
+
+unsafe fn stmt_seq_remove_item(stmts: P, idx: i64) -> c_int {
+    let len = alifRustC_astSeqLen(stmts);
+    if idx >= len {
+        return 0;
+    }
+    let mut i = idx;
+    while i < len - 1 {
+        let st = alifRustC_astSeqGet(stmts, i + 1);
+        alifRustC_astSeqSet(stmts, i, st);
+        i += 1;
+    }
+    alifRustC_astSeqSetSize(stmts, len - 1);
+    1
+}
+
+/// `astFold_body(stmts, ctx, state)` — يزور تسلسل جمل ويعيد بناء الـdocstring.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldBody(stmts: P, ctx: P, st: P) -> c_int {
+    let mut docstring = if alifRustC_astDocString(stmts).is_null() { 0 } else { 1 };
+    if docstring != 0 && alifRustC_astOptimizeLevel(st) >= 2 {
+        if stmt_seq_remove_item(stmts, 0) == 0 {
+            return 0;
+        }
+        docstring = 0;
+    }
+    if fold_stmts(stmts, ctx, st) == 0 {
+        return 0;
+    }
+    if docstring == 0 && !alifRustC_astDocString(stmts).is_null() {
+        let s0 = alifRustC_astSeqGet(stmts, 0) as P;
+        let values = alifRustC_astNewExprSeq(1, ctx);
+        if values.is_null() {
+            return 0;
+        }
+        alifRustC_astSeqSet(values, 0, alifRustC_astStmtExprVal(s0) as i64);
+        let expr = alifRustC_astJoinedStr(
+            values,
+            alifRustC_astStmtLine(s0),
+            alifRustC_astStmtCol(s0),
+            alifRustC_astStmtEndLine(s0),
+            alifRustC_astStmtEndCol(s0),
+            ctx,
+        );
+        if expr.is_null() {
+            return 0;
+        }
+        alifRustC_astStmtSetExprVal(s0, expr);
+    }
+    1
+}
+
+/// `astfold_mod(node, ctx, state)` — الجذر.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astFoldMod(node: P, ctx: P, st: P) -> c_int {
+    let m = node as *mut ModuleMirror;
+    match (*m).kind {
+        MOD_MODULE => {
+            if alifRustRun_astFoldBody((*m).v.module.body, ctx, st) == 0 {
+                return 0;
+            }
+        }
+        MOD_INTERACTIVE => {
+            if fold_stmts((*m).v.interactive.body, ctx, st) == 0 {
+                return 0;
+            }
+        }
+        MOD_EXPRESSION => {
+            if alifRustRun_astFoldExpr((*m).v.expression.body, ctx, st) == 0 {
+                return 0;
+            }
+        }
+        _ => {}
+    }
+    1
+}
