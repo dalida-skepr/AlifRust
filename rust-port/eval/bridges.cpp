@@ -188,7 +188,8 @@ extern "C" int alifRustC_eval_deleteGlobal(AlifThread* _thread, AlifInterpreterF
 // A new reference to an integer of any size (the i32 bridge only covers the
 // values a frame's lasti can take).
 extern "C" void* alifRustC_eval_longFromSizeT(size_t _v) {
-	return (void*)alifLong_fromLong((AlifSizeT)_v);
+	/* AlifSizeT 64 بت، وalifLong_fromLong تأخذ long (32 بت في MSVC). */
+	return (void*)alifLong_fromLongLong((long long)(AlifSizeT)_v);
 }
 
 // PUSH_EXC_INFO and POP_EXCEPT both swap the thread's current exception value.
@@ -305,7 +306,9 @@ extern "C" void* alifRustC_eval_codeName(AlifInterpreterFrame* _frame, int _i) {
 // instead of one bridge call per name lookup. The length comes back with the
 // pointer because Rust indexing past the end is undefined behaviour, and a name
 // index bug would not announce itself.
-extern "C" void* alifRustC_eval_namesBase(AlifInterpreterFrame* _frame, long* _len) {
+// `long long` لا `long`: رست تعلن `*mut i64`، و`long` ٣٢ بت على MSVC فتكتب ٤ بايتات
+// في خانة ٨ بايتات وتمرّر قيمة مقطوعة. على لينكس `long` ٦٤ فما ظهر شيء.
+extern "C" void* alifRustC_eval_namesBase(AlifInterpreterFrame* _frame, long long* _len) {
 	AlifObject* names = _alifFrame_getCode(_frame)->names;
 	*_len = (long)ALIFTUPLE_GET_SIZE(names);
 	return (void*)&ALIFTUPLE_GET_ITEM(names, 0);
@@ -422,7 +425,8 @@ extern "C" long alifRustC_eval_recursionRemaining(AlifThread* _thread) {
 	return (long)_thread->alifRecursionRemaining;
 }
 
-extern "C" void alifRustC_eval_setRecursionRemaining(AlifThread* _thread, long _value) {
+// نفس السبب: رست تعلن `i64`.
+extern "C" void alifRustC_eval_setRecursionRemaining(AlifThread* _thread, long long _value) {
 	_thread->alifRecursionRemaining = (AlifIntT)_value;
 }
 
@@ -553,11 +557,10 @@ extern "C" void* alifRustC_eval_format(void* _o) {
 
 // --- exception unwind --------------------------------------------------------
 
-#ifdef ALIF_RUST_EVAL
-extern "C" int alifRustC_eval_exceptionHandler(void* _code, int _index, int* _level, int* _handler, int* _lasti) {
-	return (int)alifRustC_eval_exceptionHandler((AlifCodeObject*)_code, _index, _level, _handler, _lasti);
-}
-#endif
+/* alifRustC_eval_exceptionHandler معرَّف في source/AlifCore/Objects/AlifEval.cpp:
+   غلاف حول get_exceptionHandler الثابتة هناك. النسخة التي كانت هنا كانت **تعريفًا
+   ثانيًا لنفس رمز C** ينادي نفسه بالحسّانة (void* ← AlifCodeObject*) - أي LNK2005 على
+   ويندوز، وحلقة لا تنتهي على لينكس لو اختار الرابط هذه النسخة. التعريف واحد. */
 
 extern "C" void* alifRustC_eval_frameCode(AlifInterpreterFrame* _frame) {
 	return (void*)_alifFrame_getCode(_frame);

@@ -34,7 +34,9 @@ python3 scripts/opcode_instrument.py --apply
 (
     cd linuxBuild
     rm -f build/obj/AlifCore/Objects/CodeObject.o build/alif
-    make release -j2 >/dev/null
+    # بلا -j خارجي: الهدف يوزّع بنفسه، و-j من برّه يكسر الـjobserver في الـsub-make
+    # ("wait: No child processes"). وMAKEFLAGS= يمنع توريث jobserver من أب.
+    MAKEFLAGS= make release >/dev/null
 )
 cp linuxBuild/build/alif linuxBuild/build/alif-opcode-dump
 

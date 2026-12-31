@@ -112,3 +112,9 @@ ported; that is ported now. The port has not fixed the reference's own bug there
 `defects/d9_unbound_local_segfault.alif` reads a local that is assigned on one
 path only, and the C++ segfaults on it because the UnboundLocalError formatting
 is commented out at the LOAD_FAST_CHECK handler in AlifEval.cpp:2189.
+
+## تفكيك كلفة `م"{س}"` (2026-12-31)
+
+`attribution/` فيه ثلاثة برامج بنفس شكل حلقة `b7` تفصل الحلقة عن تنسيق النص عن
+تنسيق العدد، مع جدول القياس ومنهجيته وما لا يقيسه: `b7` = 1.68 ليس سببًا واحدًا،
+بل حمل حلقة عريانة 1.38× وتنسيق عدد عشري 2.0×، وتنسيق نص 1.22×.

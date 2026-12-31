@@ -1,3 +1,6 @@
+# ERROR-EXPECTED: "اطلق ... من ..." chains two errors. Both tracebacks and the line that says
+# the first error is the direct cause are the expected output, and the program ends with the
+# outer error on purpose.
 صنف خطأ_قاعدة(الخطأ): مرر
 صنف خطأ_تسجيل(الخطأ): مرر
 حاول:

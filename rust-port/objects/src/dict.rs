@@ -278,3 +278,65 @@ pub unsafe extern "C" fn alifRustDict_loadGlobal(
     alifRustC_dict_lookupThreadSafe(builtins, key, hash, &mut value);
     value
 }
+
+// ---- واجهة المفاتيح النصية ---------------------------------------------------
+//
+// `setItemString`/`delItemString`/`popString`: تحويل النص إلى كائن، ثم النداء، ثم
+// تحرير الكائن. المفتاح النصي يُدخل في جدول النصوص الخالدة قبل الإسناد، وهو ما
+// يجعل مقارنة المفاتيح لاحقًا بالهوية لا بالمحتوى.
+extern "C" {
+    fn alifRustC_dict_setItem(op: *mut c_void, key: *mut c_void, item: *mut c_void) -> AlifIntT;
+    fn alifRustC_dict_delItem(op: *mut c_void, key: *mut c_void) -> AlifIntT;
+    fn alifRustC_dict_pop(op: *mut c_void, key: *mut c_void, result: *mut *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_internImmortal(key: *mut *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_popString(
+    op: *mut c_void,
+    key: *const c_char,
+    result: *mut *mut c_void,
+) -> AlifIntT {
+    let key_obj = alifRustC_objects_uStrFromString(key);
+    if key_obj.is_null() {
+        if !result.is_null() {
+            *result = core::ptr::null_mut();
+        }
+        return -1;
+    }
+    let res = alifRustC_dict_pop(op, key_obj, result);
+    alifRustC_objects_decref(key_obj);
+    res
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_delItemString(
+    op: *mut c_void,
+    key: *const c_char,
+) -> AlifIntT {
+    let kv = alifRustC_objects_uStrFromString(key);
+    if kv.is_null() {
+        return -1;
+    }
+    let err = alifRustC_dict_delItem(op, kv);
+    alifRustC_objects_decref(kv);
+    err
+}
+
+/// المفتاح يُدخل في جدول النصوص الخالدة **قبل** الإسناد، لأن المفاتيح الخالدة
+/// تُقارن بالهوية، وهي خاصية تُبنى عند الإدخال لا بعده.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_setItemString(
+    op: *mut c_void,
+    key: *const c_char,
+    item: *mut c_void,
+) -> AlifIntT {
+    let mut kv = alifRustC_objects_uStrFromString(key);
+    if kv.is_null() {
+        return -1;
+    }
+    alifRustC_objects_internImmortal(&mut kv);
+    let err = alifRustC_dict_setItem(op, kv, item);
+    alifRustC_objects_decref(kv);
+    err
+}

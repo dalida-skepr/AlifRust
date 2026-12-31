@@ -1,0 +1,30 @@
+# isinstance over a class hierarchy: the check has to walk the bases of the class, not compare
+# the class object. Every line prints a boolean, so a broken walk shows up as one flipped word.
+# What should fail: a subclass not recognised as its base, a base accepted as its subclass, a
+# grandchild that stops at the first level, an unrelated class accepted, a tuple form that skips
+# a later entry, an instance of a class with its own __تهيئة__ not recognised, and a
+# non-instance accepted.
+صنف أساس:
+	مرر
+صنف فرع(أساس):
+	مرر
+صنف حفيد(فرع):
+	مرر
+صنف غريب:
+	مرر
+صنف مبني(أساس):
+	دالة __تهيئة__(ذاتي, قيمة):
+		ذاتي.قيمة = قيمة
+اطبع("فرع من أساس:", هل_نوع(فرع(), أساس))
+اطبع("أساس من فرع:", هل_نوع(أساس(), فرع))
+اطبع("حفيد من أساس:", هل_نوع(حفيد(), أساس))
+اطبع("حفيد من فرع:", هل_نوع(حفيد(), فرع))
+اطبع("غريب من أساس:", هل_نوع(غريب(), أساس))
+اطبع("فرع من غريب:", هل_نوع(فرع(), غريب))
+اطبع("مبني من أساس:", هل_نوع(مبني(1), أساس))
+اطبع("مبني من مبني:", هل_نوع(مبني(1), مبني))
+اطبع("عدد من أساس:", هل_نوع(1, أساس))
+اطبع("نص من أساس:", هل_نوع("س", أساس))
+اطبع("عدم من أساس:", هل_نوع(عدم, أساس))
+اطبع("ترابطة تضم أساس:", هل_نوع(فرع(), (غريب, أساس)))
+اطبع("ترابطة بلا أساس:", هل_نوع(فرع(), (غريب, مبني)))

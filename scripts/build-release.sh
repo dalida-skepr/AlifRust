@@ -4,19 +4,66 @@
 # extra defines is a different binary whose numbers do not belong in the same
 # table (see rust-port/NOTES.md, "The one canonical benchmark build").
 set -euo pipefail
+
+# cargo قد لا يكون على PATH بعد إعادة تشغيل البيئة، فيموت البناء عند
+# rust-port/build.sh:27 بـ"cargo: command not found" - فشلٌ يبدو كفشل شيفرة
+# وليس فشل بيئة. يُصلَح هنا مرة واحدة.
+if ! command -v cargo >/dev/null 2>&1; then
+	export PATH="$HOME/.cargo/bin:$PATH"
+	if [ -d /workspace/toolchain/cargo/bin ]; then
+		export RUSTUP_HOME="${RUSTUP_HOME:-/workspace/toolchain/rustup}"
+		export CARGO_HOME="${CARGO_HOME:-/workspace/toolchain/cargo}"
+		export PATH="/workspace/toolchain/cargo/bin:$PATH"
+	fi
+fi
+if ! command -v cargo >/dev/null 2>&1; then
+	echo "FATAL: cargo غير موجود على PATH - هذه مشكلة بيئة لا شيفرة" >&2
+	exit 1
+fi
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
 CLEAN=0
+# مرحلة: البناء الكامل يتجاوز نافذة الأمر، وتشغيل يُقتل في نصفه ثم يعاد من أوله
+# لا يكمل أبدًا. ALIF_BUILD_STAGE=1 بناء الكريتات، 2 freeze، 3 الربط والفحوص،
+# all (الافتراضي) الثلاثة. كل مرحلة تستأنف من حيث انتهت لأن make تزايدي.
+STAGE="${ALIF_BUILD_STAGE:-all}"
 for arg in "$@"; do
 	case "$arg" in
 		--clean) CLEAN=1 ;;
+		--stage) shift; STAGE="${1:-}" ;;
+		--stage=*) STAGE="${arg#--stage=}" ;;
 		*) echo "build-release: unknown option $arg" >&2; exit 2 ;;
 	esac
 done
+case "$STAGE" in 1|2|3|all) ;; *) echo "build-release: --stage يقبل 1 أو 2 أو 3 أو all" >&2; exit 2 ;; esac
 
-ALIF_PGO=1 bash rust-port/build.sh
+# كل ملف جسور يُصرَّف لوحده قبل البناء: الكتلة المنقولة من ذيل مشترك تصل بلا ترويساتها،
+# والخطأ يظهر في ملف لم يلمسه أحد. الفحص syntax فقط، كلفته ثوانٍ.
+bash scripts/check-bridge-standalone.sh
+# «باتش محدَّث» قد يضيف بنية موجودة أصلًا: patch يطبّق بـfuzz وgit apply يعلن النجاح،
+# والنتيجة مرآتان لنفس البنية - إحداهما لا يفحصها أحد. الفحص هنا سطران.
+for f in rust-port/*/src/*.rs; do
+	[ -f "$f" ] || continue
+	# `|| true`: تحت `set -e` و`pipefail`، ملف بلا `pub struct` كان يجعل grep
+	# يرجع 1 فيُسقط السكربت **بصمت** - بلا رسالة وبلا بناء. أول ملف في الشجرة
+	# (`rust-port/all/src/lib.rs`) بلا `pub struct`، فكانت الخطوة تفشل بعد سطر
+	# فحص الجسور مباشرة، وكل ما بعدها (بناء المسار الكامل، الربط، البراهين) لا يعمل.
+	dup=$(grep -ao 'pub struct [A-Za-z_][A-Za-z0-9_]*' "$f" | sort | uniq -d || true)
+	if [ -n "$dup" ]; then
+		echo "FATAL: بنية مكرَّرة في $f: $dup" >&2
+		exit 1
+	fi
+done
+# ALIF_PGO: صريح 0، لا 1. الملف المرتكب rust-port/eval/pgo/eval.profdata مرفوض من
+# toolchain 1.83 في كل مكان (CI ومحليًا): `unsupported instrumentation profile format
+# version`، والبناء كان بيكمّل بغير PGO ويقول PGO. الحارس في rust-port/build.sh بقى
+# يفشل لو اتعمل ALIF_PGO=1 والبروفايل مرفوض، فالثنائي المشحون هنا **غير PGO** ومكتوب
+# كذلك في التقرير. يتغيّر لـ1 بعد ما يتولّد eval.profdata بنفس toolchain الـCI.
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "1" ]; then
+	ALIF_PGO="${ALIF_PGO:-0}" bash rust-port/build.sh
+fi
 # المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
 # يكتمل في نافذة أمر واحدة (نافذة الحارة ١١٨ ثانية) لا يكتمل أبدًا. مع --clean
 # يبقى المسح الكامل طريقًا إلى بصمة من الصفر؛ وبدونه يُستأنف، ومبدّل الإعدادات
@@ -25,6 +72,7 @@ if [ "$CLEAN" = 1 ]; then
 	echo "build-release: --clean: every object is deleted before building"
 	find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
 	rm -f linuxBuild/build/alif
+rm -f linuxBuild/build/freezemodule
 elif [ -d linuxBuild/build/obj ] && [ -n "$(find linuxBuild/build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
 	echo "build-release: resuming an existing build (pass --clean for a from-zero build)"
 fi
@@ -32,6 +80,10 @@ fi
 # قيس فعلًا: الأرشيف فيه رموز جديدة بتاريخ 16:17 والثنائي على 16:12. الحذف رخيص (ربط
 # فقط) وواجب في كل بناء، لا مع --clean وحده.
 rm -f linuxBuild/build/alif
+# الرابط لا يكشف التعريف المزدوج في خمسة مسارات تحمل
+# --allow-multiple-definition (آلية *_switch.o تعتمد عليه)، فالفحص سكربت.
+# تقرير لا بوابة: الرمز في ملفين سؤال عن مسار التصريف، ليس عيبًا بذاته.
+python3 scripts/check-bridge-duplicates.py . | sed 's/^/build-release: /'
 # regen-check: مولِّدات هذه الشجرة تُفحص قبل البناء. التوليد الذي يغيّر المرتكب
 # يعني أن الملف المرتكب ليس ناتج المولِّد الحالي، والانحراف يُكتشف هنا لا في ربط
 # يفشل بعد أسبوع. الفحص لا يعدّل الشجرة.
@@ -44,14 +96,57 @@ cd linuxBuild
 # benchmark, and code that measures the same is code we ship - the point is
 # deleting C++, not only deleting slow C++. If this ever moves a benchmark the
 # wrong way, it goes back off with the number attached.
-make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 \
-             USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1
+MAKE_FLAGS="USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1"
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "2" ]; then
+	echo "build-release: stage 2 - freeze"
+	make -j"$(nproc)" freeze_release $MAKE_FLAGS
+fi
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
+	echo "build-release: stage 3 - link"
+	# الحذف هنا لا في أول السكربت: الربط لا يعتمد على أرشيفات رست، فحذف الثنائي
+	# يجبر إعادة ربط. ووضعه في الأول كان يجعل كل إعادة تشغيل تبدأ من الصفر.
+	rm -f build/alif
+	make alif_release $MAKE_FLAGS
+fi
+
+# إغلاق الربط: كل رمز تطلبه أرشيفات رست يجب أن يكون معرَّفًا داخل ربط هدفه.
+# موضعه بعد make لا قبله لأن الفحص يقرأ ملفات .o من القرص: قبل البناء تكون
+# كائنات ملف تصريف آخر، فيرفض بدل أن يسمّي كائنات ملفٍ باسم غيره.
+# الفشل (رمز بلا تعريف) يُسقط البناء؛ الرفض/التخطي (٢) يُطبع ولا يُسقطه، لأن
+# «لم يُفحص» ليس «فيه عيب» - لكنه ليس نجاحًا أيضًا.
+# المسار نسبي من linuxBuild: السطر أعلاه cd linuxBuild، وهذا الفحص يعمل من هناك.
+if [ -f ../scripts/check-link-closure.sh ]; then
+	bash ../scripts/check-link-closure.sh --profile full
+	rc=$?
+	if [ $rc -eq 1 ]; then
+		echo "FATAL: رمز تطلبه أرشيفات رست بلا تعريف في ربط هدفه - الربط سيفشل في مسار آخر" >&2
+		exit 1
+	elif [ $rc -eq 2 ]; then
+		echo "warning: فحص إغلاق الربط لم يكتمل (ليس PASS)" >&2
+	fi
+fi
 
 # الحارس: الثنائي الأقدم من أرشيف يعني ربطًا قديمًا، والقياس عليه قياس على كود
 # غير الذي عدّلته. القتل الخارجي لنداء البناء يقطع بين الأرشفة والربط ويترك هذه
 # الحالة بالضبط، فتفشل بصوت عالٍ بدل أن تُقاس.
-NEWEST_A=$(ls -t rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
-if [ -n "${NEWEST_A:-}" ] && [ linuxBuild/build/alif -ot "$NEWEST_A" ]; then
-	echo "FATAL: linuxBuild/build/alif أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2
+# المسارات مطلقة من $ROOT: السكربت عمل `cd linuxBuild` فوق، فـ`linuxBuild/build/alif`
+# نسبيًا كان يعني `linuxBuild/linuxBuild/build/alif` - لا يوجد أبدًا. فشل الفحص كان
+# يقرأ «بناء مقطوع» على بناء نجح، وحارس الصدأ كان `ls` على مسار غير موجود فيخرج
+# فارغًا **بصمت**، أي أنه لم يعمل قط في هذا السكربت.
+BIN_A="$ROOT/linuxBuild/build/alif"
+if [ ! -x "$BIN_A" ]; then
+	echo "FATAL: $BIN_A غير موجود - بناء مقطوع (rm -f في أوله ثم انقطاع)" >&2
+	exit 1
+fi
+NEWEST_A=$(ls -t "$ROOT"/rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
+# الحارس لازم يتكلم: حارس بصفر إخراج لا يُعرف أشتغل أم لا، وقد كان معطّلًا فعلًا
+# هنا (مسار نسبي بعد cd). سطر واحد يثبت أنه قارن.
+if [ -z "${NEWEST_A:-}" ]; then
+	echo "build-release: تحذير - لا أرشيف رست تحت $ROOT/rust-port/*/target/release - الحارس لم يقارن شيئًا" >&2
+else
+	echo "build-release: guard - binary $(stat -c %s "$BIN_A" 2>/dev/null || echo 0) bytes, newest archive $NEWEST_A ($(stat -c %s "$NEWEST_A" 2>/dev/null || echo 0) bytes)"
+fi
+if [ -n "${NEWEST_A:-}" ] && [ "$BIN_A" -ot "$NEWEST_A" ]; then
+	echo "FATAL: $BIN_A أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2
 	exit 1
 fi

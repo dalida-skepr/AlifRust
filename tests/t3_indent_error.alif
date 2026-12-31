@@ -1,4 +1,5 @@
 # اختبار: خطأ مسافة بادئة غير متسقة
+# ERROR-EXPECTED: the inconsistent indentation is the input; the parse error is the expected output.
 اذا صح:
 	اطبع(1)
   اطبع(2)

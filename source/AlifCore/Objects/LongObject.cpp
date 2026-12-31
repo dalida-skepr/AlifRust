@@ -360,27 +360,18 @@ long alifLong_asLongAndOverflow(AlifObject* _vv, AlifIntT* _overflow) { // 460
 	return alifRustLong_asLongAndOverflow(_vv, _overflow);
 }
 
+extern "C" long alifRustLong_asLong(AlifObject*);
+
 long alifLong_asLong(AlifObject* _obj) { // 540
-	AlifIntT overflow{};
-	long result = alifLong_asLongAndOverflow(_obj, &overflow);
-	if (overflow) {
-		alifErr_setString(_alifExcOverflowError_,
-			"نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp long");
-	}
-	return result;
+	// شوّاظ إلى alifRustLong_asLong (رست).
+	return alifRustLong_asLong(_obj);
 }
 
+extern "C" AlifIntT alifRustLong_asInt(AlifObject*);
+
 AlifIntT alifLong_asInt(AlifObject* _obj) { // 557
-	AlifIntT overflow{};
-	long result = alifLong_asLongAndOverflow(_obj, &overflow);
-	if (overflow or result > INT_MAX or result < INT_MIN) {
-		/* XXX: could be cute and give a different
-		   message for overflow == -1 */
-		alifErr_setString(_alifExcOverflowError_,
-			"نوع العدد الصحيح الخاص بلغة ألف كبير جداً ولا يمكن تحويله لـ cpp int");
-		return -1;
-	}
-	return (AlifIntT)result;
+	// شوّاظ إلى alifRustLong_asInt (رست).
+	return alifRustLong_asInt(_obj);
 }
 
 
@@ -416,19 +407,17 @@ unsigned long alifLong_asUnsignedLongMask(AlifObject* _op) { // 748
 
 
 
-AlifIntT _alifLong_sign(AlifObject* _vv) { // 772
-	AlifLongObject* v = (AlifLongObject*)_vv;
+extern "C" AlifIntT alifRustLong_sign(AlifObject*);
 
-	if (alifLong_isCompact(v)) {
-		return _alifLong_compactSign(v);
-	}
-	return alifLong_nonCompactSign(v);
+AlifIntT _alifLong_sign(AlifObject* _vv) { // 772
+	// شوّاظ إلى alifRustLong_sign (رست).
+	return alifRustLong_sign(_vv);
 }
 
 static AlifIntT bit_lengthDigit(digit _x) { // 813
 	static_assert(ALIFLONG_SHIFT <= sizeof(unsigned long) * 8,
 		"الرقم أكبر من قيمة unsigned long");
-	return alifBit_length((unsigned long)_x);
+	return alifBit_length((unsigned long long)_x);
 }
 
 extern "C" int64_t alifRustLong_numBits(AlifObject*);
@@ -959,44 +948,11 @@ AlifObject* alifLong_fromSizeT(AlifSizeT _iVal) { // 1447
 
 
 
+extern "C" long long alifRustLong_asLongLong(AlifObject*);
+
 long long alifLong_asLongLong(AlifObject* vv) { // 1491
-	AlifLongObject* v{};
-	long long bytes{};
-	AlifIntT res{};
-	AlifIntT do_decref = 0; /* if alifNumber_Index was called */
-
-	if (vv == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-
-	if (ALIFLONG_CHECK(vv)) {
-		v = (AlifLongObject*)vv;
-	}
-	else {
-		v = (AlifLongObject*)_alifNumber_index(vv);
-		if (v == nullptr)
-			return -1;
-		do_decref = 1;
-	}
-
-	if (alifLong_isCompact(v)) {
-		res = 0;
-		bytes = alifLong_compactValue(v);
-	}
-	else {
-		res = _alifLong_asByteArray((AlifLongObject*)v, (unsigned char*)&bytes,
-			SIZEOF_LONG_LONG, ALIF_LITTLE_ENDIAN, 1, 1);
-	}
-	if (do_decref) {
-		ALIF_DECREF(v);
-	}
-
-	/* Plan 9 can't handle long long in ? : expressions */
-	if (res < 0)
-		return (long long)-1;
-	else
-		return bytes;
+	// شوّاظ إلى alifRustLong_asLongLong (رست).
+	return alifRustLong_asLongLong(vv);
 }
 
 AlifObject* alifNumber_long(AlifObject* o) { // 1505
@@ -1073,95 +1029,25 @@ AlifObject* alifNumber_long(AlifObject* o) { // 1505
 	return nullptr; //* alif
 }
 
+extern "C" unsigned long long alifRustLong_asUnsignedLongLong(AlifObject*);
+
 unsigned long long alifLong_asUnsignedLongLong(AlifObject* vv) { // 1540
-	AlifLongObject* v{};
-	unsigned long long bytes{};
-	AlifIntT res{};
-
-	if (vv == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return (unsigned long long) - 1;
-	}
-	if (!ALIFLONG_CHECK(vv)) {
-		alifErr_setString(_alifExcTypeError_, "يتطلب وجود عدد صحيح");
-		return (unsigned long long) - 1;
-	}
-
-	v = (AlifLongObject*)vv;
-	if (_alifLong_isNonNegativeCompact(v)) {
-		res = 0;
-	#if SIZEOF_LONG_LONG < SIZEOF_SIZE_T
-		AlifUSizeT tmp = (AlifUSizeT)alifLong_compactValue(v);
-		bytes = (unsigned long long)tmp;
-		if (bytes != tmp) {
-			alifErr_setString(_alifExcOverflowError_,
-				"نوع العدد الصحيح الخاص بلغة ألف كبير جداً "
-				"ولا يمكن تحويله لـ cpp unsigned long long");
-			res = -1;
-		}
-	#else
-		bytes = (unsigned long long)(AlifUSizeT)alifLong_compactValue(v);
-	#endif
-	}
-	else {
-		res = _alifLong_asByteArray((AlifLongObject*)vv, (unsigned char*)&bytes,
-			SIZEOF_LONG_LONG, ALIF_LITTLE_ENDIAN, 0, 1);
-	}
-
-	/* Plan 9 can't handle long long in ? : expressions */
-	if (res < 0)
-		return (unsigned long long)res;
-	else
-		return bytes;
+	// شوّاظ إلى alifRustLong_asUnsignedLongLong (رست).
+	return alifRustLong_asUnsignedLongLong(vv);
 }
+
+extern "C" unsigned long long alifRustLong_unsignedLongLongMaskOf(AlifObject*);
 
 static unsigned long long _alifLong_asUnsignedLongLongMask(AlifObject* _vv) { // 1583
-	AlifLongObject* v_{};
-	unsigned long long x_{};
-	AlifSizeT i_{};
-	AlifIntT sign{};
-
-	if (_vv == nullptr or !ALIFLONG_CHECK(_vv)) {
-		//ALIFERR_BADINTERNALCALL();
-		return (unsigned long long) - 1;
-	}
-	v_ = (AlifLongObject*)_vv;
-	if (alifLong_isCompact(v_)) {
-	#if SIZEOF_LONG_LONG < SIZEOF_SIZE_T
-		return (unsigned long long)(AlifUSizeT)alifLong_compactValue(v_);
-	#else
-		return (unsigned long long)(long long)alifLong_compactValue(v_);
-	#endif
-	}
-	i_ = _alifLong_digitCount(v_);
-	sign = alifLong_nonCompactSign(v_);
-	x_ = 0;
-	while (--i_ >= 0) {
-		x_ = (x_ << ALIFLONG_SHIFT) | v_->longValue.digit[i_];
-	}
-	return x_ * sign;
+	// شوّاظ إلى alifRustLong_unsignedLongLongMaskOf (رست).
+	return alifRustLong_unsignedLongLongMaskOf(_vv);
 }
 
+extern "C" unsigned long long alifRustLong_asUnsignedLongLongMask(AlifObject*);
+
 unsigned long long alifLong_asUnsignedLongLongMask(AlifObject* _op) { // 1612
-	AlifLongObject* lo{};
-	unsigned long long val{};
-
-	if (_op == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return (unsigned long long) - 1;
-	}
-
-	if (ALIFLONG_CHECK(_op)) {
-		return _alifLong_asUnsignedLongLongMask(_op);
-	}
-
-	lo = (AlifLongObject*)_alifNumber_index(_op);
-	if (lo == nullptr)
-		return (unsigned long long) - 1;
-
-	val = _alifLong_asUnsignedLongLongMask((AlifObject*)lo);
-	ALIF_DECREF(lo);
-	return val;
+	// شوّاظ إلى alifRustLong_asUnsignedLongLongMask (رست).
+	return alifRustLong_asUnsignedLongLongMask(_op);
 }
 
 
@@ -1179,40 +1065,18 @@ unsigned long long alifLong_asUnsignedLongLongMask(AlifObject* _op) { // 1612
     } while(0)
 
 
-static digit v_iadd(digit* _x, AlifSizeT _m, digit* _y, AlifSizeT _n) { // 1830
-	AlifSizeT i_{};
-	digit carry = 0;
+extern "C" digit alifRustLong_vIadd(digit*, AlifSizeT, const digit*, AlifSizeT);
 
-	for (i_ = 0; i_ < _n; ++i_) {
-		carry += _x[i_] + _y[i_];
-		_x[i_] = carry & ALIFLONG_MASK;
-		carry >>= ALIFLONG_SHIFT;
-	}
-	for (; carry and i_ < _m; ++i_) {
-		carry += _x[i_];
-		_x[i_] = carry & ALIFLONG_MASK;
-		carry >>= ALIFLONG_SHIFT;
-	}
-	return carry;
+static digit v_iadd(digit* _x, AlifSizeT _m, digit* _y, AlifSizeT _n) { // 1830
+	// شوّاظ إلى alifRustLong_vIadd (رست).
+	return alifRustLong_vIadd(_x, _m, _y, _n);
 }
 
-static digit v_isub(digit* _x, AlifSizeT _m, digit* _y, AlifSizeT _n) { // 1856
-	AlifSizeT i_{};
-	digit borrow = 0;
+extern "C" digit alifRustLong_vIsub(digit*, AlifSizeT, const digit*, AlifSizeT);
 
-	for (i_ = 0; i_ < _n; ++i_) {
-		borrow = _x[i_] - _y[i_] - borrow;
-		_x[i_] = borrow & ALIFLONG_MASK;
-		borrow >>= ALIFLONG_SHIFT;
-		borrow &= 1;            /* keep only 1 sign bit */
-	}
-	for (; borrow and i_ < _m; ++i_) {
-		borrow = _x[i_] - borrow;
-		_x[i_] = borrow & ALIFLONG_MASK;
-		borrow >>= ALIFLONG_SHIFT;
-		borrow &= 1;
-	}
-	return borrow;
+static digit v_isub(digit* _x, AlifSizeT _m, digit* _y, AlifSizeT _n) { // 1856
+	// شوّاظ إلى alifRustLong_vIsub (رست).
+	return alifRustLong_vIsub(_x, _m, _y, _n);
 }
 
 static digit v_lShift(digit* _z, digit* _a, AlifSizeT _m, AlifIntT _d) { // 1882
@@ -2548,112 +2412,28 @@ static AlifLongObject* x_divrem(AlifLongObject* _v1,
 #define EXP2_DBL_MANT_DIG (ldexp(1.0, DBL_MANT_DIG))
 #endif
 
+extern "C" double alifRustLong_frexp(AlifObject*, int64_t*);
+
 double _alifLong_frexp(AlifLongObject* a, int64_t* e) { // 3414
-	AlifSizeT aSize{}, shiftDigits{}, xSize{};
-	AlifIntT shiftBits{};
-	int64_t aBits{};
-	digit rem{};
-	digit xDigits[2 + (DBL_MANT_DIG + 1) / ALIFLONG_SHIFT] = { 0, };
-	double dx{};
-	static const AlifIntT halfEvenCorrection[8] = { 0, -1, -2, 1, 0, -1, 2, 1 };
-
-	aSize = _alifLong_digitCount(a);
-	if (aSize == 0) {
-		*e = 0;
-		return 0.0;
-	}
-	aBits = _alifLong_numBits((AlifObject*)a);
-
-	if (aBits <= DBL_MANT_DIG + 2) {
-		shiftDigits = (DBL_MANT_DIG + 2 - (AlifSizeT)aBits) / ALIFLONG_SHIFT;
-		shiftBits = (DBL_MANT_DIG + 2 - (AlifIntT)aBits) % ALIFLONG_SHIFT;
-		xSize = shiftDigits;
-		rem = v_lShift(xDigits + xSize, a->longValue.digit, aSize,
-			shiftBits);
-		xSize += aSize;
-		xDigits[xSize++] = rem;
-	}
-	else {
-		shiftDigits = (AlifSizeT)(aBits - DBL_MANT_DIG - 2) / ALIFLONG_SHIFT;
-		shiftBits = (AlifIntT)(aBits - DBL_MANT_DIG - 2) % ALIFLONG_SHIFT;
-		rem = v_rShift(xDigits, a->longValue.digit + shiftDigits,
-			aSize - shiftDigits, shiftBits);
-		xSize = aSize - shiftDigits;
-		if (rem)
-			xDigits[0] |= 1;
-		else
-			while (shiftDigits > 0)
-				if (a->longValue.digit[--shiftDigits]) {
-					xDigits[0] |= 1;
-					break;
-				}
-	}
-
-	/* Round, and convert to double. */
-	xDigits[0] += halfEvenCorrection[xDigits[0] & 7];
-	dx = xDigits[--xSize];
-	while (xSize > 0)
-		dx = dx * ALIFLONG_BASE + xDigits[--xSize];
-
-	/* Rescale;  make correction if result is 1.0. */
-	dx /= 4.0 * EXP2_DBL_MANT_DIG;
-	if (dx == 1.0) {
-		dx = 0.5;
-		aBits += 1;
-	}
-
-	*e = aBits;
-	return _alifLong_isNegative(a) ? -dx : dx;
+	// شوّاظ إلى alifRustLong_frexp (رست).
+	return alifRustLong_frexp((AlifObject*)a, e);
 }
 
 
 
+
+extern "C" double alifRustLong_asDouble(AlifObject*);
 
 double alifLong_asDouble(AlifObject* _v) { // 3526
-	int64_t exponent{};
-	double x{};
-
-	if (_v == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1.0;
-	}
-	if (!ALIFLONG_CHECK(_v)) {
-		alifErr_setString(_alifExcTypeError_, "يتطلب وجود عدد صحيح");
-		return -1.0;
-	}
-	if (alifLong_isCompact((AlifLongObject*)_v)) {
-		/* Fast path; single digit long (31 bits) will cast safely
-		   to double.  This improves performance of FP/long operations
-		   by 20%.
-		*/
-		return (double)MEDIUM_VALUE((AlifLongObject*)_v);
-	}
-	x = _alifLong_frexp((AlifLongObject*)_v, &exponent);
-	if (exponent > DBL_MAX_EXP) {
-		alifErr_setString(_alifExcOverflowError_,
-			"العدد الصحيح كبير جداً ولا يمكن تحويله إلى عدد عشري");
-		return -1.0;
-	}
-	return ldexp(x, (AlifIntT)exponent);
+	// شوّاظ إلى alifRustLong_asDouble (رست).
+	return alifRustLong_asDouble(_v);
 }
 
+extern "C" AlifSizeT alifRustLong_compare(AlifLongObject*, AlifLongObject*);
+
 static AlifSizeT long_compare(AlifLongObject* _a, AlifLongObject* _b) { // 3563
-	if (_alifLong_bothAreCompact(_a, _b)) {
-		return alifLong_compactValue(_a) - alifLong_compactValue(_b);
-	}
-	AlifSizeT sign = _alifLong_signedDigitCount(_a) - _alifLong_signedDigitCount(_b);
-	if (sign == 0) {
-		AlifSizeT i_ = _alifLong_digitCount(_a);
-		sdigit diff = 0;
-		while (--i_ >= 0) {
-			diff = (sdigit)_a->longValue.digit[i_] - (sdigit)_b->longValue.digit[i_];
-			if (diff) {
-				break;
-			}
-		}
-		sign = _alifLong_isNegative(_a) ? -diff : diff;
-	}
-	return sign;
+	// شوّاظ إلى alifRustLong_compare (رست).
+	return alifRustLong_compare(_a, _b);
 }
 
 static AlifObject* long_richCompare(AlifObject* _self, AlifObject* _other, AlifIntT _op) { // 3583
@@ -2681,32 +2461,11 @@ static void long_dealloc(AlifObject* _self) { // 3595
 	ALIF_TYPE(_self)->free(_self);
 }
 
-static AlifHashT long_hash(AlifObject* _obj) { // 3616
-	AlifLongObject* v = (AlifLongObject*)_obj;
-	AlifUHashT x{};
-	AlifSizeT i{};
-	AlifIntT sign{};
+extern "C" AlifHashT alifRustLong_hash(AlifObject*);
 
-	if (alifLong_isCompact(v)) {
-		x = (AlifUHashT)alifLong_compactValue(v);
-		if (x == (AlifUHashT)-1) {
-			x = (AlifUHashT)-2;
-		}
-		return x;
-	}
-	i = _alifLong_digitCount(v);
-	sign = alifLong_nonCompactSign(v);
-	x = 0;
-	while (--i >= 0) {
-		x = ((x << ALIFLONG_SHIFT) & ALIFHASH_MODULUS) |
-			(x >> (ALIFHASH_BITS - ALIFLONG_SHIFT));
-		x += v->longValue.digit[i];
-		if (x >= ALIFHASH_MODULUS)
-			x -= ALIFHASH_MODULUS;
-	}
-	x = x * sign;
-	if (x == (AlifUHashT)-1) x = (AlifUHashT)-2;
-	return (AlifHashT)x;
+static AlifHashT long_hash(AlifObject* _obj) { // 3616
+	// شوّاظ إلى alifRustLong_hash (رست).
+	return alifRustLong_hash(_obj);
 }
 
 static AlifLongObject* x_add(AlifLongObject* _a, AlifLongObject* _b) { // 3675

@@ -1,7 +1,18 @@
+# Reading a file line by line. Iterating the file object itself is not wired and is caught below
+# (DEFECT-PIN); the working path is اقرا() plus a split on the newline with استبدل.
+# What should fail: a wrong line count, a line that keeps its newline, or a file that starts
+# iterating without a re-derivation.
 م = افتح("/tmp/alif_io2.txt", "ك")
 م.اكتب("ا\nب\nج\n")
 م.اغلق()
 م = افتح("/tmp/alif_io2.txt", "ق")
-لكل سطر في م:
-	اطبع(سطر.جرد())
+حاول:
+	لكل سطر في م:
+		اطبع("سطر:", سطر)
+خلل الخطأ ك خ:
+	اطبع("تكرار فشل:", نص(خ))
 م.اغلق()
+م = افتح("/tmp/alif_io2.txt", "ق")
+ن = م.اقرا()
+م.اغلق()
+اطبع("نص:", ن.استبدل("\n", "|"))

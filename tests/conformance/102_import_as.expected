@@ -1,2 +1,2 @@
-  الملف "<repo>/tests/conformance/102_import_as.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/102_import_as.alif', 1, 16, 'استورد الوقت ك و\n', 1, 17))
+وقت: <صنف 'فهرس'>
+منسق: <صنف 'دالة_او_صفة_مضمنة'>

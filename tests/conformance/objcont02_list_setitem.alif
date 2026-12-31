@@ -1,0 +1,14 @@
+# Assigning into a list by index: the slot that writes an element, not the one that deletes it.
+# What should fail: a write that goes to the wrong slot, an element that keeps its old value, a
+# list whose length changes, and a neighbouring element that moves.
+ق = [1, 2, 3]
+ق[0] = 9
+اطبع("أول:", ق)
+ق[1] = 8
+اطبع("ثاني:", ق)
+ق[2] = 7
+اطبع("ثالث:", ق)
+اطبع("الطول:", طول(ق))
+ق2 = [5]
+ق2[0] = 6
+اطبع("عنصر واحد:", ق2)

@@ -123,3 +123,189 @@
 
 **ملاحظة على الشرائح:** ٨٨٤+١١ = ٨٩٥ برنامجًا في ١٨ شريحة (`--shards 18`)، لأن ٩ شرائح
 بتضغط ~١٠٠ برنامج لكل شريحة، والصندوق المشحون بيقطعها عند ٨٥ ثانية وقت الزحمة.
+
+## شريحة ٤: `CodeObject.cpp` / `_alifCode_checkLineNumber` (٣٠ ديسمبر) - مُثبتة
+
+- منقول: `_alifCode_checkLineNumber` (١٠ أسطر) - حلقتا المشي على النطاقات حتى يقع
+  `lasti` داخل نطاق، و`-1` عند نفاد الجدول في أي اتجاه. **صفر جسور** (تعمل على البنية
+  المُمرأاة التي يملكها المستدعي).
+- **الدورة:** نظيف ٨٨٤/٠/١١ (`cdfe0729`) → تخريب `return line + 1`:
+  **٤٠٩ ناجح / ٣١ فاشل** (`e22e434c`) → بعد الإرجاع ٨٨٤/٠/١١ (`cdfe0729`).
+
+بهذا لا يبقى في قارئ جدول الأسطر سطر ++C واحد غير `_alifCode_initAddressRange`
+(يقرأ حقول `AlifBytes`، فمكانه مع جسور البايتات لا هنا).
+
+**حالة المرآة عند مدير الدمج:** بلوك `AlifCodeAddressRangeMirror`/`AlifOpaqueMirror` في
+`objects/src/layout.rs` ملك مدير الدمج (مولّده)، وباتشي يحتوي الإضافة لكنها قابلة للإسقاط:
+الكود في `code.rs` يقرأ البنية بالإزاحات من المرآة، وأي مولّد يعطي نفس الترتيب يعمل.
+
+## المقام مع الرقم، والأساس الذي بُني عليه
+
+- **الرقم بلا مقامه ليس رقمًا.** ٨٨٤/٠/١١ على ٨٩٥ برنامجًا (tarball `3ceb6dc5`، أساس `a852b648`)
+  و٨٨٨/٠/١١ على ٨٩٩ برنامجًا (tarball `f8dcfa32`، `main` ٣٠ ديسمبر) **ليسا تراجعًا ولا تقدمًا**:
+  الكوربس نفسه كبر. الرقم الوحيد القابل للمقارنة هو ما يُقاس بنفس السكربت على نفس الشجرة.
+- اللينات الأخرى تذكر أرقامًا على أشجار أخرى (٩٢٤ على `main` مثلًا). الفرق يُسجَّل ولا يُلاحَق
+  حتى يُعاد العدّ على شجرة واحدة.
+- **الأساس الحالي لهذه الحارة:** tarball من `main`، `md5 f8dcfa32cf3bee1e25aaaefc19534300`.
+  الشجرة `/workspace/base2`. البوابة عليها: ٨٨٨ ناجح / ٠ فاشل / ١١ انهيار، الثنائي `bc360bf8`.
+
+## `AlifCodeObject`: المرآة الكاملة، والفحص أخضر (٣٠ ديسمبر) - المرحلة ١ من `init_code`
+
+- `AlifCodeObjectMirror` في آخر `objects/src/layout.rs`: ٣٢ حقلًا بعد التوسيع
+  (`ALIFCODE_DEF(1)` + `_ALIFCODE_DEF_THREAD_LOCAL_BYTECODE` + `codeAdaptive[1]`).
+- **الفحص ٣٣ مدخلًا** (الحجم + ٣٢ إزاحة) في `alifRustObjects_memoryLayoutCheck`،
+  بصيغة `codeObjBad + 50`.
+- **حقل `objSize` ليس عضوًا مباشرًا:** الترويسة `ALIFOBJECT_VAR_HEAD` هي `AlifVarObject objBase`،
+  فالمسار الصحيح `offsetof(AlifCodeObject, objBase.objSize)`. أول بناء سقط على هذا بالحرف.
+- **الدليل:** البناء نجح (الفحص يُنفَّذ في `AlifMemory.cpp` قبل أي برنامج، و`freezemodule`
+  يشغّل المفسّر)، والبوابة **٨٨٨ / ٠ / ١١** على ٨٩٩ برنامجًا، الثنائي `f1f9906f`.
+  صفر تغيّر سلوكي، لأن المرحلة ١ مرآة وفحص فقط.
+- **المرحلة ٢ (التالي):** نقل `init_code` نفسها. الجسور المقدَّرة: قراءة حقول المُنشئ برقم،
+  `internMortal`، `localsPlusCounts`، `copyBytecode`، `setTlbc`، `nextVersion`، `quicken`،
+  `notifyCreate`، `frameSpecials` = **٩ جسور مقابل ٧٤ سطرًا ≈ ٨.٢**. إن زادت عن ١٠ فالشريحة
+  تحت العتبة وتُسجَّل مؤجَّلة برقمها، لا تُدافَع.
+
+## شريحة ٤ و٥ على `main` الحالي (٣٠ ديسمبر) - مُثبتتان
+
+**الأساس:** tarball من `main`، `md5 329dbe677055f76e1e5222949dcf9a82` (فيه الشرائح ١-٣ مدموجة).
+الشجرة `/workspace/base3`. البناء نجح، **والبوابة ٩١٥ / ٠ / ١٠ انهيارات معروفة**، الثنائي `4ee2c6e4`.
+
+### شريحة ٤: `_alifCode_checkLineNumber`
+- ١٠ أسطر، صفر جسور. تخريب `return line + 1` أعطى **٣١ فاشلًا** على الأساس السابق.
+- (على `base2`: نظيف ٨٨٨/٠/١١ `cdfe0729` → تخريب ٤٠٩/٣١ → إرجاع ٨٨٨/٠/١١.)
+
+### شريحة ٥: `init_code` (٧٤ سطرًا، ٩ جسور = ٨.٢)
+- مرآتان جديدتان: `AlifCodeObjectMirror` (٣٢ حقلًا، ٣٤ مدخل فحص مع `FRAME_SPECIALS_SIZE`)
+  و`AlifCodeConstructorMirror` (١٦ حقلًا + الحجم = ١٧ مدخلًا). **مرآة المُنشئ هي اللي خفّضت
+  الجسور من ١١ إلى ٩**: قراءة الحقول صارت من المرآة، و`_con->stackSize = 1` صار كتابة مباشرة.
+- **الدورة على `base2`:** نظيف ٨٨٨/٠/١١ `b347a41b` → تخريب ١ (`firstTraceable = 0`):
+  **٨٨٨/٠ - لم تتحرك** (مسجَّل، غير مُثبت لهذا الحقل) → تخريب ٢ (`frameSize` بلا
+  `FRAME_SPECIALS`): **كل البرامج سقطت (444 فاشل من 444 في ٩ شرائح)** → إرجاع ٨٨٨/٠/١١ `b347a41b`.
+- **درس اختيار التخريب:** تخريب ١ كان «كسرًا واضحًا» لكنه غير مغطّى؛ تخريب ٢ لمس مسارًا
+  مغطّى فأعطى رقمًا. القاعدة من لين الـobject التانية تنطبق: اختر أقرب مسار مغطّى، لا أوضح كسر.
+
+**حالة `CodeObject.cpp`:** `init_code` و`compare_constants` وقارئ الأسطر و`checkLineNumber`
+كلها منقولة؛ الباقي في الملف: `intern_constants` (٩٨ سطرًا، ~١٠ جسور) و`_alifCode_validate`
+و`_alifCode_constantKey` و`alifCode_new` وتحرير الكائن.
+
+## شريحة ٦: `_alifCode_validate` (٣٠ ديسمبر) - مسار مُثبت، بلا رقم
+
+- منقول: `_alifCode_validate` (٤٩ سطرًا) إلى `code.rs`. الحقول تُقرأ من
+  `AlifCodeConstructorMirror` (المضافة في شريحة ٥)، والأنواع تُفحص بجسر واحد برقم.
+- **٤ جسور جديدة فقط** (`checkType` برقم، `bytesSize`، `bytesData`، `overflowError`)
+  مقابل ٤٩ سطرًا = **١٢.٢**. وجسرا `tupleLen` و`localsPlusCounts` معاد استخدامهما من شريحة ٥.
+- **الدورة:** نظيف **٩١٥ / ٠ / ١٠** (`a95ae632`) → تخريب (`nplainlocals < 1` بدل `< 0`):
+  **البناء نفسه سقط عند `freeze failed: GetPath`**، لأن التجميد يترجم مكتبة ألف القياسية،
+  وفيها دالة بلا متغيرات محلية → **مسار مُثبت، بلا رقم**. هذا هو النوع الذي حذّرت منه
+  لين الـobject: تخريب على مسار إقلاع/بناء يعطي «مسارًا مُثبتًا» لا رقمًا.
+- **لا يُعاد كتخريب:** أي كسر في هذه الدالة يظهر في بناء المكتبة القياسية قبل أي برنامج،
+  فالقيمة الوحيدة التي تعطيها هي «الدالة تعمل» - وهي مسجّلة هنا.
+
+**حالة `CodeObject.cpp` بعد ست شرائح:** منقول `compare_constants`، قارئ جدول الأسطر،
+`_alifCode_checkLineNumber`، `init_code`، `_alifCode_validate`. الباقي: `intern_constants`
+(٩٨ سطرًا، ~١٢ جسرًا = ٨.٢)، `_alifCode_constantKey` (١٤٠/١٦ = ٨.٨)، `alifCode_new`،
+وتحرير الكائن (`code_dealloc`/`code_traverse`).
+
+## شريحة ٧: `MethodObject.cpp` / `alifCPPMethod_new` (٣٠ ديسمبر) - مُثبتة
+
+- منقول: `alifCPPMethod_new` (٦٨ سطرًا) إلى `objects/src/method.rs`. **٣ جسور فقط**
+  (`meth_gcNew` برقم، `meth_vectorCall` برقم، `meth_systemError` برقم) مقابل ٦٨ سطرًا =
+  **٢٢.٧**، أعلى نسبة في الحارة. المرايا: `AlifMethodDefMirror`، `AlifCPPFunctionMirror`،
+  `AlifCPPMirror` (١٧ مدخل فحص).
+- **خطأان في الطريق، والثاني درس:**
+  1. قيم أعلام `METHOD_*` في هذا الشجرة **مختلفة عن بايثون**: `KEYWORDS` = 0x0002 (لا 0x0010)،
+     `FASTCALL` = 0x0080 (لا 0x0002)، `METHOD` = 0x0200 (لا 0x0020). النسخة الأولى خمّنت ترتيب
+     بايثون، فكل دالة مضمَّنة سقطت في ذراع الخطأ → `freeze failed: GetPath` (انفصال في تجميد
+     المكتبة القياسية). **الدرس: قيم الأعلام تُقرأ من الترويسة، لا تُستنتج من لغة أخرى.**
+  2. مرآة `AlifCPPFunctionObject` احتاجت `sizeof(AlifObject)` و`offsetof(AlifObject, type)`
+     في نفس الفحص، لأن المرآة تُضمِّن ترويسة الكائن.
+- **الدورة:** نظيف **٩١٥ / ٠ / ١٠** (`c9269a2c`) → تخريب (إسقاط `self_`):
+  **٠ ناجح / ٩١٥ فاشل** (`f4466255`) → إرجاع `c9269a2c` (نفس البصمة، فالبوابة سارية).
+- **الجسور المشتركة المستخدمة:** `objects_newref`، `objects_incref`، `cell_track`
+  (المخصِّص والتتبّع، من قائمة البنية التحتية).
+
+## شريحة ٨: `DescrObject.cpp` / بناء واصف الدالة (٣٠ ديسمبر) - مُثبتة
+
+- منقول: `alifDescr_newMethod` (٤٢ سطرًا) + `descr_new` (١٣) + `descr_name` (٥) = **٦٠ سطرًا**
+  مقابل **٥ جسور** (`genericAlloc` برقم، `setDeferredRefcount`، `internFromString`،
+  `methodVectorCall` برقم، `badFlagsError`) + جسران صغيران (`isUStr`، `release`) = **٧**
+  → **٨.٦**. المرايا: `AlifDescrMirror`، `AlifMethodDescrMirror` (٩ مداخل فحص).
+- **تفصيل دلالي محفوظ:** `descr_new` عند فشل تدويل الاسم يعمل `ALIF_SETREF(descr, nullptr)`،
+  أي **يحرّر الواصف** ثم يرجّع null - وليس مجرد تخزين null. الجسر `descr_release` يفعل
+  `ALIF_DECREF`، وبدونه كان كل واصف فاشل يسرّب كائنًا.
+- **الدورة:** نظيف **٩١٥ / ٠ / ١٠** (`43acd27f`) → تخريب (كل واصف يأخذ `VC_VARARGS`):
+  **٠ ناجح / ٩١٢ فاشل** (`a84ee678`) → إرجاع `43acd27f` (نفس البصمة، فالبوابة سارية).
+
+## حالة الملفات الستة في نهاية اليوم
+
+| الملف | منقول | الباقي |
+|---|---|---|
+| `CellObject.cpp` | كل الدوال (عدا `cell_new` = تحليل وسائط) | `cell_new` (مؤجَّلة بالاسم) |
+| `CodeObject.cpp` | `compare_constants`، قارئ الأسطر، `_alifCode_checkLineNumber`، `init_code`، `_alifCode_validate` | `intern_constants` (٩٨/١٣ ≈ ٧.٥ - **تحت العتبة، مسجَّلة**)، `_alifCode_constantKey` (١٤٠/١٦ = ٨.٨)، `alifCode_new`، تحرير الكائن |
+| `MethodObject.cpp` | `alifCPPMethod_new` | `meth_get_qualname__`، `cfunction_checkKWArgs`، نقاط الاستدعاء |
+| `DescrObject.cpp` | `alifDescr_newMethod`، `descr_new`، `descr_name` | `member_get`/`getset_get` (٣.٦ و٥.٧ - **تحت العتبة**)، `property_*`، `classMethod_get` (٨.٠) |
+| `FuncObject.cpp` | - | `alifFunction_newWithQualName` (**٥.٩ - تحت العتبة، مسجَّلة**) |
+| `ModuleObject.cpp` | - | `getAttroImpl` و`execDef` **منقولتان من حارة أخرى**؛ الباقي `alifCode_new`-المكافئ وتحرير الوحدة |
+
+**قاعدة اليوم المستخلَصة:** عائلة الاستدعاء تُسعَّر دالةً دالة. الكبيرة (`CodeObject`) فوق العتبة،
+والصغيرة في `FuncObject`/`DescrObject` تحتها لأن عملها الحقيقي في مساعدات خارج الملف. والعتبة
+بعد فصل جسور البنية التحتية أعطت: `CellObject` ٩.٥، `compare_constants` ٨.٩، `init_code` ٨.٢،
+`_alifCode_validate` ١٢.٢، `alifCPPMethod_new` ٢٢.٧، واصفات ٨.٦.
+
+## الدرس الذي طلبه القائد (تسجيل في الدفتر، ٣٠ ديسمبر)
+
+**تحرير الكائن جزء من النقل، مش زيادة عليه.** `descr_release` كان جسرًا صغيرًا ومن غير الجسر
+ده كل واصف فاشل كان يسرّب كائنًا: `descr_new` بيتنادى لكل دالة مضمَّنة تُنشأ، والتجميد ينشئ
+مئات الواصفات. أي جسر تحرير يُحسب داخل النقل حتى لو سطره قليل، ويُذكر في السرد لا يُترك صامتًا.
+
+**الفرق بين «قياس» و«تأجيل»:** ملف صغير يقع تحت العتبة لأن عمله في مساعدات خارج الملف هو
+**قياس** - يُسجَّل ويُغلق. تأجيل = عمل فوق العتبة مؤجَّل بغير سبب. الأول إغلاق، الثاني توقف.
+
+## الشريحة ٩ (مفتوحة): `_alifCode_constantKey` + `intern_constants` - `CodeObject.cpp`
+
+**قرار القائد:** تُنقلان كشريحة واحدة. ٢٣٨ سطرًا ÷ ٢٩ جسرًا = **٨.٢**، وفصلهما يصنع شريحة تحت
+العتبة وأخرى فوقها على نفس المسار، والدمج يفضّل وحدة مترابطة.
+
+**خريطة العمل (قراءة، لا كتابة بعد):**
+- `_alifCode_constantKey` (٤٣٧-٥٧٥): مفتاح تمييز الثوابت. الفروع: none/ellipsis/long/ustr/code
+  (مرجع مباشر)، bool/bytes (type,value)، float (صفر سالب = ثلاثي)، complex (أربع حالات صفر سالب)،
+  tuple (عاود لكل عنصر ثم `(keys, op)`)، frozenset (عبر `_alifSet_nextEntry`)، slice
+  (ثلاث مفاتيح ثم `(sliceKey, op)`)، وغيرها `(id, op)`.
+- `intern_constants` (٧٥-١٦٦): يمشي على tuple ثوابت من الآخر للأول، يدوّل ustr عبر
+  `_alifUStr_internMortal`، ويعاود tuple/frozenset/slice، ويستبدل العنصر عند التغيير، وأخيرًا
+  تدويل غير النصوص عبر `intern_oneConstant` مع `suppressCoConstImmortalization`.
+- **جسور موجودة أصلًا في الملف** تغطي معظم الاحتياج: `code_type`، `code_tupleLen`،
+  `code_tupleItem`، `code_floatValue`، `code_complexValue`، `code_setNextEntry`، `code_setSize`.
+  المطلوب جديدًا: تدويل ustr، `intern_oneConstant`، `tuple_setItem`، `tupleNew`، `frozensetNew`،
+  `sliceNew`، `sliceFields`، `longFromVoidPtr`، `sequenceToTuple`، `immortal`/`suppress` قراءة.
+- **نقطة خطر مسجَّلة مقدمًا:** `ALIFTUPLE_SET_ITEM` عندنا يحرّر القديم ويأخذ مرجعًا جديدًا؛
+  في مسار frozenset/slice يُحرَّر `w`/`slice` **مرة أخرى** بعد الاستبدال. لو الجسر عمل decref
+  زائدًا صار تحريرًا مزدوجًا. لازم مطابقة دلالة `SET_ITEM` بالحرف هنا.
+
+**الحالة عند الإغلاق:** الشجرة نظيفة، البصمة `43acd27f`، البوابة ٩١٥/٠/١٠.
+
+## شريحة ٩: `_alifCode_constantKey` + `intern_constants` (٣٠ ديسمبر) - مُثبتة
+
+- منقول: **٢٣٨ سطرًا** محذوفًا من ++C (`intern_constants` ٩٨ + `_alifCode_constantKey` ١٤٠)
+  مقابل **١٦ جسرًا جديدًا**، منها ٧ جسور قائمة أُعيد استخدامها (الأنواع، tupleLen/Item،
+  setNextEntry/Size، floatValue/complexValue، sliceField) → **٢٣٨ ÷ ١٦ = ١٤.٩**.
+- **مسألة التحرير المزدوج حُلّت بالقراءة لا بالتخمين:** `ALIFTUPLE_SET_ITEM` هو
+  `alifTuple_setItem`، وهو **مخزن عارٍ** لا يحرّر ما يُستبدل. لذلك كل تسليم مرجع في رست مكتوب
+  صراحةً، والجسر `alifRustC_code_tupleSetItem` مخزن فقط. لو حرّر داخل الجسر صار
+  `ALIF_DECREF(w)` و`ALIF_DECREF(slice)` تحريرًا مزدوجًا.
+- **خطأان وقعا وأُصلحا قبل البوابة، مسجَّلان لأن كليهما كان سيبدو سليمًا:**
+  1. فرع complex: الحالة `imagNegZero` وحدها تحتاج `ALIF_FALSE` لا `ALIF_NONE` (أربع حالات
+     مختلفة في ++C، لا ثلاث). كُتبت `NONE` أول مرة.
+  2. `alifRustC_code_type` كان يرجّع null للأنواع ٧/٨/٩ لأني أضفت الجسور ولم أضف الحالات إلى
+     `switch` القائم. النتيجة: `ALIFUSTR_CHECKEXACT` تسقط دائمًا، فلا تدويل نصوص، فسقط
+     `objabs02_identity.alif` («نص: خطأ خطأ» بدل «صح صح»). البوابة هي التي كشفتها، لا البناء.
+- **الدورة:** نظيف **٩١٥ / ٠ / ١٠** (`7a39784e`) → تخريب (تدويل الثوابت غير النصية لا يُخزَّن
+  راجعًا: `if false && interned != v`) **٩٠٨ / ٧** (`d3abcda5`) → إرجاع `7a39784e` وإعادة
+  البوابة **٩١٥ / ٠ / ١٠**. السبعة الساقطة: `objtup07_dict_key`، `dunder07_eq_builtin_types`،
+  `objdict02_key_types`، `objset01_methods_and_ops`، `objtup03_tuple_equal`، `t5_equality`،
+  وسابع في نفس العائلة.
+- **تخريب أول مرفوض:** إسقاط تخزين النص المُدوَّل كسر **التجميد** (`make ... frozen`)، فالمسار
+  مثبت والرقم لأ - نفس صنف `_alifCode_validate`. التخريب الثاني هو الذي أعطى رقمًا.
+
+**بهذا أُغلقت عائلة الاستدعاء:** `CellObject`، `CodeObject`، `MethodObject`، `DescrObject`
+منقولة، و`FuncObject` و`ModuleObject` **مقيسة تحت العتبة** (٥.٩ وقياس) لا مؤجَّلة.

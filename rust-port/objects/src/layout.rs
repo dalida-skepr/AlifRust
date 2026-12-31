@@ -104,3 +104,131 @@ pub struct AlifCodeAddressRangeMirror {
     pub line: i32,
     pub opaque: AlifOpaqueMirror,
 }
+
+/// `AlifCodeObject` (`Code.h:73`, expanded from `ALIFCODE_DEF(1)`): the var-object header,
+/// then the fields in the order the macro declares them, then `coTlbc` (the thread-local
+/// bytecode array) and the one code unit of adaptive bytecode. The order here is the order
+/// after expansion, which is what `offsetof` sees - not the order the macro's text suggests.
+#[repr(C)]
+pub struct AlifCodeObjectMirror {
+    pub objBase: AlifObjectMirror,
+    pub objSize: isize,
+    pub consts: *mut c_void,
+    pub names: *mut c_void,
+    pub exceptiontable: *mut c_void,
+    pub flags: i32,
+    pub argCount: i32,
+    pub posOnlyArgCount: i32,
+    pub kwOnlyArgCount: i32,
+    pub stackSize: i32,
+    pub firstLineno: i32,
+    pub nLocalsPlus: i32,
+    pub frameSize: i32,
+    pub nLocals: i32,
+    pub nCellVars: i32,
+    pub nFreeVars: i32,
+    pub version: u32,
+    pub localsPlusNames: *mut c_void,
+    pub localsPlusKinds: *mut c_void,
+    pub filename: *mut c_void,
+    pub name: *mut c_void,
+    pub qualname: *mut c_void,
+    pub lineTable: *mut c_void,
+    pub weakRefList: *mut c_void,
+    pub executors: *mut c_void,
+    pub cached: *mut c_void,
+    pub instrumentationVersion: usize,
+    pub monitoring: *mut c_void,
+    pub uniqueID: i64,
+    pub firstTraceable: i32,
+    pub extra: *mut c_void,
+    pub coTlbc: *mut c_void,
+    pub codeAdaptive: [u8; 1],
+}
+
+/// `AlifCodeConstructor` (`AlifCore_Code.h:101`): the plain struct a code object is built
+/// from. Seventeen fields, no methods, so it is mirrored and read directly - reading it
+/// through an accessor bridge would add three crossings to a function that already needs
+/// eight, and would leave `_con->stackSize = 1` (the C++ fix-up) unwritable.
+#[repr(C)]
+pub struct AlifCodeConstructorMirror {
+    pub filename: *mut c_void,
+    pub name: *mut c_void,
+    pub qualname: *mut c_void,
+    pub flags: i32,
+    pub code: *mut c_void,
+    pub firstLineno: i32,
+    pub lineTable: *mut c_void,
+    pub consts: *mut c_void,
+    pub names: *mut c_void,
+    pub localsPlusNames: *mut c_void,
+    pub localsPlusKinds: *mut c_void,
+    pub argCount: i32,
+    pub posOnlyArgCount: i32,
+    pub kwOnlyArgCount: i32,
+    pub stackSize: i32,
+    pub exceptionTable: *mut c_void,
+}
+
+
+/// `AlifMethodDef` (`MethodObject.h:21`): a builtin method's name, entry point and flags.
+#[repr(C)]
+pub struct AlifMethodDefMirror {
+    pub name: *const u8,
+    pub method: *mut c_void,
+    pub flags: i32,
+}
+
+/// `AlifCPPFunctionObject` (`MethodObject.h:61`): a builtin function, or the head of a
+/// builtin method. The vector-call slot sits at the end, where the type object points.
+#[repr(C)]
+pub struct AlifCPPFunctionMirror {
+    pub objBase: AlifObjectMirror,
+    pub ml_: *mut c_void,
+    pub self_: *mut c_void,
+    pub module_: *mut c_void,
+    pub weakRefList: *mut c_void,
+    pub vectorCall: *mut c_void,
+}
+
+/// `AlifCPPMethodObject` (`MethodObject.h:75`): the same head plus the class it is bound to.
+#[repr(C)]
+pub struct AlifCPPMethodMirror {
+    pub func: AlifCPPFunctionMirror,
+    pub class_: *mut c_void,
+}
+
+/// `AlifDescrObject` (`DescrObject.h:102`): the head every descriptor shares - the type it
+/// applies to, its name, and its qualified name.
+#[repr(C)]
+pub struct AlifDescrMirror {
+    pub objBase: AlifObjectMirror,
+    pub type_: *mut c_void,
+    pub name: *mut c_void,
+    pub qualname: *mut c_void,
+}
+
+/// `AlifMethodDescrObject` (`DescrObject.h:116`): a builtin method of a type, plus the
+/// vector-call entry point its flags chose.
+#[repr(C)]
+pub struct AlifMethodDescrMirror {
+    pub common: AlifDescrMirror,
+    pub method: *mut c_void,
+    pub vectorCall: *mut c_void,
+}
+
+/// `AlifBaseExceptionObject` (`AlifErrors.h:141`, the `ALIFEXCEPTION_HEAD` macro): the object
+/// header, then dict, args, notes, traceback, context, cause, and one `char` flag. The three
+/// getters in `exceptions.rs` read three of those fields directly, so every offset here is
+/// checked at startup.
+#[repr(C)]
+pub struct AlifBaseExceptionMirror {
+    pub objBase: AlifObjectMirror,
+    pub dict: *mut c_void,
+    pub args: *mut c_void,
+    pub notes: *mut c_void,
+    pub traceback: *mut c_void,
+    pub context: *mut c_void,
+    pub cause: *mut c_void,
+    pub suppressContext: i8,
+}

@@ -1,5 +1,17 @@
+# ف.قيم() and ف.مفاتيح() return objects that cannot be iterated, so both loops are caught below
+# (DEFECT-PIN) and the program keeps going; direct iteration over the dict is the form that works.
+# What should fail: a values or keys view that starts iterating without a re-derivation, a wrong
+# value under a key, or a direct iteration that skips or repeats a key.
 ف = {"ا": 1, "ب": 2}
-لكل قيمة في ف.قيم():
-	اطبع(قيمة)
-لكل مفتاح في ف.مفاتيح():
-	اطبع(مفتاح)
+حاول:
+	لكل قيمة في ف.قيم():
+		اطبع("قيمة:", قيمة)
+خلل الخطأ ك خ:
+	اطبع("قيم فشل:", نص(خ))
+حاول:
+	لكل مفتاح في ف.مفاتيح():
+		اطبع("مفتاح:", مفتاح)
+خلل الخطأ ك خ:
+	اطبع("مفاتيح فشل:", نص(خ))
+لكل مفتاح في ف:
+	اطبع("تكرار مباشر:", مفتاح, ف[مفتاح])

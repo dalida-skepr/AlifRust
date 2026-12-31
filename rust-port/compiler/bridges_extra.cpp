@@ -11,7 +11,11 @@ extern "C" void alifRustC_clearObj(void* slot) {
 
 extern "C" void* alifRustC_newref(void* o) { ALIF_INCREF((AlifObject*)o); return o; }
 
-extern "C" void* alifRustC_dictNew(int64_t size) { return (void*)alifDict_new(); }
+// alifRustC_dictNew lives in rust-port/modules/time_def.cpp as `AlifObject*
+// alifRustC_dictNew(void)` - the shape the Rust declaration in
+// rust-port/modules/src/rt.rs takes. The copy here took an int64_t size that it
+// never read and that no caller passed, and being earlier in link order it was
+// the one actually running: same behaviour, wrong contract.
 
 // List/dict accessors the C macros expand to; the Rust side calls these.
 extern "C" long long alifRustC_listGetSize(void* l) { return (long long)ALIFLIST_GET_SIZE((AlifObject*)l); }

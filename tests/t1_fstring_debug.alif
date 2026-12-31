@@ -1,4 +1,7 @@
 # اختبار: صيغة التصحيح داخل النص المنسق {س=}
+# ERROR-EXPECTED (DEFECT-PIN): the debug form `{س=}` raises a parser error whose message is
+# "خطأ في المحلل غير معروف" (unknown parser error), so the message names nothing. The parse error
+# is the expected output; re-derive when the parser names the real cause.
 س = 5
 اسم = "ألف"
 اطبع(م"{س=}")

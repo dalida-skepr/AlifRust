@@ -1,0 +1,3 @@
+# ERROR-EXPECTED: the empty placeholder (م"{}") does not parse. The parse error is the expected
+# output; re-derive when an implicit argument is supported.
+اطبع(م"{}")

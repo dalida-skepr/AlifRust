@@ -12,16 +12,37 @@ ROOT="$(pwd)"
 record=0
 shard=0
 shards=1
+# Flags are read in **any** position, in one pass. The old loop stopped at the first
+# non-flag (`*) break`), so `run-tests.sh BIN LABEL --shard 2 --shards 12` silently
+# ran the whole suite and two "shards" were the same full run twice - a number that
+# looks like a measure and is not. An unknown flag now fails by name; nothing is
+# ignored.
+npos=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --record) record=1; shift ;;
-        --shard)  shard="${2:-0}"; shift 2 ;;
-        --shards) shards="${2:-1}"; shift 2 ;;
-        *) break ;;
+        --shard)
+            if [ $# -lt 2 ]; then echo "run-tests: --shard needs a value" >&2; exit 2; fi
+            shard="$2"; shift 2 ;;
+        --shards)
+            if [ $# -lt 2 ]; then echo "run-tests: --shards needs a value" >&2; exit 2; fi
+            shards="$2"; shift 2 ;;
+        --*)
+            echo "run-tests: unknown flag: $1" >&2
+            echo "run-tests: known flags: [--record] [--shard N] [--shards M] <binary> [label]" >&2
+            exit 2 ;;
+        *)
+            npos=$((npos + 1))
+            case "$npos" in
+                1) BIN="$1" ;;
+                2) LABEL="$1" ;;
+                *) echo "run-tests: too many positional arguments: $1" >&2; exit 2 ;;
+            esac
+            shift ;;
     esac
 done
-BIN="${1:-}"
-LABEL="${2:-alif}"
+BIN="${BIN:-}"
+LABEL="${LABEL:-alif}"
 if [ "$shards" -lt 1 ]; then
     echo "run-tests: --shards must be at least 1" >&2
     exit 2
@@ -65,7 +86,34 @@ if [ -f scripts/known_crashes.txt ]; then
 fi
 BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 
+# حارس تجاوز الجسر: نداء داخلي في كائن ++C بيستدعي جسم ++C بعد إعادة التسمية،
+# فالتخريب على جسم رست لا يثبت شيئًا عن هذا المسار. يُفحص مرة واحدة (الشريحة 0).
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-switch-bypass.sh ] && [ -d "$(dirname "$BIN")" ]; then
+    if ! bash scripts/check-switch-bypass.sh "$(dirname "$BIN")"; then
+        echo "[gate] FAIL: switch-bypass guard" >&2
+        exit 1
+    fi
+fi
+
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
+
+# أداة التجميد تُبنى بـtest -x وحده، فتبقى قديمة لو وُجدت: وحدات مجمّدة قديمة
+# تُخبز في الثنائي بلا أن يتغيّر شيء ظاهر.
+# بناء مقطوع يمسح الثنائي ولا يترك غيره، و`[ a -ot b ]` ترجع true حين `a` غير
+# موجود - فالحارس كان يعدّي أو يفشل برسالة غلط. الوجود يُفحص أولًا.
+if [ ! -x "$BIN" ]; then
+	echo "[$LABEL] FATAL: الثنائي $BIN غير موجود - بناء مقطوع، لا شيء يُقاس" >&2
+	exit 1
+fi
+
+if [ -x build/freezemodule ] || [ -x linuxBuild/build/freezemodule ]; then
+	FREEZE_BIN=$( [ -x linuxBuild/build/freezemodule ] && echo linuxBuild/build/freezemodule || echo build/freezemodule )
+	NEWEST_A=$(ls -t rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
+	if [ -n "${NEWEST_A:-}" ] && [ "$FREEZE_BIN" -ot "$NEWEST_A" ]; then
+		echo "FATAL: $FREEZE_BIN أقدم من $NEWEST_A - أعد بناء أداة التجميد قبل القياس" >&2
+		exit 1
+	fi
+fi
 
 # قبل المجموعة لا بعدها: تأكيد سلبي لا يمكن أن يفشل يجعل كل ما بعده أقل صدقًا،
 # وتكلفة الفحص تنفيذ سكربت واحد. يقرأ tests/conformance/*.alif بنفسه.
@@ -75,13 +123,17 @@ if ! python3 "$ROOT/scripts/check-negative-assertions.py"; then
 fi
 # A gate that hangs is not a gate that passed. Two limits, both counted as failures
 # with their own name:
-#   GATE_TEST_TIMEOUT  seconds a single program may run (default 60)
+#   GATE_TEST_TIMEOUT  seconds a single program may run (default 36)
 #   GATE_TIMEOUT       seconds the whole run may take (default 1800)
 # The whole-run limit prints "inconclusive" and exits 2 rather than reporting a
 # partial pass: a slow sabotage and a clean run must never look the same from
 # outside, which is exactly what happened once when a sabotaged build outran the
 # caller's timeout and printed nothing.
-GATE_TEST_TIMEOUT="${GATE_TEST_TIMEOUT:-60}"
+# ٣٦ ثانية = ١٠× أبطأ برنامج نظيف. قيس ٣٠ ديسمبر على ٩١٧ برنامجًا (ثنائي d4e1b241):
+# الأبطأ `examples/شريط_التقدم.alif` ٣٦٠١ مللي (نوم مقصود، شريط تقدّم)، والذي يليه
+# ١٩٧ مللي، والباقي تحته. السقف لا يلمس برنامجًا نظيفًا حتى على صندوق مشغول، ويفشل
+# على معلّق حقيقي. برنامج يتخطّاه وما هوش في known_hangs.txt = «معلّق غير مسجَّل» وفشل.
+GATE_TEST_TIMEOUT="${GATE_TEST_TIMEOUT:-36}"
 GATE_TIMEOUT="${GATE_TIMEOUT:-1800}"
 START_TIME=$(date +%s)
 timedOut=0
@@ -94,6 +146,7 @@ skip=0
 known=0
 knowndiff=0
 regress=0
+hang=0
 # tests/ و examples/ و tests/conformance/: برنامج يشغّله المستخدم برنامج تشغّله
 # البوابة. مجموعة المطابقة كانت خارج هذا النمط، فلم يقسها شيء.
 # A gate nobody can run whole is not a gate: 852 programs do not fit in one
@@ -104,6 +157,9 @@ regress=0
 list=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C sort)
 set -- $list
 total=$#
+# What was asked for, printed with what was understood: a log then carries both,
+# and a shard request that did not take cannot look like a full run.
+echo "[$LABEL] corpus: $total programs, shard $shard of $shards"
 idx=0
 ran=0
 for t in "$@"; do
@@ -163,9 +219,14 @@ for t in "$@"; do
             timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > /dev/null 2>&1
             rc=$?
             if [ "$rc" -eq 124 ]; then
+                if grep -qx "$t" scripts/known_hangs.txt 2>/dev/null; then
+                    hang=$((hang + 1))
+                    echo "KNOWN-HANG [$LABEL] $t (still hangs; see scripts/known_hangs.txt)"
+                    continue
+                fi
                 fail=$((fail + 1))
                 timedOut=$((timedOut + 1))
-                echo "FAIL [$LABEL] $t TIMEOUT after ${GATE_TEST_TIMEOUT}s"
+                echo "FAIL [$LABEL] $t TIMEOUT after ${GATE_TEST_TIMEOUT}s - not in scripts/known_hangs.txt, so this is an unlisted hang"
                 continue
             fi
             if [ "$rc" -ge 128 ]; then
@@ -191,14 +252,28 @@ for t in "$@"; do
     if [ -f "$envFile" ]; then
         env $(cat "$envFile") "$BIN" "$t" > "$outFile" 2>&1
     else
-        timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > "$outFile" 2>&1
+        # البرنامج المسجَّل تعليقًا لا يحتاج المهلة الكاملة: التعليق مؤكد في ثوانٍ،
+        # وانتظار ٦٠ ثانية في كل تشغيل يكلّف ساعات على يوم كامل.
+        if grep -qx "$t" scripts/known_hangs.txt 2>/dev/null; then
+            timeout "${GATE_HANG_TIMEOUT:-8}" "$BIN" "$t" > "$outFile" 2>&1
+        else
+            timeout "$GATE_TEST_TIMEOUT" "$BIN" "$t" > "$outFile" 2>&1
+        fi
     fi
     rc=$?
     if [ "$rc" -eq 124 ]; then
+        # التعليق ليس انهيارًا: الانهيار يُسقط برنامجًا ويطبع شيئًا، والتعليق يوقف
+        # التشغيل ولا يقول شيئًا. المقيس يُسجَّل على سطره بدل أن يفشل كل تشغيل.
+        if grep -qx "$t" scripts/known_hangs.txt 2>/dev/null; then
+            hang=$((hang + 1))
+            rm -f "$outFile"
+            echo "KNOWN-HANG [$LABEL] $t (still hangs; see scripts/known_hangs.txt)"
+            continue
+        fi
         fail=$((fail + 1))
         timedOut=$((timedOut + 1))
         rm -f "$outFile"
-        echo "FAIL [$LABEL] $t TIMEOUT after ${GATE_TEST_TIMEOUT}s"
+        echo "FAIL [$LABEL] $t TIMEOUT after ${GATE_TEST_TIMEOUT}s - not in scripts/known_hangs.txt, so this is an unlisted hang"
         continue
     fi
     if [ $(( $(date +%s) - START_TIME )) -ge "$GATE_TIMEOUT" ]; then
@@ -272,8 +347,14 @@ fi
 echo "[$LABEL] passed: $pass  failed: $fail  skipped (no .expected): $skip"
 # المقام يُطبع مع النتيجة: رقم بلا مقام لا يُقارن برقم لين أخرى. الملفات هي
 # البرامج التي لها ملف، والانهيارات المعروفة والافتراقات تُعدّ داخل المقام.
-printf '[%s] programs: %d (files %d, skipped %d, known-crash %d, known-diff %d, regression %d)\n' \
-  "$LABEL" "$total" "$ran" "$skip" "$known" "$knowndiff" "$regress"
+printf '[%s] programs: %d (files %d, skipped %d, known-crash %d, known-hang %d, known-diff %d, regression %d)\n' \
+  "$LABEL" "$total" "$ran" "$skip" "$known" "$hang" "$knowndiff" "$regress"
+# حجم الثنائي وبصمته مع الرقم: run-tests لا يبني، فهو لا يعرف من أي مسار تصريف
+# جاء الثنائي. حجم مختلف أو بصمة مختلفة = مسار مختلف، وده يمنع رقمًا على ثنائي
+# غلط قبل أن يُنشر.
+if [ -f "$BIN" ]; then
+	printf '[%s] binary: %s bytes, md5 %s\n' "$LABEL" "$(wc -c < "$BIN" | tr -d ' ')" "$(md5sum "$BIN" | cut -d' ' -f1)"
+fi
 if [ "$knowndiff" -gt 0 ]; then
     echo "[$LABEL] KNOWN DIFFS: $knowndiff - see scripts/conformance_known_diffs.txt; each line is a port bug with an owner"
 fi

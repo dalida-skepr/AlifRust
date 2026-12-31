@@ -65,11 +65,18 @@ int alifRustC_longCheckExact(AlifObject* _o) {
 }
 
 AlifObject* alifRustC_longFromLong(int64_t _v) {
-	return alifLong_fromLong((long)_v);
+	/* fromLongLong لا fromLong: long في MSVC عرضه 32 بت، فأي قيمة 64 بت
+	   تُقصّ في صمت على ويندوز (كشفها objfun04_recursion: 2432902008176640000
+	   صارت -2102132736 = القيمة mod 2^32). */
+	return alifLong_fromLongLong((long long)_v);
 }
 
 AlifObject* alifRustC_longFromUnsignedLong(uint64_t _v) {
-	return alifLong_fromUnsignedLong((unsigned long)_v);
+	/* نفس فخّ الشقيق أعلاه، من الجهة غير الموقّعة: `(unsigned long)_v` يُقصّ إلى
+	   ٣٢ بت على MSVC. كشفه mod01_math: ٢٠! رجع 2192834560 = ٢٠! بقيّة ٢^٣٢، وهو
+	   الصحيح على لينكس. الجدول في رست `[u64; 21]` كامل (المرجع ++C يحرسه بـ
+	   `#if SIZEOF_LONG >= 8`)، فالقصّ هنا لا هناك. */
+	return alifLong_fromUnsignedLongLong((unsigned long long)_v);
 }
 
 AlifObject* alifRustC_longFromDouble(double _v) {
@@ -180,9 +187,11 @@ int alifRustC_tupleCheck(AlifObject* _o) {
 	return ALIFTUPLE_CHECK(_o) ? 1 : 0;
 }
 
-int64_t alifRustC_tupleSize(AlifObject* _o) {
-	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
-}
+/* التعريف في ustr/bridges.cpp وحده: الملفان يُصرَّفان في الهدف نفسه على ويندوز،
+   فتعريفان كانا يمرّان على لينكس بـ--allow-multiple-definition ويظهران هناك
+   LNK2005: alifRustC_tupleSize already defined. النسخة الباقية هي التي تُصرَّف في
+   مسار «المحلل وحده» أيضًا، فالحذف من هنا لا يترك رمزًا غير معرَّف. */
+extern int64_t alifRustC_tupleSize(AlifObject* _o);
 
 
 AlifObject* alifRustC_sequenceTuple(AlifObject* _o) {
@@ -281,7 +290,7 @@ int alifRustC_moduleAddType(AlifObject* _module, AlifObject* _type) {
 /* ---- متفرقات ---- */
 
 int alifRustC_bitLength(uint64_t _v) {
-	return (int)alifBit_length((unsigned long)_v);
+	return (int)alifBit_length((unsigned long long)_v);
 }
 
 int alifRustC_errno(void) {
@@ -383,7 +392,7 @@ int alifRustC_threadCanHandleSignals(void* _interp) {
 	return (int)alif_threadCanHandleSignals((AlifInterpreter*)_interp);
 }
 
-} /* extern "C" */
+} /* extern "C" */ // end extern "C" - anything below declares its own linkage
 
 // --- _io: أغلفة فحص القدرة -----------------------------------------------
 extern "C" {

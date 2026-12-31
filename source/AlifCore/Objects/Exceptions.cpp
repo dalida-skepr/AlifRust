@@ -110,15 +110,11 @@ static void baseException_dealloc(AlifBaseExceptionObject* _self) { // 127
 	ALIF_TRASHCAN_END
 }
 
+extern "C" AlifObject* alifRustException_str(AlifObject*);
+
 static AlifObject* baseException_str(AlifBaseExceptionObject* _self) { // 152
-	switch (ALIFTUPLE_GET_SIZE(_self->args)) {
-	case 0:
-		return alif_getConstant(ALIF_CONSTANT_EMPTY_STR);
-	case 1:
-		return alifObject_str(ALIFTUPLE_GET_ITEM(_self->args, 0));
-	default:
-		return alifObject_str(_self->args);
-	}
+	// شوّاظ إلى alifRustException_str (رست).
+	return alifRustException_str((AlifObject*)_self);
 }
 
 
@@ -185,35 +181,45 @@ static AlifIntT baseException_setTB(AlifBaseExceptionObject* self,
 }
 
 
+extern "C" AlifObject* alifRustException_getTraceback(AlifObject*);
+
 AlifObject* alifException_getTraceback(AlifObject* _self) { // 411
-	AlifBaseExceptionObject* baseSelf = _alifBaseExceptionObject_cast(_self);
-	return ALIF_XNEWREF(baseSelf->traceback);
+	// شوّاظ إلى alifRustException_getTraceback (رست).
+	return alifRustException_getTraceback(_self);
 }
 
 AlifIntT alifException_setTraceback(AlifObject* self, AlifObject* tb) { // 419
 	return baseException_setTB(_alifBaseExceptionObject_cast(self), tb, nullptr);
 }
 
+extern "C" AlifObject* alifRustException_getCause(AlifObject*);
+
 AlifObject* alifException_getCause(AlifObject* _self) { // 425
-	AlifObject* cause = _alifBaseExceptionObject_cast(_self)->cause;
-	return ALIF_XNEWREF(cause);
+	// شوّاظ إلى alifRustException_getCause (رست).
+	return alifRustException_getCause(_self);
 }
 
 /* Steals a reference to cause */
+extern "C" void alifRustException_setCause(AlifObject*, AlifObject*);
+
 void alifException_setCause(AlifObject* _self, AlifObject* _cause) { // 433
-	AlifBaseExceptionObject* base_self = _alifBaseExceptionObject_cast(_self);
-	base_self->suppressContext = 1;
-	ALIF_XSETREF(base_self->cause, _cause);
+	// شوّاظ إلى alifRustException_setCause (رست).
+	alifRustException_setCause(_self, _cause);
 }
+
+extern "C" AlifObject* alifRustException_getContext(AlifObject*);
 
 AlifObject* alifException_getContext(AlifObject* _self) { // 441
-	AlifObject* context = _alifBaseExceptionObject_cast(_self)->context;
-	return ALIF_XNEWREF(context);
+	// شوّاظ إلى alifRustException_getContext (رست).
+	return alifRustException_getContext(_self);
 }
 
 
+extern "C" void alifRustException_setContext(AlifObject*, AlifObject*);
+
 void alifException_setContext(AlifObject* _self, AlifObject* _context) { // 449
-	ALIF_XSETREF(_alifBaseExceptionObject_cast(_self)->context, _context);
+	// شوّاظ إلى alifRustException_setContext (رست).
+	alifRustException_setContext(_self, _context);
 }
 
 
@@ -523,13 +529,11 @@ static AlifIntT importError_init(AlifImportErrorObject* self,
 }
 
 
+extern "C" AlifObject* alifRustException_importErrorStr(AlifObject*);
+
 static AlifObject* importError_str(AlifImportErrorObject* _self) { // 1623
-	if (_self->msg and ALIFUSTR_CHECKEXACT(_self->msg)) {
-		return ALIF_NEWREF(_self->msg);
-	}
-	else {
-		return baseException_str((AlifBaseExceptionObject*)_self);
-	}
+	// شوّاظ إلى alifRustException_importErrorStr (رست).
+	return alifRustException_importErrorStr((AlifObject*)_self);
 }
 
 // 1699
@@ -1072,11 +1076,11 @@ SIMPLEEXTENDSEXCEPTION(_excLookupError_, IndexError, خطأ_مؤشر,
 /*
 *    KeyError extends LookupError
 */
+extern "C" AlifObject* alifRustException_keyErrorStr(AlifObject*);
+
 static AlifObject* keyError_str(AlifBaseExceptionObject* _self) {
-	if (ALIFTUPLE_GET_SIZE(_self->args) == 1) {
-		return alifObject_repr(ALIFTUPLE_GET_ITEM(_self->args, 0));
-	}
-	return baseException_str(_self);
+	// شوّاظ إلى alifRustException_keyErrorStr (رست).
+	return alifRustException_keyErrorStr((AlifObject*)_self);
 }
 
 COMPLEXEXTENDSEXCEPTION(_excLookupError_, KeyError, BaseException, خطأ_مفتاح, baseException,

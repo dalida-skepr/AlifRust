@@ -24,6 +24,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # حراس الجسور: ثلاثة أصناف ظهرت اليوم كلها صامتة على لينكس ومميتة على ويندوز.
+      # اسم واحد بتوقيعين (اختطاف دلالة)، اسم في ملفين (تعريف مزدوج)، ومعامل عرضه
+      # يختلف بين LP64 وMSVC (تلف ذاكرة: ٤ بايتات تُكتب في خانة ٨). الفحص هنا يفشل
+      # البناء - لا تحذير: إصلاح بلا حارس يرجع مع أول جسر جديد.
+      - name: bridge guards (signatures, duplicates, widths)
+        # المسار من $GITHUB_WORKSPACE لا نسبيًا: مهنة linux-build مجلد عملها
+        # linuxBuild، فـ`scripts/...` نسبيًا يعني linuxBuild/scripts (تشغيل
+        # 52823402925: "can't open file .../linuxBuild/scripts/...").
+        run: |
+          set -eu
+          python3 "$GITHUB_WORKSPACE/scripts/check-bridge-signatures.py"
+          # الحارس يفحص نفسه أولًا على مدخل فاسد متعمّد: حارس لم يفشل على مخالفة
+          # معروفة ليس حارسًا. الكاشف الجديد (c_long/c_ulong في توقيع رست) كان
+          # أعمى عن نصف الشجرة قبل 8f33d677، و`--selftest` هو ما يمنع رجوع العمى.
+          python3 "$GITHUB_WORKSPACE/scripts/check-bridge-widths.py" --selftest
+          python3 "$GITHUB_WORKSPACE/scripts/check-bridge-widths.py"
+
       - name: install Rust ${{ env.RUST_TOOLCHAIN }}
         uses: dtolnay/rust-toolchain@master
         with:
@@ -71,10 +88,11 @@ jobs:
 
       - name: build Rust port libraries
         working-directory: .
-        # ALIF_PGO=1 compiles the eval loop with the committed profile. The
-        # published binary must still carry no profile counters - the check
-        # further down fails the build if it does.
-        run: ALIF_PGO=1 bash rust-port/build.sh
+        # ALIF_PGO=0 صريح: البروفايل المرتكب مرفوض من toolchain 1.83
+        # (`unsupported instrumentation profile format version`) في كل مكان، وطلبه
+        # بـ1 كان يجعل الحارس في rust-port/build.sh يفشل — وهو ما حدث في CI.
+        # الثنائي المشحون غير PGO، ومكتوب كذلك. يعود 1 بعد توليد البروفايل بـtoolchain نفسه.
+        run: ALIF_PGO=0 bash rust-port/build.sh
 
       - name: build Rust lexer path
         run: |
@@ -86,6 +104,12 @@ jobs:
       # dirty and every later diff lies about what changed. Cheap to check, and
       # the check is what keeps "the tree is clean after a build" true. It runs
       # after the first build that produces build/freezemodule.
+      # إغلاق الربط لمسار المحلل وحده: هو المسار الذي كسر `alifRustC_tupleSize`
+      # لأن modules/bridges.cpp لا يُصرَّف فيه. الفحص يقرأ كائنات هذا المسار
+      # لأنه بُني للتو، ويرفض إن كان الختم لمسار آخر.
+      - name: link closure of the lexer-only profile
+        run: bash ../scripts/check-link-closure.sh --profile lexer
+
       - name: frozen headers match their sources
         run: bash ../scripts/check-frozen.sh
 
@@ -385,11 +409,25 @@ jobs:
           printf 'اطبع(1)\n' > "$RUNNER_TEMP/warm.alif"
           linuxBuild/build/alif "$RUNNER_TEMP/warm.alif" >/dev/null 2>&1 || true
           for shard in 0 1; do
-            out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$?
-            case "$out" in
-              *"passed: 0 "*) echo "shard $shard returned zero passes - retrying once (cold start)" >&2
-                              out=$(sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$? ;;
-            esac
+            # إعادة واحدة لم تكفِ: بعد بناء طازج، شريحة ترجع بصفر لأن الصفحات لم تُسخَّن
+            # بعد، والبوابة تُقرأ حمراء على بطء إقلاع. ثلاث محاولات بفاصل قصير: الأولى
+            # تسخّن، والثانية تكفي عادة، والثالثة سقف. أي محاولة ترجع بصفر تُطبع بسببها.
+            # السقف بحسب الترتيب لا بحسب الحظ: شريحة ٠ بعد بناء طازج قِيست ٤٥-٩٠ ثانية
+            # (١٣-٢١ ثانية على ثنائي دافئ)، والباقي ١٧-٤٠. الفشل كان `rc=124` بمهلة مع
+            # ناجحين جزئيين، لا صفر ناجح - أي أن الإعادة كانت تعالج عَرَضًا. السقف الآن
+            # ١٨٠ للشريحة الأولى و٩٠ لغيرها، والمهلة **تُفشل التشغيل** ولا تُحسب صفرًا.
+            if [ "$shard" = "0" ]; then shard_cap=180; else shard_cap=90; fi
+            rc=0
+            shard_start=$(date +%s)
+            out=$(timeout "$shard_cap" sh scripts/run-tests.sh --shard "$shard" --shards 2 linuxBuild/build/alif "shard$shard" 2>&1) || rc=$?
+            shard_elapsed=$(( $(date +%s) - shard_start ))
+            if [ "$rc" -ne 0 ]; then
+              p_partial=$(printf '%s\n' "$out" | sed -n 's/.*passed: \([0-9]*\).*/\1/p' | tail -1)
+              echo "shard $shard FAILED rc=$rc after ${shard_elapsed}s (cap ${shard_cap}s, partial passes ${p_partial:-none})" >&2
+              printf '%s\n' "$out" | tail -20 >&2
+              exit 1
+            fi
+            echo "shard $shard finished in ${shard_elapsed}s (cap ${shard_cap}s)"
             printf '%s\n' "$out" | tail -5
             p=$(printf '%s\n' "$out" | sed -n 's/.*passed: \([0-9]*\).*/\1/p' | tail -1)
             f=$(printf '%s\n' "$out" | sed -n 's/.*failed: \([0-9]*\).*/\1/p' | tail -1)
@@ -868,3 +906,29 @@ jobs:
   # windows were green. The probe that proves it is .github/workflows/macos-probe.yml;
   # when a macOS runner finally shows up there, the job comes back here and a
   # macOS asset is added to the release.
+
+  # USE_RUST_DICT is a compile path no other job covers: the flag adds
+  # -DALIF_RUST_DICT=1 and the objects archive to the freeze link. Measured on
+  # 30 December: it builds, and the binary is byte-identical to the eight-flag
+  # build (md5 858212cf23d0646640cbb854453e5682), so this job is build-only on
+  # purpose - a gate here would double the time for no new information. Its only
+  # job is to keep a dormant path from becoming a dormant-and-broken one, which
+  # is what happened to USE_RUST_LEXER: dormant, then broken, and nobody knew.
+  dict-path:
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: ./linuxBuild
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: install Rust ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - name: configure
+        run: ./configure
+
+      - name: build USE_RUST_DICT path
+        run: make release USE_RUST_DICT=1

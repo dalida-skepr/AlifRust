@@ -89,31 +89,36 @@ void _alifOpcodeTick(uint8_t _op) {
 
 '''
 
-CODE_OLD = """	_co->firstTraceable = entryPoint;
-	_alifCode_quicken(ALIFCODE_CODE(_co), ALIF_SIZE(_co), _co->consts,"""
+CODE_OLD = """	void alifRustC_code_quicken(void* _co) {
+		AlifCodeObject* co = (AlifCodeObject*)_co;
+		AlifInterpreter* interp = _alifInterpreter_get();"""
 
-CODE_NEW = """	_co->firstTraceable = entryPoint;
-	if (getenv("ALIF_OPCODE_DUMP") != nullptr) { /* conformance instrumentation */
-		const char* _fn = "?";
-		const char* _nm = "?";
-		if (_co->filename != nullptr) {
-			const char* _s = alifUStr_asUTF8(_co->filename);
-			if (_s != nullptr) {
-				_fn = _s;
+CODE_NEW = """	void alifRustC_code_quicken(void* _co) {
+		AlifCodeObject* co = (AlifCodeObject*)_co;
+		if (getenv("ALIF_OPCODE_DUMP") != nullptr) { /* conformance instrumentation */
+			const char* _fn = "?";
+			const char* _nm = "?";
+			if (co->filename != nullptr) {
+				const char* _s = alifUStr_asUTF8(co->filename);
+				if (_s != nullptr) {
+					_fn = _s;
+				}
+			}
+			if (co->name != nullptr) {
+				const char* _s2 = alifUStr_asUTF8(co->name);
+				if (_s2 != nullptr) {
+					_nm = _s2;
+				}
+			}
+			for (AlifIntT _i = 0; _i < ALIF_SIZE(co); _i++) {
+				fprintf(stderr, "ALIFDUMP\\t%s\\t%d\\t%d\\t%s\\n", _fn,
+					(int)ALIFCODE_CODE(co)[_i].op.code, (int)_i, _nm);
 			}
 		}
-		if (_co->name != nullptr) {
-			const char* _s2 = alifUStr_asUTF8(_co->name);
-			if (_s2 != nullptr) {
-				_nm = _s2;
-			}
-		}
-		for (AlifIntT _i = 0; _i < ALIF_SIZE(_co); _i++) {
-			fprintf(stderr, "ALIFDUMP\\t%s\\t%d\\t%d\\t%s\\n", _fn,
-				(int)ALIFCODE_CODE(_co)[_i].op.code, (int)_i, _nm);
-		}
-	}
-	_alifCode_quicken(ALIFCODE_CODE(_co), ALIF_SIZE(_co), _co->consts,"""
+		AlifInterpreter* interp = _alifInterpreter_get();"""
+
+
+
 
 
 def path(rel):
@@ -146,9 +151,11 @@ def apply():
         print('already applied')
         return 0
     if evalLoopGone():
-        # Only the dump hook. It lives in the code-object constructor, which is
-        # compiler side and still C++, so the emitted set is still measurable; the
-        # count hook measured the loop that is gone.
+        # Only the dump hook. The constructor itself is Rust now (alifRustCode_initCode),
+        # so the dump lives in alifRustC_code_quicken, the C++ function that Rust calls
+        # for every new code object at the same point the old hook ran: before quickening,
+        # with the raw opcodes still in place. The count hook measured the C++ loop, which
+        # is gone.
         text = open(path(CODE), encoding='utf-8').read()
         if CODE_OLD not in text:
             print('anchor missing in %s' % CODE)

@@ -1,4 +1,6 @@
-حاول:
-	اطبع("ا", نهاية="!")
-خلل:
-	اطبع("نهاية مفقودة")
+# The end of the printed line. There is no way to change it: نهاية is a reserved word, so the
+# keyword form does not even parse (pinned in parse17_end_keyword.alif), and every اطبع ends its
+# line.
+# What should fail: two prints that share a line, or a print that adds a second newline.
+اطبع("سطر اول")
+اطبع("سطر ثاني")

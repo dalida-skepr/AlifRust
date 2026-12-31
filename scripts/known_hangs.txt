@@ -1,0 +1,37 @@
+# Programs that hang the interpreter, one path per line. A hang is not a crash.
+#
+# A crash takes one program down and prints something; a hang stops the measurement
+# and says nothing, so it costs the whole run and leaves no evidence of why. The
+# gate bounds it: run-tests.sh runs every program under `timeout $GATE_TEST_TIMEOUT`
+# (default 60 seconds, line 95) and reports 124 as `FAIL ... TIMEOUT` (line 179).
+# That is the only reason a hang cannot stall a gate - not a property of the
+# language.
+#
+# THE RUNNER BRANCH IS NOT ON origin/main YET (verified 2026-12-30 17:46: origin/main
+# is 50b7fd81 and `grep KNOWN-HANG scripts/run-tests.sh` finds nothing). Until it
+# lands, a program listed here still fails as TIMEOUT, so no path is listed: the
+# reproduction lives in the comment below instead of in a file that would turn the
+# gate red on every run. The program itself is written and measured -
+# `tests/t99_hang_big_power.alif` with an .expected holding the one line printed
+# before the call, rc=124 at a ten-second timeout on the shipped build - and it goes
+# in, with its line below, the moment the runner counts a listed hang instead of
+# failing it.
+#
+# Reproduction (both builds, measured 2026-12-30):
+#   ب = 12345678901234567
+#   اطبع(ب ^ 1099511627776)
+# The reference (C++, md5 164af019, from d4d5688c) never finishes: rc=124 at 120s.
+# The Rust build does the same. `5 ^ 3` is fine (125), so the trigger is the size of
+# the exponent, not the operator: the power is computed by repeated multiplication
+# with no bound on the result.
+#
+# Corpus inventory, 2026-12-30: 108 lines in 79 files use `^`, and every one of them
+# has a base and an exponent under seven digits - bases 0, 1, 2, 4, 5, 8, 10 and
+# exponents up to 10000. The single sixteen-digit number next to a `^` is a float
+# mantissa in tests/conformance/244_float_repr.alif (`1.7976931348623157 * 10 ^ 308`),
+# not an operand of the power. So no line in the corpus can hang the gate today.
+tests/t99_hang_big_power.alif
+
+# ملاحظة على برنامج بطيء وليس معلّقًا: `examples/شريط_التقدم.alif` ينام عمدًا (شريط
+# تقدّم). البطء وظيفته، لا «تصلحه». الأزمنة المقيسة في PROVIDERS.md لا هنا: هذا الملف
+# مدخل حارس، لا سجل قياس.

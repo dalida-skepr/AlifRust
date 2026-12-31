@@ -404,12 +404,71 @@
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_objects_bridges.obj</ObjectFileName>
     </ClCompile>
+    <!-- جسور objects انقسمت إلى ملف لكل لين (bridges_abstract/container/dict/
+         exceptions/lists/numeric/objects) في Makefile عبر wildcard، والقائمة هنا
+         بقيت على الملف القديم وحده: ١٠٥ رمزًا غير محلول في ربط ويندوز
+         (alifRustC_objects_isTypeType، callOneArg، longDigitCount ...) لأن ملفات
+         الجسور لم تُترجم أصلًا. كل ملف يُصرَّف باسم كائن مشتق من مساره، كالقاعدة أعلاه. -->
+    <ClCompile Include="..\rust-port\objects\bridges_abstract.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_abstract.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_container.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_container.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_dict.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_dict.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_exceptions.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_exceptions.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_lists.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_lists.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_numeric.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_numeric.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\objects\bridges_objects.cpp">
+      <ObjectFileName>$(IntDir)rust_objects_bridges_objects.obj</ObjectFileName>
+    </ClCompile>
     <ClCompile Include="..\rust-port\objects\switch.cpp">
       <!-- Every crate has a bridges.cpp and some have a switch.cpp, and
            they all default to the same bridges.obj in one IntDir: with /MP
            they collide and cl reports "Cannot open compiler generated file"
            or D8040. One object name per file, derived from its path. -->
       <ObjectFileName>$(IntDir)rust_objects_switch.obj</ObjectFileName>
+    </ClCompile>
+    <!-- اليوم الذي ذُكر في التعليق أعلاه: وحدة نظام_التشغيل وغيرها صارت رست على
+         ويندوز أيضًا. كائنات ++C للوحدات الست مستبعدة في gen-win-sources.py،
+         وهذه الجسور تحلّ مكانها. posix_def_posix.cpp غير مذكور: جسمه كله داخل
+         #ifndef _WINDOWS، فلا يُترجم منه شيء هنا. -->
+    <ClCompile Include="..\rust-port\modules\time_def_win.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_time_def_win.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\bridges.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_bridges.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\math_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_math_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\codecs_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_codecs_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\random_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_random_def.obj</ObjectFileName>
+    </ClCompile>
+    <!-- time_def.cpp لا يُترجم على ويندوز بعد: جسوره تفترض POSIX (clock_nanosleep
+         وCLOCK_MONOTONIC وTIMER_ABSTIME وtimegm وtm_zone وtm_gmtoff و
+         _alifTime_asTimeSpec المحجوب خلف HAVE_CLOCK_GETTIME). بنية ويندوز
+         موجودة في TimeModule.cpp (مؤقت قابل للانتظار، بدقة عالية) وتُنقل لاحقًا.
+         استبعاده هنا يجعل الرابط يسمّي كل جسر ناقص بدل أن يخفيها خطأ ترجمة. -->
+    <!-- signal_def.cpp ليس هنا: SignalModule.cpp يبقى مترجمًا على ويندوز
+         (يعرّف _alifOS_sigintEvent التي تناديها ParkingLot وAlifReadline)،
+         ويعرّف alifInit_signal، فترجمة الجسر معه تكرارًا يرفضه MSVC. -->
+    <ClCompile Include="..\rust-port\modules\posix_def.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_posix_def.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\modules\posix_def_win.cpp">
+      <ObjectFileName>$(IntDir)rust_modules_posix_def_win.obj</ObjectFileName>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>

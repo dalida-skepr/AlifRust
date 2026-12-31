@@ -1071,12 +1071,9 @@ extern "C" {
 }
 
 extern "C" {
-	AlifIntT alifRustC_objects_indexCheck(AlifObject* _o) {
-		return _alifIndex_check(_o) ? 1 : 0;
-	}
-	AlifSizeT alifRustC_objects_asSizeTIndex(AlifObject* _o) {
-		return alifNumber_asSizeT(_o, _alifExcIndexError_);
-	}
+	/* alifRustC_objects_indexCheck وalifRustC_objects_asSizeTIndex انتقل تعريفهما إلى
+	   rust-port/objects/bridges_abstract.cpp في انقسام الجسور. تعريفهما هنا كان يمرّ على
+	   لينكس بـ--allow-multiple-definition ويظهر على ويندوز LNK2005. */
 	AlifIntT alifRustC_objects_errOccurred() { return alifErr_occurred() ? 1 : 0; }
 	AlifObject* alifRustC_objects_longFromUnsignedChar(unsigned char _c) {
 		return _alifLong_fromUnsignedChar(_c);

@@ -444,6 +444,265 @@ jobs:
             Remove-Item Env:\ALIF_LOOP_TRACE -ErrorAction SilentlyContinue
           }
 
+      # مخزون لا بوابة: يطبع ما يمكن تشغيله على ويندوز ولا يحكم على شيء.
+      # الغرض رقم قبل حكم - خمسة برامج لا تكفي ليقول أحد إن المنصة مغطاة،
+      # وقائمة أسماء بلا سبب التخطي لا تقول هل يُصلح النقل البرنامج أم يُعاد
+      # كتابته. فكل تخطٍّ هنا يسمّي الافتراض الذي أوقفه.
+      - name: inventory of runnable conformance programs
+        if: always()
+        shell: pwsh
+        run: |
+          $all = Get-ChildItem tests\conformance\*.alif -ErrorAction SilentlyContinue |
+                 Where-Object { Test-Path ($_.FullName -replace '\.alif$', '.expected') }
+          Write-Host "conformance programs with an expectation: $($all.Count)"
+          if (-not $all) { Write-Host "no programs found: nothing to inventory"; exit 0 }
+
+          # الافتراضات التي لا تعمل على ويندوز، وكل واحدة باسمها لا برقمها.
+          $rules = @(
+            @{ why = 'POSIX path (/tmp or /proc)';        re = '/tmp/|/proc/|/dev/' },
+            @{ why = 'process or shell invocation';       re = 'شل\(|subprocess|system\(' },
+            @{ why = 'working-directory semantics';       re = 'getcwd|chdir' },
+            @{ why = 'filesystem open by path';           re = 'افتح\(' },
+            @{ why = 'posix module';                      re = 'posix|الملفات\.' }
+          )
+          $ok = 0; $skipped = @()
+          foreach ($f in $all) {
+            $text = Get-Content $f.FullName -Raw
+            $hit = $null
+            foreach ($r in $rules) {
+              if ($text -match $r.re) { $hit = $r.why; break }
+            }
+            if ($hit) { $skipped += [pscustomobject]@{ program = $f.BaseName; why = $hit } }
+            else { $ok++ }
+          }
+          Write-Host "would run on Windows: $ok"
+          Write-Host "skipped: $($skipped.Count)"
+          foreach ($s in $skipped) { Write-Host ("SKIP {0}: {1}" -f $s.program, $s.why) }
+          Write-Host "this step cannot fail the build: it is a denominator, not a gate"
+
+      # تشغيل مُبلِّغ: يشغّل كل مرشَّح ويطبع النتيجة، ولا يُفشل البناء إلا على
+      # برنامج مذكور في scripts/windows_pass_list.txt. القائمة ملف مُلتزَم لا
+      # نتيجة تُحسب وقت التشغيل: لو اشتُقّت من التشغيل نفسه، لسقط البرنامج
+      # الفاشل من القائمة فاتّسعت البوابة صامتة - وهو الخطأ نفسه الذي أزلناه
+      # صباح اليوم بلبوس آخر. فالتوسيع قرار يُلتزم، والتقهقر بناء أحمر.
+      - name: Windows conformance report
+        shell: pwsh
+        # سقف زمني للخطوة: خطوة بلا سقف على عدّاء بلا مهلة تعلّق ست ساعات (تشغيلات
+        # build/ci من 8f33d677 عُلّقت في هذه الخطوة أكثر من ٣٠ دقيقة بلا نهاية).
+        # المهلة تُفشل التشغيل ولا تُحسب صفرًا، وتقرير التقدّم يسمّي البرنامج المعلّق.
+        timeout-minutes: 15
+        run: |
+          $bin = "winBuild\x64\Release\Alif.exe"
+          if (-not (Test-Path $bin)) { throw "$bin is missing: there is nothing to run" }
+          $listPath = "scripts\windows_pass_list.txt"
+          $listed = @()
+          if (Test-Path $listPath) {
+            $listed = Get-Content $listPath | Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
+          }
+          Write-Host "programs the build is responsible for: $($listed.Count)"
+
+          # برامج تعلّق المفسّر: قائمة لينكس نفسها (scripts/known_hangs.txt). تعليق
+          # ليس انهيارًا: انهيار يُسقط برنامجًا ويطبع، والتعليق يوقف القياس كله
+          # ولا يقول شيئًا - ولهذا كلّف التشغيل ١٥ دقيقة عند t99_hang_big_power
+          # (run 52838743881، main 69d00daa) بلا اسم.
+          $knownHangs = @()
+          if (Test-Path scripts\known_hangs.txt) {
+            $knownHangs = Get-Content scripts\known_hangs.txt |
+              Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
+          }
+          $rules = @(
+            # حدّ كلمة لا شرطة: `/tmp/` لا تطابق `"/tmp"`، و`objmem02_strdup_paths`
+            # عدّى من الشبكة بهذا الشكل وانهار على ويندوز (تشغيل 52861342198:
+            # ١ فشل من ٩٤٤، وهو الوحيد).
+            @{ why = 'POSIX path (/tmp or /proc)';  re = '/tmp\b|/proc\b|/dev\b' },
+            @{ why = 'process or shell invocation'; re = 'شل\(|subprocess|system\(' },
+            @{ why = 'working-directory semantics'; re = 'getcwd|chdir' },
+            @{ why = 'filesystem open by path';     re = 'افتح\(' },
+            @{ why = 'posix module';                re = 'posix|الملفات\.' }
+          )
+
+          $pass = 0; $fail = 0; $skip = 0; $regressions = @(); $unnamed = 0
+          # ثلاثة مجلدات، لا `tests\conformance` وحدها: التقرير كان يرى ٨٠٩ من ٩٢٠
+          # برنامجًا له متوقَّع، و١٠٣ في `tests` و٨ في `examples` لم يُشغَّلوا أصلًا.
+          # ٩٣٠ − ٨٠٩ = ١٢١، و١١١ منهم لهم `.expected`: تغطية ناقصة تُقرأ كأنها نجاح.
+          $corpusDirs = @('tests', 'tests\conformance', 'examples')
+          $counts = @{}
+          foreach ($f in (Get-ChildItem -Path $corpusDirs -Filter *.alif |
+                          Where-Object { Test-Path ($_.FullName -replace '\.alif$', '.expected') })) {
+            $d = $f.Directory.Name
+            $counts[$d] = 1 + ($counts[$d] -as [int])
+            $name = $f.BaseName
+            $text = Get-Content $f.FullName -Raw
+            $why = $null
+            foreach ($r in $rules) { if ($text -match $r.re) { $why = $r.why; break } }
+            # توقعات لينكس-شكل على برامج سلوكها يختلف لسبب منصّي: القائمة
+            # المرتكبة scripts/windows_platform_diffs.txt، بلا حذف تلقائي.
+            if (-not $why -and (Test-Path scripts\windows_platform_diffs.txt)) {
+              $plat = Get-Content scripts\windows_platform_diffs.txt | Where-Object { $_ -and -not $_.StartsWith('#') }
+              if ($plat -contains $name) { $why = 'platform difference (scripts/windows_platform_diffs.txt)' }
+            }
+            if ($why) {
+              $skip++
+              Write-Host ("SKIP {0}: {1}" -f $name, $why)
+              if ($listed -contains $name) { $regressions += "$name (skipped: $why)" }
+              continue
+            }
+            $exp = $f.FullName -replace '\.alif$', '.expected'
+            # نفس ما يفعله لينكس حرفيًا: "$BIN" "$t" > "$outFile" 2>&1
+            # (scripts/run-tests.sh:152) - دمج على مستوى نظام التشغيل بترتيب
+            # الكتابة. PowerShell يعيد ترتيب سجلات stderr حين يدمجها بنفسه،
+            # فكانت رسائل الخطأ تظهر سطرًا متأخرًا عن المتوقع في ~130 سطرًا.
+            $rel = 'tests/' + $f.Directory.Name + '/' + $f.Name
+            if ($f.Directory.Name -eq 'tests') { $rel = 'tests/' + $f.Name }
+            if ($knownHangs -contains $rel) {
+              $skip++
+              Write-Host ("SKIP {0}: known hang (scripts/known_hangs.txt)" -f $name)
+              if ($listed -contains $name) { $regressions += "$name (skipped: known hang)" }
+              continue
+            }
+            $outFile = [System.IO.Path]::GetTempFileName()
+            $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $f.FullName, $outFile
+            # علامة تقدّم على القرص: خطوة تُقتل بمهلة لا تطبع آخر سطر لها في السجل،
+            # فملف التقدّم هو ما يسمّي البرنامج الذي علّق بعد فوات الوقت.
+            Set-Content -Path (Join-Path $env:RUNNER_TEMP 'windows_report_progress.txt') `
+                        -Value ("{0} | {1}" -f $name, $f.FullName) -Encoding utf8
+            # التنفيذ كما كان بالحرف (وهو المثبت: ٧٧٨ ناجحًا على bbd66eb7).
+            # محاولة سقف لكل برنامج عبر ProcessStartInfo كسرت الالتقاط: ٨٨١ فشلًا
+            # كلها outLen=0 (تشغيل 52848006020) - أداة تفشل لا لغة. السقف الآن
+            # على الخطوة (١٥ دقيقة) + علامة التقدّم + تخطّي المعلّق المعروف،
+            # وسقف لكل برنامج يُضاف بعد ما يُجرَّب على ويندوز في خطوة مستقلة.
+            $timedOut = $false
+            & cmd /c $cmdLine | Out-Null
+            # `-Raw` يعيد نصًا، لكن ملفًا فارغًا أو مقروءًا بايتًا بايتًا قد يعيد
+            # مصفوفة أو $null: `$outN.TrimEnd()` حينها يفشل بـ«[System.Object[]]
+            # does not contain a method named TrimEnd» ويوقف التقرير كله عند أول
+            # برنامج، فيخرج الرقم ناقصًا. التطبيع إلى نص واحد أولًا.
+            $out = Get-Content $outFile -Raw
+            Remove-Item $outFile -Force -ErrorAction SilentlyContinue
+            if ($null -eq $out) { $out = '' }
+            if ($out -is [array]) { $out = $out -join "`n" }
+            $want = Get-Content $exp -Raw
+            if ($null -eq $want) { $want = '' }
+            if ($want -is [array]) { $want = $want -join "`n" }
+            # نفس تطبيع لينكس (scripts/run-tests.sh:86 norm): جذر المستودع يصير
+            # <repo> والعناوين <addr>. بدونه تقارن الملفات المتوقعة <repo> بمسار
+            # ويندوز الحقيقي فتفشل 122 سطرًا لسبب لا علاقة له بالنقل.
+            $root = (Get-Location).Path
+            $rootFwd = $root -replace '\\', '/'
+            # الترتيب مهم: وحّد الفاصل أولًا ثم استبدل الجذر. العكس يترك
+            # 'D:\\a\\...' بلا مطابقة للجذر 'D:\a\...' (run 52765478332).
+            # المسار داخل تمثيل الصفّ مُهرَّب: 'D:\\a\\...' (شرطتان لكل فاصل).
+            # فيُستبدل المزدوج أولًا ثم المفرد، وإلا صار 'D://a//' (run 52767402650).
+            # كل سطر يبني على سابقه. كان السطر الثاني يبدأ من $out لا $outN، فيمحو
+            # توحيد نهايات الأسطر - فمقارنة CRLF بـLF تفشل على كل برنامج.
+            # `\r+\n` لا `\r\n`: مخرَج cmd في وضع النص يحوّل كل `\n` إلى `\r\n`،
+            # فالبرنامج الذي يطبع `\r\n` بنفسه يخرج `\r\r\n`؛ واستبدال واحد
+            # يترك `\r` واحدة - وهي بالضبط فرق بايت واحد عند كل كسر سطر، وهو
+            # شكل ٥٠ من ٦٩ فشلًا في تشغيل 52855859088. النقل لا الدلالة.
+            $outN = $out -replace "`r+`n", "`n"
+            $outN = $outN -replace '\\\\', '/'
+            $outN = $outN -replace '\\', '/'
+            $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
+            $outN = $outN -replace [regex]::Escape($root), '<repo>'
+            $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            $wantN = $want -replace "`r+`n", "`n"
+            $wantN = $wantN -replace '\\\\', '/'
+            $wantN = $wantN -replace '\\', '/'
+            $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
+            $wantN = $wantN -replace [regex]::Escape($root), '<repo>'
+            $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            # الحكم قبل التشخيص: لو النصين متساويان والمقارنة تقول غير ذلك، فالعيب في
+            # المقارنة لا في المخرجات - و٦٦ فشلًا بلا سطر فرق دليل على ذلك.
+            $eqRaw = ($outN -eq $wantN)
+            if ($outN.TrimEnd() -eq $wantN.TrimEnd()) {
+              $pass++
+              Write-Host "PASS $name"
+            } else {
+              $fail++
+              Write-Host "FAIL $name"
+              if ($timedOut) { Write-Host "  TIMEOUT: killed after 60s - an unlisted hang stops the measurement" }
+              Write-Host ("  equal_raw={0} outLen={1} wantLen={2}" -f $eqRaw, $outN.Length, $wantN.Length)
+              if ($outN.Length -gt 0 -and $wantN.Length -gt 0) {
+                $o40 = $outN.Substring(0, [Math]::Min(40, $outN.Length)) -replace "`r", '<CR>' -replace "`t", '<TAB>' -replace "`n", '<LF>'
+                $w40 = $wantN.Substring(0, [Math]::Min(40, $wantN.Length)) -replace "`r", '<CR>' -replace "`t", '<TAB>' -replace "`n", '<LF>'
+                Write-Host ("  first40 want [{0}]" -f $w40)
+                Write-Host ("  first40 got  [{0}]" -f $o40)
+              }
+              # موضع الفرق الأول بالرمز، لا الطول وحده: في run 52827506018
+              # (build/ci bbd66eb7) طُبع «FAIL» لـ٨١ من ٨٣ برنامجًا بلا سطر
+              # فرق واحد - كل سطر بعد التقسيم يتساوى عند المقارنة، والنصّان
+              # مختلفان. تقرير يقول «فشل» ولا يسمّي الموضع لا يُصلَح عنه شيء.
+              # هنا يُطبع أول موضع يختلف بمقارنة حرفية (`-ceq` على المحارف)
+              # مع رموز ما حوله وبعض الذيل، فيسمّي التشغيل التالي العطل.
+              function ShowCodes([string]$s) {
+                if ($null -eq $s -or $s.Length -eq 0) { return '<empty>' }
+                (($s.ToCharArray() | ForEach-Object {
+                  $c = [int][char]$_
+                  if ($c -lt 32 -or $c -gt 126) { 'U+{0:X4}' -f $c } else { [string][char]$c }
+                }) -join ' ')
+              }
+              # المقارنة على قطع ٤٠٩٦ حرفًا أولًا: حلقة حرف بحرف على مخرَج ١٠٠ كيلو
+              # = ١٠٠ ألف تكرار لكل فشل، وهذا سكربت تقرير لا أداة قياس.
+              $d = 0
+              $minL = [Math]::Min($outN.Length, $wantN.Length)
+              $chunk = 4096
+              while ($d + $chunk -le $minL) {
+                $a = $outN.Substring($d, $chunk)
+                $b = $wantN.Substring($d, $chunk)
+                if (-not [string]::Equals($a, $b, [StringComparison]::Ordinal)) { break }
+                $d += $chunk
+              }
+              while ($d -lt $minL -and $outN[$d] -ceq $wantN[$d]) { $d++ }
+              Write-Host ("  ordinal first difference at char {0} of {1} (want {2})" -f $d, $outN.Length, $wantN.Length)
+              $cs = [Math]::Max(0, $d - 12)
+              $octx = if ($outN.Length -gt $cs) { $outN.Substring($cs, [Math]::Min(24, $outN.Length - $cs)) } else { '' }
+              $wctx = if ($wantN.Length -gt $cs) { $wantN.Substring($cs, [Math]::Min(24, $wantN.Length - $cs)) } else { '' }
+              Write-Host ("  out  ctx codes [{0}]" -f (ShowCodes $octx))
+              Write-Host ("  want ctx codes [{0}]" -f (ShowCodes $wctx))
+              $otail = if ($outN.Length -gt 16) { $outN.Substring($outN.Length - 16) } else { $outN }
+              $wtail = if ($wantN.Length -gt 16) { $wantN.Substring($wantN.Length - 16) } else { $wantN }
+              Write-Host ("  out  tail codes [{0}]" -f (ShowCodes $otail))
+              Write-Host ("  want tail codes [{0}]" -f (ShowCodes $wtail))
+              # اطبع الفرق نفسه، لا الاسم وحده: سطر واحد من الفرق يفرّق بين
+              # نهايات أسطر (CRLF) وبين أرقام مختلفة، وهما عطلان في مكانين
+              # مختلفين تمامًا. أول ثلاثة أسطر مختلفة فقط، مع علامة CR.
+              $oLines = ($outN -split "`r?`n")
+              $wLines = ($wantN -split "`r?`n")
+              $shown = 0
+              for ($i = 0; $i -lt [Math]::Max($oLines.Count, $wLines.Count) -and $shown -lt 3; $i++) {
+                $o = if ($i -lt $oLines.Count) { $oLines[$i] } else { '<none>' }
+                $w = if ($i -lt $wLines.Count) { $wLines[$i] } else { '<none>' }
+                if ($o -ne $w) {
+                  $oc = $o -replace "`r", '<CR>'
+                  $wc = $w -replace "`r", '<CR>'
+                  Write-Host ("  line {0}: want [{1}] got [{2}]" -f ($i + 1), $wc, $oc)
+                  $shown++
+                }
+              }
+              if ($shown -eq 0) { $unnamed++ }
+              if ($listed -contains $name) { $regressions += $name }
+            }
+          }
+          if ($unnamed -gt 0) {
+            Write-Host ("report: {0} failure(s) showed no line-level difference - the ordinal diagnostic above names their position" -f $unnamed)
+          }
+          foreach ($k in ($counts.Keys | Sort-Object)) { Write-Host ("corpus dir {0}: {1} program(s)" -f $k, $counts[$k]) }
+          Write-Host ("report: {0} passed, {1} failed, {2} skipped, {3} total" -f $pass, $fail, $skip, ($pass + $fail + $skip))
+          Write-Host "to widen the gate: add a passing program to scripts/windows_pass_list.txt in a commit with a reason"
+          if ($regressions.Count -gt 0) {
+            Write-Host "REGRESSIONS against the committed list:"
+            foreach ($r in $regressions) { Write-Host "  $r" }
+            throw "windows gate: $($regressions.Count) program(s) on the committed pass list did not pass"
+          }
+          Write-Host "windows gate: every program on the committed pass list passed"
+          # الحكم من التقرير لا من $LASTEXITCODE: pwsh في Actions يخرج بآخر
+          # $LASTEXITCODE، وآخر برنامج شغّله التقرير قد يخرج بـ١ لأن برنامجه
+          # يقصد ذلك (خطأ متوقع في متوقَّعه). تشغيل 52870060825: `report: 882
+          # passed, 0 failed, 62 skipped` ثم `exit code 1` - خطوة حمراء على تقرير
+          # نظيف. الصنف: خطوة تُفشل نفسها بأثر جانبي لا بحكمها.
+          if ($fail -gt 0) { exit 1 }
+          exit 0
+
       - name: the Windows binary runs programs
         shell: pwsh
         run: |
@@ -458,13 +717,30 @@ jobs:
             $exp = "tests\conformance\$prog.expected"
             if (-not (Test-Path $src)) { continue }
             if (-not (Test-Path $exp)) { continue }
-            $out = & $bin $src 2>&1 | Out-String
+            # نفس تطبيع خطوة الكوربس (scripts/run-tests.sh:86) - هذا المسار
+            # كان يقارن الخرج الخام، فكان 02_float يفشل لأن الملف المتوقع يحمل
+            # <repo> والخرج يحمل مسار ويندوز مُهرَّبًا داخل تمثيل الصفّ.
+            $outFile = [System.IO.Path]::GetTempFileName()
+            $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $src, $outFile
+            & cmd /c $cmdLine | Out-Null
+            $out = Get-Content $outFile -Raw
+            Remove-Item $outFile -Force -ErrorAction SilentlyContinue
             $ran++
             $want = Get-Content $exp -Raw
-            if ($out.TrimEnd() -ne $want.TrimEnd()) {
+            $root = (Get-Location).Path
+            $rootFwd = $root -replace '\\', '/'
+            $outN = ($out -replace "`r+`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
+            $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
+            $outN = $outN -replace [regex]::Escape($root), '<repo>'
+            $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            $wantN = ($want -replace "`r+`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
+            $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
+            $wantN = $wantN -replace [regex]::Escape($root), '<repo>'
+            $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
+            if ($outN.TrimEnd() -ne $wantN.TrimEnd()) {
               Write-Host "FAIL $prog"
-              Write-Host "--- got ---"; Write-Host $out
-              Write-Host "--- want ---"; Write-Host $want
+              Write-Host "--- got ---"; Write-Host $outN
+              Write-Host "--- want ---"; Write-Host $wantN
               $fails++
             } else {
               Write-Host "ok $prog"
@@ -478,6 +754,16 @@ jobs:
       # workflow's publish job, which is the single step that decides to publish.
       # A platform that publishes on its own can leave a release holding one
       # platform's binary and not the other's.
+      # يُرفع دائمًا: خطوة تُقتل بمهلة لا تطبع آخر سطر لها، فالملف هو ما يسمّي
+      # البرنامج الذي علّق - وإلا فالمعلومة الوحيدة «علّقنا» بلا اسم.
+      - name: keep the report progress marker
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-report-progress
+          path: ${{ runner.temp }}/windows_report_progress.txt
+          if-no-files-found: warn
+
       - name: keep the debug symbols
         if: always()
         uses: actions/upload-artifact@v4

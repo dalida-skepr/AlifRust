@@ -1,0 +1,14 @@
+# Assigning outside the list: the error must be the index error with its own message, and the list
+# must be untouched afterwards. The negative far end takes the same path.
+# What should fail: a silent write, an error of the wrong class, a message that does not say the
+# index is out of range, and a list that changed despite the error.
+ق = [1, 2, 3]
+حاول:
+	ق[5] = 7
+خلل الخطأ ك خ:
+	اطبع("خارج:", نوع(خ), "|", نص(خ))
+حاول:
+	ق[-5] = 7
+خلل الخطأ ك خ:
+	اطبع("سالب خارج:", نوع(خ), "|", نص(خ))
+اطبع("بعد الخطأين:", ق, طول(ق))

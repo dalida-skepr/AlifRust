@@ -155,10 +155,68 @@ int alifRustC_ustrCheck(AlifObject* _o) {
 }
 
 
+/* ---- الحرف الواحد ---- */
+
+/* الكاش والنوع والكتابة في أول خانة: ثلاث بدائيات تمثيل، لا منطق. القرار
+   (أقل من ٢٥٦؟ أي نوع؟ أي خانة؟) صار في رست في alifRustUStr_char. */
+AlifObject* alifRustC_ustrLatin1Char(unsigned char _ch) {
+	return ALIF_LATIN1_CHR(_ch);
+}
+
+void alifRustC_ustrSetFirst2Byte(AlifObject* _o, uint32_t _ch) {
+	ALIFUSTR_2BYTE_DATA(_o)[0] = (AlifUCS2)_ch;
+}
+
+void alifRustC_ustrSetFirst4Byte(AlifObject* _o, uint32_t _ch) {
+	ALIFUSTR_4BYTE_DATA(_o)[0] = (AlifUCS4)_ch;
+}
+
+/* قراءة وكتابة خانة بموضعها: تمثيل لا منطق - الحلقة ونوع التمثيل في رست. */
+uint32_t alifRustC_ustrReadChar(AlifObject* _o, int64_t _i) {
+	return (uint32_t)ALIFUSTR_READ(ALIFUSTR_KIND(_o), ALIFUSTR_DATA(_o), (AlifSizeT)_i);
+}
+
+void alifRustC_ustrWriteChar(AlifObject* _o, int64_t _i, uint32_t _ch) {
+	ALIFUSTR_WRITE(ALIFUSTR_KIND(_o), ALIFUSTR_DATA(_o), (AlifSizeT)_i, (AlifUCS4)_ch);
+}
+
 /* ---- الإنشاء ---- */
 
 AlifObject* alifRustC_ustrNew(int64_t _len, uint32_t _maxChar) {
 	return alifUStr_new((AlifSizeT)_len, (AlifUCS4)_maxChar);
+}
+
+/* ---- إنشاء كائن نص جديد: القرار في رست والتخطيط هنا ---- */
+
+uint32_t alifRustC_ustrAsciiSize(void) { return (uint32_t)sizeof(AlifASCIIObject); }
+uint32_t alifRustC_ustrCompactSize(void) { return (uint32_t)sizeof(AlifCompactUStrObject); }
+
+/* تخصيص وتهيئة الرأس فقط. الحجم الكلي يصل محسوبًا من رست، فلا يُعاد حسابه هنا. */
+AlifObject* alifRustC_ustrAllocCompact(int64_t _size, int32_t _charSize, uint32_t _structSize) {
+	void* obj = alifMem_objAlloc((size_t)_structSize + (size_t)(_size + 1) * (size_t)_charSize);
+	if (obj == nullptr) {
+		return nullptr;
+	}
+	alifObject_init((AlifObject*)obj, &_alifUStrType_);
+	return (AlifObject*)obj;
+}
+
+/* حقول التخطيط: الطول والبصمة والحالة. لا قرار في هذه الدالة، ولا قراءة لغير ما تكتبه. */
+void alifRustC_ustrSetState(AlifObject* _o, int64_t _size, int32_t _kind, int32_t _ascii) {
+	AlifCompactUStrObject* u = (AlifCompactUStrObject*)_o;
+	/* الحقول مباشرة: ماكروات ALIFUSTR_LENGTH/HASH/STATE معرَّفة داخل UStrObject.cpp
+	   لا في الترويسة، فاستعمالها هنا لا يُصرَّف. */
+	u->base.length = (AlifSizeT)_size;
+	u->base.hash = -1;
+	u->base.state.interned = 0;
+	u->base.state.kind = (AlifUIntT)_kind;
+	u->base.state.compact = 1;
+	u->base.state.ascii = (AlifUIntT)_ascii;
+	u->base.state.staticallyAllocated = 0;
+	if (_ascii == 0) {
+		u->utf8 = nullptr;
+		u->utf8Length = 0;
+	}
 }
 
 AlifObject* alifRustC_ustrFromAscii(const char* _s, int64_t _len) {
@@ -232,6 +290,9 @@ int alifRustC_isTuple(AlifObject* _o) {
 	return ALIFTUPLE_CHECK(_o) ? 1 : 0;
 }
 
+/* حجم المترابطة: كرّته هنا لأن كرت هذا الملف هو الذي يُصرَّف مع أرشيف رست دائمًا.
+   نسخة modules/bridges.cpp لا تُصرَّف في مسار «المحلل وحده» (USE_RUST_LEXER=1)،
+   والأرشيف يُسحب فيه لأن المحلل داخله، فحذف هذه النسخة يترك الرمز غير معرَّف. */
 int64_t alifRustC_tupleSize(AlifObject* _o) {
 	return (int64_t)ALIFTUPLE_GET_SIZE(_o);
 }
@@ -441,7 +502,7 @@ void alifRustC_bytesLower(char* _dst, const char* _src, int64_t _len) {
 	_alifBytes_lower(_dst, _src, (AlifSizeT)_len);
 }
 
-}
+} // end extern "C" - anything below declares its own linkage
 
 extern "C" {
 
@@ -480,3 +541,13 @@ int32_t alifRustC_ustrWriterPrepare(void* _w, int64_t _len, uint32_t _maxChar) {
 }
 
 }
+
+// ---- ويندوز: حُذفت الستة من هنا نهائيًا ----
+//
+// أُعيدت هذه الستة سابقًا تحت #ifdef _WINDOWS لأن مشروع Visual Studio لم يكن
+// يربط الكائن الذي يوفّرها، ففشل الربط بستة رموز غير محلولة. اليوم صار
+// modules/bridges.cpp يُترجم على ويندوز (ربط حزمة الموديولات، 2026-12-30)،
+// فصار التعريفان معًا ورفض MSVC التكرار بـLNK2005 - وهو ما كان
+// --allow-multiple-definition يخفيه على لينكس. الجسمان متطابقان سلوكيًا
+// (الفرق حصرًا في تحويل (void*) صريح واسم معامل)، فلا قرار سلوك هنا:
+// يملك modules/bridges.cpp الأسماء على المنصتين.

@@ -34,7 +34,7 @@ AlifObject* alifRustRandom_getRandBits(AlifObject*, AlifObject*);
 AlifIntT alifRustRandom_init(AlifObject*, AlifObject*, AlifObject*);
 AlifIntT alifRustRandom_exec(AlifObject*);
 
-}
+} // end extern "C" - anything below declares its own linkage
 
 static AlifMethodDef _alifRustRandomMethods_[] = {
 	{"عشوائي", ALIF_CPPFUNCTION_CAST(alifRustRandom_random), METHOD_NOARGS},

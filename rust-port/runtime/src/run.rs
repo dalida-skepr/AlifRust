@@ -217,7 +217,10 @@ pub unsafe extern "C" fn alifRustRun_simpleFileObject(
 
 extern "C" {
     fn alifRustC_runThreadGet() -> P;
-    fn alifRustC_runIncref(obj: P);
+    // يعيد المؤشّر (ALIF_NEWREF) كما في AlifRun.cpp. الثنائي المشحون كان ينادي
+    // نسخة ++C هذه أصلًا لأنها تسبق الجسر في ترتيب الربط، والجسر void كان
+    // ميتًا؛ حذفه وتصحيح التوقيع يجعلان ما يجري مطابقًا لما كان يجري.
+    fn alifRustC_runIncref(obj: P) -> P;
     fn alifRustC_runASTMemNew() -> P;
     fn alifRustC_runASTMemFree(mem: P);
     fn alifRustC_runParseAstFromFile(fp: P, start: c_int, filename: P, flags: P, mem: P) -> P;

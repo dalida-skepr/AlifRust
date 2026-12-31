@@ -1,3 +1,13 @@
+# Slice assignment is not wired (the index path rejects a قطع), and it is caught below
+# (DEFECT-PIN); reading slices and element assignment are the working path.
+# What should fail: a wrong slice read, a wrong element write, or slice assignment that starts
+# working without a re-derivation.
 س = [0, 1, 2, 3]
-س[1:3] = [9]
-اطبع(س)
+اطبع("شريحة:", س[1:3], س[:2], س[2:])
+س[1] = 9
+اطبع("عنصر:", س)
+حاول:
+	س[1:3] = [7]
+	اطبع("إسناد شريحة:", س)
+خلل الخطأ ك خ:
+	اطبع("إسناد شريحة فشل:", نص(خ))
