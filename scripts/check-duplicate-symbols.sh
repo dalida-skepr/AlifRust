@@ -26,7 +26,7 @@ LIBS=$(ls rust-port/*/*.o rust-port/*/target/release/*.a 2>/dev/null)
 
 # shellcheck disable=SC2086
 nm -A --defined-only $OBJS $LIBS 2>/dev/null \
-  | awk '$2 ~ /^[Tt]$/ && $3 ~ /^alifRust/ {print $3, $1}' \
+  | awk '$2 ~ /^[Tt]$/ && $3 ~ /^alifRust/ {f=$1; sub(/:[0-9a-fA-F]+$/, "", f); print $3, f}' \
   | sort -u > /tmp/dup-syms.$$ || exit 2
 
 # القائمة الحالية: الاسم ثم ملفاته، لا الاسم وحده. الاسم وحده يقول «فيه تكرار»
