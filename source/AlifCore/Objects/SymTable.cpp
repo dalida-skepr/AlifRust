@@ -1504,12 +1504,11 @@ static AlifIntT symtable_visitExcepthandler(AlifSymTable* _st, ExcepthandlerTy _
 }
 
 
+extern "C" int64_t alifRustC_symtableVisitWithItem(void* _st, void* _item);
+
+// زائر عنصر `عند` انتقل إلى رست. غلاف فقط.
 static AlifIntT symtable_visitWithItem(AlifSymTable* _st, WithItemTy _item) { // 2822
-	VISIT(_st, Expr, _item->contextExpr);
-	if (_item->optionalVars) {
-		VISIT(_st, Expr, _item->optionalVars);
-	}
-	return 1;
+	return (AlifIntT)alifRustC_symtableVisitWithItem((void*)_st, (void*)_item);
 }
 
 extern "C" int64_t alifRustC_symtableVisitAlias(void* _st, void* _a);
@@ -1778,9 +1777,6 @@ extern "C" AlifIntT _alifSymtable_visitKeyword(AlifSymTable* _st, KeywordTy _k) 
 extern "C" AlifIntT _alifSymtable_visitTypeParam(AlifSymTable* _st, TypeParamTy _tp) {
 	return symtable_visitTypeParam(_st, _tp);
 }
-extern "C" AlifIntT _alifSymtable_visitWithItem(AlifSymTable* _st, WithItemTy _item) {
-	return symtable_visitWithItem(_st, _item);
-}
 extern "C" AlifIntT _alifSymtable_getDocString(void* _seq) {
 	return alifAST_getDocString((ASDLStmtSeq*)_seq) != nullptr;
 }
@@ -1850,3 +1846,7 @@ extern "C" AlifIntT _alifSymtable_importStarError(AlifSymTable* _st, AlifSourceL
 	SET_ERROR_LOCATION(_st->fileName, _loc);
 	return 0;
 }
+
+// ---- طبقة وصول visitWithItem (WithItemTy غير ممثَّلة في مرآة الشجرة) ----
+extern "C" void* _alifSymtable_withItemContext(WithItemTy _it) { return (void*)_it->contextExpr; }
+extern "C" void* _alifSymtable_withItemVars(WithItemTy _it) { return (void*)_it->optionalVars; }

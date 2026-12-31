@@ -106,7 +106,6 @@ extern "C" {
 
     // زيارة البيانات: أنواعها الخاصة بها.
     pub fn alifRustC_symtableVisitTypeParam(st: *mut SymTable, tp: *mut c_void) -> i64;
-    pub fn alifRustC_symtableVisitWithItem(st: *mut SymTable, item: *mut c_void) -> i64;
     pub fn alifRustC_symtableGetDocString(seq: *mut c_void) -> i64;
     pub fn alifRustC_symtableGetPrivate(st: *mut SymTable) -> *mut c_void;
     pub fn alifRustC_symtableSetPrivate(st: *mut SymTable, v: *mut c_void);
@@ -126,6 +125,10 @@ extern "C" {
         loc: *const c_void,
         isGlobal: i64,
     ) -> i64;
+
+    // زيارة عنصر `عند`: حقلاها يأتيان من جسرين (WithItemTy غير ممثَّلة في المرآة).
+    pub fn alifRustC_withItemContext(item: *mut c_void) -> *mut c_void;
+    pub fn alifRustC_withItemVars(item: *mut c_void) -> *mut c_void;
 
     // زيارة الاستيراد (Alias): القرار هنا، واختيار الاسم وقصّه في ++C.
     pub fn alifRustC_aliasLocation(a: *mut c_void, out: *mut c_void);
@@ -1023,4 +1026,21 @@ pub unsafe extern "C" fn alifRustC_symtableVisitExcepthandler(
         return 0;
     }
     visitSeqStmt(st, node.v.exceptHandler.body)
+}
+
+/// `symtable_visitWithItem` منقولة: زيارة تعبير السياق ثم المتغيّر إن وُجد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustC_symtableVisitWithItem(
+    st: *mut SymTable,
+    item: *mut c_void,
+) -> i64 {
+    let ctx = alifRustC_withItemContext(item);
+    if visitExpr(st, ctx) == 0 {
+        return 0;
+    }
+    let vars = alifRustC_withItemVars(item);
+    if !vars.is_null() && visitExpr(st, vars) == 0 {
+        return 0;
+    }
+    1
 }

@@ -138,7 +138,6 @@ AlifIntT _alifSymtable_recordDirectiveAt(AlifSymTable*, AlifObject*, void*);
 // طبقة وصول زائر البيانات (تُعرَّف في SymTable.cpp).
 AlifIntT _alifSymtable_visitTypeParam(AlifSymTable*, TypeParamTy);
 AlifIntT _alifSymtable_visitAlias(AlifSymTable*, AliasTy);
-AlifIntT _alifSymtable_visitWithItem(AlifSymTable*, WithItemTy);
 AlifIntT _alifSymtable_getDocString(void*);
 void* _alifSymtable_getPrivate(AlifSymTable*);
 void _alifSymtable_setPrivate(AlifSymTable*, void*);
@@ -154,7 +153,6 @@ void _alifSymtable_decref(void*);
 AlifIntT _alifSymtable_scopeError(AlifSymTable*, int64_t, AlifObject*, AlifSourceLocation, AlifIntT);
 
 int64_t alifRustC_symtableVisitTypeParam(void* _st, void* _tp) { return (int64_t)_alifSymtable_visitTypeParam((AlifSymTable*)_st, (TypeParamTy)_tp); }
-int64_t alifRustC_symtableVisitWithItem(void* _st, void* _it) { return (int64_t)_alifSymtable_visitWithItem((AlifSymTable*)_st, (WithItemTy)_it); }
 int64_t alifRustC_symtableGetDocString(void* _seq) { return (int64_t)_alifSymtable_getDocString(_seq); }
 void* alifRustC_symtableGetPrivate(void* _st) { return _alifSymtable_getPrivate((AlifSymTable*)_st); }
 void alifRustC_symtableSetPrivate(void* _st, void* _v) { _alifSymtable_setPrivate((AlifSymTable*)_st, _v); }
@@ -181,6 +179,13 @@ int64_t alifRustC_aliasStoreName(void* _a, void** _out) { return _alifSymtable_a
 int64_t alifRustC_symtableImportStarError(void* _st, const void* _loc) {
 	return (int64_t)_alifSymtable_importStarError((AlifSymTable*)_st, *(const AlifSourceLocation*)_loc);
 }
+
+// طبقة وصول visitWithItem.
+void* _alifSymtable_withItemContext(WithItemTy);
+void* _alifSymtable_withItemVars(WithItemTy);
+
+int64_t alifRustC_withItemContext(void* _it) { return (int64_t)(intptr_t)_alifSymtable_withItemContext((WithItemTy)_it); }
+int64_t alifRustC_withItemVars(void* _it) { return (int64_t)(intptr_t)_alifSymtable_withItemVars((WithItemTy)_it); }
 
 // ما ينادي عليه `symtable_visitExpr` ولا جسر له بعد.
 AlifIntT _alifSymtable_addDefCtx(AlifSymTable*, AlifObject*, AlifIntT, AlifSourceLocation, ExprContext_);
