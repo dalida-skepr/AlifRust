@@ -3633,3 +3633,42 @@ pub unsafe extern "C" fn alifRustObjects_getOptionalAttr(
     alifRustC_objects_errClear();
     0
 }
+
+// `alifObject_richCompareBool` (AlifObject.cpp:286): الهوية أولًا، ثم richCompare،
+// ثم تحويل النتيجة إلى صحة. ALIF_EQ = 2، ALIF_NE = 3 (AlifObject.h:352-353) -
+// الثابتان معرَّفان أصلًا في هذا الملف، فلا يُعاد تعريفهما.
+
+extern "C" {
+    fn alifRustC_objects_richCompare(v: *mut c_void, w: *mut c_void, op: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_isBool(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_isTrue(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_trueObj() -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_richCompareBool(
+    v: *mut c_void,
+    w: *mut c_void,
+    op: AlifIntT,
+) -> AlifIntT {
+    if v == w {
+        if op == ALIF_EQ {
+            return 1;
+        }
+        else if op == ALIF_NE {
+            return 0;
+        }
+    }
+    let res = alifRustC_objects_richCompare(v, w, op);
+    if res.is_null() {
+        return -1;
+    }
+    let ok = if alifRustC_objects_isBool(res) != 0 {
+        if res == alifRustC_objects_trueObj() { 1 } else { 0 }
+    }
+    else {
+        alifRustC_objects_isTrue(res)
+    };
+    alifRustC_objects_decref(res);
+    ok
+}

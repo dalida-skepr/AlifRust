@@ -1021,3 +1021,13 @@ extern "C" {
 		return alifErr_exceptionMatches(_alifExcAttributeError_);
 	}
 }
+
+// ===== نقل alifObject_richCompareBool =====
+extern "C" {
+	void* alifRustC_objects_richCompare(void* _v, void* _w, AlifIntT _op) {
+		return (void*)alifObject_richCompare((AlifObject*)_v, (AlifObject*)_w, _op);
+	}
+	AlifIntT alifRustC_objects_isBool(void* _o) { return ALIFBOOL_CHECK((AlifObject*)_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_isTrue(void* _o) { return alifObject_isTrue((AlifObject*)_o); }
+	void* alifRustC_objects_trueObj(void) { return (void*)ALIF_TRUE; }
+}

@@ -283,26 +283,12 @@ AlifObject* alifObject_richCompare(AlifObject* _v, AlifObject* _w, AlifIntT _op)
 }
 
 
+extern "C" AlifIntT alifRustObjects_richCompareBool(void*, void*, AlifIntT);
+
+// المقارنة المنطقية انتقلت إلى رست. غلاف فقط.
 AlifIntT alifObject_richCompareBool(AlifObject* _v,
 	AlifObject* _w, AlifIntT _op) { // 1033
-	AlifObject* res_{};
-	AlifIntT ok_{};
-	if (_v == _w) {
-		if (_op == ALIF_EQ)
-			return 1;
-		else if (_op == ALIF_NE)
-			return 0;
-	}
-
-	res_ = alifObject_richCompare(_v, _w, _op);
-	if (res_ == nullptr)
-		return -1;
-	if (ALIFBOOL_CHECK(res_))
-		ok_ = (res_ == ALIF_TRUE);
-	else
-		ok_ = alifObject_isTrue(res_);
-	ALIF_DECREF(res_);
-	return ok_;
+	return alifRustObjects_richCompareBool((void*)_v, (void*)_w, _op);
 }
 
 AlifHashT alifObject_hashNotImplemented(AlifObject* _v) { // 1059
