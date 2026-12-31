@@ -151,8 +151,18 @@ extern "C" void* alifRustAST_yield(void* a0, int a1, int a2, int a3, int a4, voi
 extern "C" void* alifRustAST_yieldFrom(void* a0, int a1, int a2, int a3, int a4, void* a5) {
     return (void*)alifAST_yieldFrom((ExprTy)a0, a1, a2, a3, a4, (AlifASTMem*)a5);
 }
-extern "C" void* alifRustAST_compare(void* a0, void* a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
-    return (void*)alifAST_compare((ExprTy)a0, (ASDLIntSeq*)a1, (ASDLExprSeq*)a2, a3, a4, a5, a6, (AlifASTMem*)a7);
+extern "C" void* alifRustC_astNewCompare(void* a0, void* a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
+    ExprTy p_ = (ExprTy)alifASTMem_malloc((AlifASTMem*)a7, sizeof(*p_));
+    if (!p_) return nullptr;
+    p_->type = ExprK_::CompareK;
+    p_->V.compare.left = (ExprTy)a0;
+    p_->V.compare.ops = (ASDLIntSeq*)a1;
+    p_->V.compare.comparators = (ASDLExprSeq*)a2;
+    p_->lineNo = a3;
+    p_->colOffset = a4;
+    p_->endLineNo = a5;
+    p_->endColOffset = a6;
+    return p_;
 }
 extern "C" void* alifRustAST_call(void* a0, void* a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
     return (void*)alifAST_call((ExprTy)a0, (ASDLExprSeq*)a1, (ASDLKeywordSeq*)a2, a3, a4, a5, a6, (AlifASTMem*)a7);
