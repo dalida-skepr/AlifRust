@@ -695,6 +695,13 @@ jobs:
             throw "windows gate: $($regressions.Count) program(s) on the committed pass list did not pass"
           }
           Write-Host "windows gate: every program on the committed pass list passed"
+          # الحكم من التقرير لا من $LASTEXITCODE: pwsh في Actions يخرج بآخر
+          # $LASTEXITCODE، وآخر برنامج شغّله التقرير قد يخرج بـ١ لأن برنامجه
+          # يقصد ذلك (خطأ متوقع في متوقَّعه). تشغيل 52870060825: `report: 882
+          # passed, 0 failed, 62 skipped` ثم `exit code 1` - خطوة حمراء على تقرير
+          # نظيف. الصنف: خطوة تُفشل نفسها بأثر جانبي لا بحكمها.
+          if ($fail -gt 0) { exit 1 }
+          exit 0
 
       - name: the Windows binary runs programs
         shell: pwsh
