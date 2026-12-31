@@ -8,6 +8,9 @@
 // `symtable_visitStmt`/`visitExpr` تنتقل وتستدعيها من رست. تُحسب في النسبة عند النقل.
 #include "alif.h"
 #include "AlifCore_SymTable.h"
+// أنواع الشجرة (StmtTy/ExprTy/ArgumentsTy/BlockType_/StmtK_) تعيش هنا، ولهذا
+// إعلانات الدفعة الثانية في هذا الملف لا في الهيدر العام.
+#include "AlifCore_AST.h"
 
 extern "C" {
 
@@ -37,6 +40,89 @@ int64_t alifRustC_symtableAddDef(void* _st, void* _name, int64_t _flag, const vo
 
 int64_t alifRustC_symtableCheckKeywords(void* _st, void* _keywords) {
 	return (int64_t)_alifSymtable_checkKeywords((AlifSymTable*)_st, (ASDLKeywordSeq*)_keywords);
+}
+
+} // end extern "C" - الدفعة الثانية تفتح كتلة جديدة بعد الإعلانات
+
+// الدفعة الثانية: إعلانات هنا لا في `AlifCore_SymTable.h`، لأن أنواع الشجرة
+// (StmtTy/ExprTy/ArgumentsTy/BlockType_) ليست في ذلك الهيدر، وإضافتها هناك تجرّ
+// الشجرة كلها إلى بناء كامل (الهيدر داخل ختم الإعداد). المرجع هو التعريف في
+// SymTable.cpp؛ وأي اختلاف في النوع يظهر عند أول نداء من رست لا في الرابط.
+AlifSTEntryObject* _alifSymtable_steNew(AlifSymTable*, AlifObject*, BlockType_, void*, AlifSourceLocation);
+AlifIntT _alifSymtable_enterBlock(AlifSymTable*, AlifObject*, BlockType_, void*, AlifSourceLocation);
+AlifIntT _alifSymtable_enterTypeParamBlock(AlifSymTable*, Identifier, void*, AlifIntT, AlifIntT, StmtK_, AlifSourceLocation);
+AlifIntT _alifSymtable_visitAnnotations(AlifSymTable*, StmtTy, ArgumentsTy, ExprTy, AlifSTEntryObject*);
+AlifIntT _alifSymtable_checkName(AlifSymTable*, AlifObject*, AlifSourceLocation, ExprContext_);
+AlifIntT _alifSymtable_checkImportFrom(AlifSymTable*, StmtTy);
+AlifIntT _alifSymtable_recordDirective(AlifSymTable*, Identifier, AlifSourceLocation);
+AlifIntT _alifSymtable_hasKwOnlyDefaults(ASDLArgSeq*, ASDLExprSeq*);
+AlifIntT _alifSymtable_raiseIfComprehensionBlock(AlifSymTable*, ExprTy);
+AlifIntT _alifSymtable_visitGenExpr(AlifSymTable*, ExprTy);
+AlifIntT _alifSymtable_visitListComp(AlifSymTable*, ExprTy);
+AlifIntT _alifSymtable_visitSetComp(AlifSymTable*, ExprTy);
+AlifIntT _alifSymtable_visitDictComp(AlifSymTable*, ExprTy);
+
+extern "C" {
+
+// ste_new يعيد كائنًا (AlifSTEntryObject*) لا int، والموقع يمرّ بالمؤشر كالعادة.
+void* alifRustC_symtableSteNew(void* _st, void* _name, int64_t _block, void* _key, const void* _loc) {
+	return (void*)_alifSymtable_steNew((AlifSymTable*)_st, (AlifObject*)_name,
+		(BlockType_)_block, _key, *(const AlifSourceLocation*)_loc);
+}
+
+int64_t alifRustC_symtableEnterBlock(void* _st, void* _name, int64_t _block, void* _key, const void* _loc) {
+	return (int64_t)_alifSymtable_enterBlock((AlifSymTable*)_st, (AlifObject*)_name,
+		(BlockType_)_block, _key, *(const AlifSourceLocation*)_loc);
+}
+
+int64_t alifRustC_symtableEnterTypeParamBlock(void* _st, void* _name, void* _ast,
+	int64_t _hasDefaults, int64_t _hasKwDefaults, int64_t _kind, const void* _loc) {
+	return (int64_t)_alifSymtable_enterTypeParamBlock((AlifSymTable*)_st, (Identifier)_name, _ast,
+		(AlifIntT)_hasDefaults, (AlifIntT)_hasKwDefaults, (StmtK_)_kind,
+		*(const AlifSourceLocation*)_loc);
+}
+
+int64_t alifRustC_symtableVisitAnnotations(void* _st, void* _s, void* _args, void* _returns, void* _ste) {
+	return (int64_t)_alifSymtable_visitAnnotations((AlifSymTable*)_st, (StmtTy)_s,
+		(ArgumentsTy)_args, (ExprTy)_returns, (AlifSTEntryObject*)_ste);
+}
+
+int64_t alifRustC_symtableCheckName(void* _st, void* _name, const void* _loc, int64_t _ctx) {
+	return (int64_t)_alifSymtable_checkName((AlifSymTable*)_st, (AlifObject*)_name,
+		*(const AlifSourceLocation*)_loc, (ExprContext_)_ctx);
+}
+
+int64_t alifRustC_symtableCheckImportFrom(void* _st, void* _s) {
+	return (int64_t)_alifSymtable_checkImportFrom((AlifSymTable*)_st, (StmtTy)_s);
+}
+
+int64_t alifRustC_symtableRecordDirective(void* _st, void* _name, const void* _loc) {
+	return (int64_t)_alifSymtable_recordDirective((AlifSymTable*)_st, (Identifier)_name,
+		*(const AlifSourceLocation*)_loc);
+}
+
+int64_t alifRustC_symtableHasKwOnlyDefaults(void* _kwonlyargs, void* _kwdefaults) {
+	return (int64_t)_alifSymtable_hasKwOnlyDefaults((ASDLArgSeq*)_kwonlyargs, (ASDLExprSeq*)_kwdefaults);
+}
+
+int64_t alifRustC_symtableRaiseIfComprehensionBlock(void* _st, void* _e) {
+	return (int64_t)_alifSymtable_raiseIfComprehensionBlock((AlifSymTable*)_st, (ExprTy)_e);
+}
+
+int64_t alifRustC_symtableVisitGenExpr(void* _st, void* _e) {
+	return (int64_t)_alifSymtable_visitGenExpr((AlifSymTable*)_st, (ExprTy)_e);
+}
+
+int64_t alifRustC_symtableVisitListComp(void* _st, void* _e) {
+	return (int64_t)_alifSymtable_visitListComp((AlifSymTable*)_st, (ExprTy)_e);
+}
+
+int64_t alifRustC_symtableVisitSetComp(void* _st, void* _e) {
+	return (int64_t)_alifSymtable_visitSetComp((AlifSymTable*)_st, (ExprTy)_e);
+}
+
+int64_t alifRustC_symtableVisitDictComp(void* _st, void* _e) {
+	return (int64_t)_alifSymtable_visitDictComp((AlifSymTable*)_st, (ExprTy)_e);
 }
 
 } // end extern "C"
