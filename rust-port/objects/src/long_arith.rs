@@ -24,6 +24,15 @@ extern "C" {
     fn alifRustC_objects_vLShift(z: *mut u32, a: *mut u32, size: crate::AlifSizeT, d: AlifIntT) -> u32;
     fn alifRustC_objects_vRShift(z: *mut u32, a: *mut u32, size: crate::AlifSizeT, d: AlifIntT) -> u32;
     fn alifRustC_objects_longNew(size: crate::AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_digitValue(ch: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_isSpace(ch: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_maxStrDigits() -> AlifIntT;
+    fn alifRustC_objects_valueError() -> *mut c_void;
+    fn alifRustC_objects_errSetString(exc: *mut c_void, msg: *const u8);
+    fn alifRustC_objects_fromNonBinaryBase(start: *const u8, end: *const u8,
+        digits: crate::AlifSizeT, base: AlifIntT, res: *mut *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_intFromString(start: *const u8, end: *const u8,
+        res: *mut *mut c_void) -> AlifIntT;
     fn alifRustC_objects_longSize(o: *mut c_void) -> crate::AlifSizeT;
     fn alifRustC_objects_longDigits(o: *mut c_void) -> *mut u32;
     fn alifRustC_objects_longNormalize(o: *mut c_void) -> *mut c_void;
@@ -1642,4 +1651,197 @@ pub unsafe extern "C" fn alifRustLongArith_longToDecimalDigits(
         size = 1;
     }
     size
+}
+
+
+/// `long_fromBinaryBase`: نص بأساس قوة اثنين → عدد، من اليمين لليسار.
+///
+/// الشواهد: `صحيح("ff", 16)` = 255، `صحيح("0b1010", 2)` = 10، `صحيح("777", 8)` = 511،
+/// و`صحيح("1_0", 2)` = 2 (الشرطة السفلية تُتخطّى)، و`صحيح("سff", 16)` (باية عربية زائدة).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longFromBinaryBase(
+    start: *const u8,
+    end: *const u8,
+    digits: crate::AlifSizeT,
+    base: AlifIntT,
+    res: *mut *mut c_void,
+) -> AlifIntT {
+    if LONG_SHIFT == 0 {
+        *res = core::ptr::null_mut();
+        return 0;
+    }
+    let mut bits_per_char: AlifIntT = -1;
+    let mut n = base as crate::AlifSizeT;
+    while n != 0 {
+        bits_per_char += 1;
+        n >>= 1;
+    }
+    if bits_per_char <= 0 {
+        *res = core::ptr::null_mut();
+        return 0;
+    }
+    let shift = LONG_SHIFT as crate::AlifSizeT;
+    if digits > (crate::AlifSizeT::MAX - (shift - 1)) / bits_per_char as crate::AlifSizeT {
+        *res = core::ptr::null_mut();
+        return 0;
+    }
+    let n_digits = (digits * bits_per_char as crate::AlifSizeT + shift - 1) / shift;
+    let z = alifRustC_objects_longNew(n_digits);
+    if z.is_null() {
+        *res = core::ptr::null_mut();
+        return 0;
+    }
+    let pdigit = alifRustC_objects_longDigits(z);
+    let mut accum: u64 = 0;
+    let mut bits_in_accum: AlifIntT = 0;
+    let mut written: crate::AlifSizeT = 0;
+    let mut p = end;
+    while p > start {
+        p = p.offset(-1);
+        let c = *p;
+        if c == 216 || c == 217 || c == b'_' {
+            continue;
+        }
+        let k = alifRustC_objects_digitValue(c as AlifIntT);
+        accum |= (k as u64) << bits_in_accum;
+        bits_in_accum += bits_per_char;
+        if bits_in_accum >= LONG_SHIFT as AlifIntT {
+            *pdigit.offset(written as isize) = (accum & LONG_MASK as u64) as u32;
+            written += 1;
+            accum >>= LONG_SHIFT;
+            bits_in_accum -= LONG_SHIFT as AlifIntT;
+        }
+    }
+    if bits_in_accum != 0 {
+        *pdigit.offset(written as isize) = accum as u32;
+        written += 1;
+    }
+    while written < n_digits {
+        *pdigit.offset(written as isize) = 0;
+        written += 1;
+    }
+    *res = z;
+    0
+}
+
+
+const ALIF_LONG_MAX_STR_DIGITS_THRESHOLD: crate::AlifSizeT = 640;
+
+/// `long_fromStringBase`: التحقق من النص وعدّ الأرقام، ثم التفويض إلى مسار الأساس.
+///
+/// الشواهد: `صحيح("ff", 16)` = 255، `صحيح("1_000")` = 1000، `صحيح("١٢٣")`،
+/// والرفض `صحيح("_1")` و`صحيح("1_")` و`صحيح("1__0")` و`صحيح("12x")`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longFromStringBase(
+    strp: *mut *const u8,
+    base: AlifIntT,
+    res: *mut *mut c_void,
+) -> AlifIntT {
+    let start = *strp;
+    let mut p = start;
+    let mut prev: u8 = 0;
+    let mut digits: crate::AlifSizeT = 0;
+    let is_binary_base = (base & (base - 1)) == 0;
+
+    if *start == b'_' {
+        return -1;
+    }
+    if *p == 216 || *p == 217 {
+        p = p.offset(1);
+    }
+    while alifRustC_objects_digitValue(*p as AlifIntT) < base || *p == b'_' {
+        if *p == b'_' {
+            if prev == b'_' {
+                *strp = p.offset(-1);
+                return -1;
+            }
+        } else {
+            digits += 1;
+        }
+        prev = *p;
+        p = p.offset(1);
+        if *p == 216 || *p == 217 {
+            p = p.offset(1);
+        }
+    }
+    if prev == b'_' {
+        *strp = p.offset(-1);
+        return -1;
+    }
+    *strp = p;
+    let end = p;
+    if start == end {
+        return -1;
+    }
+    while *p != 0 && alifRustC_objects_isSpace(*p as AlifIntT) != 0 {
+        p = p.offset(1);
+    }
+    *strp = p;
+    if *p != 0 {
+        return -1;
+    }
+
+    if is_binary_base {
+        return alifRustLongArith_longFromBinaryBase(start, end, digits, base, res);
+    }
+
+    /* الحد الأقصى يُقرأ من حالة المفسّر، لا يُنسخ رقمًا في رست */
+    if digits > ALIF_LONG_MAX_STR_DIGITS_THRESHOLD {
+        let max_str_digits = alifRustC_objects_maxStrDigits();
+        if max_str_digits > 0 && digits > max_str_digits as crate::AlifSizeT {
+            setMaxStrDigitsError(digits, max_str_digits);
+            *res = core::ptr::null_mut();
+            return 0;
+        }
+    }
+    /* WITH_ALIFLONG_MODULE=1 في هذه الشجرة: الفرع حيّ، ويُحفظ سلوكه كما هو */
+    if digits > 6000 && base == 10 {
+        return alifRustC_objects_intFromString(start, end, res);
+    }
+    alifRustC_objects_fromNonBinaryBase(start, end, digits, base, res)
+}
+
+/// رسالة المرجع نفسها: «تحويل نص إلى عدد صحيح يتجاوز الحد المسموح (%d رقمًا، والحد %d)»
+/// تُبنى بأرقام ASCII على شكل `%d` وتُرفع كـ`ValueError`.
+unsafe fn setMaxStrDigitsError(digits: crate::AlifSizeT, max: AlifIntT) {
+    let prefix: &[u8] = "تحويل نص إلى عدد صحيح يتجاوز الحد المسموح (".as_bytes();
+    let mid: &[u8] = " رقمًا، والحد ".as_bytes();
+    let mut buf = [0u8; 192];
+    let mut i = 0usize;
+    for b in prefix {
+        buf[i] = *b;
+        i += 1;
+    }
+    i += writeDecimal(&mut buf[i..], digits);
+    for b in mid {
+        buf[i] = *b;
+        i += 1;
+    }
+    i += writeDecimal(&mut buf[i..], max as crate::AlifSizeT);
+    buf[i] = b')';
+    i += 1;
+    buf[i] = 0;
+    alifRustC_objects_errSetString(alifRustC_objects_valueError(), buf.as_ptr());
+}
+
+unsafe fn writeDecimal(out: &mut [u8], v: crate::AlifSizeT) -> usize {
+    if v == 0 {
+        out[0] = b'0';
+        return 1;
+    }
+    let mut n = v;
+    let mut tmp = [0u8; 24];
+    let mut k = 0usize;
+    while n > 0 {
+        tmp[k] = b'0' + (n % 10) as u8;
+        n /= 10;
+        k += 1;
+    }
+    let mut w = 0usize;
+    while k > 0 {
+        k -= 1;
+        out[w] = tmp[k];
+        w += 1;
+    }
+    w
 }

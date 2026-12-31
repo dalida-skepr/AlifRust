@@ -1718,67 +1718,19 @@ unsigned char _alifLongDigitValue_[256] = { // 2527
 };
 
 
+/* `long_fromBinaryBase` انتقلت إلى Rust: `alifRustLongArith_longFromBinaryBase` في
+   `long_arith.rs`. الشواهد: صحيح("ff", 16) = 255، صحيح("0b1010", 2) = 10، صحيح("777", 8) = 511. */
+extern "C" AlifIntT alifRustLongArith_longFromBinaryBase(const char* _start, const char* _end,
+	AlifSizeT _digits, AlifIntT _base, void** _res);
+
+/* جسر قراءة جدول قيم الأرقام: الجدول في ++C ولا يُنسخ في رست. */
+extern "C" AlifIntT alifRustC_objects_digitValue(AlifIntT _ch) {
+	return (AlifIntT)_alifLongDigitValue_[ALIF_CHARMASK(_ch)];
+}
+
 static AlifIntT long_fromBinaryBase(const char* _start,
 	const char* _end, AlifSizeT _digits, AlifIntT _base, AlifLongObject** _res) { // 2559
-	const char* p_{};
-	AlifIntT bitsPerChar{};
-	AlifSizeT n_{};
-	AlifLongObject* z_{};
-	twodigits accum{};
-	AlifIntT bitsInAccum{};
-	digit* pDigit{};
-
-	n_ = _base;
-	for (bitsPerChar = -1; n_; ++bitsPerChar) {
-		n_ >>= 1;
-	}
-
-	/* n <- the number of alif digits needed,
-			= ceiling((digits * bits_per_char) / ALIFLONG_SHIFT). */
-	if (_digits > (ALIF_SIZET_MAX - (ALIFLONG_SHIFT - 1)) / bitsPerChar) {
-		//alifErr_setString(_alifExcValueError_,
-		//	"AlifIntT string too large to convert");
-		*_res = nullptr;
-		return 0;
-	}
-	n_ = (_digits * bitsPerChar + ALIFLONG_SHIFT - 1) / ALIFLONG_SHIFT;
-	z_ = _alifLong_new(n_);
-	if (z_ == nullptr) {
-		*_res = nullptr;
-		return 0;
-	}
-	/* Read string from right, and fill in AlifIntT from left; i.e.,
-	 * from least to most significant in both.
-	 */
-	accum = 0;
-	bitsInAccum = 0;
-	pDigit = z_->longValue.digit;
-	p_ = _end;
-	while (--p_ >= _start) {
-		if ((unsigned char)*p_ == 216
-			or (unsigned char)*p_ == 217) { //* alif // هذه تقوم بتخطي الثمانية العلوية من الحرف العربي
-			continue;
-		}
-
-		AlifIntT k_{};
-		if (*p_ == '_') {
-			continue;
-		}
-		k_ = (AlifIntT)_alifLongDigitValue_[ALIF_CHARMASK(*p_)];
-		accum |= (twodigits)k_ << bitsInAccum;
-		bitsInAccum += bitsPerChar;
-		if (bitsInAccum >= ALIFLONG_SHIFT) {
-			*pDigit++ = (digit)(accum & ALIFLONG_MASK);
-			accum >>= ALIFLONG_SHIFT;
-			bitsInAccum -= ALIFLONG_SHIFT;
-		}
-	}
-	if (bitsInAccum) {
-		*pDigit++ = (digit)accum;
-	}
-	while (pDigit - z_->longValue.digit < n_) *pDigit++ = 0;
-	*_res = z_;
-	return 0;
+	return alifRustLongArith_longFromBinaryBase(_start, _end, _digits, _base, (void**)_res);
 }
 
 
@@ -1938,97 +1890,29 @@ static AlifIntT long_fromNonBinaryBase(const char* _start,
 }
 
 
+/* `long_fromStringBase` انتقلت إلى Rust: `alifRustLongArith_longFromStringBase` في
+   `long_arith.rs`. الشواهد: صحيح("ff", 16) = 255، صحيح("1_000") = 1000، والرفض
+   صحيح("_1")/صحيح("1_")/صحيح("1__0")/صحيح("12x"). */
+extern "C" AlifIntT alifRustLongArith_longFromStringBase(const char** _str, AlifIntT _base, void** _res);
+
+/* شوّاظ مؤقتة (مسجَّلة في NOTES، «شوّاظ مؤقتة»): تزول مع نقل الدالة المقابلة. */
+extern "C" AlifIntT alifRustC_objects_fromNonBinaryBase(const char* _start, const char* _end,
+	AlifSizeT _digits, AlifIntT _base, void** _res) {
+	return long_fromNonBinaryBase(_start, _end, _digits, _base, (AlifLongObject**)_res);
+}
+
+extern "C" AlifIntT alifRustC_objects_intFromString(const char* _start, const char* _end, void** _res) {
+	return alifLong_intFromString(_start, _end, (AlifLongObject**)_res);
+}
+
+/* قراءة حدّ أرقام النص من حالة المفسّر: القيمة تعيش في ++C ولا تُنسخ في رست. */
+extern "C" AlifIntT alifRustC_objects_maxStrDigits() {
+	return _alifInterpreter_get()->longState.maxStrDigits;
+}
+
 static AlifIntT long_fromStringBase(const char** _str,
 	AlifIntT _base, AlifLongObject** _res) { // 2902
-	const char* start{}, * end{}, * p{};
-	char prev = 0;
-	AlifSizeT digits = 0;
-	AlifIntT isBinaryBase = (_base & (_base - 1)) == 0;
-
-	/* Here we do four things:
-	 *
-	 * - Find the `end` of the string.
-	 * - Validate the string.
-	 * - Count the number of `digits` (rather than underscores)
-	 * - Point *str to the end-of-string or first invalid character.
-	 */
-	start = p = *_str;
-	/* Leading underscore not allowed. */
-	if (*start == '_') {
-		return -1;
-	}
-
-	// تخطي الثمانية العلوية من الحرف العربي
-	if ((unsigned char)*p == 216 or (unsigned char)*p == 217) ++p; //* alif
-
-	/* Verify all characters are digits and underscores. */
-	while (_alifLongDigitValue_[ALIF_CHARMASK(*p)] < _base or *p == '_') {
-		if (*p == '_') {
-			/* Double underscore not allowed. */
-			if (prev == '_') {
-				*_str = p - 1;
-				return -1;
-			}
-		}
-		else {
-			++digits;
-		}
-		prev = *p;
-		++p;
-
-		// تخطي الثمانية العلوية من الحرف العربي
-		if ((unsigned char)*p == 216 or (unsigned char)*p == 217) ++p; //* alif
-	}
-	/* Trailing underscore not allowed. */
-	if (prev == '_') {
-		*_str = p - 1;
-		return -1;
-	}
-	*_str = end = p;
-	/* Reject empty strings */
-	if (start == end) {
-		return -1;
-	}
-	/* Allow only trailing whitespace after `end` */
-	while (*p and ALIF_ISSPACE(*p)) {
-		p++;
-	}
-	*_str = p;
-	if (*p != '\0') {
-		return -1;
-	}
-
-	/*
-	 * Pass a validated string consisting of only valid digits and underscores
-	 * to long_from_xxx_base.
-	 */
-	if (isBinaryBase) {
-		/* Use the linear algorithm for binary bases. */
-		return long_fromBinaryBase(start, end, digits, _base, _res);
-	}
-	else {
-		/* Limit the size to avoid excessive computation attacks exploiting the
-		 * quadratic algorithm. */
-		if (digits > ALIF_LONG_MAX_STR_DIGITS_THRESHOLD) {
-			AlifInterpreter* interp = _alifInterpreter_get();
-			AlifIntT maxStrDigits = interp->longState.maxStrDigits;
-			if ((maxStrDigits > 0) and (digits > maxStrDigits)) {
-				alifErr_format(_alifExcValueError_,
-					"تحويل نص إلى عدد صحيح يتجاوز الحد المسموح (%d رقمًا، والحد %d)",
-					digits, maxStrDigits);
-				*_res = nullptr;
-				return 0;
-			}
-		}
-	#if WITH_ALIFLONG_MODULE
-		if (digits > 6000 and _base == 10) {
-			/* Switch to alifLong_intFromString() */
-			return alifLong_intFromString(start, end, _res);
-		}
-	#endif
-		/* Use the quadratic algorithm for non binary bases. */
-		return long_fromNonBinaryBase(start, end, digits, _base, _res);
-	}
+	return alifRustLongArith_longFromStringBase(_str, _base, (void**)_res);
 }
 
 

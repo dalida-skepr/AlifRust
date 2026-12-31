@@ -18,6 +18,18 @@ for o in $(find linuxBuild/build rust-port -name '*.o' 2>/dev/null); do
 	fi
 done
 
+# أرشيفات رست: `.a` أقدم من أي `.rs` أو `Cargo.toml` في حزمته = أرشيف من شجرة أخرى.
+# `make` لا يعيد بناء الحزمة دائمًا (cargo يقرر بنفسه)، فحارس الكائنات وحده لا يرى هذا.
+for a in $(find rust-port -path '*/target/release/*.a' 2>/dev/null); do
+	crate=$(echo "$a" | sed -E 's|(.*)/target/release/.*|\1|')
+	[ -d "$crate/src" ] || continue
+	newer=$(find "$crate/src" "$crate/Cargo.toml" -newer "$a" -print -quit 2>/dev/null)
+	if [ -n "$newer" ]; then
+		echo "stale-objects: $a أقدم من $newer" >&2
+		stale=$((stale+1))
+	fi
+done
+
 tracked=$(git ls-files '*.orig' '*.rej' 2>/dev/null)
 if [ -n "$tracked" ]; then
 	echo "stale-objects: ملفات تعارض متتبَّعة:" >&2
