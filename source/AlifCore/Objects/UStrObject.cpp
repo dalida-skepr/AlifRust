@@ -902,55 +902,6 @@ void _alifUStr_fastCopyCharacters(AlifObject* _to, AlifSizeT _toStart,
 	(void)copy_characters(_to, _toStart, _from, _fromStart, _howMany, 0);
 }
 
-AlifSizeT alifUStr_copyCharacters(AlifObject* _to, AlifSizeT _toStart,
-	AlifObject* _from, AlifSizeT _fromStart, AlifSizeT _howMany) { // 1537
-	AlifIntT err{};
-
-	if (!ALIFUSTR_CHECK(_from) or !ALIFUSTR_CHECK(_to)) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-
-	if ((AlifUSizeT)_fromStart > (AlifUSizeT)ALIFUSTR_GET_LENGTH(_from)) {
-		alifErr_setString(_alifExcIndexError_, "مؤشر النص خارج النطاق");
-		return -1;
-	}
-	if ((AlifUSizeT)_toStart > (AlifUSizeT)ALIFUSTR_GET_LENGTH(_to)) {
-		alifErr_setString(_alifExcIndexError_, "مؤشر النص خارج النطاق");
-		return -1;
-	}
-	if (_howMany < 0) {
-		alifErr_setString(_alifExcSystemError_, "_howMany لا يمكن أن تكون سالبة");
-		return -1;
-	}
-	_howMany = ALIF_MIN(ALIFUSTR_GET_LENGTH(_from) - _fromStart, _howMany);
-	if (_toStart + _howMany > ALIFUSTR_GET_LENGTH(_to)) {
-		alifErr_format(_alifExcSystemError_,
-			"لم يستطع كتابة %zi حرف/احرف في %zi "
-			"في نص من %zi حرف/احرف",
-			_howMany, _toStart, ALIFUSTR_GET_LENGTH(_to));
-		return -1;
-	}
-
-	if (_howMany == 0)
-		return 0;
-
-	if (uStr_checkModifiable(_to))
-		return -1;
-
-	err = copy_characters(_to, _toStart, _from, _fromStart, _howMany, 1);
-	if (err) {
-		//alifErr_format(_alifExcSystemError_,
-		//	"لا يمكن نسخ %s حرف/احرف "
-		//	"في نص من %s حرف/احرف",
-		//	unicode_kindName(_from),
-		//	unicode_kindName(_to));
-		return -1;
-	}
-	return _howMany;
-}
-
-
 static AlifIntT find_maxCharSurrogates(const wchar_t* _begin, const wchar_t* _end,
 	AlifUCS4* _maxChar, AlifSizeT* _numSurrogates) { // 1593
 
@@ -1387,34 +1338,34 @@ AlifObject* alifUStr_fromKindAndData(AlifIntT _kind,
 	}
 }
 
+/* ---- جسرا أقصى محرف: الدوال الثلاث ساكنة هنا، والقيمة القصوى تُقرأ من ماكروها ---- */
+
+extern "C" uint32_t alifRustC_ustrMaxCharValue(AlifObject*);
+uint32_t alifRustC_ustrMaxCharValue(AlifObject* _o) {
+	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
+}
+
+extern "C" uint32_t alifRustC_ustrLibFindMaxChar(int32_t, const void*, int64_t, int64_t);
+uint32_t alifRustC_ustrLibFindMaxChar(int32_t _kind, const void* _data, int64_t _start, int64_t _end) {
+	switch (_kind) {
+	case AlifUStrKind_::AlifUStr_1Byte_Kind:
+		return (uint32_t)ucs1Lib_findMaxChar((const AlifUCS1*)_data + _start, (const AlifUCS1*)_data + _end);
+	case AlifUStrKind_::AlifUStr_2Byte_Kind:
+		return (uint32_t)ucs2Lib_findMaxChar((const AlifUCS2*)_data + _start, (const AlifUCS2*)_data + _end);
+	case AlifUStrKind_::AlifUStr_4Byte_Kind:
+		return (uint32_t)ucs4Lib_findMaxChar((const AlifUCS4*)_data + _start, (const AlifUCS4*)_data + _end);
+	default:
+		return 127;
+	}
+}
+
+extern "C" uint32_t alifRustUStr_findMaxChar(AlifObject*, AlifSizeT, AlifSizeT); // rust-port/ustr/src/lib.rs
+
 AlifUCS4 _alifUStr_findMaxChar(AlifObject* _unicode,
 	AlifSizeT _start, AlifSizeT _end) { // 2382
-	AlifIntT kind{};
-	const void* startptr{}, * endptr{};
-
-	if (_start == 0 and _end == ALIFUSTR_GET_LENGTH(_unicode))
-		return ALIFUSTR_MAX_CHAR_VALUE(_unicode);
-
-	if (_start == _end)
-		return 127;
-
-	if (ALIFUSTR_IS_ASCII(_unicode))
-		return 127;
-
-	kind = ALIFUSTR_KIND(_unicode);
-	startptr = ALIFUSTR_DATA(_unicode);
-	endptr = (char*)startptr + _end * kind;
-	startptr = (char*)startptr + _start * kind;
-	switch (kind) {
-	case AlifUStrKind_::AlifUStr_1Byte_Kind:
-		return ucs1Lib_findMaxChar((const AlifUCS1*)startptr, (const AlifUCS1*)endptr);
-	case AlifUStrKind_::AlifUStr_2Byte_Kind:
-		return ucs2Lib_findMaxChar((const AlifUCS2*)startptr, (const AlifUCS2*)endptr);
-	case AlifUStrKind_::AlifUStr_4Byte_Kind:
-		return ucs4Lib_findMaxChar((const AlifUCS4*)startptr, (const AlifUCS4*)endptr);
-	default:
-		ALIF_UNREACHABLE();
-	}
+	/* المنطق في رست: الفروع الثلاثة (النطاق الكامل، الفارغ، ASCII) واختيار المكتبة.
+	   مُبرهن بتخريب فرع النطاق الكامل (نوع ١): أسقط ٨ برامج قبل النقل بتوزيع ٤/٢/٠/٢. */
+	return (AlifUCS4)alifRustUStr_findMaxChar(_unicode, _start, _end);
 }
 
 static void uStr_adjustMaxChar(AlifObject** _pUStr) { // 2393
@@ -2693,28 +2644,23 @@ AlifIntT alifUStr_fsDecoder(AlifObject* _arg, void* _addr) { // 4138
 
 static AlifIntT uStr_fillUTF8(AlifObject*); // 4164
 
+/* ---- جسور UTF-8: uStr_fillUTF8 ساكنة هنا، والماكروان يُقرآن من موضعهما ---- */
+
+extern "C" int32_t alifRustC_ustrFillUTF8(AlifObject*);
+int32_t alifRustC_ustrFillUTF8(AlifObject* _o) { return (int32_t)uStr_fillUTF8(_o); }
+
+extern "C" int64_t alifRustC_ustrUTF8Length(AlifObject*);
+int64_t alifRustC_ustrUTF8Length(AlifObject* _o) { return (int64_t)ALIFUSTR_UTF8_LENGTH(_o); }
+
+extern "C" const char* alifRustC_ustrUTF8(AlifObject*);
+const char* alifRustC_ustrUTF8(AlifObject* _o) { return ALIFUSTR_UTF8(_o); }
+
+extern "C" const char* alifRustUStr_asUTF8AndSize(AlifObject*, AlifSizeT*); // rust-port/ustr/src/lib.rs
+
 const char* alifUStr_asUTF8AndSize(AlifObject* _uStr, AlifSizeT* _pSize) { // 4167
-	if (!ALIFUSTR_CHECK(_uStr)) {
-		//alifErr_badArgument();
-		if (_pSize) {
-			*_pSize = -1;
-		}
-		return nullptr;
-	}
-
-	if (ALIFUSTR_UTF8(_uStr) == nullptr) {
-		if (uStr_fillUTF8(_uStr) == -1) {
-			if (_pSize) {
-				*_pSize = -1;
-			}
-			return nullptr;
-		}
-	}
-
-	if (_pSize) {
-		*_pSize = ALIFUSTR_UTF8_LENGTH(_uStr);
-	}
-	return ALIFUSTR_UTF8(_uStr);
+	/* المنطق في رست: فحص النوع، وملء UTF-8 عند غيابه، وحجمه.
+	   مُبرهن بتخريب الحجم (-١): أسقط كل برامج الشريحة قبل النقل. */
+	return alifRustUStr_asUTF8AndSize(_uStr, _pSize);
 }
 
 const char* alifUStr_asUTF8(AlifObject* _uStr) { // 4193
