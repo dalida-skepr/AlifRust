@@ -99,14 +99,16 @@ cd linuxBuild
 MAKE_FLAGS="USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1"
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "2" ]; then
 	echo "build-release: stage 2 - freeze"
-	make -j"$(nproc)" freeze_release $MAKE_FLAGS
+	# < /dev/null ليس تجميلًا: make يقرأ stdin الموروث، ولو وصل إلى طرفية أو أنبوب لا ينتهي
+	# يقف عند 0.0% CPU بسجل فارغ بلا خطأ - وهذا يُقرأ خطأً كصندوق بطيء. التجويع ليس بطئًا.
+	make -j"$(nproc)" freeze_release $MAKE_FLAGS < /dev/null
 fi
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	echo "build-release: stage 3 - link"
 	# الحذف هنا لا في أول السكربت: الربط لا يعتمد على أرشيفات رست، فحذف الثنائي
 	# يجبر إعادة ربط. ووضعه في الأول كان يجعل كل إعادة تشغيل تبدأ من الصفر.
 	rm -f build/alif
-	make alif_release $MAKE_FLAGS
+	make alif_release $MAKE_FLAGS < /dev/null
 fi
 
 # إغلاق الربط: كل رمز تطلبه أرشيفات رست يجب أن يكون معرَّفًا داخل ربط هدفه.
