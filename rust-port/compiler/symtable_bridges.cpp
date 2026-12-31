@@ -129,12 +129,50 @@ int64_t alifRustC_symtableVisitDictComp(void* _st, void* _e) {
 // تسلسلات ASDL: قراءتها من رست تحتاج `size` و`typedElements[i]`، والماكروان في
 // AlifCore_ASDL.h. الجسران هنا يُبقيان معرفة الشكل في ++C حيث الماكرو، بدل حساب
 // إزاحات في رست تنحرف مع أول تغيير في الترويسة.
+// أغلفة ماكروات الملف (تُعرَّف في نهاية SymTable.cpp): التكرار والموقع. الجسم
+// المنقول يستدعي هذه، فتبقى معرفة الماكرو في ++C.
+AlifIntT _alifSymtable_enterRecursive(AlifSymTable*);
+void _alifSymtable_leaveRecursive(AlifSymTable*);
+AlifIntT _alifSymtable_addDefAt(AlifSymTable*, AlifObject*, AlifIntT, void*);
+AlifIntT _alifSymtable_checkNameAt(AlifSymTable*, AlifObject*, void*, ExprContext_);
+AlifIntT _alifSymtable_enterBlockAt(AlifSymTable*, AlifObject*, BlockType_, void*);
+AlifSTEntryObject* _alifSymtable_steNewAt(AlifSymTable*, AlifObject*, BlockType_, void*);
+AlifIntT _alifSymtable_recordDirectiveAt(AlifSymTable*, AlifObject*, void*);
+
 int64_t alifRustC_asdlSeqLen(const void* _s) {
 	return (int64_t)ASDL_SEQ_LEN((const ASDLGenericSeq*)_s);
 }
 
 void* alifRustC_asdlSeqGet(const void* _s, int64_t _i) {
 	return (void*)ASDL_SEQ_GETUNTYPED((const ASDLGenericSeq*)_s, _i);
+}
+
+int64_t alifRustC_symtableEnterRecursive(void* _st) {
+	return (int64_t)_alifSymtable_enterRecursive((AlifSymTable*)_st);
+}
+
+void alifRustC_symtableLeaveRecursive(void* _st) {
+	_alifSymtable_leaveRecursive((AlifSymTable*)_st);
+}
+
+int64_t alifRustC_symtableAddDefAt(void* _st, void* _name, int64_t _flag, void* _node) {
+	return (int64_t)_alifSymtable_addDefAt((AlifSymTable*)_st, (AlifObject*)_name, (AlifIntT)_flag, _node);
+}
+
+int64_t alifRustC_symtableCheckNameAt(void* _st, void* _name, void* _node, int64_t _ctx) {
+	return (int64_t)_alifSymtable_checkNameAt((AlifSymTable*)_st, (AlifObject*)_name, _node, (ExprContext_)_ctx);
+}
+
+int64_t alifRustC_symtableEnterBlockAt(void* _st, void* _name, int64_t _block, void* _node) {
+	return (int64_t)_alifSymtable_enterBlockAt((AlifSymTable*)_st, (AlifObject*)_name, (BlockType_)_block, _node);
+}
+
+void* alifRustC_symtableSteNewAt(void* _st, void* _name, int64_t _block, void* _node) {
+	return (void*)_alifSymtable_steNewAt((AlifSymTable*)_st, (AlifObject*)_name, (BlockType_)_block, _node);
+}
+
+int64_t alifRustC_symtableRecordDirectiveAt(void* _st, void* _name, void* _node) {
+	return (int64_t)_alifSymtable_recordDirectiveAt((AlifSymTable*)_st, (AlifObject*)_name, _node);
 }
 
 } // end extern "C"

@@ -2141,3 +2141,40 @@ error:
 	alifUStrWriter_discard(writer);
 	return nullptr;
 }
+
+// ---------------------------------------------------------------------------
+// مساعدو النقل: أغلفة حول ماكروات الملف نفسه (`ENTER_RECURSIVE`، `LOCATION`)، لأن
+// الماكرو لا يُستدعى من ملف جسور. الجسم المنقول من `visitStmt`/`visitExpr` يستدعي
+// هذه من رست، فتبقى معرفة الماكرو في مكانها ولا تُنسخ في رست.
+// ---------------------------------------------------------------------------
+
+AlifIntT _alifSymtable_enterRecursive(AlifSymTable* _st) {
+	if (++(_st)->recursionDepth > (_st)->recursionLimit) {
+		return 0;
+	}
+	return 1;
+}
+
+void _alifSymtable_leaveRecursive(AlifSymTable* _st) {
+	--(_st)->recursionDepth;
+}
+
+AlifIntT _alifSymtable_addDefAt(AlifSymTable* _st, AlifObject* _name, AlifIntT _flag, void* _node) {
+	return _alifSymtable_addDef(_st, _name, _flag, LOCATION((ExprTy)_node));
+}
+
+AlifIntT _alifSymtable_checkNameAt(AlifSymTable* _st, AlifObject* _name, void* _node, ExprContext_ _ctx) {
+	return _alifSymtable_checkName(_st, _name, LOCATION((ExprTy)_node), _ctx);
+}
+
+AlifIntT _alifSymtable_enterBlockAt(AlifSymTable* _st, AlifObject* _name, BlockType_ _block, void* _node) {
+	return _alifSymtable_enterBlock(_st, _name, _block, _node, LOCATION((ExprTy)_node));
+}
+
+AlifSTEntryObject* _alifSymtable_steNewAt(AlifSymTable* _st, AlifObject* _name, BlockType_ _block, void* _node) {
+	return _alifSymtable_steNew(_st, _name, _block, _node, LOCATION((ExprTy)_node));
+}
+
+AlifIntT _alifSymtable_recordDirectiveAt(AlifSymTable* _st, AlifObject* _name, void* _node) {
+	return _alifSymtable_recordDirective(_st, (Identifier)_name, LOCATION((ExprTy)_node));
+}
