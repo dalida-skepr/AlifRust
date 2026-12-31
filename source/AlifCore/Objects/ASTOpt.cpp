@@ -30,6 +30,7 @@ int32_t alifRustRun_astFoldBody(void*, void*, void*);
 int32_t alifRustRun_astFoldKeyword(void*, void*, void*);
 int32_t alifRustRun_astFoldComprehension(void*, void*, void*);
 int32_t alifRustRun_astFoldArguments(void*, void*, void*);
+int32_t alifRustRun_astOptimizeFormat(void*, void*, void*, void*);
 }
 #endif
 
@@ -279,6 +280,25 @@ extern "C" void* alifRustC_astCompIter(void* _c) { return (void*)((Comprehension
 extern "C" void* alifRustC_astCompIfs(void* _c) { return (void*)((ComprehensionTy)_c)->ifs; }
 extern "C" void* alifRustC_astArgsKwDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->kwDefaults; }
 extern "C" void* alifRustC_astArgsDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->defaults; }
+extern "C" uint32_t alifRustC_astUStrCharAt(void* _s, int64_t _i) {
+	return (uint32_t)ALIFUSTR_READ_CHAR((AlifObject*)_s, (AlifSizeT)_i);
+}
+extern "C" void* alifRustC_astUStrSub(void* _s, int64_t _a, int64_t _b) {
+	return (void*)alifUStr_subString((AlifObject*)_s, (AlifSizeT)_a, (AlifSizeT)_b);
+}
+extern "C" void* alifRustC_astUStrReplacePct(void* _s) {
+	return (void*)alifUStr_replace((AlifObject*)_s, &ALIF_STR(DblPercent), ALIF_LATIN1_CHR('%'), -1);
+}
+extern "C" void* alifRustC_astUStrFromAscii(const char* _p) { return (void*)alifUStr_fromString(_p); }
+extern "C" void* alifRustC_astConstantStr(void* _str, void* _m) {
+	return (void*)alifAST_constant((AlifObject*)_str, nullptr, -1, -1, -1, -1, (AlifASTMem*)_m);
+}
+extern "C" void* alifRustC_astFormattedValue(void* _arg, int32_t _spec, void* _fs, void* _m) {
+	ExprTy a = (ExprTy)_arg;
+	return (void*)alifAST_formattedValue(a, _spec, (ExprTy)_fs, a->lineNo, a->colOffset,
+		a->endLineNo, a->endColOffset, (AlifASTMem*)_m);
+}
+extern "C" int32_t alifRustC_astErrOccurred(void) { return alifErr_occurred() ? 1 : 0; }
 extern "C" void* alifRustC_astTupleNew(int64_t _n) { return (void*)alifTuple_new((AlifSizeT)_n); }
 extern "C" void alifRustC_astTupleSetItem(void* _t, int64_t _i, void* _v) { ALIFTUPLE_SET_ITEM((AlifObject*)_t, (AlifSizeT)_i, (AlifObject*)_v); }
 extern "C" void* alifRustC_astFrozenSetNew(void* _t) { return (void*)alifFrozenSet_new((AlifObject*)_t); }
@@ -640,7 +660,8 @@ static ExprTy parse_format(AlifObject* _fmt, AlifSizeT* _ppos,
 	return nullptr;
 }
 
-static AlifIntT optimize_format(ExprTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT optimize_format_cpp(ExprTy _node,
 	AlifObject* _fmt, ASDLExprSeq* _elts, AlifASTMem* _astMem) { // 409
 	AlifSizeT pos = 0;
 	AlifSizeT cnt = 0;
@@ -687,6 +708,15 @@ static AlifIntT optimize_format(ExprTy _node,
 	}
 	COPY_NODE(_node, res);
 	return 1;
+}
+#endif
+
+static AlifIntT optimize_format(ExprTy _node, AlifObject* _fmt, ASDLExprSeq* _elts, AlifASTMem* _astMem) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astOptimizeFormat((void*)_node, (void*)_fmt, (void*)_elts, (void*)_astMem);
+#else
+	return optimize_format_cpp(_node, _fmt, _elts, _astMem);
+#endif
 }
 
 

@@ -930,3 +930,212 @@ pub unsafe extern "C" fn alifRustRun_astFoldArguments(a: P, ctx: P, st: P) -> c_
     }
     fold_seq(alifRustC_astArgsDefaults(a), ctx, st)
 }
+
+
+// ── optimize_format: طيّ f-strings إلى joinedStr ────────────────────────
+const MAXDIGITS: i32 = 3;
+const F_LJUST: i32 = 1;
+const F_SIGN: i32 = 2;
+const F_BLANK: i32 = 4;
+const F_ALT: i32 = 8;
+const F_ZERO: i32 = 16;
+
+extern "C" {
+    fn alifRustC_astUStrCharAt(s: P, i: i64) -> u32;
+    fn alifRustC_astUStrSub(s: P, a: i64, b: i64) -> P;
+    fn alifRustC_astUStrReplacePct(s: P) -> P;
+    fn alifRustC_astUStrFromAscii(p: *const c_char) -> P;
+    fn alifRustC_astConstantStr(s: P, m: P) -> P;
+    fn alifRustC_astFormattedValue(arg: P, spec: i32, fs: P, m: P) -> P;
+    fn alifRustC_astErrOccurred() -> i32;
+}
+
+/// `parse_literal(fmt, &pos, astMem)` — يقرأ مقطع نص ثابت من صيغة `%`.
+unsafe fn parse_literal(fmt: P, pos: &mut i64, ast_mem: P) -> P {
+    let size = alifRustC_astUStrLen(fmt);
+    let start = *pos;
+    let mut p = start;
+    let mut has_percents = 0;
+    while p < size {
+        if alifRustC_astUStrCharAt(fmt, p) != b'%' as u32 {
+            p += 1;
+        } else if p + 1 < size && alifRustC_astUStrCharAt(fmt, p + 1) == b'%' as u32 {
+            has_percents = 1;
+            p += 2;
+        } else {
+            break;
+        }
+    }
+    *pos = p;
+    if p == start {
+        return std::ptr::null_mut();
+    }
+    let mut str_obj = alifRustC_astUStrSub(fmt, start, p);
+    if !str_obj.is_null() && has_percents != 0 {
+        let rep = alifRustC_astUStrReplacePct(str_obj);
+        alifRustC_astDecRef(str_obj);
+        str_obj = rep;
+    }
+    if str_obj.is_null() {
+        return std::ptr::null_mut();
+    }
+    if alifRustC_astMemListAdd(ast_mem, str_obj) < 0 {
+        alifRustC_astDecRef(str_obj);
+        return std::ptr::null_mut();
+    }
+    alifRustC_astConstantStr(str_obj, ast_mem)
+}
+
+/// `simpleFormat_argParse` — يفكّ `[flags][width][.prec]spec`.
+unsafe fn simple_format_arg_parse(fmt: P, pos: &mut i64) -> Option<(i32, i32, i32, i32)> {
+    let len = alifRustC_astUStrLen(fmt);
+    let mut p = *pos;
+    let mut flags = 0i32;
+    let mut width = -1i32;
+    let mut prec = -1i32;
+    macro_rules! nextc {
+        () => {{
+            if p >= len {
+                return None;
+            }
+            let c = alifRustC_astUStrCharAt(fmt, p);
+            p += 1;
+            c
+        }};
+    }
+    let mut ch;
+    loop {
+        ch = nextc!();
+        match ch as u8 {
+            b'-' => flags |= F_LJUST,
+            b'+' => flags |= F_SIGN,
+            b' ' => flags |= F_BLANK,
+            b'#' => flags |= F_ALT,
+            b'0' => flags |= F_ZERO,
+            _ => break,
+        }
+    }
+    if (b'0' as u32) <= ch && ch <= (b'9' as u32) {
+        width = 0;
+        let mut digits = 0;
+        while (b'0' as u32) <= ch && ch <= (b'9' as u32) {
+            width = width * 10 + (ch - b'0' as u32) as i32;
+            ch = nextc!();
+            digits += 1;
+            if digits >= MAXDIGITS {
+                return None;
+            }
+        }
+    }
+    if ch == b'.' as u32 {
+        ch = nextc!();
+        prec = 0;
+        if (b'0' as u32) <= ch && ch <= (b'9' as u32) {
+            let mut digits = 0;
+            while (b'0' as u32) <= ch && ch <= (b'9' as u32) {
+                prec = prec * 10 + (ch - b'0' as u32) as i32;
+                ch = nextc!();
+                digits += 1;
+                if digits >= MAXDIGITS {
+                    return None;
+                }
+            }
+        }
+    }
+    *pos = p;
+    Some((ch as i32, flags, width, prec))
+}
+
+/// `parse_format` — يبني `formattedValue` لوسيط واحد إن كانت الصيغة مدعومة.
+unsafe fn parse_format(fmt: P, pos: &mut i64, arg: P, ast_mem: P) -> P {
+    let (spec, flags, width, prec) = match simple_format_arg_parse(fmt, pos) {
+        Some(v) => v,
+        None => return std::ptr::null_mut(),
+    };
+    if spec == b's' as i32 || spec == b'r' as i32 || spec == b'a' as i32 {
+        let mut buf = [0u8; 8];
+        let mut n = 0usize;
+        if flags & F_LJUST == 0 && width > 0 {
+            buf[n] = b'>';
+            n += 1;
+        }
+        if width >= 0 {
+            for b in format!("{}", width).bytes() {
+                buf[n] = b;
+                n += 1;
+            }
+        }
+        if prec >= 0 {
+            for b in format!(".{}", prec).bytes() {
+                buf[n] = b;
+                n += 1;
+            }
+        }
+        let mut format_spec = std::ptr::null_mut();
+        if n > 0 {
+            buf[n] = 0;
+            let str_obj = alifRustC_astUStrFromAscii(buf.as_ptr() as *const c_char);
+            if str_obj.is_null() {
+                return std::ptr::null_mut();
+            }
+            if alifRustC_astMemListAdd(ast_mem, str_obj) < 0 {
+                alifRustC_astDecRef(str_obj);
+                return std::ptr::null_mut();
+            }
+            format_spec = alifRustC_astConstantStr(str_obj, ast_mem);
+            if format_spec.is_null() {
+                return std::ptr::null_mut();
+            }
+        }
+        return alifRustC_astFormattedValue(arg, spec, format_spec, ast_mem);
+    }
+    std::ptr::null_mut()
+}
+
+/// `optimize_format(node, fmt, elts, astMem)` — يطوي `%`-format ثابتة إلى joinedStr.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_astOptimizeFormat(node: P, fmt: P, elts: P, ast_mem: P) -> c_int {
+    let mut pos: i64 = 0;
+    let mut cnt: i64 = 0;
+    let elts_len = alifRustC_astSeqLen(elts);
+    let seq = alifRustC_astNewExprSeq(elts_len * 2 + 1, ast_mem);
+    if seq.is_null() {
+        return 0;
+    }
+    alifRustC_astSeqSetSize(seq, 0);
+    loop {
+        let lit = parse_literal(fmt, &mut pos, ast_mem);
+        if !lit.is_null() {
+            let sz = alifRustC_astSeqLen(seq);
+            alifRustC_astSeqSet(seq, sz, lit as i64);
+            alifRustC_astSeqSetSize(seq, sz + 1);
+        } else if alifRustC_astErrOccurred() != 0 {
+            return 0;
+        }
+        if pos >= alifRustC_astUStrLen(fmt) {
+            break;
+        }
+        if cnt >= elts_len {
+            return 1;
+        }
+        pos += 1;
+        let expr = parse_format(fmt, &mut pos, alifRustC_astSeqGet(elts, cnt) as P, ast_mem);
+        cnt += 1;
+        if expr.is_null() {
+            return if alifRustC_astErrOccurred() != 0 { 0 } else { 1 };
+        }
+        let sz = alifRustC_astSeqLen(seq);
+        alifRustC_astSeqSet(seq, sz, expr as i64);
+        alifRustC_astSeqSetSize(seq, sz + 1);
+    }
+    if cnt < elts_len {
+        return 1;
+    }
+    let e = node as *mut ExprMirror;
+    let res = alifRustC_astJoinedStr(seq, (*e).lineNo, (*e).colOffset, (*e).endLineNo, (*e).endColOffset, ast_mem);
+    if res.is_null() {
+        return 0;
+    }
+    std::ptr::copy_nonoverlapping(res as *const u8, node as *mut u8, alifRustC_astExprSize() as usize);
+    1
+}
