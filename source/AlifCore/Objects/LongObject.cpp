@@ -3034,29 +3034,16 @@ static AlifObject* long_lShift1(AlifLongObject* _a, AlifSizeT _wordShift, digit 
 	return alifRustLongArith_longLShift1((AlifObject*)_a, _wordShift, (uint32_t)_remShift);
 }
 
+/* `long_lShiftMethod` انتقلت إلى Rust: `alifRustLongArith_longLShiftMethod` في `long_arith.rs`.
+   الشواهد: objnum27_big_shift، 04_bitwise، op06_bits. */
+extern "C" AlifObject* alifRustLongArith_longLShiftMethod(AlifObject* _aa, AlifObject* _bb);
+
+extern "C" void* alifRustC_objects_lShiftBy(void* _o, int64_t _by) {
+	return (void*)long_lShiftInt64((AlifLongObject*)_o, _by);
+}
+
 static AlifObject* long_lShiftMethod(AlifObject* _aa, AlifObject* _bb) { // 5419
-
-	CHECK_BINOP(_aa, _bb);
-	AlifLongObject* a = (AlifLongObject*)_aa;
-	AlifLongObject* b = (AlifLongObject*)_bb;
-
-	if (_alifLong_isNegative(b)) {
-		alifErr_setString(_alifExcValueError_, "عدد الإزاحة سالب");
-		return nullptr;
-	}
-	if (_alifLong_isZero(a)) {
-		return alifLong_fromLong(0);
-	}
-
-	int64_t shiftBy{};
-	if (alifLong_asInt64(_bb, &shiftBy) < 0) {
-		if (alifErr_exceptionMatches(_alifExcOverflowError_)) {
-			alifErr_setString(_alifExcOverflowError_,
-				"إنشاء عدد صحيح مع تمرير الكثير من الأرقام");
-		}
-		return nullptr;
-	}
-	return long_lShiftInt64(a, shiftBy);
+	return alifRustLongArith_longLShiftMethod(_aa, _bb);
 }
 
 static AlifObject* long_lShiftInt64(AlifLongObject* _a, int64_t _shiftby) { // 5439

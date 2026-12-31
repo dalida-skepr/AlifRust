@@ -35,6 +35,7 @@ extern "C" {
     fn alifRustC_objects_exceptionMatchesOverflow() -> AlifIntT;
     fn alifRustC_objects_errClear();
     fn alifRustC_objects_rShiftBy(o: *mut c_void, by: i64) -> *mut c_void;
+    fn alifRustC_objects_lShiftBy(o: *mut c_void, by: i64) -> *mut c_void;
     fn alifRustC_objects_maxStrDigits() -> AlifIntT;
     fn alifRustC_objects_valueError() -> *mut c_void;
     fn alifRustC_objects_errSetString(exc: *mut c_void, msg: *const u8);
@@ -2208,4 +2209,33 @@ pub unsafe extern "C" fn alifRustLongArith_longRShift(aa: *mut c_void, bb: *mut 
         };
     }
     alifRustC_objects_rShiftBy(aa, shift_by)
+}
+
+
+const TOO_MANY_DIGITS_MSG: &[u8] = "إنشاء عدد صحيح مع تمرير الكثير من الأرقام\0".as_bytes();
+
+/// `long_lShiftMethod`: الإزاحة يسارًا، مع كل فروع ++C.
+///
+/// الشواهد: `objnum27_big_shift`، `04_bitwise`، `op06_bits`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longLShiftMethod(aa: *mut c_void, bb: *mut c_void) -> *mut c_void {
+    /* CHECK_BINOP */
+    if alifRustC_objects_isLong(aa) == 0 || alifRustC_objects_isLong(bb) == 0 {
+        return alifRustC_objects_notImplementedBorrowed();
+    }
+    if alifRustC_objects_longIsNegative(bb) != 0 {
+        alifRustC_objects_errSetString(alifRustC_objects_valueError(), NEG_SHIFT_MSG.as_ptr());
+        return core::ptr::null_mut();
+    }
+    if alifRustC_objects_longIsZero(aa) != 0 {
+        return alifRustC_objects_longFromLong(0);
+    }
+    let mut shift_by: i64 = 0;
+    if alifRustC_objects_longAsInt64(bb, &mut shift_by) < 0 {
+        if alifRustC_objects_exceptionMatchesOverflow() != 0 {
+            alifRustC_objects_errSetString(alifRustC_objects_overflowError(), TOO_MANY_DIGITS_MSG.as_ptr());
+        }
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_lShiftBy(aa, shift_by)
 }
