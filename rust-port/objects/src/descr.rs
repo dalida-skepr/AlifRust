@@ -153,3 +153,102 @@ pub unsafe fn layoutMismatch() -> AlifIntT {
     }
     0
 }
+
+// ---- الخاصية (`PropertyObject`) -------------------------------------------
+//
+// `property_name` (DescrObject.cpp:1645) و`property_descrGet` (1659). الشكل مقروء من
+// `DescrObject.h`، والإزاحات تُفحص في `propertyLayoutMismatch` لا تُفترض.
+
+#[repr(C)]
+pub struct AlifPropertyMirror {
+    pub objBase: AlifObjectMirror,
+    pub propGet: *mut c_void,
+    pub propSet: *mut c_void,
+    pub propDel: *mut c_void,
+    pub propDoc: *mut c_void,
+    pub propName: *mut c_void,
+    pub getterDoc: AlifIntT,
+}
+
+extern "C" {
+    fn alifRustC_descr_none() -> *mut c_void;
+    fn alifRustC_descr_getOptionalName(o: *mut c_void, out: *mut *mut c_void) -> AlifIntT;
+    // يأخذ الكائن لا النوع: ALIF_TYPE قراءة حقل، ولا جسر «نوع الكائن» قائم في هذه الحزمة.
+    fn alifRustC_descr_qualNameOf(obj: *mut c_void) -> *mut c_void;
+    fn alifRustC_descr_propertyNoGetter(name: *mut c_void, qualname: *mut c_void);
+    fn alifRustC_descr_callOneArg(func: *mut c_void, arg: *mut c_void) -> *mut c_void;
+    fn alifRustC_descr_propertyLayout(out: *mut usize);
+}
+
+/// `ALIF_XDECREF`: الفراغ لا يُحرَّر.
+#[inline(always)]
+unsafe fn xdecref(o: *mut c_void) {
+    if !o.is_null() {
+        alifRustC_descr_release(o);
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDescr_propertyName(
+    prop: *mut c_void,
+    name: *mut *mut c_void,
+) -> AlifIntT {
+    let p = prop as *mut AlifPropertyMirror;
+    if !(*p).propName.is_null() {
+        *name = alifRustC_objects_newref((*p).propName);
+        return 1;
+    }
+    if (*p).propGet.is_null() {
+        *name = core::ptr::null_mut();
+        return 0;
+    }
+    alifRustC_descr_getOptionalName((*p).propGet, name)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDescr_propertyDescrGet(
+    self_: *mut c_void,
+    obj: *mut c_void,
+    _type: *mut c_void,
+) -> *mut c_void {
+    if obj.is_null() || obj == alifRustC_descr_none() {
+        return alifRustC_objects_newref(self_);
+    }
+    let p = self_ as *mut AlifPropertyMirror;
+    if (*p).propGet.is_null() {
+        let mut propname: *mut c_void = core::ptr::null_mut();
+        if alifRustDescr_propertyName(self_, &mut propname) < 0 {
+            return core::ptr::null_mut();
+        }
+        let qualname = alifRustC_descr_qualNameOf(obj);
+        alifRustC_descr_propertyNoGetter(propname, qualname);
+        xdecref(propname);
+        xdecref(qualname);
+        return core::ptr::null_mut();
+    }
+    alifRustC_descr_callOneArg((*p).propGet, obj)
+}
+
+/// سبعة حقول بعد الرأس: أي إزاحة تنزاح ترجع رقمها، لا تُفترض.
+pub unsafe fn propertyLayoutMismatch() -> AlifIntT {
+    let mut got = [0usize; 8];
+    alifRustC_descr_propertyLayout(got.as_mut_ptr());
+    let want = [
+        core::mem::size_of::<AlifPropertyMirror>(),
+        core::mem::offset_of!(AlifPropertyMirror, objBase),
+        core::mem::offset_of!(AlifPropertyMirror, propGet),
+        core::mem::offset_of!(AlifPropertyMirror, propSet),
+        core::mem::offset_of!(AlifPropertyMirror, propDel),
+        core::mem::offset_of!(AlifPropertyMirror, propDoc),
+        core::mem::offset_of!(AlifPropertyMirror, propName),
+        core::mem::offset_of!(AlifPropertyMirror, getterDoc),
+    ];
+    let mut i = 0;
+    while i < 8 {
+        if got[i] != want[i] {
+            return (i as AlifIntT) + 1;
+        }
+        i += 1;
+    }
+    0
+}

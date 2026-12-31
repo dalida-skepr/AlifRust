@@ -2758,6 +2758,12 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     if descrBad != 0 {
         return descrBad + 220;
     }
+
+    // The property descriptor shape.
+    let propBad = descr::propertyLayoutMismatch();
+    if propBad != 0 {
+        return propBad + 240;
+    }
     0
 }
 // ---------------------------------------------------------------- the error state
