@@ -8346,3 +8346,33 @@ class Arg { Identifier arg; ExprTy annotation; String typeComment;
 تكرر مرتين في يوم واحد (`visitArguments`، `visitKeyword`): حذف جسر بـregex يمسك سطر التوقيع ويترك جسمه وقوس إغلاقه، فيصير `symtable_bridges.cpp` غير قابل للتصريف (`expected declaration before '}' token`).
 
 **القاعدة:** الحذف بمرساة كاملة - من سطر التوقيع إلى آخر قوس إغلاق، بالنص كما هو. **و`cargo check` لا يمسك هذه الحالة لأن الملف ++C؛ الذي يمسكها التصريف، فالبناء الجزئي (`make` على الكائن) إلزامي بعد أي حذف، لا البناء الكامل فقط.**
+
+## تدقيق ثوابت الزوار المنقولين (مقابل الترويسات، نفس الالتزام)
+
+كل رقم في `symtable.rs` قُرئ من ترويسته هنا، لا من الذاكرة.
+
+| ثابت رست | القيمة | المصدر | تطابق |
+|---|---|---|---|
+| `FUNCTION_BLOCK` | 0 | `AlifCore_SymTable.h:6` `Function_Block` | ✔ |
+| `CLASS_BLOCK` | 1 | نفسها `Class_Block` | ✔ |
+| `TYPE_ALIAS_BLOCK` | 4 | نفسها `Type_Alias_Block` | ✔ |
+| `DEF_GLOBAL` | 1 | `AlifCore_SymTable.h:123` | ✔ |
+| `DEF_LOCAL` | 2 | `:124` | ✔ |
+| `DEF_PARAM` | 4 | `:125` `(2<<1)` | ✔ |
+| `DEF_NONLOCAL` | 8 | `:126` `(2<<2)` | ✔ |
+| `USE` | 16 | `:127` `(2<<3)` | ✔ |
+| `DEF_IMPORT` | 128 | `:129` `(2<<6)` | ✔ |
+| `DEF_ANNOT` | 256 | `:130` `(2<<7)` | ✔ |
+| `CTX_LOAD` | 1 | `AlifCore_AST.h:15` `Load = 1` | ✔ |
+
+`StmtK_` (`AlifCore_AST.h:142`): ١٨ ثابتًا في رست، كلها مطابقة
+(ClassDef 1, FunctionDef 2, Return 4, Delete 5, Assign 6, TypeAlias 7, AugAssign 8,
+For 9, While 11, If 12, With 13, Raise 15, Try 16, TryStar 17, Import 18,
+ImportFrom 19, Expr 20, Global 24, Nonlocal 25).
+
+`ExprK_` (`AlifCore_AST.h:312`): ٢٤ ثابتًا، كلها مطابقة
+(BoolOp 1 … Slice 27، بلا فجوة ولا إزاحة).
+
+**القاعدة العملية:** الأرقام الثلاثة التي كانت خاطئة في `main` (`DEF_IMPORT`, `DEF_ANNOT`)
+لم تُكشف ببوابة ولا بانهيار. أي ثابت جديد يُقرأ من ترويسته في نفس الالتزام،
+والجدول أعلاه هو مرجع المقارنة لا مصدره.
