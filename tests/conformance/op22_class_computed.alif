@@ -1,0 +1,13 @@
+# A constructor taking a computed small int and a 2^70 integer, a method summing them,
+# then the same attribute overwritten with a float zero.
+صنف نقطة:
+	دالة __تهيئة__(هذا, س, ص):
+		هذا.س = س
+		هذا.ص = ص
+	دالة مجموع(هذا):
+		ارجع هذا.س + هذا.ص
+ن = نقطة(2+1, 2 ^ 70)
+اطبع(ن.س, ن.ص)
+اطبع(ن.مجموع())
+ن.س = 0.0
+اطبع(ن.مجموع())

@@ -1,0 +1,9 @@
+# A class attribute mutated through an instance with a computed int, a float zero and a
+# 2^70 integer: the third promotes the stored value to a float.
+صنف عداد:
+	قيمة = 0
+	دالة زد(نفسه, خطوة):
+		نفسه.قيمة = نفسه.قيمة + خطوة
+		ارجع نفسه.قيمة
+ع = عداد()
+اطبع(ع.زد(2+1), ع.زد(0.0), ع.زد(2 ^ 70))
