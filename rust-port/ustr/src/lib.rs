@@ -88,6 +88,11 @@ extern "C" {
 
     // ---- الضم (join) ----
     fn alifRustC_ustrCheckExact(o: P) -> i32;
+    fn alifRustC_ustrNewRef(o: P) -> P;
+    fn alifRustC_ustrCopy(o: P) -> P;
+    fn alifRustC_ustrEncodeFSDefault(o: P) -> P;
+    fn alifRustC_bytesSize(o: P) -> i64;
+    fn alifRustC_bytesData(o: P) -> *const c_char;
     fn alifRustC_ustrFromOrdinal(ordinal: i32) -> P;
     fn alifRustC_incref(o: P);
     fn alifRustC_xdecref(o: P);
@@ -774,6 +779,58 @@ pub unsafe extern "C" fn alifRustUStr_repr(s: P) -> P {
 ///
 /// ثوابت `ALIF_LT..ALIF_GE` تُقرأ من الجسر لا تُنسخ هنا: نسخها يعني ثابتين يفترقان.
 /// الإثبات: تخريب فرع «النص يساوي نفسه» (نوع ١) أسقط ٧ برامج قبل النقل بتوزيع ١/٣/٢/١.
+
+/// `alifUStr_fromObject`: النص التام يُعاد بمرجع جديد، والنص الفرعي يُنسخ نصًا تامًا،
+/// وغيرهما `عدم` بلا استثناء (العيب d19: النداء في `+` لا يفحص `عدم`).
+///
+/// الإثبات: تخريب فرع النص التام (إرجاع `عدم`) أسقط ١٨ برنامجًا قبل النقل،
+/// بتوزيع ٣/٦/٥/٤ على الشرائح الأربع.
+
+/// `alifUStr_fsConverter`: محوّل المسار إلى بايتات لنوع `تبادل.ملف`.
+///
+/// القرار هنا: رفض المحوّل الفارغ، ورفض المسار الذي يحتوي بايت صفر مضمَّنًا.
+/// **لا استثناء عند الرفض** - هذا سلوك المرجع بالحرف: رسالة الخطأ معلَّقة في ++C،
+/// والمفسّر يخترع «قام بالإرجاع بدون ضبط خطأ». التكافؤ أولى من إصلاح العيب هنا.
+///
+/// الإثبات: تخريب فرع الفشل أسقط `fsconv01_null_path` بالاسم (شريحة ٣) قبل النقل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fsConverter(arg: P, addr: *mut *mut c_void) -> i32 {
+    let slot = addr as *mut P;
+    if arg.is_null() {
+        let old = *slot;
+        if !old.is_null() {
+            alifRustC_ustrDecRef(old);
+        }
+        *slot = null_mut();
+        return 1;
+    }
+    let output = alifRustC_ustrEncodeFSDefault(arg);
+    if output.is_null() {
+        return 0;
+    }
+    let size = alifRustC_bytesSize(output);
+    let data = alifRustC_bytesData(output);
+    let len = core::ffi::CStr::from_ptr(data).to_bytes().len() as i64;
+    if size != len {
+        /* بايت صفر مضمَّن: رسالة ++C معلَّقة، فتُترك هنا أيضًا - تكافؤ لا إصلاح. */
+        alifRustC_ustrDecRef(output);
+        return 0;
+    }
+    *slot = output;
+    0x20000
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fromObject(o: P) -> P {
+    if alifRustC_ustrCheckExact(o) != 0 {
+        return alifRustC_ustrNewRef(o);
+    }
+    if alifRustC_ustrCheck(o) != 0 {
+        return alifRustC_ustrCopy(o);
+    }
+    null_mut()
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustUStr_richCompare(left: P, right: P, op: i32) -> P {
     let mut ops = [0i32; 6];

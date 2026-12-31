@@ -97,11 +97,32 @@ extern "C" void* alifRustAST_continue(int a0, int a1, int a2, int a3, void* a4) 
 extern "C" void* alifRustAST_boolOp(int a0, void* a1, int a2, int a3, int a4, int a5, void* a6) {
     return (void*)alifAST_boolOp((BoolOp_)a0, (ASDLExprSeq*)a1, a2, a3, a4, a5, (AlifASTMem*)a6);
 }
-extern "C" void* alifRustAST_binOp(void* a0, int a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
-    return (void*)alifAST_binOp((ExprTy)a0, (Operator_)a1, (ExprTy)a2, a3, a4, a5, a6, (AlifASTMem*)a7);
+/* التخطيط يبقى في ++C: تخصيص عقدة BinOp وكتابة حقولها. القرار (الفحوص والعامل)
+   في رست - انظر alifRustAST_binOp في parser/src/lib.rs. */
+extern "C" void* alifRustC_astNewBinOp(int a0, void* a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
+    ExprTy p_ = (ExprTy)alifASTMem_malloc((AlifASTMem*)a7, sizeof(*p_));
+    if (!p_) return nullptr;
+    p_->type = BinOpK;
+    p_->V.binOp.left = (ExprTy)a1;
+    p_->V.binOp.op = (Operator_)a0;
+    p_->V.binOp.right = (ExprTy)a2;
+    p_->lineNo = a3;
+    p_->colOffset = a4;
+    p_->endLineNo = a5;
+    p_->endColOffset = a6;
+    return p_;
 }
-extern "C" void* alifRustAST_unaryOp(int a0, void* a1, int a2, int a3, int a4, int a5, void* a6) {
-    return (void*)alifAST_unaryOp((UnaryOp_)a0, (ExprTy)a1, a2, a3, a4, a5, (AlifASTMem*)a6);
+extern "C" void* alifRustC_astNewUnaryOp(int a0, void* a1, int a2, int a3, int a4, int a5, void* a6) {
+    ExprTy p_ = (ExprTy)alifASTMem_malloc((AlifASTMem*)a6, sizeof(*p_));
+    if (!p_) return nullptr;
+    p_->type = UnaryOpK;
+    p_->V.unaryOp.op = (UnaryOp_)a0;
+    p_->V.unaryOp.operand = (ExprTy)a1;
+    p_->lineNo = a2;
+    p_->colOffset = a3;
+    p_->endLineNo = a4;
+    p_->endColOffset = a5;
+    return p_;
 }
 extern "C" void* alifRustAST_ifExpr(void* a0, void* a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
     return (void*)alifAST_ifExpr((ExprTy)a0, (ExprTy)a1, (ExprTy)a2, a3, a4, a5, a6, (AlifASTMem*)a7);
