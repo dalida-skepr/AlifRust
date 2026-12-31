@@ -9,6 +9,7 @@
 #ifdef ALIF_RUST_RUNTIME
 extern "C" {
 int32_t alifRustRun_cfgStackDepth(void*);
+int32_t alifRustRun_cfgNormalizeJumps(void*);
 }
 #endif
 
@@ -412,7 +413,8 @@ static AlifIntT normalizeJumps_inBlock(CFGBuilder* _g, BasicBlock* _b) { // 540
 
 
 
-static AlifIntT normalize_jumps(CFGBuilder* _g) { // 590
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT normalize_jumps_cpp(CFGBuilder* _g) { // 590
 	BasicBlock* entryBlock = _g->entryBlock;
 	for (BasicBlock* b = entryBlock; b != nullptr; b = b->next) {
 		b->visited = 0;
@@ -423,6 +425,34 @@ static AlifIntT normalize_jumps(CFGBuilder* _g) { // 590
 	}
 	return SUCCESS;
 }
+#endif
+
+static AlifIntT normalize_jumps(CFGBuilder* _g) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgNormalizeJumps((void*)_g);
+#else
+	return normalize_jumps_cpp(_g);
+#endif
+}
+
+extern "C" void* alifRustC_cfgLastInstr(void* _b) { return (void*)basicBlock_lastInstr((const BasicBlock*)_b); }
+extern "C" int32_t alifRustC_cfgIsJumpInstr(void* _i) { return is_jump((CFGInstr*)_i) ? 1 : 0; }
+extern "C" void* alifRustC_cfgNewBlock(void* _g) { return (void*)cfgBuilder_newBlock((CFGBuilder*)_g); }
+extern "C" int32_t alifRustC_cfgAddJumpLoc(void* _b, int32_t _op, void* _t, void* _src) {
+	return basicBlock_addJump((BasicBlock*)_b, _op, (BasicBlock*)_t, ((CFGInstr*)_src)->loc);
+}
+extern "C" int32_t alifRustC_cfgVisited(void* _b) { return ((BasicBlock*)_b)->visited; }
+extern "C" void alifRustC_cfgSetVisited(void* _b, int32_t _v) { ((BasicBlock*)_b)->visited = _v; }
+extern "C" int32_t alifRustC_cfgCold(void* _b) { return ((BasicBlock*)_b)->cold; }
+extern "C" void alifRustC_cfgSetCold(void* _b, int32_t _v) { ((BasicBlock*)_b)->cold = _v; }
+extern "C" void alifRustC_cfgSetNext(void* _b, void* _n) { ((BasicBlock*)_b)->next = (BasicBlock*)_n; }
+extern "C" void alifRustC_cfgSetOpcode(void* _i, int32_t _op) { ((CFGInstr*)_i)->opcode = _op; }
+extern "C" void alifRustC_cfgSetTarget(void* _i, void* _t) { ((CFGInstr*)_i)->target = (BasicBlock*)_t; }
+extern "C" int32_t alifRustC_cfgOpPopJumpIfNotNone(void) { return POP_JUMP_IF_NOT_NONE; }
+extern "C" int32_t alifRustC_cfgOpPopJumpIfNone(void) { return POP_JUMP_IF_NONE; }
+extern "C" int32_t alifRustC_cfgOpPopJumpIfFalse(void) { return POP_JUMP_IF_FALSE; }
+extern "C" int32_t alifRustC_cfgOpPopJumpIfTrue(void) { return POP_JUMP_IF_TRUE; }
+extern "C" int32_t alifRustC_cfgOpJump(void) { return JUMP; }
 
 
 static AlifIntT check_cfg(CFGBuilder* _g) { // 605

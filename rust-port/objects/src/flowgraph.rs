@@ -118,3 +118,87 @@ pub unsafe extern "C" fn alifRustRun_cfgStackDepth(g: P) -> c_int {
 
 #[allow(dead_code)]
 fn _unused(_: *const c_char) {}
+
+
+// ── normalize_jumps: قلب القفزات الشرطية الراجعة إلى أمامية ──────────────
+extern "C" {
+    fn alifRustC_cfgLastInstr(b: P) -> P;
+    fn alifRustC_cfgIsJumpInstr(i: P) -> i32;
+    fn alifRustC_cfgNewBlock(g: P) -> P;
+    fn alifRustC_cfgAddJumpLoc(b: P, op: i32, t: P, src: P) -> i32;
+    fn alifRustC_cfgVisited(b: P) -> i32;
+    fn alifRustC_cfgSetVisited(b: P, v: i32);
+    fn alifRustC_cfgCold(b: P) -> i32;
+    fn alifRustC_cfgSetCold(b: P, v: i32);
+    fn alifRustC_cfgSetNext(b: P, n: P);
+    fn alifRustC_cfgSetOpcode(i: P, op: i32);
+    fn alifRustC_cfgSetTarget(i: P, t: P);
+    fn alifRustC_cfgOpPopJumpIfNotNone() -> i32;
+    fn alifRustC_cfgOpPopJumpIfNone() -> i32;
+    fn alifRustC_cfgOpPopJumpIfFalse() -> i32;
+    fn alifRustC_cfgOpPopJumpIfTrue() -> i32;
+    fn alifRustC_cfgOpJump() -> i32;
+}
+
+const SUCCESS: c_int = 0;
+
+/// `normalizeJumps_inBlock` — يحوّل القفزة الشرطية الراجعة إلى شرطية أمامية
+/// تليها قفزة مطلقة، فيبقى مسار التنفيذ نفسه ويصير الرسم البياني قابلًا للتحليل.
+unsafe fn normalize_jumps_in_block(g: P, b: P) -> c_int {
+    let last = alifRustC_cfgLastInstr(b);
+    if last.is_null()
+        || alifRustC_cfgIsJumpInstr(last) == 0
+        || alifRustC_cfgIsUncondJump(alifRustC_cfgOpcode(last)) != 0
+    {
+        return SUCCESS;
+    }
+    let target = alifRustC_cfgTarget(last);
+    if alifRustC_cfgVisited(target) == 0 {
+        return SUCCESS;
+    }
+    let op = alifRustC_cfgOpcode(last);
+    let reversed = if op == alifRustC_cfgOpPopJumpIfNotNone() {
+        alifRustC_cfgOpPopJumpIfNone()
+    } else if op == alifRustC_cfgOpPopJumpIfNone() {
+        alifRustC_cfgOpPopJumpIfNotNone()
+    } else if op == alifRustC_cfgOpPopJumpIfFalse() {
+        alifRustC_cfgOpPopJumpIfTrue()
+    } else if op == alifRustC_cfgOpPopJumpIfTrue() {
+        alifRustC_cfgOpPopJumpIfFalse()
+    } else {
+        0
+    };
+    let backwards = alifRustC_cfgNewBlock(g);
+    if backwards.is_null() {
+        return ERROR;
+    }
+    if alifRustC_cfgAddJumpLoc(backwards, alifRustC_cfgOpJump(), target, last) < 0 {
+        return ERROR;
+    }
+    alifRustC_cfgSetOpcode(last, reversed);
+    alifRustC_cfgSetTarget(last, alifRustC_cfgNext(b));
+    alifRustC_cfgSetCold(backwards, alifRustC_cfgCold(b));
+    alifRustC_cfgSetNext(backwards, alifRustC_cfgNext(b));
+    alifRustC_cfgSetNext(b, backwards);
+    SUCCESS
+}
+
+/// `normalize_jumps(cfg)` — يمسح الكتل مرتين: تصفير `visited` ثم التطبيع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgNormalizeJumps(g: P) -> c_int {
+    let entry = alifRustC_cfgEntryBlock(g);
+    let mut b = entry;
+    while !b.is_null() {
+        alifRustC_cfgSetVisited(b, 0);
+        b = alifRustC_cfgNext(b);
+    }
+    let mut b = entry;
+    while !b.is_null() {
+        alifRustC_cfgSetVisited(b, 1);
+        if normalize_jumps_in_block(g, b) < 0 {
+            return ERROR;
+        }
+        b = alifRustC_cfgNext(b);
+    }
+    SUCCESS
+}
