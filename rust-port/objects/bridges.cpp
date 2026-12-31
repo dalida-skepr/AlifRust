@@ -793,3 +793,93 @@ extern "C" {
 	AlifObject* alifRustC_objects_boolFromLong(AlifIntT _v) { return alifBool_fromLong(_v); }
 	AlifObject* alifRustC_objects_notImplemented() { return ALIF_NOTIMPLEMENTED; }
 }
+
+// ---- bytes: the constructor's bridges ----------------------------------------
+//
+// `_alifBytes_fromSize` and `bytes_subTypeNew` are statics in BytesObject.cpp, so
+// their bodies live there next to the statics; this side only declares and calls.
+
+extern "C" {
+	AlifIntT _alifBytes_fromSizeForRust(AlifObject**, AlifSizeT, AlifIntT);
+	AlifIntT _alifBytes_subTypeNewForRust(AlifObject**, AlifObject*, AlifObject*);
+
+	AlifObject* alifRustC_objects_lookupBytesDunder(AlifObject* _x) {
+		return _alifObject_lookupSpecial(_x, &ALIF_STR(__bytes__));
+	}
+	AlifObject* alifRustC_objects_ustrAsEncodedString(AlifObject* _s, const char* _enc,
+			const char* _err) {
+		return alifUStr_asEncodedString(_s, _enc, _err);
+	}
+	AlifObject* alifRustC_objects_bytesType() { return (AlifObject*)&_alifBytesType_; }
+	AlifSizeT alifRustC_objects_asSizeTWithExc(AlifObject* _o, AlifObject* _exc) {
+		return alifNumber_asSizeT(_o, _exc);
+	}
+	AlifObject* alifRustC_objects_bytesFromObject(AlifObject* _x) {
+		return alifBytes_fromObject(_x);
+	}
+	AlifObject* alifRustC_objects_bytesFromSize(AlifSizeT _n, AlifIntT _calloc) {
+		AlifObject* _out = nullptr;
+		if (_alifBytes_fromSizeForRust(&_out, _n, _calloc) < 0) return nullptr;
+		return _out;
+	}
+	AlifObject* alifRustC_objects_bytesSubtypeNew(AlifObject* _t, AlifObject* _b) {
+		AlifObject* _out = _b;
+		if (_alifBytes_subTypeNewForRust(&_out, _t, _b) < 0) return nullptr;
+		return _out;
+	}
+	// ALIF_SETREF: assign and drop the old reference.
+	void alifRustC_objects_replaceRef(AlifObject** _slot, AlifObject* _v) {
+		AlifObject* _old = *_slot;
+		*_slot = _v;
+		ALIF_XDECREF(_old);
+	}
+	void alifRustC_objects_bytesNewError(AlifIntT _which) {
+		switch (_which) {
+		case 0: alifErr_setString(_alifExcTypeError_, "ترميز بدون وسيط نصي"); break;
+		case 1: alifErr_setString(_alifExcTypeError_, "اخطاء بدون وسيط نصي"); break;
+		case 2: alifErr_setString(_alifExcTypeError_, "وسيط نصي بدون ترميز"); break;
+		default: alifErr_setString(_alifExcValueError_, "عد بالسالب"); break;
+		}
+	}
+	void alifRustC_objects_bytesDunderError(AlifObject* _o) {
+		alifErr_format(_alifExcTypeError_,
+			"__ثمانيات__ ارجعت ليس-ثمانيات (نوع %.200s)", ALIF_TYPE(_o)->name);
+	}
+}
+
+// ---- bytes: the writer, behind an opaque handle ------------------------------
+//
+// `AlifBytesWriter` carries a 512-byte small buffer, so its layout stays here and
+// Rust only ever holds a pointer. Allocation is on the heap, not the stack, because
+// the writer has to outlive the calls that fill it.
+
+extern "C" {
+	void* alifRustC_objects_bytesWriterNew() {
+		return (void*)new AlifBytesWriter{};
+	}
+	void alifRustC_objects_bytesWriterFree(void* _w) {
+		delete (AlifBytesWriter*)_w;
+	}
+	char* alifRustC_objects_bytesWriterAlloc(void* _w, AlifSizeT _n) {
+		return (char*)_alifBytesWriter_alloc((AlifBytesWriter*)_w, _n);
+	}
+	char* alifRustC_objects_bytesWriterResize(void* _w, char* _p, AlifSizeT _n) {
+		return (char*)_alifBytesWriter_resize((AlifBytesWriter*)_w, _p, _n);
+	}
+	AlifSizeT alifRustC_objects_bytesWriterAllocated(void* _w) {
+		return ((AlifBytesWriter*)_w)->allocated;
+	}
+	void alifRustC_objects_bytesWriterSetOverAllocate(void* _w, AlifIntT _v) {
+		((AlifBytesWriter*)_w)->overAllocate = _v;
+	}
+	AlifObject* alifRustC_objects_bytesWriterFinish(void* _w, char* _p) {
+		return _alifBytesWriter_finish((AlifBytesWriter*)_w, _p);
+	}
+	void alifRustC_objects_bytesWriterDealloc(void* _w) {
+		_alifBytesWriter_dealloc((AlifBytesWriter*)_w);
+	}
+	AlifSizeT alifRustC_objects_listSize(AlifObject* _o) { return ALIFLIST_GET_SIZE(_o); }
+	AlifObject* alifRustC_objects_listItem(AlifObject* _o, AlifSizeT _i) {
+		return ALIFLIST_GET_ITEM(_o, _i);
+	}
+}
