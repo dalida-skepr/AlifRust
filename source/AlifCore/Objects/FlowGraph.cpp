@@ -13,6 +13,7 @@ int32_t alifRustRun_cfgNormalizeJumps(void*);
 int32_t alifRustRun_cfgLabelExceptTargets(void*);
 int32_t alifRustRun_cfgRemoveUnreachable(void*);
 int32_t alifRustRun_cfgRemoveRedundantNops(void*);
+int32_t alifRustRun_cfgRemoveNopsAndPairs(void*);
 }
 #endif
 
@@ -1014,7 +1015,8 @@ extern "C" void* alifRustC_cfgNextNonEmpty(void* _b) { return (void*)next_nonemp
 extern "C" int32_t alifRustC_cfgNoLocationLine(void) { return _noLocation_.lineNo; }
 
 
-static AlifIntT remove_redundantNopsAndPairs(BasicBlock* _entryBlock) { // 1112
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT remove_redundantNopsAndPairs_cpp(BasicBlock* _entryBlock) { // 1112
 	bool done = false;
 
 	while (!done) {
@@ -1055,6 +1057,21 @@ static AlifIntT remove_redundantNopsAndPairs(BasicBlock* _entryBlock) { // 1112
 	}
 	return SUCCESS;
 }
+#endif
+
+static AlifIntT remove_redundantNopsAndPairs(BasicBlock* _entryBlock) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgRemoveNopsAndPairs((void*)_entryBlock);
+#else
+	return remove_redundantNopsAndPairs_cpp(_entryBlock);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgIsLabel(void* _b) { return IS_LABEL(((BasicBlock*)_b)->label) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgOpPopTop(void) { return POP_TOP; }
+extern "C" int32_t alifRustC_cfgOpLoadConst(void) { return LOAD_CONST; }
+extern "C" int32_t alifRustC_cfgOpLoadSmallInt(void) { return LOAD_SMALL_INT; }
+extern "C" int32_t alifRustC_cfgOpCopy(void) { return COPY; }
 
 
 

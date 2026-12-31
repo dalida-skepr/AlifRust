@@ -499,3 +499,72 @@ pub unsafe extern "C" fn alifRustRun_cfgRemoveRedundantNops(g: P) -> c_int {
     }
     changes
 }
+
+
+// ── remove_redundantNopsAndPairs: أزواج «حمّل ثم اطرح» تصير NOP ──────────
+extern "C" {
+    fn alifRustC_cfgIsLabel(b: P) -> i32;
+    fn alifRustC_cfgOpPopTop() -> i32;
+    fn alifRustC_cfgOpLoadConst() -> i32;
+    fn alifRustC_cfgOpLoadSmallInt() -> i32;
+    fn alifRustC_cfgOpCopy() -> i32;
+}
+
+/// `remove_redundantNopsAndPairs(entry)` — يكرّر حتى لا يبقى تغيير: يضغط كل
+/// كتلة، ثم يحوّل كل زوج «تحميل قيمة ثم طرحها» إلى NOP. الزوج لا يُعبر حدّ
+/// كتلة هي هدف قفزة، ولا يُعبر قفزة أو كتلة بلا سقوط.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgRemoveNopsAndPairs(entry: P) -> c_int {
+    let nop = alifRustC_cfgOpNop();
+    let pop_top = alifRustC_cfgOpPopTop();
+    let load_const = alifRustC_cfgOpLoadConst();
+    let load_small_int = alifRustC_cfgOpLoadSmallInt();
+    let copy = alifRustC_cfgOpCopy();
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let mut done = false;
+    while !done {
+        done = true;
+        let mut prev_instr: P = core::ptr::null_mut();
+        let mut instr: P = core::ptr::null_mut();
+        let mut b = entry;
+        while !b.is_null() {
+            if basic_block_remove_redundant_nops(b) == ERROR {
+                return ERROR;
+            }
+            if alifRustC_cfgIsLabel(b) != 0 {
+                instr = core::ptr::null_mut();
+            }
+            let base = alifRustC_cfgInstr(b);
+            let used = alifRustC_cfgIUsed(b);
+            let mut i: i32 = 0;
+            while i < used {
+                prev_instr = instr;
+                instr = base.offset((i as isize) * isz);
+                let prev_op = if prev_instr.is_null() { 0 } else { alifRustC_cfgOpcode(prev_instr) };
+                let prev_arg = if prev_instr.is_null() { 0 } else { alifRustC_cfgOparg(prev_instr) };
+                let op = alifRustC_cfgOpcode(instr);
+                let mut redundant = false;
+                if op == pop_top {
+                    if prev_op == load_const || prev_op == load_small_int {
+                        redundant = true;
+                    } else if prev_op == copy && prev_arg == 1 {
+                        redundant = true;
+                    }
+                }
+                if redundant {
+                    alifRustC_cfgSetOp0(prev_instr, nop);
+                    alifRustC_cfgSetOp0(instr, nop);
+                    done = false;
+                }
+                i += 1;
+            }
+            if (!instr.is_null() && alifRustC_cfgIsJumpInstr(instr) != 0)
+                || alifRustC_cfgBbHasFallthrough(b) == 0
+            {
+                instr = core::ptr::null_mut();
+            }
+            b = alifRustC_cfgNext(b);
+        }
+    }
+    SUCCESS
+}
