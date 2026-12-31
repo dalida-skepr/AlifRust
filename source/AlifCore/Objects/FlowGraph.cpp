@@ -20,6 +20,7 @@ int32_t alifRustRun_cfgJumpThread(void*, void*, void*, int32_t);
 int32_t alifRustRun_cfgLoadsConst(int32_t);
 void* alifRustRun_cfgGetConstValue(int32_t, int32_t, void*);
 int32_t alifRustRun_cfgAddConst(void*, void*, void*);
+int32_t alifRustRun_cfgSwaptimize(void*, void*);
 }
 #endif
 
@@ -1354,7 +1355,8 @@ static AlifIntT foldTuple_onConstants(AlifObject* _constCache,
 #define VISITED (-1) // 1379
 
 
-static AlifIntT swaptimize(BasicBlock* _block, AlifIntT* _ix) { // 1383
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT swaptimize_cpp(BasicBlock* _block, AlifIntT* _ix) { // 1383
 	CFGInstr* instructions = &_block->instr[*_ix];
 
 	AlifIntT depth = instructions[0].oparg;
@@ -1420,6 +1422,19 @@ static AlifIntT swaptimize(BasicBlock* _block, AlifIntT* _ix) { // 1383
 	*_ix += len - 1;
 	return SUCCESS;
 }
+#endif
+
+static AlifIntT swaptimize(BasicBlock* _block, AlifIntT* _ix) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgSwaptimize((void*)_block, (void*)_ix);
+#else
+	return swaptimize_cpp(_block, _ix);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgOpSwap(void) { return SWAP; }
+extern "C" int32_t alifRustC_cfgVisitedMark(void) { return VISITED; }
+extern "C" void* alifRustC_cfgAlloc(int64_t _n) { return alifMem_dataAlloc(_n); }
 
 
 

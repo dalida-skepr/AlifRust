@@ -773,3 +773,100 @@ pub unsafe extern "C" fn alifRustRun_cfgAddConst(new_const: P, consts: P, const_
     alifRustC_cfgDecref(obj);
     index as c_int
 }
+
+
+// ── swaptimize: ضغط سلاسل SWAP إلى الحد الأدنى من التبديلات ─────────────
+extern "C" {
+    fn alifRustC_cfgOpSwap() -> i32;
+    fn alifRustC_cfgVisitedMark() -> i32;
+    fn alifRustC_cfgAlloc(n: i64) -> P;
+}
+
+/// `swaptimize(block, &ix)` — يقرأ سلسلة `SWAP` في الكتلة بدءًا من `ix`، يحاكي
+/// أثرها على ترتيب أعلى `depth` عناصر، ثم يكتب التبديلات اللازمة فقط ويحوّل
+/// الباقي إلى `NOP`. يتقدّم `ix` إلى آخر تعليمة في السلسلة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgSwaptimize(block: P, ix: *mut i32) -> c_int {
+    let instr = alifRustC_cfgInstr(block);
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let base = instr.offset((*ix as isize) * isz);
+    let nop = alifRustC_cfgOpNop();
+    let swap = alifRustC_cfgOpSwap();
+    let visited = alifRustC_cfgVisitedMark();
+    let mut depth = alifRustC_cfgOparg(base);
+    let mut len: i32 = 0;
+    let mut more = false;
+    let limit = alifRustC_cfgIUsed(block) - *ix;
+    loop {
+        len += 1;
+        if len >= limit {
+            break;
+        }
+        let op = alifRustC_cfgOpcode(base.offset((len as isize) * isz));
+        if op == swap {
+            let arg = alifRustC_cfgOparg(base.offset((len as isize) * isz));
+            if arg > depth {
+                depth = arg;
+            }
+            more = true;
+        } else if op != nop {
+            break;
+        }
+    }
+    if !more {
+        return SUCCESS;
+    }
+    let stack = alifRustC_cfgAlloc((depth as i64) * 4) as *mut i32;
+    if stack.is_null() {
+        return ERROR;
+    }
+    let mut i: i32 = 0;
+    while i < depth {
+        *stack.offset(i as isize) = i;
+        i += 1;
+    }
+    i = 0;
+    while i < len {
+        let ins = base.offset((i as isize) * isz);
+        if alifRustC_cfgOpcode(ins) == swap {
+            let oparg = alifRustC_cfgOparg(ins);
+            let top = *stack;
+            *stack = *stack.offset((oparg - 1) as isize);
+            *stack.offset((oparg - 1) as isize) = top;
+        }
+        i += 1;
+    }
+    let mut current = len - 1;
+    i = 0;
+    while i < depth {
+        if *stack.offset(i as isize) == visited || *stack.offset(i as isize) == i {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        loop {
+            if j != 0 {
+                /* الأصل: instructions[current].opcode = SWAP ثم instructions[current--].oparg = j+1
+                   أي أن الخانتين تُكتبان في الموضع نفسه ثم يتقدّم المؤشر. */
+                let ins = base.offset((current as isize) * isz);
+                alifRustC_cfgSetOpcode(ins, swap);
+                alifRustC_cfgSetOparg(ins, j + 1);
+                current -= 1;
+            }
+            if *stack.offset(j as isize) == visited {
+                break;
+            }
+            let next_j = *stack.offset(j as isize);
+            *stack.offset(j as isize) = visited;
+            j = next_j;
+        }
+        i += 1;
+    }
+    while current >= 0 {
+        alifRustC_cfgSetOp0(base.offset((current as isize) * isz), nop);
+        current -= 1;
+    }
+    alifRustC_cfgMemFree(stack as P);
+    *ix += len - 1;
+    SUCCESS
+}
