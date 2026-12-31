@@ -95,6 +95,15 @@ if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-switch-bypass.sh ] && [ -d "$(d
     fi
 fi
 
+# رمز `extern "C"` معرَّف مرتين لا يُنتج خطأ ربط: `-Wl,--allow-multiple-definition`
+# في سطر الربط يختار واحدًا بهدوء. الجديد وحده يُفشل، والقائم في خط الأساس.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-duplicate-symbols.sh ]; then
+    if ! sh scripts/check-duplicate-symbols.sh; then
+        echo "[gate] FAIL: duplicate-symbols guard" >&2
+        exit 1
+    fi
+fi
+
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
 
 # أداة التجميد تُبنى بـtest -x وحده، فتبقى قديمة لو وُجدت: وحدات مجمّدة قديمة
