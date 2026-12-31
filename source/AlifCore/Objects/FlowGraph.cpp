@@ -14,6 +14,7 @@ int32_t alifRustRun_cfgLabelExceptTargets(void*);
 int32_t alifRustRun_cfgRemoveUnreachable(void*);
 int32_t alifRustRun_cfgRemoveRedundantNops(void*);
 int32_t alifRustRun_cfgRemoveNopsAndPairs(void*);
+int32_t alifRustRun_cfgRemoveRedundantJumps(void*);
 }
 #endif
 
@@ -1075,7 +1076,8 @@ extern "C" int32_t alifRustC_cfgOpCopy(void) { return COPY; }
 
 
 
-static AlifIntT remove_redundantJumps(CFGBuilder* _g) { // 1156
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT remove_redundantJumps_cpp(CFGBuilder* _g) { // 1156
 	AlifIntT changes = 0;
 	for (BasicBlock* b = _g->entryBlock; b != nullptr; b = b->next) {
 		CFGInstr* last = basicBlock_lastInstr(b);
@@ -1097,6 +1099,19 @@ static AlifIntT remove_redundantJumps(CFGBuilder* _g) { // 1156
 	}
 
 	return changes;
+}
+#endif
+
+static AlifIntT remove_redundantJumps(CFGBuilder* _g) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgRemoveRedundantJumps((void*)_g);
+#else
+	return remove_redundantJumps_cpp(_g);
+#endif
+}
+
+extern "C" void alifRustC_cfgErrNullJumpTarget(void) {
+	alifErr_setString(_alifExcSystemError_, "قفز إلى وجهة ذات قيمة فارغة");
 }
 
 

@@ -568,3 +568,34 @@ pub unsafe extern "C" fn alifRustRun_cfgRemoveNopsAndPairs(entry: P) -> c_int {
     }
     SUCCESS
 }
+
+
+// ── remove_redundantJumps: قفزة إلى الكتلة التالية تصير NOP ──────────────
+extern "C" {
+    fn alifRustC_cfgErrNullJumpTarget();
+}
+
+/// `remove_redundantJumps(cfg)` — كل قفزة مطلقة هدفها (بعد تخطي الكتل الفارغة)
+/// هو الكتلة التالية نفسها لا تفعل شيئًا، فتصير NOP. يعيد عدد المحذوف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgRemoveRedundantJumps(g: P) -> c_int {
+    let mut changes: c_int = 0;
+    let mut b = alifRustC_cfgEntryBlock(g);
+    while !b.is_null() {
+        let last = alifRustC_cfgLastInstr(b);
+        if !last.is_null() && alifRustC_cfgIsUncondJump(alifRustC_cfgOpcode(last)) != 0 {
+            let jump_target = alifRustC_cfgNextNonEmpty(alifRustC_cfgTarget(last));
+            if jump_target.is_null() {
+                alifRustC_cfgErrNullJumpTarget();
+                return ERROR;
+            }
+            let next = alifRustC_cfgNextNonEmpty(alifRustC_cfgNext(b));
+            if jump_target == next {
+                changes += 1;
+                alifRustC_cfgSetOp0(last, alifRustC_cfgOpNop());
+            }
+        }
+        b = alifRustC_cfgNext(b);
+    }
+    changes
+}
