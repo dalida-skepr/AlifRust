@@ -30,6 +30,30 @@ for a in $(find rust-port -path '*/target/release/*.a' 2>/dev/null); do
 	fi
 done
 
+# كائنات مولَّدة: `X_rustc.o` نسخة من `X.o` بعد `objcopy --redefine-sym`، فلا `.cpp`
+# يقابلها بالاسم، وكانت تخرج من الفحص أعلاه. مقياسها ثلاثة: مصدر `X.cpp`، والكائن
+# الأصلي `X.o`، وقاعدة التوليد (`Makefile`/`Makefile.in`). كائن منها أقدم من أي
+# منهم = بُني من شجرة أخرى، والبوابة تقيس عليه بلا أن تراه.
+for o in $(find linuxBuild/build -name '*_rustc.o' 2>/dev/null); do
+	base=$(basename "$o" _rustc.o)
+	src=$(find source -name "$base.cpp" -print -quit 2>/dev/null)
+	if [ -n "$src" ] && [ "$o" -ot "$src" ]; then
+		echo "stale-objects: $o أقدم من $src" >&2
+		stale=$((stale+1))
+	fi
+	plain=$(find linuxBuild/build/obj -name "$base.o" -print -quit 2>/dev/null)
+	if [ -n "$plain" ] && [ "$o" -ot "$plain" ]; then
+		echo "stale-objects: $o أقدم من $plain" >&2
+		stale=$((stale+1))
+	fi
+	for mk in linuxBuild/Makefile linuxBuild/Makefile.in; do
+		if [ -f "$mk" ] && [ "$o" -ot "$mk" ]; then
+			echo "stale-objects: $o أقدم من $mk" >&2
+			stale=$((stale+1))
+		fi
+	done
+done
+
 tracked=$(git ls-files '*.orig' '*.rej' 2>/dev/null)
 if [ -n "$tracked" ]; then
 	echo "stale-objects: ملفات تعارض متتبَّعة:" >&2
