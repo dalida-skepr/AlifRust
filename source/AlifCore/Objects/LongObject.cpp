@@ -2897,14 +2897,14 @@ static AlifObject* long_invert(AlifObject* _self) { // 5175
 	return (AlifObject*)x;
 }
 
+/* `long_neg` و`long_abs` انتقلوا إلى Rust: `alifRustLongArith_longNeg` و
+   `alifRustLongArith_longAbs` في `long_arith.rs` — نفس المسار المضغوط، ونفس النسخ ثم
+   قلب الإشارة، ونفس `long_long` لغير السالب. الجسمان كانا نسخة ثانية من نفس الحساب. */
+extern "C" AlifObject* alifRustLongArith_longNeg(AlifObject* _v);
+extern "C" AlifObject* alifRustLongArith_longAbs(AlifObject* _v);
+
 static AlifLongObject* long_neg(AlifLongObject* _v) { // 5191
-
-	if (alifLong_isCompact(_v))
-		return _alifLong_fromSTwoDigits(-MEDIUM_VALUE(_v));
-
-	AlifLongObject* z = (AlifLongObject*)_alifLong_copy(_v);
-	if (z != nullptr) _alifLong_flipSign(z);
-	return z;
+	return (AlifLongObject*)alifRustLongArith_longNeg((AlifObject*)_v);
 }
 
 static AlifObject* long_negMethod(AlifObject* _v) { // 5211
@@ -2912,10 +2912,7 @@ static AlifObject* long_negMethod(AlifObject* _v) { // 5211
 }
 
 static AlifLongObject* long_abs(AlifLongObject* _v) { // 5203
-	if (_alifLong_isNegative(_v))
-		return long_neg(_v);
-	else
-		return (AlifLongObject*)long_long((AlifObject*)_v);
+	return (AlifLongObject*)alifRustLongArith_longAbs((AlifObject*)_v);
 }
 
 static AlifObject* long_absMethod(AlifObject* _v) { // 5226
