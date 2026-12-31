@@ -21,6 +21,7 @@ int32_t alifRustRun_cfgLoadsConst(int32_t);
 void* alifRustRun_cfgGetConstValue(int32_t, int32_t, void*);
 int32_t alifRustRun_cfgAddConst(void*, void*, void*);
 int32_t alifRustRun_cfgSwaptimize(void*, void*);
+int32_t alifRustRun_cfgFoldTupleOnConstants(void*, void*, int32_t, void*);
 }
 #endif
 
@@ -1319,7 +1320,8 @@ static AlifIntT add_const(AlifObject* _newConst, AlifObject* _consts, AlifObject
 #endif
 }
 
-static AlifIntT foldTuple_onConstants(AlifObject* _constCache,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT foldTuple_onConstants_cpp(AlifObject* _constCache,
 	CFGInstr* _inst, AlifIntT _n, AlifObject* _consts) { // 1337
 	for (AlifIntT i = 0; i < _n; i++) {
 		if (!loads_const(_inst[i].opcode)) {
@@ -1350,6 +1352,26 @@ static AlifIntT foldTuple_onConstants(AlifObject* _constCache,
 	}
 	INSTR_SET_OP1(&_inst[_n], LOAD_CONST, index);
 	return SUCCESS;
+}
+#endif
+
+static AlifIntT foldTuple_onConstants(AlifObject* _constCache, CFGInstr* _inst,
+	AlifIntT _n, AlifObject* _consts) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgFoldTupleOnConstants((void*)_constCache, (void*)_inst, _n, (void*)_consts);
+#else
+	return foldTuple_onConstants_cpp(_constCache, _inst, _n, _consts);
+#endif
+}
+
+extern "C" void* alifRustC_cfgTupleNew(int32_t _n) { return (void*)alifTuple_new((AlifSizeT)_n); }
+extern "C" void alifRustC_cfgTupleSetItem(void* _t, int32_t _i, void* _v) {
+	ALIFTUPLE_SET_ITEM((AlifObject*)_t, (AlifSizeT)_i, (AlifObject*)_v);
+}
+extern "C" void alifRustC_cfgSetOp1(void* _i, int32_t _op, int32_t _arg) {
+	CFGInstr* ins = (CFGInstr*)_i;
+	ins->opcode = _op;
+	ins->oparg = _arg;
 }
 
 #define VISITED (-1) // 1379

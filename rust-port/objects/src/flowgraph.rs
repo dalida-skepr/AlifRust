@@ -870,3 +870,63 @@ pub unsafe extern "C" fn alifRustRun_cfgSwaptimize(block: P, ix: *mut i32) -> c_
     *ix += len - 1;
     SUCCESS
 }
+
+
+// ── foldTuple_onConstants: سلسلة تحميل ثوابت تصير مترابطة واحدة ─────────
+extern "C" {
+    fn alifRustC_cfgTupleNew(n: i32) -> P;
+    fn alifRustC_cfgTupleSetItem(t: P, i: i32, v: P);
+    fn alifRustC_cfgSetOp1(i: P, op: i32, arg: i32);
+}
+
+/// `foldTuple_onConstants(constCache, inst, n, consts)` — إن كانت `n` تعليمة
+/// متتالية كلها تحمّل ثوابت، تُبنى منها مترابطة واحدة تُضاف إلى قائمة الثوابت،
+/// وتصير التعليمات `NOP` وتُستبدل بتحميل واحد لفهرسها.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgFoldTupleOnConstants(
+    const_cache: P,
+    inst: P,
+    n: i32,
+    consts: P,
+) -> c_int {
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let mut i: i32 = 0;
+    while i < n {
+        if alifRustRun_cfgLoadsConst(alifRustC_cfgOpcode(inst.offset((i as isize) * isz))) == 0 {
+            return SUCCESS;
+        }
+        i += 1;
+    }
+    let newconst = alifRustC_cfgTupleNew(n);
+    if newconst.is_null() {
+        return ERROR;
+    }
+    i = 0;
+    while i < n {
+        let ins = inst.offset((i as isize) * isz);
+        let op = alifRustC_cfgOpcode(ins);
+        let arg = alifRustC_cfgOparg(ins);
+        let constant = alifRustRun_cfgGetConstValue(op, arg, consts);
+        if constant.is_null() {
+            return ERROR;
+        }
+        alifRustC_cfgTupleSetItem(newconst, i, constant);
+        i += 1;
+    }
+    let index = alifRustRun_cfgAddConst(newconst, consts, const_cache);
+    if index < 0 {
+        return ERROR;
+    }
+    let nop = alifRustC_cfgOpNop();
+    i = 0;
+    while i < n {
+        alifRustC_cfgSetOp0(inst.offset((i as isize) * isz), nop);
+        i += 1;
+    }
+    alifRustC_cfgSetOp1(
+        inst.offset((n as isize) * isz),
+        alifRustC_cfgOpLoadConst(),
+        index,
+    );
+    SUCCESS
+}
