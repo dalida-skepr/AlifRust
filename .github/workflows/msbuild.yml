@@ -511,7 +511,10 @@ jobs:
               Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
           }
           $rules = @(
-            @{ why = 'POSIX path (/tmp or /proc)';  re = '/tmp/|/proc/|/dev/' },
+            # حدّ كلمة لا شرطة: `/tmp/` لا تطابق `"/tmp"`، و`objmem02_strdup_paths`
+            # عدّى من الشبكة بهذا الشكل وانهار على ويندوز (تشغيل 52861342198:
+            # ١ فشل من ٩٤٤، وهو الوحيد).
+            @{ why = 'POSIX path (/tmp or /proc)';  re = '/tmp\b|/proc\b|/dev\b' },
             @{ why = 'process or shell invocation'; re = 'شل\(|subprocess|system\(' },
             @{ why = 'working-directory semantics'; re = 'getcwd|chdir' },
             @{ why = 'filesystem open by path';     re = 'افتح\(' },
