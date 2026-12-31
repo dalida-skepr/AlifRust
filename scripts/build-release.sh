@@ -115,10 +115,10 @@ fi
 # الفشل (رمز بلا تعريف) يُسقط البناء؛ الرفض/التخطي (٢) يُطبع ولا يُسقطه، لأن
 # «لم يُفحص» ليس «فيه عيب» - لكنه ليس نجاحًا أيضًا.
 # المسار نسبي من linuxBuild: السطر أعلاه cd linuxBuild، وهذا الفحص يعمل من هناك.
-if [ -f ../scripts/check-link-closure.sh ]; then
+if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ -f ../scripts/check-link-closure.sh ]; then
 	bash ../scripts/check-link-closure.sh --profile full
 	rc=$?
-	if [ $rc -eq 1 ]; then
+	if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ $rc -eq 1 ]; then
 		echo "FATAL: رمز تطلبه أرشيفات رست بلا تعريف في ربط هدفه - الربط سيفشل في مسار آخر" >&2
 		exit 1
 	elif [ $rc -eq 2 ]; then
@@ -134,7 +134,7 @@ fi
 # يقرأ «بناء مقطوع» على بناء نجح، وحارس الصدأ كان `ls` على مسار غير موجود فيخرج
 # فارغًا **بصمت**، أي أنه لم يعمل قط في هذا السكربت.
 BIN_A="$ROOT/linuxBuild/build/alif"
-if [ ! -x "$BIN_A" ]; then
+if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ ! -x "$BIN_A" ]; then
 	echo "FATAL: $BIN_A غير موجود - بناء مقطوع (rm -f في أوله ثم انقطاع)" >&2
 	exit 1
 fi

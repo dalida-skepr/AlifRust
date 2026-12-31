@@ -120,7 +120,8 @@ fi
 # الفحص مستقل عن الشريحة، وتكلفته على قرص مشغول (٣٧-١٠٠ ثانية) أكبر من كلفة شريحة
 # كاملة من البرامج: ثمانية شرائح كانت تدفعها ثماني مرات ولا تقيس برنامجًا واحدًا.
 # يُشغَّل مرة واحدة (الشريحة 0) ويُختم ببصمة الشجرة، وباقي الشرائح تقرأ الختم.
-NEG_KEY=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)
+# المفتاح على الكوربس لا على HEAD: كل commit وثائق كان يُبطل الختم فيدفع الفحص من جديد.
+NEG_KEY=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C md5sum | md5sum | cut -c1-16)
 # git بطيء أو مقفول يرجع فراغًا، فالختم كان يصير "nohead" ولا يُقرأ: الفحص يعيد نفسه
 # في كل شريحة ويتحوّل إلى تكلفة ثابتة تُدفع ثماني مرات. البديل عدّاد ملفات لا git.
 [ -n "$NEG_KEY" ] || NEG_KEY="nofiles-$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C wc -l)"

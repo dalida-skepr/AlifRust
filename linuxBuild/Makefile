@@ -101,7 +101,7 @@ COMPILER_DIR = $(RUSTPORT_DIR)/compiler
 ifeq ($(USE_RUST_COMPILER), 1)
 	RUSTC_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o
 	RUSTC_OBJ = $(BUILD_DIR)/AlifCompile_rustc.o
-	RUSTC_LIBS = -Wl,--allow-multiple-definition $(COMPILER_DIR)/bridges.o $(COMPILER_DIR)/bridges_extra.o $(COMPILER_DIR)/bridges_extra_gen.o $(RUSTC_OBJ) $(COMPILER_DIR)/compiler_switch.o -Wl,--start-group $(COMPILER_LIBDIR)/libalif_compiler.a -Wl,--end-group
+	RUSTC_LIBS = -Wl,--allow-multiple-definition $(COMPILER_DIR)/bridges.o $(COMPILER_DIR)/bridges_extra.o $(COMPILER_DIR)/bridges_extra_gen.o $(COMPILER_DIR)/symtable_bridges.o $(RUSTC_OBJ) $(COMPILER_DIR)/compiler_switch.o -Wl,--start-group $(COMPILER_LIBDIR)/libalif_compiler.a -Wl,--end-group
 	RUSTC_PREP = $(COMPILER_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o $(RUSTC_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	RUSTC_FILTER =
