@@ -1629,139 +1629,12 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 	return 1;
 }
 
-static AlifIntT symtable_visitExpr(AlifSymTable* _st, ExprTy _e) { // 2334
+extern "C" int64_t alifRustC_symtableVisitExpr(void* _st, void* _e);
 
-	ENTER_RECURSIVE(_st);
-	switch (_e->type) {
-	case ExprK_::BoolOpK:
-		VISIT_SEQ(_st, Expr, _e->V.boolOp.vals);
-		break;
-	case ExprK_::BinOpK:
-		VISIT(_st, Expr, _e->V.binOp.left);
-		VISIT(_st, Expr, _e->V.binOp.right);
-		break;
-	case ExprK_::UnaryOpK:
-		VISIT(_st, Expr, _e->V.unaryOp.operand);
-		break;
-	case ExprK_::LambdaK:
-		if (_e->V.lambda.args->defaults)
-			VISIT_SEQ(_st, Expr, _e->V.lambda.args->defaults);
-		if (_e->V.lambda.args->kwDefaults)
-			VISIT_SEQ_WITH_NULL(_st, Expr, _e->V.lambda.args->kwDefaults);
-		if (!_alifSymtable_enterBlock(_st, &ALIF_STR(lambda),
-			BlockType_::Function_Block, (void*)_e, LOCATION(_e))) {
-			return 0;
-		}
-		VISIT(_st, Arguments, _e->V.lambda.args);
-		VISIT(_st, Expr, _e->V.lambda.body);
-		if (!_alifSymtable_exitBlock(_st))
-			return 0;
-		break;
-	case ExprK_::IfExprK:
-		VISIT(_st, Expr, _e->V.ifExpr.condition);
-		VISIT(_st, Expr, _e->V.ifExpr.body);
-		VISIT(_st, Expr, _e->V.ifExpr.else_);
-		break;
-	case ExprK_::DictK:
-		VISIT_SEQ_WITH_NULL(_st, Expr, _e->V.dict.keys);
-		VISIT_SEQ(_st, Expr, _e->V.dict.vals);
-		break;
-	case ExprK_::SetK:
-		VISIT_SEQ(_st, Expr, _e->V.set.elts);
-		break;
-	case ExprK_::GeneratorExprK:
-		if (!_alifSymtable_visitGenExpr(_st, _e))
-			return 0;
-		break;
-	case ExprK_::ListCompK:
-		if (!_alifSymtable_visitListComp(_st, _e))
-			return 0;
-		break;
-	case SetCompK:
-		if (!_alifSymtable_visitSetComp(_st, _e))
-			return 0;
-		break;
-	case DictCompK:
-		if (!_alifSymtable_visitDictComp(_st, _e))
-			return 0;
-		break;
-	case YieldK:
-		//if (!symtable_raiseIfAnnotationBlock(_st, "حالة انتج", _e)) {
-		//	return 0;
-		//}
-		if (_e->V.yield.val)
-			VISIT(_st, Expr, _e->V.yield.val);
-		_st->cur->generator = 1;
-		if (_st->cur->comprehension) {
-			return _alifSymtable_raiseIfComprehensionBlock(_st, _e);
-		}
-		break;
-	case ExprK_::CompareK:
-		VISIT(_st, Expr, _e->V.compare.left);
-		VISIT_SEQ(_st, Expr, _e->V.compare.comparators);
-		break;
-	case ExprK_::CallK:
-		VISIT(_st, Expr, _e->V.call.func);
-		VISIT_SEQ(_st, Expr, _e->V.call.args);
-		if (!_alifSymtable_checkKeywords(_st, _e->V.call.keywords)) {
-			return 0;
-		}
-		VISIT_SEQ_WITH_NULL(_st, Keyword, _e->V.call.keywords);
-		break;
-	case ExprK_::FormattedValK:
-		VISIT(_st, Expr, _e->V.formattedValue.val);
-		if (_e->V.formattedValue.formatSpec)
-			VISIT(_st, Expr, _e->V.formattedValue.formatSpec);
-		break;
-	case ExprK_::JoinStrK:
-		VISIT_SEQ(_st, Expr, _e->V.joinStr.vals);
-		break;
-	case ExprK_::ConstantK:
-		/* Nothing to do here. */
-		break;
-	case ExprK_::AttributeK:
-		if (!_alifSymtable_checkName(_st, _e->V.attribute.attr, LOCATION(_e), _e->V.attribute.ctx)) {
-			return 0;
-		}
-		VISIT(_st, Expr, _e->V.attribute.val);
-		break;
-	case ExprK_::SubScriptK:
-		VISIT(_st, Expr, _e->V.subScript.val);
-		VISIT(_st, Expr, _e->V.subScript.slice);
-		break;
-	case ExprK_::StarK:
-		VISIT(_st, Expr, _e->V.star.val);
-		break;
-	case ExprK_::SliceK:
-		if (_e->V.slice.lower)
-			VISIT(_st, Expr, _e->V.slice.lower);
-		if (_e->V.slice.upper)
-			VISIT(_st, Expr, _e->V.slice.upper);
-		if (_e->V.slice.step)
-			VISIT(_st, Expr, _e->V.slice.step);
-		break;
-	case ExprK_::NameK:
-		if (!symtable_addDefCtx(_st, _e->V.name.name,
-			_e->V.name.ctx == ExprContext_::Load ? USE : DEF_LOCAL,
-			LOCATION(_e), _e->V.name.ctx)) {
-			return 0;
-		}
-		if (_e->V.name.ctx == ExprContext_::Load and
-			alifST_isFunctionLike(_st->cur) and
-			alifUStr_equalToUTF8(_e->V.name.name, "اصل")) {
-			if (!_alifSymtable_addDef(_st, &ALIF_ID(__class__), USE, LOCATION(_e)))
-				return 0;
-		}
-		break;
-	case ExprK_::ListK:
-		VISIT_SEQ(_st, Expr, _e->V.list.elts);
-		break;
-	case ExprK_::TupleK:
-		VISIT_SEQ(_st, Expr, _e->V.tuple.elts);
-		break;
-	}
-	LEAVE_RECURSIVE(_st);
-	return 1;
+// زائر التعبير انتقل إلى رست (rust-port/compiler/src/symtable.rs). هذا غلاف فقط:
+// كل حالة من الحالات الإحدى والعشرين حُذفت من هنا، والمنطق في الدالة أعلاه.
+static AlifIntT symtable_visitExpr(AlifSymTable* _st, ExprTy _e) { // 2334
+	return (AlifIntT)alifRustC_symtableVisitExpr((void*)_st, (void*)_e);
 }
 
 
@@ -2177,4 +2050,30 @@ extern "C" AlifSTEntryObject* _alifSymtable_steNewAt(AlifSymTable* _st, AlifObje
 
 extern "C" AlifIntT _alifSymtable_recordDirectiveAt(AlifSymTable* _st, AlifObject* _name, void* _node) {
 	return _alifSymtable_recordDirective(_st, (Identifier)_name, LOCATION((ExprTy)_node));
+}
+
+// جسران إلى الرست: الدالتان static هنا، و`symtable_visitExpr` في رست يحتاجهما.
+// الربط C صريح لأن الجسور في rust-port/compiler/symtable_bridges.cpp تنادي من
+// داخل extern "C" - وبدونه يُشوَّش الاسم ويقول الرابط «غير معرَّف» على دالة موجودة.
+extern "C" AlifIntT _alifSymtable_addDefCtx(AlifSymTable* _st, AlifObject* _name,
+		AlifIntT _flag, AlifSourceLocation _loc, ExprContext_ _ctx) {
+	return symtable_addDefCtx(_st, _name, _flag, _loc, _ctx);
+}
+
+extern "C" AlifIntT _alifSymtable_visitArguments(AlifSymTable* _st, ArgumentsTy _a) {
+	return symtable_visitArguments(_st, _a);
+}
+
+// الكائنات المدموجة ومقارنة UStr: تبقى هنا لأن ALIF_ID/ALIF_STR يحتاجان `strings`
+// و`ALIF_SINGLETON` من ترويسة الإقلاع، ولأن `alifUStr_equalToUTF8` بربط C++ لا C.
+extern "C" void* _alifSymtable_idClass(void) { return (void*)&ALIF_ID(__class__); }
+extern "C" void* _alifSymtable_strLambda(void) { return (void*)&ALIF_STR(lambda); }
+extern "C" AlifIntT _alifSymtable_ustrEqualToUTF8(AlifObject* _uStr, const char* _s) {
+	return alifUStr_equalToUTF8(_uStr, _s);
+}
+
+// زيارة الكلمة المفتاحية: نوعها `KeywordTy` لا `ExprTy`، فزيارتها بزائر التعبير
+// تقرأ حقولًا في غير موضعها. الجسر لازم يسمّيها باسمها.
+extern "C" AlifIntT _alifSymtable_visitKeyword(AlifSymTable* _st, KeywordTy _k) {
+	return symtable_visitKeyword(_st, _k);
 }
