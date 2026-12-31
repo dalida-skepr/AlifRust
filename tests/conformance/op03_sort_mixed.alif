@@ -1,0 +1,4 @@
+# Sorting a list that mixes an int zero, a float zero, a small int and a 2^70 integer.
+# 0.0 and 0 compare equal, so their order is the sort's stability, not the language.
+ل = [3, 0.0, 2, 0, 2 ^ 70]
+اطبع(مرتب(ل))

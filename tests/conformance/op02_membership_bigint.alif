@@ -1,0 +1,4 @@
+# Membership across classes: a 2^70 integer, a zero, a float zero and a miss.
+ص = 2 ^ 70
+ل = [ص, 0, 0.0]
+اطبع(ص في ل, 0 في ل, 0.0 في ل, 1 في ل)

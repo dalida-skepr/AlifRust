@@ -1,0 +1,4 @@
+# True and False used as numbers, compared with 1 and 0, and converted to text.
+اطبع(صح + 1, خطأ + 1)
+اطبع(صح == 1, خطأ == 0)
+اطبع(نص(صح))

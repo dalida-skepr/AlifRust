@@ -1,0 +1,6 @@
+# BUILD_SET with the same classes. 0.0 and 0 collapse to one element, a
+# None from a dict is a member, and the empty tuple is not the empty list.
+م0 = {"م": عدم}
+ق = م0["م"]
+م = {2+1, 0.0, 0, ق, "", 2 ^ 70}
+اطبع(ق في م, 3 في م, 0 في م, "" في م)

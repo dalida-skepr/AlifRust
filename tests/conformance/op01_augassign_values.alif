@@ -1,0 +1,12 @@
+# Augmented assignment with a computed value and with a 2^70 integer: the in-place
+# path is a different opcode from the plain store, and the big int goes through the
+# long arithmetic rather than the small-int cache.
+س = 2
+س += 3
+اطبع(س)
+ل = [1]
+ل += [2]
+اطبع(ل)
+ص = 2 ^ 70
+ص += 1
+اطبع(ص)

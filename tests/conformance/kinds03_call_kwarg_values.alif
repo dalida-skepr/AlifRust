@@ -1,0 +1,8 @@
+# CALL_KW with every value class: the immediate was the crash, the rest pin that
+# the fix did not change how the others bind.
+دالة ع(أ, ب, ج, د, ه):
+	ارجع (أ, ب, ج, د, ه)
+س = 2
+م0 = {"م": عدم}
+ق = م0["م"]
+اطبع(ع(أ=س+1, ب=0.0, ج=ق, د=[], ه=2 ^ 70))
