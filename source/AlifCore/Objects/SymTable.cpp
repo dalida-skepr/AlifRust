@@ -1518,9 +1518,11 @@ static AlifIntT symtable_visitComprehension(AlifSymTable* _st,
 }
 
 
+extern "C" int64_t alifRustC_symtableVisitKeyword(void* _st, void* _k);
+
+// زائر الكلمة المفتاحية انتقل إلى رست. غلاف فقط.
 static AlifIntT symtable_visitKeyword(AlifSymTable* _st, KeywordTy _k) { // 2879
-	VISIT(_st, Expr, _k->val);
-	return 1;
+	return (AlifIntT)alifRustC_symtableVisitKeyword((void*)_st, (void*)_k);
 }
 
 
@@ -1747,9 +1749,6 @@ extern "C" AlifIntT _alifSymtable_ustrEqualToUTF8(AlifObject* _uStr, const char*
 
 // زيارة الكلمة المفتاحية: نوعها `KeywordTy` لا `ExprTy`، فزيارتها بزائر التعبير
 // تقرأ حقولًا في غير موضعها. الجسر لازم يسمّيها باسمها.
-extern "C" AlifIntT _alifSymtable_visitKeyword(AlifSymTable* _st, KeywordTy _k) {
-	return symtable_visitKeyword(_st, _k);
-}
 
 // ---- طبقة وصول لزائر البيانات في رست ----
 // الحقول والماكروات (ALIF_ID/ALIF_STR/ALIF_DECREF/SET_ERROR_LOCATION) تبقى هنا،

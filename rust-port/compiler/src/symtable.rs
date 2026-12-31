@@ -10,7 +10,7 @@
 
 use core::ffi::{c_char, c_void};
 
-use crate::ast_mirror::{ArgMirror, ExcepthandlerMirror, ExprMirror, StmtMirror, TypeParamMirror, WithItemMirror};
+use crate::ast_mirror::{ArgMirror, ExcepthandlerMirror, ExprMirror, KeywordMirror, StmtMirror, TypeParamMirror, WithItemMirror};
 use crate::AlifSourceLocation;
 
 
@@ -88,7 +88,6 @@ extern "C" {
         loc: *const c_void,
         ctx: i64,
     ) -> i64;
-    pub fn alifRustC_symtableVisitKeyword(st: *mut SymTable, kw: *mut c_void) -> i64;
     pub fn alifRustC_steSetGenerator(st: *mut SymTable, v: i64);
     pub fn alifRustC_steGetComprehension(st: *mut SymTable) -> i64;
     pub fn alifRustC_steIsFunctionLike(st: *mut SymTable) -> i64;
@@ -1118,6 +1117,19 @@ pub unsafe extern "C" fn alifRustC_symtableVisitArguments(
             return 0;
         }
         alifRustC_steSetVarKeywords(st, 1);
+    }
+    1
+}
+
+/// `symtable_visitKeyword` منقولة: زيارة قيمة الكلمة المفتاحية فقط.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustC_symtableVisitKeyword(
+    st: *mut SymTable,
+    kw: *mut c_void,
+) -> i64 {
+    let node = &*(kw as *const KeywordMirror);
+    if visitExpr(st, node.val) == 0 {
+        return 0;
     }
     1
 }
