@@ -54,13 +54,6 @@ extern "C" {
         kind: i64,
         loc: *const c_void,
     ) -> i64;
-    pub fn alifRustC_symtableVisitAnnotations(
-        st: *mut SymTable,
-        s: *mut c_void,
-        args: *mut c_void,
-        returns: *mut c_void,
-        ste: *mut c_void,
-    ) -> i64;
     pub fn alifRustC_symtableCheckName(
         st: *mut SymTable,
         name: *mut c_void,
@@ -115,6 +108,8 @@ extern "C" {
     pub fn alifRustC_idTypeParams() -> *mut c_void;
     pub fn alifRustC_strTypeParams() -> *mut c_void;
     pub fn alifRustC_idClassDict() -> *mut c_void;
+    pub fn alifRustC_idAnnotate() -> *mut c_void;
+    pub fn alifRustC_steCanSeeClassScope(st: *mut SymTable) -> i64;
     pub fn alifRustC_decref(o: *mut c_void);
     pub fn alifRustC_symtableScopeError(
         st: *mut SymTable,
@@ -184,6 +179,7 @@ const CTX_LOAD: i32 = 1;
 const DEF_LOCAL: i64 = 2;      // AlifCore_SymTable.h
 const USE: i64 = 16;           // AlifCore_SymTable.h: (2<<3)
 const FUNCTION_BLOCK: i64 = 0; // BlockType_::Function_Block
+const ANNOT_BLOCK: i64 = 3; // BlockType_::Annotation_Block (AlifCore_SymTable.h:6)
 
 /// `اصل` كسلسلة بايتات منتهية بالصفر، لمقارنة الاسم المدموج.
 const ROOT_NAME: &[u8] = "اصل\0".as_bytes();
@@ -595,6 +591,32 @@ unsafe fn visitScopeNames(
     1
 }
 
+/// `symtable_visitAnnotations` منقولة: جسم ++C كله معلَّق، والباقي فتح بلوك
+/// التعليقات، وتعريف `__classDict__` إذا كنا داخل صنف، ثم الإغلاق.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustC_symtableVisitAnnotationsImpl(
+    st: *mut SymTable,
+    o: *mut c_void,
+    a: *mut c_void,
+    _returns: *mut c_void,
+    _functionSte: *mut c_void,
+) -> i64 {
+    let isInClass = alifRustC_steCanSeeClassScope(st);
+    let currentType = alifRustC_steCurType(st);
+    let loc = stmtLoc(o);
+    let locp = &loc as *const AlifSourceLocation as *const c_void;
+    if alifRustC_symtableEnterBlock(st, alifRustC_idAnnotate(), ANNOT_BLOCK, a, locp) == 0 {
+        return 0;
+    }
+    if isInClass != 0 || currentType == CLASS_BLOCK {
+        alifRustC_steSetCanSeeClassScope(st, 1);
+        if alifRustC_symtableAddDef(st, alifRustC_idClassDict(), USE, locp) == 0 {
+            return 0;
+        }
+    }
+    alifRustC_symtableExitBlock(st)
+}
+
 /// `symtable_visitStmt` منقولة. ترتيب الزيارة وترتيب الفشل كما في ++C: الفشل يعود
 /// فورًا بلا إنقاص عدّاد العمق، كما تفعل ماكرو `VISIT`.
 #[no_mangle]
@@ -659,7 +681,7 @@ pub unsafe extern "C" fn alifRustC_symtableVisitStmt(st: *mut SymTable, s: *mut 
                     ok = 0;
                     break 'blk;
                 }
-                if alifRustC_symtableVisitAnnotations(
+                if alifRustC_symtableVisitAnnotationsImpl(
                     st,
                     s,
                     args,

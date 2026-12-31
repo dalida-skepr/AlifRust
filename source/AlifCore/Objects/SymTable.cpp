@@ -1433,43 +1433,15 @@ static AlifIntT symtable_visitParams(AlifSymTable* _st, ASDLArgSeq* _args) { // 
 }
 
 
+extern "C" int64_t alifRustC_symtableVisitAnnotationsImpl(void*, void*, void*, void*, void*);
+
+// زائر التعليقات انتقل إلى رست: جسم ++C كان كله معلَّقًا إلا فتح بلوك التعليقات
+// وتعريف `__classDict__` داخل الصنف. غلاف فقط.
 AlifIntT _alifSymtable_visitAnnotations(AlifSymTable* st,
 	StmtTy o, ArgumentsTy a, ExprTy returns,
 	AlifSTEntryObject* function_ste) { // 2726
-	AlifIntT is_in_class = st->cur->canSeeClassScope;
-	BlockType_ current_type = st->cur->type;
-	if (!_alifSymtable_enterBlock(st, &ALIF_ID(__annotate__), BlockType_::Annotation_Block,
-		(void*)a, LOCATION(o))) {
-		return 0;
-	}
-	if (is_in_class or current_type == BlockType_::Class_Block) {
-		st->cur->canSeeClassScope = 1;
-		if (!_alifSymtable_addDef(st, &ALIF_ID(__classDict__), USE, LOCATION(o))) {
-			return 0;
-		}
-	}
-	//if (a->posOnlyArgs and !symtable_visitArgAnnotations(st, a->posOnlyArgs))
-	//	return 0;
-	//if (a->args and !symtable_visitArgAnnotations(st, a->args))
-	//	return 0;
-	//if (a->varArg and a->varArg->annotation) {
-	//	st->cur->annotationsUsed = 1;
-	//	VISIT(st, Expr, a->varArg->annotation);
-	//}
-	//if (a->kwArg and a->kwArg->annotation) {
-	//	st->cur->annotationsUsed = 1;
-	//	VISIT(st, Expr, a->kwArg->annotation);
-	//}
-	//if (a->kwOnlyArgs and !symtable_visitArgAnnotations(st, a->kwOnlyArgs))
-	//	return 0;
-	//if (returns) {
-	//	st->cur->annotationsUsed = 1;
-	//	VISIT(st, Expr, returns);
-	//}
-	if (!_alifSymtable_exitBlock(st)) {
-		return 0;
-	}
-	return 1;
+	return (AlifIntT)alifRustC_symtableVisitAnnotationsImpl(
+		(void*)st, (void*)o, (void*)a, (void*)returns, (void*)function_ste);
 }
 
 
@@ -1772,6 +1744,8 @@ extern "C" AlifIntT _alifSymtable_curType(AlifSymTable* _st) { return (AlifIntT)
 extern "C" void* _alifSymtable_idTypeParams(void) { return (void*)&ALIF_ID(__typeParams__); }
 extern "C" void* _alifSymtable_strTypeParams(void) { return (void*)&ALIF_STR(TypeParams); }
 extern "C" void* _alifSymtable_idClassDict(void) { return (void*)&ALIF_ID(__classDict__); }
+extern "C" void* _alifSymtable_idAnnotate(void) { return (void*)&ALIF_ID(__annotate__); }
+extern "C" AlifIntT _alifSymtable_getCanSeeClassScope(AlifSymTable* _st) { return _st->cur->canSeeClassScope; }
 extern "C" void _alifSymtable_decref(void* _o) { ALIF_DECREF((AlifObject*)_o); }
 
 // رسائل GlobalK/NonlocalK: النصوص وموضع الخطأ ماكروات هنا، فالاختيار هنا أيضًا.
