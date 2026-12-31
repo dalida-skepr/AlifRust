@@ -11,6 +11,7 @@
 // أنواع الشجرة (StmtTy/ExprTy/ArgumentsTy/BlockType_/StmtK_) تعيش هنا، ولهذا
 // إعلانات الدفعة الثانية في هذا الملف لا في الهيدر العام.
 #include "AlifCore_AST.h"
+#include "AlifCore_ASDL.h"
 
 extern "C" {
 
@@ -123,6 +124,17 @@ int64_t alifRustC_symtableVisitSetComp(void* _st, void* _e) {
 
 int64_t alifRustC_symtableVisitDictComp(void* _st, void* _e) {
 	return (int64_t)_alifSymtable_visitDictComp((AlifSymTable*)_st, (ExprTy)_e);
+}
+
+// تسلسلات ASDL: قراءتها من رست تحتاج `size` و`typedElements[i]`، والماكروان في
+// AlifCore_ASDL.h. الجسران هنا يُبقيان معرفة الشكل في ++C حيث الماكرو، بدل حساب
+// إزاحات في رست تنحرف مع أول تغيير في الترويسة.
+int64_t alifRustC_asdlSeqLen(const void* _s) {
+	return (int64_t)ASDL_SEQ_LEN((const ASDLGenericSeq*)_s);
+}
+
+void* alifRustC_asdlSeqGet(const void* _s, int64_t _i) {
+	return (void*)ASDL_SEQ_GETUNTYPED((const ASDLGenericSeq*)_s, _i);
 }
 
 } // end extern "C"
