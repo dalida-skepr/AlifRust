@@ -8,7 +8,7 @@
 //!
 //! `long` in the C++ is `c_long` here on purpose: 64-bit on Linux, 32-bit under MSVC.
 
-use core::ffi::{c_char, c_void};
+use core::ffi::{c_char, c_long, c_void};
 
 type AlifIntT = i32;
 type AlifSizeT = i64;
@@ -146,4 +146,219 @@ pub unsafe extern "C" fn alifRustObjects_byteArrayAppendImpl(
     }
     *alifRustC_objects_baBytes(obj).add(n as usize) = item as c_char;
     alifRustC_objects_none()
+}
+
+// ---- byteArray_extend and _get_bytevalue (ported) -------------------------
+extern "C" {
+    fn alifRustC_objects_errorOccurred() -> AlifIntT;
+    fn alifRustC_objects_checkBuffer(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_objectGetIter(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_iterNext(it: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_baSetSlice(
+        self_: *mut c_void,
+        lo: AlifSizeT,
+        hi: AlifSizeT,
+        it: *mut c_void,
+    ) -> AlifIntT;
+    fn alifRustC_objects_lengthHint(o: *mut c_void, dflt: AlifSizeT) -> AlifSizeT;
+    fn alifRustC_objects_longAsLongAndOverflow(o: *mut c_void, overflow: *mut AlifIntT) -> c_long;
+    fn alifRustC_objects_isUStr(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_baRangeError();
+    fn alifRustC_objects_baExtendNotIterableError(o: *mut c_void);
+    fn alifRustC_objects_baExtendStrError();
+    fn alifRustC_objects_typeErrorMatches() -> AlifIntT;
+}
+
+/// `_get_bytevalue`: 1 and the value, or 0 with an exception set. The `-1` check comes
+/// first because a legitimate `-1` and a failed conversion are indistinguishable from
+/// the return value alone.
+unsafe fn getBytevalue(arg: *mut c_void, value: *mut AlifIntT) -> AlifIntT {
+    let mut overflow: AlifIntT = 0;
+    let faceValue = alifRustC_objects_longAsLongAndOverflow(arg, &mut overflow);
+    if faceValue == -1 && alifRustC_objects_errorOccurred() != 0 {
+        *value = -1;
+        return 0;
+    }
+    if faceValue < 0 || faceValue >= 256 {
+        // This includes an overflow in the conversion to C long.
+        alifRustC_objects_baRangeError();
+        *value = -1;
+        return 0;
+    }
+    *value = faceValue as AlifIntT;
+    1
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_byteArrayExtend(
+    self_: *mut c_void,
+    iterableOfInts: *mut c_void,
+) -> *mut c_void {
+    if alifRustC_objects_checkBuffer(iterableOfInts) != 0 {
+        let n = alifRustC_objects_baSize(self_);
+        if alifRustC_objects_baSetSlice(self_, n, n, iterableOfInts) == -1 {
+            return core::ptr::null_mut();
+        }
+        return alifRustC_objects_none();
+    }
+
+    let it = alifRustC_objects_objectGetIter(iterableOfInts);
+    if it.is_null() {
+        if alifRustC_objects_typeErrorMatches() != 0 {
+            alifRustC_objects_baExtendNotIterableError(iterableOfInts);
+        }
+        return core::ptr::null_mut();
+    }
+
+    let mut bufSize = alifRustC_objects_lengthHint(iterableOfInts, 32);
+    if bufSize == -1 {
+        alifRustC_objects_decref(it);
+        return core::ptr::null_mut();
+    }
+
+    let byteArrayObj = alifRustObjects_byteArrayFromStringAndSize(core::ptr::null(), bufSize);
+    if byteArrayObj.is_null() {
+        alifRustC_objects_decref(it);
+        return core::ptr::null_mut();
+    }
+    let mut buf = alifRustC_objects_baBytes(byteArrayObj);
+    let mut len: AlifSizeT = 0;
+
+    loop {
+        let item = alifRustC_objects_iterNext(it);
+        if item.is_null() {
+            break;
+        }
+        let mut value: AlifIntT = 0;
+        if getBytevalue(item, &mut value) == 0 {
+            if alifRustC_objects_typeErrorMatches() != 0
+                && alifRustC_objects_isUStr(iterableOfInts) != 0
+            {
+                alifRustC_objects_baExtendStrError();
+            }
+            alifRustC_objects_decref(item);
+            alifRustC_objects_decref(it);
+            alifRustC_objects_decref(byteArrayObj);
+            return core::ptr::null_mut();
+        }
+        *buf.add(len as usize) = value as c_char;
+        len += 1;
+        alifRustC_objects_decref(item);
+
+        if len >= bufSize {
+            if len == SIZET_MAX {
+                alifRustC_objects_decref(it);
+                alifRustC_objects_decref(byteArrayObj);
+                return core::ptr::null_mut();
+            }
+            let addition = len >> 1;
+            bufSize = if addition > SIZET_MAX - len - 1 {
+                SIZET_MAX
+            } else {
+                len + addition + 1
+            };
+            if alifRustObjects_byteArrayResize(byteArrayObj, bufSize) < 0 {
+                alifRustC_objects_decref(it);
+                alifRustC_objects_decref(byteArrayObj);
+                return core::ptr::null_mut();
+            }
+            buf = alifRustC_objects_baBytes(byteArrayObj);
+        }
+    }
+    alifRustC_objects_decref(it);
+
+    if alifRustC_objects_errorOccurred() != 0 {
+        alifRustC_objects_decref(byteArrayObj);
+        return core::ptr::null_mut();
+    }
+
+    // Resize down to the exact size before it is appended.
+    if alifRustObjects_byteArrayResize(byteArrayObj, len) < 0 {
+        alifRustC_objects_decref(byteArrayObj);
+        return core::ptr::null_mut();
+    }
+
+    let n = alifRustC_objects_baSize(self_);
+    if alifRustC_objects_baSetSlice(self_, n, n, byteArrayObj) == -1 {
+        alifRustC_objects_decref(byteArrayObj);
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_decref(byteArrayObj);
+    alifRustC_objects_none()
+}
+
+// ---- byteArray_setSliceLinear -------------------------------------------------
+//
+// The C++ clamps `lo`/`hi` before it gets here; this routine trusts them, exactly as
+// the original did. `_can_resize` is `exports == 0`: a bytearray whose data has been
+// exported may not be reallocated underneath its exporter.
+//
+// One deliberate difference, behaviourally identical: the final copy uses memmove
+// semantics instead of memcpy. The C++ passed a plain memcpy, which is undefined when
+// the source overlaps the destination; nothing reachable from the language does that,
+// but the safe primitive costs nothing and cannot corrupt a buffer silently.
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_byteArraySetSliceLinear(
+    self_: *mut c_void,
+    lo: AlifSizeT,
+    hi: AlifSizeT,
+    bytes: *mut c_char,
+    bytesLen: AlifSizeT,
+) -> AlifIntT {
+    let avail = hi - lo;
+    let mut buf = alifRustC_objects_baStart(self_);
+    let growth = bytesLen - avail;
+    let mut res: AlifIntT = 0;
+
+    if growth < 0 {
+        if alifRustC_objects_baExports(self_) > 0 {
+            return -1;
+        }
+        if lo == 0 {
+            // Shrink from the front: advance the logical start instead of moving bytes.
+            let base = alifRustC_objects_baBytes(self_);
+            let start = alifRustC_objects_baStart(self_);
+            let alloc = alifRustC_objects_baAlloc(self_);
+            alifRustC_objects_baSetBuffer(self_, base, start.offset((-growth) as isize), alloc);
+        } else {
+            let size = alifRustC_objects_baSize(self_);
+            core::ptr::copy(
+                buf.offset(hi as isize),
+                buf.offset((lo + bytesLen) as isize),
+                (size - hi) as usize,
+            );
+        }
+        if alifRustObjects_byteArrayResize(self_, alifRustC_objects_baSize(self_) + growth) < 0 {
+            if lo == 0 {
+                let base = alifRustC_objects_baBytes(self_);
+                let start = alifRustC_objects_baStart(self_);
+                let alloc = alifRustC_objects_baAlloc(self_);
+                alifRustC_objects_baSetBuffer(self_, base, start.offset(growth as isize), alloc);
+                return -1;
+            }
+            alifRustC_objects_baSetSize(self_, alifRustC_objects_baSize(self_) + growth);
+            res = -1;
+        }
+        buf = alifRustC_objects_baStart(self_);
+    } else if growth > 0 {
+        if alifRustC_objects_baSize(self_) > SIZET_MAX - growth {
+            return -1;
+        }
+        if alifRustObjects_byteArrayResize(self_, alifRustC_objects_baSize(self_) + growth) < 0 {
+            return -1;
+        }
+        buf = alifRustC_objects_baStart(self_);
+        let size = alifRustC_objects_baSize(self_);
+        core::ptr::copy(
+            buf.offset(hi as isize),
+            buf.offset((lo + bytesLen) as isize),
+            (size - lo - bytesLen) as usize,
+        );
+    }
+
+    if bytesLen > 0 {
+        core::ptr::copy(bytes, buf.offset(lo as isize), bytesLen as usize);
+    }
+    res
 }

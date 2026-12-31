@@ -611,6 +611,9 @@ extern "C" {
 	}
 
 	// 1 إن كان الخطأ المرفوع من النوع، ويُمسح في الحالتين كما في ++C.
+	AlifIntT alifRustC_objects_typeErrorMatches() {
+		return alifErr_exceptionMatches(_alifExcTypeError_) ? 1 : 0;
+	}
 	AlifIntT alifRustC_objects_typeErrorMatchesAndClear(void) {
 		AlifThread* t = _alifThread_get();
 		if (!_alifErr_exceptionMatches(t, _alifExcTypeError_)) {
@@ -734,5 +737,32 @@ extern "C" {
 	void alifRustC_objects_baOverflowError() {
 		alifErr_setString(_alifExcOverflowError_,
 			"لا يمكن إضافة كائنات أكثر إلى مصفوفة_ثمانية");
+	}
+}
+
+// ---- bytearray: extend's bridges --------------------------------------------
+//
+// `byteArray_setSlice` is a static in ByteArrayObject.cpp and stays C++, so the bridge
+// to it lives there as `_alifByteArray_setSliceForRust`; this side only calls it.
+
+extern "C" {
+	// The body lives in ByteArrayObject.cpp, next to the static it wraps.
+	AlifIntT _alifByteArray_setSliceForRust(AlifByteArrayObject*, AlifSizeT, AlifSizeT, AlifObject*);
+	AlifIntT alifRustC_objects_baSetSlice(AlifObject* _self, AlifSizeT _lo, AlifSizeT _hi,
+			AlifObject* _it) {
+		return _alifByteArray_setSliceForRust((AlifByteArrayObject*)_self, _lo, _hi, _it);
+	}
+	AlifIntT alifRustC_objects_checkBuffer(AlifObject* _o) { return alifObject_checkBuffer(_o); }
+	AlifIntT alifRustC_objects_isUStr(AlifObject* _o) { return ALIFUSTR_CHECK(_o) ? 1 : 0; }
+	void alifRustC_objects_baRangeError() {
+		alifErr_setString(_alifExcValueError_, "الثمانية يجب أن تكون في المدى(0, 256)");
+	}
+	void alifRustC_objects_baExtendNotIterableError(AlifObject* _o) {
+		alifErr_format(_alifExcTypeError_, "لا يمكن إطالة مصفوفة_ثمانية مع %.100s",
+			ALIF_TYPE(_o)->name);
+	}
+	void alifRustC_objects_baExtendStrError() {
+		alifErr_format(_alifExcTypeError_,
+			"من المتوقع مجموعة تكرار من الاعداد الصحيحة; ولكن تم تمرير: 'نص'");
 	}
 }

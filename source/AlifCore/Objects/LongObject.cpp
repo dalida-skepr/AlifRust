@@ -1130,20 +1130,9 @@ static AlifLongObject* divrem1(AlifLongObject* _a, digit _n, digit* _pRem) { // 
 	return long_normalize(z_);
 }
 
-static digit inplace_rem1(digit* _pin, AlifSizeT _size, digit _n) { // 1975
-	twodigits rem = 0;
-
-	while (--_size >= 0)
-		rem = ((rem << ALIFLONG_SHIFT) | _pin[_size]) % _n;
-	return (digit)rem;
-}
-
-static AlifLongObject* rem1(AlifLongObject* _a, digit _n) { // 1990
-	const AlifSizeT size = _alifLong_digitCount(_a);
-
-	return (AlifLongObject*)alifLong_fromLong(
-		(long)inplace_rem1(_a->longValue.digit, size, _n));
-}
+/* `long_rem` و`rem1` و`inplace_rem1` انتقلوا إلى Rust: `alifRustLongArith_longRem`
+   في `rust-port/objects/src/long_arith.rs`. الشاهد: tests/conformance/objnum28_rem. */
+extern "C" AlifIntT alifRustLongArith_longRem(AlifObject* _a, AlifObject* _b, AlifObject** _prem);
 
 #ifdef WITH_ALIFLONG_MODULE
 static AlifIntT alifLong_intToDecimalString(AlifObject* _aa,
@@ -2271,43 +2260,6 @@ static AlifIntT long_divrem(AlifLongObject* _a, AlifLongObject* _b,
 	return 0;
 }
 
-static AlifIntT long_rem(AlifLongObject* _a, AlifLongObject* _b, AlifLongObject** _prem) { // 3226
-	AlifSizeT sizeA = _alifLong_digitCount(_a), sizeB = _alifLong_digitCount(_b);
-
-	if (sizeB == 0) {
-		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
-		return -1;
-	}
-	if (sizeA < sizeB or
-		(sizeA == sizeB and
-			_a->longValue.digit[sizeA - 1] < _b->longValue.digit[sizeB - 1])) {
-		/* |a| < |b|. */
-		*_prem = (AlifLongObject*)long_long((AlifObject*)_a);
-		return -(*_prem == nullptr);
-	}
-	if (sizeB == 1) {
-		*_prem = rem1(_a, _b->longValue.digit[0]);
-		if (*_prem == nullptr)
-			return -1;
-	}
-	else {
-		/* Slow path using divrem. */
-		ALIF_XDECREF(x_divrem(_a, _b, _prem));
-		*_prem = maybe_smallLong(*_prem);
-		if (*_prem == nullptr)
-			return -1;
-	}
-	/* Set the sign. */
-	if (_alifLong_isNegative(_a) and !_alifLong_isZero(*_prem)) {
-		_alifLong_negate(_prem);
-		if (*_prem == nullptr) {
-			ALIF_CLEAR(*_prem);
-			return -1;
-		}
-	}
-	return 0;
-}
-
 static AlifLongObject* x_divrem(AlifLongObject* _v1,
 	AlifLongObject* _w1, AlifLongObject** _pRem) { // 3270
 	AlifLongObject* v_{}, * w_{}, * a_{};
@@ -3058,7 +3010,7 @@ static AlifIntT l_mod(AlifLongObject* _v, AlifLongObject* _w, AlifLongObject** _
 		*_pmod = (AlifLongObject*)fast_mod(_v, _w);
 		return -(*_pmod == nullptr);
 	}
-	if (long_rem(_v, _w, &mod_) < 0)
+	if (alifRustLongArith_longRem((AlifObject*)_v, (AlifObject*)_w, (AlifObject**)&mod_) < 0)
 		return -1;
 	if ((_alifLong_isNegative(mod_) and _alifLong_isPositive(_w)) or
 		(_alifLong_isPositive(mod_) and _alifLong_isNegative(_w))) {
@@ -3315,219 +3267,25 @@ Error:
 	return nullptr;
 }
 
+/* abs-33: جسور `long_pow` الثلاثة الناقصة (الباقي معرَّف في bridges.cpp/bridges_numeric.cpp). */
+extern "C" AlifObject* alifRustC_objects_noneBits() {
+	return ALIF_NONE;
+}
+
+extern "C" AlifObject* alifRustC_objects_floatPower(AlifObject* _v, AlifObject* _w, AlifObject* _x) {
+	return _alifFloatType_.asNumber->power(_v, _w, _x);
+}
+
+extern "C" AlifObject* alifRustC_objects_longInvmod(AlifObject* _a, AlifObject* _n) {
+	return (AlifObject*)long_invmod((AlifLongObject*)_a, (AlifLongObject*)_n);
+}
+
+/* `long_pow` انتقلت إلى Rust: `alifRustLongArith_longPow` في `long_arith.rs`.
+   الشاهد: tests/conformance/objnum29_pow. */
+extern "C" AlifObject* alifRustLongArith_longPow(AlifObject* _v, AlifObject* _w, AlifObject* _x);
+
 static AlifObject* long_pow(AlifObject* _v, AlifObject* _w, AlifObject* _x) { // 4895
-	AlifLongObject* a_{}, * b_{}, * c_{};
-	AlifIntT negativeOutput = 0;
-
-	AlifLongObject* z_ = nullptr;
-	AlifSizeT i_{}, j_{};
-	AlifLongObject* temp = nullptr;
-	AlifLongObject* a2_ = nullptr;
-
-	AlifLongObject* table[EXP_TABLE_LEN];
-	AlifSizeT numTableEntries = 0;
-
-	digit bi_{};
-	digit bit_{};
-
-	CHECK_BINOP(_v, _w);
-	a_ = (AlifLongObject*)ALIF_NEWREF(_v);
-	b_ = (AlifLongObject*)ALIF_NEWREF(_w);
-	if (ALIFLONG_CHECK(_x)) {
-		c_ = (AlifLongObject*)ALIF_NEWREF(_x);
-	}
-	else if (_x == ALIF_NONE)
-		c_ = nullptr;
-	else {
-		ALIF_DECREF(a_);
-		ALIF_DECREF(b_);
-		return ALIF_NOTIMPLEMENTED;
-	}
-
-	if (_alifLong_isNegative(b_) and c_ == nullptr) {
-		ALIF_DECREF(a_);
-		ALIF_DECREF(b_);
-		return _alifFloatType_.asNumber->power(_v, _w, _x);
-	}
-
-	if (c_) {
-
-		if (_alifLong_isZero(c_)) {
-			//_alifErr_setString(_alifExcValueError_,
-				//"pow() 3rd argument cannot be 0");
-			goto error;
-		}
-
-		if (_alifLong_isNegative(c_)) {
-			negativeOutput = 1;
-			temp = (AlifLongObject*)_alifLong_copy(c_);
-			if (temp == nullptr)
-				goto error;
-			ALIF_SETREF(c_, temp);
-			temp = nullptr;
-			_alifLong_negate(&c_);
-			if (c_ == nullptr)
-				goto error;
-		}
-		if (_alifLong_isNonNegativeCompact(c_) and (c_->longValue.digit[0] == 1)) {
-			z_ = (AlifLongObject*)alifLong_fromLong(0L);
-			goto done;
-		}
-
-		if (_alifLong_isNegative(b_)) {
-			temp = (AlifLongObject*)_alifLong_copy(b_);
-			if (temp == nullptr)
-				goto error;
-			ALIF_SETREF(b_, temp);
-			temp = nullptr;
-			_alifLong_negate(&b_);
-			if (b_ == nullptr)
-				goto error;
-
-			temp = long_invmod(a_, c_);
-			if (temp == nullptr)
-				goto error;
-			ALIF_SETREF(a_, temp);
-			temp = nullptr;
-		}
-		if (_alifLong_isNegative(a_) or _alifLong_digitCount(a_) > _alifLong_digitCount(c_)) {
-			if (l_mod(a_, c_, &temp) < 0)
-				goto error;
-			ALIF_SETREF(a_, temp);
-			temp = nullptr;
-		}
-	}
-
-	z_ = (AlifLongObject*)alifLong_fromLong(1L);
-	if (z_ == nullptr)
-		goto error;
-
-
-#define REDUCE(_x)                                       \
-    do {                                                \
-        if (c_ != nullptr) {                                \
-            if (l_mod(_x, c_, &temp) < 0)                 \
-                goto error;                             \
-            ALIF_XDECREF(_x);                              \
-            _x = temp;                                   \
-            temp = nullptr;                                \
-        }                                               \
-    } while(0)
-
-#define MULT(_x, _y, _result)                      \
-    do {                                        \
-        temp = (AlifLongObject *)long_mul(_x, _y);  \
-        if (temp == nullptr)                       \
-            goto error;                         \
-        ALIF_XDECREF(_result);                     \
-        _result = temp;                          \
-        temp = nullptr;                            \
-        REDUCE(_result);                         \
-    } while(0)
-
-	i_ = _alifLong_signedDigitCount(b_);
-	bi_ = i_ ? b_->longValue.digit[i_ - 1] : 0;
-	if (i_ <= 1 and bi_ <= 3) {
-		if (bi_ >= 2) {
-			MULT(a_, a_, z_);
-			if (bi_ == 3) {
-				MULT(z_, a_, z_);
-			}
-		}
-		else if (bi_ == 1) {
-
-			MULT(a_, z_, z_);
-		}
-	}
-	else if (i_ <= HUGE_EXP_CUTOFF / ALIFLONG_SHIFT) {
-		ALIF_SETREF(z_, (AlifLongObject*)ALIF_NEWREF(a_));
-		for (bit_ = 2; ; bit_ <<= 1) {
-			if (bit_ > bi_) {
-				bit_ >>= 1;
-				break;
-			}
-		}
-		for (--i_, bit_ >>= 1;;) {
-			for (; bit_ != 0; bit_ >>= 1) {
-				MULT(z_, z_, z_);
-				if (bi_ & bit_) {
-					MULT(z_, a_, z_);
-				}
-			}
-			if (--i_ < 0) {
-				break;
-			}
-			bi_ = b_->longValue.digit[i_];
-			bit_ = (digit)1 << (ALIFLONG_SHIFT - 1);
-		}
-	}
-	else {
-
-		table[0] = (AlifLongObject*)ALIF_NEWREF(a_);
-		numTableEntries = 1;
-		MULT(a_, a_, a2_);
-		for (i_ = 1; i_ < EXP_TABLE_LEN; ++i_) {
-			table[i_] = nullptr;
-			MULT(table[i_ - 1], a2_, table[i_]);
-			++numTableEntries;
-		}
-		ALIF_CLEAR(a2_);
-
-		AlifIntT pending = 0, bLen = 0;
-	#define ABSORB_PENDING  do { \
-            AlifIntT ntz_ = 0;  \
-            while ((pending & 1) == 0) { \
-                ++ntz_; \
-                pending >>= 1; \
-            } \
-            bLen -= ntz_; \
-            do { \
-                MULT(z_, z_, z_); \
-            } while (--bLen); \
-            MULT(z_, table[pending >> 1], z_); \
-            while (ntz_-- > 0) \
-                MULT(z_, z_, z_); \
-            pending = 0; \
-        } while(0)
-
-		for (i_ = _alifLong_signedDigitCount(b_) - 1; i_ >= 0; --i_) {
-			const digit bi_ = b_->longValue.digit[i_];
-			for (j_ = ALIFLONG_SHIFT - 1; j_ >= 0; --j_) {
-				const AlifIntT bit_ = (bi_ >> j_) & 1;
-				pending = (pending << 1) | bit_;
-				if (pending) {
-					++bLen;
-					if (bLen == EXP_WINDOW_SIZE)
-						ABSORB_PENDING;
-				}
-				else
-					MULT(z_, z_, z_);
-			}
-		}
-		if (pending)
-			ABSORB_PENDING;
-	}
-
-	if (negativeOutput and !_alifLong_isZero(z_)) {
-		temp = long_sub(z_, c_);
-		if (temp == nullptr)
-			goto error;
-		ALIF_SETREF(z_, temp);
-		temp = nullptr;
-	}
-	goto done;
-
-error:
-	ALIF_CLEAR(z_);
-done:
-	for (i_ = 0; i_ < numTableEntries; ++i_)
-		ALIF_DECREF(table[i_]);
-	ALIF_DECREF(a_);
-	ALIF_DECREF(b_);
-	ALIF_XDECREF(c_);
-	ALIF_XDECREF(a2_);
-	ALIF_XDECREF(temp);
-	return (AlifObject*)z_;
+	return alifRustLongArith_longPow(_v, _w, _x);
 }
 
 
@@ -3577,68 +3335,14 @@ static AlifIntT long_bool(AlifObject* _v) { // 5212
 
 
 
+/* `long_lShift1` و`long_rShift1` انتقلا إلى Rust: `alifRustLongArith_longLShift1/longRShift1`
+   في `rust-port/objects/src/long_arith.rs`. الشاهد: tests/conformance/objnum27_big_shift. */
+extern "C" AlifObject* alifRustLongArith_longLShift1(AlifObject* _a, AlifSizeT _wordShift, uint32_t _remShift);
+extern "C" AlifObject* alifRustLongArith_longRShift1(AlifObject* _a, AlifSizeT _wordShift, uint32_t _remShift);
+
 static AlifObject* long_rShift1(AlifLongObject* _a,
-	AlifSizeT _wordShift, digit _remShift) { // 5256
-	AlifLongObject* z_ = nullptr;
-	AlifSizeT newSize{}, hiShift{}, sizeA{};
-	twodigits accum{};
-	AlifIntT aNegative{};
-
-	if (alifLong_isCompact(_a)) {
-		stwodigits m_{}, x_{};
-		digit shift{};
-		m_ = MEDIUM_VALUE(_a);
-		shift = _wordShift == 0 ? _remShift : ALIFLONG_SHIFT;
-		x_ = m_ < 0 ? ~(~m_ >> shift) : m_ >> shift;
-		return (AlifObject*)_alifLong_fromSTwoDigits(x_);
-	}
-
-	aNegative = _alifLong_isNegative(_a);
-	sizeA = _alifLong_digitCount(_a);
-
-	if (aNegative) {
-
-		if (_remShift == 0) {
-			if (_wordShift == 0) {
-				return long_long((AlifObject*)_a);
-			}
-			_remShift = ALIFLONG_SHIFT;
-			--_wordShift;
-		}
-	}
-
-	newSize = sizeA - _wordShift;
-	if (newSize <= 0) {
-		return alifLong_fromLong(-aNegative);
-	}
-	z_ = _alifLong_new(newSize);
-	if (z_ == nullptr) {
-		return nullptr;
-	}
-	hiShift = ALIFLONG_SHIFT - _remShift;
-
-	accum = _a->longValue.digit[_wordShift];
-	if (aNegative) {
-
-		_alifLong_setSignAndDigitCount(z_, -1, newSize);
-
-		digit sticky = 0;
-		for (AlifSizeT j = 0; j < _wordShift; j++) {
-			sticky |= _a->longValue.digit[j];
-		}
-		accum += (ALIFLONG_MASK >> hiShift) + (digit)(sticky != 0);
-	}
-
-	accum >>= _remShift;
-	for (AlifSizeT i = 0, j = _wordShift + 1; j < sizeA; i++, j++) {
-		accum += (twodigits)_a->longValue.digit[j] << hiShift;
-		z_->longValue.digit[i] = (digit)(accum & ALIFLONG_MASK);
-		accum >>= ALIFLONG_SHIFT;
-	}
-	z_->longValue.digit[newSize - 1] = (digit)accum;
-
-	z_ = maybe_smallLong(long_normalize(z_));
-	return (AlifObject*)z_;
+	AlifSizeT _wordShift, digit _remShift) {
+	return alifRustLongArith_longRShift1((AlifObject*)_a, _wordShift, (uint32_t)_remShift);
 }
 
 static AlifObject* long_rShift(AlifObject* _a, AlifObject* _b) { // 5294
@@ -3691,39 +3395,7 @@ AlifObject* _alifLong_rShift(AlifObject* _a, int64_t _shiftBy) { // 5324
 }
 
 static AlifObject* long_lShift1(AlifLongObject* _a, AlifSizeT _wordShift, digit _remShift) { // 5377
-	AlifLongObject* z_ = nullptr;
-	AlifSizeT oldSize{}, newSize{}, i_{}, j_{};
-	twodigits accum{};
-
-	if (_wordShift == 0 and alifLong_isCompact(_a)) {
-		stwodigits m_ = MEDIUM_VALUE(_a);
-		stwodigits x_ = m_ < 0 ? -(-m_ << _remShift) : m_ << _remShift;
-		return (AlifObject*)_alifLong_fromSTwoDigits(x_);
-	}
-
-	oldSize = _alifLong_digitCount(_a);
-	newSize = oldSize + _wordShift;
-	if (_remShift)
-		++newSize;
-	z_ = _alifLong_new(newSize);
-	if (z_ == nullptr)
-		return nullptr;
-	if (_alifLong_isNegative(_a)) {
-		_alifLong_flipSign(z_);
-	}
-	for (i_ = 0; i_ < _wordShift; i_++)
-		z_->longValue.digit[i_] = 0;
-	accum = 0;
-	for (j_ = 0; j_ < oldSize; i_++, j_++) {
-		accum |= (twodigits)_a->longValue.digit[j_] << _remShift;
-		z_->longValue.digit[i_] = (digit)(accum & ALIFLONG_MASK);
-		accum >>= ALIFLONG_SHIFT;
-	}
-	if (_remShift)
-		z_->longValue.digit[newSize - 1] = (digit)accum;
-	else
-		z_ = long_normalize(z_);
-	return (AlifObject*)maybe_smallLong(z_);
+	return alifRustLongArith_longLShift1((AlifObject*)_a, _wordShift, (uint32_t)_remShift);
 }
 
 static AlifObject* long_lShiftMethod(AlifObject* _aa, AlifObject* _bb) { // 5419
@@ -3772,146 +3444,22 @@ AlifObject* _alifLong_lShift(AlifObject* _a, int64_t _shiftby) { // 5473
 	return long_lShiftInt64(ALIFLONG_CAST(_a), _shiftby);
 }
 
-static void v_complement(digit* _z, digit* _a, AlifSizeT _m) { // 5458
-	AlifSizeT i{};
-	digit carry = 1;
-	for (i = 0; i < _m; ++i) {
-		carry += _a[i] ^ ALIFLONG_MASK;
-		_z[i] = carry & ALIFLONG_MASK;
-		carry >>= ALIFLONG_SHIFT;
-	}
-}
-
-static AlifObject* long_bitwise(AlifLongObject* _a,
-	char _op,  /* '&', '|', '^' */ AlifLongObject* _b) { // 5473
-	AlifIntT nega{}, negb{}, negz{};
-	AlifSizeT sizeA{}, sizeB{}, sizeZ{}, i_{};
-	AlifLongObject* z{};
-
-	/* If a is negative, replace it by its two's complement. */
-	sizeA = _alifLong_digitCount(_a);
-	nega = _alifLong_isNegative(_a);
-	if (nega) {
-		z = _alifLong_new(sizeA);
-		if (z == nullptr) return nullptr;
-		v_complement(z->longValue.digit, _a->longValue.digit, sizeA);
-		_a = z;
-	}
-	else
-		/* Keep reference count consistent. */
-		ALIF_INCREF(_a);
-
-	/* Same for b. */
-	sizeB = _alifLong_digitCount(_b);
-	negb = _alifLong_isNegative(_b);
-	if (negb) {
-		z = _alifLong_new(sizeB);
-		if (z == nullptr) {
-			ALIF_DECREF(_a);
-			return nullptr;
-		}
-		v_complement(z->longValue.digit, _b->longValue.digit, sizeB);
-		_b = z;
-	}
-	else ALIF_INCREF(_b);
-
-	/* Swap a and b if necessary to ensure size_a >= size_b. */
-	if (sizeA < sizeB) {
-		z = _a; _a = _b; _b = z;
-		sizeZ = sizeA; sizeA = sizeB; sizeB = sizeZ;
-		negz = nega; nega = negb; negb = negz;
-	}
-
-	switch (_op) {
-	case '^':
-		negz = nega ^ negb;
-		sizeZ = sizeA;
-		break;
-	case '&':
-		negz = nega & negb;
-		sizeZ = negb ? sizeA : sizeB;
-		break;
-	case '|':
-		negz = nega | negb;
-		sizeZ = negb ? sizeB : sizeA;
-		break;
-	default:
-		ALIF_UNREACHABLE();
-	}
-
-	z = _alifLong_new(sizeZ + negz);
-	if (z == nullptr) {
-		ALIF_DECREF(_a);
-		ALIF_DECREF(_b);
-		return nullptr;
-	}
-
-	/* Compute digits for overlap of a and b. */
-	switch (_op) {
-	case '&':
-		for (i_ = 0; i_ < sizeB; ++i_)
-			z->longValue.digit[i_] = _a->longValue.digit[i_] & _b->longValue.digit[i_];
-		break;
-	case '|':
-		for (i_ = 0; i_ < sizeB; ++i_)
-			z->longValue.digit[i_] = _a->longValue.digit[i_] | _b->longValue.digit[i_];
-		break;
-	case '^':
-		for (i_ = 0; i_ < sizeB; ++i_)
-			z->longValue.digit[i_] = _a->longValue.digit[i_] ^ _b->longValue.digit[i_];
-		break;
-	default:
-		ALIF_UNREACHABLE();
-	}
-
-	/* Copy any remaining digits of a, inverting if necessary. */
-	if (_op == '^' and negb)
-		for (; i_ < sizeZ; ++i_)
-			z->longValue.digit[i_] = _a->longValue.digit[i_] ^ ALIFLONG_MASK;
-	else if (i_ < sizeZ)
-		memcpy(&z->longValue.digit[i_], &_a->longValue.digit[i_],
-			(sizeZ - i_) * sizeof(digit));
-
-	/* Complement result if negative. */
-	if (negz) {
-		_alifLong_flipSign(z);
-		z->longValue.digit[sizeZ] = ALIFLONG_MASK;
-		v_complement(z->longValue.digit, z->longValue.digit, sizeZ + 1);
-	}
-
-	ALIF_DECREF(_a);
-	ALIF_DECREF(_b);
-	return (AlifObject*)maybe_smallLong(long_normalize(z));
-}
+/* `v_complement` و`long_bitwise` انتقلا إلى Rust: `alifRustLongArith_longAnd/longOr/longXor`
+   في `rust-port/objects/src/long_arith.rs`. الشاهد: tests/conformance/objnum16_bitwise. */
+extern "C" AlifObject* alifRustLongArith_longAnd(AlifObject* _a, AlifObject* _b);
+extern "C" AlifObject* alifRustLongArith_longOr(AlifObject* _a, AlifObject* _b);
+extern "C" AlifObject* alifRustLongArith_longXor(AlifObject* _a, AlifObject* _b);
 
 static AlifObject* long_and(AlifObject* _a, AlifObject* _b) { // 5594
-	CHECK_BINOP(_a, _b);
-	AlifLongObject* x = (AlifLongObject*)_a;
-	AlifLongObject* y = (AlifLongObject*)_b;
-	if (alifLong_isCompact(x) and alifLong_isCompact(y)) {
-		return (AlifObject*)_alifLong_fromSTwoDigits(MEDIUM_VALUE(x) & MEDIUM_VALUE(y));
-	}
-	return long_bitwise(x, '&', y);
+	return alifRustLongArith_longAnd(_a, _b);
 }
 
 static AlifObject* long_xor(AlifObject* _a, AlifObject* _b) { // 5606
-	CHECK_BINOP(_a, _b);
-	AlifLongObject* x = (AlifLongObject*)_a;
-	AlifLongObject* y = (AlifLongObject*)_b;
-	if (alifLong_isCompact(x) and alifLong_isCompact(y)) {
-		return (AlifObject*)_alifLong_fromSTwoDigits(MEDIUM_VALUE(x) ^ MEDIUM_VALUE(y));
-	}
-	return long_bitwise(x, '^', y);
+	return alifRustLongArith_longXor(_a, _b);
 }
 
 static AlifObject* long_or(AlifObject* _a, AlifObject* _b) { // 5618
-	CHECK_BINOP(_a, _b);
-	AlifLongObject* x = (AlifLongObject*)_a;
-	AlifLongObject* y = (AlifLongObject*)_b;
-	if (alifLong_isCompact(x) and alifLong_isCompact(y)) {
-		return (AlifObject*)_alifLong_fromSTwoDigits(MEDIUM_VALUE(x) | MEDIUM_VALUE(y));
-	}
-	return long_bitwise(x, '|', y);
+	return alifRustLongArith_longOr(_a, _b);
 }
 
 
@@ -4219,9 +3767,16 @@ static AlifObject* int___format__Impl(AlifObject* _self, AlifObject* _formatSpec
 }
 
 
+extern "C" AlifObject* alifRustC_objects_longFromInt64(int64_t _v) {
+	return alifLong_fromInt64(_v);
+}
+
+/* `int_bitLengthImpl` انتقلت إلى Rust: `alifRustLongArith_intBitLength` في `long_arith.rs`.
+   الشاهد: tests/conformance/objnum30_bitlength. */
+extern "C" AlifObject* alifRustLongArith_intBitLength(AlifObject* _o);
+
 static AlifObject* int_bitLengthImpl(AlifObject* self) { // 6241
-	int64_t nbits = _alifLong_numBits(self);
-	return alifLong_fromInt64(nbits);
+	return alifRustLongArith_intBitLength(self);
 }
 
 static AlifObject* long_vectorCall(AlifObject* type, AlifObject* const* args,
@@ -4435,10 +3990,6 @@ extern "C" AlifObject* alifRustC_objects_longGetOne() {
 
 extern "C" AlifObject* alifRustC_objects_longGetZero() {
 	return (AlifObject*)_alifLong_getZero();
-}
-
-extern "C" AlifIntT alifRustC_objects_longRem(AlifObject* _a, AlifObject* _b, AlifObject** _prem) {
-	return long_rem((AlifLongObject*)_a, (AlifLongObject*)_b, (AlifLongObject**)_prem);
 }
 
 extern "C" AlifObject* alifRustC_objects_divrem1(AlifObject* _a, uint32_t _n, uint32_t* _pRem) {

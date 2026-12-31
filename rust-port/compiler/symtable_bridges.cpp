@@ -19,10 +19,6 @@ int64_t alifRustC_symtableExitBlock(void* _st) {
 	return (int64_t)_alifSymtable_exitBlock((AlifSymTable*)_st);
 }
 
-int64_t alifRustC_symtableAnalyze(void* _st) {
-	return (int64_t)_alifSymtable_analyze((AlifSymTable*)_st);
-}
-
 int64_t alifRustC_symtableEnterExistingBlock(void* _st, void* _ste) {
 	return (int64_t)_alifSymtable_enterExistingBlock((AlifSymTable*)_st, (AlifSTEntryObject*)_ste);
 }
@@ -139,9 +135,77 @@ AlifIntT _alifSymtable_enterBlockAt(AlifSymTable*, AlifObject*, BlockType_, void
 AlifSTEntryObject* _alifSymtable_steNewAt(AlifSymTable*, AlifObject*, BlockType_, void*);
 AlifIntT _alifSymtable_recordDirectiveAt(AlifSymTable*, AlifObject*, void*);
 
+// طبقة وصول زائر البيانات (تُعرَّف في SymTable.cpp).
+AlifIntT _alifSymtable_visitTypeParam(AlifSymTable*, TypeParamTy);
+AlifIntT _alifSymtable_visitAlias(AlifSymTable*, AliasTy);
+AlifIntT _alifSymtable_getDocString(void*);
+void* _alifSymtable_getPrivate(AlifSymTable*);
+void _alifSymtable_setPrivate(AlifSymTable*, void*);
+AlifIntT _alifSymtable_newMangledNames(AlifSymTable*);
+void _alifSymtable_setHasDocstring(AlifSymTable*, AlifIntT);
+void _alifSymtable_setReturnsValue(AlifSymTable*, AlifIntT);
+void _alifSymtable_setCanSeeClassScope(AlifSymTable*, AlifIntT);
+AlifIntT _alifSymtable_curType(AlifSymTable*);
+void* _alifSymtable_idTypeParams(void);
+void* _alifSymtable_strTypeParams(void);
+void* _alifSymtable_idClassDict(void);
+void _alifSymtable_decref(void*);
+AlifIntT _alifSymtable_scopeError(AlifSymTable*, int64_t, AlifObject*, AlifSourceLocation, AlifIntT);
+
+int64_t alifRustC_symtableVisitTypeParam(void* _st, void* _tp) { return (int64_t)_alifSymtable_visitTypeParam((AlifSymTable*)_st, (TypeParamTy)_tp); }
+int64_t alifRustC_symtableGetDocString(void* _seq) { return (int64_t)_alifSymtable_getDocString(_seq); }
+void* alifRustC_symtableGetPrivate(void* _st) { return _alifSymtable_getPrivate((AlifSymTable*)_st); }
+void alifRustC_symtableSetPrivate(void* _st, void* _v) { _alifSymtable_setPrivate((AlifSymTable*)_st, _v); }
+int64_t alifRustC_symtableNewMangledNames(void* _st) { return (int64_t)_alifSymtable_newMangledNames((AlifSymTable*)_st); }
+void alifRustC_steSetHasDocstring(void* _st, int64_t _v) { _alifSymtable_setHasDocstring((AlifSymTable*)_st, (AlifIntT)_v); }
+void alifRustC_steSetReturnsValue(void* _st, int64_t _v) { _alifSymtable_setReturnsValue((AlifSymTable*)_st, (AlifIntT)_v); }
+void alifRustC_steSetCanSeeClassScope(void* _st, int64_t _v) { _alifSymtable_setCanSeeClassScope((AlifSymTable*)_st, (AlifIntT)_v); }
+int64_t alifRustC_steCurType(void* _st) { return (int64_t)_alifSymtable_curType((AlifSymTable*)_st); }
+void* alifRustC_idTypeParams(void) { return _alifSymtable_idTypeParams(); }
+void* alifRustC_strTypeParams(void) { return _alifSymtable_strTypeParams(); }
+void* alifRustC_idClassDict(void) { return _alifSymtable_idClassDict(); }
+void alifRustC_decref(void* _o) { _alifSymtable_decref(_o); }
+int64_t alifRustC_symtableScopeError(void* _st, int64_t _cur, void* _name, const void* _loc, int64_t _isGlobal) {
+	return (int64_t)_alifSymtable_scopeError((AlifSymTable*)_st, _cur, (AlifObject*)_name, *(const AlifSourceLocation*)_loc, (AlifIntT)_isGlobal);
+}
+
+// طبقة وصول visitAlias.
+void _alifSymtable_aliasLocation(AliasTy, AlifSourceLocation*);
+int64_t _alifSymtable_aliasStoreName(AliasTy, void**);
+AlifIntT _alifSymtable_importStarError(AlifSymTable*, AlifSourceLocation);
+
+void alifRustC_aliasLocation(void* _a, void* _out) { _alifSymtable_aliasLocation((AliasTy)_a, (AlifSourceLocation*)_out); }
+int64_t alifRustC_aliasStoreName(void* _a, void** _out) { return _alifSymtable_aliasStoreName((AliasTy)_a, _out); }
+int64_t alifRustC_symtableImportStarError(void* _st, const void* _loc) {
+	return (int64_t)_alifSymtable_importStarError((AlifSymTable*)_st, *(const AlifSourceLocation*)_loc);
+}
+
+// طبقة وصول visitWithItem.
+void* _alifSymtable_withItemContext(WithItemTy);
+void* _alifSymtable_withItemVars(WithItemTy);
+
+int64_t alifRustC_withItemContext(void* _it) { return (int64_t)(intptr_t)_alifSymtable_withItemContext((WithItemTy)_it); }
+int64_t alifRustC_withItemVars(void* _it) { return (int64_t)(intptr_t)_alifSymtable_withItemVars((WithItemTy)_it); }
+
+// طبقة وصول visitArguments.
+void _alifSymtable_setVarArgs(AlifSymTable*, AlifIntT);
+void _alifSymtable_setVarKeywords(AlifSymTable*, AlifIntT);
+void* _alifSymtable_argsPosOnly(ArgumentsTy);
+void* _alifSymtable_argsArgs(ArgumentsTy);
+void* _alifSymtable_argsKwOnly(ArgumentsTy);
+void* _alifSymtable_argsVarArg(ArgumentsTy);
+void* _alifSymtable_argsKwArg(ArgumentsTy);
+
+void alifRustC_steSetVarArgs(void* _st, int64_t _v) { _alifSymtable_setVarArgs((AlifSymTable*)_st, (AlifIntT)_v); }
+void alifRustC_steSetVarKeywords(void* _st, int64_t _v) { _alifSymtable_setVarKeywords((AlifSymTable*)_st, (AlifIntT)_v); }
+int64_t alifRustC_argsPosOnly(void* _a) { return (int64_t)(intptr_t)_alifSymtable_argsPosOnly((ArgumentsTy)_a); }
+int64_t alifRustC_argsArgs(void* _a) { return (int64_t)(intptr_t)_alifSymtable_argsArgs((ArgumentsTy)_a); }
+int64_t alifRustC_argsKwOnly(void* _a) { return (int64_t)(intptr_t)_alifSymtable_argsKwOnly((ArgumentsTy)_a); }
+int64_t alifRustC_argsVarArg(void* _a) { return (int64_t)(intptr_t)_alifSymtable_argsVarArg((ArgumentsTy)_a); }
+int64_t alifRustC_argsKwArg(void* _a) { return (int64_t)(intptr_t)_alifSymtable_argsKwArg((ArgumentsTy)_a); }
+
 // ما ينادي عليه `symtable_visitExpr` ولا جسر له بعد.
 AlifIntT _alifSymtable_addDefCtx(AlifSymTable*, AlifObject*, AlifIntT, AlifSourceLocation, ExprContext_);
-AlifIntT _alifSymtable_visitArguments(AlifSymTable*, ArgumentsTy);
 AlifIntT _alifSymtable_visitKeyword(AlifSymTable*, KeywordTy);
 // الكائنات المدموجة ومقارنة UStr تبقى في SymTable.cpp: ALIF_ID/ALIF_STR يحتاجان
 // `strings` و`ALIF_SINGLETON` من ترويسة الإقلاع، و`alifUStr_equalToUTF8` بربط C++.
@@ -155,9 +219,6 @@ int64_t alifRustC_symtableAddDefCtx(void* _st, void* _name, int64_t _flag,
 		(AlifIntT)_flag, *(const AlifSourceLocation*)_loc, (ExprContext_)_ctx);
 }
 
-int64_t alifRustC_symtableVisitArguments(void* _st, void* _a) {
-	return (int64_t)_alifSymtable_visitArguments((AlifSymTable*)_st, (ArgumentsTy)_a);
-}
 
 int64_t alifRustC_symtableVisitKeyword(void* _st, void* _k) {
 	return (int64_t)_alifSymtable_visitKeyword((AlifSymTable*)_st, (KeywordTy)_k);
@@ -166,6 +227,7 @@ int64_t alifRustC_symtableVisitKeyword(void* _st, void* _k) {
 // حقلا الوسائط اللذان يزورهما زائر اللامبدا (Arguments غير ممثَّل في مرآة الشجرة).
 void* alifRustC_argumentsDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->defaults; }
 void* alifRustC_argumentsKwDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->kwDefaults; }
+void* alifRustC_argumentsKwOnlyArgs(void* _a) { return (void*)((ArgumentsTy)_a)->kwOnlyArgs; }
 
 // حقول الكتلة الحالية: الزائر يضبط generator ويقرأ comprehension.
 void alifRustC_steSetGenerator(void* _st, int64_t _v) {

@@ -32,6 +32,7 @@ extern "C" AlifIntT alifRustObjects_refTracerInit();
 extern "C" AlifIntT alifRustObjects_typeInit();
 extern "C" AlifIntT alifRustObjects_abstractInit();
 extern "C" AlifIntT alifRustObjects_seqIterInit();
+extern "C" AlifIntT alifRustObjects_longInit();
 
 /* forward decleration */
 static void* freeSeg_alloc();
@@ -181,6 +182,7 @@ AlifIntT alif_mainMemoryInit() {
 	alifRustObjects_typeInit();
 	alifRustObjects_abstractInit();
 	alifRustObjects_seqIterInit();
+	alifRustObjects_longInit();
 	// مرآة شجرة الصياغة: نفس المبدأ، وتُفحص في الإقلاع نفسه لأن عقدة خاطئة التخطيط
 	// تعني قراءة حقل في غير موضعه في كل تحليل.
 	// والفشل هنا يخرج بـ1 لا يرجع -1: المستدعي الذي يتجاهل -1 يتابع فيسقط، وسقوط

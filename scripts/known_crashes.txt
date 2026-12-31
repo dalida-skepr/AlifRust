@@ -86,3 +86,4 @@ tests/conformance/objio29_attr_write_on_reader.alif
 tests/conformance/objjson01_open_file_object.alif
 tests/conformance/delete_closure_var.alif
 tests/conformance/dict_unpack_inline_crash.alif
+tests/conformance/scope06_global_after_assign.alif

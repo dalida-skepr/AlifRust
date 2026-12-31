@@ -52,9 +52,14 @@ extern "C" {
     fn alifRustC_objects_divrem1(a: *mut c_void, n: u32, p_rem: *mut u32) -> *mut c_void;
     fn alifRustC_objects_longGetZero() -> *mut c_void;
     fn alifRustC_objects_raiseDivideByZero() -> AlifIntT;
-    fn alifRustC_objects_longRem(a: *mut c_void, b: *mut c_void, prem: *mut *mut c_void) -> AlifIntT;
     fn alifRustC_objects_longIsPositive(a: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_longGetOne() -> *mut c_void;
+    fn alifRustC_objects_longFromInt64(v: i64) -> *mut c_void;
+    fn alifRustLong_numBits(v: *mut c_void) -> i64;
+    fn alifRustC_objects_longIsNonNegativeCompact(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_longInvmod(a: *mut c_void, n: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_noneBits() -> *mut c_void;
+    fn alifRustC_objects_floatPower(v: *mut c_void, w: *mut c_void, x: *mut c_void) -> *mut c_void;
 }
 
 static mut LONG_MASK: u32 = 0;
@@ -842,7 +847,7 @@ pub unsafe extern "C" fn alifRustLongArith_lMod(
         return if m.is_null() { -1 } else { 0 };
     }
     let mut m: *mut c_void = core::ptr::null_mut();
-    if alifRustC_objects_longRem(v, w, &mut m) < 0 {
+    if alifRustLongArith_longRem(v, w, &mut m) < 0 {
         return -1;
     }
     if (alifRustC_objects_longIsNegative(m) != 0 && alifRustC_objects_longIsPositive(w) != 0)
@@ -933,4 +938,664 @@ pub unsafe extern "C" fn alifRustLongArith_lDivmod(
         alifRustC_objects_decref(m);
     }
     0
+}
+
+/// `v_complement`: متمم الاثنين على مصفوفة الأرقام، واليد `_m` خانة.
+unsafe fn v_complement(z: *mut u32, a: *mut u32, m: crate::AlifSizeT) {
+    let mut carry: u64 = 1;
+    let mut i: crate::AlifSizeT = 0;
+    while i < m {
+        carry += (*a.offset(i as isize) ^ LONG_MASK) as u64;
+        *z.offset(i as isize) = (carry & LONG_MASK as u64) as u32;
+        carry >>= LONG_SHIFT;
+        i += 1;
+    }
+}
+
+/// `long_bitwise`: `&` و`|` و`*|` بمتمم الاثنين للطرف السالب، ثم الخانات، ثم المتمم مرة أخرى.
+unsafe fn long_bitwise(a: *mut c_void, op: u8, b: *mut c_void) -> *mut c_void {
+    let mut x = a;
+    let mut y = b;
+    let mut size_a = alifRustC_objects_longDigitCount(x);
+    let mut nega = alifRustC_objects_longIsNegative(x);
+    if nega != 0 {
+        let z = alifRustC_objects_longNew(size_a);
+        if z.is_null() {
+            return core::ptr::null_mut();
+        }
+        v_complement(
+            alifRustC_objects_longDigits(z),
+            alifRustC_objects_longDigits(x),
+            size_a,
+        );
+        x = z;
+    } else {
+        alifRustC_objects_newref(x);
+    }
+
+    let mut size_b = alifRustC_objects_longDigitCount(y);
+    let mut negb = alifRustC_objects_longIsNegative(y);
+    if negb != 0 {
+        let z = alifRustC_objects_longNew(size_b);
+        if z.is_null() {
+            alifRustC_objects_decref(x);
+            return core::ptr::null_mut();
+        }
+        v_complement(
+            alifRustC_objects_longDigits(z),
+            alifRustC_objects_longDigits(y),
+            size_b,
+        );
+        y = z;
+    } else {
+        alifRustC_objects_newref(y);
+    }
+
+    if size_a < size_b {
+        core::mem::swap(&mut x, &mut y);
+        core::mem::swap(&mut size_a, &mut size_b);
+        core::mem::swap(&mut nega, &mut negb);
+    }
+
+    let negz: AlifIntT;
+    let size_z: crate::AlifSizeT;
+    match op {
+        b'^' => {
+            negz = nega ^ negb;
+            size_z = size_a;
+        }
+        b'&' => {
+            negz = nega & negb;
+            size_z = if negb != 0 { size_a } else { size_b };
+        }
+        b'|' => {
+            negz = nega | negb;
+            size_z = if negb != 0 { size_b } else { size_a };
+        }
+        _ => {
+            alifRustC_objects_decref(x);
+            alifRustC_objects_decref(y);
+            return core::ptr::null_mut();
+        }
+    }
+
+    let z = alifRustC_objects_longNew(size_z + negz as crate::AlifSizeT);
+    if z.is_null() {
+        alifRustC_objects_decref(x);
+        alifRustC_objects_decref(y);
+        return core::ptr::null_mut();
+    }
+
+    let dz = alifRustC_objects_longDigits(z);
+    let dx = alifRustC_objects_longDigits(x);
+    let dy = alifRustC_objects_longDigits(y);
+
+    let mut i: crate::AlifSizeT = 0;
+    while i < size_b {
+        let ax = *dx.offset(i as isize);
+        let bx = *dy.offset(i as isize);
+        *dz.offset(i as isize) = match op {
+            b'&' => ax & bx,
+            b'|' => ax | bx,
+            _ => ax ^ bx,
+        };
+        i += 1;
+    }
+
+    if op == b'^' && negb != 0 {
+        while i < size_z {
+            *dz.offset(i as isize) = *dx.offset(i as isize) ^ LONG_MASK;
+            i += 1;
+        }
+    } else if i < size_z {
+        core::ptr::copy_nonoverlapping(
+            dx.offset(i as isize),
+            dz.offset(i as isize),
+            (size_z - i) as usize,
+        );
+    }
+
+    if negz != 0 {
+        alifRustC_objects_longFlipSign(z);
+        *dz.offset(size_z as isize) = LONG_MASK;
+        v_complement(dz, dz, size_z + 1);
+    }
+
+    alifRustC_objects_decref(x);
+    alifRustC_objects_decref(y);
+    alifRustC_objects_maybeSmallLong(alifRustC_objects_longNormalize(z))
+}
+
+/// `long_and`: المسار المضغوط أولًا، وإلا `long_bitwise` بـ`&`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longAnd(
+    a: *mut c_void,
+    b: *mut c_void,
+) -> *mut c_void {
+    if alifRustC_objects_isLong(a) == 0 || alifRustC_objects_isLong(b) == 0 {
+        return alifRustC_objects_notImplementedBorrowed();
+    }
+    if alifRustC_objects_longBothAreCompact(a, b) != 0 {
+        return alifRustC_objects_longFromSTwoDigits(
+            alifRustC_objects_longMediumValue(a) & alifRustC_objects_longMediumValue(b),
+        );
+    }
+    long_bitwise(a, b'&', b)
+}
+
+/// `long_or`: المسار المضغوط أولًا، وإلا `long_bitwise` بـ`|`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longOr(
+    a: *mut c_void,
+    b: *mut c_void,
+) -> *mut c_void {
+    if alifRustC_objects_isLong(a) == 0 || alifRustC_objects_isLong(b) == 0 {
+        return alifRustC_objects_notImplementedBorrowed();
+    }
+    if alifRustC_objects_longBothAreCompact(a, b) != 0 {
+        return alifRustC_objects_longFromSTwoDigits(
+            alifRustC_objects_longMediumValue(a) | alifRustC_objects_longMediumValue(b),
+        );
+    }
+    long_bitwise(a, b'|', b)
+}
+
+/// `long_xor`: المسار المضغوط أولًا، وإلا `long_bitwise` بـ`^`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longXor(
+    a: *mut c_void,
+    b: *mut c_void,
+) -> *mut c_void {
+    if alifRustC_objects_isLong(a) == 0 || alifRustC_objects_isLong(b) == 0 {
+        return alifRustC_objects_notImplementedBorrowed();
+    }
+    if alifRustC_objects_longBothAreCompact(a, b) != 0 {
+        return alifRustC_objects_longFromSTwoDigits(
+            alifRustC_objects_longMediumValue(a) ^ alifRustC_objects_longMediumValue(b),
+        );
+    }
+    long_bitwise(a, b'^', b)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longRShift1(
+    a: *mut c_void,
+    word_shift: crate::AlifSizeT,
+    rem_shift: u32,
+) -> *mut c_void {
+    if alifRustC_objects_longIsCompact(a) != 0 {
+        let m = alifRustC_objects_longMediumValue(a);
+        let shift = if word_shift == 0 { rem_shift } else { LONG_SHIFT };
+        let x = if m < 0 { !((!m) >> shift) } else { m >> shift };
+        return alifRustC_objects_longFromSTwoDigits(x);
+    }
+    let a_neg = alifRustC_objects_longIsNegative(a) != 0;
+    let size_a = alifRustC_objects_longDigitCount(a);
+    let mut word_shift = word_shift;
+    let mut rem_shift = rem_shift;
+    if a_neg && rem_shift == 0 {
+        if word_shift == 0 {
+            return alifRustC_objects_longLongOf(a);
+        }
+        rem_shift = LONG_SHIFT;
+        word_shift -= 1;
+    }
+    let new_size = size_a - word_shift;
+    if new_size <= 0 {
+        return alifRustC_objects_longFromLong(if a_neg { -1 } else { 0 });
+    }
+    let z = alifRustC_objects_longNew(new_size);
+    if z.is_null() {
+        return core::ptr::null_mut();
+    }
+    let hi_shift = LONG_SHIFT - rem_shift;
+    let da = alifRustC_objects_longDigits(a);
+    let dz = alifRustC_objects_longDigits(z);
+    let mut accum: u64 = *da.offset(word_shift as isize) as u64;
+    if a_neg {
+        alifRustC_objects_longSetSignAndCount(z, -1, new_size);
+        let mut sticky: u32 = 0;
+        let mut j: isize = 0;
+        while j < word_shift as isize {
+            sticky |= *da.offset(j);
+            j += 1;
+        }
+        accum += ((LONG_MASK >> hi_shift) as u64) + if sticky != 0 { 1 } else { 0 };
+    }
+    accum >>= rem_shift;
+    let mut i: isize = 0;
+    let mut j = word_shift + 1;
+    while j < size_a {
+        accum += (*da.offset(j as isize) as u64) << hi_shift;
+        *dz.offset(i) = (accum & LONG_MASK as u64) as u32;
+        accum >>= LONG_SHIFT;
+        i += 1;
+        j += 1;
+    }
+    *dz.offset((new_size - 1) as isize) = accum as u32;
+    let z2 = alifRustC_objects_longNormalize(z);
+    alifRustC_objects_maybeSmallLong(z2)
+}
+
+/// `long_lShift1`: إزاحة يسار على الأرقام.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longLShift1(
+    a: *mut c_void,
+    word_shift: crate::AlifSizeT,
+    rem_shift: u32,
+) -> *mut c_void {
+    if word_shift == 0 && alifRustC_objects_longIsCompact(a) != 0 {
+        let m = alifRustC_objects_longMediumValue(a);
+        let x = if m < 0 {
+            -((!m).wrapping_add(1).wrapping_shl(rem_shift))
+        } else {
+            m.wrapping_shl(rem_shift)
+        };
+        return alifRustC_objects_longFromSTwoDigits(x);
+    }
+    let old_size = alifRustC_objects_longDigitCount(a);
+    let mut new_size = old_size + word_shift;
+    if rem_shift != 0 {
+        new_size += 1;
+    }
+    let z = alifRustC_objects_longNew(new_size);
+    if z.is_null() {
+        return core::ptr::null_mut();
+    }
+    if alifRustC_objects_longIsNegative(a) != 0 {
+        alifRustC_objects_longFlipSign(z);
+    }
+    let da = alifRustC_objects_longDigits(a);
+    let dz = alifRustC_objects_longDigits(z);
+    let mut i: isize = 0;
+    while i < word_shift as isize {
+        *dz.offset(i) = 0;
+        i += 1;
+    }
+    let mut accum: u64 = 0;
+    let mut j: isize = 0;
+    while j < old_size as isize {
+        accum |= (*da.offset(j) as u64) << rem_shift;
+        *dz.offset(i) = (accum & LONG_MASK as u64) as u32;
+        accum >>= LONG_SHIFT;
+        i += 1;
+        j += 1;
+    }
+    if rem_shift != 0 {
+        *dz.offset((new_size - 1) as isize) = accum as u32;
+        return alifRustC_objects_maybeSmallLong(z);
+    }
+    let z2 = alifRustC_objects_longNormalize(z);
+    alifRustC_objects_maybeSmallLong(z2)
+}
+
+/// `inplace_rem1`: باقي القسمة على رقم واحد، من أعلى خانة لأسفلها.
+unsafe fn inplace_rem1(pin: *mut u32, size: crate::AlifSizeT, n: u32) -> u32 {
+    let mut rem: u64 = 0;
+    let mut i = size;
+    while i > 0 {
+        i -= 1;
+        rem = ((rem << LONG_SHIFT) | *pin.offset(i as isize) as u64) % n as u64;
+    }
+    rem as u32
+}
+
+/// `rem1`: باقي القسمة على رقم واحد، ككائن.
+unsafe fn rem1(a: *mut c_void, n: u32) -> *mut c_void {
+    let size = alifRustC_objects_longDigitCount(a);
+    let r = inplace_rem1(alifRustC_objects_longDigits(a), size, n);
+    alifRustC_objects_longFromLong(r as isize)
+}
+
+/// `long_rem`: الباقي بإشارة المقسوم، بلا تصحيح إشارة المقسوم عليه (ده في `lMod`).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longRem(
+    a: *mut c_void,
+    b: *mut c_void,
+    prem: *mut *mut c_void,
+) -> AlifIntT {
+    let size_a = alifRustC_objects_longDigitCount(a);
+    let size_b = alifRustC_objects_longDigitCount(b);
+
+    if size_b == 0 {
+        alifRustC_objects_raiseDivideByZero();
+        return -1;
+    }
+    if size_a < size_b
+        || (size_a == size_b
+            && *alifRustC_objects_longDigits(a).offset((size_a - 1) as isize)
+                < *alifRustC_objects_longDigits(b).offset((size_b - 1) as isize))
+    {
+        *prem = alifRustC_objects_longLongOf(a);
+        return if (*prem).is_null() { -1 } else { 0 };
+    }
+    if size_b == 1 {
+        *prem = rem1(a, *alifRustC_objects_longDigits(b));
+        if (*prem).is_null() {
+            return -1;
+        }
+    } else {
+        let q = alifRustLongArith_xDivrem(a, b, prem);
+        if !q.is_null() {
+            alifRustC_objects_decref(q);
+        }
+        *prem = alifRustC_objects_maybeSmallLong(*prem);
+        if (*prem).is_null() {
+            return -1;
+        }
+    }
+    if alifRustC_objects_longIsNegative(a) != 0 && alifRustC_objects_longIsZero(*prem) == 0 {
+        alifRustC_objects_longNegate(prem);
+        if (*prem).is_null() {
+            return -1;
+        }
+    }
+    0
+}
+
+/// `REDUCE` في ++C: تقليل الناتج بالمعامل الثالث إن وُجد.
+unsafe fn pow_reduce(x: &mut *mut c_void, c: *mut c_void) -> bool {
+    if c.is_null() {
+        return true;
+    }
+    let mut t: *mut c_void = core::ptr::null_mut();
+    if alifRustLongArith_lMod(*x, c, &mut t) < 0 {
+        return false;
+    }
+    alifRustC_objects_xdecref(*x);
+    *x = t;
+    true
+}
+
+/// `MULT` في ++C: ضرب ثم تحرير الناتج القديم ثم تقليل.
+unsafe fn pow_mult(x: *mut c_void, y: *mut c_void, res: &mut *mut c_void, c: *mut c_void) -> bool {
+    let t = alifRustLongArith_longMul(x, y);
+    if t.is_null() {
+        return false;
+    }
+    alifRustC_objects_xdecref(*res);
+    *res = t;
+    pow_reduce(res, c)
+}
+
+/// `ABSORB_PENDING` في ++C: استهلاك نافذة الأس.
+unsafe fn pow_absorb(
+    z: &mut *mut c_void,
+    pending: &mut u32,
+    b_len: &mut i32,
+    table: &[*mut c_void; 16],
+    c: *mut c_void,
+) -> bool {
+    let mut ntz: i32 = 0;
+    while (*pending & 1) == 0 {
+        ntz += 1;
+        *pending >>= 1;
+    }
+    *b_len -= ntz;
+    loop {
+        if !pow_mult(*z, *z, z, c) {
+            return false;
+        }
+        *b_len -= 1;
+        if *b_len == 0 {
+            break;
+        }
+    }
+    if !pow_mult(*z, table[(*pending >> 1) as usize], z, c) {
+        return false;
+    }
+    while ntz > 0 {
+        if !pow_mult(*z, *z, z, c) {
+            return false;
+        }
+        ntz -= 1;
+    }
+    *pending = 0;
+    true
+}
+
+/// `long_pow`: الأس الصحيح، مع الطرح (`c_`) وجدول النوافذ للأس الكبير.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longPow(
+    v: *mut c_void,
+    w: *mut c_void,
+    x: *mut c_void,
+) -> *mut c_void {
+    if alifRustC_objects_isLong(v) == 0 || alifRustC_objects_isLong(w) == 0 {
+        return alifRustC_objects_notImplementedBorrowed();
+    }
+    let mut a = alifRustC_objects_newref(v);
+    let mut b = alifRustC_objects_newref(w);
+    let mut c: *mut c_void = core::ptr::null_mut();
+    if alifRustC_objects_isLong(x) != 0 {
+        c = alifRustC_objects_newref(x);
+    } else if x != alifRustC_objects_noneBits() {
+        alifRustC_objects_decref(a);
+        alifRustC_objects_decref(b);
+        return alifRustC_objects_notImplementedBorrowed();
+    }
+
+    if alifRustC_objects_longIsNegative(b) != 0 && c.is_null() {
+        alifRustC_objects_decref(a);
+        alifRustC_objects_decref(b);
+        return alifRustC_objects_floatPower(v, w, x);
+    }
+
+    let mut negative_output = false;
+    let mut temp: *mut c_void = core::ptr::null_mut();
+    let mut table: [*mut c_void; 16] = [core::ptr::null_mut(); 16];
+    let mut num_table_entries: usize = 0;
+    let mut z: *mut c_void = core::ptr::null_mut();
+    let mut a2: *mut c_void = core::ptr::null_mut();
+    let mut ok = true;
+
+    'done: {
+        if !c.is_null() {
+            if alifRustC_objects_longIsZero(c) != 0 {
+                ok = false;
+                break 'done;
+            }
+            if alifRustC_objects_longIsNegative(c) != 0 {
+                negative_output = true;
+                temp = alifRustC_objects_longCopy(c);
+                if temp.is_null() {
+                    ok = false;
+                    break 'done;
+                }
+                alifRustC_objects_decref(c);
+                c = temp;
+                temp = core::ptr::null_mut();
+                alifRustC_objects_longNegate(&mut c);
+                if c.is_null() {
+                    ok = false;
+                    break 'done;
+                }
+            }
+            if alifRustC_objects_longIsNonNegativeCompact(c) != 0
+                && *alifRustC_objects_longDigits(c) == 1
+            {
+                z = alifRustC_objects_longFromLong(0);
+                break 'done;
+            }
+            if alifRustC_objects_longIsNegative(b) != 0 {
+                temp = alifRustC_objects_longCopy(b);
+                if temp.is_null() {
+                    ok = false;
+                    break 'done;
+                }
+                alifRustC_objects_decref(b);
+                b = temp;
+                temp = core::ptr::null_mut();
+                alifRustC_objects_longNegate(&mut b);
+                if b.is_null() {
+                    ok = false;
+                    break 'done;
+                }
+                temp = alifRustC_objects_longInvmod(a, c);
+                if temp.is_null() {
+                    ok = false;
+                    break 'done;
+                }
+                alifRustC_objects_decref(a);
+                a = temp;
+                temp = core::ptr::null_mut();
+            }
+            if alifRustC_objects_longIsNegative(a) != 0
+                || alifRustC_objects_longDigitCount(a) > alifRustC_objects_longDigitCount(c)
+            {
+                let mut m: *mut c_void = core::ptr::null_mut();
+                if alifRustLongArith_lMod(a, c, &mut m) < 0 {
+                    ok = false;
+                    break 'done;
+                }
+                alifRustC_objects_decref(a);
+                a = m;
+            }
+        }
+
+        z = alifRustC_objects_longFromLong(1);
+        if z.is_null() {
+            ok = false;
+            break 'done;
+        }
+
+        let db = alifRustC_objects_longDigits(b);
+        let mut i = alifRustC_objects_longSignedDigitCount(b);
+        let mut bi: u32 = if i != 0 { *db.offset((i - 1) as isize) } else { 0 };
+
+        if i <= 1 && bi <= 3 {
+            if bi >= 2 {
+                if !pow_mult(a, a, &mut z, c) {
+                    ok = false;
+                    break 'done;
+                }
+                if bi == 3 && !pow_mult(z, a, &mut z, c) {
+                    ok = false;
+                    break 'done;
+                }
+            } else if bi == 1 && !pow_mult(a, z, &mut z, c) {
+                ok = false;
+                break 'done;
+            }
+        } else if i <= 60 / LONG_SHIFT as crate::AlifSizeT {
+            alifRustC_objects_decref(z);
+            z = alifRustC_objects_newref(a);
+            let mut bit: u32 = 2;
+            loop {
+                if bit > bi {
+                    bit >>= 1;
+                    break;
+                }
+                bit <<= 1;
+            }
+            i -= 1;
+            bit >>= 1;
+            loop {
+                while bit != 0 {
+                    if !pow_mult(z, z, &mut z, c) {
+                        ok = false;
+                        break 'done;
+                    }
+                    if (bi & bit) != 0 && !pow_mult(z, a, &mut z, c) {
+                        ok = false;
+                        break 'done;
+                    }
+                    bit >>= 1;
+                }
+                i -= 1;
+                if i < 0 {
+                    break;
+                }
+                bi = *db.offset(i as isize);
+                bit = 1 << (LONG_SHIFT - 1);
+            }
+        } else {
+            table[0] = alifRustC_objects_newref(a);
+            num_table_entries = 1;
+            if !pow_mult(a, a, &mut a2, c) {
+                ok = false;
+                break 'done;
+            }
+            let mut k = 1;
+            while k < 16 {
+                table[k] = core::ptr::null_mut();
+                let prev = table[k - 1];
+                if !pow_mult(prev, a2, &mut table[k], c) {
+                    ok = false;
+                    break 'done;
+                }
+                num_table_entries += 1;
+                k += 1;
+            }
+            alifRustC_objects_decref(a2);
+            a2 = core::ptr::null_mut();
+
+            let mut pending: u32 = 0;
+            let mut b_len: i32 = 0;
+            let mut idx = alifRustC_objects_longSignedDigitCount(b) - 1;
+            while idx >= 0 {
+                let d = *db.offset(idx as isize);
+                let mut j: i32 = LONG_SHIFT as i32 - 1;
+                while j >= 0 {
+                    let bit = (d >> j) & 1;
+                    pending = (pending << 1) | bit;
+                    if pending != 0 {
+                        b_len += 1;
+                        if b_len == 5 && !pow_absorb(&mut z, &mut pending, &mut b_len, &table, c) {
+                            ok = false;
+                            break 'done;
+                        }
+                    } else if !pow_mult(z, z, &mut z, c) {
+                        ok = false;
+                        break 'done;
+                    }
+                    j -= 1;
+                }
+                idx -= 1;
+            }
+            if pending != 0 && !pow_absorb(&mut z, &mut pending, &mut b_len, &table, c) {
+                ok = false;
+                break 'done;
+            }
+        }
+
+        if negative_output && alifRustC_objects_longIsZero(z) == 0 {
+            temp = alifRustLongArith_longSub(z, c);
+            if temp.is_null() {
+                ok = false;
+                break 'done;
+            }
+            alifRustC_objects_decref(z);
+            z = temp;
+            temp = core::ptr::null_mut();
+        }
+    }
+
+    if !ok {
+        z = core::ptr::null_mut();
+    }
+    let mut k = 0;
+    while k < num_table_entries {
+        alifRustC_objects_decref(table[k]);
+        k += 1;
+    }
+    alifRustC_objects_decref(a);
+    alifRustC_objects_decref(b);
+    if !c.is_null() {
+        alifRustC_objects_xdecref(c);
+    }
+    if !a2.is_null() {
+        alifRustC_objects_xdecref(a2);
+    }
+    if !temp.is_null() {
+        alifRustC_objects_xdecref(temp);
+    }
+    z
+}
+
+/// `int_bitLengthImpl`: عدد بتات العدد، كعدد صحيح جديد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_intBitLength(o: *mut c_void) -> *mut c_void {
+    let nbits = alifRustLong_numBits(o);
+    alifRustC_objects_longFromInt64(nbits)
 }

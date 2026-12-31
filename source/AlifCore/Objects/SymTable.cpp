@@ -1339,295 +1339,14 @@ static bool allows_topLevelAwait(AlifSymTable* st) { // 1795
 		st->cur->type == BlockType_::Module_Block;
 }
 
+extern "C" int64_t alifRustC_symtableVisitStmt(void* _st, void* _s);
+
+// زائر البيانات انتقل إلى رست (rust-port/compiler/src/symtable.rs). هذا غلاف فقط:
+// الحالات الثماني عشرة حُذفت من هنا، والمنطق في الدالة أعلاه.
 static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
-	ENTER_RECURSIVE(_st);
-	switch (_s->type) {
-	case StmtK_::FunctionDefK: {
-		if (!_alifSymtable_addDef(_st, _s->V.functionDef.name, DEF_LOCAL, LOCATION(_s)))
-			return 0;
-		if (_s->V.functionDef.args->defaults)
-			VISIT_SEQ(_st, Expr, _s->V.functionDef.args->defaults);
-		if (_s->V.functionDef.args->kwDefaults)
-			VISIT_SEQ_WITH_NULL(_st, Expr, _s->V.functionDef.args->kwDefaults);
-		if (_s->V.functionDef.decoratorList)
-			VISIT_SEQ(_st, Expr, _s->V.functionDef.decoratorList);
-		if (ASDL_SEQ_LEN(_s->V.functionDef.typeParams) > 0) {
-			if (!_alifSymtable_enterTypeParamBlock(
-				_st, _s->V.functionDef.name,
-				(void*)_s->V.functionDef.typeParams,
-				_s->V.functionDef.args->defaults != nullptr,
-				_alifSymtable_hasKwOnlyDefaults(_s->V.functionDef.args->kwOnlyArgs,
-					_s->V.functionDef.args->kwDefaults),
-				_s->type,
-				LOCATION(_s))) {
-				return 0;
-			}
-			VISIT_SEQ(_st, TypeParam, _s->V.functionDef.typeParams);
-		}
-		AlifSTEntryObject* newSte = _alifSymtable_steNew(_st, _s->V.functionDef.name,
-			BlockType_::Function_Block, (void*)_s,
-			LOCATION(_s));
-		if (!newSte) {
-			return 0;
-		}
-
-		if (!_alifSymtable_visitAnnotations(_st, _s, _s->V.functionDef.args,
-			_s->V.functionDef.returns, newSte)) {
-			ALIF_DECREF(newSte);
-			return 0;
-		}
-		if (!_alifSymtable_enterExistingBlock(_st, newSte)) {
-			ALIF_DECREF(newSte);
-			return 0;
-		}
-		ALIF_DECREF(newSte);
-		VISIT(_st, Arguments, _s->V.functionDef.args);
-		VISIT_SEQ(_st, Stmt, _s->V.functionDef.body);
-		if (!_alifSymtable_exitBlock(_st))
-			return 0;
-		if (ASDL_SEQ_LEN(_s->V.functionDef.typeParams) > 0) {
-			if (!_alifSymtable_exitBlock(_st))
-				return 0;
-		}
-		break;
-	}
-	case StmtK_::ClassDefK: {
-		AlifObject* tmp{};
-		if (!_alifSymtable_addDef(_st, _s->V.classDef.name, DEF_LOCAL, LOCATION(_s)))
-			return 0;
-		if (_s->V.classDef.decoratorList)
-			VISIT_SEQ(_st, Expr, _s->V.classDef.decoratorList);
-		tmp = _st->private_;
-		if (ASDL_SEQ_LEN(_s->V.classDef.typeParams) > 0) {
-			if (!_alifSymtable_enterTypeParamBlock(_st, _s->V.classDef.name,
-				(void*)_s->V.classDef.typeParams,
-				false, false, _s->type,
-				LOCATION(_s))) {
-				return 0;
-			}
-			_st->private_ = _s->V.classDef.name;
-			_st->cur->mangledNames = alifSet_new(nullptr);
-			if (!_st->cur->mangledNames) {
-				return 0;
-			}
-			VISIT_SEQ(_st, TypeParam, _s->V.classDef.typeParams);
-		}
-		VISIT_SEQ(_st, Expr, _s->V.classDef.bases);
-		if (!_alifSymtable_checkKeywords(_st, _s->V.classDef.keywords)) {
-			return 0;
-		}
-		VISIT_SEQ(_st, Keyword, _s->V.classDef.keywords);
-		if (!_alifSymtable_enterBlock(_st, _s->V.classDef.name, BlockType_::Class_Block,
-			(void*)_s, LOCATION(_s))) {
-			return 0;
-		}
-		_st->private_ = _s->V.classDef.name;
-		if (ASDL_SEQ_LEN(_s->V.classDef.typeParams) > 0) {
-			if (!_alifSymtable_addDef(_st, &ALIF_ID(__typeParams__),
-				DEF_LOCAL, LOCATION(_s))) {
-				return 0;
-			}
-			if (!_alifSymtable_addDef(_st, &ALIF_STR(TypeParams),
-				USE, LOCATION(_s))) {
-				return 0;
-			}
-		}
-
-		if (alifAST_getDocString(_s->V.classDef.body)) {
-			_st->cur->hasDocstring = 1;
-		}
-
-		VISIT_SEQ(_st, Stmt, _s->V.classDef.body);
-		if (!_alifSymtable_exitBlock(_st))
-			return 0;
-		if (ASDL_SEQ_LEN(_s->V.classDef.typeParams) > 0) {
-			if (!_alifSymtable_exitBlock(_st))
-				return 0;
-		}
-		_st->private_ = tmp;
-		break;
-	}
-	case StmtK_::TypeAliasK: {
-		VISIT(_st, Expr, _s->V.typeAlias.name);
-		AlifObject* name = _s->V.typeAlias.name->V.name.name;
-		AlifIntT isInClass = _st->cur->type == BlockType_::Class_Block;
-		AlifIntT isGeneric = ASDL_SEQ_LEN(_s->V.typeAlias.typeParams) > 0;
-		if (isGeneric) {
-			if (!_alifSymtable_enterTypeParamBlock(
-				_st, name,
-				(void*)_s->V.typeAlias.typeParams,
-				false, false, _s->type,
-				LOCATION(_s))) {
-				return 0;
-			}
-			VISIT_SEQ(_st, TypeParam, _s->V.typeAlias.typeParams);
-		}
-		if (!_alifSymtable_enterBlock(_st, name, BlockType_::Type_Alias_Block,
-			(void *)_s, LOCATION(_s))) {
-			return 0;
-		}
-		_st->cur->canSeeClassScope = isInClass;
-		if (isInClass and !_alifSymtable_addDef(_st, &ALIF_ID(__classDict__), USE, LOCATION(_s->V.typeAlias.val))) {
-			return 0;
-		}
-		VISIT(_st, Expr, _s->V.typeAlias.val);
-		if (!_alifSymtable_exitBlock(_st))
-			return 0;
-		if (isGeneric) {
-			if (!_alifSymtable_exitBlock(_st))
-				return 0;
-		}
-		break;
-	}
-	case StmtK_::ReturnK:
-		if (_s->V.return_.val) {
-			VISIT(_st, Expr, _s->V.return_.val);
-			_st->cur->returnsValue = 1;
-		}
-		break;
-	case StmtK_::DeleteK:
-		VISIT_SEQ(_st, Expr, _s->V.delete_.targets);
-		break;
-	case StmtK_::AssignK:
-		VISIT_SEQ(_st, Expr, _s->V.assign.targets);
-		VISIT(_st, Expr, _s->V.assign.val);
-		break;
-	case StmtK_::AugAssignK: {
-		VISIT(_st, Expr, _s->V.augAssign.target);
-		VISIT(_st, Expr, _s->V.augAssign.val);
-		break;
-	}
-	case StmtK_::ForK:
-		VISIT(_st, Expr, _s->V.for_.target);
-		VISIT(_st, Expr, _s->V.for_.iter);
-		VISIT_SEQ(_st, Stmt, _s->V.for_.body);
-		if (_s->V.for_.then)
-			VISIT_SEQ(_st, Stmt, _s->V.for_.then);
-		break;
-	case StmtK_::WhileK:
-		VISIT(_st, Expr, _s->V.while_.condition);
-		VISIT_SEQ(_st, Stmt, _s->V.while_.body);
-		if (_s->V.while_.then)
-			VISIT_SEQ(_st, Stmt, _s->V.while_.then);
-		break;
-	case StmtK_::IfK:
-		VISIT(_st, Expr, _s->V.if_.condition);
-		VISIT_SEQ(_st, Stmt, _s->V.if_.body);
-		if (_s->V.if_.else_)
-			VISIT_SEQ(_st, Stmt, _s->V.if_.else_);
-		break;
-	case RaiseK:
-		if (_s->V.raise.exc) {
-			VISIT(_st, Expr, _s->V.raise.exc);
-			if (_s->V.raise.cause) {
-				VISIT(_st, Expr, _s->V.raise.cause);
-			}
-		}
-		break;
-	case TryK:
-		VISIT_SEQ(_st, Stmt, _s->V.try_.body);
-		VISIT_SEQ(_st, Excepthandler, _s->V.try_.handlers);
-		VISIT_SEQ(_st, Stmt, _s->V.try_.else_);
-		VISIT_SEQ(_st, Stmt, _s->V.try_.finalBody);
-		break;
-	case TryStarK:
-		VISIT_SEQ(_st, Stmt, _s->V.tryStar.body);
-		VISIT_SEQ(_st, Excepthandler, _s->V.tryStar.handlers);
-		VISIT_SEQ(_st, Stmt, _s->V.tryStar.else_);
-		VISIT_SEQ(_st, Stmt, _s->V.tryStar.finalBody);
-		break;
-	case StmtK_::ImportK:
-		VISIT_SEQ(_st, Alias, _s->V.import.names);
-		break;
-	case StmtK_::ImportFromK:
-		VISIT_SEQ(_st, Alias, _s->V.importFrom.names);
-		if (!_alifSymtable_checkImportFrom(_st, _s)) {
-			return 0;
-		}
-		break;
-	case StmtK_::GlobalK: {
-		AlifSizeT i{};
-		ASDLIdentifierSeq* seq = _s->V.global.names;
-		for (i = 0; i < ASDL_SEQ_LEN(seq); i++) {
-			Identifier name = (Identifier)ASDL_SEQ_GET(seq, i);
-			int64_t cur = _alifSymtable_lookupScope(_st, name);
-			if (cur < 0)
-				return 0;
-			if (cur & (DEF_PARAM | DEF_LOCAL | USE | DEF_ANNOT)) {
-				const char* msg;
-				if (cur & DEF_PARAM) {
-					msg = GLOBAL_PARAM;
-				}
-				else if (cur & USE) {
-					msg = GLOBAL_AFTER_USE;
-				}
-				else if (cur & DEF_ANNOT) {
-					msg = GLOBAL_ANNOT;
-				}
-				else {  /* DEF_LOCAL */
-					msg = GLOBAL_AFTER_ASSIGN;
-				}
-				alifErr_format(_alifExcSyntaxError_,
-					msg, name);
-				SET_ERROR_LOCATION(_st->fileName, LOCATION(_s));
-				return 0;
-			}
-			if (!_alifSymtable_addDef(_st, name, DEF_GLOBAL, LOCATION(_s))) {
-				return 0;
-			}
-			if (!_alifSymtable_recordDirective(_st, name, LOCATION(_s))) {
-				return 0;
-			}
-		}
-		break;
-	}
-	case StmtK_::NonlocalK: {
-		AlifSizeT i{};
-		ASDLIdentifierSeq* seq = _s->V.nonlocal.names;
-		for (i = 0; i < ASDL_SEQ_LEN(seq); i++) {
-			Identifier name = (Identifier)ASDL_SEQ_GET(seq, i);
-			int64_t cur = _alifSymtable_lookupScope(_st, name);
-			if (cur < 0)
-				return 0;
-			if (cur & (DEF_PARAM | DEF_LOCAL | USE | DEF_ANNOT)) {
-				const char* msg;
-				if (cur & DEF_PARAM) {
-					msg = NONLOCAL_PARAM;
-				} else if (cur & USE) {
-					msg = NONLOCAL_AFTER_USE;
-				} else if (cur & DEF_ANNOT) {
-					msg = NONLOCAL_ANNOT;
-				} else {  /* DEF_LOCAL */
-					msg = NONLOCAL_AFTER_ASSIGN;
-				}
-				alifErr_format(_alifExcSyntaxError_, msg, name);
-				SET_ERROR_LOCATION(_st->fileName, LOCATION(_s));
-				return 0;
-			}
-			if (!_alifSymtable_addDef(_st, name, DEF_NONLOCAL, LOCATION(_s)))
-				return 0;
-			if (!_alifSymtable_recordDirective(_st, name, LOCATION(_s))) {
-				return 0;
-			}
-		}
-		break;
-	}
-	case StmtK_::ExprK:
-		VISIT(_st, Expr, _s->V.expression.val);
-		break;
-	case StmtK_::PassK:
-	case StmtK_::BreakK:
-	case StmtK_::ContinueK:
-		/* nothing to do here */
-		break;
-	case WithK:
-		VISIT_SEQ(_st, WithItem, _s->V.with_.items);
-		VISIT_SEQ(_st, Stmt, _s->V.with_.body);
-		break;
-	}
-	LEAVE_RECURSIVE(_st);
-	return 1;
+	return (AlifIntT)alifRustC_symtableVisitStmt((void*)_st, (void*)_s);
 }
+
 
 extern "C" int64_t alifRustC_symtableVisitExpr(void* _st, void* _e);
 
@@ -1754,75 +1473,32 @@ AlifIntT _alifSymtable_visitAnnotations(AlifSymTable* st,
 }
 
 
+extern "C" int64_t alifRustC_symtableVisitArguments(void* _st, void* _a);
+
+// زائر الوسائط انتقل إلى رست (ومعه visitParams). غلاف فقط.
 static AlifIntT symtable_visitArguments(AlifSymTable* _st, ArgumentsTy _a) { // 2766
-	/* skip default arguments inside function block
-	   XXX should ast be different?
-	*/
-	if (_a->posOnlyArgs and !symtable_visitParams(_st, _a->posOnlyArgs))
-		return 0;
-	if (_a->args and !symtable_visitParams(_st, _a->args))
-		return 0;
-	if (_a->kwOnlyArgs and !symtable_visitParams(_st, _a->kwOnlyArgs))
-		return 0;
-	if (_a->varArg) {
-		if (!_alifSymtable_addDef(_st, _a->varArg->arg, DEF_PARAM, LOCATION(_a->varArg)))
-			return 0;
-		_st->cur->varArgs = 1;
-	}
-	if (_a->kwArg) {
-		if (!_alifSymtable_addDef(_st, _a->kwArg->arg, DEF_PARAM, LOCATION(_a->kwArg)))
-			return 0;
-		_st->cur->varKeywords = 1;
-	}
-	return 1;
+	return (AlifIntT)alifRustC_symtableVisitArguments((void*)_st, (void*)_a);
 }
+
+extern "C" int64_t alifRustC_symtableVisitExcepthandler(void* _st, void* _eh);
 
 static AlifIntT symtable_visitExcepthandler(AlifSymTable* _st, ExcepthandlerTy _eh) { // 2792
-	if (_eh->V.exceptHandler.type)
-		VISIT(_st, Expr, _eh->V.exceptHandler.type);
-	if (_eh->V.exceptHandler.name)
-		if (!_alifSymtable_addDef(_st, _eh->V.exceptHandler.name, DEF_LOCAL, LOCATION(_eh)))
-			return 0;
-	VISIT_SEQ(_st, Stmt, _eh->V.exceptHandler.body);
-	return 1;
+	return (AlifIntT)alifRustC_symtableVisitExcepthandler((void*)_st, (void*)_eh);
 }
 
+
+extern "C" int64_t alifRustC_symtableVisitWithItem(void* _st, void* _item);
+
+// زائر عنصر `عند` انتقل إلى رست. غلاف فقط.
 static AlifIntT symtable_visitWithItem(AlifSymTable* _st, WithItemTy _item) { // 2822
-	VISIT(_st, Expr, _item->contextExpr);
-	if (_item->optionalVars) {
-		VISIT(_st, Expr, _item->optionalVars);
-	}
-	return 1;
+	return (AlifIntT)alifRustC_symtableVisitWithItem((void*)_st, (void*)_item);
 }
 
+extern "C" int64_t alifRustC_symtableVisitAlias(void* _st, void* _a);
+
+// زائر الاستيراد انتقل إلى رست. غلاف فقط.
 static AlifIntT symtable_visitAlias(AlifSymTable* _st, AliasTy _a) { // 2825
-	AlifObject* storeName{};
-	AlifObject* name = (_a->asName == nullptr) ? _a->name : _a->asName;
-	AlifSizeT dot = alifUStr_findChar(name, '.', 0,
-		ALIFUSTR_GET_LENGTH(name), 1);
-	if (dot != -1) {
-		storeName = alifUStr_subString(name, 0, dot);
-		if (!storeName)
-			return 0;
-	}
-	else {
-		storeName = ALIF_NEWREF(name);
-	}
-	if (!_alifUStr_equalToASCIIString(name, "*")) {
-		AlifIntT r = _alifSymtable_addDef(_st, storeName, DEF_IMPORT, LOCATION(_a));
-		ALIF_DECREF(storeName);
-		return r;
-	}
-	else {
-		if (_st->cur->type != BlockType_::Module_Block) {
-			alifErr_setString(_alifExcSyntaxError_, IMPORT_STAR_WARNING);
-			SET_ERROR_LOCATION(_st->fileName, LOCATION(_a));
-			ALIF_DECREF(storeName);
-			return 0;
-		}
-		ALIF_DECREF(storeName);
-		return 1;
-	}
+	return (AlifIntT)alifRustC_symtableVisitAlias((void*)_st, (void*)_a);
 }
 
 
@@ -2060,9 +1736,6 @@ extern "C" AlifIntT _alifSymtable_addDefCtx(AlifSymTable* _st, AlifObject* _name
 	return symtable_addDefCtx(_st, _name, _flag, _loc, _ctx);
 }
 
-extern "C" AlifIntT _alifSymtable_visitArguments(AlifSymTable* _st, ArgumentsTy _a) {
-	return symtable_visitArguments(_st, _a);
-}
 
 // الكائنات المدموجة ومقارنة UStr: تبقى هنا لأن ALIF_ID/ALIF_STR يحتاجان `strings`
 // و`ALIF_SINGLETON` من ترويسة الإقلاع، ولأن `alifUStr_equalToUTF8` بربط C++ لا C.
@@ -2077,3 +1750,92 @@ extern "C" AlifIntT _alifSymtable_ustrEqualToUTF8(AlifObject* _uStr, const char*
 extern "C" AlifIntT _alifSymtable_visitKeyword(AlifSymTable* _st, KeywordTy _k) {
 	return symtable_visitKeyword(_st, _k);
 }
+
+// ---- طبقة وصول لزائر البيانات في رست ----
+// الحقول والماكروات (ALIF_ID/ALIF_STR/ALIF_DECREF/SET_ERROR_LOCATION) تبقى هنا،
+// والمنطق ينتقل إلى symtable.rs. كل دالة هنا غلاف بلا منطق زائر.
+extern "C" AlifIntT _alifSymtable_visitTypeParam(AlifSymTable* _st, TypeParamTy _tp) {
+	return symtable_visitTypeParam(_st, _tp);
+}
+extern "C" AlifIntT _alifSymtable_getDocString(void* _seq) {
+	return alifAST_getDocString((ASDLStmtSeq*)_seq) != nullptr;
+}
+extern "C" void* _alifSymtable_getPrivate(AlifSymTable* _st) { return (void*)_st->private_; }
+extern "C" void _alifSymtable_setPrivate(AlifSymTable* _st, void* _v) { _st->private_ = (AlifObject*)_v; }
+extern "C" AlifIntT _alifSymtable_newMangledNames(AlifSymTable* _st) {
+	_st->cur->mangledNames = alifSet_new(nullptr);
+	return _st->cur->mangledNames ? 1 : 0;
+}
+extern "C" void _alifSymtable_setHasDocstring(AlifSymTable* _st, AlifIntT _v) { _st->cur->hasDocstring = _v ? 1u : 0u; }
+extern "C" void _alifSymtable_setReturnsValue(AlifSymTable* _st, AlifIntT _v) { _st->cur->returnsValue = _v ? 1u : 0u; }
+extern "C" void _alifSymtable_setCanSeeClassScope(AlifSymTable* _st, AlifIntT _v) { _st->cur->canSeeClassScope = _v ? 1u : 0u; }
+extern "C" AlifIntT _alifSymtable_curType(AlifSymTable* _st) { return (AlifIntT)_st->cur->type; }
+extern "C" void* _alifSymtable_idTypeParams(void) { return (void*)&ALIF_ID(__typeParams__); }
+extern "C" void* _alifSymtable_strTypeParams(void) { return (void*)&ALIF_STR(TypeParams); }
+extern "C" void* _alifSymtable_idClassDict(void) { return (void*)&ALIF_ID(__classDict__); }
+extern "C" void _alifSymtable_decref(void* _o) { ALIF_DECREF((AlifObject*)_o); }
+
+// رسائل GlobalK/NonlocalK: النصوص وموضع الخطأ ماكروات هنا، فالاختيار هنا أيضًا.
+extern "C" AlifIntT _alifSymtable_scopeError(AlifSymTable* _st, int64_t _cur,
+		AlifObject* _name, AlifSourceLocation _loc, AlifIntT _isGlobal) {
+	const char* msg;
+	if (_cur & DEF_PARAM) {
+		msg = _isGlobal ? GLOBAL_PARAM : NONLOCAL_PARAM;
+	}
+	else if (_cur & USE) {
+		msg = _isGlobal ? GLOBAL_AFTER_USE : NONLOCAL_AFTER_USE;
+	}
+	else if (_cur & DEF_ANNOT) {
+		msg = _isGlobal ? GLOBAL_ANNOT : NONLOCAL_ANNOT;
+	}
+	else {
+		msg = _isGlobal ? GLOBAL_AFTER_ASSIGN : NONLOCAL_AFTER_ASSIGN;
+	}
+	alifErr_format(_alifExcSyntaxError_, msg, _name);
+	SET_ERROR_LOCATION(_st->fileName, _loc);
+	return 0;
+}
+
+// ---- طبقة وصول visitAlias ----
+// اختيار الاسم وقصّ ما قبل النقطة وكشف `*` تبقى في ++C: هي نداءات مكتبة UStr
+// بدلالات دقيقة، ونقلها إلى رست بجسور منفصلة أعطى اسمًا غير مسجَّل في الـfreeze.
+// رست يأخذ القرار (تسجيل أم خطأ `*`) والمنطق الباقي.
+extern "C" void _alifSymtable_aliasLocation(AliasTy _a, AlifSourceLocation* _out) {
+	*_out = SRC_LOCATION_FROM_AST(_a);
+}
+
+// يعيد: -1 فشل، 1 الاسم `*`، 0 اسم عادي. ويضع الاسم المخزَّن (مرجع جديد) في _storeName.
+extern "C" int64_t _alifSymtable_aliasStoreName(AliasTy _a, void** _storeName) {
+	AlifObject* name = (_a->asName == nullptr) ? _a->name : _a->asName;
+	AlifSizeT dot = alifUStr_findChar(name, '.', 0, ALIFUSTR_GET_LENGTH(name), 1);
+	if (dot != -1) {
+		AlifObject* sub = alifUStr_subString(name, 0, dot);
+		if (!sub) {
+			return -1;
+		}
+		*_storeName = (void*)sub;
+	}
+	else {
+		*_storeName = (void*)ALIF_NEWREF(name);
+	}
+	return _alifUStr_equalToASCIIString(name, "*") ? 1 : 0;
+}
+
+extern "C" AlifIntT _alifSymtable_importStarError(AlifSymTable* _st, AlifSourceLocation _loc) {
+	alifErr_setString(_alifExcSyntaxError_, IMPORT_STAR_WARNING);
+	SET_ERROR_LOCATION(_st->fileName, _loc);
+	return 0;
+}
+
+// ---- طبقة وصول visitWithItem (WithItemTy غير ممثَّلة في مرآة الشجرة) ----
+extern "C" void* _alifSymtable_withItemContext(WithItemTy _it) { return (void*)_it->contextExpr; }
+extern "C" void* _alifSymtable_withItemVars(WithItemTy _it) { return (void*)_it->optionalVars; }
+
+// ---- طبقة وصول visitArguments ----
+extern "C" void _alifSymtable_setVarArgs(AlifSymTable* _st, AlifIntT _v) { _st->cur->varArgs = _v ? 1u : 0u; }
+extern "C" void _alifSymtable_setVarKeywords(AlifSymTable* _st, AlifIntT _v) { _st->cur->varKeywords = _v ? 1u : 0u; }
+extern "C" void* _alifSymtable_argsPosOnly(ArgumentsTy _a) { return (void*)_a->posOnlyArgs; }
+extern "C" void* _alifSymtable_argsArgs(ArgumentsTy _a) { return (void*)_a->args; }
+extern "C" void* _alifSymtable_argsKwOnly(ArgumentsTy _a) { return (void*)_a->kwOnlyArgs; }
+extern "C" void* _alifSymtable_argsVarArg(ArgumentsTy _a) { return (void*)_a->varArg; }
+extern "C" void* _alifSymtable_argsKwArg(ArgumentsTy _a) { return (void*)_a->kwArg; }
