@@ -958,3 +958,24 @@ extern "C" {
 		}
 	}
 }
+
+// `_alifObject_setAttributeErrorContext` دالة ++C (رابط C++ مُشوَّه)،
+// فتُعلَن هنا خارج كتلة extern "C" وإلا انكسر الربط.
+AlifIntT _alifObject_setAttributeErrorContext(AlifObject*, AlifObject*);
+
+// ===== نقل alifObject_getAttr =====
+extern "C" {
+	void alifRustC_objects_getAttrNameTypeError(void* _name) {
+		alifErr_format(_alifExcTypeError_,
+			"اسم الصفة يجب أن يكون نص, وليس '%.200s'",
+			ALIF_TYPE((AlifObject*)_name)->name);
+	}
+	void alifRustC_objects_attributeError(void* _tp, void* _name) {
+		alifErr_format(_alifExcAttributeError_,
+			"الكائن '%.100s' لا يملك هذه الصفة '%U'",
+			((AlifTypeObject*)_tp)->name, (AlifObject*)_name);
+	}
+	void alifRustC_objects_setAttributeErrorContext(void* _v, void* _name) {
+		_alifObject_setAttributeErrorContext((AlifObject*)_v, (AlifObject*)_name);
+	}
+}

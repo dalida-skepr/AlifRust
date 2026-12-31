@@ -3482,3 +3482,48 @@ pub unsafe extern "C" fn alifRustObjects_setAttr(
     alifRustC_objects_setAttrError(tp, n, value, hasGetAttr);
     -1
 }
+
+// `alifObject_getAttr` (AlifObject.cpp): نفس فتحات المرآة، والخطأ يمرّ على
+// `_alifObject_setAttributeErrorContext` بعد النتيجة الفارغة.
+extern "C" {
+    fn alifRustC_objects_getAttrNameTypeError(name: *mut c_void);
+    fn alifRustC_objects_attributeError(tp: *mut c_void, name: *mut c_void);
+    fn alifRustC_objects_setAttributeErrorContext(v: *mut c_void, name: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_getAttr(
+    v: *mut c_void,
+    name: *mut c_void,
+) -> *mut c_void {
+    let tp = alifRustC_objects_typeOf(v);
+    if alifRustC_objects_isUStr(name) == 0 {
+        alifRustC_objects_getAttrNameTypeError(name);
+        return core::ptr::null_mut();
+    }
+    let t = tp as *const AlifTypeMirror;
+    let getAttro = (*t).getAttro;
+    let getAttr = (*t).getAttr;
+    let mut result: *mut c_void = core::ptr::null_mut();
+    if !getAttro.is_null() {
+        let f: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+            core::mem::transmute(getAttro);
+        result = f(v, name);
+    }
+    else if !getAttr.is_null() {
+        let nameStr = alifRustC_objects_uStrAsUTF8(name);
+        if nameStr.is_null() {
+            return core::ptr::null_mut();
+        }
+        let f: unsafe extern "C" fn(*mut c_void, *const u8) -> *mut c_void =
+            core::mem::transmute(getAttr);
+        result = f(v, nameStr);
+    }
+    else {
+        alifRustC_objects_attributeError(tp, name);
+    }
+    if result.is_null() {
+        alifRustC_objects_setAttributeErrorContext(v, name);
+    }
+    result
+}
