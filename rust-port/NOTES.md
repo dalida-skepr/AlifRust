@@ -7982,3 +7982,23 @@ CellObject ١ · DescrObject ١ · MethodObject ١ · TypeObject ١**.
 `ALIF_STR(__qualname__)`، `alifObject_getAttr`، `alifUStr_fromString`، و
 `alifUStr_fromFormat` وهي **متغيّرة الوسائط** فلا تُجسر مباشرة). **فوق حد الجسرين بفارق
 كبير، والقرار سطران.** **تُركت في ++C بقرار، لا سهوًا.**
+
+## 2026-12-31: `DescrObject.cpp` - الفرز الأولي (بداية الشريحة القادمة)
+
+**المتنقل أصلًا:** بناء الوصفات في رست (`alifRustDescr_name`، `alifRustDescr_new`،
+`alifRustDescr_newMethod` - تُنادى من `descr_name`/`descr_new`/`alifDescr_newMethod`)،
+وكتب الجسور ٧٦٧-٨١٤ لنداءات رست إلى ++C. **لا تُمَس.**
+
+**الجزء غير المنقول (منطق حقيقي):**
+| الدالة | السطور | المسار |
+| --- | --- | --- |
+| `descr_check` | ٣٣-٤٥ | خطأ «الوصف يتطلب كائنًا من نوع…» - رسالة مستخدم |
+| `classMethod_get` | ٤٦-٨٦ | ربط `classmethod` |
+| `method_get` | ٨٧-١١٢ | ربط الدالة كصفة |
+| `member_get` / `member_set` | ١١٣-١٧٤ | عضو من نوع C: `س.عضو` |
+| `getset_get` / `getset_set` | ١٣٣-١٩١ | getset من نوع C |
+| `method_checkArgs` + ٧ `method_vectorCall*` | ١٩٢-٤٠٠ | نداء صفة مرتبطة |
+
+**المرشّح الأول: `descr_check`** - أقصرها، ورسالتها تصل للمستخدم، وشاهدها ممكن:
+وصول عضو/صفة على كائن من نوع غلط. **يُفحص الوصول أولًا ببرنامج صغير على الثنائي الحالي
+قبل أي تخريب.**
