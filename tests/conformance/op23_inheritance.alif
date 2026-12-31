@@ -1,0 +1,11 @@
+# An inherited method, a method of the subclass, and the isinstance check in all three
+# directions (down, up, unrelated).
+صنف اساس:
+	دالة ع(هذا):
+		ارجع "اساس"
+صنف فرع(اساس):
+	دالة ع2(هذا):
+		ارجع "فرع"
+ف = فرع()
+اطبع(ف.ع(), ف.ع2())
+اطبع(هل_نوع(ف, اساس), هل_نوع(ف, فرع), هل_نوع(اساس(), فرع))
