@@ -402,3 +402,100 @@ pub unsafe extern "C" fn alifRustRun_cfgRemoveUnreachable(entry: P) -> c_int {
     }
     SUCCESS
 }
+
+
+// ── remove_redundantNops: حذف NOP المكرّرة مع الحفاظ على أرقام الأسطر ────
+extern "C" {
+    fn alifRustC_cfgInstrLine(i: P) -> i32;
+    fn alifRustC_cfgCopyLoc(dst: P, src: P);
+    fn alifRustC_cfgCopyInstr(dst: P, src: P);
+    fn alifRustC_cfgNextNonEmpty(b: P) -> P;
+    fn alifRustC_cfgNoLocationLine() -> i32;
+}
+
+/// `basicBlock_removeRedundantNops(bb)` — يضغط تعليمات الكتلة، ويحذف الـNOP
+/// المكرّرة. حين تكون الـNOP الأخيرة ولها سطر، ينقل سطرها إلى أول تعليمة
+/// حقيقية في الكتلة التالية غير الفارغة، ليبقى التتبّع يشير إلى السطر الصحيح.
+unsafe fn basic_block_remove_redundant_nops(bb: P) -> c_int {
+    let instr = alifRustC_cfgInstr(bb);
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let used = alifRustC_cfgIUsed(bb);
+    let nop = alifRustC_cfgOpNop();
+    let mut dest: i32 = 0;
+    let mut prev_line: i32 = -1;
+    let mut src: i32 = 0;
+    while src < used {
+        let ins = instr.offset((src as isize) * isz);
+        let lineno = alifRustC_cfgInstrLine(ins);
+        if alifRustC_cfgOpcode(ins) == nop {
+            if lineno < 0 {
+                src += 1;
+                continue;
+            }
+            if prev_line == lineno {
+                src += 1;
+                continue;
+            }
+            if src < used - 1 {
+                let next_ins = instr.offset(((src + 1) as isize) * isz);
+                let next_lineno = alifRustC_cfgInstrLine(next_ins);
+                if next_lineno == lineno {
+                    src += 1;
+                    continue;
+                }
+                if next_lineno < 0 {
+                    alifRustC_cfgCopyLoc(next_ins, ins);
+                    src += 1;
+                    continue;
+                }
+            } else {
+                let nextb = alifRustC_cfgNextNonEmpty(alifRustC_cfgNext(bb));
+                if !nextb.is_null() {
+                    let no_loc = alifRustC_cfgNoLocationLine();
+                    let mut next_loc_line = no_loc;
+                    let ninstr = alifRustC_cfgInstr(nextb);
+                    let nused = alifRustC_cfgIUsed(nextb);
+                    let mut k: i32 = 0;
+                    while k < nused {
+                        let ni = ninstr.offset((k as isize) * isz);
+                        if alifRustC_cfgOpcode(ni) == nop && alifRustC_cfgInstrLine(ni) == no_loc {
+                            k += 1;
+                            continue;
+                        }
+                        next_loc_line = alifRustC_cfgInstrLine(ni);
+                        break;
+                    }
+                    if lineno == next_loc_line {
+                        src += 1;
+                        continue;
+                    }
+                }
+            }
+        }
+        if dest != src {
+            alifRustC_cfgCopyInstr(instr.offset((dest as isize) * isz), ins);
+        }
+        dest += 1;
+        prev_line = lineno;
+        src += 1;
+    }
+    let removed = used - dest;
+    alifRustC_cfgSetIUsed(bb, dest);
+    removed
+}
+
+/// `remove_redundantNops(cfg)` — يمرّ على كل الكتل ويجمع عدد المحذوف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgRemoveRedundantNops(g: P) -> c_int {
+    let mut changes: c_int = 0;
+    let mut b = alifRustC_cfgEntryBlock(g);
+    while !b.is_null() {
+        let change = basic_block_remove_redundant_nops(b);
+        if change == ERROR {
+            return ERROR;
+        }
+        changes += change;
+        b = alifRustC_cfgNext(b);
+    }
+    changes
+}

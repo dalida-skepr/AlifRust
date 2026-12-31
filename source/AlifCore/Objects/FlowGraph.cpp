@@ -12,6 +12,7 @@ int32_t alifRustRun_cfgStackDepth(void*);
 int32_t alifRustRun_cfgNormalizeJumps(void*);
 int32_t alifRustRun_cfgLabelExceptTargets(void*);
 int32_t alifRustRun_cfgRemoveUnreachable(void*);
+int32_t alifRustRun_cfgRemoveRedundantNops(void*);
 }
 #endif
 
@@ -986,7 +987,8 @@ static AlifIntT basicBlock_removeRedundantNops(BasicBlock* _bb) { // 1042
 	return numRemoved;
 }
 
-static AlifIntT remove_redundantNops(CFGBuilder* _g) { // 1101
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT remove_redundantNops_cpp(CFGBuilder* _g) { // 1101
 	AlifIntT changes = 0;
 	for (BasicBlock* b = _g->entryBlock; b != nullptr; b = b->next) {
 		AlifIntT change = basicBlock_removeRedundantNops(b);
@@ -995,6 +997,21 @@ static AlifIntT remove_redundantNops(CFGBuilder* _g) { // 1101
 	}
 	return changes;
 }
+#endif
+
+static AlifIntT remove_redundantNops(CFGBuilder* _g) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgRemoveRedundantNops((void*)_g);
+#else
+	return remove_redundantNops_cpp(_g);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgInstrLine(void* _i) { return ((CFGInstr*)_i)->loc.lineNo; }
+extern "C" void alifRustC_cfgCopyLoc(void* _dst, void* _src) { ((CFGInstr*)_dst)->loc = ((CFGInstr*)_src)->loc; }
+extern "C" void alifRustC_cfgCopyInstr(void* _dst, void* _src) { *(CFGInstr*)_dst = *(CFGInstr*)_src; }
+extern "C" void* alifRustC_cfgNextNonEmpty(void* _b) { return (void*)next_nonemptyBlock((BasicBlock*)_b); }
+extern "C" int32_t alifRustC_cfgNoLocationLine(void) { return _noLocation_.lineNo; }
 
 
 static AlifIntT remove_redundantNopsAndPairs(BasicBlock* _entryBlock) { // 1112
