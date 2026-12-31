@@ -368,8 +368,6 @@ ALIFAPI_FUNC(AlifObject*) alifUStr_new(AlifSizeT, AlifUCS4); // 386
 
 
 
-ALIFAPI_FUNC(AlifSizeT) alifUStr_copyCharacters(AlifObject*, AlifSizeT,
-	AlifObject*, AlifSizeT, AlifSizeT); // 416
 
 
 ALIFAPI_FUNC(AlifSizeT) alifUStr_fill(AlifObject*, AlifSizeT, AlifSizeT, AlifUCS4); // 432

@@ -902,55 +902,6 @@ void _alifUStr_fastCopyCharacters(AlifObject* _to, AlifSizeT _toStart,
 	(void)copy_characters(_to, _toStart, _from, _fromStart, _howMany, 0);
 }
 
-AlifSizeT alifUStr_copyCharacters(AlifObject* _to, AlifSizeT _toStart,
-	AlifObject* _from, AlifSizeT _fromStart, AlifSizeT _howMany) { // 1537
-	AlifIntT err{};
-
-	if (!ALIFUSTR_CHECK(_from) or !ALIFUSTR_CHECK(_to)) {
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-
-	if ((AlifUSizeT)_fromStart > (AlifUSizeT)ALIFUSTR_GET_LENGTH(_from)) {
-		alifErr_setString(_alifExcIndexError_, "مؤشر النص خارج النطاق");
-		return -1;
-	}
-	if ((AlifUSizeT)_toStart > (AlifUSizeT)ALIFUSTR_GET_LENGTH(_to)) {
-		alifErr_setString(_alifExcIndexError_, "مؤشر النص خارج النطاق");
-		return -1;
-	}
-	if (_howMany < 0) {
-		alifErr_setString(_alifExcSystemError_, "_howMany لا يمكن أن تكون سالبة");
-		return -1;
-	}
-	_howMany = ALIF_MIN(ALIFUSTR_GET_LENGTH(_from) - _fromStart, _howMany);
-	if (_toStart + _howMany > ALIFUSTR_GET_LENGTH(_to)) {
-		alifErr_format(_alifExcSystemError_,
-			"لم يستطع كتابة %zi حرف/احرف في %zi "
-			"في نص من %zi حرف/احرف",
-			_howMany, _toStart, ALIFUSTR_GET_LENGTH(_to));
-		return -1;
-	}
-
-	if (_howMany == 0)
-		return 0;
-
-	if (uStr_checkModifiable(_to))
-		return -1;
-
-	err = copy_characters(_to, _toStart, _from, _fromStart, _howMany, 1);
-	if (err) {
-		//alifErr_format(_alifExcSystemError_,
-		//	"لا يمكن نسخ %s حرف/احرف "
-		//	"في نص من %s حرف/احرف",
-		//	unicode_kindName(_from),
-		//	unicode_kindName(_to));
-		return -1;
-	}
-	return _howMany;
-}
-
-
 static AlifIntT find_maxCharSurrogates(const wchar_t* _begin, const wchar_t* _end,
 	AlifUCS4* _maxChar, AlifSizeT* _numSurrogates) { // 1593
 
