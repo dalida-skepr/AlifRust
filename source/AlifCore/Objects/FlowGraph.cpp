@@ -10,6 +10,7 @@
 extern "C" {
 int32_t alifRustRun_cfgStackDepth(void*);
 int32_t alifRustRun_cfgNormalizeJumps(void*);
+int32_t alifRustRun_cfgLabelExceptTargets(void*);
 }
 #endif
 
@@ -740,7 +741,8 @@ extern "C" void alifRustC_cfgErrDepth(void) {
 }
 
 
-static AlifIntT label_exceptionTargets(BasicBlock* entryblock) { // 884
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT label_exceptionTargets_cpp(BasicBlock* entryblock) { // 884
 	BasicBlock** todo_stack = makeCFG_traversalStack(entryblock);
 	if (todo_stack == nullptr) {
 		return ERROR;
@@ -837,6 +839,36 @@ error:
 	alifMem_dataFree(except_stack);
 	return ERROR;
 }
+#endif
+
+static AlifIntT label_exceptionTargets(BasicBlock* entryblock) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgLabelExceptTargets((void*)entryblock);
+#else
+	return label_exceptionTargets_cpp(entryblock);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgIsBlockPush(void* _i) { return is_blockPush((CFGInstr*)_i) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgBbHasFallthrough(void* _b) { return BB_HAS_FALLTHROUGH((BasicBlock*)_b) ? 1 : 0; }
+extern "C" void* alifRustC_cfgExceptStack(void* _b) { return (void*)((BasicBlock*)_b)->exceptStack; }
+extern "C" void alifRustC_cfgSetExceptStack(void* _b, void* _s) { ((BasicBlock*)_b)->exceptStack = (AlifCFGExceptStack*)_s; }
+extern "C" void* alifRustC_cfgMakeExceptStack(void) { return (void*)make_exceptStack(); }
+extern "C" void* alifRustC_cfgCopyExceptStack(void* _s) { return (void*)copy_exceptStack((AlifCFGExceptStack*)_s); }
+extern "C" void* alifRustC_cfgPushExceptBlock(void* _s, void* _i) { return (void*)push_exceptBlock((AlifCFGExceptStack*)_s, (CFGInstr*)_i); }
+extern "C" void* alifRustC_cfgPopExceptBlock(void* _s) { return (void*)pop_exceptBlock((AlifCFGExceptStack*)_s); }
+extern "C" void* alifRustC_cfgExceptTop(void* _s) { return (void*)except_stackTop((AlifCFGExceptStack*)_s); }
+extern "C" int32_t alifRustC_cfgExceptDepth(void* _s) { return ((AlifCFGExceptStack*)_s)->depth; }
+extern "C" void alifRustC_cfgSetExcept(void* _i, void* _h) { ((CFGInstr*)_i)->except = (BasicBlock*)_h; }
+extern "C" void alifRustC_cfgSetOp0(void* _i, int32_t _op) { INSTR_SET_OP0((CFGInstr*)_i, _op); }
+extern "C" void alifRustC_cfgSetOparg(void* _i, int32_t _v) { ((CFGInstr*)_i)->oparg = _v; }
+extern "C" int32_t alifRustC_cfgOpPopBlock(void) { return POP_BLOCK; }
+extern "C" int32_t alifRustC_cfgOpNop(void) { return NOP; }
+extern "C" int32_t alifRustC_cfgOpYieldValue(void) { return YIELD_VALUE; }
+extern "C" int32_t alifRustC_cfgOpResume(void) { return RESUME; }
+extern "C" int32_t alifRustC_cfgResumeAtFuncStart(void) { return RESUME_AT_FUNC_START; }
+extern "C" int32_t alifRustC_cfgResumeDepth1Mask(void) { return RESUME_OPARG_DEPTH1_MASK; }
+extern "C" void alifRustC_cfgFreeExceptStack(void* _s) { alifMem_dataFree(_s); }
 
 
 static AlifIntT remove_unreachable(BasicBlock* _entryBlock) { // 995
