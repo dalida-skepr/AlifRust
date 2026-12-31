@@ -1,0 +1,6 @@
+# Equality of containers holding a float zero against containers holding the int zero.
+أ = [0.0]
+ب = [0]
+اطبع(أ == ب)
+اطبع({"م": 0.0} == {"م": 0})
+اطبع((0.0,) == (0,))

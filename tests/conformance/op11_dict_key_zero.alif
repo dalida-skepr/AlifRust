@@ -1,0 +1,7 @@
+# 0.0 and 0 as dict keys: they hash and compare equal, so the second store replaces the
+# first value and the dict keeps the key object it was given first.
+ب = {}
+ب[0.0] = "عشري"
+ب[0] = "صحيح"
+اطبع(ب)
+اطبع(ب[0.0], ب[0])
