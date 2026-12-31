@@ -10,7 +10,7 @@
 
 use core::ffi::{c_char, c_void};
 
-use crate::ast_mirror::{ExcepthandlerMirror, ExprMirror, StmtMirror, TypeParamMirror};
+use crate::ast_mirror::{ArgMirror, ExcepthandlerMirror, ExprMirror, StmtMirror, TypeParamMirror};
 use crate::AlifSourceLocation;
 
 
@@ -88,7 +88,6 @@ extern "C" {
         loc: *const c_void,
         ctx: i64,
     ) -> i64;
-    pub fn alifRustC_symtableVisitArguments(st: *mut SymTable, args: *mut c_void) -> i64;
     pub fn alifRustC_symtableVisitKeyword(st: *mut SymTable, kw: *mut c_void) -> i64;
     pub fn alifRustC_steSetGenerator(st: *mut SymTable, v: i64);
     pub fn alifRustC_steGetComprehension(st: *mut SymTable) -> i64;
@@ -125,6 +124,15 @@ extern "C" {
         loc: *const c_void,
         isGlobal: i64,
     ) -> i64;
+
+    // زيارة الوسائط: حقول Arguments تأتي من جسور (ArgumentsTy غير ممثَّلة)، و`Arg` من المرآة.
+    pub fn alifRustC_steSetVarArgs(st: *mut SymTable, v: i64);
+    pub fn alifRustC_steSetVarKeywords(st: *mut SymTable, v: i64);
+    pub fn alifRustC_argsPosOnly(a: *mut c_void) -> *mut c_void;
+    pub fn alifRustC_argsArgs(a: *mut c_void) -> *mut c_void;
+    pub fn alifRustC_argsKwOnly(a: *mut c_void) -> *mut c_void;
+    pub fn alifRustC_argsVarArg(a: *mut c_void) -> *mut c_void;
+    pub fn alifRustC_argsKwArg(a: *mut c_void) -> *mut c_void;
 
     // زيارة عنصر `عند`: حقلاها يأتيان من جسرين (WithItemTy غير ممثَّلة في المرآة).
     pub fn alifRustC_withItemContext(item: *mut c_void) -> *mut c_void;
@@ -1041,6 +1049,79 @@ pub unsafe extern "C" fn alifRustC_symtableVisitWithItem(
     let vars = alifRustC_withItemVars(item);
     if !vars.is_null() && visitExpr(st, vars) == 0 {
         return 0;
+    }
+    1
+}
+
+/// `symtable_visitParams` منقولة: تسجيل كل معامل براية DEF_PARAM في موضعه.
+unsafe fn visitParams(st: *mut SymTable, args: *mut c_void) -> i64 {
+    let n = seqLen(args);
+    let mut i: i64 = 0;
+    while i < n {
+        let arg = seqGet(args, i) as *const ArgMirror;
+        let node = &*arg;
+        let loc = AlifSourceLocation {
+            lineNo: node.lineNo,
+            endLineNo: node.endLineNo,
+            colOffset: node.colOffset,
+            endColOffset: node.endColOffset,
+        };
+        let locp = &loc as *const AlifSourceLocation as *const c_void;
+        if alifRustC_symtableAddDef(st, node.arg, DEF_PARAM, locp) == 0 {
+            return 0;
+        }
+        i += 1;
+    }
+    1
+}
+
+/// `symtable_visitArguments` منقولة: المواضع ثم العادي ثم الكلمات فقط، ثم `*` و`**`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustC_symtableVisitArguments(
+    st: *mut SymTable,
+    a: *mut c_void,
+) -> i64 {
+    let posOnly = alifRustC_argsPosOnly(a);
+    if !posOnly.is_null() && visitParams(st, posOnly) == 0 {
+        return 0;
+    }
+    let args = alifRustC_argsArgs(a);
+    if !args.is_null() && visitParams(st, args) == 0 {
+        return 0;
+    }
+    let kwOnly = alifRustC_argsKwOnly(a);
+    if !kwOnly.is_null() && visitParams(st, kwOnly) == 0 {
+        return 0;
+    }
+    let varArg = alifRustC_argsVarArg(a);
+    if !varArg.is_null() {
+        let node = &*(varArg as *const ArgMirror);
+        let loc = AlifSourceLocation {
+            lineNo: node.lineNo,
+            endLineNo: node.endLineNo,
+            colOffset: node.colOffset,
+            endColOffset: node.endColOffset,
+        };
+        let locp = &loc as *const AlifSourceLocation as *const c_void;
+        if alifRustC_symtableAddDef(st, node.arg, DEF_PARAM, locp) == 0 {
+            return 0;
+        }
+        alifRustC_steSetVarArgs(st, 1);
+    }
+    let kwArg = alifRustC_argsKwArg(a);
+    if !kwArg.is_null() {
+        let node = &*(kwArg as *const ArgMirror);
+        let loc = AlifSourceLocation {
+            lineNo: node.lineNo,
+            endLineNo: node.endLineNo,
+            colOffset: node.colOffset,
+            endColOffset: node.endColOffset,
+        };
+        let locp = &loc as *const AlifSourceLocation as *const c_void;
+        if alifRustC_symtableAddDef(st, node.arg, DEF_PARAM, locp) == 0 {
+            return 0;
+        }
+        alifRustC_steSetVarKeywords(st, 1);
     }
     1
 }

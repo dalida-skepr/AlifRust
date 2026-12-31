@@ -1473,32 +1473,15 @@ AlifIntT _alifSymtable_visitAnnotations(AlifSymTable* st,
 }
 
 
+extern "C" int64_t alifRustC_symtableVisitArguments(void* _st, void* _a);
+
+// زائر الوسائط انتقل إلى رست (ومعه visitParams). غلاف فقط.
 static AlifIntT symtable_visitArguments(AlifSymTable* _st, ArgumentsTy _a) { // 2766
-	/* skip default arguments inside function block
-	   XXX should ast be different?
-	*/
-	if (_a->posOnlyArgs and !symtable_visitParams(_st, _a->posOnlyArgs))
-		return 0;
-	if (_a->args and !symtable_visitParams(_st, _a->args))
-		return 0;
-	if (_a->kwOnlyArgs and !symtable_visitParams(_st, _a->kwOnlyArgs))
-		return 0;
-	if (_a->varArg) {
-		if (!_alifSymtable_addDef(_st, _a->varArg->arg, DEF_PARAM, LOCATION(_a->varArg)))
-			return 0;
-		_st->cur->varArgs = 1;
-	}
-	if (_a->kwArg) {
-		if (!_alifSymtable_addDef(_st, _a->kwArg->arg, DEF_PARAM, LOCATION(_a->kwArg)))
-			return 0;
-		_st->cur->varKeywords = 1;
-	}
-	return 1;
+	return (AlifIntT)alifRustC_symtableVisitArguments((void*)_st, (void*)_a);
 }
 
 extern "C" int64_t alifRustC_symtableVisitExcepthandler(void* _st, void* _eh);
 
-// زائر معالج الاستثناء انتقل إلى رست. غلاف فقط.
 static AlifIntT symtable_visitExcepthandler(AlifSymTable* _st, ExcepthandlerTy _eh) { // 2792
 	return (AlifIntT)alifRustC_symtableVisitExcepthandler((void*)_st, (void*)_eh);
 }
@@ -1753,9 +1736,6 @@ extern "C" AlifIntT _alifSymtable_addDefCtx(AlifSymTable* _st, AlifObject* _name
 	return symtable_addDefCtx(_st, _name, _flag, _loc, _ctx);
 }
 
-extern "C" AlifIntT _alifSymtable_visitArguments(AlifSymTable* _st, ArgumentsTy _a) {
-	return symtable_visitArguments(_st, _a);
-}
 
 // الكائنات المدموجة ومقارنة UStr: تبقى هنا لأن ALIF_ID/ALIF_STR يحتاجان `strings`
 // و`ALIF_SINGLETON` من ترويسة الإقلاع، ولأن `alifUStr_equalToUTF8` بربط C++ لا C.
@@ -1850,3 +1830,12 @@ extern "C" AlifIntT _alifSymtable_importStarError(AlifSymTable* _st, AlifSourceL
 // ---- طبقة وصول visitWithItem (WithItemTy غير ممثَّلة في مرآة الشجرة) ----
 extern "C" void* _alifSymtable_withItemContext(WithItemTy _it) { return (void*)_it->contextExpr; }
 extern "C" void* _alifSymtable_withItemVars(WithItemTy _it) { return (void*)_it->optionalVars; }
+
+// ---- طبقة وصول visitArguments ----
+extern "C" void _alifSymtable_setVarArgs(AlifSymTable* _st, AlifIntT _v) { _st->cur->varArgs = _v ? 1u : 0u; }
+extern "C" void _alifSymtable_setVarKeywords(AlifSymTable* _st, AlifIntT _v) { _st->cur->varKeywords = _v ? 1u : 0u; }
+extern "C" void* _alifSymtable_argsPosOnly(ArgumentsTy _a) { return (void*)_a->posOnlyArgs; }
+extern "C" void* _alifSymtable_argsArgs(ArgumentsTy _a) { return (void*)_a->args; }
+extern "C" void* _alifSymtable_argsKwOnly(ArgumentsTy _a) { return (void*)_a->kwOnlyArgs; }
+extern "C" void* _alifSymtable_argsVarArg(ArgumentsTy _a) { return (void*)_a->varArg; }
+extern "C" void* _alifSymtable_argsKwArg(ArgumentsTy _a) { return (void*)_a->kwArg; }

@@ -187,9 +187,25 @@ void* _alifSymtable_withItemVars(WithItemTy);
 int64_t alifRustC_withItemContext(void* _it) { return (int64_t)(intptr_t)_alifSymtable_withItemContext((WithItemTy)_it); }
 int64_t alifRustC_withItemVars(void* _it) { return (int64_t)(intptr_t)_alifSymtable_withItemVars((WithItemTy)_it); }
 
+// طبقة وصول visitArguments.
+void _alifSymtable_setVarArgs(AlifSymTable*, AlifIntT);
+void _alifSymtable_setVarKeywords(AlifSymTable*, AlifIntT);
+void* _alifSymtable_argsPosOnly(ArgumentsTy);
+void* _alifSymtable_argsArgs(ArgumentsTy);
+void* _alifSymtable_argsKwOnly(ArgumentsTy);
+void* _alifSymtable_argsVarArg(ArgumentsTy);
+void* _alifSymtable_argsKwArg(ArgumentsTy);
+
+void alifRustC_steSetVarArgs(void* _st, int64_t _v) { _alifSymtable_setVarArgs((AlifSymTable*)_st, (AlifIntT)_v); }
+void alifRustC_steSetVarKeywords(void* _st, int64_t _v) { _alifSymtable_setVarKeywords((AlifSymTable*)_st, (AlifIntT)_v); }
+int64_t alifRustC_argsPosOnly(void* _a) { return (int64_t)(intptr_t)_alifSymtable_argsPosOnly((ArgumentsTy)_a); }
+int64_t alifRustC_argsArgs(void* _a) { return (int64_t)(intptr_t)_alifSymtable_argsArgs((ArgumentsTy)_a); }
+int64_t alifRustC_argsKwOnly(void* _a) { return (int64_t)(intptr_t)_alifSymtable_argsKwOnly((ArgumentsTy)_a); }
+int64_t alifRustC_argsVarArg(void* _a) { return (int64_t)(intptr_t)_alifSymtable_argsVarArg((ArgumentsTy)_a); }
+int64_t alifRustC_argsKwArg(void* _a) { return (int64_t)(intptr_t)_alifSymtable_argsKwArg((ArgumentsTy)_a); }
+
 // ما ينادي عليه `symtable_visitExpr` ولا جسر له بعد.
 AlifIntT _alifSymtable_addDefCtx(AlifSymTable*, AlifObject*, AlifIntT, AlifSourceLocation, ExprContext_);
-AlifIntT _alifSymtable_visitArguments(AlifSymTable*, ArgumentsTy);
 AlifIntT _alifSymtable_visitKeyword(AlifSymTable*, KeywordTy);
 // الكائنات المدموجة ومقارنة UStr تبقى في SymTable.cpp: ALIF_ID/ALIF_STR يحتاجان
 // `strings` و`ALIF_SINGLETON` من ترويسة الإقلاع، و`alifUStr_equalToUTF8` بربط C++.
@@ -203,9 +219,6 @@ int64_t alifRustC_symtableAddDefCtx(void* _st, void* _name, int64_t _flag,
 		(AlifIntT)_flag, *(const AlifSourceLocation*)_loc, (ExprContext_)_ctx);
 }
 
-int64_t alifRustC_symtableVisitArguments(void* _st, void* _a) {
-	return (int64_t)_alifSymtable_visitArguments((AlifSymTable*)_st, (ArgumentsTy)_a);
-}
 
 int64_t alifRustC_symtableVisitKeyword(void* _st, void* _k) {
 	return (int64_t)_alifSymtable_visitKeyword((AlifSymTable*)_st, (KeywordTy)_k);
