@@ -1,0 +1,9 @@
+# SUBSCR and STORE_SUBSCR with a computed key of every class, including a big int
+# and a float zero that hashes like the int zero.
+س = 2
+ب = {}
+ب[س+1] = "فوري"
+ب[0.0] = "عشري"
+ب[2 ^ 70] = "كبير"
+ب[""] = "فارغ"
+اطبع(ب[3], ب[0], ب[2 ^ 70], ب[""])

@@ -1,0 +1,10 @@
+# BUILD_MAP with every value class: immediate (computed small int), zero,
+# float zero, None that came out of a dict, empty container, empty string, big int.
+# The port crashed on the immediate class alone; this program is the matrix for it.
+س = 2
+م0 = {"م": عدم}
+ق = م0["م"]
+ب = {"فوري": س+1, "صفر": س-2, "عشري": 0.0, "عدم": ق, "قائمة": [], "نص": "", "كبير": 2 ^ 70}
+اطبع(ب["فوري"], ب["صفر"], ب["عشري"])
+اطبع(ب["عدم"] هو عدم, ب["قائمة"] == [], ب["نص"] == "")
+اطبع(ب["كبير"])

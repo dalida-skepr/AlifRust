@@ -1,0 +1,6 @@
+# COMPARE_OP across classes: int against float zero, big int against int, None
+# identity, empty containers, and a big int that does not fit a machine word.
+ص = 2 ^ 70
+اطبع(0 == 0.0, 0 < 0.0, ص == ص, ص > 1, ص < ص + 1)
+اطبع(عدم == 0, عدم هو عدم, [] == [], "" == "")
+اطبع(ص == 0, 0 == ص, ص > 0)
