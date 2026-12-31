@@ -5379,38 +5379,42 @@ AlifIntT alifUStr_equalToUTF8AndSize(AlifObject* _uStr,
 
 
 
-AlifObject* alifUStr_richCompare(AlifObject* _left, AlifObject* _right, AlifIntT _op) { // 11193
-	AlifIntT result{};
+/* ---- جسور المقارنة: الدوال الساكنة هنا، فالجسر هنا لا في ملف آخر ---- */
 
-	if (!ALIFUSTR_CHECK(_left) or !ALIFUSTR_CHECK(_right))
-		return ALIF_NOTIMPLEMENTED;
+/* لا تصريح مسبق: uStr_compare معرَّفة قبل هذا الموضع (سطر ٥٢٨٢)، وuStr_eq
+   ليست دالة هنا بل ماكرو يُوجَّه إلى رست حين يُبنى بالعلم ALIF_RUST_USTR. */
 
-	if (_left == _right) {
-		switch (_op) {
-		case ALIF_EQ:
-		case ALIF_LE:
-		case ALIF_GE:
-			/* a string is equal to itself */
-			ALIF_RETURN_TRUE;
-		case ALIF_NE:
-		case ALIF_LT:
-		case ALIF_GT:
-			ALIF_RETURN_FALSE;
-		default:
-			//alifErr_badArgument();
-			return nullptr;
-		}
-	}
-	else if (_op == ALIF_EQ or _op == ALIF_NE) {
-		result = uStr_eq(_left, _right);
-		result ^= (_op == ALIF_NE);
-		return alifBool_fromLong(result);
-	}
-	else {
-		result = uStr_compare(_left, _right);
-		ALIF_RETURN_RICHCOMPARE(result, 0, _op);
-	}
+extern "C" AlifObject* alifRustC_boolFromLong(int32_t);
+AlifObject* alifRustC_boolFromLong(int32_t _v) { return alifBool_fromLong((AlifIntT)_v); }
+
+
+extern "C" AlifObject* alifRustC_ustrTrue(void);
+AlifObject* alifRustC_ustrTrue(void) { return ALIF_TRUE; }
+
+extern "C" AlifObject* alifRustC_ustrFalse(void);
+AlifObject* alifRustC_ustrFalse(void) { return ALIF_FALSE; }
+
+extern "C" int32_t alifRustC_ustrEq(AlifObject*, AlifObject*);
+int32_t alifRustC_ustrEq(AlifObject* _a, AlifObject* _b) { return (int32_t)uStr_eq(_a, _b); }
+
+extern "C" int32_t alifRustC_ustrCompare(AlifObject*, AlifObject*);
+int32_t alifRustC_ustrCompare(AlifObject* _a, AlifObject* _b) { return (int32_t)uStr_compare(_a, _b); }
+
+extern "C" int32_t alifRustC_ustrRichCompareOps(int32_t*);
+int32_t alifRustC_ustrRichCompareOps(int32_t* _out) {
+	_out[0] = ALIF_LT; _out[1] = ALIF_LE; _out[2] = ALIF_EQ;
+	_out[3] = ALIF_NE; _out[4] = ALIF_GT; _out[5] = ALIF_GE;
+	return 0;
 }
+
+extern "C" AlifObject* alifRustUStr_richCompare(AlifObject*, AlifObject*, AlifIntT); // rust-port/ustr/src/lib.rs
+
+AlifObject* alifUStr_richCompare(AlifObject* _left, AlifObject* _right, AlifIntT _op) { // 11193
+	/* المنطق في رست: حالة النص يساوي نفسه، و==/!=، وتحويل نتيجة المقارنة.
+	   مُبرهن بتخريب فرع واحد (النص يساوي نفسه): أسقط ٧ برامج قبل النقل. */
+	return alifRustUStr_richCompare(_left, _right, _op);
+}
+
 
 
 

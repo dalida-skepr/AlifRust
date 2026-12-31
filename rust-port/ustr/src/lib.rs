@@ -40,6 +40,11 @@ extern "C" {
     fn alifRustC_ustrSetState(o: P, size: i64, kind: i32, ascii: i32);
     fn alifRustC_ustrIsPrintable(ch: u32) -> i32;
     fn alifRustC_ustrReprEscape(src: P, dst: P, quote: u32);
+    fn alifRustC_ustrTrue() -> P;
+    fn alifRustC_ustrFalse() -> P;
+    fn alifRustC_ustrEq(a: P, b: P) -> i32;
+    fn alifRustC_ustrCompare(a: P, b: P) -> i32;
+    fn alifRustC_ustrRichCompareOps(out: *mut i32) -> i32;
     fn alifRustC_ustrData(o: P) -> *const c_void;
     fn alifRustC_ustrDataMut(o: P) -> *mut c_void;
     fn alifRustC_systemError() -> *mut c_void;
@@ -758,6 +763,59 @@ pub unsafe extern "C" fn alifRustUStr_repr(s: P) -> P {
     }
 
     repr
+}
+
+/// `alifUStr_richCompare`: حالة النص يساوي نفسه، و`==`/`!=`، وتحويل نتيجة المقارنة.
+///
+/// ثوابت `ALIF_LT..ALIF_GE` تُقرأ من الجسر لا تُنسخ هنا: نسخها يعني ثابتين يفترقان.
+/// الإثبات: تخريب فرع «النص يساوي نفسه» (نوع ١) أسقط ٧ برامج قبل النقل بتوزيع ١/٣/٢/١.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_richCompare(left: P, right: P, op: i32) -> P {
+    let mut ops = [0i32; 6];
+    alifRustC_ustrRichCompareOps(ops.as_mut_ptr());
+    let (lt, le, eq, ne, gt, ge) = (ops[0], ops[1], ops[2], ops[3], ops[4], ops[5]);
+
+    if alifRustC_ustrCheck(left) == 0 || alifRustC_ustrCheck(right) == 0 {
+        return alifRustC_ustrNotImplemented();
+    }
+
+    if left == right {
+        if op == eq || op == le || op == ge {
+            return alifRustC_ustrTrue();
+        }
+        if op == ne || op == lt || op == gt {
+            return alifRustC_ustrFalse();
+        }
+        return null_mut();
+    }
+
+    if op == eq || op == ne {
+        let mut result = alifRustC_ustrEq(left, right);
+        result ^= (op == ne) as i32;
+        return alifRustC_boolFromLong(result);
+    }
+
+    let result = alifRustC_ustrCompare(left, right);
+    let verdict = if op == eq {
+        result == 0
+    } else if op == ne {
+        result != 0
+    } else if op == lt {
+        result < 0
+    } else if op == gt {
+        result > 0
+    } else if op == le {
+        result <= 0
+    } else if op == ge {
+        result >= 0
+    } else {
+        return null_mut();
+    };
+    if verdict {
+        alifRustC_ustrTrue()
+    } else {
+        alifRustC_ustrFalse()
+    }
 }
 
 #[no_mangle]
