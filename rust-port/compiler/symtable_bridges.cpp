@@ -181,11 +181,7 @@ int64_t alifRustC_symtableImportStarError(void* _st, const void* _loc) {
 }
 
 // طبقة وصول visitWithItem.
-void* _alifSymtable_withItemContext(WithItemTy);
-void* _alifSymtable_withItemVars(WithItemTy);
 
-int64_t alifRustC_withItemContext(void* _it) { return (int64_t)(intptr_t)_alifSymtable_withItemContext((WithItemTy)_it); }
-int64_t alifRustC_withItemVars(void* _it) { return (int64_t)(intptr_t)_alifSymtable_withItemVars((WithItemTy)_it); }
 
 // طبقة وصول visitArguments.
 void _alifSymtable_setVarArgs(AlifSymTable*, AlifIntT);

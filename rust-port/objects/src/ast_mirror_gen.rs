@@ -858,7 +858,49 @@ pub fn arg_offsets() -> [usize; ARG_LAYOUT_FIELDS] {
     ]
 }
 
-pub const AST_LAYOUT_FIELDS: usize = 233;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct WithItemMirror {
+    pub contextExpr: *mut c_void,
+    pub optionalVars: *mut c_void,
+}
+
+pub const WITHITEM_LAYOUT_FIELDS: usize = 3;
+
+pub fn withitem_offsets() -> [usize; WITHITEM_LAYOUT_FIELDS] {
+    [
+        core::mem::size_of::<WithItemMirror>(),
+        core::mem::offset_of!(WithItemMirror, contextExpr),
+        core::mem::offset_of!(WithItemMirror, optionalVars),
+    ]
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct AliasMirror {
+    pub name: *mut c_void,
+    pub asName: *mut c_void,
+    pub lineNo: i32,
+    pub colOffset: i32,
+    pub endLineNo: i32,
+    pub endColOffset: i32,
+}
+
+pub const ALIAS_LAYOUT_FIELDS: usize = 7;
+
+pub fn alias_offsets() -> [usize; ALIAS_LAYOUT_FIELDS] {
+    [
+        core::mem::size_of::<AliasMirror>(),
+        core::mem::offset_of!(AliasMirror, name),
+        core::mem::offset_of!(AliasMirror, asName),
+        core::mem::offset_of!(AliasMirror, lineNo),
+        core::mem::offset_of!(AliasMirror, colOffset),
+        core::mem::offset_of!(AliasMirror, endLineNo),
+        core::mem::offset_of!(AliasMirror, endColOffset),
+    ]
+}
+
+pub const AST_LAYOUT_FIELDS: usize = 243;
 
 /// Every offset the mirror believes, Expr block first, then Stmt.
 pub fn ast_mirror_offsets() -> [usize; AST_LAYOUT_FIELDS] {
@@ -870,5 +912,7 @@ pub fn ast_mirror_offsets() -> [usize; AST_LAYOUT_FIELDS] {
     for v in excepthandler_offsets() { out[i] = v; i += 1; }
     for v in typeparam_offsets() { out[i] = v; i += 1; }
     for v in arg_offsets() { out[i] = v; i += 1; }
+    for v in withitem_offsets() { out[i] = v; i += 1; }
+    for v in alias_offsets() { out[i] = v; i += 1; }
     out
 }

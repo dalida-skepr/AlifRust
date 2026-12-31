@@ -232,3 +232,13 @@
 	_out[230] = offsetof(Arg, colOffset);
 	_out[231] = offsetof(Arg, endLineNo);
 	_out[232] = offsetof(Arg, endColOffset);
+	_out[233] = sizeof(WithItem);
+	_out[234] = offsetof(WithItem, contextExpr);
+	_out[235] = offsetof(WithItem, optionalVars);
+	_out[236] = sizeof(Alias);
+	_out[237] = offsetof(Alias, name);
+	_out[238] = offsetof(Alias, asName);
+	_out[239] = offsetof(Alias, lineNo);
+	_out[240] = offsetof(Alias, colOffset);
+	_out[241] = offsetof(Alias, endLineNo);
+	_out[242] = offsetof(Alias, endColOffset);

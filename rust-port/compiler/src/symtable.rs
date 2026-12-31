@@ -10,7 +10,7 @@
 
 use core::ffi::{c_char, c_void};
 
-use crate::ast_mirror::{ArgMirror, ExcepthandlerMirror, ExprMirror, StmtMirror, TypeParamMirror};
+use crate::ast_mirror::{ArgMirror, ExcepthandlerMirror, ExprMirror, StmtMirror, TypeParamMirror, WithItemMirror};
 use crate::AlifSourceLocation;
 
 
@@ -135,9 +135,6 @@ extern "C" {
     pub fn alifRustC_argsKwArg(a: *mut c_void) -> *mut c_void;
 
     // زيارة عنصر `عند`: حقلاها يأتيان من جسرين (WithItemTy غير ممثَّلة في المرآة).
-    pub fn alifRustC_withItemContext(item: *mut c_void) -> *mut c_void;
-    pub fn alifRustC_withItemVars(item: *mut c_void) -> *mut c_void;
-
     // زيارة الاستيراد (Alias): القرار هنا، واختيار الاسم وقصّه في ++C.
     pub fn alifRustC_aliasLocation(a: *mut c_void, out: *mut c_void);
     pub fn alifRustC_aliasStoreName(a: *mut c_void, out: *mut *mut c_void) -> i64;
@@ -1037,17 +1034,17 @@ pub unsafe extern "C" fn alifRustC_symtableVisitExcepthandler(
 }
 
 /// `symtable_visitWithItem` منقولة: زيارة تعبير السياق ثم المتغيّر إن وُجد.
+/// الحقول من مرآة الشجرة (`WithItemMirror`)، لا من جسور.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustC_symtableVisitWithItem(
     st: *mut SymTable,
     item: *mut c_void,
 ) -> i64 {
-    let ctx = alifRustC_withItemContext(item);
-    if visitExpr(st, ctx) == 0 {
+    let node = &*(item as *const WithItemMirror);
+    if visitExpr(st, node.contextExpr) == 0 {
         return 0;
     }
-    let vars = alifRustC_withItemVars(item);
-    if !vars.is_null() && visitExpr(st, vars) == 0 {
+    if !node.optionalVars.is_null() && visitExpr(st, node.optionalVars) == 0 {
         return 0;
     }
     1
@@ -1058,8 +1055,7 @@ unsafe fn visitParams(st: *mut SymTable, args: *mut c_void) -> i64 {
     let n = seqLen(args);
     let mut i: i64 = 0;
     while i < n {
-        let arg = seqGet(args, i) as *const ArgMirror;
-        let node = &*arg;
+        let node = &*(seqGet(args, i) as *const ArgMirror);
         let loc = AlifSourceLocation {
             lineNo: node.lineNo,
             endLineNo: node.endLineNo,

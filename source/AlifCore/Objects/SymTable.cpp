@@ -1828,8 +1828,6 @@ extern "C" AlifIntT _alifSymtable_importStarError(AlifSymTable* _st, AlifSourceL
 }
 
 // ---- طبقة وصول visitWithItem (WithItemTy غير ممثَّلة في مرآة الشجرة) ----
-extern "C" void* _alifSymtable_withItemContext(WithItemTy _it) { return (void*)_it->contextExpr; }
-extern "C" void* _alifSymtable_withItemVars(WithItemTy _it) { return (void*)_it->optionalVars; }
 
 // ---- طبقة وصول visitArguments ----
 extern "C" void _alifSymtable_setVarArgs(AlifSymTable* _st, AlifIntT _v) { _st->cur->varArgs = _v ? 1u : 0u; }

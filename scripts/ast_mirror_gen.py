@@ -215,6 +215,19 @@ def main():
     base += n
     total += n
     print(f'Arg: flat struct, {len(arg_fields)} fields, {n} offsets')
+    for cls, fields in (
+            ('WithItem', [('contextExpr', '*mut c_void'), ('optionalVars', '*mut c_void')]),
+            ('Alias', [('name', '*mut c_void'), ('asName', '*mut c_void'),
+                       ('lineNo', 'i32'), ('colOffset', 'i32'),
+                       ('endLineNo', 'i32'), ('endColOffset', 'i32')])):
+        block, n = emit_flat_rs(cls, fields)
+        lines, written = emit_flat_inc(cls, fields, base)
+        assert n == written, (cls, n, written)
+        rs.extend(block)
+        inc.extend(lines)
+        base += n
+        total += n
+        print(f'{cls}: flat struct, {len(fields)} fields, {n} offsets')
     rs.append(f'pub const AST_LAYOUT_FIELDS: usize = {total};')
     rs.append('')
     rs.append('/// Every offset the mirror believes, Expr block first, then Stmt.')
@@ -227,6 +240,8 @@ def main():
     rs.append('    for v in excepthandler_offsets() { out[i] = v; i += 1; }')
     rs.append('    for v in typeparam_offsets() { out[i] = v; i += 1; }')
     rs.append('    for v in arg_offsets() { out[i] = v; i += 1; }')
+    rs.append('    for v in withitem_offsets() { out[i] = v; i += 1; }')
+    rs.append('    for v in alias_offsets() { out[i] = v; i += 1; }')
     rs.append('    out')
     rs.append('}')
     rs_text = '\n'.join(rs) + '\n'
