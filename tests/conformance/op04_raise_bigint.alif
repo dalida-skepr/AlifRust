@@ -1,0 +1,6 @@
+# Raising an exception whose argument is a 2^70 integer, then printing it: the
+# exception carries the value through the handler.
+حاول:
+	اطلق خطأ_قيمة(2 ^ 70)
+خلل خطأ_قيمة ك خ:
+	اطبع(نص(خ))

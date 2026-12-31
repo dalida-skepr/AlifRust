@@ -1,0 +1,3 @@
+# print with every value class in one call: computed small int, float zero, 2^70 and None.
+س = 2
+اطبع("قيمة:", س+1, "عشري:", 0.0, "كبير:", 2 ^ 70, "عدم:", عدم)
