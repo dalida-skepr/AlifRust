@@ -4343,3 +4343,127 @@ AlifIntT alifLong_asInt64(AlifObject* _obj, int64_t* _value) { // 6682
 AlifObject* alifLong_fromInt64(int64_t _value) { // 6719
 	return alifLong_fromNativeBytes(&_value, sizeof(_value), -1);
 }
+
+
+/* جسور طبقة الكائنات التي تحتاجها long_arith.rs ولم تكن على الشجرة. */
+extern "C" {
+	AlifSizeT alifRustC_objects_longSize(AlifLongObject* _o) {
+		return _alifLong_digitCount(_o);
+	}
+
+	uint32_t* alifRustC_objects_longDigits(AlifLongObject* _o) {
+		return (uint32_t*)_o->longValue.digit;
+	}
+
+	AlifObject* alifRustC_objects_longNew(AlifSizeT _size) {
+		return (AlifObject*)_alifLong_new(_size);
+	}
+
+	AlifObject* alifRustC_objects_longNormalize(AlifLongObject* _o) {
+		return (AlifObject*)long_normalize(_o);
+	}
+
+	AlifObject* alifRustC_objects_longFromLong(ptrdiff_t _v) {
+		return (AlifObject*)alifLong_fromLong((long)_v);
+	}
+
+	void alifRustC_objects_longFlipSign(AlifLongObject* _o) { _alifLong_flipSign(_o); }
+
+	AlifObject* alifRustC_objects_maybeSmallLong(AlifLongObject* _o) {
+		return (AlifObject*)maybe_smallLong(_o);
+	}
+
+	void alifRustC_objects_longSetSignAndCount(AlifLongObject* _o, AlifIntT _sign, AlifSizeT _n) {
+		_alifLong_setSignAndDigitCount(_o, _sign, _n);
+	}
+
+	void alifRustC_objects_decrefInt(AlifLongObject* _o) { _alif_decrefInt(_o); }
+
+	AlifIntT alifRustC_objects_bitLengthDigit(uint32_t _v) {
+		return (AlifIntT)bit_lengthDigit((digit)_v);
+	}
+
+	uint32_t alifRustC_objects_vLShift(uint32_t* _z, uint32_t* _a, AlifSizeT _size, AlifIntT _d) {
+		return (uint32_t)v_lShift((digit*)_z, (digit*)_a, _size, _d);
+	}
+
+	uint32_t alifRustC_objects_vRShift(uint32_t* _z, uint32_t* _a, AlifSizeT _size, AlifIntT _d) {
+		return (uint32_t)v_rShift((digit*)_z, (digit*)_a, _size, _d);
+	}
+
+	void alifRustC_objects_longConsts(uint64_t* _out) {
+		_out[0] = ALIFLONG_MASK;
+		_out[1] = ALIFLONG_SHIFT;
+		_out[2] = ALIFLONG_BASE;
+		_out[3] = KARATSUBA_CUTOFF;
+		_out[4] = KARATSUBA_SQUARE_CUTOFF;
+		_out[5] = (uint64_t)ALIFHASH_MODULUS;
+		_out[6] = (uint64_t)ALIFHASH_BITS;
+	}
+
+extern "C" AlifIntT alifRustC_objects_longIsZero(AlifObject* _a) {
+	return _alifLong_isZero((AlifLongObject*)_a) ? 1 : 0;
+}
+
+extern "C" AlifIntT alifRustC_objects_longSameSign(AlifObject* _a, AlifObject* _b) {
+	return _alifLong_sameSign((AlifLongObject*)_a, (AlifLongObject*)_b);
+}
+
+extern "C" int64_t alifRustC_objects_longMediumValue(AlifObject* _a) {
+	return (int64_t)MEDIUM_VALUE((AlifLongObject*)_a);
+}
+
+extern "C" AlifObject* alifRustC_objects_longFromSTwoDigits(int64_t _v) {
+	return (AlifObject*)_alifLong_fromSTwoDigits((stwodigits)_v);
+}
+
+extern "C" void alifRustC_objects_longNegate(AlifObject** _pp) {
+	_alifLong_negate((AlifLongObject**)_pp);
+}
+
+extern "C" AlifIntT alifRustC_objects_longCompactSign(AlifObject* _a) {
+	return _alifLong_compactSign((AlifLongObject*)_a);
+}
+
+extern "C" AlifIntT alifRustC_objects_longIsPositive(AlifObject* _a) {
+	return _alifLong_isPositive((AlifLongObject*)_a) ? 1 : 0;
+}
+
+extern "C" AlifObject* alifRustC_objects_longGetOne() {
+	return (AlifObject*)_alifLong_getOne();
+}
+
+extern "C" AlifObject* alifRustC_objects_longGetZero() {
+	return (AlifObject*)_alifLong_getZero();
+}
+
+extern "C" AlifIntT alifRustC_objects_longRem(AlifObject* _a, AlifObject* _b, AlifObject** _prem) {
+	return long_rem((AlifLongObject*)_a, (AlifLongObject*)_b, (AlifLongObject**)_prem);
+}
+
+extern "C" AlifObject* alifRustC_objects_divrem1(AlifObject* _a, uint32_t _n, uint32_t* _pRem) {
+	return (AlifObject*)divrem1((AlifLongObject*)_a, (digit)_n, (digit*)_pRem);
+}
+
+extern "C" AlifIntT alifRustC_objects_raiseDivideByZero() {
+	alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
+	return -1;
+}
+
+extern "C" AlifObject* alifRustC_objects_boolObject(AlifIntT _v) {
+	return _v ? ALIF_TRUE : ALIF_FALSE;
+}
+
+extern "C" void alifRustC_objects_richCompareOps(AlifIntT* _out) {
+	_out[0] = ALIF_LT;
+	_out[1] = ALIF_LE;
+	_out[2] = ALIF_EQ;
+	_out[3] = ALIF_NE;
+	_out[4] = ALIF_GT;
+	_out[5] = ALIF_GE;
+}
+
+extern "C" AlifObject* alifRustC_objects_longLongOf(AlifObject* _o) {
+	return long_long(_o);
+}
+}
