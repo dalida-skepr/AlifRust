@@ -43,9 +43,9 @@ extern "C" void* alifRustAST_delete(void* a0, int a1, int a2, int a3, int a4, vo
 extern "C" void* alifRustAST_classDef(void* a0, void* a1, void* a2, void* a3, void* a4, int a5, int a6, int a7, int a8, void* a9) {
     return (void*)alifAST_classDef((Identifier)a0, (ASDLExprSeq*)a1, (ASDLKeywordSeq*)a2, (ASDLStmtSeq*)a3, (ASDLExprSeq*)a4, a5, a6, a7, a8, (AlifASTMem*)a9);
 }
-extern "C" void* alifRustAST_augAssign(void* a0, int a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
-    return (void*)alifAST_augAssign((ExprTy)a0, (Operator_)a1, (ExprTy)a2, a3, a4, a5, a6, (AlifASTMem*)a7);
-}
+/* alifRustAST_augAssign: التعريف في parser/src/lib.rs (منقولة إلى رست) - لا مُفوِّد هنا.
+   المُفوِّد المتبقي بعد نقل دالة يبقى **دورة** (غلاف ++C ← رست ← غلاف)، مش مجرد تكرار:
+   حارس الرموز المكررة لا يمسكها لأنه يرى تعريفين لا استدعاءً دائريًا. */
 extern "C" void* alifRustAST_for(void* a0, void* a1, void* a2, void* a3, int a4, int a5, int a6, int a7, void* a8) {
     return (void*)alifAST_for((ExprTy)a0, (ExprTy)a1, (ASDLStmtSeq*)a2, (ASDLStmtSeq*)a3, a4, a5, a6, a7, (AlifASTMem*)a8);
 }
