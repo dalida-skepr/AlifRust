@@ -22,6 +22,8 @@ void* alifRustRun_cfgGetConstValue(int32_t, int32_t, void*);
 int32_t alifRustRun_cfgAddConst(void*, void*, void*);
 int32_t alifRustRun_cfgSwaptimize(void*, void*);
 int32_t alifRustRun_cfgFoldTupleOnConstants(void*, void*, int32_t, void*);
+int32_t alifRustRun_cfgNextSwappable(void*, int32_t, int32_t);
+void alifRustRun_cfgApplyStaticSwaps(void*, int32_t);
 }
 #endif
 
@@ -1475,7 +1477,8 @@ extern "C" void* alifRustC_cfgAlloc(int64_t _n) { return alifMem_dataAlloc(_n); 
      ? (_instr).oparg : -1)
 
 
-static AlifIntT next_swappableInstruction(BasicBlock* _block, AlifIntT _i, AlifIntT _lineNo) { // 1495
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT next_swappableInstruction_cpp(BasicBlock* _block, AlifIntT _i, AlifIntT _lineNo) { // 1495
 	while (++_i < _block->iused) {
 		CFGInstr* instruction = &_block->instr[_i];
 		if (0 <= _lineNo and instruction->loc.lineNo != _lineNo) {
@@ -1491,8 +1494,18 @@ static AlifIntT next_swappableInstruction(BasicBlock* _block, AlifIntT _i, AlifI
 	}
 	return -1;
 }
+#endif
 
-static void apply_staticSwaps(BasicBlock* _block, AlifIntT _i) { // 1518
+static AlifIntT next_swappableInstruction(BasicBlock* _block, AlifIntT _i, AlifIntT _lineNo) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgNextSwappable((void*)_block, _i, _lineNo);
+#else
+	return next_swappableInstruction_cpp(_block, _i, _lineNo);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static void apply_staticSwaps_cpp(BasicBlock* _block, AlifIntT _i) { // 1518
 	for (; 0 <= _i; _i--) {
 		CFGInstr* swap = &_block->instr[_i];
 		if (swap->opcode != SWAP) {
@@ -1534,6 +1547,23 @@ static void apply_staticSwaps(BasicBlock* _block, AlifIntT _i) { // 1518
 		_block->instr[j] = _block->instr[k];
 		_block->instr[k] = temp;
 	}
+}
+#endif
+
+static void apply_staticSwaps(BasicBlock* _block, AlifIntT _i) {
+#ifdef ALIF_RUST_RUNTIME
+	alifRustRun_cfgApplyStaticSwaps((void*)_block, _i);
+#else
+	apply_staticSwaps_cpp(_block, _i);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgIsSwappable(int32_t _op) { return SWAPPABLE(_op) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgStoresTo(void* _i) { return STORES_TO(*(CFGInstr*)_i); }
+extern "C" void alifRustC_cfgSwapInstr(void* _a, void* _b) {
+	CFGInstr tmp = *(CFGInstr*)_a;
+	*(CFGInstr*)_a = *(CFGInstr*)_b;
+	*(CFGInstr*)_b = tmp;
 }
 
 

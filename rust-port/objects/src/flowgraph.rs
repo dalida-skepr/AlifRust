@@ -930,3 +930,91 @@ pub unsafe extern "C" fn alifRustRun_cfgFoldTupleOnConstants(
     );
     SUCCESS
 }
+
+
+// ── next_swappableInstruction وapply_staticSwaps ────────────────────────
+extern "C" {
+    fn alifRustC_cfgIsSwappable(op: i32) -> i32;
+    fn alifRustC_cfgStoresTo(i: P) -> i32;
+    fn alifRustC_cfgSwapInstr(a: P, b: P);
+}
+
+/// `next_swappableInstruction(block, i, lineNo)` — أول تعليمة بعد `i` قابلة
+/// للتبديل، مع تخطي `NOP`؛ يعيد `-1` إن اعترضها شيء أو تغيّر السطر.
+unsafe fn next_swappable_instruction(block: P, mut i: i32, line_no: i32) -> i32 {
+    let instr = alifRustC_cfgInstr(block);
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let used = alifRustC_cfgIUsed(block);
+    let nop = alifRustC_cfgOpNop();
+    loop {
+        i += 1;
+        if i >= used {
+            return -1;
+        }
+        let ins = instr.offset((i as isize) * isz);
+        if line_no >= 0 && alifRustC_cfgInstrLine(ins) != line_no {
+            return -1;
+        }
+        let op = alifRustC_cfgOpcode(ins);
+        if op == nop {
+            continue;
+        }
+        if alifRustC_cfgIsSwappable(op) != 0 {
+            return i;
+        }
+        return -1;
+    }
+}
+
+/// `apply_staticSwaps(block, i)` — يحذف `SWAP` إن كان الطرفان قابلين للتبديل
+/// بلا أثر: لا يخزنان في الاسم نفسه، ولا شيء بينهما يخزّن فيهما.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgApplyStaticSwaps(block: P, mut i: i32) {
+    let instr = alifRustC_cfgInstr(block);
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let nop = alifRustC_cfgOpNop();
+    let swap = alifRustC_cfgOpSwap();
+    while i >= 0 {
+        let sw = instr.offset((i as isize) * isz);
+        let op = alifRustC_cfgOpcode(sw);
+        if op != swap {
+            if op == nop || alifRustC_cfgIsSwappable(op) != 0 {
+                i -= 1;
+                continue;
+            }
+            return;
+        }
+        let mut j = next_swappable_instruction(block, i, -1);
+        if j < 0 {
+            return;
+        }
+        let mut k = j;
+        let lineno = alifRustC_cfgInstrLine(instr.offset((j as isize) * isz));
+        let mut count = alifRustC_cfgOparg(sw) - 1;
+        while count > 0 {
+            k = next_swappable_instruction(block, k, lineno);
+            if k < 0 {
+                return;
+            }
+            count -= 1;
+        }
+        let store_j = alifRustC_cfgStoresTo(instr.offset((j as isize) * isz));
+        let store_k = alifRustC_cfgStoresTo(instr.offset((k as isize) * isz));
+        if store_j >= 0 || store_k >= 0 {
+            if store_j == store_k {
+                return;
+            }
+            let mut idx = j + 1;
+            while idx < k {
+                let store_idx = alifRustC_cfgStoresTo(instr.offset((idx as isize) * isz));
+                if store_idx >= 0 && (store_idx == store_j || store_idx == store_k) {
+                    return;
+                }
+                idx += 1;
+            }
+        }
+        alifRustC_cfgSetOp0(sw, nop);
+        alifRustC_cfgSwapInstr(instr.offset((j as isize) * isz), instr.offset((k as isize) * isz));
+        i -= 1;
+    }
+}
