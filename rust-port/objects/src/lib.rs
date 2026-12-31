@@ -547,7 +547,6 @@ extern "C" {
     fn alifRustC_objects_tupleEmpty() -> *mut c_void;
     fn alifRustC_objects_tupleNullSlots(t: *mut c_void, n: AlifSizeT);
     fn alifRustC_objects_tupleFillSlots(t: *mut c_void, src: *const *mut c_void, n: AlifSizeT);
-    fn alifRustC_objects_tupleSlot(t: *mut c_void, i: AlifSizeT) -> *mut c_void;
     fn alifRustC_objects_tupleSetSlot(t: *mut c_void, i: AlifSizeT, v: *mut c_void);
     fn alifRustC_objects_tupleItems(t: *mut c_void, low: AlifSizeT) -> *const *mut c_void;
     fn alifRustC_objects_tupleTrack(t: *mut c_void);
@@ -3288,4 +3287,43 @@ pub unsafe extern "C" fn alifRustObjects_bytesFromIterator(
         i += 1;
     }
     alifRustC_objects_bytesWriterFinish(w, str)
+}
+
+// ---- _alifBytes_fromTuple -----------------------------------------------------
+//
+// Unlike the list path there is no writer: the length is known up front, so the
+// object is allocated at the final size and filled in place. On any error the
+// half-filled object is dropped rather than returned.
+
+extern "C" {
+    fn alifRustC_objects_bytesFromStringAndSizeNull(n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_tupleSlot(t: *mut c_void, i: AlifSizeT) -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromTuple(x: *mut c_void) -> *mut c_void {
+    let size = alifRustC_objects_tupleSize(x);
+    let bytes = alifRustC_objects_bytesFromStringAndSizeNull(size);
+    if bytes.is_null() {
+        return core::ptr::null_mut();
+    }
+    let mut str = alifRustC_objects_bytesVal(bytes);
+    let mut i: AlifSizeT = 0;
+    while i < size {
+        let item = alifRustC_objects_tupleSlot(x, i);
+        let value = alifRustC_objects_asSizeT(item);
+        if value == -1 && alifRustC_objects_errorOccurred() != 0 {
+            alifRustC_objects_decref(bytes);
+            return core::ptr::null_mut();
+        }
+        if value < 0 || value >= 256 {
+            alifRustC_objects_baRangeError();
+            alifRustC_objects_decref(bytes);
+            return core::ptr::null_mut();
+        }
+        *str = value as i8;
+        str = str.add(1);
+        i += 1;
+    }
+    bytes
 }

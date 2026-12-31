@@ -22,6 +22,7 @@
 // tempted to tidy (the empty singleton comes back borrowed, _useCalloc is not calloc,
 // and minSize is assigned even after a failed resize).
 extern "C" {
+	AlifObject* alifRustObjects_bytesFromTuple(AlifObject*);
 	AlifObject* alifRustObjects_bytesFromIterator(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_bytesFromList(AlifObject*);
 	AlifObject* alifRustObjects_bytesNewImpl(AlifObject*, AlifObject*, const char*, const char*);
@@ -408,35 +409,8 @@ static AlifObject* _alifBytes_fromList(AlifObject* x) { // 2802
 }
 
 static AlifObject* _alifBytes_fromTuple(AlifObject* x) { // 2847
-	AlifObject* bytes{};
-	AlifSizeT i{}, size = ALIFTUPLE_GET_SIZE(x);
-	AlifSizeT value{};
-	char* str{};
-	AlifObject* item{};
-
-	bytes = alifBytes_fromStringAndSize(nullptr, size);
-	if (bytes == nullptr)
-		return nullptr;
-	str = ((AlifBytesObject*)bytes)->val;
-
-	for (i = 0; i < size; i++) {
-		item = ALIFTUPLE_GET_ITEM(x, i);
-		value = alifNumber_asSizeT(item, nullptr);
-		if (value == -1 and alifErr_occurred())
-			goto error;
-
-		if (value < 0 or value >= 256) {
-			alifErr_setString(_alifExcValueError_,
-				"الثمانية يجب أن تكون في المدى(0, 256)");
-			goto error;
-		}
-		*str++ = (char)value;
-	}
-	return bytes;
-
-error:
-	ALIF_DECREF(bytes);
-	return nullptr;
+	// شوّاظ إلى alifRustObjects_bytesFromTuple (رست).
+	return alifRustObjects_bytesFromTuple(x);
 }
 
 static AlifObject* _alifBytes_fromIterator(AlifObject* it,

@@ -883,3 +883,9 @@ extern "C" {
 		return ALIFLIST_GET_ITEM(_o, _i);
 	}
 }
+
+extern "C" {
+	AlifObject* alifRustC_objects_bytesFromStringAndSizeNull(AlifSizeT _n) {
+		return alifBytes_fromStringAndSize(nullptr, _n);
+	}
+}
