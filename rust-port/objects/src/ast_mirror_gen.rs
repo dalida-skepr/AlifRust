@@ -877,6 +877,31 @@ pub fn withitem_offsets() -> [usize; WITHITEM_LAYOUT_FIELDS] {
 
 #[repr(C)]
 #[derive(Clone, Copy)]
+pub struct KeywordMirror {
+    pub arg: *mut c_void,
+    pub val: *mut c_void,
+    pub lineNo: i32,
+    pub colOffset: i32,
+    pub endLineNo: i32,
+    pub endColOffset: i32,
+}
+
+pub const KEYWORD_LAYOUT_FIELDS: usize = 7;
+
+pub fn keyword_offsets() -> [usize; KEYWORD_LAYOUT_FIELDS] {
+    [
+        core::mem::size_of::<KeywordMirror>(),
+        core::mem::offset_of!(KeywordMirror, arg),
+        core::mem::offset_of!(KeywordMirror, val),
+        core::mem::offset_of!(KeywordMirror, lineNo),
+        core::mem::offset_of!(KeywordMirror, colOffset),
+        core::mem::offset_of!(KeywordMirror, endLineNo),
+        core::mem::offset_of!(KeywordMirror, endColOffset),
+    ]
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
 pub struct AliasMirror {
     pub name: *mut c_void,
     pub asName: *mut c_void,
@@ -900,7 +925,7 @@ pub fn alias_offsets() -> [usize; ALIAS_LAYOUT_FIELDS] {
     ]
 }
 
-pub const AST_LAYOUT_FIELDS: usize = 243;
+pub const AST_LAYOUT_FIELDS: usize = 250;
 
 /// Every offset the mirror believes, Expr block first, then Stmt.
 pub fn ast_mirror_offsets() -> [usize; AST_LAYOUT_FIELDS] {
@@ -914,5 +939,6 @@ pub fn ast_mirror_offsets() -> [usize; AST_LAYOUT_FIELDS] {
     for v in arg_offsets() { out[i] = v; i += 1; }
     for v in withitem_offsets() { out[i] = v; i += 1; }
     for v in alias_offsets() { out[i] = v; i += 1; }
+    for v in keyword_offsets() { out[i] = v; i += 1; }
     out
 }

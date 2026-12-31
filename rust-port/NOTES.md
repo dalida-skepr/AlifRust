@@ -8332,3 +8332,11 @@ class Arg { Identifier arg; ExprTy annotation; String typeComment;
 **الخطوات:** إضافة المسار إلى `scripts/ast_mirror_gen.py`، ثم `python3 scripts/ast_mirror_gen.py` (لا `--check`)، ثم بناء كامل (المولَّد يدخل التصريف)، ثم `--check` يجب أن يقول «current»، ثم نقل `visitParams` و`visitArguments` في نفس الشريحة.
 
 **حالة اليوم (٣١ ديسمبر):** `--check` نظيف على `fe178e46` - الخمسة المولَّدة مطابقة لترويساتها (Expr ٩٢ إزاحة، Stmt ٩٣، Module ١٢، Excepthandler ١١، TypeParam ١٧).
+
+## قبل أي جسر إلى ++C: ابحث في `rust-port/` أولًا
+
+نصف المشروع صار رست، والدالة التي تُجسرها قد تكون انتقلت من أسبوع. **القاعدة:** قبل كتابة جسر، ابحث عن الدالة في `rust-port/`؛ فإن وُجدت، نادِها مباشرة ولا تكتب جسرًا.
+
+**تطبيق على `Alias` (٣١ ديسمبر):** الجسر الوحيد الباقي `alifRustC_aliasStoreName` يعتمد `alifUStr_findChar` و`alifUStr_subString` و`_alifUStr_equalToASCIIString`. **فحص `rust-port/ustr/`:** فيه `find_char` داخلية عامة على `Kind` في `fastsearch.rs`، لكن **لا رمز خارجي `alifUStr_findChar`**؛ و`alifUStr_findChar` نفسها ما زالت معرَّفة في `source/AlifCore/Objects/UStrObject.cpp:5144` بمنطقها الكامل. **فالجسر محتاج فعلًا، ويبقى موثقًا** - ولو انتقلت هذه الدوال إلى رست لاحقًا، يُستبدل الجسر بنداء مباشر ويُحذف.
+
+**وحالة الدفعة:** `Keyword` أُضيف إلى المولّد (٦ حقول، ٧ إزاحات؛ المجموع ٢٥٠) و`--check` نظيف، **لكن `visitKeyword` لم تُنقل ولم يُبنَ بعد** - البناء والبوابة في التشغيل التالي.

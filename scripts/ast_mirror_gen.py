@@ -217,6 +217,9 @@ def main():
     print(f'Arg: flat struct, {len(arg_fields)} fields, {n} offsets')
     for cls, fields in (
             ('WithItem', [('contextExpr', '*mut c_void'), ('optionalVars', '*mut c_void')]),
+            ('Keyword', [('arg', '*mut c_void'), ('val', '*mut c_void'),
+                         ('lineNo', 'i32'), ('colOffset', 'i32'),
+                         ('endLineNo', 'i32'), ('endColOffset', 'i32')]),
             ('Alias', [('name', '*mut c_void'), ('asName', '*mut c_void'),
                        ('lineNo', 'i32'), ('colOffset', 'i32'),
                        ('endLineNo', 'i32'), ('endColOffset', 'i32')])):
@@ -242,6 +245,7 @@ def main():
     rs.append('    for v in arg_offsets() { out[i] = v; i += 1; }')
     rs.append('    for v in withitem_offsets() { out[i] = v; i += 1; }')
     rs.append('    for v in alias_offsets() { out[i] = v; i += 1; }')
+    rs.append('    for v in keyword_offsets() { out[i] = v; i += 1; }')
     rs.append('    out')
     rs.append('}')
     rs_text = '\n'.join(rs) + '\n'
