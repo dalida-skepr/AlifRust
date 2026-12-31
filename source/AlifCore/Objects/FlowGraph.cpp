@@ -12,6 +12,10 @@ int32_t alifRustRun_cfgStackDepth(void*);
 int32_t alifRustRun_cfgNormalizeJumps(void*);
 int32_t alifRustRun_cfgLabelExceptTargets(void*);
 int32_t alifRustRun_cfgRemoveUnreachable(void*);
+int32_t alifRustRun_cfgRemoveRedundantNops(void*);
+int32_t alifRustRun_cfgRemoveNopsAndPairs(void*);
+int32_t alifRustRun_cfgRemoveRedundantJumps(void*);
+int32_t alifRustRun_cfgInlineSmallBlocks(void*);
 }
 #endif
 
@@ -986,7 +990,8 @@ static AlifIntT basicBlock_removeRedundantNops(BasicBlock* _bb) { // 1042
 	return numRemoved;
 }
 
-static AlifIntT remove_redundantNops(CFGBuilder* _g) { // 1101
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT remove_redundantNops_cpp(CFGBuilder* _g) { // 1101
 	AlifIntT changes = 0;
 	for (BasicBlock* b = _g->entryBlock; b != nullptr; b = b->next) {
 		AlifIntT change = basicBlock_removeRedundantNops(b);
@@ -995,9 +1000,25 @@ static AlifIntT remove_redundantNops(CFGBuilder* _g) { // 1101
 	}
 	return changes;
 }
+#endif
+
+static AlifIntT remove_redundantNops(CFGBuilder* _g) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgRemoveRedundantNops((void*)_g);
+#else
+	return remove_redundantNops_cpp(_g);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgInstrLine(void* _i) { return ((CFGInstr*)_i)->loc.lineNo; }
+extern "C" void alifRustC_cfgCopyLoc(void* _dst, void* _src) { ((CFGInstr*)_dst)->loc = ((CFGInstr*)_src)->loc; }
+extern "C" void alifRustC_cfgCopyInstr(void* _dst, void* _src) { *(CFGInstr*)_dst = *(CFGInstr*)_src; }
+extern "C" void* alifRustC_cfgNextNonEmpty(void* _b) { return (void*)next_nonemptyBlock((BasicBlock*)_b); }
+extern "C" int32_t alifRustC_cfgNoLocationLine(void) { return _noLocation_.lineNo; }
 
 
-static AlifIntT remove_redundantNopsAndPairs(BasicBlock* _entryBlock) { // 1112
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT remove_redundantNopsAndPairs_cpp(BasicBlock* _entryBlock) { // 1112
 	bool done = false;
 
 	while (!done) {
@@ -1038,10 +1059,26 @@ static AlifIntT remove_redundantNopsAndPairs(BasicBlock* _entryBlock) { // 1112
 	}
 	return SUCCESS;
 }
+#endif
+
+static AlifIntT remove_redundantNopsAndPairs(BasicBlock* _entryBlock) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgRemoveNopsAndPairs((void*)_entryBlock);
+#else
+	return remove_redundantNopsAndPairs_cpp(_entryBlock);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgIsLabel(void* _b) { return IS_LABEL(((BasicBlock*)_b)->label) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgOpPopTop(void) { return POP_TOP; }
+extern "C" int32_t alifRustC_cfgOpLoadConst(void) { return LOAD_CONST; }
+extern "C" int32_t alifRustC_cfgOpLoadSmallInt(void) { return LOAD_SMALL_INT; }
+extern "C" int32_t alifRustC_cfgOpCopy(void) { return COPY; }
 
 
 
-static AlifIntT remove_redundantJumps(CFGBuilder* _g) { // 1156
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT remove_redundantJumps_cpp(CFGBuilder* _g) { // 1156
 	AlifIntT changes = 0;
 	for (BasicBlock* b = _g->entryBlock; b != nullptr; b = b->next) {
 		CFGInstr* last = basicBlock_lastInstr(b);
@@ -1063,6 +1100,19 @@ static AlifIntT remove_redundantJumps(CFGBuilder* _g) { // 1156
 	}
 
 	return changes;
+}
+#endif
+
+static AlifIntT remove_redundantJumps(CFGBuilder* _g) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgRemoveRedundantJumps((void*)_g);
+#else
+	return remove_redundantJumps_cpp(_g);
+#endif
+}
+
+extern "C" void alifRustC_cfgErrNullJumpTarget(void) {
+	alifErr_setString(_alifExcSystemError_, "قفز إلى وجهة ذات قيمة فارغة");
 }
 
 
@@ -1111,7 +1161,8 @@ static AlifIntT basicBlock_inlineSmallOrNoLinenoBlocks(BasicBlock* _bb) { // 120
 	return 0;
 }
 
-static AlifIntT inline_smallOrNoLinenoBlocks(BasicBlock* _entryBlock) { // 1243
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT inline_smallOrNoLinenoBlocks_cpp(BasicBlock* _entryBlock) { // 1243
 	bool changes{};
 	do {
 		changes = false;
@@ -1125,6 +1176,21 @@ static AlifIntT inline_smallOrNoLinenoBlocks(BasicBlock* _entryBlock) { // 1243
 	} while (changes); /* every change removes a jump, ensuring convergence */
 	return changes;
 }
+#endif
+
+static AlifIntT inline_smallOrNoLinenoBlocks(BasicBlock* _entryBlock) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgInlineSmallBlocks((void*)_entryBlock);
+#else
+	return inline_smallOrNoLinenoBlocks_cpp(_entryBlock);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgExitsScope(void* _b) { return basicBlock_exitsScope((const BasicBlock*)_b) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgAppendInstructions(void* _to, void* _from) {
+	return basicBlock_appendInstructions((BasicBlock*)_to, (BasicBlock*)_from);
+}
+extern "C" void alifRustC_cfgDecPredecessors(void* _b) { ((BasicBlock*)_b)->predecessors--; }
 
 
 
