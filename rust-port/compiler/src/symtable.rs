@@ -106,7 +106,6 @@ extern "C" {
 
     // زيارة البيانات: أنواعها الخاصة بها.
     pub fn alifRustC_symtableVisitTypeParam(st: *mut SymTable, tp: *mut c_void) -> i64;
-    pub fn alifRustC_symtableVisitAlias(st: *mut SymTable, a: *mut c_void) -> i64;
     pub fn alifRustC_symtableVisitExcepthandler(st: *mut SymTable, eh: *mut c_void) -> i64;
     pub fn alifRustC_symtableVisitWithItem(st: *mut SymTable, item: *mut c_void) -> i64;
     pub fn alifRustC_symtableGetDocString(seq: *mut c_void) -> i64;
@@ -128,6 +127,11 @@ extern "C" {
         loc: *const c_void,
         isGlobal: i64,
     ) -> i64;
+
+    // زيارة الاستيراد (Alias): القرار هنا، واختيار الاسم وقصّه في ++C.
+    pub fn alifRustC_aliasLocation(a: *mut c_void, out: *mut c_void);
+    pub fn alifRustC_aliasStoreName(a: *mut c_void, out: *mut *mut c_void) -> i64;
+    pub fn alifRustC_symtableImportStarError(st: *mut SymTable, loc: *const c_void) -> i64;
 
     // تسلسلات ASDL: الطول والعنصر.
     pub fn alifRustC_asdlSeqLen(seq: *const c_void) -> i64;
@@ -497,7 +501,7 @@ const TYPE_ALIAS_BLOCK: i64 = 4;
 const DEF_GLOBAL: i64 = 1;
 const DEF_NONLOCAL: i64 = 8;
 const DEF_PARAM: i64 = 4;
-const DEF_ANNOT: i64 = 128;
+const DEF_ANNOT: i64 = 256; // (2<<7)
 
 unsafe fn visitStmt(st: *mut SymTable, s: *mut c_void) -> i64 {
     alifRustC_symtableVisitStmt(st, s)
@@ -960,4 +964,38 @@ pub unsafe extern "C" fn alifRustC_symtableVisitStmt(st: *mut SymTable, s: *mut 
         _alifSymtable_leaveRecursive(st);
     }
     ok
+}
+
+const DEF_IMPORT: i64 = 128; // (2<<6) في AlifCore_SymTable.h
+const MODULE_BLOCK: i64 = 2;
+
+/// `symtable_visitAlias` منقولة. اختيار الاسم وقصّ ما قبل النقطة وكشف `*` يبقى في
+/// ++C (نداءات UStr بدلالات دقيقة)؛ القرار هنا: تسجيل الاسم أم رفض `*` خارج الوحدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustC_symtableVisitAlias(st: *mut SymTable, a: *mut c_void) -> i64 {
+    let mut loc = AlifSourceLocation {
+        lineNo: 0,
+        endLineNo: 0,
+        colOffset: 0,
+        endColOffset: 0,
+    };
+    alifRustC_aliasLocation(a, &mut loc as *mut AlifSourceLocation as *mut c_void);
+    let locp = &loc as *const AlifSourceLocation as *const c_void;
+    let mut storeName: *mut c_void = core::ptr::null_mut();
+    let kind = alifRustC_aliasStoreName(a, &mut storeName);
+    if kind < 0 {
+        return 0;
+    }
+    if kind == 0 {
+        let r = alifRustC_symtableAddDef(st, storeName, DEF_IMPORT, locp);
+        alifRustC_decref(storeName);
+        return r;
+    }
+    if alifRustC_steCurType(st) != MODULE_BLOCK {
+        let r = alifRustC_symtableImportStarError(st, locp);
+        alifRustC_decref(storeName);
+        return r;
+    }
+    alifRustC_decref(storeName);
+    1
 }

@@ -155,7 +155,6 @@ void _alifSymtable_decref(void*);
 AlifIntT _alifSymtable_scopeError(AlifSymTable*, int64_t, AlifObject*, AlifSourceLocation, AlifIntT);
 
 int64_t alifRustC_symtableVisitTypeParam(void* _st, void* _tp) { return (int64_t)_alifSymtable_visitTypeParam((AlifSymTable*)_st, (TypeParamTy)_tp); }
-int64_t alifRustC_symtableVisitAlias(void* _st, void* _a) { return (int64_t)_alifSymtable_visitAlias((AlifSymTable*)_st, (AliasTy)_a); }
 int64_t alifRustC_symtableVisitExcepthandler(void* _st, void* _eh) { return (int64_t)_alifSymtable_visitExcepthandler((AlifSymTable*)_st, (ExcepthandlerTy)_eh); }
 int64_t alifRustC_symtableVisitWithItem(void* _st, void* _it) { return (int64_t)_alifSymtable_visitWithItem((AlifSymTable*)_st, (WithItemTy)_it); }
 int64_t alifRustC_symtableGetDocString(void* _seq) { return (int64_t)_alifSymtable_getDocString(_seq); }
@@ -172,6 +171,17 @@ void* alifRustC_idClassDict(void) { return _alifSymtable_idClassDict(); }
 void alifRustC_decref(void* _o) { _alifSymtable_decref(_o); }
 int64_t alifRustC_symtableScopeError(void* _st, int64_t _cur, void* _name, const void* _loc, int64_t _isGlobal) {
 	return (int64_t)_alifSymtable_scopeError((AlifSymTable*)_st, _cur, (AlifObject*)_name, *(const AlifSourceLocation*)_loc, (AlifIntT)_isGlobal);
+}
+
+// طبقة وصول visitAlias.
+void _alifSymtable_aliasLocation(AliasTy, AlifSourceLocation*);
+int64_t _alifSymtable_aliasStoreName(AliasTy, void**);
+AlifIntT _alifSymtable_importStarError(AlifSymTable*, AlifSourceLocation);
+
+void alifRustC_aliasLocation(void* _a, void* _out) { _alifSymtable_aliasLocation((AliasTy)_a, (AlifSourceLocation*)_out); }
+int64_t alifRustC_aliasStoreName(void* _a, void** _out) { return _alifSymtable_aliasStoreName((AliasTy)_a, _out); }
+int64_t alifRustC_symtableImportStarError(void* _st, const void* _loc) {
+	return (int64_t)_alifSymtable_importStarError((AlifSymTable*)_st, *(const AlifSourceLocation*)_loc);
 }
 
 // ما ينادي عليه `symtable_visitExpr` ولا جسر له بعد.

@@ -1514,34 +1514,11 @@ static AlifIntT symtable_visitWithItem(AlifSymTable* _st, WithItemTy _item) { //
 	return 1;
 }
 
+extern "C" int64_t alifRustC_symtableVisitAlias(void* _st, void* _a);
+
+// زائر الاستيراد انتقل إلى رست. غلاف فقط.
 static AlifIntT symtable_visitAlias(AlifSymTable* _st, AliasTy _a) { // 2825
-	AlifObject* storeName{};
-	AlifObject* name = (_a->asName == nullptr) ? _a->name : _a->asName;
-	AlifSizeT dot = alifUStr_findChar(name, '.', 0,
-		ALIFUSTR_GET_LENGTH(name), 1);
-	if (dot != -1) {
-		storeName = alifUStr_subString(name, 0, dot);
-		if (!storeName)
-			return 0;
-	}
-	else {
-		storeName = ALIF_NEWREF(name);
-	}
-	if (!_alifUStr_equalToASCIIString(name, "*")) {
-		AlifIntT r = _alifSymtable_addDef(_st, storeName, DEF_IMPORT, LOCATION(_a));
-		ALIF_DECREF(storeName);
-		return r;
-	}
-	else {
-		if (_st->cur->type != BlockType_::Module_Block) {
-			alifErr_setString(_alifExcSyntaxError_, IMPORT_STAR_WARNING);
-			SET_ERROR_LOCATION(_st->fileName, LOCATION(_a));
-			ALIF_DECREF(storeName);
-			return 0;
-		}
-		ALIF_DECREF(storeName);
-		return 1;
-	}
+	return (AlifIntT)alifRustC_symtableVisitAlias((void*)_st, (void*)_a);
 }
 
 
@@ -1803,9 +1780,6 @@ extern "C" AlifIntT _alifSymtable_visitKeyword(AlifSymTable* _st, KeywordTy _k) 
 extern "C" AlifIntT _alifSymtable_visitTypeParam(AlifSymTable* _st, TypeParamTy _tp) {
 	return symtable_visitTypeParam(_st, _tp);
 }
-extern "C" AlifIntT _alifSymtable_visitAlias(AlifSymTable* _st, AliasTy _a) {
-	return symtable_visitAlias(_st, _a);
-}
 extern "C" AlifIntT _alifSymtable_visitExcepthandler(AlifSymTable* _st, ExcepthandlerTy _eh) {
 	return symtable_visitExcepthandler(_st, _eh);
 }
@@ -1847,6 +1821,37 @@ extern "C" AlifIntT _alifSymtable_scopeError(AlifSymTable* _st, int64_t _cur,
 		msg = _isGlobal ? GLOBAL_AFTER_ASSIGN : NONLOCAL_AFTER_ASSIGN;
 	}
 	alifErr_format(_alifExcSyntaxError_, msg, _name);
+	SET_ERROR_LOCATION(_st->fileName, _loc);
+	return 0;
+}
+
+// ---- طبقة وصول visitAlias ----
+// اختيار الاسم وقصّ ما قبل النقطة وكشف `*` تبقى في ++C: هي نداءات مكتبة UStr
+// بدلالات دقيقة، ونقلها إلى رست بجسور منفصلة أعطى اسمًا غير مسجَّل في الـfreeze.
+// رست يأخذ القرار (تسجيل أم خطأ `*`) والمنطق الباقي.
+extern "C" void _alifSymtable_aliasLocation(AliasTy _a, AlifSourceLocation* _out) {
+	*_out = SRC_LOCATION_FROM_AST(_a);
+}
+
+// يعيد: -1 فشل، 1 الاسم `*`، 0 اسم عادي. ويضع الاسم المخزَّن (مرجع جديد) في _storeName.
+extern "C" int64_t _alifSymtable_aliasStoreName(AliasTy _a, void** _storeName) {
+	AlifObject* name = (_a->asName == nullptr) ? _a->name : _a->asName;
+	AlifSizeT dot = alifUStr_findChar(name, '.', 0, ALIFUSTR_GET_LENGTH(name), 1);
+	if (dot != -1) {
+		AlifObject* sub = alifUStr_subString(name, 0, dot);
+		if (!sub) {
+			return -1;
+		}
+		*_storeName = (void*)sub;
+	}
+	else {
+		*_storeName = (void*)ALIF_NEWREF(name);
+	}
+	return _alifUStr_equalToASCIIString(name, "*") ? 1 : 0;
+}
+
+extern "C" AlifIntT _alifSymtable_importStarError(AlifSymTable* _st, AlifSourceLocation _loc) {
+	alifErr_setString(_alifExcSyntaxError_, IMPORT_STAR_WARNING);
 	SET_ERROR_LOCATION(_st->fileName, _loc);
 	return 0;
 }
