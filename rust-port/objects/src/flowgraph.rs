@@ -1,0 +1,404 @@
+//! `FlowGraph.cpp` — نقل `calculate_stackDepth` (عمق مكدّس التشغيل لكل كتلة).
+//!
+//! الحقول تُقرأ عبر جسور في `FlowGraph.cpp` نفسها لا عبر مرآة بنية، لأن
+//! `AlifCFGBasicBlock` فيه حقول بتات و`AlifSourceLocation` داخلي، فأي مرآة
+//! ستكون تخمينًا لتخطيط لم يُختبر. الجسور تقرأ الحقل في مكانه الأصلي.
+
+use core::ffi::{c_char, c_int};
+
+type P = *mut core::ffi::c_void;
+
+extern "C" {
+    fn alifRustC_cfgEntryBlock(g: P) -> P;
+    fn alifRustC_cfgNext(b: P) -> P;
+    fn alifRustC_cfgIUsed(b: P) -> i32;
+    fn alifRustC_cfgInstr(b: P) -> P;
+    fn alifRustC_cfgStartDepth(b: P) -> i32;
+    fn alifRustC_cfgSetStartDepth(b: P, d: i32);
+    fn alifRustC_cfgOpcode(i: P) -> i32;
+    fn alifRustC_cfgOparg(i: P) -> i32;
+    fn alifRustC_cfgTarget(i: P) -> P;
+    fn alifRustC_cfgInstrSize() -> i32;
+    fn alifRustC_cfgStackEffect(op: i32, arg: i32, jump: i32) -> i32;
+    fn alifRustC_cfgInvalidEffect() -> i32;
+    fn alifRustC_cfgHasTarget(op: i32) -> i32;
+    fn alifRustC_cfgIsUncondJump(op: i32) -> i32;
+    fn alifRustC_cfgIsScopeExit(op: i32) -> i32;
+    fn alifRustC_cfgMakeStack(entry: P) -> P;
+    fn alifRustC_cfgStackPush(sp: *mut P, b: P, d: i32) -> i32;
+    fn alifRustC_cfgMemFree(p: P);
+    fn alifRustC_cfgErrEffect(op: i32, arg: i32);
+    fn alifRustC_cfgErrDepth();
+}
+
+const INT_MIN: i32 = i32::MIN;
+const ERROR: c_int = -1;
+
+/// `calculate_stackDepth(cfg)` — يحسب أقصى عمق مكدّس بمرور على الكتل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgStackDepth(g: P) -> c_int {
+    let entry = alifRustC_cfgEntryBlock(g);
+    let mut b = entry;
+    while !b.is_null() {
+        alifRustC_cfgSetStartDepth(b, INT_MIN);
+        b = alifRustC_cfgNext(b);
+    }
+    let stack = alifRustC_cfgMakeStack(entry);
+    if stack.is_null() {
+        return ERROR;
+    }
+    let mut stack_depth: c_int = -1;
+    let mut max_depth: i32 = 0;
+    let mut sp: *mut P = stack as *mut P;
+    let base: *mut P = stack as *mut P;
+    if alifRustC_cfgStackPush(&mut sp as *mut *mut P as *mut P, entry, 0) < 0 {
+        alifRustC_cfgMemFree(stack);
+        return stack_depth;
+    }
+    while sp != base {
+        sp = sp.sub(1);
+        let bb = *sp;
+        let mut depth = alifRustC_cfgStartDepth(bb);
+        let mut next = alifRustC_cfgNext(bb);
+        let instr = alifRustC_cfgInstr(bb);
+        let isize_ = alifRustC_cfgInstrSize() as isize;
+        let used = alifRustC_cfgIUsed(bb);
+        let mut i: i32 = 0;
+        while i < used {
+            let inst = instr.offset((i as isize) * isize_);
+            let op = alifRustC_cfgOpcode(inst);
+            let arg = alifRustC_cfgOparg(inst);
+            let mut effect = alifRustC_cfgStackEffect(op, arg, 0);
+            if effect == alifRustC_cfgInvalidEffect() {
+                alifRustC_cfgErrEffect(op, arg);
+                alifRustC_cfgMemFree(stack);
+                return stack_depth;
+            }
+            let new_depth = depth + effect;
+            if new_depth < 0 {
+                alifRustC_cfgErrDepth();
+                alifRustC_cfgMemFree(stack);
+                return stack_depth;
+            }
+            if new_depth > max_depth {
+                max_depth = new_depth;
+            }
+            if alifRustC_cfgHasTarget(op) != 0 {
+                effect = alifRustC_cfgStackEffect(op, arg, 1);
+                if effect == alifRustC_cfgInvalidEffect() {
+                    alifRustC_cfgErrEffect(op, arg);
+                    alifRustC_cfgMemFree(stack);
+                    return stack_depth;
+                }
+                let target_depth = depth + effect;
+                if target_depth > max_depth {
+                    max_depth = target_depth;
+                }
+                if alifRustC_cfgStackPush(&mut sp as *mut *mut P as *mut P, alifRustC_cfgTarget(inst), target_depth) < 0 {
+                    alifRustC_cfgMemFree(stack);
+                    return stack_depth;
+                }
+            }
+            depth = new_depth;
+            if alifRustC_cfgIsUncondJump(op) != 0 || alifRustC_cfgIsScopeExit(op) != 0 {
+                next = core::ptr::null_mut();
+                break;
+            }
+            i += 1;
+        }
+        if !next.is_null() && alifRustC_cfgStackPush(&mut sp as *mut *mut P as *mut P, next, depth) < 0 {
+            alifRustC_cfgMemFree(stack);
+            return stack_depth;
+        }
+    }
+    stack_depth = max_depth;
+    alifRustC_cfgMemFree(stack);
+    stack_depth
+}
+
+#[allow(dead_code)]
+fn _unused(_: *const c_char) {}
+
+
+// ── normalize_jumps: قلب القفزات الشرطية الراجعة إلى أمامية ──────────────
+extern "C" {
+    fn alifRustC_cfgLastInstr(b: P) -> P;
+    fn alifRustC_cfgIsJumpInstr(i: P) -> i32;
+    fn alifRustC_cfgNewBlock(g: P) -> P;
+    fn alifRustC_cfgAddJumpLoc(b: P, op: i32, t: P, src: P) -> i32;
+    fn alifRustC_cfgVisited(b: P) -> i32;
+    fn alifRustC_cfgSetVisited(b: P, v: i32);
+    fn alifRustC_cfgCold(b: P) -> i32;
+    fn alifRustC_cfgSetCold(b: P, v: i32);
+    fn alifRustC_cfgSetNext(b: P, n: P);
+    fn alifRustC_cfgSetOpcode(i: P, op: i32);
+    fn alifRustC_cfgSetTarget(i: P, t: P);
+    fn alifRustC_cfgOpPopJumpIfNotNone() -> i32;
+    fn alifRustC_cfgOpPopJumpIfNone() -> i32;
+    fn alifRustC_cfgOpPopJumpIfFalse() -> i32;
+    fn alifRustC_cfgOpPopJumpIfTrue() -> i32;
+    fn alifRustC_cfgOpJump() -> i32;
+}
+
+const SUCCESS: c_int = 0;
+
+/// `normalizeJumps_inBlock` — يحوّل القفزة الشرطية الراجعة إلى شرطية أمامية
+/// تليها قفزة مطلقة، فيبقى مسار التنفيذ نفسه ويصير الرسم البياني قابلًا للتحليل.
+unsafe fn normalize_jumps_in_block(g: P, b: P) -> c_int {
+    let last = alifRustC_cfgLastInstr(b);
+    if last.is_null()
+        || alifRustC_cfgIsJumpInstr(last) == 0
+        || alifRustC_cfgIsUncondJump(alifRustC_cfgOpcode(last)) != 0
+    {
+        return SUCCESS;
+    }
+    let target = alifRustC_cfgTarget(last);
+    if alifRustC_cfgVisited(target) == 0 {
+        return SUCCESS;
+    }
+    let op = alifRustC_cfgOpcode(last);
+    let reversed = if op == alifRustC_cfgOpPopJumpIfNotNone() {
+        alifRustC_cfgOpPopJumpIfNone()
+    } else if op == alifRustC_cfgOpPopJumpIfNone() {
+        alifRustC_cfgOpPopJumpIfNotNone()
+    } else if op == alifRustC_cfgOpPopJumpIfFalse() {
+        alifRustC_cfgOpPopJumpIfTrue()
+    } else if op == alifRustC_cfgOpPopJumpIfTrue() {
+        alifRustC_cfgOpPopJumpIfFalse()
+    } else {
+        0
+    };
+    let backwards = alifRustC_cfgNewBlock(g);
+    if backwards.is_null() {
+        return ERROR;
+    }
+    if alifRustC_cfgAddJumpLoc(backwards, alifRustC_cfgOpJump(), target, last) < 0 {
+        return ERROR;
+    }
+    alifRustC_cfgSetOpcode(last, reversed);
+    alifRustC_cfgSetTarget(last, alifRustC_cfgNext(b));
+    alifRustC_cfgSetCold(backwards, alifRustC_cfgCold(b));
+    alifRustC_cfgSetNext(backwards, alifRustC_cfgNext(b));
+    alifRustC_cfgSetNext(b, backwards);
+    SUCCESS
+}
+
+/// `normalize_jumps(cfg)` — يمسح الكتل مرتين: تصفير `visited` ثم التطبيع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgNormalizeJumps(g: P) -> c_int {
+    let entry = alifRustC_cfgEntryBlock(g);
+    let mut b = entry;
+    while !b.is_null() {
+        alifRustC_cfgSetVisited(b, 0);
+        b = alifRustC_cfgNext(b);
+    }
+    let mut b = entry;
+    while !b.is_null() {
+        alifRustC_cfgSetVisited(b, 1);
+        if normalize_jumps_in_block(g, b) < 0 {
+            return ERROR;
+        }
+        b = alifRustC_cfgNext(b);
+    }
+    SUCCESS
+}
+
+
+// ── label_exceptionTargets: إسناد هدف الاستثناء لكل تعليمة ───────────────
+extern "C" {
+    fn alifRustC_cfgIsBlockPush(i: P) -> i32;
+    fn alifRustC_cfgBbHasFallthrough(b: P) -> i32;
+    fn alifRustC_cfgExceptStack(b: P) -> P;
+    fn alifRustC_cfgSetExceptStack(b: P, s: P);
+    fn alifRustC_cfgMakeExceptStack() -> P;
+    fn alifRustC_cfgCopyExceptStack(s: P) -> P;
+    fn alifRustC_cfgPushExceptBlock(s: P, i: P) -> P;
+    fn alifRustC_cfgPopExceptBlock(s: P) -> P;
+    fn alifRustC_cfgExceptTop(s: P) -> P;
+    fn alifRustC_cfgExceptDepth(s: P) -> i32;
+    fn alifRustC_cfgSetExcept(i: P, h: P);
+    fn alifRustC_cfgSetOp0(i: P, op: i32);
+    fn alifRustC_cfgSetOparg(i: P, v: i32);
+    fn alifRustC_cfgOpPopBlock() -> i32;
+    fn alifRustC_cfgOpNop() -> i32;
+    fn alifRustC_cfgOpYieldValue() -> i32;
+    fn alifRustC_cfgOpResume() -> i32;
+    fn alifRustC_cfgResumeAtFuncStart() -> i32;
+    fn alifRustC_cfgResumeDepth1Mask() -> i32;
+    fn alifRustC_cfgFreeExceptStack(s: P);
+}
+
+/// `label_exceptionTargets(entry)` — يمرّ على الكتل بمكدّس عمل ومكدّس استثناءات،
+/// ويسند لكل تعليمة هدف الاستثناء الذي يلتقطها. نفس بنية الأصل: دفعة لكل كتلة،
+/// ونسخة من مكدّس الاستثناءات عند التفرّع، وحرّاس على الكتل المزارة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgLabelExceptTargets(entry: P) -> c_int {
+    let todo_stack = alifRustC_cfgMakeStack(entry);
+    if todo_stack.is_null() {
+        return ERROR;
+    }
+    let mut except_stack = alifRustC_cfgMakeExceptStack();
+    if except_stack.is_null() {
+        alifRustC_cfgMemFree(todo_stack);
+        return ERROR;
+    }
+    let base = todo_stack as *mut P;
+    let mut todo = base;
+    *todo = entry;
+    todo = todo.add(1);
+    alifRustC_cfgSetVisited(entry, 1);
+    alifRustC_cfgSetExceptStack(entry, except_stack);
+    let mut handler: P = core::ptr::null_mut();
+    while todo > base {
+        todo = todo.sub(1);
+        let b = *todo;
+        except_stack = alifRustC_cfgExceptStack(b);
+        alifRustC_cfgSetExceptStack(b, core::ptr::null_mut());
+        handler = alifRustC_cfgExceptTop(except_stack);
+        let mut last_yield_depth: i32 = -1;
+        let instr = alifRustC_cfgInstr(b);
+        let isize_ = alifRustC_cfgInstrSize() as isize;
+        let used = alifRustC_cfgIUsed(b);
+        let mut i: i32 = 0;
+        while i < used {
+            let inst = instr.offset((i as isize) * isize_);
+            let op = alifRustC_cfgOpcode(inst);
+            if alifRustC_cfgIsBlockPush(inst) != 0 {
+                let target = alifRustC_cfgTarget(inst);
+                if alifRustC_cfgVisited(target) == 0 {
+                    let copy = alifRustC_cfgCopyExceptStack(except_stack);
+                    if copy.is_null() {
+                        alifRustC_cfgMemFree(todo_stack);
+                        alifRustC_cfgFreeExceptStack(except_stack);
+                        return ERROR;
+                    }
+                    alifRustC_cfgSetExceptStack(target, copy);
+                    *todo = target;
+                    alifRustC_cfgSetVisited(target, 1);
+                    todo = todo.add(1);
+                }
+                handler = alifRustC_cfgPushExceptBlock(except_stack, inst);
+            } else if op == alifRustC_cfgOpPopBlock() {
+                handler = alifRustC_cfgPopExceptBlock(except_stack);
+                alifRustC_cfgSetOp0(inst, alifRustC_cfgOpNop());
+            } else if alifRustC_cfgIsJumpInstr(inst) != 0 {
+                alifRustC_cfgSetExcept(inst, handler);
+                let target = alifRustC_cfgTarget(inst);
+                if alifRustC_cfgVisited(target) == 0 {
+                    if alifRustC_cfgBbHasFallthrough(b) != 0 {
+                        let copy = alifRustC_cfgCopyExceptStack(except_stack);
+                        if copy.is_null() {
+                            alifRustC_cfgMemFree(todo_stack);
+                            alifRustC_cfgFreeExceptStack(except_stack);
+                            return ERROR;
+                        }
+                        alifRustC_cfgSetExceptStack(target, copy);
+                    } else {
+                        alifRustC_cfgSetExceptStack(target, except_stack);
+                        except_stack = core::ptr::null_mut();
+                    }
+                    *todo = target;
+                    alifRustC_cfgSetVisited(target, 1);
+                    todo = todo.add(1);
+                }
+            } else if op == alifRustC_cfgOpYieldValue() {
+                alifRustC_cfgSetExcept(inst, handler);
+                last_yield_depth = alifRustC_cfgExceptDepth(except_stack);
+            } else if op == alifRustC_cfgOpResume() {
+                alifRustC_cfgSetExcept(inst, handler);
+                let arg = alifRustC_cfgOparg(inst);
+                if arg != alifRustC_cfgResumeAtFuncStart() {
+                    if last_yield_depth == 1 {
+                        alifRustC_cfgSetOparg(inst, arg | alifRustC_cfgResumeDepth1Mask());
+                    }
+                    last_yield_depth = -1;
+                }
+            } else {
+                alifRustC_cfgSetExcept(inst, handler);
+            }
+            i += 1;
+        }
+        let next = alifRustC_cfgNext(b);
+        if alifRustC_cfgBbHasFallthrough(b) != 0 && alifRustC_cfgVisited(next) == 0 {
+            alifRustC_cfgSetExceptStack(next, except_stack);
+            *todo = next;
+            alifRustC_cfgSetVisited(next, 1);
+            todo = todo.add(1);
+        } else if !except_stack.is_null() {
+            alifRustC_cfgFreeExceptStack(except_stack);
+        }
+    }
+    alifRustC_cfgMemFree(todo_stack);
+    SUCCESS
+}
+
+
+// ── remove_unreachable: حذف الكتل غير الواصلة ────────────────────────────
+extern "C" {
+    fn alifRustC_cfgPredecessors(b: P) -> i32;
+    fn alifRustC_cfgSetPredecessors(b: P, v: i32);
+    fn alifRustC_cfgIncPredecessors(b: P);
+    fn alifRustC_cfgSetIUsed(b: P, v: i32);
+    fn alifRustC_cfgSetExceptHandlerFlag(b: P, v: i32);
+}
+
+/// `remove_unreachable(entry)` — يعدّ السابقين لكل كتلة بمرور من المدخل، ثم
+/// يفرّغ كل كتلة بلا سابق. الكتلة المُفرَّغة تبقى في السلسلة لكن بلا تعليمات.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgRemoveUnreachable(entry: P) -> c_int {
+    let mut b = entry;
+    while !b.is_null() {
+        alifRustC_cfgSetPredecessors(b, 0);
+        b = alifRustC_cfgNext(b);
+    }
+    let stack = alifRustC_cfgMakeStack(entry);
+    if stack.is_null() {
+        return ERROR;
+    }
+    let base = stack as *mut P;
+    let mut sp = base;
+    alifRustC_cfgSetPredecessors(entry, 1);
+    *sp = entry;
+    sp = sp.add(1);
+    alifRustC_cfgSetVisited(entry, 1);
+    while sp > base {
+        sp = sp.sub(1);
+        let bb = *sp;
+        let next = alifRustC_cfgNext(bb);
+        if !next.is_null() && alifRustC_cfgBbHasFallthrough(bb) != 0 {
+            if alifRustC_cfgVisited(next) == 0 {
+                *sp = next;
+                sp = sp.add(1);
+                alifRustC_cfgSetVisited(next, 1);
+            }
+            alifRustC_cfgIncPredecessors(next);
+        }
+        let instr = alifRustC_cfgInstr(bb);
+        let isize_ = alifRustC_cfgInstrSize() as isize;
+        let used = alifRustC_cfgIUsed(bb);
+        let mut i: i32 = 0;
+        while i < used {
+            let inst = instr.offset((i as isize) * isize_);
+            if alifRustC_cfgIsJumpInstr(inst) != 0 || alifRustC_cfgIsBlockPush(inst) != 0 {
+                let target = alifRustC_cfgTarget(inst);
+                if alifRustC_cfgVisited(target) == 0 {
+                    *sp = target;
+                    sp = sp.add(1);
+                    alifRustC_cfgSetVisited(target, 1);
+                }
+                alifRustC_cfgIncPredecessors(target);
+            }
+            i += 1;
+        }
+    }
+    alifRustC_cfgMemFree(stack);
+    let mut b = entry;
+    while !b.is_null() {
+        if alifRustC_cfgPredecessors(b) == 0 {
+            alifRustC_cfgSetIUsed(b, 0);
+            alifRustC_cfgSetExceptHandlerFlag(b, 0);
+        }
+        b = alifRustC_cfgNext(b);
+    }
+    SUCCESS
+}
