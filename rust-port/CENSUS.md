@@ -343,7 +343,7 @@ LDFLAGS في `Makefile.in` (بلا مسّ المصدر)، ثم بناء كامل
 
 | الحالة | العدد | الأسماء |
 | --- | --- | --- |
-| مثبتة بتخريب وعدد | 10 | `uStr_char` (٣٢)، `uStr_sliceStep` (١٦)، `uStr_repeat` (٢)، `uStr_repr` (١٠٠)، `alifUStr_richCompare` (٧)، `_alifUStr_findMaxChar` (٨)، `alifUStr_fromObject` (١٨)، `alifUStr_fsConverter` (١: `fsconv01_null_path`)، `alifAST_binOp` (٣٧: ١٣/٩/١٥/١٢)، `alifAST_unaryOp` (١٥٥: ٤٤/٣٠/٣٥/٤٦) |
+| مثبتة بتخريب وعدد | 11 | `uStr_char` (٣٢)، `uStr_sliceStep` (١٦)، `uStr_repeat` (٢)، `uStr_repr` (١٠٠)، `alifUStr_richCompare` (٧)، `_alifUStr_findMaxChar` (٨)، `alifUStr_fromObject` (١٨)، `alifUStr_fsConverter` (١: `fsconv01_null_path`)، `alifAST_binOp` (٣٧: ١٣/٩/١٥/١٢)، `alifAST_unaryOp` (١٥٥: ٤٤/٣٠/٣٥/٤٦)، `alifAST_augAssign` (٥: ٠/٢/٢/١ - إثبات مزدوج) |
 | مُثبتة بالإقلاع، بلا رقم | 1 | `alifUStr_new` |
 | منقولة بلا إثبات مزدوج | 1 | `alifUStr_asUTF8AndSize` - مسار الحجم إقلاعيّ: لا يرى إلا أسماء الوحدات |
 | بلا دليل | 1 | `alifUStr_findChar` - تخريبه يعلّق البوابة بلا حد |
