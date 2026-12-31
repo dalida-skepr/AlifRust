@@ -24,6 +24,7 @@ extern "C" {
     fn alifRustC_objects_vLShift(z: *mut u32, a: *mut u32, size: crate::AlifSizeT, d: AlifIntT) -> u32;
     fn alifRustC_objects_vRShift(z: *mut u32, a: *mut u32, size: crate::AlifSizeT, d: AlifIntT) -> u32;
     fn alifRustC_objects_longNew(size: crate::AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_digitValue(ch: AlifIntT) -> AlifIntT;
     fn alifRustC_objects_longSize(o: *mut c_void) -> crate::AlifSizeT;
     fn alifRustC_objects_longDigits(o: *mut c_void) -> *mut u32;
     fn alifRustC_objects_longNormalize(o: *mut c_void) -> *mut c_void;
@@ -1642,4 +1643,75 @@ pub unsafe extern "C" fn alifRustLongArith_longToDecimalDigits(
         size = 1;
     }
     size
+}
+
+
+/// `long_fromBinaryBase`: نص بأساس قوة اثنين → عدد، من اليمين لليسار.
+///
+/// الشواهد: `صحيح("ff", 16)` = 255، `صحيح("0b1010", 2)` = 10، `صحيح("777", 8)` = 511،
+/// و`صحيح("1_0", 2)` = 2 (الشرطة السفلية تُتخطّى)، و`صحيح("سff", 16)` (باية عربية زائدة).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longFromBinaryBase(
+    start: *const u8,
+    end: *const u8,
+    digits: crate::AlifSizeT,
+    base: AlifIntT,
+    res: *mut *mut c_void,
+) -> AlifIntT {
+    if LONG_SHIFT == 0 {
+        *res = core::ptr::null_mut();
+        return 0;
+    }
+    let mut bits_per_char: AlifIntT = -1;
+    let mut n = base as crate::AlifSizeT;
+    while n != 0 {
+        bits_per_char += 1;
+        n >>= 1;
+    }
+    if bits_per_char <= 0 {
+        *res = core::ptr::null_mut();
+        return 0;
+    }
+    let shift = LONG_SHIFT as crate::AlifSizeT;
+    if digits > (crate::AlifSizeT::MAX - (shift - 1)) / bits_per_char as crate::AlifSizeT {
+        *res = core::ptr::null_mut();
+        return 0;
+    }
+    let n_digits = (digits * bits_per_char as crate::AlifSizeT + shift - 1) / shift;
+    let z = alifRustC_objects_longNew(n_digits);
+    if z.is_null() {
+        *res = core::ptr::null_mut();
+        return 0;
+    }
+    let pdigit = alifRustC_objects_longDigits(z);
+    let mut accum: u64 = 0;
+    let mut bits_in_accum: AlifIntT = 0;
+    let mut written: crate::AlifSizeT = 0;
+    let mut p = end;
+    while p > start {
+        p = p.offset(-1);
+        let c = *p;
+        if c == 216 || c == 217 || c == b'_' {
+            continue;
+        }
+        let k = alifRustC_objects_digitValue(c as AlifIntT);
+        accum |= (k as u64) << bits_in_accum;
+        bits_in_accum += bits_per_char;
+        if bits_in_accum >= LONG_SHIFT as AlifIntT {
+            *pdigit.offset(written as isize) = (accum & LONG_MASK as u64) as u32;
+            written += 1;
+            accum >>= LONG_SHIFT;
+            bits_in_accum -= LONG_SHIFT as AlifIntT;
+        }
+    }
+    if bits_in_accum != 0 {
+        *pdigit.offset(written as isize) = accum as u32;
+        written += 1;
+    }
+    while written < n_digits {
+        *pdigit.offset(written as isize) = 0;
+        written += 1;
+    }
+    *res = z;
+    0
 }

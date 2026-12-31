@@ -1718,67 +1718,19 @@ unsigned char _alifLongDigitValue_[256] = { // 2527
 };
 
 
+/* `long_fromBinaryBase` انتقلت إلى Rust: `alifRustLongArith_longFromBinaryBase` في
+   `long_arith.rs`. الشواهد: صحيح("ff", 16) = 255، صحيح("0b1010", 2) = 10، صحيح("777", 8) = 511. */
+extern "C" AlifIntT alifRustLongArith_longFromBinaryBase(const char* _start, const char* _end,
+	AlifSizeT _digits, AlifIntT _base, void** _res);
+
+/* جسر قراءة جدول قيم الأرقام: الجدول في ++C ولا يُنسخ في رست. */
+extern "C" AlifIntT alifRustC_objects_digitValue(AlifIntT _ch) {
+	return (AlifIntT)_alifLongDigitValue_[ALIF_CHARMASK(_ch)];
+}
+
 static AlifIntT long_fromBinaryBase(const char* _start,
 	const char* _end, AlifSizeT _digits, AlifIntT _base, AlifLongObject** _res) { // 2559
-	const char* p_{};
-	AlifIntT bitsPerChar{};
-	AlifSizeT n_{};
-	AlifLongObject* z_{};
-	twodigits accum{};
-	AlifIntT bitsInAccum{};
-	digit* pDigit{};
-
-	n_ = _base;
-	for (bitsPerChar = -1; n_; ++bitsPerChar) {
-		n_ >>= 1;
-	}
-
-	/* n <- the number of alif digits needed,
-			= ceiling((digits * bits_per_char) / ALIFLONG_SHIFT). */
-	if (_digits > (ALIF_SIZET_MAX - (ALIFLONG_SHIFT - 1)) / bitsPerChar) {
-		//alifErr_setString(_alifExcValueError_,
-		//	"AlifIntT string too large to convert");
-		*_res = nullptr;
-		return 0;
-	}
-	n_ = (_digits * bitsPerChar + ALIFLONG_SHIFT - 1) / ALIFLONG_SHIFT;
-	z_ = _alifLong_new(n_);
-	if (z_ == nullptr) {
-		*_res = nullptr;
-		return 0;
-	}
-	/* Read string from right, and fill in AlifIntT from left; i.e.,
-	 * from least to most significant in both.
-	 */
-	accum = 0;
-	bitsInAccum = 0;
-	pDigit = z_->longValue.digit;
-	p_ = _end;
-	while (--p_ >= _start) {
-		if ((unsigned char)*p_ == 216
-			or (unsigned char)*p_ == 217) { //* alif // هذه تقوم بتخطي الثمانية العلوية من الحرف العربي
-			continue;
-		}
-
-		AlifIntT k_{};
-		if (*p_ == '_') {
-			continue;
-		}
-		k_ = (AlifIntT)_alifLongDigitValue_[ALIF_CHARMASK(*p_)];
-		accum |= (twodigits)k_ << bitsInAccum;
-		bitsInAccum += bitsPerChar;
-		if (bitsInAccum >= ALIFLONG_SHIFT) {
-			*pDigit++ = (digit)(accum & ALIFLONG_MASK);
-			accum >>= ALIFLONG_SHIFT;
-			bitsInAccum -= ALIFLONG_SHIFT;
-		}
-	}
-	if (bitsInAccum) {
-		*pDigit++ = (digit)accum;
-	}
-	while (pDigit - z_->longValue.digit < n_) *pDigit++ = 0;
-	*_res = z_;
-	return 0;
+	return alifRustLongArith_longFromBinaryBase(_start, _end, _digits, _base, (void**)_res);
 }
 
 
