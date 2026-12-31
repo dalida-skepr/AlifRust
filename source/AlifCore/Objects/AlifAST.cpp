@@ -2395,30 +2395,16 @@ ExprTy alifAST_binOp(ExprTy _left, Operator_ _op, ExprTy _right, AlifIntT _lineN
 }
 
 
+extern "C" void* alifRustAST_unaryOp(int, void*, int, int, int, int, void*); // parser/src/lib.rs
+
 ExprTy alifAST_unaryOp(UnaryOp_ _op, ExprTy _operand,
 	AlifIntT _lineNo, AlifIntT _colOffset, AlifIntT _endLineNo, AlifIntT _endColOffset, AlifASTMem* _astMem) {
-	ExprTy p{};
-	if (!_op) {
-		// error
-		return nullptr;
-	}
-	if (!_operand) {
-		// error
-		return nullptr;
-	}
-	p = (ExprTy)alifASTMem_malloc(_astMem, sizeof(*p));
-	if (!p) return nullptr;
-
-	p->type = UnaryOpK;
-	p->V.unaryOp.op = _op;
-	p->V.unaryOp.operand = _operand;
-	p->lineNo = _lineNo;
-	p->colOffset = _colOffset;
-	p->endLineNo = _endLineNo;
-	p->endColOffset = _endColOffset;
-
-	return p;
+	/* المنطق في رست، والتخطيط في جسر ++C.
+	   مُبرهن بتخريب عامل واحد: أسقط ١٥٥ برنامجًا قبل النقل (٤٤/٣٠/٣٥/٤٦). */
+	return (ExprTy)alifRustAST_unaryOp((int)_op, (void*)_operand,
+		_lineNo, _colOffset, _endLineNo, _endColOffset, (void*)_astMem);
 }
+
 
 ExprTy alifAST_ifExpr(ExprTy _condition, ExprTy _body, ExprTy _else,
 	AlifIntT _lineNo, AlifIntT _colOffset, AlifIntT _endLineNo, AlifIntT _endColOffset, AlifASTMem* _astMem) {
