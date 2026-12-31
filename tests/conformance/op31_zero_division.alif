@@ -1,0 +1,19 @@
+# Integer division by zero in all four forms - true division, remainder, floor division
+# and 0 over 0 on a 2^70 numerator - each caught as خطأ_حسابي and printed. The message is
+# the same for all four.
+حاول:
+	اطبع(2 ^ 70 \ 0)
+خلل خطأ_حسابي ك خ:
+	اطبع("كبير/صفر:", نص(خ))
+حاول:
+	اطبع(2 ^ 70 \\ 0)
+خلل خطأ_حسابي ك خ:
+	اطبع("باقي/صفر:", نص(خ))
+حاول:
+	اطبع(2 ^ 70 \* 0)
+خلل خطأ_حسابي ك خ:
+	اطبع("أرضي/صفر:", نص(خ))
+حاول:
+	اطبع(0 \ 0)
+خلل خطأ_حسابي ك خ:
+	اطبع("صفر/صفر:", نص(خ))
