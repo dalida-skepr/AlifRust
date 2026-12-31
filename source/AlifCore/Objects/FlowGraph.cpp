@@ -16,6 +16,10 @@ int32_t alifRustRun_cfgRemoveRedundantNops(void*);
 int32_t alifRustRun_cfgRemoveNopsAndPairs(void*);
 int32_t alifRustRun_cfgRemoveRedundantJumps(void*);
 int32_t alifRustRun_cfgInlineSmallBlocks(void*);
+int32_t alifRustRun_cfgJumpThread(void*, void*, void*, int32_t);
+int32_t alifRustRun_cfgLoadsConst(int32_t);
+void* alifRustRun_cfgGetConstValue(int32_t, int32_t, void*);
+int32_t alifRustRun_cfgAddConst(void*, void*, void*);
 }
 #endif
 
@@ -1194,7 +1198,8 @@ extern "C" void alifRustC_cfgDecPredecessors(void* _b) { ((BasicBlock*)_b)->pred
 
 
 
-static bool jump_thread(BasicBlock* _bb, CFGInstr* _inst,
+#ifndef ALIF_RUST_RUNTIME
+static bool jump_thread_cpp(BasicBlock* _bb, CFGInstr* _inst,
 	CFGInstr* _target, AlifIntT _opcode) { // 1261
 	if (_inst->target != _target->target) {
 		INSTR_SET_OP0(_inst, NOP);
@@ -1206,13 +1211,51 @@ static bool jump_thread(BasicBlock* _bb, CFGInstr* _inst,
 	}
 	return false;
 }
+#endif
 
-
-static AlifIntT loads_const(AlifIntT _opcode) { // 1267
-	return OPCODE_HAS_CONST(_opcode) or _opcode == LOAD_SMALL_INT;
+static bool jump_thread(BasicBlock* _bb, CFGInstr* _inst, CFGInstr* _target, AlifIntT _opcode) {
+#ifdef ALIF_RUST_RUNTIME
+	return alifRustRun_cfgJumpThread((void*)_bb, (void*)_inst, (void*)_target, _opcode) ? true : false;
+#else
+	return jump_thread_cpp(_bb, _inst, _target, _opcode);
+#endif
 }
 
-static AlifObject* get_constValue(AlifIntT _opcode, AlifIntT _oparg, AlifObject* _coConsts) { // 1285
+extern "C" int32_t alifRustC_cfgOpcodeHasConst(int32_t _op) { return OPCODE_HAS_CONST(_op) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgOpcodeLoadSmallInt(void) { return LOAD_SMALL_INT; }
+extern "C" void* alifRustC_cfgLongFromLong(int32_t _v) { return (void*)alifLong_fromLong((long)_v); }
+extern "C" void* alifRustC_cfgListGetItem(void* _l, int64_t _i) { return (void*)ALIFLIST_GET_ITEM((AlifObject*)_l, (AlifSizeT)_i); }
+extern "C" int64_t alifRustC_cfgListSize(void* _l) { return (int64_t)ALIFLIST_GET_SIZE((AlifObject*)_l); }
+extern "C" int32_t alifRustC_cfgConstCacheMergeOne(void* _cache, void** _obj) {
+	return (int32_t)_alifCompiler_constCacheMergeOne((AlifObject*)_cache, (AlifObject**)_obj);
+}
+extern "C" int32_t alifRustC_cfgListAppend(void* _l, void* _o) { return alifList_append((AlifObject*)_l, (AlifObject*)_o); }
+extern "C" void alifRustC_cfgIncref(void* _o) { ALIF_INCREF((AlifObject*)_o); }
+extern "C" void alifRustC_cfgDecref(void* _o) { ALIF_DECREF((AlifObject*)_o); }
+extern "C" void alifRustC_cfgErrConstValue(void) {
+	alifErr_setString(_alifExcSystemError_, "خطأ داخلي: فشل في الحصول على قيمة المتغير الثابت");
+}
+extern "C" void alifRustC_cfgErrTooManyConstants(void) {
+	alifErr_setString(_alifExcOverflowError_, "الكثير من القيم الثابتة");
+}
+
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT loads_const_cpp(AlifIntT _opcode) { // 1267
+	return OPCODE_HAS_CONST(_opcode) or _opcode == LOAD_SMALL_INT;
+}
+#endif
+
+static AlifIntT loads_const(AlifIntT _opcode) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgLoadsConst(_opcode);
+#else
+	return loads_const_cpp(_opcode);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifObject* get_constValue_cpp(AlifIntT _opcode, AlifIntT _oparg, AlifObject* _coConsts) { // 1285
 	AlifObject* constant = nullptr;
 	if (_opcode == LOAD_CONST) {
 		constant = ALIFLIST_GET_ITEM(_coConsts, _oparg);
@@ -1228,8 +1271,18 @@ static AlifObject* get_constValue(AlifIntT _opcode, AlifIntT _oparg, AlifObject*
 	}
 	return ALIF_NEWREF(constant);
 }
+#endif
 
-static AlifIntT add_const(AlifObject* _newConst, AlifObject* _consts, AlifObject* _constCache) { // 1302
+static AlifObject* get_constValue(AlifIntT _opcode, AlifIntT _oparg, AlifObject* _coConsts) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_cfgGetConstValue(_opcode, _oparg, (void*)_coConsts);
+#else
+	return get_constValue_cpp(_opcode, _oparg, _coConsts);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT add_const_cpp(AlifObject* _newConst, AlifObject* _consts, AlifObject* _constCache) { // 1302
 	if (_alifCompiler_constCacheMergeOne(_constCache, &_newConst) < 0) {
 		ALIF_DECREF(_newConst);
 		return -1;
@@ -1254,6 +1307,15 @@ static AlifIntT add_const(AlifObject* _newConst, AlifObject* _consts, AlifObject
 	}
 	ALIF_DECREF(_newConst);
 	return (AlifIntT)index;
+}
+#endif
+
+static AlifIntT add_const(AlifObject* _newConst, AlifObject* _consts, AlifObject* _constCache) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgAddConst((void*)_newConst, (void*)_consts, (void*)_constCache);
+#else
+	return add_const_cpp(_newConst, _consts, _constCache);
+#endif
 }
 
 static AlifIntT foldTuple_onConstants(AlifObject* _constCache,

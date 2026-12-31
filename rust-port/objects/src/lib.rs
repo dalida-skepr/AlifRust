@@ -2848,3 +2848,85 @@ mod dict;
 mod abstractObj;
 
 mod long_arith;
+
+// ===== عدّ المراجع: alif_decRefSharedDebug =====
+// الثوابت من الترويسة: ALIF_REF_SHARED_SHIFT=2 (RefCount.h:16)،
+// ALIF_REF_MAYBE_WEAKREF=0x1 (:20)، ALIF_REF_QUEUED=0x2 (:21)، ALIF_REF_MERGED=0x3 (:22).
+const ALIF_REF_SHARED_SHIFT: i64 = 2;
+const ALIF_REF_MAYBE_WEAKREF: i64 = 0x1;
+const ALIF_REF_QUEUED: i64 = 0x2;
+const ALIF_REF_MERGED: i64 = 0x3;
+
+extern "C" {
+    fn alifRustObjects_queueObject(o: *mut c_void);
+    fn alifRustObjects_dealloc(o: *mut c_void);
+}
+
+/// `alif_decRefSharedDebug` (AlifObject.cpp:322) منقولة: حلقة CAS على `refShared`.
+/// ترتيب الذاكرة كما في `AlifAtomicGCC.h`: تحميل Relaxed (سطر 252)، وCAS بـSeqCst
+/// على النجاح والفشل معًا (سطر 91).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_decRefSharedDebug(
+    obj: *mut c_void,
+    _file: *const core::ffi::c_char,
+    _line: i32,
+) {
+    use core::sync::atomic::{AtomicI64, Ordering};
+    let slot = (obj as *mut u8).add(core::mem::offset_of!(AlifObjectMirror, refShared))
+        as *mut AtomicI64;
+    let mut shared = (*slot).load(Ordering::Relaxed);
+    loop {
+        let shouldQueue = shared == 0 || shared == ALIF_REF_MAYBE_WEAKREF;
+        let newShared = if shouldQueue {
+            ALIF_REF_QUEUED
+        }
+        else {
+            shared - (1i64 << ALIF_REF_SHARED_SHIFT)
+        };
+        match (*slot).compare_exchange(shared, newShared, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => {
+                if shouldQueue {
+                    alifRustObjects_queueObject(obj);
+                }
+                else if newShared == ALIF_REF_MERGED {
+                    alifRustObjects_dealloc(obj);
+                }
+                return;
+            }
+            Err(actual) => shared = actual,
+        }
+    }
+}
+
+/// `alif_mergeZeroLocalRefcount` (AlifObject.cpp:374) منقولة: تحميل Acquire، تصفير
+/// `threadID` بـRelaxed، ثم دمج العدّ المحلي مع المشترك بـCAS SeqCst.
+/// `ALIFREF_SHARED_FLAG_MASK=0x3` (RefCount.h:17) و`ALIF_REF_MERGED=0x3` (:22).
+const ALIFREF_SHARED_FLAG_MASK: i64 = 0x3;
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_mergeZeroLocalRefcount(obj: *mut c_void) {
+    use core::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+    let base = obj as *mut u8;
+    let sharedSlot = base.add(core::mem::offset_of!(AlifObjectMirror, refShared)) as *mut AtomicI64;
+    let tidSlot = base.add(core::mem::offset_of!(AlifObjectMirror, threadID)) as *mut AtomicUsize;
+    let mut shared = (*sharedSlot).load(Ordering::Acquire);
+    if shared == 0 {
+        alifRustObjects_dealloc(obj);
+        return;
+    }
+    (*tidSlot).store(0, Ordering::Relaxed);
+    let newShared;
+    loop {
+        let candidate = (shared & !ALIFREF_SHARED_FLAG_MASK) | ALIF_REF_MERGED;
+        match (*sharedSlot).compare_exchange(shared, candidate, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => {
+                newShared = candidate;
+                break;
+            }
+            Err(actual) => shared = actual,
+        }
+    }
+    if newShared == ALIF_REF_MERGED {
+        alifRustObjects_dealloc(obj);
+    }
+}

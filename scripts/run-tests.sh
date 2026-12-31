@@ -113,6 +113,16 @@ if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-stale-objects.sh ]; then
     fi
 fi
 
+# ملف رست موجود ولا يصرّفه `lib.rs` = إضافة صامتة. التعارض يوقف الدمج، أما الملف
+# الجديد فيدخل الشجرة بلا أن يراه شيء. والملف غير المتتبَّع أسوأ: يقيس مسار على كود
+# ليس في التسليم.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-orphan-modules.sh ]; then
+    if ! sh scripts/check-orphan-modules.sh; then
+        echo "[gate] FAIL: orphan-modules guard" >&2
+        exit 1
+    fi
+fi
+
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
 
 # أداة التجميد تُبنى بـtest -x وحده، فتبقى قديمة لو وُجدت: وحدات مجمّدة قديمة
