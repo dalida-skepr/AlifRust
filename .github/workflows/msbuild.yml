@@ -501,8 +501,20 @@ jobs:
           }
           Write-Host "programs the build is responsible for: $($listed.Count)"
 
+          # برامج تعلّق المفسّر: قائمة لينكس نفسها (scripts/known_hangs.txt). تعليق
+          # ليس انهيارًا: انهيار يُسقط برنامجًا ويطبع، والتعليق يوقف القياس كله
+          # ولا يقول شيئًا - ولهذا كلّف التشغيل ١٥ دقيقة عند t99_hang_big_power
+          # (run 52838743881، main 69d00daa) بلا اسم.
+          $knownHangs = @()
+          if (Test-Path scripts\known_hangs.txt) {
+            $knownHangs = Get-Content scripts\known_hangs.txt |
+              Where-Object { $_ -and -not $_.StartsWith('#') } | ForEach-Object { $_.Trim() }
+          }
           $rules = @(
-            @{ why = 'POSIX path (/tmp or /proc)';  re = '/tmp/|/proc/|/dev/' },
+            # حدّ كلمة لا شرطة: `/tmp/` لا تطابق `"/tmp"`، و`objmem02_strdup_paths`
+            # عدّى من الشبكة بهذا الشكل وانهار على ويندوز (تشغيل 52861342198:
+            # ١ فشل من ٩٤٤، وهو الوحيد).
+            @{ why = 'POSIX path (/tmp or /proc)';  re = '/tmp\b|/proc\b|/dev\b' },
             @{ why = 'process or shell invocation'; re = 'شل\(|subprocess|system\(' },
             @{ why = 'working-directory semantics'; re = 'getcwd|chdir' },
             @{ why = 'filesystem open by path';     re = 'افتح\(' },
@@ -540,12 +552,26 @@ jobs:
             # (scripts/run-tests.sh:152) - دمج على مستوى نظام التشغيل بترتيب
             # الكتابة. PowerShell يعيد ترتيب سجلات stderr حين يدمجها بنفسه،
             # فكانت رسائل الخطأ تظهر سطرًا متأخرًا عن المتوقع في ~130 سطرًا.
+            $rel = 'tests/' + $f.Directory.Name + '/' + $f.Name
+            if ($f.Directory.Name -eq 'tests') { $rel = 'tests/' + $f.Name }
+            if ($knownHangs -contains $rel) {
+              $skip++
+              Write-Host ("SKIP {0}: known hang (scripts/known_hangs.txt)" -f $name)
+              if ($listed -contains $name) { $regressions += "$name (skipped: known hang)" }
+              continue
+            }
             $outFile = [System.IO.Path]::GetTempFileName()
             $cmdLine = '"{0}" "{1}" > "{2}" 2>&1' -f $bin, $f.FullName, $outFile
             # علامة تقدّم على القرص: خطوة تُقتل بمهلة لا تطبع آخر سطر لها في السجل،
             # فملف التقدّم هو ما يسمّي البرنامج الذي علّق بعد فوات الوقت.
             Set-Content -Path (Join-Path $env:RUNNER_TEMP 'windows_report_progress.txt') `
                         -Value ("{0} | {1}" -f $name, $f.FullName) -Encoding utf8
+            # التنفيذ كما كان بالحرف (وهو المثبت: ٧٧٨ ناجحًا على bbd66eb7).
+            # محاولة سقف لكل برنامج عبر ProcessStartInfo كسرت الالتقاط: ٨٨١ فشلًا
+            # كلها outLen=0 (تشغيل 52848006020) - أداة تفشل لا لغة. السقف الآن
+            # على الخطوة (١٥ دقيقة) + علامة التقدّم + تخطّي المعلّق المعروف،
+            # وسقف لكل برنامج يُضاف بعد ما يُجرَّب على ويندوز في خطوة مستقلة.
+            $timedOut = $false
             & cmd /c $cmdLine | Out-Null
             # `-Raw` يعيد نصًا، لكن ملفًا فارغًا أو مقروءًا بايتًا بايتًا قد يعيد
             # مصفوفة أو $null: `$outN.TrimEnd()` حينها يفشل بـ«[System.Object[]]
@@ -569,13 +595,17 @@ jobs:
             # فيُستبدل المزدوج أولًا ثم المفرد، وإلا صار 'D://a//' (run 52767402650).
             # كل سطر يبني على سابقه. كان السطر الثاني يبدأ من $out لا $outN، فيمحو
             # توحيد نهايات الأسطر - فمقارنة CRLF بـLF تفشل على كل برنامج.
-            $outN = $out -replace "`r`n", "`n"
+            # `\r+\n` لا `\r\n`: مخرَج cmd في وضع النص يحوّل كل `\n` إلى `\r\n`،
+            # فالبرنامج الذي يطبع `\r\n` بنفسه يخرج `\r\r\n`؛ واستبدال واحد
+            # يترك `\r` واحدة - وهي بالضبط فرق بايت واحد عند كل كسر سطر، وهو
+            # شكل ٥٠ من ٦٩ فشلًا في تشغيل 52855859088. النقل لا الدلالة.
+            $outN = $out -replace "`r+`n", "`n"
             $outN = $outN -replace '\\\\', '/'
             $outN = $outN -replace '\\', '/'
             $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
             $outN = $outN -replace [regex]::Escape($root), '<repo>'
             $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
-            $wantN = $want -replace "`r`n", "`n"
+            $wantN = $want -replace "`r+`n", "`n"
             $wantN = $wantN -replace '\\\\', '/'
             $wantN = $wantN -replace '\\', '/'
             $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
@@ -590,6 +620,7 @@ jobs:
             } else {
               $fail++
               Write-Host "FAIL $name"
+              if ($timedOut) { Write-Host "  TIMEOUT: killed after 60s - an unlisted hang stops the measurement" }
               Write-Host ("  equal_raw={0} outLen={1} wantLen={2}" -f $eqRaw, $outN.Length, $wantN.Length)
               if ($outN.Length -gt 0 -and $wantN.Length -gt 0) {
                 $o40 = $outN.Substring(0, [Math]::Min(40, $outN.Length)) -replace "`r", '<CR>' -replace "`t", '<TAB>' -replace "`n", '<LF>'
@@ -664,6 +695,13 @@ jobs:
             throw "windows gate: $($regressions.Count) program(s) on the committed pass list did not pass"
           }
           Write-Host "windows gate: every program on the committed pass list passed"
+          # الحكم من التقرير لا من $LASTEXITCODE: pwsh في Actions يخرج بآخر
+          # $LASTEXITCODE، وآخر برنامج شغّله التقرير قد يخرج بـ١ لأن برنامجه
+          # يقصد ذلك (خطأ متوقع في متوقَّعه). تشغيل 52870060825: `report: 882
+          # passed, 0 failed, 62 skipped` ثم `exit code 1` - خطوة حمراء على تقرير
+          # نظيف. الصنف: خطوة تُفشل نفسها بأثر جانبي لا بحكمها.
+          if ($fail -gt 0) { exit 1 }
+          exit 0
 
       - name: the Windows binary runs programs
         shell: pwsh
@@ -691,11 +729,11 @@ jobs:
             $want = Get-Content $exp -Raw
             $root = (Get-Location).Path
             $rootFwd = $root -replace '\\', '/'
-            $outN = ($out -replace "`r`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
+            $outN = ($out -replace "`r+`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
             $outN = $outN -replace [regex]::Escape($rootFwd), '<repo>'
             $outN = $outN -replace [regex]::Escape($root), '<repo>'
             $outN = $outN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
-            $wantN = ($want -replace "`r`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
+            $wantN = ($want -replace "`r+`n", "`n" -replace '\\\\', '/' -replace '\\', '/')
             $wantN = $wantN -replace [regex]::Escape($rootFwd), '<repo>'
             $wantN = $wantN -replace [regex]::Escape($root), '<repo>'
             $wantN = $wantN -replace '0x[0-9a-fA-F]{6,}', '<addr>'
