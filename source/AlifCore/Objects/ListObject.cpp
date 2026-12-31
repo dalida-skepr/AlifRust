@@ -51,7 +51,16 @@ static void free_listItems(AlifObject** _items, bool _useQSBR) { // 55
 
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listResize(void*, int64_t);
+}
+#endif
+
 static AlifIntT list_resize(AlifListObject* _self, AlifSizeT _newSize) { // 84
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listResize((void*)_self, (int64_t)_newSize);
+#else
 	AlifUSizeT newAllocated{}, targetBytes{};
 	AlifSizeT allocated = _self->allocated;
 
@@ -92,6 +101,7 @@ static AlifIntT list_resize(AlifListObject* _self, AlifSizeT _newSize) { // 84
 		free_listItems(oldItems, ALIFOBJECT_GC_IS_SHARED(_self));
 	}
 	return 0;
+#endif
 }
 
 static AlifIntT list_preallocateExact(AlifListObject* _self,
@@ -279,8 +289,17 @@ end:;
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listIns1(void*, int64_t, void*);
+}
+#endif
+
 static AlifIntT ins1(AlifListObject* _self,
 	AlifSizeT _where, AlifObject* _v) { // 424
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listIns1((void*)_self, (int64_t)_where, (void*)_v);
+#else
 	AlifSizeT i{}, n = ALIF_SIZE(_self);
 	AlifObject** items{};
 	if (_v == nullptr) {
@@ -303,6 +322,7 @@ static AlifIntT ins1(AlifListObject* _self,
 		items[i + 1] = items[i];
 	items[_where] = ALIF_NEWREF(_v);
 	return 0;
+#endif
 }
 
 
@@ -366,7 +386,16 @@ static void list_dealloc(AlifObject* _self) { // 497
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_listReprImpl(void*);
+}
+#endif
+
 static AlifObject* list_reprImpl(AlifListObject* v) { // 524
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_listReprImpl((void*)v);
+#else
 	AlifIntT res = alif_reprEnter((AlifObject*)v);
 	if (res != 0) {
 		return (res > 0 ? alifUStr_fromString("[...]") : nullptr);
@@ -411,6 +440,7 @@ error:
 	alifUStrWriter_discard(writer);
 	alif_reprLeave((AlifObject*)v);
 	return nullptr;
+#endif
 }
 
 static AlifObject* list_repr(AlifObject* self) { // 574
@@ -463,8 +493,17 @@ static AlifObject* list_item(AlifObject* _aa, AlifSizeT _i) { // 613
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_listSliceLockHeld(void*, int64_t, int64_t);
+}
+#endif
+
 static AlifObject* list_sliceLockHeld(AlifListObject* _a,
 	AlifSizeT _iLow, AlifSizeT _iHigh) { // 635
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_listSliceLockHeld((void*)_a, (int64_t)_iLow, (int64_t)_iHigh);
+#else
 	AlifListObject* np_{};
 	AlifObject** src_{}, ** dest{};
 	AlifSizeT i_{}, len_{};
@@ -484,9 +523,20 @@ static AlifObject* list_sliceLockHeld(AlifListObject* _a,
 	}
 	ALIF_SET_SIZE(np_, len_);
 	return (AlifObject*)np_;
+#endif
 }
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_listConcatLockHeld(void*, void*);
+void* alifRustRun_listSliceLockHeld(void*, int64_t, int64_t);
+}
+#endif
+
 static AlifObject* listConcat_lockHeld(AlifListObject* _a, AlifListObject* _b) { // 685
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_listConcatLockHeld((void*)_a, (void*)_b);
+#else
 	AlifSizeT size{};
 	AlifSizeT i_{};
 	AlifObject** src_{}, ** dest{};
@@ -513,6 +563,7 @@ static AlifObject* listConcat_lockHeld(AlifListObject* _a, AlifListObject* _b) {
 	}
 	ALIF_SET_SIZE(np_, size);
 	return (AlifObject*)np_;
+#endif
 }
 
 static AlifObject* list_concat(AlifObject* aa, AlifObject* bb) { // 716
@@ -531,7 +582,16 @@ static AlifObject* list_concat(AlifObject* aa, AlifObject* bb) { // 716
 	return ret;
 }
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_listRepeatLockHeld(void*, int64_t);
+}
+#endif
+
 static AlifObject* listRepeat_lockHeld(AlifListObject* _a, AlifSizeT _n) { // 735
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_listRepeatLockHeld((void*)_a, (int64_t)_n);
+#else
 	const AlifSizeT inputSize = ALIF_SIZE(_a);
 	if (inputSize == 0 or _n <= 0)
 		return alifList_new(0);
@@ -567,6 +627,7 @@ static AlifObject* listRepeat_lockHeld(AlifListObject* _a, AlifSizeT _n) { // 73
 
 	ALIF_SET_SIZE(np_, outputSize);
 	return (AlifObject*)np_;
+#endif
 }
 
 static AlifObject* list_repeat(AlifObject* _aa, AlifSizeT _n) { // 775
@@ -599,8 +660,17 @@ static void list_clear(AlifListObject* _a) { // 814
 	list_clearImpl(_a, true);
 }
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listAssSliceLockHeld(void*, int64_t, int64_t, void*);
+}
+#endif
+
 static AlifIntT listAssSlice_lockHeld(AlifListObject* _a, AlifSizeT _iLow,
-	AlifSizeT _iHigh, AlifObject* _v) { // 833 
+	AlifSizeT _iHigh, AlifObject* _v) { // 833
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listAssSliceLockHeld((void*)_a, (int64_t)_iLow, (int64_t)_iHigh, (void*)_v);
+#else
 	AlifObject* recycleOnStack[8]{};
 	AlifObject** recycle = recycleOnStack; /* will allocate more if needed */
 	AlifObject** item{};
@@ -684,6 +754,7 @@ Error:
 	ALIF_XDECREF(vAsSF);
 	return result;
 #undef b
+#endif
 }
 
 
@@ -724,7 +795,16 @@ AlifIntT alifList_setSlice(AlifObject* _a, AlifSizeT _iLow,
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listInplaceRepeatLockHeld(void*, int64_t);
+}
+#endif
+
 static AlifIntT listInplaceRepeat_lockHeld(AlifListObject* _self, AlifSizeT _n) { // 968
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listInplaceRepeatLockHeld((void*)_self, (int64_t)_n);
+#else
 	AlifSizeT inputSize = ALIFLIST_GET_SIZE(_self);
 	if (inputSize == 0 or _n == 1) {
 		return 0;
@@ -752,6 +832,7 @@ static AlifIntT listInplaceRepeat_lockHeld(AlifListObject* _self, AlifSizeT _n) 
 	alif_memoryRepeat((char*)items, sizeof(AlifObject*) * outputSize,
 		sizeof(AlifObject*) * inputSize);
 	return 0;
+#endif
 }
 
 static AlifObject* list_inplaceRepeat(AlifObject* _self, AlifSizeT n) { // 999
@@ -813,7 +894,16 @@ static AlifObject* list_appendImpl(AlifListObject* _self, AlifObject* _object) {
 	return ALIF_NONE;
 }
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listExtendFast(void*, void*);
+}
+#endif
+
 static AlifIntT list_extendFast(AlifListObject* _self, AlifObject* _iterable) { // 1120
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listExtendFast((void*)_self, (void*)_iterable);
+#else
 	AlifSizeT n_ = ALIFSEQUENCE_FAST_GET_SIZE(_iterable);
 	if (n_ == 0) {
 		return 0;
@@ -836,11 +926,21 @@ static AlifIntT list_extendFast(AlifListObject* _self, AlifObject* _iterable) { 
 		alifAtomic_storePtrRelaxed(&dest[i_], ALIF_NEWREF(o_));
 	}
 	return 0;
+#endif
 }
 
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_listExtendIterLockHeld(void*, void*);
+}
+#endif
+
 static AlifIntT listExtendIter_lockHeld(AlifListObject* _self, AlifObject* _iterable) { // 1157
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_listExtendIterLockHeld((void*)_self, (void*)_iterable);
+#else
 	AlifObject* it = alifObject_getIter(_iterable);
 	if (it == nullptr) {
 		return -1;
@@ -911,6 +1011,7 @@ static AlifIntT listExtendIter_lockHeld(AlifListObject* _self, AlifObject* _iter
 error:
 	ALIF_DECREF(it);
 	return -1;
+#endif
 }
 
 
@@ -1110,7 +1211,16 @@ static AlifObject* list_popImpl(AlifListObject* self,
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void alifRustRun_reverseSlice(void**, void**);
+}
+#endif
+
 static void reverse_slice(AlifObject** _lo, AlifObject** _hi) { // 1491
+#ifdef ALIF_RUST_RUNTIME
+	alifRustRun_reverseSlice((void**)_lo, (void**)_hi);
+#else
 	--_hi;
 	while (_lo < _hi) {
 		AlifObject* t_ = *_lo;
@@ -1119,6 +1229,7 @@ static void reverse_slice(AlifObject** _lo, AlifObject** _hi) { // 1491
 		++_lo;
 		--_hi;
 	}
+#endif
 }
 
 class SortSlice { // 1518
@@ -1215,6 +1326,126 @@ void alifRustRun_listMergeInit(void*, int64_t, int32_t, const void*);
 
 /* تخطيط `MergeState` لرست: الحجم وإزاحة كل حقل من مترجم ++C نفسه لا من تقدير.
    رست يتحقق منها عند أول استعمال ويُجهض إن اختلفت. */
+/* تخطيط `AlifListObject` لرست: الحجم وإزاحتا الحقلين اللذين يقرأهما المنطق
+   المنقول. إزاحات رأس `AlifObject` ليست هنا: تُؤخذ من تصدير مسار نموذج الكائنات. */
+extern "C" int32_t alifRustC_listLayout(uint64_t* _out, int32_t _n) {
+	if (_n < 3) {
+		return -1;
+	}
+	_out[0] = (uint64_t)sizeof(AlifListObject);
+	_out[1] = (uint64_t)offsetof(AlifListObject, item);
+	_out[2] = (uint64_t)offsetof(AlifListObject, allocated);
+	return 0;
+}
+
+extern "C" AlifSizeT alifRustC_lsSizeGet(void* _op) {
+	return (AlifSizeT)ALIFLIST_GET_SIZE((AlifObject*)_op);
+}
+
+extern "C" void alifRustC_lsSizeSet(void* _op, AlifSizeT _n) {
+	ALIF_SET_SIZE((AlifObject*)_op, _n);
+}
+
+extern "C" void* alifRustC_lsNew0(void) {
+	return (void*)alifList_new(0);
+}
+
+extern "C" void* alifRustC_lsNewPrealloc(AlifSizeT _n) {
+	return (void*)list_newPrealloc(_n);
+}
+
+extern "C" void alifRustC_lsRefcntAddN(void* _o, AlifSizeT _n) {
+	ALIF_REFCNTADD((AlifObject*)_o, _n);
+}
+
+extern "C" void* alifRustC_lsAllocateArray(AlifUSizeT _n) {
+	return (void*)list_allocateArray(_n);
+}
+
+extern "C" void alifRustC_lsFreeItems(void* _items, AlifIntT _qsbr) {
+	free_listItems((AlifObject**)_items, _qsbr != 0);
+}
+
+extern "C" AlifIntT alifRustC_lsGcIsShared(void* _o) {
+	return ALIFOBJECT_GC_IS_SHARED((AlifObject*)_o) ? 1 : 0;
+}
+
+extern "C" void alifRustC_lsAtomicStoreItem(void* _self, void* _p) {
+	alifAtomic_storePtrRelease(&((AlifListObject*)_self)->item, (AlifObject**)_p);
+}
+
+extern "C" void* alifRustC_lsGetIter(void* _o) {
+	return (void*)alifObject_getIter((AlifObject*)_o);
+}
+
+extern "C" void* alifRustC_lsIterNextFn(void* _it) {
+	return (void*)(*ALIF_TYPE((AlifObject*)_it)->iterNext);
+}
+
+extern "C" AlifSizeT alifRustC_lsLengthHint(void* _o, AlifSizeT _d) {
+	return alifObject_lengthHint((AlifObject*)_o, _d);
+}
+
+extern "C" void alifRustC_lsAtomicStoreTakeRef(void** _slot, void* _o) {
+	alifAtomic_storePtrRelease((AlifObject**)_slot, (AlifObject*)_o);
+}
+
+extern "C" AlifIntT alifRustC_lsAppendTakeRef(void* _l, void* _o) {
+	return alifList_appendTakeRef((AlifListObject*)_l, (AlifObject*)_o);
+}
+
+extern "C" AlifIntT alifRustC_lsErrOccurred(void) {
+	return alifErr_occurred() != nullptr ? 1 : 0;
+}
+
+extern "C" AlifIntT alifRustC_lsErrMatchesStopIteration(void) {
+	return alifErr_exceptionMatches(_alifExcStopIteration_);
+}
+
+extern "C" void alifRustC_lsErrClear(void) {
+	alifErr_clear();
+}
+
+extern "C" AlifIntT alifRustC_lsPreallocateExact(void* _a, AlifSizeT _n) {
+	return list_preallocateExact((AlifListObject*)_a, _n);
+}
+
+extern "C" void alifRustC_lsAtomicStoreNewRef(void** _slot, void* _o) {
+	alifAtomic_storePtrRelaxed((AlifObject**)_slot, ALIF_NEWREF((AlifObject*)_o));
+}
+
+extern "C" void* alifRustC_lsSequenceFast(void* _v, const char* _msg) {
+	return (void*)alifSequence_fast((AlifObject*)_v, _msg);
+}
+
+extern "C" AlifSizeT alifRustC_lsFastSize(void* _o) {
+	return (AlifSizeT)ALIFSEQUENCE_FAST_GET_SIZE((AlifObject*)_o);
+}
+
+extern "C" void* alifRustC_lsFastItems(void* _o) {
+	return (void*)ALIFSEQUENCE_FAST_ITEMS((AlifObject*)_o);
+}
+
+extern "C" AlifIntT alifRustC_lsListResize(void* _a, AlifSizeT _n) {
+	return list_resize((AlifListObject*)_a, _n);
+}
+
+extern "C" void alifRustC_lsListClear(void* _a) {
+	list_clear((AlifListObject*)_a);
+}
+
+extern "C" void* alifRustC_lsDataAlloc(AlifUSizeT _n) {
+	return alifMem_dataAlloc(_n);
+}
+
+extern "C" void alifRustC_lsDataFree(void* _p) {
+	alifMem_dataFree(_p);
+}
+
+extern "C" void alifRustC_lsMemRepeat(void* _dest, AlifSizeT _total, AlifSizeT _unit) {
+	alif_memoryRepeat((char*)_dest, (size_t)_total, (size_t)_unit);
+}
+
 extern "C" int32_t alifRustC_listMergeStateLayout(uint64_t* _out, int32_t _n) {
 	if (_n < 14) {
 		return -1;
@@ -1879,6 +2110,7 @@ static AlifSizeT merge_hi(MergeState* _ms, SortSlice _ssa, AlifSizeT _na,
 }
 #endif /* ALIF_RUST_RUNTIME */
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifSizeT merge_at(MergeState* _ms, AlifSizeT _i) { // 2458
 	SortSlice ssa_{}, ssb_{};
 	AlifSizeT na_{}, nb_{};
@@ -1912,6 +2144,16 @@ static AlifSizeT merge_at(MergeState* _ms, AlifSizeT _i) { // 2458
 	else
 		return merge_hi(_ms, ssa_, na_, ssb_, nb_);
 }
+#else /* ALIF_RUST_RUNTIME */
+/* `merge_at` في رست: تقليم المقطعين ثم تفويضهما إلى merge_lo أو merge_hi. */
+extern "C" {
+int64_t alifRustRun_listMergeAt(void*, int64_t);
+}
+
+static AlifSizeT merge_at(MergeState* _ms, AlifSizeT _i) { // 2458
+	return (AlifSizeT)alifRustRun_listMergeAt((void*)_ms, (int64_t)_i);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static AlifIntT powerLoop(AlifSizeT _s1, AlifSizeT _n1, AlifSizeT _n2, AlifSizeT _n) { // 2518
 	AlifIntT result = 0;
@@ -1932,6 +2174,7 @@ static AlifIntT powerLoop(AlifSizeT _s1, AlifSizeT _n1, AlifSizeT _n2, AlifSizeT
 	return result;
 }
 
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT found_newRun(MergeState* _ms, AlifSizeT _n2) { // 2565
 	if (_ms->n_) {
 		SSlice* p_ = _ms->pending;
@@ -1946,8 +2189,16 @@ static AlifIntT found_newRun(MergeState* _ms, AlifSizeT _n2) { // 2565
 	}
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int32_t alifRustRun_listFoundNewRun(void*, int64_t);
+}
+static AlifIntT found_newRun(MergeState* _ms, AlifSizeT _n2) { // 2565
+	return (AlifIntT)alifRustRun_listFoundNewRun((void*)_ms, (int64_t)_n2);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
-
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT merge_forceCollapse(MergeState* _ms) { // 2590
 	SSlice* p_ = _ms->pending;
 	while (_ms->n_ > 1) {
@@ -1959,6 +2210,14 @@ static AlifIntT merge_forceCollapse(MergeState* _ms) { // 2590
 	}
 	return 0;
 }
+#else /* ALIF_RUST_RUNTIME */
+extern "C" {
+int32_t alifRustRun_listMergeForceCollapse(void*);
+}
+static AlifIntT merge_forceCollapse(MergeState* _ms) { // 2590
+	return (AlifIntT)alifRustRun_listMergeForceCollapse((void*)_ms);
+}
+#endif /* ALIF_RUST_RUNTIME */
 
 static AlifSizeT merge_computeMinRun(AlifSizeT _n) { // 2616
 	AlifSizeT r_ = 0;
@@ -2066,6 +2325,68 @@ static AlifIntT unsafe_tupleCompare(AlifObject* _v, AlifObject* _w, MergeState* 
 		return alifObject_richCompareBool(vt_->item[i_], wt_->item[i_], ALIF_LT);
 }
 
+#ifdef ALIF_RUST_RUNTIME
+/* `list_sortImpl` تحتفظ بذاكرة كائن القائمة (الحجم، العناصر، المخزن الذري،
+   الحيات) في ++C، وتُمرّر حلقة الفرز كلها إلى رست: اختيار المقارن، وبناء
+   المقاطع، والدمج. الحواشي هنا قراءة أنواع وأخذ عناوين مقارنات فقط. */
+extern "C" {
+int32_t alifRustRun_listSortRuns(void*, void*, void*, int64_t, int32_t, int32_t);
+void* alifRustC_lsCmpLatin(void);
+void* alifRustC_lsCmpLong(void);
+void* alifRustC_lsCmpFloat(void);
+void* alifRustC_lsCmpObjectUnsafe(void);
+void* alifRustC_lsCmpObjectSafe(void);
+void* alifRustC_lsCmpTupleUnsafe(void);
+void* alifRustC_lsTypeOf(void*);
+int32_t alifRustC_lsTypeIs(void*, void*);
+int32_t alifRustC_lsTypeKind(void*);
+int64_t alifRustC_lsTupleLen(void*);
+void* alifRustC_lsTupleItem(void*, int64_t);
+int32_t alifRustC_lsLongCompact(void*);
+int32_t alifRustC_lsUStrKind(void*);
+void* alifRustC_lsTypeRichCompare(void*);
+void* alifRustC_lsCallOneArg(void*, void*);
+void alifRustC_lsDecRef(void*);
+void alifRustC_lsMergeFreeMem(void*);
+}
+
+void* alifRustC_lsCmpLatin(void) { return (void*)unsafe_latinCompare; }
+void* alifRustC_lsCmpLong(void) { return (void*)unsafe_longCompare; }
+void* alifRustC_lsCmpFloat(void) { return (void*)unsafe_floatCompare; }
+void* alifRustC_lsCmpObjectUnsafe(void) { return (void*)unsafe_objectCompare; }
+void* alifRustC_lsCmpObjectSafe(void) { return (void*)safe_objectCompare; }
+void* alifRustC_lsCmpTupleUnsafe(void) { return (void*)unsafe_tupleCompare; }
+void* alifRustC_lsTypeOf(void* _o) { return (void*)ALIF_TYPE((AlifObject*)_o); }
+int32_t alifRustC_lsTypeIs(void* _o, void* _t) {
+	return (int32_t)ALIF_IS_TYPE((AlifObject*)_o, (AlifTypeObject*)_t);
+}
+int32_t alifRustC_lsTypeKind(void* _t) {
+	if (_t == (void*)&_alifTupleType_) return 0;
+	if (_t == (void*)&_alifLongType_) return 1;
+	if (_t == (void*)&_alifFloatType_) return 2;
+	if (_t == (void*)&_alifUStrType_) return 3;
+	return -1;
+}
+int64_t alifRustC_lsTupleLen(void* _o) { return (int64_t)ALIF_SIZE((AlifObject*)_o); }
+void* alifRustC_lsTupleItem(void* _o, int64_t _i) {
+	return (void*)ALIFTUPLE_GET_ITEM((AlifObject*)_o, (AlifSizeT)_i);
+}
+int32_t alifRustC_lsLongCompact(void* _o) {
+	return (int32_t)alifLong_isCompact((AlifLongObject*)_o);
+}
+int32_t alifRustC_lsUStrKind(void* _o) {
+	return (int32_t)ALIFUSTR_KIND((AlifObject*)_o);
+}
+void* alifRustC_lsTypeRichCompare(void* _t) {
+	return (void*)((AlifTypeObject*)_t)->richCompare;
+}
+void* alifRustC_lsCallOneArg(void* _f, void* _a) {
+	return (void*)alifObject_callOneArg((AlifObject*)_f, (AlifObject*)_a);
+}
+void alifRustC_lsDecRef(void* _o) { ALIF_DECREF((AlifObject*)_o); }
+void alifRustC_lsMergeFreeMem(void* _ms) { merge_freeMem((MergeState*)_ms); }
+#endif /* ALIF_RUST_RUNTIME */
+
 static AlifObject* list_sortImpl(AlifListObject* _self,
 	AlifObject* _keyFunc, AlifIntT _reverse) { // 2814
 	MergeState ms{};
@@ -2121,136 +2442,10 @@ static AlifObject* list_sortImpl(AlifListObject* _self,
 	}
 
 
-	if (savedObjSize > 1) {
-		/* Assume the first element is representative of the whole list. */
-		AlifIntT keysAreInTuples = (ALIF_IS_TYPE(lo.keys[0], &_alifTupleType_) and
-			ALIF_SIZE(lo.keys[0]) > 0);
-
-		AlifTypeObject* keyType = (keysAreInTuples ?
-			ALIF_TYPE(ALIFTUPLE_GET_ITEM(lo.keys[0], 0)) :
-			ALIF_TYPE(lo.keys[0]));
-
-		AlifIntT keysAreAllSameType = 1;
-		AlifIntT stringsAreLatin = 1;
-		AlifIntT intsAreBounded = 1;
-
-		/* Prove that assumption by checking every key. */
-		for (i = 0; i < savedObjSize; i++) {
-
-			if (keysAreInTuples and
-				!(ALIF_IS_TYPE(lo.keys[i], &_alifTupleType_)
-					and ALIF_SIZE(lo.keys[i]) != 0)) {
-				keysAreInTuples = 0;
-				keysAreAllSameType = 0;
-				break;
-			}
-
-			AlifObject* key = (keysAreInTuples ?
-				ALIFTUPLE_GET_ITEM(lo.keys[i], 0) :
-				lo.keys[i]);
-
-			if (!ALIF_IS_TYPE(key, keyType)) {
-				keysAreAllSameType = 0;
-				if (!keysAreInTuples) {
-					break;
-				}
-			}
-
-			if (keysAreAllSameType) {
-				if (keyType == &_alifLongType_ and
-					intsAreBounded and
-					!alifLong_isCompact((AlifLongObject*)key)) {
-
-					intsAreBounded = 0;
-				}
-				else if (keyType == &_alifUStrType_ and
-					stringsAreLatin and
-					ALIFUSTR_KIND(key) != AlifUStrKind_::AlifUStr_1Byte_Kind) {
-
-					stringsAreLatin = 0;
-				}
-			}
-		}
-
-		/* Choose the best compare, given what we now know about the keys. */
-		if (keysAreAllSameType) {
-
-			if (keyType == &_alifUStrType_ and stringsAreLatin) {
-				ms.KeyCompare = unsafe_latinCompare;
-			}
-			else if (keyType == &_alifLongType_ and intsAreBounded) {
-				ms.KeyCompare = unsafe_longCompare;
-			}
-			else if (keyType == &_alifFloatType_) {
-				ms.KeyCompare = unsafe_floatCompare;
-			}
-			else if ((ms.KeyRichcompare = keyType->richCompare) != nullptr) {
-				ms.KeyCompare = unsafe_objectCompare;
-			}
-			else {
-				ms.KeyCompare = safe_objectCompare;
-			}
-		}
-		else {
-			ms.KeyCompare = safe_objectCompare;
-		}
-
-		if (keysAreInTuples) {
-			/* Make sure we're not dealing with tuples of tuples
-			 * (remember: here, key_type refers list [key[0] for key in keys]) */
-			if (keyType == &_alifTupleType_) {
-				ms.TupleElemCompare = safe_objectCompare;
-			}
-			else {
-				ms.TupleElemCompare = ms.KeyCompare;
-			}
-
-			ms.KeyCompare = unsafe_tupleCompare;
-		}
-	}
-
-	merge_init(&ms, savedObjSize, keys != nullptr, &lo);
-
-	nremaining = savedObjSize;
-	if (nremaining < 2) goto succeed;
-
-	if (_reverse) {
-		if (keys != nullptr)
-			reverse_slice(&keys[0], &keys[savedObjSize]);
-		reverse_slice(&savedObjItem[0], &savedObjItem[savedObjSize]);
-	}
-
-	minrun = merge_computeMinRun(nremaining);
-	do {
-		AlifSizeT n{};
-
-		/* Identify next run. */
-		n = count_run(&ms, &lo, nremaining);
-		if (n < 0) goto fail;
-		/* If short, extend to min(minrun, nremaining). */
-		if (n < minrun) {
-			const AlifSizeT force = nremaining <= minrun ?
-				nremaining : minrun;
-			if (binarySort(&ms, &lo, force, n) < 0)
-				goto fail;
-			n = force;
-		}
-		/* Maybe merge pending runs. */
-		if (found_newRun(&ms, n) < 0)
-			goto fail;
-		/* Push new run on stack. */
-		ms.pending[ms.n_].base = lo;
-		ms.pending[ms.n_].len_ = n;
-		++ms.n_;
-		/* Advance to find next run. */
-		sortSlice_advance(&lo, n);
-		nremaining -= n;
-	}
-	while (nremaining);
-
-	if (merge_forceCollapse(&ms) < 0)
+	if (alifRustRun_listSortRuns((void*)&ms, (void*)lo.keys, (void*)lo.values,
+		(int64_t)savedObjSize, (int32_t)_reverse, (int32_t)(keys != nullptr)) < 0) {
 		goto fail;
-	lo = ms.pending[0].base;
+	}
 
 succeed:
 	result = ALIF_NONE;

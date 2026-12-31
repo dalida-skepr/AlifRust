@@ -23,6 +23,9 @@ extern "C" {
 	AlifObject* alifRustDescr_name(void*);
 	AlifObject* alifRustDescr_new(AlifIntT, void*, const char*);
 	AlifObject* alifRustDescr_newMethod(void*, void*);
+	AlifObject* alifRustDescr_propertyDescrGet(void*, void*, void*);
+	AlifIntT alifRustDescr_propertyName(void*, void**);
+	AlifIntT alifRustDescr_propertyInitImpl(void*, void*, void*, void*, void*);
 }
 
 static AlifObject* descr_name(AlifDescrObject *descr) { // 32
@@ -576,51 +579,12 @@ static AlifMethodDef _propertyMethods_[] = { // 1622
 
 
 static AlifIntT property_name(PropertyObject* _prop, AlifObject** _name) { // 1645
-	if (_prop->propName != nullptr) {
-		*_name = ALIF_NEWREF(_prop->propName);
-		return 1;
-	}
-	if (_prop->propGet == nullptr) {
-		*_name = nullptr;
-		return 0;
-	}
-	return alifObject_getOptionalAttr(_prop->propGet, &ALIF_STR(__name__), _name);
+	return alifRustDescr_propertyName((void*)_prop, (void**)_name);
 }
 
 static AlifObject* property_descrGet(AlifObject* _self,
 	AlifObject* _obj, AlifObject* _type) { // 1659
-	if (_obj == nullptr or _obj == ALIF_NONE) {
-		return ALIF_NEWREF(_self);
-	}
-
-	PropertyObject* gs = (PropertyObject*)_self;
-	if (gs->propGet == nullptr) {
-		AlifObject* propname{};
-		if (property_name(gs, &propname) < 0) {
-			return nullptr;
-		}
-		AlifObject* qualname = alifType_getQualName(ALIF_TYPE(_obj));
-		if (propname != nullptr and qualname != nullptr) {
-			alifErr_format(_alifExcAttributeError_,
-				"الخاصية %R من الكائن %R لا تملك (جالب)",
-				propname,
-				qualname);
-		}
-		else if (qualname != nullptr) {
-			alifErr_format(_alifExcAttributeError_,
-				"خاصية الكائن %R لا تملك (جالب)",
-				qualname);
-		}
-		else {
-			alifErr_setString(_alifExcAttributeError_,
-				"الخاصية لا تملك (جالب)");
-		}
-		ALIF_XDECREF(propname);
-		ALIF_XDECREF(qualname);
-		return nullptr;
-	}
-
-	return alifObject_callOneArg(gs->propGet, _obj);
+	return alifRustDescr_propertyDescrGet((void*)_self, (void*)_obj, (void*)_type);
 }
 
 
@@ -665,64 +629,7 @@ static AlifObject* property_copy(AlifObject* _old,
 
 static AlifIntT property_initImpl(PropertyObject* self, AlifObject* fget,
 	AlifObject* fset, AlifObject* fdel, AlifObject* doc) { // 1835
-	if (fget == ALIF_NONE)
-		fget = nullptr;
-	if (fset == ALIF_NONE)
-		fset = nullptr;
-	if (fdel == ALIF_NONE)
-		fdel = nullptr;
-
-	ALIF_XSETREF(self->propGet, ALIF_XNEWREF(fget));
-	ALIF_XSETREF(self->propSet, ALIF_XNEWREF(fset));
-	ALIF_XSETREF(self->propDel, ALIF_XNEWREF(fdel));
-	ALIF_XSETREF(self->propDoc, nullptr);
-	ALIF_XSETREF(self->propName, nullptr);
-
-	self->getterDoc = 0;
-	AlifObject* propDoc = nullptr;
-
-	if (doc != nullptr and doc != ALIF_NONE) {
-		propDoc = ALIF_XNEWREF(doc);
-	}
-	/* if no docstring given and the getter has one, use that one */
-	else if (fget != nullptr) {
-		int rc = alifObject_getOptionalAttr(fget, &ALIF_ID(__doc__), &propDoc);
-		if (rc < 0) {
-			return rc;
-		}
-		if (propDoc == ALIF_NONE) {
-			propDoc = nullptr;
-			ALIF_DECREF(ALIF_NONE);
-		}
-		if (propDoc != nullptr) {
-			self->getterDoc = 1;
-		}
-	}
-
-	if (ALIF_IS_TYPE(self, &_alifPropertyType_)) {
-		ALIF_XSETREF(self->propDoc, propDoc);
-	}
-	else {
-
-		if (propDoc == nullptr) {
-			propDoc = ALIF_NEWREF(ALIF_NONE);
-		}
-		AlifIntT err = alifObject_setAttr(
-			(AlifObject*)self, &ALIF_ID(__doc__), propDoc);
-		ALIF_DECREF(propDoc);
-		if (err < 0) {
-			if (!self->getterDoc and
-				alifErr_exceptionMatches(_alifExcAttributeError_)) {
-				alifErr_clear();
-				return 0;
-			}
-			else {
-				return -1;
-			}
-		}
-	}
-
-	return 0;
+	return alifRustDescr_propertyInitImpl((void*)self, (void*)fget, (void*)fset, (void*)fdel, (void*)doc);
 }
 
 
@@ -821,5 +728,76 @@ extern "C" {
 		_out[6] = offsetof(AlifMethodDescrObject, vectorCall);
 		_out[7] = sizeof(AlifObject);
 		_out[8] = offsetof(AlifObject, type);
+	}
+
+	void* alifRustC_descr_none() {
+		return (void*)ALIF_NONE;
+	}
+
+	AlifIntT alifRustC_descr_getOptionalName(void* _o, void** _out) {
+		return alifObject_getOptionalAttr((AlifObject*)_o, &ALIF_STR(__name__), (AlifObject**)_out);
+	}
+
+	// يأخذ الكائن لا النوع: ALIF_TYPE قراءة حقل، ولا جسر «نوع الكائن» قائم في هذه الحزمة.
+	void* alifRustC_descr_qualNameOf(void* _obj) {
+		return (void*)alifType_getQualName(ALIF_TYPE((AlifObject*)_obj));
+	}
+
+	// الصيغ الثلاث بنصوصها العربية، منقولة من property_descrGet كما هي.
+	void alifRustC_descr_propertyNoGetter(void* _name, void* _qualname) {
+		AlifObject* propname = (AlifObject*)_name;
+		AlifObject* qualname = (AlifObject*)_qualname;
+		if (propname != nullptr and qualname != nullptr) {
+			alifErr_format(_alifExcAttributeError_,
+				"الخاصية %R من الكائن %R لا تملك (جالب)", propname, qualname);
+		}
+		else if (qualname != nullptr) {
+			alifErr_format(_alifExcAttributeError_,
+				"خاصية الكائن %R لا تملك (جالب)", qualname);
+		}
+		else {
+			alifErr_setString(_alifExcAttributeError_, "الخاصية لا تملك (جالب)");
+		}
+	}
+
+	void* alifRustC_descr_callOneArg(void* _func, void* _arg) {
+		return (void*)alifObject_callOneArg((AlifObject*)_func, (AlifObject*)_arg);
+	}
+
+	void alifRustC_descr_propertyLayout(AlifUSizeT* _out) {
+		_out[0] = sizeof(PropertyObject);
+		_out[1] = offsetof(PropertyObject, objBase);
+		_out[2] = offsetof(PropertyObject, propGet);
+		_out[3] = offsetof(PropertyObject, propSet);
+		_out[4] = offsetof(PropertyObject, propDel);
+		_out[5] = offsetof(PropertyObject, propDoc);
+		_out[6] = offsetof(PropertyObject, propName);
+		_out[7] = offsetof(PropertyObject, getterDoc);
+	}
+}
+
+extern "C" {
+	void alifRustC_descr_xsetref(void** _slot, void* _value) {
+		ALIF_XSETREF(*(AlifObject**)_slot, (AlifObject*)_value);
+	}
+
+	AlifIntT alifRustC_descr_getOptionalDoc(void* _o, void** _out) {
+		return alifObject_getOptionalAttr((AlifObject*)_o, &ALIF_ID(__doc__), (AlifObject**)_out);
+	}
+
+	AlifIntT alifRustC_descr_isPropertyType(void* _o) {
+		return ALIF_IS_TYPE((AlifObject*)_o, &_alifPropertyType_) ? 1 : 0;
+	}
+
+	AlifIntT alifRustC_descr_setAttrDoc(void* _o, void* _doc) {
+		return alifObject_setAttr((AlifObject*)_o, &ALIF_ID(__doc__), (AlifObject*)_doc);
+	}
+
+	AlifIntT alifRustC_descr_errMatchesAttributeError() {
+		return alifErr_exceptionMatches(_alifExcAttributeError_) ? 1 : 0;
+	}
+
+	void alifRustC_descr_errClear() {
+		alifErr_clear();
 	}
 }

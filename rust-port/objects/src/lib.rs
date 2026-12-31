@@ -10,6 +10,7 @@ mod code;
 mod descr;
 mod layout;
 mod method;
+mod astopt;
 pub use layout::*;
 
 mod range;
@@ -21,6 +22,7 @@ mod long_numeric;
 
 use core::ffi::c_void;
 
+mod bytearray;
 mod setupdate;
 
 type AlifIntT = i32;
@@ -2756,6 +2758,12 @@ pub unsafe extern "C" fn alifRustObjects_memoryLayoutCheck() -> AlifIntT {
     let descrBad = descr::layoutMismatch();
     if descrBad != 0 {
         return descrBad + 220;
+    }
+
+    // The property descriptor shape.
+    let propBad = descr::propertyLayoutMismatch();
+    if propBad != 0 {
+        return propBad + 240;
     }
     0
 }

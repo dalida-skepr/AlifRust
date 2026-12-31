@@ -117,9 +117,21 @@ fi
 
 # قبل المجموعة لا بعدها: تأكيد سلبي لا يمكن أن يفشل يجعل كل ما بعده أقل صدقًا،
 # وتكلفة الفحص تنفيذ سكربت واحد. يقرأ tests/conformance/*.alif بنفسه.
-if ! python3 "$ROOT/scripts/check-negative-assertions.py"; then
-    echo "run-tests: a negative assertion cannot fail - see the lines above" >&2
-    exit 1
+# الفحص مستقل عن الشريحة، وتكلفته على قرص مشغول (٣٧-١٠٠ ثانية) أكبر من كلفة شريحة
+# كاملة من البرامج: ثمانية شرائح كانت تدفعها ثماني مرات ولا تقيس برنامجًا واحدًا.
+# يُشغَّل مرة واحدة (الشريحة 0) ويُختم ببصمة الشجرة، وباقي الشرائح تقرأ الختم.
+# المفتاح على الكوربس لا على HEAD: كل commit وثائق كان يُبطل الختم فيدفع الفحص من جديد.
+NEG_KEY=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C md5sum | md5sum | cut -c1-16)
+# git بطيء أو مقفول يرجع فراغًا، فالختم كان يصير "nohead" ولا يُقرأ: الفحص يعيد نفسه
+# في كل شريحة ويتحوّل إلى تكلفة ثابتة تُدفع ثماني مرات. البديل عدّاد ملفات لا git.
+[ -n "$NEG_KEY" ] || NEG_KEY="nofiles-$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C wc -l)"
+NEG_MARK="${TMPDIR:-/tmp}/alif-negcheck.$NEG_KEY.ok"
+if [ "$shard" = "0" ] || [ ! -f "$NEG_MARK" ]; then
+    if ! python3 "$ROOT/scripts/check-negative-assertions.py"; then
+        echo "run-tests: a negative assertion cannot fail - see the lines above" >&2
+        exit 1
+    fi
+    : > "$NEG_MARK"
 fi
 # A gate that hangs is not a gate that passed. Two limits, both counted as failures
 # with their own name:

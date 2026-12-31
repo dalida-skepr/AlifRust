@@ -8,6 +8,44 @@
 
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_astSafeMultiply(void*, void*);
+void* alifRustRun_astSafePower(void*, void*);
+void* alifRustRun_astSafeMod(void*, void*);
+int64_t alifRustRun_astCheckComplexity(void*, int64_t);
+int32_t alifRustRun_astMakeConst(void*, void*, void*);
+int32_t alifRustRun_astFoldUnaryOp(void*, void*, void*);
+void* alifRustRun_astUnaryNot(void*);
+int32_t alifRustRun_astFoldBinOp(void*, void*, void*);
+void* alifRustRun_astMakeConstTuple(void*);
+int32_t alifRustRun_astFoldIter(void*, void*, void*);
+int32_t alifRustRun_astFoldCompare(void*, void*, void*);
+int32_t alifRustRun_astFoldTuple(void*, void*, void*);
+int32_t alifRustRun_astFoldSubScr(void*, void*, void*);
+int32_t alifRustRun_astFoldExpr(void*, void*, void*);
+int32_t alifRustRun_astFoldStmt(void*, void*, void*);
+}
+#endif
+
+static AlifIntT optimize_format(ExprTy, AlifObject*, ASDLExprSeq*, AlifASTMem*);
+class AlifASTOptimizeState;
+typedef class Keyword* KeywordTy;
+typedef class Arguments* ArgumentsTy;
+typedef class Comprehension* ComprehensionTy;
+static AlifIntT astFold_keyword(KeywordTy, AlifASTMem*, AlifASTOptimizeState*);
+static AlifIntT astFold_arguments(ArgumentsTy, AlifASTMem*, AlifASTOptimizeState*);
+static AlifIntT astFold_comprehension(ComprehensionTy, AlifASTMem*, AlifASTOptimizeState*);
+typedef class TypeParam* TypeParamTy;
+typedef class WithItem* WithItemTy;
+typedef class Excepthandler* ExcepthandlerTy;
+static AlifIntT astFold_typeParam(TypeParamTy, AlifASTMem*, AlifASTOptimizeState*);
+static AlifIntT astFold_withItem(WithItemTy, AlifASTMem*, AlifASTOptimizeState*);
+static AlifIntT astFold_exceptHandler(ExcepthandlerTy, AlifASTMem*, AlifASTOptimizeState*);
+static AlifIntT astFold_body(ASDLStmtSeq*, AlifASTMem*, AlifASTOptimizeState*);
+class AlifASTOptimizeState;
+static AlifIntT fold_iter(ExprTy, AlifASTMem*, AlifASTOptimizeState*);
+
 class AlifASTOptimizeState { // 10
 public:
 	AlifIntT optimize{};
@@ -31,7 +69,8 @@ public:
         --(ST)->recursionDepth; \
     } while(0)
 
-static AlifIntT make_const(ExprTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT make_const_cpp(ExprTy _node,
 	AlifObject* _val, AlifASTMem* _astMem) { // 32
 	// Even if no new value was calculated, make_const may still
 	// need to clear an error (e.g. for division by zero)
@@ -51,6 +90,15 @@ static AlifIntT make_const(ExprTy _node,
 	_node->V.constant.val = _val;
 	return 1;
 }
+#endif
+
+static AlifIntT make_const(ExprTy _node, AlifObject* _val, AlifASTMem* _astMem) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astMakeConst((void*)_node, (void*)_val, (void*)_astMem);
+#else
+	return make_const_cpp(_node, _val, _astMem);
+#endif
+}
 
 #define COPY_NODE(_to, _from) (memcpy((_to), (_from), sizeof(Expr)))
 
@@ -65,13 +113,24 @@ static AlifIntT has_starred(ASDLExprSeq* _elts) { // 56
 	return 0;
 }
 
-static AlifObject* unary_not(AlifObject* _v) { // 70
+#ifndef ALIF_RUST_RUNTIME
+static AlifObject* unary_not_cpp(AlifObject* _v) { // 70
 	AlifIntT r = alifObject_isTrue(_v);
 	if (r < 0) return nullptr;
 	return alifBool_fromLong(!r);
 }
+#endif
 
-static AlifIntT fold_unaryOp(ExprTy _node,
+static AlifObject* unary_not(AlifObject* _v) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_astUnaryNot((void*)_v);
+#else
+	return unary_not_cpp(_v);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT fold_unaryOp_cpp(ExprTy _node,
 	AlifASTMem* _astMem, AlifASTOptimizeState* _state) { // 79
 	ExprTy arg = _node->V.unaryOp.operand;
 
@@ -125,8 +184,173 @@ static AlifIntT fold_unaryOp(ExprTy _node,
 	AlifObject* newval = ops[_node->V.unaryOp.op](arg->V.constant.val);
 	return make_const(_node, newval, _astMem);
 }
+#endif
 
-static AlifSizeT check_complexity(AlifObject* _obj, AlifSizeT _limit) { // 147
+static AlifIntT fold_unaryOp(ExprTy _node, AlifASTMem* _astMem, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldUnaryOp((void*)_node, (void*)_astMem, (void*)_state);
+#else
+	return fold_unaryOp_cpp(_node, _astMem, _state);
+#endif
+}
+
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+void* alifRustRun_astSafeMultiply(void*, void*);
+int32_t alifRustRun_astMakeConst(void*, void*, void*);
+int32_t alifRustRun_astFoldUnaryOp(void*, void*, void*);
+void* alifRustRun_astUnaryNot(void*);
+}
+
+extern "C" AlifIntT alifRustC_astMemListAdd(void* _m, void* _v) {
+	return alifASTMem_listAddAlifObj((AlifASTMem*)_m, (AlifObject*)_v);
+}
+
+extern "C" void alifRustC_astErrClear(void) { alifErr_clear(); }
+
+extern "C" void* alifRustC_astNumAdd(void* _a, void* _b) { return (void*)alifNumber_add((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumSub(void* _a, void* _b) { return (void*)alifNumber_subtract((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumTrueDiv(void* _a, void* _b) { return (void*)alifNumber_trueDivide((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumRShift(void* _a, void* _b) { return (void*)alifNumber_rshift((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumOr(void* _a, void* _b) { return (void*)alifNumber_or((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumXor(void* _a, void* _b) { return (void*)alifNumber_xor((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumAnd(void* _a, void* _b) { return (void*)alifNumber_and((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" void* alifRustC_astNumFloorDiv(void* _a, void* _b) { return (void*)alifNumber_floorDivide((AlifObject*)_a, (AlifObject*)_b); }
+extern "C" AlifIntT alifRustC_astFoldBody(void* _seq, void* _ctx, void* _st) {
+	return astFold_body((ASDLStmtSeq*)_seq, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
+}
+extern "C" AlifIntT alifRustC_astFoldTypeParam(void* _t, void* _ctx, void* _st) {
+	return astFold_typeParam((TypeParamTy)_t, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
+}
+extern "C" AlifIntT alifRustC_astFoldWithItem(void* _w, void* _ctx, void* _st) {
+	return astFold_withItem((WithItemTy)_w, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
+}
+extern "C" AlifIntT alifRustC_astFoldExceptHandler(void* _h, void* _ctx, void* _st) {
+	return astFold_exceptHandler((ExcepthandlerTy)_h, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
+}
+extern "C" AlifIntT alifRustC_astFeatures(void* _st) { return ((AlifASTOptimizeState*)_st)->features; }
+extern "C" AlifIntT alifRustC_astEnterRecursive(void* _st) {
+	AlifASTOptimizeState* st = (AlifASTOptimizeState*)_st;
+	if (++(st->recursionDepth) > st->recursionLimit) {
+		return 0;
+	}
+	return 1;
+}
+extern "C" void alifRustC_astLeaveRecursive(void* _st) {
+	AlifASTOptimizeState* st = (AlifASTOptimizeState*)_st;
+	--(st->recursionDepth);
+}
+extern "C" AlifIntT alifRustC_astOptimizeLevel(void* _st) { return ((AlifASTOptimizeState*)_st)->optimize; }
+extern "C" AlifIntT alifRustC_astUStrEqAscii(void* _s, const char* _p) {
+	return _alifUStr_equalToASCIIString((AlifObject*)_s, _p) ? 1 : 0;
+}
+extern "C" void* alifRustC_astGetItem(void* _a, void* _b) {
+	return (void*)alifObject_getItem((AlifObject*)_a, (AlifObject*)_b);
+}
+extern "C" AlifIntT alifRustC_astFoldKeyword(void* _k, void* _ctx, void* _st) {
+	return astFold_keyword((KeywordTy)_k, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
+}
+extern "C" AlifIntT alifRustC_astFoldArguments(void* _a, void* _ctx, void* _st) {
+	return astFold_arguments((ArgumentsTy)_a, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
+}
+extern "C" AlifIntT alifRustC_astFoldComprehension(void* _c, void* _ctx, void* _st) {
+	return astFold_comprehension((ComprehensionTy)_c, (AlifASTMem*)_ctx, (AlifASTOptimizeState*)_st);
+}
+extern "C" void* alifRustC_astTupleNew(int64_t _n) { return (void*)alifTuple_new((AlifSizeT)_n); }
+extern "C" void alifRustC_astTupleSetItem(void* _t, int64_t _i, void* _v) { ALIFTUPLE_SET_ITEM((AlifObject*)_t, (AlifSizeT)_i, (AlifObject*)_v); }
+extern "C" void* alifRustC_astFrozenSetNew(void* _t) { return (void*)alifFrozenSet_new((AlifObject*)_t); }
+extern "C" AlifIntT alifRustC_astHasStarred(void* _s) { return has_starred((ASDLExprSeq*)_s); }
+extern "C" AlifIntT alifRustC_astOptimizeFormat(void* _n, void* _f, void* _e, void* _m) {
+	return optimize_format((ExprTy)_n, (AlifObject*)_f, (ASDLExprSeq*)_e, (AlifASTMem*)_m);
+}
+extern "C" void* alifRustC_astNumInvert(void* _v) { return (void*)alifNumber_invert((AlifObject*)_v); }
+extern "C" void* alifRustC_astNumPositive(void* _v) { return (void*)alifNumber_positive((AlifObject*)_v); }
+extern "C" void* alifRustC_astNumNegative(void* _v) { return (void*)alifNumber_negative((AlifObject*)_v); }
+
+extern "C" int64_t alifRustC_astSeqLen(void* _s) { return (int64_t)ASDL_SEQ_LEN((ASDLExprSeq*)_s); }
+extern "C" int64_t alifRustC_astSeqGet(void* _s, int64_t _i) { return (int64_t)(intptr_t)ASDL_SEQ_GET((ASDLExprSeq*)_s, (AlifSizeT)_i); }
+extern "C" void alifRustC_astSeqSet(void* _s, int64_t _i, int64_t _v) { ASDL_SEQ_SET((ASDLExprSeq*)_s, (AlifSizeT)_i, (ExprTy)(intptr_t)_v); }
+
+extern "C" int32_t alifRustC_astIsTrue(void* _v) { return alifObject_isTrue((AlifObject*)_v); }
+extern "C" void* alifRustC_astBoolFromLong(int32_t _v) { return (void*)alifBool_fromLong(_v); }
+extern "C" void alifRustC_astDecRef(void* _v) { ALIF_DECREF((AlifObject*)_v); }
+extern "C" void alifRustC_astRefcntAddN(void* _o, int64_t _n) {
+	for (int64_t _i = 0; _i < _n; _i++) {
+		ALIF_INCREF((AlifObject*)_o);
+	}
+}
+extern "C" void* alifRustC_astTrue(void) { return (void*)ALIF_TRUE; }
+extern "C" void* alifRustC_astFalse(void) { return (void*)ALIF_FALSE; }
+extern "C" int64_t alifRustC_astExprSize(void) { return (int64_t)sizeof(Expr); }
+
+/* جسور الطيّ: ما ينقص الكائنات المشتركة (isPositive، bytes، عمليات الأعداد). */
+extern "C" AlifIntT alifRustC_astLongIsPositive(void* _v) {
+	return _alifLong_isPositive((AlifLongObject*)_v) ? 1 : 0;
+}
+
+extern "C" AlifIntT alifRustC_astIsBytes(void* _v) {
+	return ALIFBYTES_CHECK((AlifObject*)_v) ? 1 : 0;
+}
+
+extern "C" AlifSizeT alifRustC_astBytesSize(void* _v) {
+	return (AlifSizeT)ALIFBYTES_GET_SIZE((AlifObject*)_v);
+}
+
+extern "C" void* alifRustC_astNumberMultiply(void* _a, void* _b) {
+	return (void*)alifNumber_multiply((AlifObject*)_a, (AlifObject*)_b);
+}
+
+extern "C" void* alifRustC_astNumberPower(void* _a, void* _b) {
+	return (void*)alifNumber_power((AlifObject*)_a, (AlifObject*)_b, ALIF_NONE);
+}
+
+extern "C" void* alifRustC_astNumberRemainder(void* _a, void* _b) {
+	return (void*)alifNumber_remainder((AlifObject*)_a, (AlifObject*)_b);
+}
+
+extern "C" AlifIntT alifRustC_astIsLong(void* _v) {
+	return ALIFLONG_CHECK((AlifObject*)_v) ? 1 : 0;
+}
+
+extern "C" AlifIntT alifRustC_astLongIsZero(void* _v) {
+	return _alifLong_isZero((AlifLongObject*)_v) ? 1 : 0;
+}
+
+extern "C" int64_t alifRustC_astLongNumBits(void* _v) {
+	return (int64_t)_alifLong_numBits((AlifObject*)_v);
+}
+
+extern "C" int64_t alifRustC_astLongAsLong(void* _v) {
+	return (int64_t)alifLong_asLong((AlifObject*)_v);
+}
+
+extern "C" int64_t alifRustC_astLongAsSizeT(void* _v) {
+	return (int64_t)alifLong_asSizeT((AlifObject*)_v);
+}
+
+extern "C" AlifIntT alifRustC_astIsTuple(void* _v) {
+	return ALIFTUPLE_CHECK((AlifObject*)_v) ? 1 : 0;
+}
+
+extern "C" int64_t alifRustC_astTupleSize(void* _v) {
+	return (int64_t)ALIFTUPLE_GET_SIZE((AlifObject*)_v);
+}
+
+extern "C" void* alifRustC_astTupleItem(void* _v, int64_t _i) {
+	return (void*)ALIFTUPLE_GET_ITEM((AlifObject*)_v, (AlifSizeT)_i);
+}
+
+extern "C" AlifIntT alifRustC_astIsUStr(void* _v) {
+	return ALIFUSTR_CHECK((AlifObject*)_v) ? 1 : 0;
+}
+
+extern "C" int64_t alifRustC_astUStrLen(void* _v) {
+	return (int64_t)ALIFUSTR_GET_LENGTH((AlifObject*)_v);
+}
+#endif
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifSizeT check_complexity_cpp(AlifObject* _obj, AlifSizeT _limit) { // 147
 	if (ALIFTUPLE_CHECK(_obj)) {
 		AlifSizeT i{};
 		_limit -= ALIFTUPLE_GET_SIZE(_obj);
@@ -137,6 +361,15 @@ static AlifSizeT check_complexity(AlifObject* _obj, AlifSizeT _limit) { // 147
 	}
 	return _limit;
 }
+#endif
+
+static AlifSizeT check_complexity(AlifObject* _obj, AlifSizeT _limit) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifSizeT)alifRustRun_astCheckComplexity((void*)_obj, (int64_t)_limit);
+#else
+	return check_complexity_cpp(_obj, _limit);
+#endif
+}
 
  // 161
 #define MAX_INT_SIZE           128  /* bits */
@@ -144,7 +377,8 @@ static AlifSizeT check_complexity(AlifObject* _obj, AlifSizeT _limit) { // 147
 #define MAX_STR_SIZE          4096  /* characters */
 #define MAX_TOTAL_ITEMS       1024  /* including nested collections */
 
-static AlifObject* safe_multiply(AlifObject* _v, AlifObject* _w) { // 166
+#ifndef ALIF_RUST_RUNTIME
+static AlifObject* safe_multiply_cpp(AlifObject* _v, AlifObject* _w) { // 166
 	if (ALIFLONG_CHECK(_v) and ALIFLONG_CHECK(_w) and
 		!_alifLong_isZero((AlifLongObject*)_v) and !_alifLong_isZero((AlifLongObject*)_w)) {
 		int64_t vBits = _alifLong_numBits(_v);
@@ -185,9 +419,19 @@ static AlifObject* safe_multiply(AlifObject* _v, AlifObject* _w) { // 166
 
 	return alifNumber_multiply(_v, _w);
 }
+#endif
+
+static AlifObject* safe_multiply(AlifObject* _v, AlifObject* _w) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_astSafeMultiply((void*)_v, (void*)_w);
+#else
+	return safe_multiply_cpp(_v, _w);
+#endif
+}
 
 
-static AlifObject* safe_power(AlifObject* _v, AlifObject* _w) { // 212
+#ifndef ALIF_RUST_RUNTIME
+static AlifObject* safe_power_cpp(AlifObject* _v, AlifObject* _w) { // 212
 	if (ALIFLONG_CHECK(_v) and ALIFLONG_CHECK(_w) and
 		!_alifLong_isZero((AlifLongObject*)_v) and _alifLong_isPositive((AlifLongObject*)_w)) {
 		int64_t vBits = _alifLong_numBits(_v);
@@ -202,13 +446,32 @@ static AlifObject* safe_power(AlifObject* _v, AlifObject* _w) { // 212
 
 	return alifNumber_power(_v, _w, ALIF_NONE);
 }
+#endif
 
-static AlifObject* safe_mod(AlifObject* _v, AlifObject* _w) { // 250
+static AlifObject* safe_power(AlifObject* _v, AlifObject* _w) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_astSafePower((void*)_v, (void*)_w);
+#else
+	return safe_power_cpp(_v, _w);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifObject* safe_mod_cpp(AlifObject* _v, AlifObject* _w) { // 250
 	if (ALIFUSTR_CHECK(_v) or ALIFBYTES_CHECK(_v)) {
 		return nullptr;
 	}
 
 	return alifNumber_remainder(_v, _w);
+}
+#endif
+
+static AlifObject* safe_mod(AlifObject* _v, AlifObject* _w) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_astSafeMod((void*)_v, (void*)_w);
+#else
+	return safe_mod_cpp(_v, _w);
+#endif
 }
 
 static ExprTy parse_literal(AlifObject* _fmt,
@@ -404,7 +667,8 @@ static AlifIntT optimize_format(ExprTy _node,
 }
 
 
-static AlifIntT fold_binOp(ExprTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT fold_binOp_cpp(ExprTy _node,
 	AlifASTMem* _astMem, AlifASTOptimizeState* _state) { // 461
 	ExprTy lhs{}, rhs{};
 	lhs = _node->V.binOp.left;
@@ -475,8 +739,18 @@ static AlifIntT fold_binOp(ExprTy _node,
 
 	return make_const(_node, newval, _astMem);
 }
+#endif
 
-static AlifObject* make_constTuple(ASDLExprSeq* _elts) { // 534
+static AlifIntT fold_binOp(ExprTy _node, AlifASTMem* _astMem, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldBinOp((void*)_node, (void*)_astMem, (void*)_state);
+#else
+	return fold_binOp_cpp(_node, _astMem, _state);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifObject* make_constTuple_cpp(ASDLExprSeq* _elts) { // 534
 	for (AlifSizeT i = 0; i < ASDL_SEQ_LEN(_elts); i++) {
 		ExprTy e = (ExprTy)ASDL_SEQ_GET(_elts, i);
 		if (e->type != ExprK_::ConstantK) {
@@ -496,8 +770,18 @@ static AlifObject* make_constTuple(ASDLExprSeq* _elts) { // 534
 	}
 	return newVal;
 }
+#endif
 
-static AlifIntT fold_tuple(ExprTy _node,
+static AlifObject* make_constTuple(ASDLExprSeq* _elts) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_astMakeConstTuple((void*)_elts);
+#else
+	return make_constTuple_cpp(_elts);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT fold_tuple_cpp(ExprTy _node,
 	AlifASTMem* _astMem, AlifASTOptimizeState* _state) { // 558
 	AlifObject* newVal{};
 
@@ -507,8 +791,19 @@ static AlifIntT fold_tuple(ExprTy _node,
 	newVal = make_constTuple(_node->V.tuple.elts);
 	return make_const(_node, newVal, _astMem);
 }
+#endif
 
-static AlifIntT fold_subScr(ExprTy _node,
+static AlifIntT fold_tuple(ExprTy _node,
+	AlifASTMem* _astMem, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldTuple((void*)_node, (void*)_astMem, (void*)_state);
+#else
+	return fold_tuple_cpp(_node, _astMem, _state);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT fold_subScr_cpp(ExprTy _node,
 	AlifASTMem* _astMem, AlifASTOptimizeState* _state) { // 569
 	AlifObject* newval{};
 	ExprTy arg{}, idx{};
@@ -525,8 +820,19 @@ static AlifIntT fold_subScr(ExprTy _node,
 	newval = alifObject_getItem(arg->V.constant.val, idx->V.constant.val);
 	return make_const(_node, newval, _astMem);
 }
+#endif
 
-static AlifIntT fold_iter(ExprTy _arg,
+static AlifIntT fold_subScr(ExprTy _node,
+	AlifASTMem* _astMem, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldSubScr((void*)_node, (void*)_astMem, (void*)_state);
+#else
+	return fold_subScr_cpp(_node, _astMem, _state);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT fold_iter_cpp(ExprTy _arg,
 	AlifASTMem* _astMem, AlifASTOptimizeState* _state) { // 594
 	AlifObject* newVal{};
 	if (_arg->type == ExprK_::ListK) {
@@ -553,8 +859,18 @@ static AlifIntT fold_iter(ExprTy _arg,
 	}
 	return make_const(_arg, newVal, _astMem);
 }
+#endif
 
-static AlifIntT fold_compare(ExprTy _node,
+static AlifIntT fold_iter(ExprTy _arg, AlifASTMem* _astMem, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldIter((void*)_arg, (void*)_astMem, (void*)_state);
+#else
+	return fold_iter_cpp(_arg, _astMem, _state);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT fold_compare_cpp(ExprTy _node,
 	AlifASTMem* _astMem, AlifASTOptimizeState* _state) { // 623
 	ASDLIntSeq* ops{};
 	ASDLExprSeq* args{};
@@ -572,6 +888,15 @@ static AlifIntT fold_compare(ExprTy _node,
 		}
 	}
 	return 1;
+}
+#endif
+
+static AlifIntT fold_compare(ExprTy _node, AlifASTMem* _astMem, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldCompare((void*)_node, (void*)_astMem, (void*)_state);
+#else
+	return fold_compare_cpp(_node, _astMem, _state);
+#endif
 }
 
 
@@ -674,7 +999,8 @@ static AlifIntT astfold_mod(ModuleTy _node,
 }
 
 
-static AlifIntT astFold_expr(ExprTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT astFold_expr_cpp(ExprTy _node,
 	AlifASTMem* _ctx, AlifASTOptimizeState* _state) { // 721
 	ENTER_RECURSIVE(_state);
 	switch (_node->type) {
@@ -787,6 +1113,16 @@ static AlifIntT astFold_expr(ExprTy _node,
 	LEAVE_RECURSIVE(_state);
 	return 1;
 }
+#endif
+
+static AlifIntT astFold_expr(ExprTy _node,
+	AlifASTMem* _ctx, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldExpr((void*)_node, (void*)_ctx, (void*)_state);
+#else
+	return astFold_expr_cpp(_node, _ctx, _state);
+#endif
+}
 
 static AlifIntT astFold_keyword(KeywordTy _node,
 	AlifASTMem* _ctx, AlifASTOptimizeState* _state) { // 840
@@ -824,7 +1160,8 @@ static AlifIntT astFold_arg(ArgTy _node, AlifASTMem* _ctx,
 	return 1;
 }
 
-static AlifIntT astFold_stmt(StmtTy _node,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT astFold_stmt_cpp(StmtTy _node,
 	AlifASTMem* _ctx, AlifASTOptimizeState* _state) { // 880
 	ENTER_RECURSIVE(_state);
 	switch (_node->type) {
@@ -941,6 +1278,15 @@ static AlifIntT astFold_stmt(StmtTy _node,
 	}
 	LEAVE_RECURSIVE(_state);
 	return 1;
+}
+#endif
+
+static AlifIntT astFold_stmt(StmtTy _node, AlifASTMem* _ctx, AlifASTOptimizeState* _state) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_astFoldStmt((void*)_node, (void*)_ctx, (void*)_state);
+#else
+	return astFold_stmt_cpp(_node, _ctx, _state);
+#endif
 }
 
 
