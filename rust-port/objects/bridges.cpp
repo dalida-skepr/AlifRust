@@ -1021,3 +1021,59 @@ extern "C" {
 		return alifErr_exceptionMatches(_alifExcAttributeError_);
 	}
 }
+
+// ===== نقل _alifObject_genericSetAttrWithDict =====
+// الرسائل الأربع تبقى هنا (فيها %.100s و%U ونص عربي)، والتفرّع في رست.
+extern "C" {
+	AlifIntT alifRustC_objects_typeIsReady(void* _tp) { return alifType_isReady((AlifTypeObject*)_tp); }
+	AlifIntT alifRustC_objects_typeReady(void* _tp) { return alifType_ready((AlifTypeObject*)_tp); }
+	void* alifRustC_objects_typeLookupRef(void* _tp, void* _name) {
+		return (void*)_alifType_lookupRef((AlifTypeObject*)_tp, (AlifObject*)_name);
+	}
+	AlifIntT alifRustC_objects_storeInstanceAttribute(void* _o, void* _n, void* _v) {
+		return alifObject_storeInstanceAttribute((AlifObject*)_o, (AlifObject*)_n, (AlifObject*)_v);
+	}
+	void* alifRustC_objects_managedDictPointer(void* _o) {
+		AlifManagedDictPointer* m = _alifObject_managedDictPointer((AlifObject*)_o);
+		return (void*)&m->dict;
+	}
+	void* alifRustC_objects_computedDictPointer(void* _o) {
+		return (void*)_alifObject_computedDictPointer((AlifObject*)_o);
+	}
+	AlifIntT alifRustC_objects_dictSetItemOnObject(void* _tp, void* _o, void** _dp, void* _n, void* _v) {
+		return alifObjectDict_setItem((AlifTypeObject*)_tp, (AlifObject*)_o, (AlifObject**)_dp,
+			(AlifObject*)_n, (AlifObject*)_v);
+	}
+	AlifIntT alifRustC_objects_dictSetItem(void* _d, void* _n, void* _v) {
+		return alifDict_setItem((AlifObject*)_d, (AlifObject*)_n, (AlifObject*)_v);
+	}
+	AlifIntT alifRustC_objects_dictDelItem(void* _d, void* _n) {
+		return alifDict_delItem((AlifObject*)_d, (AlifObject*)_n);
+	}
+	void* alifRustC_objects_genericSetAttrAddr(void) { return (void*)alifObject_genericSetAttr; }
+	AlifIntT alifRustC_objects_exceptionMatchesKeyError(void) {
+		return alifErr_exceptionMatches(_alifExcKeyError_);
+	}
+	void alifRustC_objects_noSuchAttrError(void* _tp, void* _name, AlifIntT _generic) {
+		AlifTypeObject* tp = (AlifTypeObject*)_tp;
+		if (_generic) {
+			alifErr_format(_alifExcAttributeError_,
+				"الكائن '%.100s' لا يملك هذه الصفة '%U' ولا يملك __فهرس__ لإضافة صفة جديدة",
+				tp->name, (AlifObject*)_name);
+		}
+		else {
+			alifErr_format(_alifExcAttributeError_,
+				"الكائن '%.100s' لا يملك هذه الصفة '%U'", tp->name, (AlifObject*)_name);
+		}
+	}
+	void alifRustC_objects_readOnlyAttrError(void* _tp, void* _name) {
+		alifErr_format(_alifExcAttributeError_,
+			"صفة الكائن '%.100s' '%U' للقراءة-فقط",
+			((AlifTypeObject*)_tp)->name, (AlifObject*)_name);
+	}
+	void alifRustC_objects_keyErrorAsAttrError(void* _tp, void* _name) {
+		alifErr_format(_alifExcAttributeError_,
+			"الكائن '%.100s' لا يملك الصفة '%U'",
+			((AlifTypeObject*)_tp)->name, (AlifObject*)_name);
+	}
+}
