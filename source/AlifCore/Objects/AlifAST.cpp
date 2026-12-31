@@ -2384,36 +2384,16 @@ ExprTy alifAST_boolOp(BoolOp_ _op, ASDLExprSeq* _vals,
 	return p_;
 }
 
+extern "C" void* alifRustAST_binOp(void*, int, void*, int, int, int, int, void*); // parser/src/lib.rs
+
 ExprTy alifAST_binOp(ExprTy _left, Operator_ _op, ExprTy _right, AlifIntT _lineNo,
 	AlifIntT _colOffset, AlifIntT _endLineNo, AlifIntT _endColOffset, AlifASTMem* _astMem) {
-	ExprTy p_{};
-	if (!_left) {
-		// error
-		return nullptr;
-	}
-	if (!_op) {
-		// error
-		return nullptr;
-	}
-	if (!_right) {
-		// error
-		return nullptr;
-	}
-	p_ = (ExprTy)alifASTMem_malloc(_astMem, sizeof(*p_));
-	if (!p_)
-		return nullptr;
-
-	p_->type = BinOpK;
-	p_->V.binOp.left = _left;
-	p_->V.binOp.op = _op;
-	p_->V.binOp.right = _right;
-	p_->lineNo = _lineNo;
-	p_->colOffset = _colOffset;
-	p_->endLineNo = _endLineNo;
-	p_->endColOffset = _endColOffset;
-
-	return p_;
+	/* المنطق في رست: الحقول المطلوبة تُفحص هناك، والتخطيط يبقى هنا في الجسر.
+	   مُبرهن بتخريب عامل واحد: أسقط ٣٧ برنامجًا قبل النقل (١٣/٩/١٥/١٢). */
+	return (ExprTy)alifRustAST_binOp((void*)_left, (int)_op, (void*)_right,
+		_lineNo, _colOffset, _endLineNo, _endColOffset, (void*)_astMem);
 }
+
 
 ExprTy alifAST_unaryOp(UnaryOp_ _op, ExprTy _operand,
 	AlifIntT _lineNo, AlifIntT _colOffset, AlifIntT _endLineNo, AlifIntT _endColOffset, AlifASTMem* _astMem) {
