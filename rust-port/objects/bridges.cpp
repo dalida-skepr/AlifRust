@@ -928,6 +928,22 @@ extern "C" void alifRustC_objects_typeLayout(size_t* _out) {
 	_out[15] = offsetof(AlifTypeObject, str);
 	_out[16] = offsetof(AlifTypeObject, getAttro);
 	_out[17] = offsetof(AlifTypeObject, setAttro);
+	_out[18] = offsetof(AlifTypeObject, asBuffer);
+	_out[19] = offsetof(AlifTypeObject, flags);
+	_out[20] = offsetof(AlifTypeObject, doc);
+	_out[21] = offsetof(AlifTypeObject, traverse);
+	_out[22] = offsetof(AlifTypeObject, clear);
+	_out[23] = offsetof(AlifTypeObject, richCompare);
+	_out[24] = offsetof(AlifTypeObject, weakListOffset);
+	_out[25] = offsetof(AlifTypeObject, iter);
+	_out[26] = offsetof(AlifTypeObject, iterNext);
+	_out[27] = offsetof(AlifTypeObject, methods);
+	_out[28] = offsetof(AlifTypeObject, members);
+	_out[29] = offsetof(AlifTypeObject, getSet);
+	_out[30] = offsetof(AlifTypeObject, base);
+	_out[31] = offsetof(AlifTypeObject, dict);
+	_out[32] = offsetof(AlifTypeObject, descrGet);
+	_out[33] = offsetof(AlifTypeObject, descrSet);
 }
 
 // ===== نقل alifObject_setAttr: ما تحتاجه الدالة من ++C =====

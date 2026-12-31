@@ -3385,9 +3385,9 @@ extern "C" {
 
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_typeLayoutCheck() -> AlifIntT {
-    let mut got = [0usize; 18];
+    let mut got = [0usize; 34];
     alifRustC_objects_typeLayout(got.as_mut_ptr());
-    let want: [usize; 18] = [
+    let want: [usize; 34] = [
         core::mem::offset_of!(AlifTypeMirror, objBase),
         core::mem::offset_of!(AlifTypeMirror, objSize),
         core::mem::offset_of!(AlifTypeMirror, name),
@@ -3406,14 +3406,33 @@ pub unsafe extern "C" fn alifRustObjects_typeLayoutCheck() -> AlifIntT {
         core::mem::offset_of!(AlifTypeMirror, str),
         core::mem::offset_of!(AlifTypeMirror, getAttro),
         core::mem::offset_of!(AlifTypeMirror, setAttro),
+        core::mem::offset_of!(AlifTypeMirror, asBuffer),
+        core::mem::offset_of!(AlifTypeMirror, flags),
+        core::mem::offset_of!(AlifTypeMirror, doc),
+        core::mem::offset_of!(AlifTypeMirror, traverse),
+        core::mem::offset_of!(AlifTypeMirror, clear),
+        core::mem::offset_of!(AlifTypeMirror, richCompare),
+        core::mem::offset_of!(AlifTypeMirror, weakListOffset),
+        core::mem::offset_of!(AlifTypeMirror, iter),
+        core::mem::offset_of!(AlifTypeMirror, iterNext),
+        core::mem::offset_of!(AlifTypeMirror, methods),
+        core::mem::offset_of!(AlifTypeMirror, members),
+        core::mem::offset_of!(AlifTypeMirror, getSet),
+        core::mem::offset_of!(AlifTypeMirror, base),
+        core::mem::offset_of!(AlifTypeMirror, dict),
+        core::mem::offset_of!(AlifTypeMirror, descrGet),
+        core::mem::offset_of!(AlifTypeMirror, descrSet),
     ];
-    let names: [&str; 18] = [
+    let names: [&str; 34] = [
         "objBase", "objSize", "name", "basicSize", "itemSize", "dealloc",
         "vectorCallOffset", "getAttr", "setAttr", "repr", "asNumber", "asSequence",
         "asMapping", "hash", "call", "str", "getAttro", "setAttro",
+        "asBuffer", "flags", "doc", "traverse", "clear", "richCompare",
+        "weakListOffset", "iter", "iterNext", "methods", "members", "getSet",
+        "base", "dict", "descrGet", "descrSet",
     ];
     let mut i = 0;
-    while i < 18 {
+    while i < 34 {
         if got[i] != want[i] {
             std::eprintln!(
                 "مرآة النوع: الحقل {} — رست {}، ++C {}",
