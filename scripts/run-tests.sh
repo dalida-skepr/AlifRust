@@ -108,9 +108,14 @@ fi
 
 if [ -x build/freezemodule ] || [ -x linuxBuild/build/freezemodule ]; then
 	FREEZE_BIN=$( [ -x linuxBuild/build/freezemodule ] && echo linuxBuild/build/freezemodule || echo build/freezemodule )
-	NEWEST_A=$(ls -t rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
-	if [ -n "${NEWEST_A:-}" ] && [ "$FREEZE_BIN" -ot "$NEWEST_A" ]; then
-		echo "FATAL: $FREEZE_BIN أقدم من $NEWEST_A - أعد بناء أداة التجميد قبل القياس" >&2
+	# `ls -t` على كل `*/target/release/*.a` بيعمل stat لكل ملف ويرتّبهم كلهم، وقدام
+	# قرص متدهور ده كان بيوقف الشظية عند ٣٣ و٩٥ ثانية قبل تشغيل برنامج واحد - والعائق
+	# كان الفحص نفسه لا الاختبارات. `find -newer -quit` بيقف عند أول أرشيف أحدث،
+	# فالتكلفة في الحالة السليمة أرشيف واحد بدل آلاف. المعنى لم يتغيّر: أرشيف رست
+	# أحدث من أداة التجميد يعني وحدات مجمّدة قديمة تُخبز في الثنائي، فالقياس ممنوع.
+	STALE_A=$(find rust-port -path '*/target/release/*.a' -newer "$FREEZE_BIN" -print -quit 2>/dev/null || true)
+	if [ -n "${STALE_A:-}" ]; then
+		echo "FATAL: $FREEZE_BIN أقدم من $STALE_A - أعد بناء أداة التجميد قبل القياس" >&2
 		exit 1
 	fi
 fi
@@ -126,7 +131,10 @@ NEG_KEY=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null |
 # في كل شريحة ويتحوّل إلى تكلفة ثابتة تُدفع ثماني مرات. البديل عدّاد ملفات لا git.
 [ -n "$NEG_KEY" ] || NEG_KEY="nofiles-$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C wc -l)"
 NEG_MARK="${TMPDIR:-/tmp}/alif-negcheck.$NEG_KEY.ok"
-if [ "$shard" = "0" ] || [ ! -f "$NEG_MARK" ]; then
+# لا استثناء للشريحة 0: كان `[ "$shard" = "0" ] ||` بيفرض الفحص على كل شوط أول،
+# فالشريحة 0 بتدفع ٣٩-١٠٠ ثانية في كل تشغيل حتى والختم موجود. الختم مبني على بصمة
+# الكوربس، فأي شريحة تكتبه وأي شريحة تقرأه، والفحص يُدفع مرة واحدة لكل كوربس.
+if [ ! -f "$NEG_MARK" ]; then
     if ! python3 "$ROOT/scripts/check-negative-assertions.py"; then
         echo "run-tests: a negative assertion cannot fail - see the lines above" >&2
         exit 1
