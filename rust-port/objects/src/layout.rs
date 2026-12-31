@@ -232,3 +232,28 @@ pub struct AlifBaseExceptionMirror {
     pub cause: *mut c_void,
     pub suppressContext: i8,
 }
+
+/// `AlifTypeObject` (AlifObject.h:479) - البادئة حتى `setAttro` فقط، وهي كل ما تحتاجه
+/// دالة الخواص. الحقول بعدها (flags وما بعده) لا تُقرأ من رست بعد، فلا تُنسخ:
+/// المرآة التي تكبر بلا استعمال سطح بلا مكسب.
+#[repr(C)]
+pub struct AlifTypeMirror {
+    pub objBase: AlifObjectMirror,
+    pub objSize: AlifSizeT,
+    pub name: *const u8,
+    pub basicSize: AlifSizeT,
+    pub itemSize: AlifSizeT,
+    pub dealloc: *mut c_void,
+    pub vectorCallOffset: AlifSizeT,
+    pub getAttr: *mut c_void,
+    pub setAttr: *mut c_void,
+    pub repr: *mut c_void,
+    pub asNumber: *mut c_void,
+    pub asSequence: *mut c_void,
+    pub asMapping: *mut c_void,
+    pub hash: *mut c_void,
+    pub call: *mut c_void,
+    pub str: *mut c_void,
+    pub getAttro: *mut c_void,
+    pub setAttro: *mut c_void,
+}

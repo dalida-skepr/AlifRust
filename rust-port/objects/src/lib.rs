@@ -2943,3 +2943,52 @@ pub unsafe extern "C" fn alifRustObjects_errOccurred() -> *mut c_void {
     }
     alifRustC_objects_typeOf(exc)
 }
+
+/// حارس مرآة النوع: يقارن ١٨ إزاحة بـ`offsetof` من ++C. أول اختلاف يطبع اسم الحقل
+/// والإزاحتين، ثم يعيد رقم الخانة ليقتل المستدعي البرنامج. **لا يشتغل بأرقام غلط.**
+extern "C" {
+    fn alifRustC_objects_typeLayout(out: *mut usize);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_typeLayoutCheck() -> AlifIntT {
+    let mut got = [0usize; 18];
+    alifRustC_objects_typeLayout(got.as_mut_ptr());
+    let want: [usize; 18] = [
+        core::mem::offset_of!(AlifTypeMirror, objBase),
+        core::mem::offset_of!(AlifTypeMirror, objSize),
+        core::mem::offset_of!(AlifTypeMirror, name),
+        core::mem::offset_of!(AlifTypeMirror, basicSize),
+        core::mem::offset_of!(AlifTypeMirror, itemSize),
+        core::mem::offset_of!(AlifTypeMirror, dealloc),
+        core::mem::offset_of!(AlifTypeMirror, vectorCallOffset),
+        core::mem::offset_of!(AlifTypeMirror, getAttr),
+        core::mem::offset_of!(AlifTypeMirror, setAttr),
+        core::mem::offset_of!(AlifTypeMirror, repr),
+        core::mem::offset_of!(AlifTypeMirror, asNumber),
+        core::mem::offset_of!(AlifTypeMirror, asSequence),
+        core::mem::offset_of!(AlifTypeMirror, asMapping),
+        core::mem::offset_of!(AlifTypeMirror, hash),
+        core::mem::offset_of!(AlifTypeMirror, call),
+        core::mem::offset_of!(AlifTypeMirror, str),
+        core::mem::offset_of!(AlifTypeMirror, getAttro),
+        core::mem::offset_of!(AlifTypeMirror, setAttro),
+    ];
+    let names: [&str; 18] = [
+        "objBase", "objSize", "name", "basicSize", "itemSize", "dealloc",
+        "vectorCallOffset", "getAttr", "setAttr", "repr", "asNumber", "asSequence",
+        "asMapping", "hash", "call", "str", "getAttro", "setAttro",
+    ];
+    let mut i = 0;
+    while i < 18 {
+        if got[i] != want[i] {
+            std::eprintln!(
+                "مرآة النوع: الحقل {} — رست {}، ++C {}",
+                names[i], want[i], got[i]
+            );
+            return (i as AlifIntT) + 1;
+        }
+        i += 1;
+    }
+    0
+}

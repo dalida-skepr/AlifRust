@@ -748,3 +748,25 @@ extern "C" void alifRustObjects_dealloc(void* _o) {
 extern "C" void alifRustObjects_queueObject(void* _o) {
 	alifBRC_queueObject((AlifObject*)_o);
 }
+
+// ===== إزاحات AlifTypeObject: تُقاس هنا بـoffsetof وتُقارن في رست عند الإقلاع =====
+extern "C" void alifRustC_objects_typeLayout(size_t* _out) {
+	_out[0] = offsetof(AlifTypeObject, objBase);
+	_out[1] = offsetof(AlifTypeObject, objBase) + offsetof(AlifVarObject, objSize);
+	_out[2] = offsetof(AlifTypeObject, name);
+	_out[3] = offsetof(AlifTypeObject, basicSize);
+	_out[4] = offsetof(AlifTypeObject, itemSize);
+	_out[5] = offsetof(AlifTypeObject, dealloc);
+	_out[6] = offsetof(AlifTypeObject, vectorCallOffset);
+	_out[7] = offsetof(AlifTypeObject, getAttr);
+	_out[8] = offsetof(AlifTypeObject, setAttr);
+	_out[9] = offsetof(AlifTypeObject, repr);
+	_out[10] = offsetof(AlifTypeObject, asNumber);
+	_out[11] = offsetof(AlifTypeObject, asSequence);
+	_out[12] = offsetof(AlifTypeObject, asMapping);
+	_out[13] = offsetof(AlifTypeObject, hash);
+	_out[14] = offsetof(AlifTypeObject, call);
+	_out[15] = offsetof(AlifTypeObject, str);
+	_out[16] = offsetof(AlifTypeObject, getAttro);
+	_out[17] = offsetof(AlifTypeObject, setAttro);
+}

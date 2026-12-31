@@ -27,6 +27,7 @@ AlifMemory _alifMem_{};
 
 // يُعرَّف أسفل الملف مع بقية جسور رست؛ الإعلان هنا لأن فحص المرآة في الإقلاع.
 extern "C" AlifIntT alifRustObjects_memoryLayoutCheck();
+extern "C" AlifIntT alifRustObjects_typeLayoutCheck();
 extern "C" AlifIntT alifRustAST_layoutCheck();
 extern "C" AlifIntT alifRustObjects_refTracerInit();
 extern "C" AlifIntT alifRustObjects_typeInit();
@@ -192,6 +193,10 @@ AlifIntT alif_mainMemoryInit() {
 	}
 	if (AlifIntT bad = alifRustObjects_memoryLayoutCheck()) {
 		std::cout << "مرآة ذاكرة رست لا تطابق بنية ++C: أول خانة مختلفة رقم " << bad << std::endl;
+		std::exit(1);
+	}
+	if (AlifIntT bad = alifRustObjects_typeLayoutCheck()) {
+		std::cout << "مرآة نوع رست لا تطابق بنية ++C: أول خانة مختلفة رقم " << bad << std::endl;
 		std::exit(1);
 	}
 	/* --- تهيئة ذاكرة الشظايا --- */
