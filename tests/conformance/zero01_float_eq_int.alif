@@ -1,0 +1,9 @@
+# A float compared with the integer zero. float_richcompare substitutes the signs for
+# the values when they differ, and the ported _alifLong_sign reported zero as +1, so
+# `0.0 == 0` compared 0.0 with 1.0 and was False. Fixed in rust-port/objects/src/long.rs:
+# zero is its own sign, as in CPython's _PyLong_Sign.
+# What should fail: anything but صح, or a crash.
+اطبع(0.0 == 0)
+اطبع(0 == 0.0)
+اطبع(خطأ == 0.0)
+اطبع(0.0 == 0.0)

@@ -262,11 +262,17 @@ pub unsafe extern "C" fn alifRustLong_asInt(obj: *mut c_void) -> AlifIntT {
     result as AlifIntT
 }
 
-/// `_alifLong_sign`: +1 or -1 for a compact value (zero counts as +1, as the C++ does),
-/// and the tag's sign for a non-compact one. It allocates nothing and reads only the tag.
+/// `_alifLong_sign`: -1, 0 or +1. Zero is its own sign, and the one caller that
+/// depends on that is `float_richcompare`: it compares `vsign` with the integer's sign
+/// and, when they differ, substitutes the signs for the values. A zero reported as +1
+/// therefore compared every float against 1.0 instead of 0.0 - `0.0 == 0` was False and
+/// `0.0 < 0` was True, in both directions and through `في` and set hashing.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustLong_sign(vv: *mut c_void) -> AlifIntT {
     if alifRustC_objects_longIsCompact(vv) != 0 {
+        if alifRustC_objects_longCompactValue(vv) == 0 {
+            return 0;
+        }
         return if alifRustC_objects_longIsNegative(vv) != 0 { -1 } else { 1 };
     }
     alifRustC_objects_longNonCompactSign(vv)
