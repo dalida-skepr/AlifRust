@@ -1,0 +1,10 @@
+# Text operations: concatenation, repetition by an int, length, indexing from both
+# ends, a slice, membership, equality and ordering.
+ن = "مرحبا"
+اطبع(ن + " يا عالم")
+اطبع(ن * 3)
+اطبع(طول(ن))
+اطبع(ن[0], ن[-1])
+اطبع(ن[1:3])
+اطبع("ا" في ن)
+اطبع(ن == "مرحبا", ن < "مرحباا")
