@@ -1,0 +1,8 @@
+# Slices whose bounds and step are computed from a variable, on a list.
+ل = [1, 2, 3, 4, 5]
+س = 1
+ص = 3
+اطبع(ل[س:ص])
+اطبع(ل[س+1:])
+اطبع(ل[:ص+1])
+اطبع(ل[0:5:2])

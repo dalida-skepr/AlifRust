@@ -1,0 +1,6 @@
+# Chained subscript store with a computed index on both levels.
+س = 2
+ل = [[1,2],[3,4]]
+اطبع(ل[س-2][س-1])
+ل[س-2][س-1] = س+7
+اطبع(ل)

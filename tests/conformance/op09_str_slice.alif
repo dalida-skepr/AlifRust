@@ -1,0 +1,5 @@
+# The same slice shapes on text, where the bounds count characters.
+ن = "مرحبا بالعالم"
+س = 2
+اطبع(ن[س:س+3])
+اطبع(ن[س:])

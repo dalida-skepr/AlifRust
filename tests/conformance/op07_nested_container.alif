@@ -1,0 +1,6 @@
+# A dict holding a list holding a dict holding a tuple with a float zero and a 2^70
+# integer: read through the chain, then store through it.
+ب = {"أ": [1, {"ب": (0.0, 2 ^ 70)}]}
+اطبع(ب["أ"][1]["ب"])
+ب["أ"][1]["ب"] = (0, 1)
+اطبع(ب["أ"][1]["ب"])
