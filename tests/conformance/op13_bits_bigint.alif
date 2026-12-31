@@ -1,0 +1,7 @@
+# Bitwise and shift operators on a 2^70 integer, whose result no longer fits a word.
+# The long arithmetic under these was ported to Rust on main today (la-9..la-14).
+ك1 = 2 ^ 70
+اطبع(ك1 >> 65)
+اطبع(ك1 << 3)
+اطبع(ك1 & (ك1 + 1))
+اطبع(ك1 *| 3)

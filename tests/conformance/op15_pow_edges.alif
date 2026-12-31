@@ -1,0 +1,4 @@
+# Power at its edges: 0^0, 1^0, a negative exponent (float result), and odd/even
+# exponents on a negative base.
+اطبع(2 ^ 0, 0 ^ 0, 1 ^ 0, 2 ^ -1, (-2) ^ 3, (-2) ^ 4)
+اطبع((-2) ^ 70, (-2) ^ 71)

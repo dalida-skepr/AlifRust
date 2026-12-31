@@ -1,0 +1,3 @@
+# The same operators on a negative small int, where the shift is arithmetic.
+س = -5
+اطبع(س & 3, س | 8, س *| 1, س >> 1, س << 2)

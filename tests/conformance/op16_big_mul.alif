@@ -1,0 +1,3 @@
+# Multiplication, subtraction and cancellation at 2^70, including a 141-digit product.
+ك1 = 2 ^ 70
+اطبع(ك1 * ك1, ك1 * 0, ك1 - ك1, ك1 + (-ك1))

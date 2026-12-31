@@ -1,0 +1,13 @@
+# A function passed as an argument, a closure returned from a factory and called twice,
+# and a call through a name bound to a function.
+دالة ضعف(س):
+	ارجع س * 2
+دالة طبق(د, س):
+	ارجع د(س)
+اطبع(طبق(ضعف, 21))
+دالة صانع(بداية):
+	دالة داخل(خطوة):
+		ارجع بداية + خطوة
+	ارجع داخل
+ع = صانع(10)
+اطبع(ع(5), ع(1))
