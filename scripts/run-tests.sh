@@ -131,7 +131,10 @@ NEG_KEY=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null |
 # في كل شريحة ويتحوّل إلى تكلفة ثابتة تُدفع ثماني مرات. البديل عدّاد ملفات لا git.
 [ -n "$NEG_KEY" ] || NEG_KEY="nofiles-$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C wc -l)"
 NEG_MARK="${TMPDIR:-/tmp}/alif-negcheck.$NEG_KEY.ok"
-if [ "$shard" = "0" ] || [ ! -f "$NEG_MARK" ]; then
+# لا استثناء للشريحة 0: كان `[ "$shard" = "0" ] ||` بيفرض الفحص على كل شوط أول،
+# فالشريحة 0 بتدفع ٣٩-١٠٠ ثانية في كل تشغيل حتى والختم موجود. الختم مبني على بصمة
+# الكوربس، فأي شريحة تكتبه وأي شريحة تقرأه، والفحص يُدفع مرة واحدة لكل كوربس.
+if [ ! -f "$NEG_MARK" ]; then
     if ! python3 "$ROOT/scripts/check-negative-assertions.py"; then
         echo "run-tests: a negative assertion cannot fail - see the lines above" >&2
         exit 1
