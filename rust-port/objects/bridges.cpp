@@ -6,6 +6,8 @@
 #include "alif.h"
 #include "AlifCore_Eval.h"
 #include "AlifCore_Errors.h"
+#include "ByteArrayObject.h"
+#include "ObjImpl.h"
 #include "SliceObject.h"
 #include "DictObject.h"
 #include "TupleObject.h"
@@ -255,7 +257,6 @@ extern "C" {
 		return _alifUStr_fromASCII(_p, _n);
 	}
 
-	void alifRustC_objects_dataFree(char* _p) { alifMem_dataFree(_p); }
 }
 
 // ---- set: the table ---------------------------------------------------------
@@ -696,4 +697,42 @@ extern "C" {
 	}
 
 	void alifRustC_objects_leaveRecursiveCall(void) { _alif_leaveRecursiveCall(); }
+}
+
+// ---- bytearray: the buffer, the size, and the allocator ----------------------
+
+extern "C" {
+	AlifObject* alifRustC_objects_baNew() {
+		return (AlifObject*)ALIFOBJECT_NEW(AlifByteArrayObject, &_alifByteArrayType_);
+	}
+	char* alifRustC_objects_baBytes(AlifObject* _o) { return ((AlifByteArrayObject*)_o)->bytes; }
+	char* alifRustC_objects_baStart(AlifObject* _o) { return ((AlifByteArrayObject*)_o)->start; }
+	AlifUSizeT alifRustC_objects_baAlloc(AlifObject* _o) {
+		return (AlifUSizeT)((AlifByteArrayObject*)_o)->alloc;
+	}
+	AlifSizeT alifRustC_objects_baExports(AlifObject* _o) {
+		return (AlifSizeT)((AlifByteArrayObject*)_o)->exports;
+	}
+	AlifSizeT alifRustC_objects_baSize(AlifObject* _o) { return ALIF_SIZE(_o); }
+	void alifRustC_objects_baSetSize(AlifObject* _o, AlifSizeT _n) { ALIF_SET_SIZE(_o, _n); }
+	void alifRustC_objects_baSetBuffer(AlifObject* _o, char* _bytes, char* _start, AlifUSizeT _alloc) {
+		AlifByteArrayObject* ba = (AlifByteArrayObject*)_o;
+		ba->bytes = _bytes;
+		ba->start = _start;
+		ba->alloc = _alloc;
+	}
+	char* alifRustC_objects_dataAlloc(AlifUSizeT _n) { return (char*)alifMem_dataAlloc(_n); }
+	char* alifRustC_objects_dataRealloc(char* _p, AlifUSizeT _n) {
+		return (char*)alifMem_dataRealloc(_p, _n);
+	}
+	void alifRustC_objects_dataFree(char* _p) { alifMem_dataFree(_p); }
+	void alifRustC_objects_decref(AlifObject* _o) { ALIF_DECREF(_o); }
+	void alifRustC_objects_baNegSizeError() {
+		alifErr_setString(_alifExcSystemError_,
+			"تم تمرير حجم بالقيمة السالبة لـ alifByteArray_fromStringAndSize");
+	}
+	void alifRustC_objects_baOverflowError() {
+		alifErr_setString(_alifExcOverflowError_,
+			"لا يمكن إضافة كائنات أكثر إلى مصفوفة_ثمانية");
+	}
 }
