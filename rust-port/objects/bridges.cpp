@@ -574,6 +574,7 @@ extern "C" {
 	AlifSizeT alifRustC_objects_longAsSizeT(AlifObject* _o) { return alifLong_asSizeT(_o); }
 
 	AlifObject* alifRustC_objects_threadErrObj(void) { return _alifErr_occurred(_alifThread_get()); }
+	void* alifRustC_objects_threadGet(void) { return (void*)alifThread_get(); }
 
 	AlifIntT alifRustC_objects_givenExceptionMatchesOverflow(AlifObject* _e) {
 		return alifErr_givenExceptionMatches(_e, _alifExcOverflowError_) ? 1 : 0;

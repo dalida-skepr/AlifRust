@@ -2927,3 +2927,19 @@ pub unsafe extern "C" fn alifRustObjects_mergeZeroLocalRefcount(obj: *mut c_void
         alifRustObjects_dealloc(obj);
     }
 }
+
+/// `alifErr_occurred` (Errors.cpp:276) منقولة: خيط الحالي، ثم `currentException`،
+/// ثم نوعه. `_alifErr_occurred` في الترويسة (AlifCore_Errors.h:22) تفعل نفس الشيء inline.
+extern "C" {
+    fn alifRustC_objects_threadGet() -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errOccurred() -> *mut c_void {
+    let thread = alifRustC_objects_threadGet();
+    let exc = alifRustC_err_currentException(thread);
+    if exc.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_typeOf(exc)
+}

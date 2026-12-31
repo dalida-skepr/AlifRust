@@ -273,9 +273,11 @@ void alifErr_badInternalCall(void) {
 }
 
 
+extern "C" void* alifRustObjects_errOccurred(void);
+
+// استعلام الخطأ الحالي انتقل إلى رست. غلاف فقط.
 AlifObject* ALIF_HOT_FUNCTION alifErr_occurred(void) { // 304
-	AlifThread* thread = _alifThread_get();
-	return _alifErr_occurred(thread);
+	return (AlifObject*)alifRustObjects_errOccurred();
 }
 
 
