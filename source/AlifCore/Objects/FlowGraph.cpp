@@ -15,6 +15,7 @@ int32_t alifRustRun_cfgRemoveUnreachable(void*);
 int32_t alifRustRun_cfgRemoveRedundantNops(void*);
 int32_t alifRustRun_cfgRemoveNopsAndPairs(void*);
 int32_t alifRustRun_cfgRemoveRedundantJumps(void*);
+int32_t alifRustRun_cfgInlineSmallBlocks(void*);
 }
 #endif
 
@@ -1160,7 +1161,8 @@ static AlifIntT basicBlock_inlineSmallOrNoLinenoBlocks(BasicBlock* _bb) { // 120
 	return 0;
 }
 
-static AlifIntT inline_smallOrNoLinenoBlocks(BasicBlock* _entryBlock) { // 1243
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT inline_smallOrNoLinenoBlocks_cpp(BasicBlock* _entryBlock) { // 1243
 	bool changes{};
 	do {
 		changes = false;
@@ -1174,6 +1176,21 @@ static AlifIntT inline_smallOrNoLinenoBlocks(BasicBlock* _entryBlock) { // 1243
 	} while (changes); /* every change removes a jump, ensuring convergence */
 	return changes;
 }
+#endif
+
+static AlifIntT inline_smallOrNoLinenoBlocks(BasicBlock* _entryBlock) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgInlineSmallBlocks((void*)_entryBlock);
+#else
+	return inline_smallOrNoLinenoBlocks_cpp(_entryBlock);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgExitsScope(void* _b) { return basicBlock_exitsScope((const BasicBlock*)_b) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgAppendInstructions(void* _to, void* _from) {
+	return basicBlock_appendInstructions((BasicBlock*)_to, (BasicBlock*)_from);
+}
+extern "C" void alifRustC_cfgDecPredecessors(void* _b) { ((BasicBlock*)_b)->predecessors--; }
 
 
 

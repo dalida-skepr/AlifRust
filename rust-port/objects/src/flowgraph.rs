@@ -599,3 +599,87 @@ pub unsafe extern "C" fn alifRustRun_cfgRemoveRedundantJumps(g: P) -> c_int {
     }
     changes
 }
+
+
+// ── inline_smallOrNoLinenoBlocks: ضمّ الكتل الصغيرة في سابقتها ───────────
+const MAX_COPY_SIZE: i32 = 4;
+
+extern "C" {
+    fn alifRustC_cfgExitsScope(b: P) -> i32;
+    fn alifRustC_cfgAppendInstructions(to: P, from: P) -> i32;
+    fn alifRustC_cfgDecPredecessors(b: P);
+}
+
+/// `basicBlock_hasNoLineno(b)` — هل كل تعليمات الكتلة بلا سطر؟
+unsafe fn basic_block_has_no_lineno(b: P) -> bool {
+    let instr = alifRustC_cfgInstr(b);
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let used = alifRustC_cfgIUsed(b);
+    let mut i: i32 = 0;
+    while i < used {
+        if alifRustC_cfgInstrLine(instr.offset((i as isize) * isz)) >= 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// `basicBlock_inlineSmallOrNoLinenoBlocks(bb)` — إن كانت آخر تعليمة قفزة
+/// مطلقة إلى كتلة صغيرة خارجة من النطاق، أو كتلة بلا أسطر ولا سقوط، تُضمّ
+/// تعليماتها إلى هذه الكتلة وتُحذف القفزة.
+unsafe fn basic_block_inline_small_blocks(bb: P) -> c_int {
+    let mut last = alifRustC_cfgLastInstr(bb);
+    if last.is_null() {
+        return 0;
+    }
+    if alifRustC_cfgIsUncondJump(alifRustC_cfgOpcode(last)) == 0 {
+        return 0;
+    }
+    let target = alifRustC_cfgTarget(last);
+    let small_exit = alifRustC_cfgExitsScope(target) != 0 && alifRustC_cfgIUsed(target) <= MAX_COPY_SIZE;
+    let no_lineno_no_fallthrough =
+        basic_block_has_no_lineno(target) && alifRustC_cfgBbHasFallthrough(target) == 0;
+    if small_exit || no_lineno_no_fallthrough {
+        let removed_opcode = alifRustC_cfgOpcode(last);
+        alifRustC_cfgSetOp0(last, alifRustC_cfgOpNop());
+        if alifRustC_cfgAppendInstructions(bb, target) < 0 {
+            return ERROR;
+        }
+        if no_lineno_no_fallthrough {
+            last = alifRustC_cfgLastInstr(bb);
+            if alifRustC_cfgIsUncondJump(alifRustC_cfgOpcode(last)) != 0
+                && removed_opcode == alifRustC_cfgOpJump()
+            {
+                alifRustC_cfgSetOpcode(last, alifRustC_cfgOpJump());
+            }
+        }
+        alifRustC_cfgDecPredecessors(target);
+        return 1;
+    }
+    0
+}
+
+/// `inline_smallOrNoLinenoBlocks(entry)` — يكرّر حتى لا يتغيّر شيء.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgInlineSmallBlocks(entry: P) -> c_int {
+    let mut changes = false;
+    loop {
+        changes = false;
+        let mut b = entry;
+        while !b.is_null() {
+            let res_ = basic_block_inline_small_blocks(b);
+            if res_ == ERROR {
+                return ERROR;
+            }
+            if res_ != 0 {
+                changes = true;
+            }
+            b = alifRustC_cfgNext(b);
+        }
+        if !changes {
+            break;
+        }
+    }
+    if changes { 1 } else { 0 }
+}
