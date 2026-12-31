@@ -8317,3 +8317,18 @@ freeze failed: GetPath
 **الحكم:** القرار في رست، والوصول في ++C. **هذا مؤقت**: عند إضافة الأنواع الناقصة إلى المرآة (`Arg`، `WithItem`، `Alias`) في دفعة واحدة مع حارس الإزاحات، تُستبدل هذه الجسور بحقول المرآة وتُحذف.
 
 **من غير هذا السطر، بعد شهر يُحسب الزائران منقولين بالكامل، والجسور تبقى بلا سبب معروف.** `Arg` هو الأولوية: هو الذي يحجب `visitParams` و`visitArguments` معًا.
+
+## دفعة المرآة لـ`Arg`: ما يلزم بالضبط
+
+`Arg` ليست عقدة بمجموعة `union` مثل الخمس المولَّدة (`Expr`, `Stmt`, `Module`, `Excepthandler`, `TypeParam`)، بل **بنية مسطّحة** في `AlifCore_AST.h:550`:
+
+```
+class Arg { Identifier arg; ExprTy annotation; String typeComment;
+            AlifIntT lineNo, colOffset, endLineNo, endColOffset; };
+```
+
+**فالمولّد يحتاج مسار إخراج ثانٍ** (`emit_flat`) بجانب `emit_union`: بنية `ArgMirror` بحقول (`arg`, `annotation`, `typeComment`, والأربعة)، ودالة `arg_offsets()` بالترتيب نفسه، وأسطر `offsetof` في `AlifASTLayout.inc`. **والحارس موجود أصلًا**: `alifRustC_astLayout` يقارن كل إزاحة عند الإقلاع، فأي انحراف يسقط في التشغيل لا في المراجعة.
+
+**الخطوات:** إضافة المسار إلى `scripts/ast_mirror_gen.py`، ثم `python3 scripts/ast_mirror_gen.py` (لا `--check`)، ثم بناء كامل (المولَّد يدخل التصريف)، ثم `--check` يجب أن يقول «current»، ثم نقل `visitParams` و`visitArguments` في نفس الشريحة.
+
+**حالة اليوم (٣١ ديسمبر):** `--check` نظيف على `fe178e46` - الخمسة المولَّدة مطابقة لترويساتها (Expr ٩٢ إزاحة، Stmt ٩٣، Module ١٢، Excepthandler ١١، TypeParam ١٧).
