@@ -104,6 +104,15 @@ if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-duplicate-symbols.sh ]; then
     fi
 fi
 
+# كائن أقدم من مصدره = بوابة تقيس باينري قديم. وأثر تعارض متتبَّع (`*.orig`/`*.rej`)
+# = حل تعارض لم يُنظَّف. الاثنان يمرّان صامتين بلا هذا الفحص.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-stale-objects.sh ]; then
+    if ! sh scripts/check-stale-objects.sh; then
+        echo "[gate] FAIL: stale-objects guard" >&2
+        exit 1
+    fi
+fi
+
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
 
 # أداة التجميد تُبنى بـtest -x وحده، فتبقى قديمة لو وُجدت: وحدات مجمّدة قديمة
