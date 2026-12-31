@@ -8286,3 +8286,23 @@ freeze failed: GetPath
    `alifRustUStr_eq`)، فتصريح مسبق له يفشل بـ«redeclared as different kind of entity».
 2. `alifRustC_boolFromLong` كان مصرَّحًا مسبقًا في `lib.rs`، فإضافة تصريح ثانٍ تفشل
    بـ`E0428`.
+
+## مسح الثوابت: كل رقم في رست يُقارن بترويسته
+
+الثابت الرقمي المنقول بالنسخ اليدوي من ترويسة ++C خطر صامت: لا انهيار، ولا اختبار يمسكه، وسلوك يتبدّل. حدث مرتين في يوم واحد: `DEF_IMPORT` كُتب ٦٤ وهو ١٢٨، و`DEF_ANNOT` كُتب ١٢٨ وهو ٢٥٦ - والثاني كان حيًّا في `main` من يوم نقل `visitStmt` (أي `عام` مع اسم مستورد كان يرفع خطأ نسق في المكان الخطأ) والكوربس لم يكشفه.
+
+**المسح (٣١ ديسمبر، `b21f0347`):** كل ثابت في `rust-port/compiler/src/symtable.rs` و`lib.rs` قُرئ نظيره من الترويسة وقُورن:
+
+| العائلة | العدد | المصدر | النتيجة |
+| --- | --- | --- | --- |
+| `ExprK_` | ٢٤ مستعملًا | `AlifCore_AST.h` (BoolOpK=1 … SliceK=27) | مطابق |
+| `StmtK_` | ١٨ | `AlifCore_AST.h` (ClassDefK=1 … NonlocalK=25) | مطابق |
+| `BlockType_` | ٤ (Function=0، Class=1، Module=2، TypeAlias=4) | `AlifCore_SymTable.h` | مطابق |
+| `ExprContext_` | ١ (Load=1) | `AlifCore_AST.h` | مطابق |
+| `DEF_*` / `USE` | ٧ | `AlifCore_SymTable.h:123-133` | **اثنان كانا غلط واتصلحا** |
+| `ModK_` | ٣ | `AlifCore_AST.h` | مطابق |
+| `LOCAL`/`GLOBAL_EXPLICIT`/`GLOBAL_IMPLICIT` | ٣ | `AlifCore_SymTable.h:140-144` | مطابق |
+| `CO_HAS_DOCSTRING` | ١ | `Main/Code.h:137` | مطابق |
+| `ALIFCF_MASK` | ١ | `Main/AlifCompile.h:16` + `Code.h:125` | مطابق (0x1FE0000) |
+
+**القاعدة:** كل ثابت جديد يُقرأ من الترويسة في نفس الالتزام، لا من الذاكرة. والعلاج الدائم المقترح: ملف ثوابت مولَّد من الترويسات مع حارس يقارن، مثل مرآة الشجرة.
