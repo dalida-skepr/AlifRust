@@ -3385,9 +3385,9 @@ extern "C" {
 
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_typeLayoutCheck() -> AlifIntT {
-    let mut got = [0usize; 18];
+    let mut got = [0usize; 34];
     alifRustC_objects_typeLayout(got.as_mut_ptr());
-    let want: [usize; 18] = [
+    let want: [usize; 34] = [
         core::mem::offset_of!(AlifTypeMirror, objBase),
         core::mem::offset_of!(AlifTypeMirror, objSize),
         core::mem::offset_of!(AlifTypeMirror, name),
@@ -3406,14 +3406,33 @@ pub unsafe extern "C" fn alifRustObjects_typeLayoutCheck() -> AlifIntT {
         core::mem::offset_of!(AlifTypeMirror, str),
         core::mem::offset_of!(AlifTypeMirror, getAttro),
         core::mem::offset_of!(AlifTypeMirror, setAttro),
+        core::mem::offset_of!(AlifTypeMirror, asBuffer),
+        core::mem::offset_of!(AlifTypeMirror, flags),
+        core::mem::offset_of!(AlifTypeMirror, doc),
+        core::mem::offset_of!(AlifTypeMirror, traverse),
+        core::mem::offset_of!(AlifTypeMirror, clear),
+        core::mem::offset_of!(AlifTypeMirror, richCompare),
+        core::mem::offset_of!(AlifTypeMirror, weakListOffset),
+        core::mem::offset_of!(AlifTypeMirror, iter),
+        core::mem::offset_of!(AlifTypeMirror, iterNext),
+        core::mem::offset_of!(AlifTypeMirror, methods),
+        core::mem::offset_of!(AlifTypeMirror, members),
+        core::mem::offset_of!(AlifTypeMirror, getSet),
+        core::mem::offset_of!(AlifTypeMirror, base),
+        core::mem::offset_of!(AlifTypeMirror, dict),
+        core::mem::offset_of!(AlifTypeMirror, descrGet),
+        core::mem::offset_of!(AlifTypeMirror, descrSet),
     ];
-    let names: [&str; 18] = [
+    let names: [&str; 34] = [
         "objBase", "objSize", "name", "basicSize", "itemSize", "dealloc",
         "vectorCallOffset", "getAttr", "setAttr", "repr", "asNumber", "asSequence",
         "asMapping", "hash", "call", "str", "getAttro", "setAttro",
+        "asBuffer", "flags", "doc", "traverse", "clear", "richCompare",
+        "weakListOffset", "iter", "iterNext", "methods", "members", "getSet",
+        "base", "dict", "descrGet", "descrSet",
     ];
     let mut i = 0;
-    while i < 18 {
+    while i < 34 {
         if got[i] != want[i] {
             std::eprintln!(
                 "مرآة النوع: الحقل {} — رست {}، ++C {}",
@@ -3526,4 +3545,91 @@ pub unsafe extern "C" fn alifRustObjects_getAttr(
         alifRustC_objects_setAttributeErrorContext(v, name);
     }
     result
+}
+
+// `alifObject_getOptionalAttr` (AlifObject.cpp:375): نفس فتحات المرآة، لكنها تفرّق
+// بين ثلاث حالات خاصة بمقارنة عنوان الفتحة - والمقارنة نفسها هنا لا في ++C.
+extern "C" {
+    fn alifRustC_objects_genericGetAttrAddr() -> *mut c_void;
+    fn alifRustC_objects_typeGetAttroAddr() -> *mut c_void;
+    fn alifRustC_objects_moduleGetAttroAddr() -> *mut c_void;
+    fn alifRustC_objects_genericGetAttrWithDict(v: *mut c_void, name: *mut c_void,
+                                                dict: *mut c_void, suppress: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_typeGetAttroImpl(v: *mut c_void, name: *mut c_void,
+                                          suppress: *mut AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_moduleGetAttroImpl(v: *mut c_void, name: *mut c_void,
+                                            suppress: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_exceptionMatchesAttributeError() -> AlifIntT;
+    fn alifRustC_objects_threadErrObj() -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_getOptionalAttr(
+    v: *mut c_void,
+    name: *mut c_void,
+    result: *mut *mut c_void,
+) -> AlifIntT {
+    let tp = alifRustC_objects_typeOf(v);
+    if alifRustC_objects_isUStr(name) == 0 {
+        alifRustC_objects_getAttrNameTypeError(name);
+        *result = core::ptr::null_mut();
+        return -1;
+    }
+    let t = tp as *const AlifTypeMirror;
+    let getAttro = (*t).getAttro;
+    if getAttro == alifRustC_objects_genericGetAttrAddr() {
+        *result = alifRustC_objects_genericGetAttrWithDict(v, name, core::ptr::null_mut(), 1);
+        if !(*result).is_null() {
+            return 1;
+        }
+        if !alifRustC_objects_threadErrObj().is_null() {
+            return -1;
+        }
+        return 0;
+    }
+    if getAttro == alifRustC_objects_typeGetAttroAddr() {
+        let mut suppress: AlifIntT = 0;
+        *result = alifRustC_objects_typeGetAttroImpl(v, name, &mut suppress);
+        if suppress != 0 {
+            return 0;
+        }
+    }
+    else if getAttro == alifRustC_objects_moduleGetAttroAddr() {
+        *result = alifRustC_objects_moduleGetAttroImpl(v, name, 1);
+        if !(*result).is_null() {
+            return 1;
+        }
+        if !alifRustC_objects_threadErrObj().is_null() {
+            return -1;
+        }
+        return 0;
+    }
+    else if !getAttro.is_null() {
+        let f: unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void =
+            core::mem::transmute(getAttro);
+        *result = f(v, name);
+    }
+    else {
+        let getAttr = (*t).getAttr;
+        if getAttr.is_null() {
+            *result = core::ptr::null_mut();
+            return 0;
+        }
+        let nameStr = alifRustC_objects_uStrAsUTF8(name);
+        if nameStr.is_null() {
+            *result = core::ptr::null_mut();
+            return -1;
+        }
+        let f: unsafe extern "C" fn(*mut c_void, *const u8) -> *mut c_void =
+            core::mem::transmute(getAttr);
+        *result = f(v, nameStr);
+    }
+    if !(*result).is_null() {
+        return 1;
+    }
+    if alifRustC_objects_exceptionMatchesAttributeError() == 0 {
+        return -1;
+    }
+    alifRustC_objects_errClear();
+    0
 }

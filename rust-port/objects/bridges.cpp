@@ -928,6 +928,22 @@ extern "C" void alifRustC_objects_typeLayout(size_t* _out) {
 	_out[15] = offsetof(AlifTypeObject, str);
 	_out[16] = offsetof(AlifTypeObject, getAttro);
 	_out[17] = offsetof(AlifTypeObject, setAttro);
+	_out[18] = offsetof(AlifTypeObject, asBuffer);
+	_out[19] = offsetof(AlifTypeObject, flags);
+	_out[20] = offsetof(AlifTypeObject, doc);
+	_out[21] = offsetof(AlifTypeObject, traverse);
+	_out[22] = offsetof(AlifTypeObject, clear);
+	_out[23] = offsetof(AlifTypeObject, richCompare);
+	_out[24] = offsetof(AlifTypeObject, weakListOffset);
+	_out[25] = offsetof(AlifTypeObject, iter);
+	_out[26] = offsetof(AlifTypeObject, iterNext);
+	_out[27] = offsetof(AlifTypeObject, methods);
+	_out[28] = offsetof(AlifTypeObject, members);
+	_out[29] = offsetof(AlifTypeObject, getSet);
+	_out[30] = offsetof(AlifTypeObject, base);
+	_out[31] = offsetof(AlifTypeObject, dict);
+	_out[32] = offsetof(AlifTypeObject, descrGet);
+	_out[33] = offsetof(AlifTypeObject, descrSet);
 }
 
 // ===== نقل alifObject_setAttr: ما تحتاجه الدالة من ++C =====
@@ -977,5 +993,31 @@ extern "C" {
 	}
 	void alifRustC_objects_setAttributeErrorContext(void* _v, void* _name) {
 		_alifObject_setAttributeErrorContext((AlifObject*)_v, (AlifObject*)_name);
+	}
+}
+
+// ===== نقل alifObject_getOptionalAttr =====
+// الدالة تقارن فتحة `getAttro` بعناوين دوال ++C بعينها، فالثلاثة تُعرَّض هنا كعناوين
+// لا كنداءات - والمقارنة نفسها تبقى في رست.
+AlifObject* _alifObject_genericGetAttrWithDict(AlifObject*, AlifObject*, AlifObject*, AlifIntT);
+AlifObject* _alifType_getAttroImpl(AlifTypeObject*, AlifObject*, AlifIntT*);
+AlifObject* alifModule_getAttroImpl(AlifModuleObject*, AlifObject*, AlifIntT);
+
+extern "C" {
+	void* alifRustC_objects_genericGetAttrAddr(void) { return (void*)alifObject_genericGetAttr; }
+	void* alifRustC_objects_typeGetAttroAddr(void) { return (void*)_alifType_getAttro; }
+	void* alifRustC_objects_moduleGetAttroAddr(void) { return (void*)alifModule_getAttro; }
+	void* alifRustC_objects_genericGetAttrWithDict(void* _v, void* _name, void* _dict, AlifIntT _sup) {
+		return (void*)_alifObject_genericGetAttrWithDict((AlifObject*)_v, (AlifObject*)_name,
+			(AlifObject*)_dict, _sup);
+	}
+	void* alifRustC_objects_typeGetAttroImpl(void* _v, void* _name, AlifIntT* _sup) {
+		return (void*)_alifType_getAttroImpl((AlifTypeObject*)_v, (AlifObject*)_name, _sup);
+	}
+	void* alifRustC_objects_moduleGetAttroImpl(void* _v, void* _name, AlifIntT _sup) {
+		return (void*)alifModule_getAttroImpl((AlifModuleObject*)_v, (AlifObject*)_name, _sup);
+	}
+	AlifIntT alifRustC_objects_exceptionMatchesAttributeError(void) {
+		return alifErr_exceptionMatches(_alifExcAttributeError_);
 	}
 }
