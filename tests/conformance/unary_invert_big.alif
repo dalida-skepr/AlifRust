@@ -1,0 +1,8 @@
+# ~ on a value that is not a folded literal. The C++ has no handler for opcode 38, so
+# the value passes through untouched and the reference prints it unchanged; the port
+# matched that but also closed the stack ref it handed back, so the second print of the
+# same object read freed memory and the process died with SIGSEGV (139).
+# What should fail: a crash, or the second line not printing.
+س = 2 ^ 70
+اطبع(~س)
+اطبع(س)

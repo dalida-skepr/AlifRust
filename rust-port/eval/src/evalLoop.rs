@@ -1507,6 +1507,12 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 nextInstr = nextInstr.add(1);
                 let value = *stackPointer.sub(1);
                 (*frame).stackPointer = stackPointer;
+                // The pass-through branch hands the same bits back to the stack slot,
+                // so the slot still owns the reference: closing it there freed a value
+                // that was still reachable, and `س = 2 ^ 70; اطبع(~س); اطبع(س)` died
+                // on the second print. The C++ has no handler for opcode 38 and never
+                // decrefs; this matches it.
+                let mut passThrough = false;
                 let res = if opcode == opcodes::UNARY_NEGATIVE && rustObjectEnabled() {
                     match crate::object::compactValue(value.asObjectBorrow()) {
                         Some(v) => {
@@ -1539,11 +1545,14 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                     // matches the reference here on purpose, and the defect is
                     // recorded in عيوب-الـ-C++-الأصلية.md; the fix is a language
                     // decision, not a port decision.
+                    passThrough = true;
                     value.bits
                 };
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
-                stackRefClose(value);
+                if !passThrough {
+                    stackRefClose(value);
+                }
                 if res == 0 {
                     stackPointer = stackPointer.sub(1);
                     (*frame).stackPointer = stackPointer;
