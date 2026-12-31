@@ -106,6 +106,9 @@ extern AlifSymTable* alifSymtable_build(Module*, AlifObject*, AlifFutureFeatures
 
 extern AlifSTEntryObject* _alifSymtable_lookup(AlifSymTable*, void*); // 144
 
+// جسر النقل: مساعد داخلي في SymTable.cpp صار باسم خارجي ليصل إليه رست.
+extern AlifIntT _alifSymtable_exitBlock(AlifSymTable*); // 1365
+
 extern void alifSymtable_free(AlifSymTable*); // 147
 
 extern AlifObject* alif_maybeMangle(AlifObject*, AlifSTEntryObject*, AlifObject*); // 149

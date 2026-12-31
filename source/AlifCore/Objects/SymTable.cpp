@@ -188,7 +188,7 @@ AlifTypeObject _alifSTEntryType_ = { // 192
 
 static AlifIntT symtable_analyze(AlifSymTable*); // 233
 static AlifIntT symtable_enterBlock(AlifSymTable*, AlifObject*, BlockType_, void*, AlifSourceLocation); // 234
-static AlifIntT symtable_exitBlock(AlifSymTable*); // 236
+AlifIntT _alifSymtable_exitBlock(AlifSymTable*); // 236
 static AlifIntT symtable_visitStmt(AlifSymTable*, StmtTy); // 237
 static AlifIntT symtable_visitExpr(AlifSymTable*, ExprTy); // 238
 static AlifIntT symtable_visitTypeParam(AlifSymTable*, TypeParamTy); // 239
@@ -289,7 +289,7 @@ AlifSymTable* alifSymtable_build(ModuleTy _mod, AlifObject* _filename,
 			"هذا المترجم لا يستطيع معالجة FunctionK");
 		goto error;
 	}
-	if (!symtable_exitBlock(st)) {
+	if (!_alifSymtable_exitBlock(st)) {
 		alifSymtable_free(st);
 		return nullptr;
 	}
@@ -308,7 +308,7 @@ AlifSymTable* alifSymtable_build(ModuleTy _mod, AlifObject* _filename,
 	return nullptr;
 
 error:
-	(void)symtable_exitBlock(st);
+	(void)_alifSymtable_exitBlock(st);
 	alifSymtable_free(st);
 	return nullptr;
 }
@@ -969,7 +969,7 @@ static AlifIntT symtable_analyze(AlifSymTable* _st) { // 1333
 	return r_;
 }
 
-static AlifIntT symtable_exitBlock(AlifSymTable* _st) { // 1365
+AlifIntT _alifSymtable_exitBlock(AlifSymTable* _st) { // 1365
 	AlifSizeT size{};
 
 	_st->cur = nullptr;
@@ -1383,10 +1383,10 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 		ALIF_DECREF(newSte);
 		VISIT(_st, Arguments, _s->V.functionDef.args);
 		VISIT_SEQ(_st, Stmt, _s->V.functionDef.body);
-		if (!symtable_exitBlock(_st))
+		if (!_alifSymtable_exitBlock(_st))
 			return 0;
 		if (ASDL_SEQ_LEN(_s->V.functionDef.typeParams) > 0) {
-			if (!symtable_exitBlock(_st))
+			if (!_alifSymtable_exitBlock(_st))
 				return 0;
 		}
 		break;
@@ -1438,10 +1438,10 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 		}
 
 		VISIT_SEQ(_st, Stmt, _s->V.classDef.body);
-		if (!symtable_exitBlock(_st))
+		if (!_alifSymtable_exitBlock(_st))
 			return 0;
 		if (ASDL_SEQ_LEN(_s->V.classDef.typeParams) > 0) {
-			if (!symtable_exitBlock(_st))
+			if (!_alifSymtable_exitBlock(_st))
 				return 0;
 		}
 		_st->private_ = tmp;
@@ -1471,10 +1471,10 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 			return 0;
 		}
 		VISIT(_st, Expr, _s->V.typeAlias.val);
-		if (!symtable_exitBlock(_st))
+		if (!_alifSymtable_exitBlock(_st))
 			return 0;
 		if (isGeneric) {
-			if (!symtable_exitBlock(_st))
+			if (!_alifSymtable_exitBlock(_st))
 				return 0;
 		}
 		break;
@@ -1654,7 +1654,7 @@ static AlifIntT symtable_visitExpr(AlifSymTable* _st, ExprTy _e) { // 2334
 		}
 		VISIT(_st, Arguments, _e->V.lambda.args);
 		VISIT(_st, Expr, _e->V.lambda.body);
-		if (!symtable_exitBlock(_st))
+		if (!_alifSymtable_exitBlock(_st))
 			return 0;
 		break;
 	case ExprK_::IfExprK:
@@ -1874,7 +1874,7 @@ static AlifIntT symtable_visitAnnotations(AlifSymTable* st,
 	//	st->cur->annotationsUsed = 1;
 	//	VISIT(st, Expr, returns);
 	//}
-	if (!symtable_exitBlock(st)) {
+	if (!_alifSymtable_exitBlock(st)) {
 		return 0;
 	}
 	return 1;
@@ -2007,7 +2007,7 @@ static AlifIntT symtable_handleComprehension(AlifSymTable* st, ExprTy e,
 	}
 
 	if (!symtable_implicitArg(st, 0)) {
-		symtable_exitBlock(st);
+		_alifSymtable_exitBlock(st);
 		return 0;
 	}
 	st->cur->compIterTarget = 1;
@@ -2020,7 +2020,7 @@ static AlifIntT symtable_handleComprehension(AlifSymTable* st, ExprTy e,
 	VISIT(st, Expr, elt);
 	st->cur->generator = is_generator;
 	AlifIntT is_async = st->cur->coroutine and !is_generator;
-	if (!symtable_exitBlock(st)) {
+	if (!_alifSymtable_exitBlock(st)) {
 		return 0;
 	}
 	if (is_async and
