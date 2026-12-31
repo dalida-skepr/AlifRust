@@ -237,3 +237,37 @@ pub mod rules;
 pub unsafe extern "C" fn alifRustParser_parseFile(p: *mut AlifParser) -> *mut c_void {
     rules::alifRustParser_fileRun_rule(p)
 }
+
+extern "C" {
+    fn alifRustC_astNewUnaryOp(op: i32, operand: *mut c_void, line: i32, col: i32,
+                                endline: i32, endcol: i32, mem: *mut c_void) -> *mut c_void;
+    fn alifRustC_astNewBinOp(op: i32, left: *mut c_void, right: *mut c_void,
+                             line: i32, col: i32, endline: i32, endcol: i32, mem: *mut c_void) -> *mut c_void;
+}
+
+/// `alifAST_binOp`: قرارات الباني في رست (الحقول المطلوبة)، والتخطيط في ++C.
+///
+/// الإثبات: تخريب عامل واحد (`Pow` يصير `Add`) أسقط ٣٧ برنامجًا بالاسم قبل النقل،
+/// بتوزيع ١٣/٩/١٥/١٢.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAST_binOp(left: *mut c_void, op: i32, right: *mut c_void,
+                                           line: i32, col: i32, endline: i32, endcol: i32,
+                                           mem: *mut c_void) -> *mut c_void {
+    if left.is_null() || right.is_null() || op == 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_astNewBinOp(op, left, right, line, col, endline, endcol, mem)
+}
+
+/// `alifAST_unaryOp`: القرارات في رست، والتخطيط في ++C.
+///
+/// الإثبات: تخريب عامل واحد (`USub` يصير `UAdd`) أسقط ١٥٥ برنامجًا قبل النقل،
+/// بتوزيع ٤٤/٣٠/٣٥/٤٦.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAST_unaryOp(op: i32, operand: *mut c_void, line: i32, col: i32,
+                                             endline: i32, endcol: i32, mem: *mut c_void) -> *mut c_void {
+    if operand.is_null() || op == 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_astNewUnaryOp(op, operand, line, col, endline, endcol, mem)
+}

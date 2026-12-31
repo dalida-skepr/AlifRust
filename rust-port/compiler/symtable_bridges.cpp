@@ -163,8 +163,6 @@ void alifRustC_steSetCanSeeClassScope(void* _st, int64_t _v) { _alifSymtable_set
 int64_t alifRustC_steCurType(void* _st) { return (int64_t)_alifSymtable_curType((AlifSymTable*)_st); }
 void* alifRustC_idTypeParams(void) { return _alifSymtable_idTypeParams(); }
 void* alifRustC_strTypeParams(void) { return _alifSymtable_strTypeParams(); }
-void* alifRustC_idClassDict(void) { return _alifSymtable_idClassDict(); }
-void alifRustC_decref(void* _o) { _alifSymtable_decref(_o); }
 int64_t alifRustC_symtableScopeError(void* _st, int64_t _cur, void* _name, const void* _loc, int64_t _isGlobal) {
 	return (int64_t)_alifSymtable_scopeError((AlifSymTable*)_st, _cur, (AlifObject*)_name, *(const AlifSourceLocation*)_loc, (AlifIntT)_isGlobal);
 }
@@ -181,11 +179,7 @@ int64_t alifRustC_symtableImportStarError(void* _st, const void* _loc) {
 }
 
 // طبقة وصول visitWithItem.
-void* _alifSymtable_withItemContext(WithItemTy);
-void* _alifSymtable_withItemVars(WithItemTy);
 
-int64_t alifRustC_withItemContext(void* _it) { return (int64_t)(intptr_t)_alifSymtable_withItemContext((WithItemTy)_it); }
-int64_t alifRustC_withItemVars(void* _it) { return (int64_t)(intptr_t)_alifSymtable_withItemVars((WithItemTy)_it); }
 
 // طبقة وصول visitArguments.
 void _alifSymtable_setVarArgs(AlifSymTable*, AlifIntT);
@@ -206,7 +200,6 @@ int64_t alifRustC_argsKwArg(void* _a) { return (int64_t)(intptr_t)_alifSymtable_
 
 // ما ينادي عليه `symtable_visitExpr` ولا جسر له بعد.
 AlifIntT _alifSymtable_addDefCtx(AlifSymTable*, AlifObject*, AlifIntT, AlifSourceLocation, ExprContext_);
-AlifIntT _alifSymtable_visitKeyword(AlifSymTable*, KeywordTy);
 // الكائنات المدموجة ومقارنة UStr تبقى في SymTable.cpp: ALIF_ID/ALIF_STR يحتاجان
 // `strings` و`ALIF_SINGLETON` من ترويسة الإقلاع، و`alifUStr_equalToUTF8` بربط C++.
 void* _alifSymtable_idClass(void);
@@ -220,9 +213,6 @@ int64_t alifRustC_symtableAddDefCtx(void* _st, void* _name, int64_t _flag,
 }
 
 
-int64_t alifRustC_symtableVisitKeyword(void* _st, void* _k) {
-	return (int64_t)_alifSymtable_visitKeyword((AlifSymTable*)_st, (KeywordTy)_k);
-}
 
 // حقلا الوسائط اللذان يزورهما زائر اللامبدا (Arguments غير ممثَّل في مرآة الشجرة).
 void* alifRustC_argumentsDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->defaults; }
@@ -243,7 +233,6 @@ int64_t alifRustC_steIsFunctionLike(void* _st) {
 }
 
 // الكائنان المدموجان: يُعاد عنوان المتغيّر كما تفعل ++C في `&ALIF_ID(__class__)`.
-void* alifRustC_idClass(void) { return _alifSymtable_idClass(); }
 void* alifRustC_strLambda(void) { return _alifSymtable_strLambda(); }
 
 int64_t alifRustC_ustrEqualToUTF8(void* _uStr, const char* _s) {

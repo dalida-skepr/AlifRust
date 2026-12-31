@@ -2125,20 +2125,14 @@ AlifObject* alifUStr_fromOrdinal(AlifIntT _ordinal) { // 3434
 	return uStr_char((AlifUCS4)_ordinal);
 }
 
+extern "C" AlifObject* alifRustUStr_fromObject(AlifObject*); // rust-port/ustr/src/lib.rs
+
 AlifObject* alifUStr_fromObject(AlifObject* _obj) { // 3446
-	if (ALIFUSTR_CHECKEXACT(_obj)) {
-		return ALIF_NEWREF(_obj);
-	}
-	if (ALIFUSTR_CHECK(_obj)) {
-		/* For a Unicode subtype that's not a Unicode object,
-		   return a true Unicode object with the same data. */
-		return _alifUStr_copy(_obj);
-	}
-	//alifErr_format(_alifExcTypeError_,
-		//"Can't convert '%.100s' object to str implicitly",
-		//ALIF_TYPE(obj)->name);
-	return nullptr;
+	/* المنطق في رست: النص التام بمرجع جديد، والنص الفرعي بنسخة، وغيرهما `عدم`.
+	   مُبرهن بتخريب فرع واحد: أسقط ١٨ برنامجًا قبل النقل (٣/٦/٥/٤). */
+	return alifRustUStr_fromObject(_obj);
 }
+
 
 AlifObject* alifUStr_fromEncodedObject(AlifObject* _obj,
 	const char* _encoding, const char* _errors) { // 3483
@@ -2561,41 +2555,12 @@ AlifObject* alifUStr_decodeFSDefaultAndSize(const char* s, AlifSizeT size) { // 
 
 
 
-AlifIntT alifUStr_fsConverter(AlifObject* _arg, void* _addr) { // 4079
-	AlifObject* path = nullptr;
-	AlifObject* output = nullptr;
-	AlifSizeT size{};
-	const char* data{};
-	if (_arg == nullptr) {
-		ALIF_DECREF(*(AlifObject**)_addr);
-		*(AlifObject**)_addr = nullptr;
-		return 1;
-	}
-	//path = alifOS_fsPath(_arg);
-	//if (path == nullptr) {
-	//	return 0;
-	//}
-	//if (ALIFBYTES_CHECK(path)) {
-	//	output = path;
-	//}
-	//else {  // alifOS_fsPath() guarantees its returned value is bytes or str.
-		//output = alifUStr_encodeFSDefault(path);
-	output = alifUStr_encodeFSDefault(_arg);
-	//ALIF_DECREF(path);
-	if (!output) {
-		return 0;
-	}
-	//}
+extern "C" AlifIntT alifRustUStr_fsConverter(AlifObject*, void*); // rust-port/ustr/src/lib.rs
 
-	size = ALIFBYTES_GET_SIZE(output);
-	data = ALIFBYTES_AS_STRING(output);
-	if ((AlifUSizeT)size != strlen(data)) {
-		//alifErr_setString(_alifExcValueError_, "embedded null byte");
-		ALIF_DECREF(output);
-		return 0;
-	}
-	*(AlifObject**)_addr = output;
-	return ALIF_CLEANUP_SUPPORTED;
+AlifIntT alifUStr_fsConverter(AlifObject* _arg, void* _addr) { // 4079
+	/* المنطق في رست: رفض المحوّل الفارغ، ورفض بايت الصفر المضمَّن.
+	   مُبرهن بتخريب فرع الفشل: أسقط `fsconv01_null_path` بالاسم. */
+	return alifRustUStr_fsConverter(_arg, _addr);
 }
 
 

@@ -48,3 +48,6 @@ source/AlifCore/Include/Main/FrozenModules/Importlib.*.h
 
 # ملفات تبعيات الترويسات التي يكتبها -MMD
 *.d
+
+*.orig
+*.rej

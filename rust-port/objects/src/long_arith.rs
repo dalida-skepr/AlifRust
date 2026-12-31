@@ -54,6 +54,7 @@ extern "C" {
     fn alifRustC_objects_raiseDivideByZero() -> AlifIntT;
     fn alifRustC_objects_longIsPositive(a: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_longGetOne() -> *mut c_void;
+    fn alifRustC_objects_decimalConsts(out: *mut u64);
     fn alifRustC_objects_longFromInt64(v: i64) -> *mut c_void;
     fn alifRustLong_numBits(v: *mut c_void) -> i64;
     fn alifRustC_objects_longIsNonNegativeCompact(o: *mut c_void) -> AlifIntT;
@@ -1598,4 +1599,47 @@ pub unsafe extern "C" fn alifRustLongArith_longPow(
 pub unsafe extern "C" fn alifRustLongArith_intBitLength(o: *mut c_void) -> *mut c_void {
     let nbits = alifRustLong_numBits(o);
     alifRustC_objects_longFromInt64(nbits)
+}
+
+/// `long_toDecimalStringInternal`'s digit loop: من أساس 2^30 إلى أساس 10^9 في `scratch`.
+/// يعيد عدد خانات الأساس العشري، أو -1 عند الفشل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longToDecimalDigits(
+    a: *mut c_void,
+    scratch: *mut c_void,
+) -> crate::AlifSizeT {
+    let mut c = [0u64; 2];
+    alifRustC_objects_decimalConsts(c.as_mut_ptr());
+    let dec_base = c[1];
+    if dec_base == 0 || LONG_SHIFT == 0 {
+        return -1;
+    }
+
+    let size_a = alifRustC_objects_longDigitCount(a);
+    let pin = alifRustC_objects_longDigits(a);
+    let pout = alifRustC_objects_longDigits(scratch);
+    let mut size: crate::AlifSizeT = 0;
+
+    let mut i = size_a;
+    while i > 0 {
+        i -= 1;
+        let mut hi: u64 = *pin.offset(i as isize) as u64;
+        let mut j: crate::AlifSizeT = 0;
+        while j < size {
+            let z: u64 = ((*pout.offset(j as isize) as u64) << LONG_SHIFT) | hi;
+            hi = z / dec_base;
+            *pout.offset(j as isize) = (z - hi * dec_base) as u32;
+            j += 1;
+        }
+        while hi != 0 {
+            *pout.offset(size as isize) = (hi % dec_base) as u32;
+            size += 1;
+            hi /= dec_base;
+        }
+    }
+    if size == 0 {
+        *pout = 0;
+        size = 1;
+    }
+    size
 }

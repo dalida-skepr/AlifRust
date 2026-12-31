@@ -1196,6 +1196,15 @@ success:
 #endif /* WITH_ALIFLONG_MODULE */
 
 
+extern "C" void alifRustC_objects_decimalConsts(uint64_t* _out) {
+	_out[0] = ALIFLONG_DECIMAL_SHIFT;
+	_out[1] = (uint64_t)ALIFLONG_DECIMAL_BASE;
+}
+
+/* حلقة تحويل الأرقام إلى أساس 10^9 انتقلت إلى Rust (`alifRustLongArith_longToDecimalDigits`).
+   الشاهد: objnum29_pow (2^200, 2^1000) وmod01_math. */
+extern "C" AlifSizeT alifRustLongArith_longToDecimalDigits(AlifObject* _a, AlifObject* _scratch);
+
 static AlifIntT long_toDecimalStringInternal(AlifObject* _aa,
 	AlifObject** _pOutput, AlifUStrWriter* _writer,
 	AlifBytesWriter* _bytesWriter, char** _bytesStr) { // 2072
@@ -1244,27 +1253,14 @@ static AlifIntT long_toDecimalStringInternal(AlifObject* _aa,
 
 	pin_ = a_->longValue.digit;
 	pOut = scratch->longValue.digit;
-	size = 0;
-	for (i_ = sizeA; --i_ >= 0; ) {
-		digit hi = pin_[i_];
-		for (j_ = 0; j_ < size; j_++) {
-			twodigits z = (twodigits)pOut[j_] << ALIFLONG_SHIFT | hi;
-			hi = (digit)(z / ALIFLONG_DECIMAL_BASE);
-			pOut[j_] = (digit)(z - (twodigits)hi *
-				ALIFLONG_DECIMAL_BASE);
-		}
-		while (hi) {
-			pOut[size++] = hi % ALIFLONG_DECIMAL_BASE;
-			hi /= ALIFLONG_DECIMAL_BASE;
-		}
-		SIGCHECK({
-				ALIF_DECREF(scratch);
-				return -1;
-			});
+	/* حلقة التحويل إلى أساس 10^9 انتقلت إلى Rust: `alifRustLongArith_longToDecimalDigits`.
+	   SIGCHECK في هذه الشجرة مكرون فارغ (النداء إلى alifErr_checkSignals معلَّق في تعريفه)،
+	   فالتكافؤ يقتضي ألا تفحص رست الإشارات هنا أيضًا. */
+	size = alifRustLongArith_longToDecimalDigits(_aa, (AlifObject*)scratch);
+	if (size < 0) {
+		ALIF_DECREF(scratch);
+		return -1;
 	}
-
-	if (size == 0)
-		pOut[size++] = 0;
 
 	strLen = negative + 1 + (size - 1) * ALIFLONG_DECIMAL_SHIFT;
 	tenPow = 10;
