@@ -331,3 +331,74 @@ pub unsafe extern "C" fn alifRustRun_cfgLabelExceptTargets(entry: P) -> c_int {
     alifRustC_cfgMemFree(todo_stack);
     SUCCESS
 }
+
+
+// ── remove_unreachable: حذف الكتل غير الواصلة ────────────────────────────
+extern "C" {
+    fn alifRustC_cfgPredecessors(b: P) -> i32;
+    fn alifRustC_cfgSetPredecessors(b: P, v: i32);
+    fn alifRustC_cfgIncPredecessors(b: P);
+    fn alifRustC_cfgSetIUsed(b: P, v: i32);
+    fn alifRustC_cfgSetExceptHandlerFlag(b: P, v: i32);
+}
+
+/// `remove_unreachable(entry)` — يعدّ السابقين لكل كتلة بمرور من المدخل، ثم
+/// يفرّغ كل كتلة بلا سابق. الكتلة المُفرَّغة تبقى في السلسلة لكن بلا تعليمات.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgRemoveUnreachable(entry: P) -> c_int {
+    let mut b = entry;
+    while !b.is_null() {
+        alifRustC_cfgSetPredecessors(b, 0);
+        b = alifRustC_cfgNext(b);
+    }
+    let stack = alifRustC_cfgMakeStack(entry);
+    if stack.is_null() {
+        return ERROR;
+    }
+    let base = stack as *mut P;
+    let mut sp = base;
+    alifRustC_cfgSetPredecessors(entry, 1);
+    *sp = entry;
+    sp = sp.add(1);
+    alifRustC_cfgSetVisited(entry, 1);
+    while sp > base {
+        sp = sp.sub(1);
+        let bb = *sp;
+        let next = alifRustC_cfgNext(bb);
+        if !next.is_null() && alifRustC_cfgBbHasFallthrough(bb) != 0 {
+            if alifRustC_cfgVisited(next) == 0 {
+                *sp = next;
+                sp = sp.add(1);
+                alifRustC_cfgSetVisited(next, 1);
+            }
+            alifRustC_cfgIncPredecessors(next);
+        }
+        let instr = alifRustC_cfgInstr(bb);
+        let isize_ = alifRustC_cfgInstrSize() as isize;
+        let used = alifRustC_cfgIUsed(bb);
+        let mut i: i32 = 0;
+        while i < used {
+            let inst = instr.offset((i as isize) * isize_);
+            if alifRustC_cfgIsJumpInstr(inst) != 0 || alifRustC_cfgIsBlockPush(inst) != 0 {
+                let target = alifRustC_cfgTarget(inst);
+                if alifRustC_cfgVisited(target) == 0 {
+                    *sp = target;
+                    sp = sp.add(1);
+                    alifRustC_cfgSetVisited(target, 1);
+                }
+                alifRustC_cfgIncPredecessors(target);
+            }
+            i += 1;
+        }
+    }
+    alifRustC_cfgMemFree(stack);
+    let mut b = entry;
+    while !b.is_null() {
+        if alifRustC_cfgPredecessors(b) == 0 {
+            alifRustC_cfgSetIUsed(b, 0);
+            alifRustC_cfgSetExceptHandlerFlag(b, 0);
+        }
+        b = alifRustC_cfgNext(b);
+    }
+    SUCCESS
+}

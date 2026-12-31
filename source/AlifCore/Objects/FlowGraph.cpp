@@ -11,6 +11,7 @@ extern "C" {
 int32_t alifRustRun_cfgStackDepth(void*);
 int32_t alifRustRun_cfgNormalizeJumps(void*);
 int32_t alifRustRun_cfgLabelExceptTargets(void*);
+int32_t alifRustRun_cfgRemoveUnreachable(void*);
 }
 #endif
 
@@ -871,7 +872,8 @@ extern "C" int32_t alifRustC_cfgResumeDepth1Mask(void) { return RESUME_OPARG_DEP
 extern "C" void alifRustC_cfgFreeExceptStack(void* _s) { alifMem_dataFree(_s); }
 
 
-static AlifIntT remove_unreachable(BasicBlock* _entryBlock) { // 995
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT remove_unreachable_cpp(BasicBlock* _entryBlock) { // 995
 	for (BasicBlock* b = _entryBlock; b != nullptr; b = b->next) {
 		b->predecessors = 0;
 	}
@@ -916,6 +918,21 @@ static AlifIntT remove_unreachable(BasicBlock* _entryBlock) { // 995
 	}
 	return SUCCESS;
 }
+#endif
+
+static AlifIntT remove_unreachable(BasicBlock* _entryBlock) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgRemoveUnreachable((void*)_entryBlock);
+#else
+	return remove_unreachable_cpp(_entryBlock);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgPredecessors(void* _b) { return ((BasicBlock*)_b)->predecessors; }
+extern "C" void alifRustC_cfgSetPredecessors(void* _b, int32_t _v) { ((BasicBlock*)_b)->predecessors = _v; }
+extern "C" void alifRustC_cfgIncPredecessors(void* _b) { ((BasicBlock*)_b)->predecessors++; }
+extern "C" void alifRustC_cfgSetIUsed(void* _b, int32_t _v) { ((BasicBlock*)_b)->iused = _v; }
+extern "C" void alifRustC_cfgSetExceptHandlerFlag(void* _b, int32_t _v) { ((BasicBlock*)_b)->exceptHandler = _v; }
 
 static AlifIntT basicBlock_removeRedundantNops(BasicBlock* _bb) { // 1042
 	AlifIntT dest = 0;
