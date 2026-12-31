@@ -1,3 +1,6 @@
+# هذا الشاهد يثبّت عيبًا موروثًا: الأمر 38 (`~`) بلا معالج في ++C، فالقيمة تمرّ كما هي
+# بدل أن تُعكس. البند في عيوب-الـ-C++-الأصلية.md. لو العيب اتصلح، حدّث .expected في
+# نفس الكوميت، وإلا الشاهد يبقى أخضر على سلوك ميت.
 # ~ on a value that is not a folded literal. The C++ has no handler for opcode 38, so
 # the value passes through untouched and the reference prints it unchanged; the port
 # matched that but also closed the stack ref it handed back, so the second print of the
