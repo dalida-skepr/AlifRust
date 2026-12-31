@@ -72,14 +72,14 @@ if [ "$CLEAN" = 1 ]; then
 	echo "build-release: --clean: every object is deleted before building"
 	find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
 	rm -f linuxBuild/build/alif
-rm -f linuxBuild/build/freezemodule
+	rm -f linuxBuild/build/freezemodule
 elif [ -d linuxBuild/build/obj ] && [ -n "$(find linuxBuild/build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
 	echo "build-release: resuming an existing build (pass --clean for a from-zero build)"
 fi
-# الربط لا يعتمد على أرشيفات رست: تغيير الأرشيف وحده يترك الثنائي القديم ويُبلَّغ «نجاح».
-# قيس فعلًا: الأرشيف فيه رموز جديدة بتاريخ 16:17 والثنائي على 16:12. الحذف رخيص (ربط
-# فقط) وواجب في كل بناء، لا مع --clean وحده.
-rm -f linuxBuild/build/alif
+# لا يُحذف الثنائي استباقيًا: الحذف في أول التشغيل يترك الشجرة بلا ثنائي إذا انقطع
+# البناء في النص، ويُقرأ ذلك خطأً كعيب ربط. الحارس هو الذي يمنع قياس ثنائي قديم
+# (scripts/check-stale-objects.sh)، و`make` يعيد الربط وحده لأن الأرشيف والكائنات
+# من متطلبات الهدف. الحذف مطلوب في --clean وحده، لأنه يعني «من الصفر» صراحةً.
 # الرابط لا يكشف التعريف المزدوج في خمسة مسارات تحمل
 # --allow-multiple-definition (آلية *_switch.o تعتمد عليه)، فالفحص سكربت.
 # تقرير لا بوابة: الرمز في ملفين سؤال عن مسار التصريف، ليس عيبًا بذاته.
@@ -110,9 +110,8 @@ if [ "$STAGE" = "all" ] || [ "$STAGE" = "2" ]; then
 fi
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	echo "build-release: stage 3 - link"
-	# الحذف هنا لا في أول السكربت: الربط لا يعتمد على أرشيفات رست، فحذف الثنائي
-	# يجبر إعادة ربط. ووضعه في الأول كان يجعل كل إعادة تشغيل تبدأ من الصفر.
-	rm -f build/alif
+	# لا حذف للثنائي هنا: `make` يعيد الربط لأن الأرشيف والكائنات من متطلبات
+	# الهدف، وحارس التقادم يرفض قياس ثنائي أقدم من أي كائن أو أرشيف.
 	make alif_release $MAKE_FLAGS DEPS="$DEPS_LOCAL" < /dev/null
 fi
 
