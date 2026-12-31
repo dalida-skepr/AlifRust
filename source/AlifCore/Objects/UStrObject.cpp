@@ -1387,34 +1387,34 @@ AlifObject* alifUStr_fromKindAndData(AlifIntT _kind,
 	}
 }
 
+/* ---- جسرا أقصى محرف: الدوال الثلاث ساكنة هنا، والقيمة القصوى تُقرأ من ماكروها ---- */
+
+extern "C" uint32_t alifRustC_ustrMaxCharValue(AlifObject*);
+uint32_t alifRustC_ustrMaxCharValue(AlifObject* _o) {
+	return (uint32_t)ALIFUSTR_MAX_CHAR_VALUE(_o);
+}
+
+extern "C" uint32_t alifRustC_ustrLibFindMaxChar(int32_t, const void*, int64_t, int64_t);
+uint32_t alifRustC_ustrLibFindMaxChar(int32_t _kind, const void* _data, int64_t _start, int64_t _end) {
+	switch (_kind) {
+	case AlifUStrKind_::AlifUStr_1Byte_Kind:
+		return (uint32_t)ucs1Lib_findMaxChar((const AlifUCS1*)_data + _start, (const AlifUCS1*)_data + _end);
+	case AlifUStrKind_::AlifUStr_2Byte_Kind:
+		return (uint32_t)ucs2Lib_findMaxChar((const AlifUCS2*)_data + _start, (const AlifUCS2*)_data + _end);
+	case AlifUStrKind_::AlifUStr_4Byte_Kind:
+		return (uint32_t)ucs4Lib_findMaxChar((const AlifUCS4*)_data + _start, (const AlifUCS4*)_data + _end);
+	default:
+		return 127;
+	}
+}
+
+extern "C" uint32_t alifRustUStr_findMaxChar(AlifObject*, AlifSizeT, AlifSizeT); // rust-port/ustr/src/lib.rs
+
 AlifUCS4 _alifUStr_findMaxChar(AlifObject* _unicode,
 	AlifSizeT _start, AlifSizeT _end) { // 2382
-	AlifIntT kind{};
-	const void* startptr{}, * endptr{};
-
-	if (_start == 0 and _end == ALIFUSTR_GET_LENGTH(_unicode))
-		return ALIFUSTR_MAX_CHAR_VALUE(_unicode);
-
-	if (_start == _end)
-		return 127;
-
-	if (ALIFUSTR_IS_ASCII(_unicode))
-		return 127;
-
-	kind = ALIFUSTR_KIND(_unicode);
-	startptr = ALIFUSTR_DATA(_unicode);
-	endptr = (char*)startptr + _end * kind;
-	startptr = (char*)startptr + _start * kind;
-	switch (kind) {
-	case AlifUStrKind_::AlifUStr_1Byte_Kind:
-		return ucs1Lib_findMaxChar((const AlifUCS1*)startptr, (const AlifUCS1*)endptr);
-	case AlifUStrKind_::AlifUStr_2Byte_Kind:
-		return ucs2Lib_findMaxChar((const AlifUCS2*)startptr, (const AlifUCS2*)endptr);
-	case AlifUStrKind_::AlifUStr_4Byte_Kind:
-		return ucs4Lib_findMaxChar((const AlifUCS4*)startptr, (const AlifUCS4*)endptr);
-	default:
-		ALIF_UNREACHABLE();
-	}
+	/* المنطق في رست: الفروع الثلاثة (النطاق الكامل، الفارغ، ASCII) واختيار المكتبة.
+	   مُبرهن بتخريب فرع النطاق الكامل (نوع ١): أسقط ٨ برامج قبل النقل بتوزيع ٤/٢/٠/٢. */
+	return (AlifUCS4)alifRustUStr_findMaxChar(_unicode, _start, _end);
 }
 
 static void uStr_adjustMaxChar(AlifObject** _pUStr) { // 2393

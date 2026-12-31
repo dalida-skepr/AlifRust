@@ -45,6 +45,8 @@ extern "C" {
     fn alifRustC_ustrEq(a: P, b: P) -> i32;
     fn alifRustC_ustrCompare(a: P, b: P) -> i32;
     fn alifRustC_ustrRichCompareOps(out: *mut i32) -> i32;
+    fn alifRustC_ustrMaxCharValue(o: P) -> u32;
+    fn alifRustC_ustrLibFindMaxChar(kind: i32, data: *const c_void, start: i64, end: i64) -> u32;
     fn alifRustC_ustrData(o: P) -> *const c_void;
     fn alifRustC_ustrDataMut(o: P) -> *mut c_void;
     fn alifRustC_systemError() -> *mut c_void;
@@ -816,6 +818,26 @@ pub unsafe extern "C" fn alifRustUStr_richCompare(left: P, right: P, op: i32) ->
     } else {
         alifRustC_ustrFalse()
     }
+}
+
+/// `_alifUStr_findMaxChar`: النطاق الكامل، ثم الفارغ، ثم ASCII، ثم المكتبة بحسب النوع.
+///
+/// الإثبات: تخريب فرع النطاق الكامل (نوع ١) أسقط ٨ برامج قبل النقل (٤/٢/٠/٢)،
+/// وفرع النطاق الفارغ لم يُسقط شيئًا - فالحكم للفرع لا للدالة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_findMaxChar(u: P, start: i64, end: i64) -> u32 {
+    if start == 0 && end == alifRustC_ustrLen(u) {
+        return alifRustC_ustrMaxCharValue(u);
+    }
+    if start == end {
+        return 127;
+    }
+    if alifRustC_ustrIsAscii(u) != 0 {
+        return 127;
+    }
+    let kind = alifRustC_ustrKind(u);
+    let data = alifRustC_ustrData(u);
+    alifRustC_ustrLibFindMaxChar(kind, data, start, end)
 }
 
 #[no_mangle]
