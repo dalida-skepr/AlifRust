@@ -1,0 +1,14 @@
+# Two failed imports in one process: the second miss used to walk into the import
+# machinery with a tagged None, because POP_JUMP_IF_NOT_NONE compared raw tagged bits
+# instead of the value. Measured after the merge: both builds raise the right class
+# twice and reach the last line.
+# What should fail: the second handler not running, a wrong exception class, or a crash.
+حاول:
+	استورد وحدة_اولى_غائبة
+خلل خطأ_مكتبة_غير_موجودة:
+	اطبع("اول: غائب")
+حاول:
+	استورد وحدة_ثانية_غائبة
+خلل خطأ_مكتبة_غير_موجودة:
+	اطبع("ثاني: غائب")
+اطبع("خلص")

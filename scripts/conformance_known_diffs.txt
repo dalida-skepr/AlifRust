@@ -19,7 +19,6 @@ objargs05_sixteen_keywords  deliberate  gap  # نفس السبب من جهة ا�
 objscope04_global_delete  deliberate  gap  # البورت ينفّذ DELETE_GLOBAL (62) والمرجع لا: المتغير العام يبقى بعد الحذف، وحذف الغائب لا يرفع شيئًا. documents/opcode-gaps.md
 objlist46_starred_unpack  deliberate  gap  # البورت ينفّذ UNPACK_EX (113) والمرجع لا: يطبع <nullptr> أو يسقط. التوقّع هو الخرج الصحيح. documents/opcode-gaps.md
 objargs06_seventy_keywords  deliberate  gap  # ٧٠ كلمة مفتاحية: المرجع لا يملك MAP_ADD فلا يبلغ الربط، والبورت يربطها كلها. documents/opcode-gaps.md
-objmod07_double_failed_import  # PORT BUG, owned by the modules lane (import). Cause measured on main 896e9028: POP_JUMP_IF_NOT_NONE compares raw tagged bits against the None tag (rust-port/eval/src/evalLoop.rs:2277), so a tagged None reads as "not None" and the second failed import walks into Importlib._bootstrap_external with عدم where it expected a module, raising خطأ_صفة instead of خطأ_مكتبة_غير_موجودة. A successful import in the middle does not clear it: fail-then-success is fine, success-then-fail is fine, the break is the second failure in a process, so a program that probes several optional modules dies at the second miss. Not a tolerated difference: when the fix lands the line goes and the known-diff count goes to 0.
 t18_arg_unexpected_keyword  deliberate  decision  # DELIBERATE DIVERGENCE: the reference's fast keyword parser returns failure without setting an exception (28 raises commented out in source/AlifCore/Objects/GetArgs.cpp), so the reference prints the internal "قام بالإرجاع بدون ضبط خطأ" SystemError. The port raises خطأ_نوع naming the unexpected keyword. Fixed in the port at this commit; .expected is the port's output.
 t20_targem_missing_mode  deliberate  decision  # DELIBERATE DIVERGENCE: the reference's fast keyword parser returns failure without setting an exception, so `ترجم("س = 1")` (no filename, no mode) prints the internal "قام بالإرجاع بدون ضبط خطأ" SystemError. The port raises خطأ_نوع naming the missing argument. Same cause as t18; .expected is the port's output.
 objerr06_compile_entry_paths  deliberate  decision  # بعد نقل رفع الاستثناء (b8afd609) صار البورت يرفع خطأ_نوع على ترجم بوسيط واحد، والمرجع ما زال يطبع الخطأ الداخلي. العيب ٣٦ في المرجع قائم. .expected هو خرج البورت.
@@ -29,3 +28,8 @@ t99_hang_big_power deliberate  hang  # hang: ب = 12345678901234567; اطبع(ب
 # عندنا. لكن مسار MAP_ADD كان يحمل عيبًا عندنا في نفس الوقت - تعليم رست الفوري كان يعبر
 # الحد بلا فك - فسقط {س+1} و{س+1: س+2} وخلل*؛ أُصلح في bridges.cpp وcall_handlers.rs،
 # والشواهد imm01-imm04 في الكوربس. الانهيار لم يكن مغطًّى بأي برنامج، ولهذا بقي أخضر.
+#
+# 2026-12-31: objmod07_double_failed_import left this file. The bug it recorded is gone -
+# two failed imports in a row raise the right class twice on both builds (imp01), and the
+# program itself printed two lines on both builds while its .expected held three, so it
+# never demonstrated anything. Removed the line and the program, kept imp01 as the witness.
