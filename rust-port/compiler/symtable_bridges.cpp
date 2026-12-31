@@ -149,8 +149,6 @@ AlifIntT _alifSymtable_curType(AlifSymTable*);
 void* _alifSymtable_idTypeParams(void);
 void* _alifSymtable_strTypeParams(void);
 void* _alifSymtable_idClassDict(void);
-void* _alifSymtable_idAnnotate(void);
-AlifIntT _alifSymtable_getCanSeeClassScope(AlifSymTable*);
 void _alifSymtable_decref(void*);
 AlifIntT _alifSymtable_scopeError(AlifSymTable*, int64_t, AlifObject*, AlifSourceLocation, AlifIntT);
 
@@ -166,8 +164,6 @@ int64_t alifRustC_steCurType(void* _st) { return (int64_t)_alifSymtable_curType(
 void* alifRustC_idTypeParams(void) { return _alifSymtable_idTypeParams(); }
 void* alifRustC_strTypeParams(void) { return _alifSymtable_strTypeParams(); }
 void* alifRustC_idClassDict(void) { return _alifSymtable_idClassDict(); }
-void* alifRustC_idAnnotate(void) { return _alifSymtable_idAnnotate(); }
-int64_t alifRustC_steCanSeeClassScope(void* _st) { return (int64_t)_alifSymtable_getCanSeeClassScope((AlifSymTable*)_st); }
 void alifRustC_decref(void* _o) { _alifSymtable_decref(_o); }
 int64_t alifRustC_symtableScopeError(void* _st, int64_t _cur, void* _name, const void* _loc, int64_t _isGlobal) {
 	return (int64_t)_alifSymtable_scopeError((AlifSymTable*)_st, _cur, (AlifObject*)_name, *(const AlifSourceLocation*)_loc, (AlifIntT)_isGlobal);
