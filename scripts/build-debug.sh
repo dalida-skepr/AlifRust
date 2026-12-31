@@ -23,5 +23,5 @@ rm -f linuxBuild/build/alif linuxBuild/build/freezemodule linuxBuild/build/crash
 cd linuxBuild
 make release USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 \
              USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1 \
-             debugbuild=1
+             debugbuild=1 < /dev/null
 echo "بناء التتبّع جاهز: linuxBuild/build/alif"
