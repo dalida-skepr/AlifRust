@@ -351,3 +351,47 @@ LDFLAGS في `Makefile.in` (بلا مسّ المصدر)، ثم بناء كامل
 
 **الأسطر المحذوفة من ++C: ٤٠٠.** البصمة المرجعية الحالية `5edc878b` (٩٬١٤٠٬٦٧٢ بايت)،
 والبوابة ٩٢٠/٠ من ٩٣٠ بتوزيع ٢٣١/٢٣١/٢٢٩/٢٢٩ على صندوق هادئ.
+
+**الثنائي المقيس:** `364b5313` · **البوابة:** 920 / 0 / 930 (شرائح 231/231/229/229).
+
+## حرارة النداء: قياس على الثنائي (2026-12-31)
+
+**الثنائي المقيس:** `97477823bbb9db1071803ba488d9b256` (الالتزام `5b7b7de3`، بوابة ٩٤٧/٩٥٩، الحجم ٨,٤٠٧,٩١٢ بايت).
+
+**الطريقة:** `objdump -d` على الثنائي كله → ٢١,٠٠٤ حافة نداء بين الدوال. لكل كائن ++C (١٣٢)
+عُدّت النداءات القادمة من **خارج** دواله. ثم لكل كائن بلا نداءات خارجية، بحثٌ عن عنوان رمزه
+داخل بايتات الملف لاكتشاف التسجيل عبر جدول.
+
+**النتيجة:** ١١٢ كائنًا لها نداءات خارجية مباشرة؛ ٢٠ بلا نداءات مباشرة (٥,٩٤٣ سطرًا)؛
+**صفر كائن يُثبت أنه ميت.**
+
+### ترتيب الشغل: حرارة النداء (نداءات خارجية)
+| الكائن | نداءات خارجية | رموز |
+|---|---|---|
+| `AlifCore/Objects/AlifObject.o` | 3,962 | 99 |
+| `AlifCore/Objects/Errors.o` | 1,154 | 37 |
+| `AlifCore/Objects/AlifCompile.o` | 639 | 29 |
+| `AlifCore/Objects/AlifMemory.o` | 571 | 34 |
+| `AlifCore/Objects/AlifMimalloc.o` | 522 | 292 |
+| `AlifCore/Objects/InstructionSequence.o` | 451 | 9 |
+| `AlifCore/Objects/UStrObject.o` | 440 | 108 |
+| `AlifCore/Objects/AlifParserEngine.o` | 336 | 22 |
+| `AlifCore/Objects/DictObject.o` | 299 | 65 |
+| `AlifCore/Objects/LongObject.o` | 253 | 44 |
+| `AlifCore/Objects/TypeObject.o` | 247 | 41 |
+| `AlifCore/Objects/Abstract.o` | 228 | 72 |
+
+### الكائنات بلا نداءات مباشرة (٢٠) - ولماذا ليست ميتة
+١٦ منها عنوان تهيئتها موجود في الملف (جداول `alifInit_*`): `MathModule`, `TimeModule`,
+`_io/_IOModule`, `_RandomModule`, `_CodecsModule`, `FreezeModule`, `Alif/alif.o` (main), وغيرها.
+و٤ رموزها **بيانات** (أنواع وجداول استيراد) وعناوينها في الملف: `RangeObject` (`_alifRangeType_`)،
+`EnumObject` (`_alifEnumType_`)، `Config` (`_alifImportInitTab_`)، `Frozen` (جدولا الاستيراد).
+
+**القاعدة الملزِمة لهذا الملف:** عدّ النداءات يُثبت الحياة ولا يُثبت الموت؛ الإرسال غير المباشر
+(فتحات الأنواع، جداول الطرق، مؤشرات محسوبة) غير مرئي فيه. **رمز `T` في كائن ليس دليل حياة،
+وغياب النداء ليس دليل موت.** لا يُحذف كائن إلا بعد فحص الاثنين: نداء، أو عنوان في جدول.
+
+### المحلّل ++C: حيّ ومقيس
+`rust-port/runtime/src/run.rs` → `alifRustC_runParseAstFromFile` → `alifParser_astFromFile`
+→ `alifParserEngine_runParser` → `alifParserEngine_parse`.
+`_alifParserEngine_runParserFromString` له صفر متصلين: ميت لكن مربوط (الكائن يُربط مباشرةً).
