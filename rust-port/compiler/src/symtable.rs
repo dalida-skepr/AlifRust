@@ -22,7 +22,6 @@ pub type AstNode = c_void;
 extern "C" {
     // مساعدو SymTable (الجسور في rust-port/compiler/symtable_bridges.cpp).
     pub fn alifRustC_symtableExitBlock(st: *mut SymTable) -> i64;
-    pub fn alifRustC_symtableAnalyze(st: *mut SymTable) -> i64;
     pub fn alifRustC_symtableEnterExistingBlock(st: *mut SymTable, ste: *mut c_void) -> i64;
     pub fn alifRustC_symtableLookupScope(st: *mut SymTable, name: *mut c_void) -> i64;
     pub fn alifRustC_symtableAddDef(

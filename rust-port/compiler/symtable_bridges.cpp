@@ -19,10 +19,6 @@ int64_t alifRustC_symtableExitBlock(void* _st) {
 	return (int64_t)_alifSymtable_exitBlock((AlifSymTable*)_st);
 }
 
-int64_t alifRustC_symtableAnalyze(void* _st) {
-	return (int64_t)_alifSymtable_analyze((AlifSymTable*)_st);
-}
-
 int64_t alifRustC_symtableEnterExistingBlock(void* _st, void* _ste) {
 	return (int64_t)_alifSymtable_enterExistingBlock((AlifSymTable*)_st, (AlifSTEntryObject*)_ste);
 }
