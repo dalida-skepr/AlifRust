@@ -252,3 +252,75 @@ pub unsafe fn propertyLayoutMismatch() -> AlifIntT {
     }
     0
 }
+
+// ---- `property_initImpl` (DescrObject.cpp:1835) ----------------------------
+//
+// `xsetref` لا مخزن عادي: التخزين العادي لا يكسر برنامجًا، بل يسرّب كائنًا لكل خاصية
+// تُنشأ. الاسم يقول ذلك عمدًا.
+
+extern "C" {
+    fn alifRustC_descr_xsetref(slot: *mut *mut c_void, value: *mut c_void);
+    fn alifRustC_descr_getOptionalDoc(o: *mut c_void, out: *mut *mut c_void) -> AlifIntT;
+    fn alifRustC_descr_isPropertyType(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_descr_setAttrDoc(o: *mut c_void, doc: *mut c_void) -> AlifIntT;
+    fn alifRustC_descr_errMatchesAttributeError() -> AlifIntT;
+    fn alifRustC_descr_errClear();
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDescr_propertyInitImpl(
+    self_: *mut c_void,
+    fget: *mut c_void,
+    fset: *mut c_void,
+    fdel: *mut c_void,
+    doc: *mut c_void,
+) -> AlifIntT {
+    let p = self_ as *mut AlifPropertyMirror;
+    let none = alifRustC_descr_none();
+    let fget = if fget == none { core::ptr::null_mut() } else { fget };
+    let fset = if fset == none { core::ptr::null_mut() } else { fset };
+    let fdel = if fdel == none { core::ptr::null_mut() } else { fdel };
+
+    alifRustC_descr_xsetref(&mut (*p).propGet, xnewref(fget));
+    alifRustC_descr_xsetref(&mut (*p).propSet, xnewref(fset));
+    alifRustC_descr_xsetref(&mut (*p).propDel, xnewref(fdel));
+    alifRustC_descr_xsetref(&mut (*p).propDoc, core::ptr::null_mut());
+    alifRustC_descr_xsetref(&mut (*p).propName, core::ptr::null_mut());
+
+    (*p).getterDoc = 0;
+    let mut propDoc: *mut c_void = core::ptr::null_mut();
+
+    if !doc.is_null() && doc != none {
+        propDoc = xnewref(doc);
+    } else if !fget.is_null() {
+        let rc = alifRustC_descr_getOptionalDoc(fget, &mut propDoc);
+        if rc < 0 {
+            return rc;
+        }
+        if propDoc == none {
+            propDoc = core::ptr::null_mut();
+            alifRustC_descr_release(none);
+        }
+        if !propDoc.is_null() {
+            (*p).getterDoc = 1;
+        }
+    }
+
+    if alifRustC_descr_isPropertyType(self_) != 0 {
+        alifRustC_descr_xsetref(&mut (*p).propDoc, propDoc);
+    } else {
+        if propDoc.is_null() {
+            propDoc = alifRustC_objects_newref(none);
+        }
+        let err = alifRustC_descr_setAttrDoc(self_, propDoc);
+        alifRustC_descr_release(propDoc);
+        if err < 0 {
+            if (*p).getterDoc == 0 && alifRustC_descr_errMatchesAttributeError() != 0 {
+                alifRustC_descr_errClear();
+                return 0;
+            }
+            return -1;
+        }
+    }
+    0
+}
