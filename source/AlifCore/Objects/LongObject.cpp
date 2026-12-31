@@ -2987,31 +2987,25 @@ static AlifObject* long_rShift1(AlifLongObject* _a,
 	return alifRustLongArith_longRShift1((AlifObject*)_a, _wordShift, (uint32_t)_remShift);
 }
 
+/* `long_rShift` انتقلت إلى Rust: `alifRustLongArith_longRShift` في `long_arith.rs`.
+   الشواهد: objnum27_big_shift، 04_bitwise، op06_bits، objnum21_bit_and_division. */
+extern "C" AlifObject* alifRustLongArith_longRShift(AlifObject* _a, AlifObject* _b);
+
+/* جسور مساعدة لهذه الشريحة. */
+extern "C" AlifIntT alifRustC_objects_longAsInt64(AlifObject* _o, int64_t* _out) {
+	return alifLong_asInt64(_o, _out);
+}
+
+extern "C" AlifIntT alifRustC_objects_exceptionMatchesOverflow() {
+	return alifErr_exceptionMatches(_alifExcOverflowError_);
+}
+
+extern "C" void* alifRustC_objects_rShiftBy(void* _o, int64_t _by) {
+	return (void*)_alifLong_rShift((AlifObject*)_o, _by);
+}
+
 static AlifObject* long_rShift(AlifObject* _a, AlifObject* _b) { // 5294
-	int64_t shiftBy{};
-
-	CHECK_BINOP(_a, _b);
-
-	if (_alifLong_isNegative((AlifLongObject*)_b)) {
-		alifErr_setString(_alifExcValueError_, "عدد الإزاحة سالب");
-		return nullptr;
-	}
-	if (_alifLong_isZero((AlifLongObject*)_a)) {
-		return alifLong_fromLong(0);
-	}
-	if (alifLong_asInt64(_b, &shiftBy) < 0) {
-		if (!alifErr_exceptionMatches(_alifExcOverflowError_)) {
-			return nullptr;
-		}
-		alifErr_clear();
-		if (_alifLong_isNegative((AlifLongObject*)_a)) {
-			return alifLong_fromLong(-1);
-		}
-		else {
-			return alifLong_fromLong(0);
-		}
-	}
-	return _alifLong_rShift(_a, shiftBy);
+	return alifRustLongArith_longRShift(_a, _b);
 }
 
 AlifObject* _alifLong_rShift(AlifObject* _a, int64_t _shiftBy) { // 5324
