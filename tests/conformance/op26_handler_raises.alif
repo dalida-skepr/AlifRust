@@ -1,0 +1,9 @@
+# An exception raised inside a handler while another is being handled: both values stay
+# reachable in their own handlers.
+حاول:
+	اطلق خطأ_قيمة("ا")
+خلل خطأ_قيمة ك خ:
+	حاول:
+		اطلق خطأ_نوع("ب")
+	خلل خطأ_نوع ك خ2:
+		اطبع("متداخل:", نص(خ), نص(خ2))

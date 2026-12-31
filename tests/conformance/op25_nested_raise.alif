@@ -1,0 +1,10 @@
+# A raise inside an inner handler, caught by the outer one, carrying a computed int first
+# and a text second: the exception value must survive the hand-off.
+حاول:
+	حاول:
+		اطلق خطأ_قيمة(2+1)
+	خلل خطأ_قيمة ك خ:
+		اطبع("داخلي:", نص(خ))
+		اطلق خطأ_نوع("ثاني")
+خلل خطأ_نوع ك خ2:
+	اطبع("خارجي:", نص(خ2))
