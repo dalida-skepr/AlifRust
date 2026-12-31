@@ -1,0 +1,9 @@
+# A list literal whose elements are computed, then read deeply: the elements are used
+# in arithmetic and printed, so a bogus pointer that only survives because nothing
+# dereferenced it would show up here rather than pass silently.
+# What should fail: a wrong element, a crash on the second read, or a value that is
+# not 3 and 30.
+س = 2
+ل = [س+1, س+2]
+اطبع(ل)
+اطبع(ل[0], ل[0]*10)

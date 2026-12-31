@@ -1,0 +1,9 @@
+# A dict literal whose key and value are computed, so BUILD_MAP receives tagged small
+# ints. The port passed the raw bit pattern to _alifDict_fromItems and died (139);
+# the reference printed {3: 4}. Fixed in bridges.cpp: stack slots are unboxed at the
+# boundary and an immediate is closed as the no-reference it is.
+# What should fail: a crash, a missing key, or a value that is not 4.
+س = 2
+ب = {س+1: س+2}
+اطبع(ب)
+اطبع(ب[3])

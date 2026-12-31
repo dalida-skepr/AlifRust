@@ -13,7 +13,7 @@
 objslic31_variable_step_strings  deliberate  # DELIBERATE DIVERGENCE, not a port bug: the reference builds the three-part slice with None where the variable step was and raises خطأ_نوع; the port passes the value and slices. .expected is the port's output.
 objslic32_variable_negative_step  deliberate  # DELIBERATE DIVERGENCE, same cause: a variable negative step, on strings and on a list. The reference raises خطأ_نوع; the port produces the slice. .expected is the port's output.
 objslic33_variable_bounds_and_step  deliberate  # DELIBERATE DIVERGENCE, same cause, with both bounds and step coming from variables, including a negative step whose start is above its stop (empty result). The reference raises خطأ_نوع; the port is correct. .expected is the port's output.
-objdict10_sixteen_entries  deliberate  # البورت ينفّذ MAP_ADD؛ المرجع لا. المرجع مكسور عند ≥١٦ عنصرًا: القاموس لا يُبنى ويحلّ عدد صحيح محلّه. documents/opcode-gaps.md
+objdict10_sixteen_entries  deliberate  # البورت ينفّذ MAP_ADD؛ المرجع لا (المرجع هو المكسور هنا). المرجع مكسور عند ≥١٦ عنصرًا: القاموس لا يُبنى ويحلّ عدد صحيح محلّه. documents/opcode-gaps.md
 objargs05_sixteen_keywords  deliberate  # نفس السبب من جهة النداء: ١٦ كلمة مفتاحية تُبنى بـMAP_ADD، فالمرجع يرفع «الكائن 'نص' غير قابل للإستدعاء» والبورت يربطها. documents/opcode-gaps.md
 210_dict_comprehension  deliberate  # MAP_ADD ينفّذه البورت ولا ينفّذه المرجع، فالفهم يعمل هنا ويسقط المرجع بـSIGSEGV. خرج من known_crashes.txt يوم نُقل MAP_ADD. documents/opcode-gaps.md
 objscope04_global_delete  deliberate  # البورت ينفّذ DELETE_GLOBAL (62) والمرجع لا: المتغير العام يبقى بعد الحذف، وحذف الغائب لا يرفع شيئًا. documents/opcode-gaps.md
@@ -24,3 +24,8 @@ t18_arg_unexpected_keyword  deliberate  # DELIBERATE DIVERGENCE: the reference's
 t20_targem_missing_mode  deliberate  # DELIBERATE DIVERGENCE: the reference's fast keyword parser returns failure without setting an exception, so `ترجم("س = 1")` (no filename, no mode) prints the internal "قام بالإرجاع بدون ضبط خطأ" SystemError. The port raises خطأ_نوع naming the missing argument. Same cause as t18; .expected is the port's output.
 objerr06_compile_entry_paths  deliberate  # بعد نقل رفع الاستثناء (b8afd609) صار البورت يرفع خطأ_نوع على ترجم بوسيط واحد، والمرجع ما زال يطبع الخطأ الداخلي. العيب ٣٦ في المرجع قائم. .expected هو خرج البورت.
 t99_hang_big_power deliberate  # hang: ب = 12345678901234567; اطبع(ب ^ 1099511627776) never finishes on either build (rc=124 at 120s). The .expected holds only the line printed before the call, by design.
+#
+# مراجعة 2026-12-31: أسطر MAP_ADD الأربعة تصف عيبًا في المرجع (لا كتلة عنده)، لا عيبًا
+# عندنا. لكن مسار MAP_ADD كان يحمل عيبًا عندنا في نفس الوقت - تعليم رست الفوري كان يعبر
+# الحد بلا فك - فسقط {س+1} و{س+1: س+2} وخلل*؛ أُصلح في bridges.cpp وcall_handlers.rs،
+# والشواهد imm01-imm04 في الكوربس. الانهيار لم يكن مغطًّى بأي برنامج، ولهذا بقي أخضر.

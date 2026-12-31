@@ -229,6 +229,12 @@ pub unsafe fn call_kw(st: &mut LoopState) -> Flow {
     // positional count and the names tuple separately, exactly as the C++ does.
     let positional_args = total_args - alifRustC_eval_kwCount(names_ref.asObjectBorrow());
 
+    // The positional path boxes its slots before they cross; this one did not, so a
+    // keyword argument whose value was computed (`ع(أ=س+1)`) arrived in the callee's
+    // frame setup as a tagged immediate and the process died there - with the callee
+    // ignoring the argument entirely.
+    crate::evalLoop::boxSlotsInPlace(args, total_args);
+
     let mut new_frame = core::ptr::null_mut();
     (*frame).stackPointer = original_sp;
     // The bridge takes the TOTAL count and subtracts the keyword names itself,

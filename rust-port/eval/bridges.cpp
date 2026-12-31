@@ -38,6 +38,39 @@ typedef SSIZE_T ssize_t;
 #include "AlifCore_List.h"
 #include "AlifCore_Tuple.h"
 #include "AlifCore_Dict.h"
+
+// A Rust stack slot can hold a tagged small int (evalLoop.rs: tag 0b010, mask 0b111,
+// value in the top 61 bits). It is not an AlifObject*: the generic stack-ref macros
+// mask only the C++ deferred bit, so an immediate reaches the callee as a bogus
+// pointer and dies on the first hash or dereference. BUILD_MAP and BUILD_SET did
+// exactly that - `{"ا": س+1}` and `{س+1}` died with SIGSEGV (139) while the reference
+// ran them - and the same value in a keyword argument killed `ع(أ=س+1)` through the
+// kwargs dict. Every conversion of a stack slot in this file goes through here.
+#define ALIF_RUST_IMMEDIATE_TAG ((uintptr_t)0b010)
+#define ALIF_RUST_IMMEDIATE_MASK ((uintptr_t)0b111)
+
+// Closing a slot: an immediate holds no reference at all, and ALIFSTACKREF_CLOSE
+// masks only the deferred bit, so closing one would decref a bogus pointer - the
+// other half of the same crash.
+static inline void alifRustStackRefClose(AlifStackRef _ref) {
+	if ((_ref.bits & ALIF_RUST_IMMEDIATE_MASK) == ALIF_RUST_IMMEDIATE_TAG) {
+		return;
+	}
+	ALIFSTACKREF_CLOSE(_ref);
+}
+
+// A strong reference for every slot: a new reference for a tagged immediate, an
+// incref for a real object. The caller decrefs each one, which is what lets the
+// immediates be boxed here instead of in each caller.
+static inline AlifObject* alifRustStackRefStrong(AlifStackRef _ref) {
+	if ((_ref.bits & ALIF_RUST_IMMEDIATE_MASK) == ALIF_RUST_IMMEDIATE_TAG) {
+		return alifLong_fromLongLong((long long)(((intptr_t)_ref.bits) >> 3));
+	}
+	AlifObject* o = alifStackRef_asAlifObjectBorrow(_ref);
+	ALIF_INCREF(o);
+	return o;
+}
+
 #include "AlifCore_Long.h"
 #include "AlifCore_Memory.h"
 
@@ -652,16 +685,36 @@ extern "C" void* alifRustC_eval_callVector(
         if (caller != nullptr) caller->stackPointer = saved_sp;
         return nullptr;
     }
-    STACKREFS_TO_ALIFOBJECTS(args, total_args, argsObj);
-    if (!CONVERSION_FAILED(argsObj) && rustTrace()) {
+    // Not STACKREFS_TO_ALIFOBJECTS: that macro masks only the C++ deferred bit, so a
+    // Rust tagged immediate reaches vectorcall as a bogus pointer. A keyword argument
+    // whose value is computed (`ع(أ=س+1)`) died here even when the callee ignored it.
+    AlifObject* argsTemp[MAX_STACKREF_SCRATCH + 1]{};
+    bool argsHeap = total_args > MAX_STACKREF_SCRATCH;
+    AlifObject** argsRaw = nullptr;
+    AlifObject** argsObj = argsTemp + 1;
+    if (argsHeap) {
+        argsRaw = (AlifObject**)alifMem_dataAlloc(((size_t)total_args + 1) * sizeof(AlifObject*));
+        if (argsRaw == nullptr) {
+            if (caller != nullptr) caller->stackPointer = saved_sp;
+            return nullptr;
+        }
+        argsObj = argsRaw + 1;
+    }
+    for (int i = 0; i < total_args; i++) {
+        argsObj[i] = alifRustStackRefStrong(args[i]);
+    }
+    if (rustTrace()) {
         int cnull = 0;
         for (int i = 0; i < total_args; i++) if (argsObj[i] == nullptr) cnull++;
         fprintf(stderr, "[callVector] converted nulls=%d total=%d arr=%p\n", cnull, total_args, (void*)argsObj);
     }
-    if (!CONVERSION_FAILED(argsObj)) {
-        result = alifObject_vectorCall((AlifObject*)callable, argsObj,
-            total_args | ALIF_VECTORCALL_ARGUMENTS_OFFSET, (AlifObject*)kw_names);
-        STACKREFS_TO_ALIFOBJECTS_CLEANUP(argsObj);
+    result = alifObject_vectorCall((AlifObject*)callable, argsObj,
+        total_args | ALIF_VECTORCALL_ARGUMENTS_OFFSET, (AlifObject*)kw_names);
+    for (int i = 0; i < total_args; i++) {
+        ALIF_DECREF(argsObj[i]);
+    }
+    if (argsHeap) {
+        alifMem_dataFree(argsRaw);
     }
     if (rustTrace())
         fprintf(stderr, "[callVector] exit res=%p\n", (void*)result);
@@ -782,17 +835,27 @@ extern "C" int alifRustC_eval_emptyLocalsError(AlifThread* _thread) {
 
 // BUILD_STRING: the stack-ref to object-array conversion has no Rust form.
 extern "C" void* alifRustC_eval_buildString(AlifStackRef* _pieces, int _n) {
-	STACKREFS_TO_ALIFOBJECTS(_pieces, _n, piecesO);
-	if (CONVERSION_FAILED(piecesO)) {
+	AlifObject* scratch[MAX_STACKREF_SCRATCH]{};
+	AlifObject** piecesO = _n <= MAX_STACKREF_SCRATCH
+		? scratch : (AlifObject**)alifMem_dataAlloc((size_t)_n * sizeof(AlifObject*));
+	if (piecesO == nullptr) {
 		for (AlifIntT i = _n; --i >= 0;) {
-			ALIFSTACKREF_CLOSE(_pieces[i]);
+			alifRustStackRefClose(_pieces[i]);
 		}
 		return nullptr;
 	}
+	for (AlifIntT i = 0; i < _n; i++) {
+		piecesO[i] = alifRustStackRefStrong(_pieces[i]);
+	}
 	AlifObject* strO = alifUStr_joinArray(&ALIF_STR(Empty), piecesO, _n);
-	STACKREFS_TO_ALIFOBJECTS_CLEANUP(piecesO);
+	for (AlifIntT i = 0; i < _n; i++) {
+		ALIF_DECREF(piecesO[i]);
+	}
+	if (piecesO != scratch) {
+		alifMem_dataFree(piecesO);
+	}
 	for (AlifIntT i = _n; --i >= 0;) {
-		ALIFSTACKREF_CLOSE(_pieces[i]);
+		alifRustStackRefClose(_pieces[i]);
 	}
 	return (void*)strO;
 }
@@ -850,17 +913,28 @@ extern "C" void alifRustC_eval_cellSetTakeRef(void* _cell, size_t _vBits) {
 }
 
 extern "C" void* alifRustC_eval_buildMap(AlifStackRef* _values, int _n) {
-	STACKREFS_TO_ALIFOBJECTS(_values, _n * 2, valuesObj);
-	if (CONVERSION_FAILED(valuesObj)) {
-		for (AlifIntT i = _n * 2; --i >= 0;) {
-			ALIFSTACKREF_CLOSE(_values[i]);
+	AlifIntT total = _n * 2;
+	AlifObject* scratch[2 * MAX_STACKREF_SCRATCH]{};
+	AlifObject** valuesObj = total <= 2 * MAX_STACKREF_SCRATCH
+		? scratch : (AlifObject**)alifMem_dataAlloc((size_t)total * sizeof(AlifObject*));
+	if (valuesObj == nullptr) {
+		for (AlifIntT i = total; --i >= 0;) {
+			alifRustStackRefClose(_values[i]);
 		}
 		return nullptr;
 	}
+	for (AlifIntT i = 0; i < total; i++) {
+		valuesObj[i] = alifRustStackRefStrong(_values[i]);
+	}
 	AlifObject* mapObj = _alifDict_fromItems(valuesObj, 2, valuesObj + 1, 2, _n);
-	STACKREFS_TO_ALIFOBJECTS_CLEANUP(valuesObj);
-	for (AlifIntT i = _n * 2; --i >= 0;) {
-		ALIFSTACKREF_CLOSE(_values[i]);
+	for (AlifIntT i = 0; i < total; i++) {
+		ALIF_DECREF(valuesObj[i]);
+	}
+	if (valuesObj != scratch) {
+		alifMem_dataFree(valuesObj);
+	}
+	for (AlifIntT i = total; --i >= 0;) {
+		alifRustStackRefClose(_values[i]);
 	}
 	return (void*)mapObj;
 }
@@ -869,16 +943,18 @@ extern "C" void* alifRustC_eval_buildSet(AlifStackRef* _values, int _n) {
 	AlifObject* setObj = alifSet_new(nullptr);
 	if (setObj == nullptr) {
 		for (AlifIntT i = _n; --i >= 0;) {
-			ALIFSTACKREF_CLOSE(_values[i]);
+			alifRustStackRefClose(_values[i]);
 		}
 		return nullptr;
 	}
 	AlifIntT err = 0;
 	for (AlifIntT i = 0; i < _n; i++) {
 		if (err == 0) {
-			err = alifSet_add(setObj, alifStackRef_asAlifObjectBorrow(_values[i]));
+			AlifObject* item = alifRustStackRefStrong(_values[i]);
+			err = alifSet_add(setObj, item);
+			ALIF_DECREF(item);
 		}
-		ALIFSTACKREF_CLOSE(_values[i]);
+		alifRustStackRefClose(_values[i]);
 	}
 	if (err != 0) {
 		ALIF_DECREF(setObj);

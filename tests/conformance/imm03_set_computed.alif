@@ -1,0 +1,7 @@
+# A set literal whose elements are computed: BUILD_SET had the same boundary bug as
+# BUILD_MAP - the immediate reached alifSet_add as a pointer and the hash died (139).
+# What should fail: a crash, a missing element, or a set that prints anything but {3, 4}.
+س = 2
+م = {س+1, س+2}
+اطبع(م)
+اطبع(3 في م, 9 في م)

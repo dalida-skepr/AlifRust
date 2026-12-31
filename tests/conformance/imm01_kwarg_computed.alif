@@ -1,0 +1,10 @@
+# A keyword argument whose value is computed, so the slot holds a tagged small int
+# rather than an object. The port used to hand that bit pattern to the callee's frame
+# setup as an AlifObject* and die with SIGSEGV (139) - even when the callee ignored
+# the argument - while the reference printed 6. Fixed in call_handlers.rs (CALL_KW now
+# boxes its slots the way the positional path already did).
+# What should fail: a computed keyword value that crashes, or prints anything but 6.
+دالة ع(أ):
+	ارجع أ
+س = 2
+اطبع(ع(أ=س*3))
