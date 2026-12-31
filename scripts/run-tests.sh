@@ -372,9 +372,17 @@ if [ "$knowndiff" -gt 0 ]; then
 fi
 # عدد الانحرافات المعلنة عن المرجع: رقم «ناجح/مقام» بلا هذا العدد يُقرأ «كله مطابق
 # للمرجع»، والحقيقة أن بعض التوقّعات خرج البورت لا خرج المرجع. المصدر الوحيد للملف.
-DECLARED=$(grep -c 'deliberate' scripts/conformance_known_diffs.txt 2>/dev/null || true)
+# العدّ من عمود التصنيف لا من كلمة 'deliberate' وحدها: سطر التعليق في رأس الملف يحمل
+# الكلمة، فكان العدّ يزيد واحدًا عن الحقيقة (١٥ بدل ١٤).
+DECLARED=$(grep -cE '^[a-zA-Z0-9_]+ +deliberate +' scripts/conformance_known_diffs.txt 2>/dev/null || true)
+DECL_GAP=$(grep -cE '^[a-zA-Z0-9_]+ +deliberate +gap' scripts/conformance_known_diffs.txt 2>/dev/null || true)
+DECL_DEC=$(grep -cE '^[a-zA-Z0-9_]+ +deliberate +decision' scripts/conformance_known_diffs.txt 2>/dev/null || true)
+DECL_HANG=$(grep -cE '^[a-zA-Z0-9_]+ +deliberate +hang' scripts/conformance_known_diffs.txt 2>/dev/null || true)
 printf "[%s] declared divergences: %s deliberate line(s) in conformance_known_diffs.txt - their .expected is the port's output, not the reference's\n" \
   "$LABEL" "${DECLARED:-0}"
+# التمييز اللي يهم القارئ: فجوة قدرة في المرجع ليست قرارًا منّا، والاثنان يُعدّان انحرافًا.
+printf "[%s]   of which: %s reference capability gap(s) · %s port decision(s) · %s hang(s) by design\n" \
+  "$LABEL" "${DECL_GAP:-0}" "${DECL_DEC:-0}" "${DECL_HANG:-0}"
 if [ "$known" -gt 0 ]; then
     echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; the reference crashes too, this number can only go down"
 fi
