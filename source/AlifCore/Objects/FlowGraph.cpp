@@ -6,6 +6,12 @@
 #include "AlifCore_OpcodeUtils.h"
 #include "AlifCore_OpcodeMetaData.h"
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_cfgStackDepth(void*);
+}
+#endif
+
 
  // 13
 #undef SUCCESS
@@ -588,7 +594,8 @@ ALIF_LOCAL_INLINE(AlifIntT) stackDepth_push(BasicBlock*** _sp,
 
 
 
-static AlifIntT calculate_stackDepth(CFGBuilder* _g) { // 803
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT calculate_stackDepth_cpp(CFGBuilder* _g) { // 803
 	BasicBlock* entryBlock = _g->entryBlock;
 	for (BasicBlock* b = entryBlock; b != nullptr; b = b->next) {
 		b->startDepth = INT_MIN;
@@ -661,6 +668,45 @@ static AlifIntT calculate_stackDepth(CFGBuilder* _g) { // 803
 error:
 	alifMem_dataFree(stack);
 	return stackDepth;
+}
+#endif
+
+static AlifIntT calculate_stackDepth(CFGBuilder* _g) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgStackDepth((void*)_g);
+#else
+	return calculate_stackDepth_cpp(_g);
+#endif
+}
+
+/* جسور رست: وصول لحقول كتلة/تعليمة، ودوال مساعدة محلية في هذا الملف. */
+extern "C" void* alifRustC_cfgEntryBlock(void* _g) { return (void*)((CFGBuilder*)_g)->entryBlock; }
+extern "C" void* alifRustC_cfgNext(void* _b) { return (void*)((BasicBlock*)_b)->next; }
+extern "C" int32_t alifRustC_cfgIUsed(void* _b) { return ((BasicBlock*)_b)->iused; }
+extern "C" void* alifRustC_cfgInstr(void* _b) { return (void*)((BasicBlock*)_b)->instr; }
+extern "C" int32_t alifRustC_cfgStartDepth(void* _b) { return ((BasicBlock*)_b)->startDepth; }
+extern "C" void alifRustC_cfgSetStartDepth(void* _b, int32_t _d) { ((BasicBlock*)_b)->startDepth = _d; }
+extern "C" int32_t alifRustC_cfgOpcode(void* _i) { return ((CFGInstr*)_i)->opcode; }
+extern "C" int32_t alifRustC_cfgOparg(void* _i) { return ((CFGInstr*)_i)->oparg; }
+extern "C" void* alifRustC_cfgTarget(void* _i) { return (void*)((CFGInstr*)_i)->target; }
+extern "C" int32_t alifRustC_cfgInstrSize(void) { return (int32_t)sizeof(CFGInstr); }
+extern "C" int32_t alifRustC_cfgStackEffect(int32_t _op, int32_t _arg, int32_t _jump) {
+	return stack_effect(_op, _arg, _jump);
+}
+extern "C" int32_t alifRustC_cfgInvalidEffect(void) { return ALIF_INVALID_STACK_EFFECT; }
+extern "C" int32_t alifRustC_cfgHasTarget(int32_t _op) { return HAS_TARGET(_op) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgIsUncondJump(int32_t _op) { return IS_UNCONDITIONAL_JUMP_OPCODE(_op) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgIsScopeExit(int32_t _op) { return IS_SCOPE_EXIT_OPCODE(_op) ? 1 : 0; }
+extern "C" void* alifRustC_cfgMakeStack(void* _entry) { return (void*)makeCFG_traversalStack((BasicBlock*)_entry); }
+extern "C" int32_t alifRustC_cfgStackPush(void** _sp, void* _b, int32_t _d) {
+	return stackDepth_push((BasicBlock***)_sp, (BasicBlock*)_b, _d);
+}
+extern "C" void alifRustC_cfgMemFree(void* _p) { alifMem_dataFree(_p); }
+extern "C" void alifRustC_cfgErrEffect(int32_t _op, int32_t _arg) {
+	alifErr_format(_alifExcSystemError_, "تأثير المراكم غير مناسب الرمز=%d, المعامل=%i", _op, _arg);
+}
+extern "C" void alifRustC_cfgErrDepth(void) {
+	alifErr_format(_alifExcValueError_, "مخطط التحكم بالتدفق غير صحيح , قيمة المكدس منخفضة");
 }
 
 

@@ -11,6 +11,7 @@ mod descr;
 mod layout;
 mod method;
 mod astopt;
+mod flowgraph;
 pub use layout::*;
 
 mod range;
