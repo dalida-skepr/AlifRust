@@ -1,3 +1,9 @@
+# DEFECT-PIN — a gap in the language, not in the port. Both builds print the same thing.
+# The class below defines __eq__ with its LATIN name. The dunder map has no Latin names and no
+# Arabic name for comparison at all (__مقارنة__ does not exist), so == on instances always falls
+# back to identity. This program therefore pins IDENTITY semantics, not an override: no sabotage
+# of the comparison path can move it, because the language cannot reach that path.
+# What should fail: an identity that reads as equality, or an equality that reads as identity.
 صنف ع:
 	دالة __تهيئة__(ذ، ق):
 		ذ.ق = ق

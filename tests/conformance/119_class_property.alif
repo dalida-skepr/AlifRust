@@ -1,8 +1,16 @@
+# A property: the decorator @خاصية turns a method into an attribute whose read calls it.
+# The earlier version of this program wrote خاصية on its own line WITHOUT @, so the method stayed
+# an ordinary method and س.قيمة printed a property object (<كائن صفة في <addr>>) - the program was
+# green while testing nothing, and a sabotage of the property path could not have moved it.
+# What should fail: an attribute that returns the method instead of calling it, a setter that does
+# not run, or a value that does not come from the getter.
 صنف ص:
 	دالة __تهيئة__(هذا):
-		هذا._قيمة = 1
-	خاصية
+		هذا._ق = 1
+	@خاصية
 	دالة قيمة(هذا):
-		ارجع هذا._قيمة
+		ارجع هذا._ق
 س = ص()
-اطبع(س.قيمة)
+اطبع("قيمة:", س.قيمة)
+س._ق = 7
+اطبع("بعد التغيير:", س.قيمة)

@@ -1,3 +1,6 @@
+# ERROR-EXPECTED (DEFECT-PIN): __init__ is a LATIN name; the dunder map has __تهيئة__ and no
+# Latin names, so this class has no constructor and the object prints its default repr. The
+# program pins that the Latin name is ignored, not that construction works.
 صنف ش:
 	دالة __init__(هذا):
 		ارجع هذا
