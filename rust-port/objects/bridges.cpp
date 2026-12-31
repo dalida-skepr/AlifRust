@@ -86,6 +86,12 @@ extern "C" {
 	}
 
 	// Borrowed, deliberately: the C++ returned the singleton without a reference.
+
+	// tuple_concat's error needs the type name, which lives behind a macro.
+	void alifRustC_objects_tupleConcatError(AlifObject* _o) {
+		alifErr_format(_alifExcTypeError_,
+			"يمكن جمع مترابطة فقط (وليس \"%.200s\") لمترابطة", ALIF_TYPE(_o)->name);
+	}
 	AlifObject* alifRustC_objects_tupleEmpty() {
 		return (AlifObject*)&ALIF_SINGLETON(tupleEmpty);
 	}
@@ -776,4 +782,14 @@ extern "C" void alifRustObjects_dealloc(void* _o) {
 
 extern "C" void alifRustObjects_queueObject(void* _o) {
 	alifBRC_queueObject((AlifObject*)_o);
+}
+
+// ---- bytes: comparison needs the type test, the payload, and the singletons -----
+
+extern "C" {
+	AlifIntT alifRustC_objects_isBytes(AlifObject* _o) { return ALIFBYTES_CHECK(_o) ? 1 : 0; }
+	char* alifRustC_objects_bytesVal(AlifObject* _o) { return ((AlifBytesObject*)_o)->val; }
+	AlifSizeT alifRustC_objects_bytesSize(AlifObject* _o) { return ALIF_SIZE(_o); }
+	AlifObject* alifRustC_objects_boolFromLong(AlifIntT _v) { return alifBool_fromLong(_v); }
+	AlifObject* alifRustC_objects_notImplemented() { return ALIF_NOTIMPLEMENTED; }
 }

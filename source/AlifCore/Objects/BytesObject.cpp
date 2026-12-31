@@ -22,6 +22,7 @@
 // tempted to tidy (the empty singleton comes back borrowed, _useCalloc is not calloc,
 // and minSize is assigned even after a failed resize).
 extern "C" {
+	AlifObject* alifRustObjects_bytesRichCompare(AlifObject*, AlifObject*, AlifIntT);
 	AlifObject* alifRustObjects_bytesFromSize(AlifSizeT, AlifIntT);
 	AlifObject* alifRustObjects_bytesFromStringAndSize(const char*, AlifSizeT);
 	AlifObject* alifRustObjects_bytesFromString(const char*);
@@ -307,64 +308,8 @@ static AlifIntT bytes_compareEq(AlifBytesObject* _a,
 
 static AlifObject* bytes_richCompare(AlifObject* _aa,
 	AlifObject* _bb, AlifIntT _op) { // 1533
-	/* Make sure both arguments are strings. */
-	if (!(ALIFBYTES_CHECK(_aa) and ALIFBYTES_CHECK(_bb))) {
-		if (_alif_getConfig()->bytesWarning and (_op == ALIF_EQ or _op == ALIF_NE)) {
-			if (ALIFUSTR_CHECK(_aa) or ALIFUSTR_CHECK(_bb)) {
-				//if (alifErr_warnEx(_alifExcBytesWarning_,
-				//	"Comparison between bytes and string", 1))
-				//	return nullptr;
-			}
-			if (ALIFLONG_CHECK(_aa) or ALIFLONG_CHECK(_bb)) {
-				//if (alifErr_warnEx(_alifExcBytesWarning_,
-				//	"Comparison between bytes and int", 1))
-				//	return nullptr;
-			}
-		}
-		ALIF_RETURN_NOTIMPLEMENTED;
-	}
-
-	AlifBytesObject* a = ALIFBYTES_CAST(_aa);
-	AlifBytesObject* b = ALIFBYTES_CAST(_bb);
-	if (a == b) {
-		switch (_op) {
-		case ALIF_EQ:
-		case ALIF_LE:
-		case ALIF_GE:
-			/* a byte string is equal to itself */
-			ALIF_RETURN_TRUE;
-		case ALIF_NE:
-		case ALIF_LT:
-		case ALIF_GT:
-			ALIF_RETURN_FALSE;
-		default:
-			//alifErr_badArgument();
-			return nullptr;
-		}
-	}
-	else if (_op == ALIF_EQ or _op == ALIF_NE) {
-		AlifIntT eq = bytes_compareEq(a, b);
-		eq ^= (_op == ALIF_NE);
-		return alifBool_fromLong(eq);
-	}
-	else {
-		AlifSizeT lenA = ALIF_SIZE(a);
-		AlifSizeT lenB = ALIF_SIZE(b);
-		AlifSizeT min_len = ALIF_MIN(lenA, lenB);
-		int c;
-		if (min_len > 0) {
-			c = ALIF_CHARMASK(*a->val) - ALIF_CHARMASK(*b->val);
-			if (c == 0)
-				c = memcmp(a->val, b->val, min_len);
-		}
-		else {
-			c = 0;
-		}
-		if (c != 0) {
-			ALIF_RETURN_RICHCOMPARE(c, 0, _op);
-		}
-		ALIF_RETURN_RICHCOMPARE(lenA, lenB, _op);
-	}
+	// شوّاظ إلى alifRustObjects_bytesRichCompare (رست).
+	return alifRustObjects_bytesRichCompare(_aa, _bb, _op);
 }
 
 

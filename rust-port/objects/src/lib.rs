@@ -2930,3 +2930,141 @@ pub unsafe extern "C" fn alifRustObjects_mergeZeroLocalRefcount(obj: *mut c_void
         alifRustObjects_dealloc(obj);
     }
 }
+// ---- bytes_richCompare -------------------------------------------------------
+//
+// `bytes_compareEq` already lives here, so equality is a call away; ordering is a
+// lexicographic compare of the payloads followed by a length compare, which is what
+// the reference does after its first-byte shortcut. That shortcut reads `val[0]` on
+// both sides before `memcmp`, which is out of bounds for an empty string - the slice
+// compare below covers the empty case without touching the payload.
+
+const ALIF_LT: AlifIntT = 0;
+const ALIF_LE: AlifIntT = 1;
+const ALIF_EQ: AlifIntT = 2;
+const ALIF_NE: AlifIntT = 3;
+const ALIF_GT: AlifIntT = 4;
+const ALIF_GE: AlifIntT = 5;
+
+extern "C" {
+    fn alifRustC_objects_isBytes(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_bytesVal(o: *mut c_void) -> *mut i8;
+    fn alifRustC_objects_bytesSize(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_boolFromLong(v: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_notImplemented() -> *mut c_void;
+}
+
+unsafe fn richCompareResult(a: i64, b: i64, op: AlifIntT) -> *mut c_void {
+    let r = match op {
+        ALIF_LT => a < b,
+        ALIF_LE => a <= b,
+        ALIF_EQ => a == b,
+        ALIF_NE => a != b,
+        ALIF_GT => a > b,
+        ALIF_GE => a >= b,
+        _ => return core::ptr::null_mut(),
+    };
+    alifRustC_objects_boolFromLong(if r { 1 } else { 0 })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesRichCompare(
+    aa: *mut c_void,
+    bb: *mut c_void,
+    op: AlifIntT,
+) -> *mut c_void {
+    if alifRustC_objects_isBytes(aa) == 0 || alifRustC_objects_isBytes(bb) == 0 {
+        return alifRustC_objects_notImplemented();
+    }
+    if aa == bb {
+        return match op {
+            ALIF_EQ | ALIF_LE | ALIF_GE => alifRustC_objects_boolFromLong(1),
+            ALIF_NE | ALIF_LT | ALIF_GT => alifRustC_objects_boolFromLong(0),
+            _ => core::ptr::null_mut(),
+        };
+    }
+    if op == ALIF_EQ || op == ALIF_NE {
+        let eq = alifRustObjects_bytesCompareEq(aa, bb) != 0;
+        let want = if op == ALIF_NE { !eq } else { eq };
+        return alifRustC_objects_boolFromLong(if want { 1 } else { 0 });
+    }
+    let lenA = alifRustC_objects_bytesSize(aa);
+    let lenB = alifRustC_objects_bytesSize(bb);
+    let minLen = if lenA < lenB { lenA } else { lenB };
+    let cmp: i64 = if minLen > 0 {
+        let pa = alifRustC_objects_bytesVal(aa) as *const u8;
+        let pb = alifRustC_objects_bytesVal(bb) as *const u8;
+        let sa = core::slice::from_raw_parts(pa, minLen as usize);
+        let sb = core::slice::from_raw_parts(pb, minLen as usize);
+        match sa.cmp(sb) {
+            core::cmp::Ordering::Less => -1,
+            core::cmp::Ordering::Greater => 1,
+            core::cmp::Ordering::Equal => 0,
+        }
+    } else {
+        0
+    };
+    if cmp != 0 {
+        richCompareResult(cmp, 0, op)
+    } else {
+        richCompareResult(lenA, lenB, op)
+    }
+}
+
+// ---- tuple_concat ------------------------------------------------------------
+//
+// The two shortcuts return the other operand itself, not a copy, so they must bump
+// the reference count. The empty case returns the shared empty-tuple singleton
+// without a bump - that is what the reference does, and it is preserved as-is.
+
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleConcat(
+    aa: *mut c_void,
+    bb: *mut c_void,
+) -> *mut c_void {
+    let sizeA = alifRustC_objects_tupleSize(aa);
+    if sizeA == 0 && alifRustC_objects_isExactTuple(bb) != 0 {
+        alifRustC_objects_incref(bb);
+        return bb;
+    }
+    if alifRustC_objects_isExactTupleOrSub(bb) == 0 {
+        alifRustC_objects_tupleConcatError(bb);
+        return core::ptr::null_mut();
+    }
+    let sizeB = alifRustC_objects_tupleSize(bb);
+    if sizeB == 0 && alifRustC_objects_isExactTuple(aa) != 0 {
+        alifRustC_objects_incref(aa);
+        return aa;
+    }
+    let size = sizeA + sizeB;
+    if size == 0 {
+        return alifRustC_objects_tupleEmpty();
+    }
+    let np = alifRustC_objects_tupleAlloc(size);
+    if np.is_null() {
+        return core::ptr::null_mut();
+    }
+    let srcA = alifRustC_objects_tupleItems(aa, 0);
+    let srcB = alifRustC_objects_tupleItems(bb, 0);
+    let dest = alifRustC_objects_tupleItems(np, 0) as *mut *mut c_void;
+    let mut i: AlifSizeT = 0;
+    while i < sizeA {
+        let v = *srcA.offset(i as isize);
+        alifRustC_objects_incref(v);
+        *dest.offset(i as isize) = v;
+        i += 1;
+    }
+    i = 0;
+    while i < sizeB {
+        let v = *srcB.offset(i as isize);
+        alifRustC_objects_incref(v);
+        *dest.offset((sizeA + i) as isize) = v;
+        i += 1;
+    }
+    alifRustC_objects_tupleTrack(np);
+    np
+}
+
+extern "C" {
+    fn alifRustC_objects_tupleConcatError(o: *mut c_void);
+}
