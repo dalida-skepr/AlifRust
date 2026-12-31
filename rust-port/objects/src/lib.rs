@@ -2894,3 +2894,36 @@ pub unsafe extern "C" fn alifRustObjects_decRefSharedDebug(
         }
     }
 }
+
+/// `alif_mergeZeroLocalRefcount` (AlifObject.cpp:374) منقولة: تحميل Acquire، تصفير
+/// `threadID` بـRelaxed، ثم دمج العدّ المحلي مع المشترك بـCAS SeqCst.
+/// `ALIFREF_SHARED_FLAG_MASK=0x3` (RefCount.h:17) و`ALIF_REF_MERGED=0x3` (:22).
+const ALIFREF_SHARED_FLAG_MASK: i64 = 0x3;
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_mergeZeroLocalRefcount(obj: *mut c_void) {
+    use core::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
+    let base = obj as *mut u8;
+    let sharedSlot = base.add(core::mem::offset_of!(AlifObjectMirror, refShared)) as *mut AtomicI64;
+    let tidSlot = base.add(core::mem::offset_of!(AlifObjectMirror, threadID)) as *mut AtomicUsize;
+    let mut shared = (*sharedSlot).load(Ordering::Acquire);
+    if shared == 0 {
+        alifRustObjects_dealloc(obj);
+        return;
+    }
+    (*tidSlot).store(0, Ordering::Relaxed);
+    let newShared;
+    loop {
+        let candidate = (shared & !ALIFREF_SHARED_FLAG_MASK) | ALIF_REF_MERGED;
+        match (*sharedSlot).compare_exchange(shared, candidate, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => {
+                newShared = candidate;
+                break;
+            }
+            Err(actual) => shared = actual,
+        }
+    }
+    if newShared == ALIF_REF_MERGED {
+        alifRustObjects_dealloc(obj);
+    }
+}

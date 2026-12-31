@@ -51,26 +51,11 @@ void alif_decRefShared(AlifObject* _o) { // 368
 }
 
 
+extern "C" void alifRustObjects_mergeZeroLocalRefcount(void*);
+
+// دمج العدّ المحلي انتقل إلى رست (Acquire/Relaxed/CAS SeqCst). غلاف فقط.
 void alif_mergeZeroLocalRefcount(AlifObject* _op) { // 374
-
-	AlifSizeT shared = alifAtomic_loadSizeAcquire(&_op->refShared);
-	if (shared == 0) {
-		alif_dealloc(_op);
-		return;
-	}
-
-	alifAtomic_storeUintptrRelaxed(&_op->threadID, 0);
-
-	AlifSizeT newShared{};
-	do {
-		newShared = (shared & ~ALIFREF_SHARED_FLAG_MASK) | ALIF_REF_MERGED;
-	}
-	while (!alifAtomic_compareExchangeSize(&_op->refShared,
-		&shared, newShared));
-
-	if (newShared == ALIF_REF_MERGED) {
-		alif_dealloc(_op);
-	}
+	alifRustObjects_mergeZeroLocalRefcount((void*)_op);
 }
 
 AlifObject* alifObject_init(AlifObject* _op, AlifTypeObject* _tp) {
