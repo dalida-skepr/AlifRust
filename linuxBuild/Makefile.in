@@ -311,6 +311,7 @@ RUST_ALL_DEPS = \
 	$(PARSER_LIBDIR)/libalif_parser.a $(RUSTPORT_DIR)/parser/bridges.o $(RUSTPORT_DIR)/parser/shim.o \
 	$(COMPILER_LIBDIR)/libalif_compiler.a $(RUSTPORT_DIR)/compiler/bridges.o \
 	$(RUSTPORT_DIR)/compiler/bridges_extra.o $(RUSTPORT_DIR)/compiler/bridges_extra_gen.o \
+	$(RUSTPORT_DIR)/compiler/symtable_bridges.o \
 	$(EVAL_LIBDIR)/libalif_eval.a $(RUSTPORT_DIR)/eval/bridges.o \
 	$(RUSTPORT_DIR)/eval/eval_switch.o \
 	$(CLI_LIBDIR)/libalif_cli.a $(RUSTPORT_DIR)/cli/bridges.o \
@@ -384,6 +385,9 @@ $(COMPILER_DIR)/bridges_extra.o: $(COMPILER_DIR)/bridges_extra.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 $(COMPILER_DIR)/bridges_extra_gen.o: $(COMPILER_DIR)/bridges_extra_gen.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(COMPILER_DIR)/symtable_bridges.o: $(COMPILER_DIR)/symtable_bridges.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 $(RUSTPORT_DIR)/%/shim.o: $(RUSTPORT_DIR)/%/shim.cpp

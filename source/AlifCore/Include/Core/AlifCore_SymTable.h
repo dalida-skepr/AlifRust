@@ -106,6 +106,15 @@ extern AlifSymTable* alifSymtable_build(Module*, AlifObject*, AlifFutureFeatures
 
 extern AlifSTEntryObject* _alifSymtable_lookup(AlifSymTable*, void*); // 144
 
+// جسر النقل: مساعد داخلي في SymTable.cpp صار باسم خارجي ليصل إليه رست.
+extern AlifIntT _alifSymtable_exitBlock(AlifSymTable*); // 1365
+extern AlifIntT _alifSymtable_analyze(AlifSymTable*); // 1333
+extern AlifIntT _alifSymtable_enterExistingBlock(AlifSymTable*, AlifSTEntryObject*); // 1381
+extern int64_t _alifSymtable_lookupScope(AlifSymTable*, AlifObject*); // 1456 - long في ++C يصير int64_t على الحدّ
+extern AlifIntT _alifSymtable_addDef(AlifSymTable*, AlifObject*, AlifIntT, AlifSourceLocation); // 1616
+struct ASDLKeywordSeq;
+extern AlifIntT _alifSymtable_checkKeywords(AlifSymTable*, ASDLKeywordSeq*); // 1572
+
 extern void alifSymtable_free(AlifSymTable*); // 147
 
 extern AlifObject* alif_maybeMangle(AlifObject*, AlifSTEntryObject*, AlifObject*); // 149
