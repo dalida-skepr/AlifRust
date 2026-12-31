@@ -28,4 +28,15 @@ int64_t alifRustC_symtableLookupScope(void* _st, void* _name) {
 	return _alifSymtable_lookupScope((AlifSymTable*)_st, (AlifObject*)_name);
 }
 
+// `AlifSourceLocation` بالقيm في ++C: الجسر يمرّر مؤشرًا ويفكّه هنا - نفس نمط
+// `alifRustC_pushFBlock` في bridges.cpp. البنية مشتركة في ملف لا في رمز، فهي آمنة.
+int64_t alifRustC_symtableAddDef(void* _st, void* _name, int64_t _flag, const void* _loc) {
+	return (int64_t)_alifSymtable_addDef((AlifSymTable*)_st, (AlifObject*)_name,
+		(AlifIntT)_flag, *(const AlifSourceLocation*)_loc);
+}
+
+int64_t alifRustC_symtableCheckKeywords(void* _st, void* _keywords) {
+	return (int64_t)_alifSymtable_checkKeywords((AlifSymTable*)_st, (ASDLKeywordSeq*)_keywords);
+}
+
 } // end extern "C"

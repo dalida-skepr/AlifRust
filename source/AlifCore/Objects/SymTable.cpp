@@ -203,7 +203,7 @@ static AlifIntT symtable_visitKeyword(AlifSymTable*, KeywordTy); // 250
 static AlifIntT symtable_visitAnnotations(AlifSymTable*, StmtTy, ArgumentsTy, ExprTy, AlifSTEntryObject*); // 253
 static AlifIntT symtable_visitWithItem(AlifSymTable*, WithItemTy); // 257
 static AlifIntT symtable_raiseIfComprehensionBlock(AlifSymTable*, ExprTy); // 260
-static AlifIntT symtable_addDef(AlifSymTable*, AlifObject*, AlifIntT, AlifSourceLocation); // 261
+AlifIntT _alifSymtable_addDef(AlifSymTable*, AlifObject*, AlifIntT, AlifSourceLocation); // 261
 
 
 static AlifSymTable* symtable_new() { // 367
@@ -1024,10 +1024,10 @@ static AlifIntT symtable_enterBlock(AlifSymTable* _st, AlifObject* _name, BlockT
 	if (_block == BlockType_::Annotation_Block
 		or _block == BlockType_::Type_Variable_Block
 		or _block == BlockType_::Type_Alias_Block) {
-		if (!symtable_addDef(_st, &ALIF_STR(Format), DEF_PARAM, _loc)) {
+		if (!_alifSymtable_addDef(_st, &ALIF_STR(Format), DEF_PARAM, _loc)) {
 			return 0;
 		}
-		if (!symtable_addDef(_st, &ALIF_STR(Format), USE, _loc)) {
+		if (!_alifSymtable_addDef(_st, &ALIF_STR(Format), USE, _loc)) {
 			return 0;
 		}
 	}
@@ -1155,7 +1155,7 @@ static AlifIntT check_name(AlifSymTable* _st, AlifObject* _name, AlifSourceLocat
 	return 1;
 }
 
-static AlifIntT check_keywords(AlifSymTable* _st, ASDLKeywordSeq* _keywords) { // 1572
+AlifIntT _alifSymtable_checkKeywords(AlifSymTable* _st, ASDLKeywordSeq* _keywords) { // 1572
 	for (AlifSizeT i = 0; i < ASDL_SEQ_LEN(_keywords); i++) {
 		KeywordTy key = ((KeywordTy)ASDL_SEQ_GET(_keywords, i));
 		if (key->arg and !check_name(_st, key->arg, LOCATION(key), ExprContext_::Store)) {
@@ -1179,7 +1179,7 @@ static AlifIntT symtable_addDefCtx(AlifSymTable* _st, AlifObject* _name, AlifInt
 	return symtable_addDefHelper(_st, _name, _flag, _st->cur, _loc);
 }
 
-static AlifIntT symtable_addDef(AlifSymTable* _st, AlifObject* _name, AlifIntT _flag,
+AlifIntT _alifSymtable_addDef(AlifSymTable* _st, AlifObject* _name, AlifIntT _flag,
 	AlifSourceLocation _loc) { // 1616
 	return symtable_addDefCtx(_st, _name, _flag, _loc,
 		_flag == USE ? ExprContext_::Load : ExprContext_::Store);
@@ -1194,31 +1194,31 @@ static AlifIntT symtable_enterTypeParamBlock(AlifSymTable* _st, Identifier _name
 	}
 	if (current_type == BlockType_::Class_Block) {
 		_st->cur->canSeeClassScope = 1;
-		if (!symtable_addDef(_st, &ALIF_ID(__classDict__), USE, _loc)) {
+		if (!_alifSymtable_addDef(_st, &ALIF_ID(__classDict__), USE, _loc)) {
 			return 0;
 		}
 	}
 	if (_kind == StmtK_::ClassDefK) {
-		if (!symtable_addDef(_st, &ALIF_STR(TypeParams), DEF_LOCAL, _loc)) {
+		if (!_alifSymtable_addDef(_st, &ALIF_STR(TypeParams), DEF_LOCAL, _loc)) {
 			return 0;
 		}
-		if (!symtable_addDef(_st, &ALIF_STR(TypeParams), USE, _loc)) {
+		if (!_alifSymtable_addDef(_st, &ALIF_STR(TypeParams), USE, _loc)) {
 			return 0;
 		}
-		if (!symtable_addDef(_st, &ALIF_STR(GenericBase), DEF_LOCAL, _loc)) {
+		if (!_alifSymtable_addDef(_st, &ALIF_STR(GenericBase), DEF_LOCAL, _loc)) {
 			return 0;
 		}
-		if (!symtable_addDef(_st, &ALIF_STR(GenericBase), USE, _loc)) {
+		if (!_alifSymtable_addDef(_st, &ALIF_STR(GenericBase), USE, _loc)) {
 			return 0;
 		}
 	}
 	if (_hasDefaults) {
-		if (!symtable_addDef(_st, &ALIF_STR(Defaults), DEF_PARAM, _loc)) {
+		if (!_alifSymtable_addDef(_st, &ALIF_STR(Defaults), DEF_PARAM, _loc)) {
 			return 0;
 		}
 	}
 	if (_hasKwDefaults) {
-		if (!symtable_addDef(_st, &ALIF_STR(KWDefaults), DEF_PARAM, _loc)) {
+		if (!_alifSymtable_addDef(_st, &ALIF_STR(KWDefaults), DEF_PARAM, _loc)) {
 			return 0;
 		}
 	}
@@ -1343,7 +1343,7 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 	ENTER_RECURSIVE(_st);
 	switch (_s->type) {
 	case StmtK_::FunctionDefK: {
-		if (!symtable_addDef(_st, _s->V.functionDef.name, DEF_LOCAL, LOCATION(_s)))
+		if (!_alifSymtable_addDef(_st, _s->V.functionDef.name, DEF_LOCAL, LOCATION(_s)))
 			return 0;
 		if (_s->V.functionDef.args->defaults)
 			VISIT_SEQ(_st, Expr, _s->V.functionDef.args->defaults);
@@ -1393,7 +1393,7 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 	}
 	case StmtK_::ClassDefK: {
 		AlifObject* tmp{};
-		if (!symtable_addDef(_st, _s->V.classDef.name, DEF_LOCAL, LOCATION(_s)))
+		if (!_alifSymtable_addDef(_st, _s->V.classDef.name, DEF_LOCAL, LOCATION(_s)))
 			return 0;
 		if (_s->V.classDef.decoratorList)
 			VISIT_SEQ(_st, Expr, _s->V.classDef.decoratorList);
@@ -1413,7 +1413,7 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 			VISIT_SEQ(_st, TypeParam, _s->V.classDef.typeParams);
 		}
 		VISIT_SEQ(_st, Expr, _s->V.classDef.bases);
-		if (!check_keywords(_st, _s->V.classDef.keywords)) {
+		if (!_alifSymtable_checkKeywords(_st, _s->V.classDef.keywords)) {
 			return 0;
 		}
 		VISIT_SEQ(_st, Keyword, _s->V.classDef.keywords);
@@ -1423,11 +1423,11 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 		}
 		_st->private_ = _s->V.classDef.name;
 		if (ASDL_SEQ_LEN(_s->V.classDef.typeParams) > 0) {
-			if (!symtable_addDef(_st, &ALIF_ID(__typeParams__),
+			if (!_alifSymtable_addDef(_st, &ALIF_ID(__typeParams__),
 				DEF_LOCAL, LOCATION(_s))) {
 				return 0;
 			}
-			if (!symtable_addDef(_st, &ALIF_STR(TypeParams),
+			if (!_alifSymtable_addDef(_st, &ALIF_STR(TypeParams),
 				USE, LOCATION(_s))) {
 				return 0;
 			}
@@ -1467,7 +1467,7 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 			return 0;
 		}
 		_st->cur->canSeeClassScope = isInClass;
-		if (isInClass and !symtable_addDef(_st, &ALIF_ID(__classDict__), USE, LOCATION(_s->V.typeAlias.val))) {
+		if (isInClass and !_alifSymtable_addDef(_st, &ALIF_ID(__classDict__), USE, LOCATION(_s->V.typeAlias.val))) {
 			return 0;
 		}
 		VISIT(_st, Expr, _s->V.typeAlias.val);
@@ -1572,7 +1572,7 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 				SET_ERROR_LOCATION(_st->fileName, LOCATION(_s));
 				return 0;
 			}
-			if (!symtable_addDef(_st, name, DEF_GLOBAL, LOCATION(_s))) {
+			if (!_alifSymtable_addDef(_st, name, DEF_GLOBAL, LOCATION(_s))) {
 				return 0;
 			}
 			if (!symtable_recordDirective(_st, name, LOCATION(_s))) {
@@ -1604,7 +1604,7 @@ static AlifIntT symtable_visitStmt(AlifSymTable* _st, StmtTy _s) { // 1812
 				SET_ERROR_LOCATION(_st->fileName, LOCATION(_s));
 				return 0;
 			}
-			if (!symtable_addDef(_st, name, DEF_NONLOCAL, LOCATION(_s)))
+			if (!_alifSymtable_addDef(_st, name, DEF_NONLOCAL, LOCATION(_s)))
 				return 0;
 			if (!symtable_recordDirective(_st, name, LOCATION(_s))) {
 				return 0;
@@ -1703,7 +1703,7 @@ static AlifIntT symtable_visitExpr(AlifSymTable* _st, ExprTy _e) { // 2334
 	case ExprK_::CallK:
 		VISIT(_st, Expr, _e->V.call.func);
 		VISIT_SEQ(_st, Expr, _e->V.call.args);
-		if (!check_keywords(_st, _e->V.call.keywords)) {
+		if (!_alifSymtable_checkKeywords(_st, _e->V.call.keywords)) {
 			return 0;
 		}
 		VISIT_SEQ_WITH_NULL(_st, Keyword, _e->V.call.keywords);
@@ -1749,7 +1749,7 @@ static AlifIntT symtable_visitExpr(AlifSymTable* _st, ExprTy _e) { // 2334
 		if (_e->V.name.ctx == ExprContext_::Load and
 			alifST_isFunctionLike(_st->cur) and
 			alifUStr_equalToUTF8(_e->V.name.name, "اصل")) {
-			if (!symtable_addDef(_st, &ALIF_ID(__class__), USE, LOCATION(_e)))
+			if (!_alifSymtable_addDef(_st, &ALIF_ID(__class__), USE, LOCATION(_e)))
 				return 0;
 		}
 		break;
@@ -1769,7 +1769,7 @@ static AlifIntT symtable_visitTypeParam(AlifSymTable* _st, TypeParamTy _tp) { //
 	ENTER_RECURSIVE(_st);
 	switch (_tp->type) {
 	case TypeParamK::TypeVarK: {
-		if (!symtable_addDef(_st, _tp->V.typeVar.name, DEF_TYPE_PARAM | DEF_LOCAL, LOCATION(_tp)))
+		if (!_alifSymtable_addDef(_st, _tp->V.typeVar.name, DEF_TYPE_PARAM | DEF_LOCAL, LOCATION(_tp)))
 			return 0;
 
 		const char* steScopeInfo = nullptr;
@@ -1790,7 +1790,7 @@ static AlifIntT symtable_visitTypeParam(AlifSymTable* _st, TypeParamTy _tp) { //
 	}
 	case TypeParamK::TypeVarTupleK: {
 
-		if (!symtable_addDef(_st, _tp->V.typeVarTuple.name, DEF_TYPE_PARAM | DEF_LOCAL, LOCATION(_tp))) {
+		if (!_alifSymtable_addDef(_st, _tp->V.typeVarTuple.name, DEF_TYPE_PARAM | DEF_LOCAL, LOCATION(_tp))) {
 			return 0;
 		}
 
@@ -1801,7 +1801,7 @@ static AlifIntT symtable_visitTypeParam(AlifSymTable* _st, TypeParamTy _tp) { //
 		break;
 	}
 	case TypeParamK::ParamSpecK:
-			if (!symtable_addDef(_st, _tp->V.paramSpec.name, DEF_TYPE_PARAM | DEF_LOCAL, LOCATION(_tp))) {
+			if (!_alifSymtable_addDef(_st, _tp->V.paramSpec.name, DEF_TYPE_PARAM | DEF_LOCAL, LOCATION(_tp))) {
 				return 0;
 			}
 
@@ -1819,7 +1819,7 @@ static AlifIntT symtable_implicitArg(AlifSymTable* _st, AlifIntT _pos) { // 2650
 	AlifObject* id = alifUStr_fromFormat(".%d", _pos);
 	if (id == nullptr)
 		return 0;
-	if (!symtable_addDef(_st, id, DEF_PARAM, _st->cur->loc)) {
+	if (!_alifSymtable_addDef(_st, id, DEF_PARAM, _st->cur->loc)) {
 		ALIF_DECREF(id);
 		return 0;
 	}
@@ -1833,7 +1833,7 @@ static AlifIntT symtable_visitParams(AlifSymTable* _st, ASDLArgSeq* _args) { // 
 
 	for (i = 0; i < ASDL_SEQ_LEN(_args); i++) {
 		ArgTy arg = (ArgTy)ASDL_SEQ_GET(_args, i);
-		if (!symtable_addDef(_st, arg->arg, DEF_PARAM, LOCATION(arg)))
+		if (!_alifSymtable_addDef(_st, arg->arg, DEF_PARAM, LOCATION(arg)))
 			return 0;
 	}
 
@@ -1852,7 +1852,7 @@ static AlifIntT symtable_visitAnnotations(AlifSymTable* st,
 	}
 	if (is_in_class or current_type == BlockType_::Class_Block) {
 		st->cur->canSeeClassScope = 1;
-		if (!symtable_addDef(st, &ALIF_ID(__classDict__), USE, LOCATION(o))) {
+		if (!_alifSymtable_addDef(st, &ALIF_ID(__classDict__), USE, LOCATION(o))) {
 			return 0;
 		}
 	}
@@ -1892,12 +1892,12 @@ static AlifIntT symtable_visitArguments(AlifSymTable* _st, ArgumentsTy _a) { // 
 	if (_a->kwOnlyArgs and !symtable_visitParams(_st, _a->kwOnlyArgs))
 		return 0;
 	if (_a->varArg) {
-		if (!symtable_addDef(_st, _a->varArg->arg, DEF_PARAM, LOCATION(_a->varArg)))
+		if (!_alifSymtable_addDef(_st, _a->varArg->arg, DEF_PARAM, LOCATION(_a->varArg)))
 			return 0;
 		_st->cur->varArgs = 1;
 	}
 	if (_a->kwArg) {
-		if (!symtable_addDef(_st, _a->kwArg->arg, DEF_PARAM, LOCATION(_a->kwArg)))
+		if (!_alifSymtable_addDef(_st, _a->kwArg->arg, DEF_PARAM, LOCATION(_a->kwArg)))
 			return 0;
 		_st->cur->varKeywords = 1;
 	}
@@ -1908,7 +1908,7 @@ static AlifIntT symtable_visitExcepthandler(AlifSymTable* _st, ExcepthandlerTy _
 	if (_eh->V.exceptHandler.type)
 		VISIT(_st, Expr, _eh->V.exceptHandler.type);
 	if (_eh->V.exceptHandler.name)
-		if (!symtable_addDef(_st, _eh->V.exceptHandler.name, DEF_LOCAL, LOCATION(_eh)))
+		if (!_alifSymtable_addDef(_st, _eh->V.exceptHandler.name, DEF_LOCAL, LOCATION(_eh)))
 			return 0;
 	VISIT_SEQ(_st, Stmt, _eh->V.exceptHandler.body);
 	return 1;
@@ -1936,7 +1936,7 @@ static AlifIntT symtable_visitAlias(AlifSymTable* _st, AliasTy _a) { // 2825
 		storeName = ALIF_NEWREF(name);
 	}
 	if (!_alifUStr_equalToASCIIString(name, "*")) {
-		AlifIntT r = symtable_addDef(_st, storeName, DEF_IMPORT, LOCATION(_a));
+		AlifIntT r = _alifSymtable_addDef(_st, storeName, DEF_IMPORT, LOCATION(_a));
 		ALIF_DECREF(storeName);
 		return r;
 	}
