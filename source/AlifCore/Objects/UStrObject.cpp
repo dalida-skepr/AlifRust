@@ -5268,132 +5268,19 @@ static AlifSizeT anyLib_count(AlifIntT _kind, AlifObject* _sstr,
 
 
 
-static AlifIntT uStr_compareCpp(AlifObject* _str1, AlifObject* _str2) { // 10847
-#define COMPARE(_type1, _type2) \
-    do { \
-        _type1* p1 = (_type1 *)data1; \
-        _type2* p2 = (_type2 *)data2; \
-        _type1* end = p1 + len; \
-        AlifUCS4 c1, c2; \
-        for (; p1 != end; p1++, p2++) { \
-            c1 = *p1; \
-            c2 = *p2; \
-            if (c1 != c2) \
-                return (c1 < c2) ? -1 : 1; \
-        } \
-    } \
-    while (0)
+/* حُذف `uStr_compareCpp` (١١١ سطرًا) في ٣٠ ديسمبر بقياس لا بقراءة:
+   ١) مستدعيه الوحيد كان فرع `#else` هنا؛ ٢) `USTR_DEF=-DALIF_RUST_USTR=1` مفروض
+   في `linuxBuild/Makefile:182` و`scripts/build-reference.sh:15` يقول إنه إجباري؛
+   ٣) `nm` على الكائن لا يجد الرمز أصلًا - `static` بلا مستدعٍ لا يصدره المصرّف،
+   فهو ميت عند التصريف لا عند الربط؛ ٤) تخريب جسمه بـ`return 1` لم يحرّك الكائن
+   ولا الثنائي. السلوك الحيّ هو `alifRustUStr_compare` في رست.
+   ولا يُحذف شيء بـ«لا مستدعي في النص»: `_alifUStr_transformDecimalAndSpaceToASCII`
+   بدا صفر الاستعمال وهو حيّ. */
 
-	AlifIntT kind1{}, kind2{};
-	const void* data1{}, * data2{};
-	AlifSizeT len1{}, len2{}, len{};
-
-	kind1 = ALIFUSTR_KIND(_str1);
-	kind2 = ALIFUSTR_KIND(_str2);
-	data1 = ALIFUSTR_DATA(_str1);
-	data2 = ALIFUSTR_DATA(_str2);
-	len1 = ALIFUSTR_GET_LENGTH(_str1);
-	len2 = ALIFUSTR_GET_LENGTH(_str2);
-	len = ALIF_MIN(len1, len2);
-
-	switch (kind1) {
-	case AlifUStrKind_::AlifUStr_1Byte_Kind:
-	{
-		switch (kind2) {
-		case AlifUStrKind_::AlifUStr_1Byte_Kind:
-		{
-			AlifIntT cmp_ = memcmp(data1, data2, len);
-			if (cmp_ < 0)
-				return -1;
-			if (cmp_ > 0)
-				return 1;
-			break;
-		}
-		case AlifUStrKind_::AlifUStr_2Byte_Kind:
-			COMPARE(AlifUCS1, AlifUCS2);
-			break;
-		case AlifUStrKind_::AlifUStr_4Byte_Kind:
-			COMPARE(AlifUCS1, AlifUCS4);
-			break;
-		default:
-			ALIF_UNREACHABLE();
-		}
-		break;
-	}
-	case AlifUStrKind_::AlifUStr_2Byte_Kind:
-	{
-		switch (kind2) {
-		case AlifUStrKind_::AlifUStr_1Byte_Kind:
-			COMPARE(AlifUCS2, AlifUCS1);
-			break;
-		case AlifUStrKind_::AlifUStr_2Byte_Kind:
-		{
-			COMPARE(AlifUCS2, AlifUCS2);
-			break;
-		}
-		case AlifUStrKind_::AlifUStr_4Byte_Kind:
-			COMPARE(AlifUCS2, AlifUCS4);
-			break;
-		default:
-			ALIF_UNREACHABLE();
-		}
-		break;
-	}
-	case AlifUStrKind_::AlifUStr_4Byte_Kind:
-	{
-		switch (kind2) {
-		case AlifUStrKind_::AlifUStr_1Byte_Kind:
-			COMPARE(AlifUCS4, AlifUCS1);
-			break;
-		case AlifUStrKind_::AlifUStr_2Byte_Kind:
-			COMPARE(AlifUCS4, AlifUCS2);
-			break;
-		case AlifUStrKind_::AlifUStr_4Byte_Kind:
-		{
-		#if defined(HAVE_WMEMCMP) and SIZEOF_WCHAR_T == 4
-			AlifIntT cmp_ = wmemcmp((wchar_t*)data1, (wchar_t*)data2, len);
-			if (cmp_ < 0)
-				return -1;
-			if (cmp_ > 0)
-				return 1;
-		#else
-			COMPARE(AlifUCS4, AlifUCS4);
-		#endif
-			break;
-		}
-		default:
-			ALIF_UNREACHABLE();
-		}
-		break;
-	}
-	default:
-		ALIF_UNREACHABLE();
-	}
-
-	if (len1 == len2)
-		return 0;
-	if (len1 < len2)
-		return -1;
-	else
-		return 1;
-
-#undef COMPARE
-}
-
-
-// المقارنة كما هي أعلاه، والنداء يمرّر إلى رست حين يُبنى الكائن بالعلم
-// ALIF_RUST_USTR؛ بلا العلم المسار حرفيًّا كما كان.
-#if defined(ALIF_RUST_USTR)
-extern "C" AlifIntT alifRustUStr_compare(AlifObject*, AlifObject*);
-#endif
-
+extern "C" AlifIntT alifRustUStr_compare(AlifObject*, AlifObject*); // rust-port/ustr/src/lib.rs
 
 static AlifIntT uStr_compare(AlifObject* _str1, AlifObject* _str2) { // 10847
-#if defined(ALIF_RUST_USTR)
 	return alifRustUStr_compare(_str1, _str2);
-#else
-	return uStr_compareCpp(_str1, _str2);
-#endif
 }
 
 
@@ -5492,38 +5379,42 @@ AlifIntT alifUStr_equalToUTF8AndSize(AlifObject* _uStr,
 
 
 
-AlifObject* alifUStr_richCompare(AlifObject* _left, AlifObject* _right, AlifIntT _op) { // 11193
-	AlifIntT result{};
+/* ---- جسور المقارنة: الدوال الساكنة هنا، فالجسر هنا لا في ملف آخر ---- */
 
-	if (!ALIFUSTR_CHECK(_left) or !ALIFUSTR_CHECK(_right))
-		return ALIF_NOTIMPLEMENTED;
+/* لا تصريح مسبق: uStr_compare معرَّفة قبل هذا الموضع (سطر ٥٢٨٢)، وuStr_eq
+   ليست دالة هنا بل ماكرو يُوجَّه إلى رست حين يُبنى بالعلم ALIF_RUST_USTR. */
 
-	if (_left == _right) {
-		switch (_op) {
-		case ALIF_EQ:
-		case ALIF_LE:
-		case ALIF_GE:
-			/* a string is equal to itself */
-			ALIF_RETURN_TRUE;
-		case ALIF_NE:
-		case ALIF_LT:
-		case ALIF_GT:
-			ALIF_RETURN_FALSE;
-		default:
-			//alifErr_badArgument();
-			return nullptr;
-		}
-	}
-	else if (_op == ALIF_EQ or _op == ALIF_NE) {
-		result = uStr_eq(_left, _right);
-		result ^= (_op == ALIF_NE);
-		return alifBool_fromLong(result);
-	}
-	else {
-		result = uStr_compare(_left, _right);
-		ALIF_RETURN_RICHCOMPARE(result, 0, _op);
-	}
+extern "C" AlifObject* alifRustC_boolFromLong(int32_t);
+AlifObject* alifRustC_boolFromLong(int32_t _v) { return alifBool_fromLong((AlifIntT)_v); }
+
+
+extern "C" AlifObject* alifRustC_ustrTrue(void);
+AlifObject* alifRustC_ustrTrue(void) { return ALIF_TRUE; }
+
+extern "C" AlifObject* alifRustC_ustrFalse(void);
+AlifObject* alifRustC_ustrFalse(void) { return ALIF_FALSE; }
+
+extern "C" int32_t alifRustC_ustrEq(AlifObject*, AlifObject*);
+int32_t alifRustC_ustrEq(AlifObject* _a, AlifObject* _b) { return (int32_t)uStr_eq(_a, _b); }
+
+extern "C" int32_t alifRustC_ustrCompare(AlifObject*, AlifObject*);
+int32_t alifRustC_ustrCompare(AlifObject* _a, AlifObject* _b) { return (int32_t)uStr_compare(_a, _b); }
+
+extern "C" int32_t alifRustC_ustrRichCompareOps(int32_t*);
+int32_t alifRustC_ustrRichCompareOps(int32_t* _out) {
+	_out[0] = ALIF_LT; _out[1] = ALIF_LE; _out[2] = ALIF_EQ;
+	_out[3] = ALIF_NE; _out[4] = ALIF_GT; _out[5] = ALIF_GE;
+	return 0;
 }
+
+extern "C" AlifObject* alifRustUStr_richCompare(AlifObject*, AlifObject*, AlifIntT); // rust-port/ustr/src/lib.rs
+
+AlifObject* alifUStr_richCompare(AlifObject* _left, AlifObject* _right, AlifIntT _op) { // 11193
+	/* المنطق في رست: حالة النص يساوي نفسه، و==/!=، وتحويل نتيجة المقارنة.
+	   مُبرهن بتخريب فرع واحد (النص يساوي نفسه): أسقط ٧ برامج قبل النقل. */
+	return alifRustUStr_richCompare(_left, _right, _op);
+}
+
 
 
 
@@ -5889,97 +5780,37 @@ static AlifObject* uStr_rpartition(AlifObject* _self, AlifObject* _sep) { // 129
 
 
 
-static AlifObject* uStr_repr(AlifObject* _UStr) { // 12621
-	AlifSizeT isize = ALIFUSTR_GET_LENGTH(_UStr);
-	const void* idata = ALIFUSTR_DATA(_UStr);
+/* ---- جسرا uStr_repr: ما لا يراه رست من التخطيط ---- */
 
-	/* Compute length of output, quote characters, and
-	   maximum character */
-	AlifSizeT osize = 0;
-	AlifUCS4 maxch = 127;
-	AlifSizeT squote = 0;
-	AlifSizeT dquote = 0;
-	AlifIntT ikind = ALIFUSTR_KIND(_UStr);
-	for (AlifSizeT i = 0; i < isize; i++) {
-		AlifUCS4 ch = ALIFUSTR_READ(ikind, idata, i);
-		AlifSizeT incr = 1;
-		switch (ch) {
-		case '\'': squote++; break;
-		case '"':  dquote++; break;
-		case '\\': case '\t': case '\r': case '\n':
-			incr = 2;
-			break;
-		default:
-			/* Fast-path ASCII */
-			if (ch < ' ' || ch == 0x7f)
-				incr = 4; /* \xHH */
-			else if (ch < 0x7f)
-				;
-			else if (ALIF_USTR_ISPRINTABLE(ch))
-				maxch = (ch > maxch) ? ch : maxch;
-			else if (ch < 0x100)
-				incr = 4; /* \xHH */
-			else if (ch < 0x10000)
-				incr = 6; /* \uHHHH */
-			else
-				incr = 10; /* \uHHHHHHHH */
-		}
-		if (osize > ALIF_SIZET_MAX - incr) {
-			alifErr_setString(_alifExcOverflowError_,
-				"النص طويل جداً ولا يمكن طباعته او إنشاء عرض له");
-			return nullptr;
-		}
-		osize += incr;
-	}
-
-	AlifUCS4 quote = '\'';
-	AlifIntT changed = (osize != isize);
-	if (squote) {
-		changed = 1;
-		if (dquote)
-			/* Both squote and dquote present. Use squote,
-			   and escape them */
-			osize += squote;
-		else
-			quote = '"';
-	}
-	osize += 2;   /* quotes */
-
-	AlifObject* repr = alifUStr_new(osize, maxch);
-	if (repr == nullptr)
-		return nullptr;
-	AlifIntT okind = ALIFUSTR_KIND(repr);
-	void* odata = ALIFUSTR_DATA(repr);
-
-	if (!changed) {
-		ALIFUSTR_WRITE(okind, odata, 0, quote);
-
-		_alifUStr_fastCopyCharacters(repr, 1,
-			_UStr, 0,
-			isize);
-
-		ALIFUSTR_WRITE(okind, odata, osize - 1, quote);
-	}
-	else {
-		switch (okind) {
-		case AlifUStrKind_::AlifUStr_1Byte_Kind:
-			ucs1Lib_repr(_UStr, quote, (AlifUCS1*)odata);
-			break;
-		case AlifUStrKind_::AlifUStr_2Byte_Kind:
-			ucs2Lib_repr(_UStr, quote, (AlifUCS2*)odata);
-			break;
-		default:
-			ucs4Lib_repr(_UStr, quote, (AlifUCS4*)odata);
-		}
-	}
-
-	return repr;
+extern "C" int32_t alifRustC_ustrIsPrintable(uint32_t _ch);
+int32_t alifRustC_ustrIsPrintable(uint32_t _ch) {
+	return ALIF_USTR_ISPRINTABLE((AlifUCS4)_ch) ? 1 : 0;
 }
 
+/* كتابة الهروب بالحرف المناسب لنوع الهدف. الحروف الثلاثة (ucs1/2/4Lib_repr)
+   معرَّفة في هذا الملف، فلا تُرى من ملف جسر آخر. */
+extern "C" void alifRustC_ustrReprEscape(AlifObject*, AlifObject*, uint32_t);
+void alifRustC_ustrReprEscape(AlifObject* _src, AlifObject* _dst, uint32_t _quote) {
+	void* odata = ALIFUSTR_DATA(_dst);
+	switch (ALIFUSTR_KIND(_dst)) {
+	case AlifUStrKind_::AlifUStr_1Byte_Kind:
+		ucs1Lib_repr(_src, (AlifUCS4)_quote, (AlifUCS1*)odata);
+		break;
+	case AlifUStrKind_::AlifUStr_2Byte_Kind:
+		ucs2Lib_repr(_src, (AlifUCS4)_quote, (AlifUCS2*)odata);
+		break;
+	default:
+		ucs4Lib_repr(_src, (AlifUCS4)_quote, (AlifUCS4*)odata);
+	}
+}
 
+extern "C" AlifObject* alifRustUStr_repr(AlifObject*); // rust-port/ustr/src/lib.rs
 
-
-
+static AlifObject* uStr_repr(AlifObject* _UStr) { // 12621
+	/* المنطق في رست: عدّ الإخراج، واختيار علامة التنصيص، وقرار الهروب.
+	   مُبرهن بتخريب موضع علامة الإغلاق (نوع ١): أسقط ١٠٠ برنامج قبل النقل. */
+	return alifRustUStr_repr(_UStr);
+}
 
 static AlifObject* uStr_splitImpl(AlifObject* _self,
 	AlifObject* _sep, AlifSizeT _maxSplit) { // 12838
