@@ -237,3 +237,22 @@ pub mod rules;
 pub unsafe extern "C" fn alifRustParser_parseFile(p: *mut AlifParser) -> *mut c_void {
     rules::alifRustParser_fileRun_rule(p)
 }
+extern "C" {
+    fn alifRustC_astNewAugAssign(op: i32, target: *mut c_void, val: *mut c_void,
+                                 line: i32, col: i32, endline: i32, endcol: i32, mem: *mut c_void) -> *mut c_void;
+}
+
+/// `alifAST_augAssign`: القرارات في رست، والتخطيط في ++C.
+///
+/// الإثبات: تخريب عامل واحد (`*=` يصير `+=`) أسقط ٥ برامج قبل النقل،
+/// بتوزيع ٠/٢/٢/١ وصفر انهيار (كلها صنف أ).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAST_augAssign(target: *mut c_void, op: i32, val: *mut c_void,
+                                               line: i32, col: i32, endline: i32, endcol: i32,
+                                               mem: *mut c_void) -> *mut c_void {
+    if target.is_null() || val.is_null() || op == 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_astNewAugAssign(op, target, val, line, col, endline, endcol, mem)
+}
+

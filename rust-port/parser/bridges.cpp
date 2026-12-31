@@ -103,6 +103,19 @@ extern "C" void* alifRustAST_binOp(void* a0, int a1, void* a2, int a3, int a4, i
 extern "C" void* alifRustAST_unaryOp(int a0, void* a1, int a2, int a3, int a4, int a5, void* a6) {
     return (void*)alifAST_unaryOp((UnaryOp_)a0, (ExprTy)a1, a2, a3, a4, a5, (AlifASTMem*)a6);
 }
+extern "C" void* alifRustC_astNewAugAssign(int a0, void* a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
+    StmtTy p_ = (StmtTy)alifASTMem_malloc((AlifASTMem*)a7, sizeof(*p_));
+    if (!p_) return nullptr;
+    p_->type = StmtK_::AugAssignK;
+    p_->V.augAssign.target = (ExprTy)a1;
+    p_->V.augAssign.op = (Operator_)a0;
+    p_->V.augAssign.val = (ExprTy)a2;
+    p_->lineNo = a3;
+    p_->colOffset = a4;
+    p_->endLineNo = a5;
+    p_->endColOffset = a6;
+    return p_;
+}
 extern "C" void* alifRustAST_ifExpr(void* a0, void* a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
     return (void*)alifAST_ifExpr((ExprTy)a0, (ExprTy)a1, (ExprTy)a2, a3, a4, a5, a6, (AlifASTMem*)a7);
 }
