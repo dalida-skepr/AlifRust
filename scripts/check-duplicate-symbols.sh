@@ -29,18 +29,31 @@ nm -A --defined-only $OBJS $LIBS 2>/dev/null \
   | awk '$2 ~ /^[Tt]$/ && $3 ~ /^alifRust/ {print $3, $1}' \
   | sort -u > /tmp/dup-syms.$$ || exit 2
 
-awk '{c[$1]++; f[$1]=f[$1]" "$2} END{for(n in c) if(c[n]>1) print n}' /tmp/dup-syms.$$ | sort -u > /tmp/dup-now.$$
+# القائمة الحالية: الاسم ثم ملفاته، لا الاسم وحده. الاسم وحده يقول «فيه تكرار»
+# ولا يقول أين، فقائمة تولّدت على شجرة لا تصلح لشجرة أخرى.
+awk '{c[$1]++; if(!($1 in f)) f[$1]=$2; else if(index(f[$1],$2)==0) f[$1]=f[$1]","$2}
+     END{for(n in c) if(c[n]>1) print n" "f[n]}' /tmp/dup-syms.$$ | sort > /tmp/dup-now.$$
 rm -f /tmp/dup-syms.$$
 
 if [ ! -f "$BASE" ]; then
 	echo "duplicate-symbols: خط الأساس مفقود: $BASE" >&2
 	exit 2
 fi
-NEW=$(comm -23 /tmp/dup-now.$$ "$BASE")
+
+# الاسم في الشجرة وليس في خط الأساس = تكرار أُدخل الآن → فشل.
+# الاسم في خط الأساس وليس في الشجرة = تكرار أُزيل → تحذير، ويُشال من القائمة.
+sort "$BASE" > /tmp/dup-base.$$
+NEW=$(comm -23 /tmp/dup-now.$$ /tmp/dup-base.$$)
+GONE=$(comm -13 /tmp/dup-now.$$ /tmp/dup-base.$$)
+rm -f /tmp/dup-base.$$
 rm -f /tmp/dup-now.$$
 
+if [ -n "$GONE" ]; then
+	echo "duplicate-symbols: WARN - أسماء في خط الأساس لم تعد مكررة (شيلها من $BASE):" >&2
+	echo "$GONE" >&2
+fi
 if [ -n "$NEW" ]; then
-	echo "duplicate-symbols: FAIL - رموز مكررة جديدة خارج خط الأساس:" >&2
+	echo "duplicate-symbols: FAIL - تكرار جديد خارج خط الأساس (الاسم وملفاته):" >&2
 	echo "$NEW" >&2
 	exit 1
 fi
