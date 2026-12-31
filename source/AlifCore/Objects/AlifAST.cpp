@@ -2606,16 +2606,25 @@ ExprTy alifAST_yieldFrom(ExprTy _val,
 	return p;
 }
 
-extern "C" void* alifRustAST_compare(void*, void*, void*, int, int, int, int, void*); // parser/src/lib.rs
-
 ExprTy alifAST_compare(ExprTy _left, ASDLIntSeq* _ops, ASDLExprSeq* _comparators,
 	AlifIntT _lineNo, AlifIntT _colOffset, AlifIntT _endLineNo, AlifIntT _endColOffset, AlifASTMem* _astMem) {
-	/* المنطق في رست، والتخطيط في جسر ++C.
-	   مُبرهن بتخريب تسلسل العوامل: أسقط ١٥ برنامجًا (كلهم صنف أ) قبل النقل. */
-	return (ExprTy)alifRustAST_compare((void*)_left, (void*)_ops, (void*)_comparators,
-		_lineNo, _colOffset, _endLineNo, _endColOffset, (void*)_astMem);
-}
+	ExprTy p{};
+	if (!_left) {
+		// error
+		return nullptr;
+	}
+	p = (ExprTy)alifASTMem_malloc(_astMem, sizeof(*p));
+	p->type = ExprK_::CompareK;
+	p->V.compare.left = _left;
+	p->V.compare.ops = _ops;
+	p->V.compare.comparators = _comparators;
+	p->lineNo = _lineNo;
+	p->colOffset = _colOffset;
+	p->endLineNo = _endLineNo;
+	p->endColOffset = _endColOffset;
 
+	return p;
+}
 
 ExprTy alifAST_call(ExprTy _func, ASDLExprSeq* _args, ASDLKeywordSeq* _keywords,
 	AlifIntT _lineNo, AlifIntT _colOffset, AlifIntT _endLineNo, AlifIntT _endColOffset, AlifASTMem* _astMem) {
