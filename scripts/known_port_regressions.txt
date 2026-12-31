@@ -18,4 +18,10 @@
 # does not delete, `{**أ}` shares the source dict - are recorded in
 # عيوب-الـ-C++-الأصلية.md and in defects/d10 and d11; those are the language's
 # defects, not ours.
-tests/conformance/opc85_class_in_function.alif
+
+# 2026-12-31: opc85_class_in_function left it when the LOAD_FROM_DICT_OR_DEREF arm
+# landed in rust-port/eval. Its .expected is now our own output, because the
+# reference is the wrong side here: it resolves the enclosing variable to the class
+# namespace dict (<صنف 'فهرس'>) where the language says integer. The program is an
+# ordinary test with a declared deviation, and the reference defect is recorded in
+# عيوب-الـ-C++-الأصلية.md §٤٢. The list is empty again.

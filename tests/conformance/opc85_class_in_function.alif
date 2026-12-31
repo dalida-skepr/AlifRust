@@ -1,13 +1,16 @@
-# A class defined inside a function, whose body reads a variable from the enclosing function
-# scope. The compiler emits LOAD_FROM_DICT_OR_DEREF (85) for that read.
-# OUR HOLE, NOT THE LANGUAGE'S: the Rust eval loop has no arm for opcode 85 and aborts with
-# "alif-eval: opcode 85 is not ported yet" (rc=134), while the reference runs the program (rc=0).
-# The .expected is the reference's own output, and the program is listed in
-# scripts/known_port_regressions.txt until the arm lands; then it becomes an ordinary test.
-# A second defect is visible in that output: the reference resolves the enclosing variable to the
-# class namespace dict (<صنف 'فهرس'>) instead of the value 5, so the fallback to the closure is
-# wrong even where the opcode runs. Recorded as a language defect, not as ours.
-# What should fail: a class body that cannot see the enclosing variable, or a wrong value.
+# A class defined inside a function, whose body reads a variable from the enclosing
+# function scope. The compiler emits LOAD_FROM_DICT_OR_DEREF (85) for that read.
+# WAS OUR HOLE: the Rust eval loop had no arm for opcode 85 and aborted with
+# "alif-eval: opcode 85 is not ported yet" (rc=134). The arm landed in this branch
+# (rust-port/eval, bridge alifRustC_eval_loadFromDictOrDeref), and the .expected is
+# now OUR output, not the reference's.
+# DECLARED DEVIATION, the reference is the one that is wrong: it leaves the class
+# namespace dict as the value, so it prints <صنف 'فهرس'> where the language says the
+# enclosing variable is an integer. CPython prints 5 for the same program. The arm
+# here looks the name up in the mapping first and falls back to the cell, which is
+# what the language specifies. Recorded in عيوب-الـ-C++-الأصلية.md §٤٢.
+# What should fail: a class body that cannot see the enclosing variable, a wrong
+# value, or a return to the dict-instead-of-value behaviour.
 دالة خارج():
 	س = 5
 	صنف ص:

@@ -817,6 +817,28 @@ extern "C" void* alifRustC_eval_cellGetRef(void* _cell) {
 	return (void*)alifCell_getRef((AlifCellObject*)_cell);
 }
 
+// LOAD_FROM_DICT_OR_DEREF (85): a class body inside a function that reads a name
+// from the enclosing function's scope compiles to LOAD_LOCALS followed by this
+// opcode. The mapping on the stack wins when it holds the name; otherwise the value
+// comes from the cell at oparg, which is what the language says. The reference build
+// has no working arm: it leaves the mapping itself as the value, so `نوع(س)` prints
+// <صنف 'فهرس'> where the language prints <صنف 'عدد صحيح'>. This follows the language;
+// the divergence is recorded in documents/opcode-gaps.md.
+extern "C" void* alifRustC_eval_loadFromDictOrDeref(AlifThread* _thread, AlifInterpreterFrame* _frame,
+		void* _mapping, int _oparg) {
+	AlifObject* name = (AlifObject*)alifRustC_eval_codeName(_frame, _oparg);
+	AlifObject* value = alifObject_getItem((AlifObject*)_mapping, name);
+	if (value == nullptr) {
+		if (!_alifErr_exceptionMatches(_thread, _alifExcKeyError_)) {
+			return nullptr;
+		}
+		_alifErr_clear(_thread);
+		AlifObject* cell = alifStackRef_asAlifObjectBorrow(_frame->localsPlus[_oparg]);
+		value = alifCell_getRef((AlifCellObject*)cell);
+	}
+	return (void*)value;
+}
+
 extern "C" void* alifRustC_eval_cellNew(void* _initial) {
 	return (void*)alifCell_new((AlifObject*)_initial);
 }

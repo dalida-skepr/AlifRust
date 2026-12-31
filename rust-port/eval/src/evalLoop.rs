@@ -166,6 +166,13 @@ extern "C" {
     fn alifRustC_eval_copyFreeVars(frame: *mut AlifInterpreterFrame, n: i32);
     fn alifRustC_eval_cellGetRef(cell: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_cellNew(initial: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_loadFromDictOrDeref(
+        thread: *mut c_void,
+        frame: *mut AlifInterpreterFrame,
+        mapping: *mut c_void,
+        oparg: i32,
+    ) -> *mut c_void;
+
     fn alifRustC_eval_cellSetTakeRef(cell: *mut c_void, vBits: usize);
     fn alifRustC_eval_emptyLocalsError(t: *mut c_void) -> i32;
     fn alifRustC_eval_buildString(pieces: *mut AlifStackRef, n: i32) -> *mut c_void;
@@ -2468,6 +2475,26 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                     bits: alifRustC_eval_refFromSteal(valueO),
                 };
                 stackPointer = stackPointer.add(1);
+            }
+            opcodes::LOAD_FROM_DICT_OR_DEREF => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let mapping = *stackPointer.sub(1);
+                let valueO = alifRustC_eval_loadFromDictOrDeref(
+                    thread,
+                    frame,
+                    mapping.asObjectBorrow(),
+                    oparg as i32,
+                );
+                stackRefClose(mapping);
+                if valueO.is_null() {
+                    stackPointer = stackPointer.sub(1);
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *stackPointer.sub(1) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(valueO),
+                };
             }
             opcodes::STORE_DEREF => {
                 (*frame).instrPtr = nextInstr;
