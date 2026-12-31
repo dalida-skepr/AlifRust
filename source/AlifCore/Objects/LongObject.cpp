@@ -2617,37 +2617,12 @@ static AlifObject* long_mulMethod(AlifObject* _a, AlifObject* _b) { // 4275
 }
 
 
-static AlifObject* fast_mod(AlifLongObject* _a, AlifLongObject* _b) { // 4282
-	sdigit left = _a->longValue.digit[0];
-	sdigit right = _b->longValue.digit[0];
-	sdigit mod_{};
-
-	sdigit sign = _alifLong_compactSign(_b);
-	if (_alifLong_sameSign(_a, _b)) {
-		mod_ = left % right;
-	}
-	else {
-		/* Either 'a' or 'b' is negative. */
-		mod_ = right - 1 - (left - 1) % right;
-	}
-
-	return alifLong_fromLong(mod_ * sign);
-}
-
-static AlifObject* fast_floorDiv(AlifLongObject* _a, AlifLongObject* _b) { // 4305
-	sdigit left = _a->longValue.digit[0];
-	sdigit right = _b->longValue.digit[0];
-	sdigit div_{};
-
-	if (_alifLong_sameSign(_a, _b)) {
-		div_ = left / right;
-	}
-	else {
-		div_ = -1 - (left - 1) / right;
-	}
-
-	return alifLong_fromLong(div_);
-}
+/* `fast_mod` و`fast_floorDiv` انتقلوا إلى Rust: `alifRustLongArith_fastMod` و
+   `alifRustLongArith_fastFloorDiv` في `long_arith.rs`. الجسمان كانا نسخة ثانية من
+   نفس الحساب، وهما الآن في مكان واحد فقط.
+   الشواهد: tests/conformance/op06_bits، objnum21_bit_and_division. */
+extern "C" AlifObject* alifRustLongArith_fastMod(AlifObject* _a, AlifObject* _b);
+extern "C" AlifObject* alifRustLongArith_fastFloorDiv(AlifObject* _a, AlifObject* _b);
 
 #ifdef WITH_ALIFLONG_MODULE
 static AlifIntT alifLong_intDivmod(AlifLongObject* _v, AlifLongObject* _w,
@@ -2699,13 +2674,13 @@ static AlifIntT l_divmod(AlifLongObject* _v, AlifLongObject* _w,
 	if (_alifLong_digitCount(_v) == 1 and _alifLong_digitCount(_w) == 1) {
 		div_ = nullptr;
 		if (_pDiv != nullptr) {
-			div_ = (AlifLongObject*)fast_floorDiv(_v, _w);
+			div_ = (AlifLongObject*)alifRustLongArith_fastFloorDiv((AlifObject*)_v, (AlifObject*)_w);
 			if (div_ == nullptr) {
 				return -1;
 			}
 		}
 		if (_pMod != nullptr) {
-			mod_ = (AlifLongObject*)fast_mod(_v, _w);
+			mod_ = (AlifLongObject*)alifRustLongArith_fastMod((AlifObject*)_v, (AlifObject*)_w);
 			if (mod_ == nullptr) {
 				ALIF_XDECREF(div_);
 				return -1;
@@ -2756,34 +2731,10 @@ static AlifIntT l_divmod(AlifLongObject* _v, AlifLongObject* _w,
 	return 0;
 }
 
-static AlifIntT l_mod(AlifLongObject* _v, AlifLongObject* _w, AlifLongObject** _pmod) { // 4464
-	AlifLongObject* mod_{};
-
-	// The single-digit fast paths divide without looking at the divisor, so a
-	// zero has to be refused before them: fast_mod and fast_floorDiv have no
-	// error to raise and a null from here is what used to take the process down.
-	if (_alifLong_digitCount(_w) == 0) {
-		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
-		return -1;
-	}
-	if (_alifLong_digitCount(_v) == 1 and _alifLong_digitCount(_w) == 1) {
-		/* Fast path for single-digit longs */
-		*_pmod = (AlifLongObject*)fast_mod(_v, _w);
-		return -(*_pmod == nullptr);
-	}
-	if (alifRustLongArith_longRem((AlifObject*)_v, (AlifObject*)_w, (AlifObject**)&mod_) < 0)
-		return -1;
-	if ((_alifLong_isNegative(mod_) and _alifLong_isPositive(_w)) or
-		(_alifLong_isPositive(mod_) and _alifLong_isNegative(_w))) {
-		AlifLongObject* temp{};
-		temp = long_add(mod_, _w);
-		ALIF_SETREF(mod_, temp);
-		if (mod_ == nullptr) return -1;
-	}
-	*_pmod = mod_;
-
-	return 0;
-}
+/* `l_mod` انتقلت إلى Rust: `alifRustLongArith_lMod` في `long_arith.rs` — نفس
+   الفحص الصفري، ونفس المسار السريع، ونفس تصحيح الإشارة.
+   الشواهد: tests/conformance/op06_bits، objnum21_bit_and_division. */
+extern "C" AlifIntT alifRustLongArith_lMod(AlifObject* _v, AlifObject* _w, AlifObject** _pmod);
 
 static AlifObject* long_div(AlifObject* _a, AlifObject* _b) { // 4490
 	AlifLongObject* div_{};
@@ -2796,7 +2747,7 @@ static AlifObject* long_div(AlifObject* _a, AlifObject* _b) { // 4490
 	}
 	if (_alifLong_digitCount((AlifLongObject*)_a) == 1
 		and _alifLong_digitCount((AlifLongObject*)_b) == 1) {
-		return fast_floorDiv((AlifLongObject*)_a, (AlifLongObject*)_b);
+		return alifRustLongArith_fastFloorDiv(_a, _b);
 	}
 
 	if (l_divmod((AlifLongObject*)_a, (AlifLongObject*)_b, &div_, nullptr) < 0) div_ = nullptr;
@@ -2829,12 +2780,12 @@ static AlifObject* long_trueDivide(AlifObject* _v, AlifObject* _w) { // 4512
 }
 
 static AlifObject* long_mod(AlifObject* _a, AlifObject* _b) { // 4768
-	AlifLongObject* mod_{};
+	AlifObject* mod_{};
 
 	CHECK_BINOP(_a, _b);
 
-	if (l_mod((AlifLongObject*)_a, (AlifLongObject*)_b, &mod_) < 0) mod_ = nullptr;
-	return (AlifObject*)mod_;
+	if (alifRustLongArith_lMod(_a, _b, &mod_) < 0) mod_ = nullptr;
+	return mod_;
 }
 
 static AlifObject* long_divmod(AlifObject* _a, AlifObject* _b) { // 4781
@@ -3172,7 +3123,7 @@ AlifObject* alifLong_gcd(AlifObject* _aArg, AlifObject* _bArg) { // 5668
 
 		if (k == 0) {
 			/* no progress; do a Euclidean step */
-			if (l_mod(a, b, &r) < 0)
+			if (alifRustLongArith_lMod((AlifObject*)a, (AlifObject*)b, (AlifObject**)&r) < 0)
 				goto error;
 			ALIF_SETREF(a, b);
 			b = r;
