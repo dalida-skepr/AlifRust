@@ -7926,3 +7926,21 @@ freeze failed: GetPath
 `5e016db2`). السبب: **سطر واحد لم يُعَد** (`out[i + 1] = '\0';`) لأن التخريب الأول
 استبدل أربعة أسطر بثلاثة. **الفحص المباشر: `diff` الملف على النسخة المودَعة** - لا
 البصمة، ولا «البناء نجح». بعد إعادة السطر رجعت البصمة `5e016db2` والملف مطابق حرفًا.
+
+## 2026-12-31: قاعدة اختيار الملف - العدّاد قبل الشريحة
+
+قبل أي شريحة في ملف جديد:
+```
+git log --since='3 days ago' --name-only --pretty=format: -- source/AlifCore/Objects/ | sort | uniq -c | sort -nr
+```
+**الملف بعدّاد عالٍ (٨+) ملك حارة تانية، يُترك. العدّاد ٠-١ هو المرشّح، ويُبدأ بالأكبر
+منطقًا لا بالأسهل.** وإشارة ثانية: وجود `<Name>_rustc.o` في `build/obj` يعني الملف منقول
+جزئيًا أصلًا.
+
+**العدّاد يوم ٣١ ديسمبر:** UStrObject ١٦ · FormatterUStr ١٥ · DictObject ١٥ · AlifRun ١٠ ·
+LongObject ٩ · AlifObject ٩ · Abstract ٨ · AlifMemory ٧ · AlifEval ٧ · ListObject ٦ ·
+FloatObject ٦ · SetObject ٥ · BytesObject ٥ · **RangeObject ١ · IterObject ١ ·
+CellObject ١ · DescrObject ١ · MethodObject ١ · TypeObject ١**.
+
+**الملف الذي أخذته: `RangeObject.cpp` (٤٨٥ سطرًا، عدّاد ١، بلا `RangeObject_rustc.o`).**
+مأخوذ من تاريخ ٣١ ديسمبر - أي حارة تانية تشوفه بعد كده تعرف إنه مش متاح.
