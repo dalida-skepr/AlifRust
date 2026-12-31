@@ -26,11 +26,10 @@ extern "C" {
     fn alifRustC_objects_longNew(size: crate::AlifSizeT) -> *mut c_void;
     fn alifRustC_objects_digitValue(ch: AlifIntT) -> AlifIntT;
     fn alifRustC_objects_isSpace(ch: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_overflowError() -> *mut c_void;
     fn alifRustC_objects_maxStrDigits() -> AlifIntT;
     fn alifRustC_objects_valueError() -> *mut c_void;
     fn alifRustC_objects_errSetString(exc: *mut c_void, msg: *const u8);
-    fn alifRustC_objects_fromNonBinaryBase(start: *const u8, end: *const u8,
-        digits: crate::AlifSizeT, base: AlifIntT, res: *mut *mut c_void) -> AlifIntT;
     fn alifRustC_objects_intFromString(start: *const u8, end: *const u8,
         res: *mut *mut c_void) -> AlifIntT;
     fn alifRustC_objects_longSize(o: *mut c_void) -> crate::AlifSizeT;
@@ -1798,7 +1797,7 @@ pub unsafe extern "C" fn alifRustLongArith_longFromStringBase(
     if digits > 6000 && base == 10 {
         return alifRustC_objects_intFromString(start, end, res);
     }
-    alifRustC_objects_fromNonBinaryBase(start, end, digits, base, res)
+    alifRustLongArith_longFromNonBinaryBase(start, end, digits, base, res)
 }
 
 /// رسالة المرجع نفسها: «تحويل نص إلى عدد صحيح يتجاوز الحد المسموح (%d رقمًا، والحد %d)»
@@ -1844,4 +1843,128 @@ unsafe fn writeDecimal(out: &mut [u8], v: crate::AlifSizeT) -> usize {
         w += 1;
     }
     w
+}
+
+
+/* مخابئ الأساس غير الثنائي، كما في ++C: تُملأ عند أول نداء لكل أساس. */
+static mut LOG_BASE_BASE: [f64; 37] = [0.0; 37];
+static mut CONVWIDTH_BASE: [AlifIntT; 37] = [0; 37];
+static mut CONVMULTMAX_BASE: [u64; 37] = [0; 37];
+
+/// `long_fromNonBinaryBase`: الأساس غير الثنائي بالخوارزمية التربيعية.
+///
+/// الشواهد: `صحيح("z" * 40, 36)`، `صحيح("123456789012345678901234567890")`،
+/// `صحيح("1_000")`، والسالب `صحيح("-ff", 16)` عبر مسار الأساس الثنائي.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longFromNonBinaryBase(
+    start: *const u8,
+    end: *const u8,
+    digits: crate::AlifSizeT,
+    base: AlifIntT,
+    res: *mut *mut c_void,
+) -> AlifIntT {
+    let mut size_z: crate::AlifSizeT;
+
+    if LOG_BASE_BASE[base as usize] == 0.0 {
+        let mut convmax: u64 = base as u64;
+        let mut i: AlifIntT = 1;
+        LOG_BASE_BASE[base as usize] = (base as f64).ln() / (LONG_BASE as f64).ln();
+        loop {
+            let next: u64 = convmax * base as u64;
+            if next > LONG_BASE {
+                break;
+            }
+            convmax = next;
+            i += 1;
+        }
+        CONVMULTMAX_BASE[base as usize] = convmax;
+        CONVWIDTH_BASE[base as usize] = i;
+    }
+
+    let max_long_digits = (i64::MAX - 1) / LONG_SHIFT as i64;
+    let fsize_z: f64 = digits as f64 * LOG_BASE_BASE[base as usize] + 1.0;
+    if fsize_z > max_long_digits as f64 {
+        alifRustC_objects_errSetString(
+            alifRustC_objects_overflowError(),
+            "إنشاء عدد صحيح مع تمرير الكثير من الأرقام\0".as_bytes().as_ptr(),
+        );
+        *res = core::ptr::null_mut();
+        return 0;
+    }
+    size_z = fsize_z as crate::AlifSizeT;
+    let mut z = alifRustC_objects_longNew(size_z);
+    if z.is_null() {
+        *res = core::ptr::null_mut();
+        return 0;
+    }
+    alifRustC_objects_longSetSignAndCount(z, 0, 0);
+
+    let convwidth = CONVWIDTH_BASE[base as usize];
+    let convmultmax = CONVMULTMAX_BASE[base as usize];
+
+    let mut p = start;
+    while p < end {
+        if *p == b'_' {
+            p = p.offset(1);
+            continue;
+        }
+        /* حتى `convwidth` رقمًا تُقرأ كرقم واحد في الأساس `convmultmax` */
+        let mut c: u64 = alifRustC_objects_digitValue(*p as AlifIntT) as u64;
+        p = p.offset(1);
+        let mut i: AlifIntT = 1;
+        while i < convwidth && p != end {
+            if *p == b'_' {
+                p = p.offset(1);
+                continue;
+            }
+            i += 1;
+            c = c * base as u64 + alifRustC_objects_digitValue(*p as AlifIntT) as u64;
+            p = p.offset(1);
+        }
+
+        let mut convmult: u64 = convmultmax;
+        if i != convwidth {
+            convmult = base as u64;
+            while i > 1 {
+                convmult *= base as u64;
+                i -= 1;
+            }
+        }
+
+        /* اضرب z في convmult وأضف c */
+        let pz = alifRustC_objects_longDigits(z);
+        let pzstop = pz.offset(alifRustC_objects_longDigitCount(z) as isize);
+        let mut cur = pz;
+        while cur < pzstop {
+            c += (*cur as u64) * convmult;
+            *cur = (c & LONG_MASK as u64) as u32;
+            c >>= LONG_SHIFT;
+            cur = cur.offset(1);
+        }
+        /* حمل خارج النهاية؟ */
+        if c != 0 {
+            if alifRustC_objects_longDigitCount(z) < size_z {
+                *cur = c as u32;
+                alifRustC_objects_longSetSignAndCount(z, 1, alifRustC_objects_longDigitCount(z) + 1);
+            } else {
+                let tmp = alifRustC_objects_longNew(size_z + 1);
+                if tmp.is_null() {
+                    alifRustC_objects_decref(z);
+                    *res = core::ptr::null_mut();
+                    return 0;
+                }
+                core::ptr::copy_nonoverlapping(
+                    alifRustC_objects_longDigits(z),
+                    alifRustC_objects_longDigits(tmp),
+                    size_z as usize,
+                );
+                alifRustC_objects_decref(z);
+                z = tmp;
+                *alifRustC_objects_longDigits(z).offset(size_z as isize) = c as u32;
+                size_z += 1;
+            }
+        }
+    }
+    *res = z;
+    0
 }

@@ -2930,3 +2930,300 @@ pub unsafe extern "C" fn alifRustObjects_mergeZeroLocalRefcount(obj: *mut c_void
         alifRustObjects_dealloc(obj);
     }
 }
+// ---- bytes_richCompare -------------------------------------------------------
+//
+// `bytes_compareEq` already lives here, so equality is a call away; ordering is a
+// lexicographic compare of the payloads followed by a length compare, which is what
+// the reference does after its first-byte shortcut. That shortcut reads `val[0]` on
+// both sides before `memcmp`, which is out of bounds for an empty string - the slice
+// compare below covers the empty case without touching the payload.
+
+const ALIF_LT: AlifIntT = 0;
+const ALIF_LE: AlifIntT = 1;
+const ALIF_EQ: AlifIntT = 2;
+const ALIF_NE: AlifIntT = 3;
+const ALIF_GT: AlifIntT = 4;
+const ALIF_GE: AlifIntT = 5;
+
+extern "C" {
+    fn alifRustC_objects_isBytes(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_bytesVal(o: *mut c_void) -> *mut i8;
+    fn alifRustC_objects_bytesSize(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_boolFromLong(v: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_notImplemented() -> *mut c_void;
+}
+
+unsafe fn richCompareResult(a: i64, b: i64, op: AlifIntT) -> *mut c_void {
+    let r = match op {
+        ALIF_LT => a < b,
+        ALIF_LE => a <= b,
+        ALIF_EQ => a == b,
+        ALIF_NE => a != b,
+        ALIF_GT => a > b,
+        ALIF_GE => a >= b,
+        _ => return core::ptr::null_mut(),
+    };
+    alifRustC_objects_boolFromLong(if r { 1 } else { 0 })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesRichCompare(
+    aa: *mut c_void,
+    bb: *mut c_void,
+    op: AlifIntT,
+) -> *mut c_void {
+    if alifRustC_objects_isBytes(aa) == 0 || alifRustC_objects_isBytes(bb) == 0 {
+        return alifRustC_objects_notImplemented();
+    }
+    if aa == bb {
+        return match op {
+            ALIF_EQ | ALIF_LE | ALIF_GE => alifRustC_objects_boolFromLong(1),
+            ALIF_NE | ALIF_LT | ALIF_GT => alifRustC_objects_boolFromLong(0),
+            _ => core::ptr::null_mut(),
+        };
+    }
+    if op == ALIF_EQ || op == ALIF_NE {
+        let eq = alifRustObjects_bytesCompareEq(aa, bb) != 0;
+        let want = if op == ALIF_NE { !eq } else { eq };
+        return alifRustC_objects_boolFromLong(if want { 1 } else { 0 });
+    }
+    let lenA = alifRustC_objects_bytesSize(aa);
+    let lenB = alifRustC_objects_bytesSize(bb);
+    let minLen = if lenA < lenB { lenA } else { lenB };
+    let cmp: i64 = if minLen > 0 {
+        let pa = alifRustC_objects_bytesVal(aa) as *const u8;
+        let pb = alifRustC_objects_bytesVal(bb) as *const u8;
+        let sa = core::slice::from_raw_parts(pa, minLen as usize);
+        let sb = core::slice::from_raw_parts(pb, minLen as usize);
+        match sa.cmp(sb) {
+            core::cmp::Ordering::Less => -1,
+            core::cmp::Ordering::Greater => 1,
+            core::cmp::Ordering::Equal => 0,
+        }
+    } else {
+        0
+    };
+    if cmp != 0 {
+        richCompareResult(cmp, 0, op)
+    } else {
+        richCompareResult(lenA, lenB, op)
+    }
+}
+
+// ---- tuple_concat ------------------------------------------------------------
+//
+// The two shortcuts return the other operand itself, not a copy, so they must bump
+// the reference count. The empty case returns the shared empty-tuple singleton
+// without a bump - that is what the reference does, and it is preserved as-is.
+
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleConcat(
+    aa: *mut c_void,
+    bb: *mut c_void,
+) -> *mut c_void {
+    let sizeA = alifRustC_objects_tupleSize(aa);
+    if sizeA == 0 && alifRustC_objects_isExactTuple(bb) != 0 {
+        alifRustC_objects_incref(bb);
+        return bb;
+    }
+    if alifRustC_objects_isExactTupleOrSub(bb) == 0 {
+        alifRustC_objects_tupleConcatError(bb);
+        return core::ptr::null_mut();
+    }
+    let sizeB = alifRustC_objects_tupleSize(bb);
+    if sizeB == 0 && alifRustC_objects_isExactTuple(aa) != 0 {
+        alifRustC_objects_incref(aa);
+        return aa;
+    }
+    let size = sizeA + sizeB;
+    if size == 0 {
+        return alifRustC_objects_tupleEmpty();
+    }
+    let np = alifRustC_objects_tupleAlloc(size);
+    if np.is_null() {
+        return core::ptr::null_mut();
+    }
+    let srcA = alifRustC_objects_tupleItems(aa, 0);
+    let srcB = alifRustC_objects_tupleItems(bb, 0);
+    let dest = alifRustC_objects_tupleItems(np, 0) as *mut *mut c_void;
+    let mut i: AlifSizeT = 0;
+    while i < sizeA {
+        let v = *srcA.offset(i as isize);
+        alifRustC_objects_incref(v);
+        *dest.offset(i as isize) = v;
+        i += 1;
+    }
+    i = 0;
+    while i < sizeB {
+        let v = *srcB.offset(i as isize);
+        alifRustC_objects_incref(v);
+        *dest.offset((sizeA + i) as isize) = v;
+        i += 1;
+    }
+    alifRustC_objects_tupleTrack(np);
+    np
+}
+
+extern "C" {
+    fn alifRustC_objects_tupleConcatError(o: *mut c_void);
+}
+
+// ---- bytes_newImpl -----------------------------------------------------------
+//
+// The constructor's dispatch, in the reference's order: no argument, an encoding,
+// errors without an encoding, a `__ثمانيات__` on the object, a string without an
+// encoding (an error), an index (allocate that many zero bytes), then anything else
+// through `alifBytes_fromObject`. The order matters: each branch's error message is
+// the one a program sees, and moving a check changes which message wins.
+
+extern "C" {
+    fn alifRustC_objects_lookupBytesDunder(x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_callNoArgs(f: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_typeErrorMatches() -> AlifIntT;
+    fn alifRustC_objects_errClear();
+    fn alifRustC_objects_ustrAsEncodedString(
+        s: *mut c_void,
+        enc: *const i8,
+        err: *const i8,
+    ) -> *mut c_void;
+    fn alifRustC_objects_overflowError() -> *mut c_void;
+    fn alifRustC_objects_bytesType() -> *mut c_void;
+    fn alifRustC_objects_asSizeTWithExc(o: *mut c_void, exc: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_bytesFromObject(x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_bytesFromSize(n: AlifSizeT, calloc: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_bytesSubtypeNew(t: *mut c_void, b: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_replaceRef(slot: *mut *mut c_void, v: *mut c_void);
+    fn alifRustC_objects_bytesNewError(which: AlifIntT);
+    fn alifRustC_objects_bytesDunderError(o: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesNewImpl(
+    type_: *mut c_void,
+    x: *mut c_void,
+    encoding: *const i8,
+    errors: *const i8,
+) -> *mut c_void {
+    let mut bytes: *mut c_void;
+
+    if x.is_null() {
+        if !encoding.is_null() || !errors.is_null() {
+            alifRustC_objects_bytesNewError(if !encoding.is_null() { 0 } else { 1 });
+            return core::ptr::null_mut();
+        }
+        bytes = alifRustC_objects_bytesFromSize(0, 1);
+    } else if !encoding.is_null() {
+        if alifRustC_objects_isUStr(x) == 0 {
+            alifRustC_objects_bytesNewError(0);
+            return core::ptr::null_mut();
+        }
+        bytes = alifRustC_objects_ustrAsEncodedString(x, encoding, errors);
+    } else if !errors.is_null() {
+        alifRustC_objects_bytesNewError(if alifRustC_objects_isUStr(x) != 0 { 2 } else { 1 });
+        return core::ptr::null_mut();
+    } else {
+        let func = alifRustC_objects_lookupBytesDunder(x);
+        if !func.is_null() {
+            bytes = alifRustC_objects_callNoArgs(func);
+            alifRustC_objects_decref(func);
+            if bytes.is_null() {
+                return core::ptr::null_mut();
+            }
+            if alifRustC_objects_isBytes(bytes) == 0 {
+                alifRustC_objects_bytesDunderError(bytes);
+                alifRustC_objects_decref(bytes);
+                return core::ptr::null_mut();
+            }
+        } else if alifRustC_objects_errorOccurred() != 0 {
+            return core::ptr::null_mut();
+        } else if alifRustC_objects_isUStr(x) != 0 {
+            alifRustC_objects_bytesNewError(2);
+            return core::ptr::null_mut();
+        } else if alifRustC_objects_indexCheck(x) != 0 {
+            let size = alifRustC_objects_asSizeTWithExc(x, alifRustC_objects_overflowError());
+            if size == -1 && alifRustC_objects_errorOccurred() != 0 {
+                if alifRustC_objects_typeErrorMatches() == 0 {
+                    return core::ptr::null_mut();
+                }
+                alifRustC_objects_errClear();
+                bytes = alifRustC_objects_bytesFromObject(x);
+            } else if size < 0 {
+                alifRustC_objects_bytesNewError(3);
+                return core::ptr::null_mut();
+            } else {
+                bytes = alifRustC_objects_bytesFromSize(size, 1);
+            }
+        } else {
+            bytes = alifRustC_objects_bytesFromObject(x);
+        }
+    }
+
+    if !bytes.is_null() && type_ != alifRustC_objects_bytesType() {
+        let newBytes = alifRustC_objects_bytesSubtypeNew(type_, bytes);
+        alifRustC_objects_replaceRef(&mut bytes, newBytes);
+    }
+    bytes
+}
+
+// ---- _alifBytes_fromList ------------------------------------------------------
+//
+// The writer is a C++ object behind a handle: it carries a small inline buffer, so
+// its layout never crosses into Rust. The reference grows by one byte at a time once
+// the hint runs out, and stops with the writer deallocated on any error - both kept.
+
+extern "C" {
+    fn alifRustC_objects_bytesWriterNew() -> *mut c_void;
+    fn alifRustC_objects_bytesWriterFree(w: *mut c_void);
+    fn alifRustC_objects_bytesWriterAlloc(w: *mut c_void, n: AlifSizeT) -> *mut i8;
+    fn alifRustC_objects_bytesWriterResize(w: *mut c_void, p: *mut i8, n: AlifSizeT) -> *mut i8;
+    fn alifRustC_objects_bytesWriterAllocated(w: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_bytesWriterSetOverAllocate(w: *mut c_void, v: AlifIntT);
+    fn alifRustC_objects_bytesWriterFinish(w: *mut c_void, p: *mut i8) -> *mut c_void;
+    fn alifRustC_objects_bytesWriterDealloc(w: *mut c_void);
+    fn alifRustC_objects_listSize(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_baRangeError();
+    fn alifRustC_objects_listItem(o: *mut c_void, i: AlifSizeT) -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromList(x: *mut c_void) -> *mut c_void {
+    let len = alifRustC_objects_listSize(x);
+    let w = alifRustC_objects_bytesWriterNew();
+    let mut str = alifRustC_objects_bytesWriterAlloc(w, len);
+    if str.is_null() {
+        alifRustC_objects_bytesWriterFree(w);
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_bytesWriterSetOverAllocate(w, 1);
+    let mut size = alifRustC_objects_bytesWriterAllocated(w);
+
+    let mut i: AlifSizeT = 0;
+    while i < len {
+        let item = alifRustC_objects_listItem(x, i);
+        alifRustC_objects_incref(item);
+        let value = alifRustC_objects_asSizeT(item);
+        alifRustC_objects_decref(item);
+        if value == -1 && alifRustC_objects_errorOccurred() != 0 {
+            alifRustC_objects_bytesWriterDealloc(w);
+            return core::ptr::null_mut();
+        }
+        if value < 0 || value >= 256 {
+            alifRustC_objects_baRangeError();
+            alifRustC_objects_bytesWriterDealloc(w);
+            return core::ptr::null_mut();
+        }
+        if i >= size {
+            str = alifRustC_objects_bytesWriterResize(w, str, size + 1);
+            if str.is_null() {
+                alifRustC_objects_bytesWriterFree(w);
+                return core::ptr::null_mut();
+            }
+            size = alifRustC_objects_bytesWriterAllocated(w);
+        }
+        *str = value as i8;
+        str = str.add(1);
+        i += 1;
+    }
+    alifRustC_objects_bytesWriterFinish(w, str)
+}

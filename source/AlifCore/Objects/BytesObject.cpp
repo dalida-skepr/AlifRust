@@ -22,6 +22,9 @@
 // tempted to tidy (the empty singleton comes back borrowed, _useCalloc is not calloc,
 // and minSize is assigned even after a failed resize).
 extern "C" {
+	AlifObject* alifRustObjects_bytesFromList(AlifObject*);
+	AlifObject* alifRustObjects_bytesNewImpl(AlifObject*, AlifObject*, const char*, const char*);
+	AlifObject* alifRustObjects_bytesRichCompare(AlifObject*, AlifObject*, AlifIntT);
 	AlifObject* alifRustObjects_bytesFromSize(AlifSizeT, AlifIntT);
 	AlifObject* alifRustObjects_bytesFromStringAndSize(const char*, AlifSizeT);
 	AlifObject* alifRustObjects_bytesFromString(const char*);
@@ -307,64 +310,8 @@ static AlifIntT bytes_compareEq(AlifBytesObject* _a,
 
 static AlifObject* bytes_richCompare(AlifObject* _aa,
 	AlifObject* _bb, AlifIntT _op) { // 1533
-	/* Make sure both arguments are strings. */
-	if (!(ALIFBYTES_CHECK(_aa) and ALIFBYTES_CHECK(_bb))) {
-		if (_alif_getConfig()->bytesWarning and (_op == ALIF_EQ or _op == ALIF_NE)) {
-			if (ALIFUSTR_CHECK(_aa) or ALIFUSTR_CHECK(_bb)) {
-				//if (alifErr_warnEx(_alifExcBytesWarning_,
-				//	"Comparison between bytes and string", 1))
-				//	return nullptr;
-			}
-			if (ALIFLONG_CHECK(_aa) or ALIFLONG_CHECK(_bb)) {
-				//if (alifErr_warnEx(_alifExcBytesWarning_,
-				//	"Comparison between bytes and int", 1))
-				//	return nullptr;
-			}
-		}
-		ALIF_RETURN_NOTIMPLEMENTED;
-	}
-
-	AlifBytesObject* a = ALIFBYTES_CAST(_aa);
-	AlifBytesObject* b = ALIFBYTES_CAST(_bb);
-	if (a == b) {
-		switch (_op) {
-		case ALIF_EQ:
-		case ALIF_LE:
-		case ALIF_GE:
-			/* a byte string is equal to itself */
-			ALIF_RETURN_TRUE;
-		case ALIF_NE:
-		case ALIF_LT:
-		case ALIF_GT:
-			ALIF_RETURN_FALSE;
-		default:
-			//alifErr_badArgument();
-			return nullptr;
-		}
-	}
-	else if (_op == ALIF_EQ or _op == ALIF_NE) {
-		AlifIntT eq = bytes_compareEq(a, b);
-		eq ^= (_op == ALIF_NE);
-		return alifBool_fromLong(eq);
-	}
-	else {
-		AlifSizeT lenA = ALIF_SIZE(a);
-		AlifSizeT lenB = ALIF_SIZE(b);
-		AlifSizeT min_len = ALIF_MIN(lenA, lenB);
-		int c;
-		if (min_len > 0) {
-			c = ALIF_CHARMASK(*a->val) - ALIF_CHARMASK(*b->val);
-			if (c == 0)
-				c = memcmp(a->val, b->val, min_len);
-		}
-		else {
-			c = 0;
-		}
-		if (c != 0) {
-			ALIF_RETURN_RICHCOMPARE(c, 0, _op);
-		}
-		ALIF_RETURN_RICHCOMPARE(lenA, lenB, _op);
-	}
+	// شوّاظ إلى alifRustObjects_bytesRichCompare (رست).
+	return alifRustObjects_bytesRichCompare(_aa, _bb, _op);
 }
 
 
@@ -428,82 +375,8 @@ static AlifObject* bytes_subTypeNew(AlifTypeObject*, AlifObject*); // 2680
 static AlifObject* bytes_newImpl(AlifTypeObject* type,
 	AlifObject* x, const char* encoding,
 	const char* errors) { // 2692
-	AlifObject* bytes{};
-	AlifObject* func{};
-	AlifSizeT size{};
-
-	if (x == nullptr) {
-		if (encoding != nullptr || errors != nullptr) {
-			alifErr_setString(_alifExcTypeError_,
-				encoding != nullptr ?
-				"ترميز بدون وسيط نصي" :
-				"اخطاء بدون وسيط نصي");
-			return nullptr;
-		}
-		bytes = alifBytes_fromStringAndSize(nullptr, 0);
-	}
-	else if (encoding != nullptr) {
-		/* Encode via the codec registry */
-		if (!ALIFUSTR_CHECK(x)) {
-			alifErr_setString(_alifExcTypeError_,
-				"ترميز بدون وسيط نصي");
-			return nullptr;
-		}
-		bytes = alifUStr_asEncodedString(x, encoding, errors);
-	}
-	else if (errors != nullptr) {
-		alifErr_setString(_alifExcTypeError_,
-			ALIFUSTR_CHECK(x) ?
-			"وسيط نصي بدون ترميز" :
-			"اخطاء بدون وسيط نصي");
-		return nullptr;
-	}
-	else if ((func = _alifObject_lookupSpecial(x, &ALIF_STR(__bytes__))) != nullptr) {
-		bytes = _alifObject_callNoArgs(func);
-		ALIF_DECREF(func);
-		if (bytes == nullptr)
-			return nullptr;
-		if (!ALIFBYTES_CHECK(bytes)) {
-			alifErr_format(_alifExcTypeError_,
-				"__ثمانيات__ ارجعت ليس-ثمانيات (نوع %.200s)",
-				ALIF_TYPE(bytes)->name);
-			ALIF_DECREF(bytes);
-			return nullptr;
-		}
-	}
-	else if (alifErr_occurred())
-		return nullptr;
-	else if (ALIFUSTR_CHECK(x)) {
-		alifErr_setString(_alifExcTypeError_,
-			"وسيط نصي بدون ترميز");
-		return nullptr;
-	}
-	/* Is it an integer? */
-	else if (_alifIndex_check(x)) {
-		size = alifNumber_asSizeT(x, _alifExcOverflowError_);
-		if (size == -1 and alifErr_occurred()) {
-			if (!alifErr_exceptionMatches(_alifExcTypeError_))
-				return nullptr;
-			alifErr_clear();  /* fall through */
-			bytes = alifBytes_fromObject(x);
-		}
-		else {
-			if (size < 0) {
-				alifErr_setString(_alifExcValueError_, "عد بالسالب");
-				return nullptr;
-			}
-			bytes = _alifBytes_fromSize(size, 1);
-		}
-	}
-	else {
-		bytes = alifBytes_fromObject(x);
-	}
-
-	if (bytes != nullptr and type != &_alifBytesType_) {
-		ALIF_SETREF(bytes, bytes_subTypeNew(type, bytes));
-	}
-
-	return bytes;
+	// شوّاظ إلى alifRustObjects_bytesNewImpl (رست).
+	return alifRustObjects_bytesNewImpl((AlifObject*)type, x, encoding, errors);
 }
 
 static AlifObject* _alifBytes_fromBuffer(AlifObject* x) { // 2778
@@ -529,46 +402,8 @@ fail:
 }
 
 static AlifObject* _alifBytes_fromList(AlifObject* x) { // 2802
-	AlifSizeT i{}, size = ALIFLIST_GET_SIZE(x);
-	AlifSizeT value{};
-	char* str{};
-	AlifObject* item{};
-	AlifBytesWriter writer{};
-
-	_alifBytesWriter_init(&writer);
-	str = (char*)_alifBytesWriter_alloc(&writer, size);
-	if (str == nullptr)
-		return nullptr;
-	writer.overAllocate = 1;
-	size = writer.allocated;
-
-	for (i = 0; i < ALIFLIST_GET_SIZE(x); i++) {
-		item = ALIFLIST_GET_ITEM(x, i);
-		ALIF_INCREF(item);
-		value = alifNumber_asSizeT(item, nullptr);
-		ALIF_DECREF(item);
-		if (value == -1 and alifErr_occurred())
-			goto error;
-
-		if (value < 0 or value >= 256) {
-			alifErr_setString(_alifExcValueError_,
-				"الثمانية يجب أن تكون في المدى(0, 256)");
-			goto error;
-		}
-
-		if (i >= size) {
-			str = (char*)_alifBytesWriter_resize(&writer, str, size + 1);
-			if (str == nullptr)
-				return nullptr;
-			size = writer.allocated;
-		}
-		*str++ = (char)value;
-	}
-	return _alifBytesWriter_finish(&writer, str);
-
-error:
-	_alifBytesWriter_dealloc(&writer);
-	return nullptr;
+	// شوّاظ إلى alifRustObjects_bytesFromList (رست).
+	return alifRustObjects_bytesFromList(x);
 }
 
 static AlifObject* _alifBytes_fromTuple(AlifObject* x) { // 2847
@@ -1095,4 +930,18 @@ extern "C" {
 			"مؤشر الثمانية يجب أن يكون عدد صحيح او قاطع, وليس %.200s",
 			ALIF_TYPE(_item)->name);
 	}
+}
+
+
+// Statics stay in this object; the Rust side reaches them through these wrappers.
+extern "C" AlifIntT _alifBytes_fromSizeForRust(AlifObject** _out, AlifSizeT _n,
+	AlifIntT _useCalloc) {
+	*_out = _alifBytes_fromSize(_n, _useCalloc);
+	return *_out == nullptr ? -1 : 0;
+}
+
+extern "C" AlifIntT _alifBytes_subTypeNewForRust(AlifObject** _out, AlifObject* _type,
+	AlifObject* _bytes) {
+	*_out = bytes_subTypeNew((AlifTypeObject*)_type, _bytes);
+	return *_out == nullptr ? -1 : 0;
 }

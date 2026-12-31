@@ -1767,139 +1767,20 @@ static AlifIntT alifLong_intFromString(const char* _start,
 #endif /* WITH_ALIFLONG_MODULE */
 
 
+/* `long_fromNonBinaryBase` انتقلت إلى Rust: `alifRustLongArith_longFromNonBinaryBase` في
+   `long_arith.rs`. الشواهد: صحيح("z" * 40, 36)، صحيح("123456789012345678901234567890")، صحيح("1_000"). */
+extern "C" AlifIntT alifRustLongArith_longFromNonBinaryBase(const char* _start, const char* _end,
+	AlifSizeT _digits, AlifIntT _base, void** _res);
+
 static AlifIntT long_fromNonBinaryBase(const char* _start,
 	const char* _end, AlifSizeT _digits, AlifIntT _base, AlifLongObject** _res) { // 2749
-	twodigits c_{};           /* current input character */
-	AlifSizeT sizeZ{};
-	AlifIntT i_{};
-	AlifIntT convwidth{};
-	twodigits convmultmax, convmult;
-	digit* pz{}, * pzstop{};
-	AlifLongObject* z_{};
-	const char* p_{};
-
-	static double log_base_BASE[37] = { 0.0e0, };
-	static AlifIntT convwidth_base[37] = { 0, };
-	static twodigits convmultmax_base[37] = { 0, };
-
-	if (log_base_BASE[_base] == 0.0) {
-		twodigits convmax = _base;
-		AlifIntT i_ = 1;
-
-		log_base_BASE[_base] = (log((double)_base) /
-			log((double)ALIFLONG_BASE));
-		for (;;) {
-			twodigits next = convmax * _base;
-			if (next > ALIFLONG_BASE) {
-				break;
-			}
-			convmax = next;
-			++i_;
-		}
-		convmultmax_base[_base] = convmax;
-		convwidth_base[_base] = i_;
-	}
-
-	double fsize_z = (double)_digits * log_base_BASE[_base] + 1.0;
-	if (fsize_z > (double)MAX_LONG_DIGITS) {
-		/* The same exception as in _alifLong_new(). */
-		alifErr_setString(_alifExcOverflowError_,
-			"إنشاء عدد صحيح مع تمرير الكثير من الأرقام");
-		*_res = nullptr;
-		return 0;
-	}
-	sizeZ = (AlifSizeT)fsize_z;
-	/* Uncomment next line to test exceedingly rare copy code */
-	/* size_z = 1; */
-	z_ = _alifLong_new(sizeZ);
-	if (z_ == nullptr) {
-		*_res = nullptr;
-		return 0;
-	}
-	_alifLong_setSignAndDigitCount(z_, 0, 0);
-
-	/* `convwidth` consecutive input digits are treated as a single
-	 * digit in base `convmultmax`.
-	 */
-	convwidth = convwidth_base[_base];
-	convmultmax = convmultmax_base[_base];
-
-	/* Work ;-) */
-	p_ = _start;
-	while (p_ < _end) {
-		if (*p_ == '_') {
-			p_++;
-			continue;
-		}
-		/* grab up to convwidth digits from the input string */
-		c_ = (digit)_alifLongDigitValue_[ALIF_CHARMASK(*p_++)];
-		for (i_ = 1; i_ < convwidth and p_ != _end; ++p_) {
-			if (*p_ == '_') {
-				continue;
-			}
-			i_++;
-			c_ = (twodigits)(c_ * _base +
-				(AlifIntT)_alifLongDigitValue_[ALIF_CHARMASK(*p_)]);
-		}
-
-		convmult = convmultmax;
-		/* Calculate the shift only if we couldn't get
-		 * convwidth digits.
-		 */
-		if (i_ != convwidth) {
-			convmult = _base;
-			for (; i_ > 1; --i_) {
-				convmult *= _base;
-			}
-		}
-
-		/* Multiply z by convmult, and add c. */
-		pz = z_->longValue.digit;
-		pzstop = pz + _alifLong_digitCount(z_);
-		for (; pz < pzstop; ++pz) {
-			c_ += (twodigits)*pz * convmult;
-			*pz = (digit)(c_ & ALIFLONG_MASK);
-			c_ >>= ALIFLONG_SHIFT;
-		}
-		/* carry off the current end? */
-		if (c_) {
-			if (_alifLong_digitCount(z_) < sizeZ) {
-				*pz = (digit)c_;
-				_alifLong_setSignAndDigitCount(z_, 1, _alifLong_digitCount(z_) + 1);
-			}
-			else {
-				AlifLongObject* tmp{};
-				/* Extremely rare.  Get more space. */
-				tmp = _alifLong_new(sizeZ + 1);
-				if (tmp == nullptr) {
-					ALIF_DECREF(z_);
-					*_res = nullptr;
-					return 0;
-				}
-				memcpy(tmp->longValue.digit,
-					z_->longValue.digit,
-					sizeof(digit) * sizeZ);
-				ALIF_SETREF(z_, tmp);
-				z_->longValue.digit[sizeZ] = (digit)c_;
-				++sizeZ;
-			}
-		}
-	}
-	*_res = z_;
-	return 0;
+	return alifRustLongArith_longFromNonBinaryBase(_start, _end, _digits, _base, (void**)_res);
 }
-
 
 /* `long_fromStringBase` انتقلت إلى Rust: `alifRustLongArith_longFromStringBase` في
    `long_arith.rs`. الشواهد: صحيح("ff", 16) = 255، صحيح("1_000") = 1000، والرفض
    صحيح("_1")/صحيح("1_")/صحيح("1__0")/صحيح("12x"). */
 extern "C" AlifIntT alifRustLongArith_longFromStringBase(const char** _str, AlifIntT _base, void** _res);
-
-/* شوّاظ مؤقتة (مسجَّلة في NOTES، «شوّاظ مؤقتة»): تزول مع نقل الدالة المقابلة. */
-extern "C" AlifIntT alifRustC_objects_fromNonBinaryBase(const char* _start, const char* _end,
-	AlifSizeT _digits, AlifIntT _base, void** _res) {
-	return long_fromNonBinaryBase(_start, _end, _digits, _base, (AlifLongObject**)_res);
-}
 
 extern "C" AlifIntT alifRustC_objects_intFromString(const char* _start, const char* _end, void** _res) {
 	return alifLong_intFromString(_start, _end, (AlifLongObject**)_res);
