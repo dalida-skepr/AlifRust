@@ -205,6 +205,7 @@ int64_t alifRustC_symtableVisitKeyword(void* _st, void* _k) {
 // حقلا الوسائط اللذان يزورهما زائر اللامبدا (Arguments غير ممثَّل في مرآة الشجرة).
 void* alifRustC_argumentsDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->defaults; }
 void* alifRustC_argumentsKwDefaults(void* _a) { return (void*)((ArgumentsTy)_a)->kwDefaults; }
+void* alifRustC_argumentsKwOnlyArgs(void* _a) { return (void*)((ArgumentsTy)_a)->kwOnlyArgs; }
 
 // حقول الكتلة الحالية: الزائر يضبط generator ويقرأ comprehension.
 void alifRustC_steSetGenerator(void* _st, int64_t _v) {
