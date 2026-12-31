@@ -683,3 +683,93 @@ pub unsafe extern "C" fn alifRustRun_cfgInlineSmallBlocks(entry: P) -> c_int {
     }
     if changes { 1 } else { 0 }
 }
+
+
+// ── jump_thread وloads_const وget_constValue وadd_const ──────────────────
+extern "C" {
+    fn alifRustC_cfgOpcodeHasConst(op: i32) -> i32;
+    fn alifRustC_cfgOpcodeLoadSmallInt() -> i32;
+    fn alifRustC_cfgLongFromLong(v: i32) -> P;
+    fn alifRustC_cfgListGetItem(l: P, i: i64) -> P;
+    fn alifRustC_cfgListSize(l: P) -> i64;
+    fn alifRustC_cfgConstCacheMergeOne(cache: P, obj: *mut P) -> i32;
+    fn alifRustC_cfgListAppend(l: P, o: P) -> i32;
+    fn alifRustC_cfgIncref(o: P);
+    fn alifRustC_cfgDecref(o: P);
+    fn alifRustC_cfgErrConstValue();
+    fn alifRustC_cfgErrTooManyConstants();
+}
+
+/// `jump_thread(bb, inst, target, opcode)` — إن كانت القفزة لا تشير إلى هدف
+/// هدفِها، تُستبدل بقفزة مباشرة إلى الهدف النهائي. يعيد true إن غيّر شيئًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgJumpThread(bb: P, inst: P, target: P, opcode: i32) -> i32 {
+    if alifRustC_cfgTarget(inst) != alifRustC_cfgTarget(target) {
+        alifRustC_cfgSetOp0(inst, alifRustC_cfgOpNop());
+        if alifRustC_cfgAddJumpLoc(bb, opcode, alifRustC_cfgTarget(target), target) < 0 {
+            return 1;
+        }
+        return 1;
+    }
+    0
+}
+
+/// `loads_const(opcode)` — هل التعليمة تحمّل ثابتًا؟
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgLoadsConst(opcode: i32) -> i32 {
+    if alifRustC_cfgOpcodeHasConst(opcode) != 0 || opcode == alifRustC_cfgOpcodeLoadSmallInt() {
+        1
+    } else {
+        0
+    }
+}
+
+/// `get_constValue(opcode, oparg, coConsts)` — قيمة الثابت بمرجع جديد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgGetConstValue(opcode: i32, oparg: i32, co_consts: P) -> P {
+    let mut constant: P = core::ptr::null_mut();
+    if opcode == alifRustC_cfgOpLoadConst() {
+        constant = alifRustC_cfgListGetItem(co_consts, oparg as i64);
+    }
+    if opcode == alifRustC_cfgOpcodeLoadSmallInt() {
+        return alifRustC_cfgLongFromLong(oparg);
+    }
+    if constant.is_null() {
+        alifRustC_cfgErrConstValue();
+        return core::ptr::null_mut();
+    }
+    alifRustC_cfgIncref(constant);
+    constant
+}
+
+/// `add_const(newConst, consts, constCache)` — يدخل الثابت في الكاش وفي قائمة
+/// الثوابت ويعيد فهرسه. يستهلك المرجع الذي جاء به.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgAddConst(new_const: P, consts: P, const_cache: P) -> c_int {
+    let mut obj = new_const;
+    if alifRustC_cfgConstCacheMergeOne(const_cache, &mut obj) < 0 {
+        alifRustC_cfgDecref(obj);
+        return -1;
+    }
+    let size = alifRustC_cfgListSize(consts);
+    let mut index: i64 = 0;
+    while index < size {
+        if alifRustC_cfgListGetItem(consts, index) == obj {
+            break;
+        }
+        index += 1;
+    }
+    if index == size {
+        if index >= (i32::MAX as i64) - 1 {
+            alifRustC_cfgErrTooManyConstants();
+            alifRustC_cfgDecref(obj);
+            return -1;
+        }
+        if alifRustC_cfgListAppend(consts, obj) != 0 {
+            alifRustC_cfgDecref(obj);
+            return -1;
+        }
+    }
+    alifRustC_cfgDecref(obj);
+    index as c_int
+}
