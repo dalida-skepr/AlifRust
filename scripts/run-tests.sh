@@ -370,6 +370,11 @@ fi
 if [ "$knowndiff" -gt 0 ]; then
     echo "[$LABEL] KNOWN DIFFS: $knowndiff - see scripts/conformance_known_diffs.txt; each line is a port bug with an owner"
 fi
+# عدد الانحرافات المعلنة عن المرجع: رقم «ناجح/مقام» بلا هذا العدد يُقرأ «كله مطابق
+# للمرجع»، والحقيقة أن بعض التوقّعات خرج البورت لا خرج المرجع. المصدر الوحيد للملف.
+DECLARED=$(grep -c 'deliberate' scripts/conformance_known_diffs.txt 2>/dev/null || true)
+printf "[%s] declared divergences: %s deliberate line(s) in conformance_known_diffs.txt - their .expected is the port's output, not the reference's\n" \
+  "$LABEL" "${DECLARED:-0}"
 if [ "$known" -gt 0 ]; then
     echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; the reference crashes too, this number can only go down"
 fi
