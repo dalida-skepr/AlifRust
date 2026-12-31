@@ -8340,3 +8340,9 @@ class Arg { Identifier arg; ExprTy annotation; String typeComment;
 **تطبيق على `Alias` (٣١ ديسمبر):** الجسر الوحيد الباقي `alifRustC_aliasStoreName` يعتمد `alifUStr_findChar` و`alifUStr_subString` و`_alifUStr_equalToASCIIString`. **فحص `rust-port/ustr/`:** فيه `find_char` داخلية عامة على `Kind` في `fastsearch.rs`، لكن **لا رمز خارجي `alifUStr_findChar`**؛ و`alifUStr_findChar` نفسها ما زالت معرَّفة في `source/AlifCore/Objects/UStrObject.cpp:5144` بمنطقها الكامل. **فالجسر محتاج فعلًا، ويبقى موثقًا** - ولو انتقلت هذه الدوال إلى رست لاحقًا، يُستبدل الجسر بنداء مباشر ويُحذف.
 
 **وحالة الدفعة:** `Keyword` أُضيف إلى المولّد (٦ حقول، ٧ إزاحات؛ المجموع ٢٥٠) و`--check` نظيف، **لكن `visitKeyword` لم تُنقل ولم يُبنَ بعد** - البناء والبوابة في التشغيل التالي.
+
+## حذف دالة من ++C: بمرساة كاملة، لا بـregex على أول سطر
+
+تكرر مرتين في يوم واحد (`visitArguments`، `visitKeyword`): حذف جسر بـregex يمسك سطر التوقيع ويترك جسمه وقوس إغلاقه، فيصير `symtable_bridges.cpp` غير قابل للتصريف (`expected declaration before '}' token`).
+
+**القاعدة:** الحذف بمرساة كاملة - من سطر التوقيع إلى آخر قوس إغلاق، بالنص كما هو. **و`cargo check` لا يمسك هذه الحالة لأن الملف ++C؛ الذي يمسكها التصريف، فالبناء الجزئي (`make` على الكائن) إلزامي بعد أي حذف، لا البناء الكامل فقط.**
