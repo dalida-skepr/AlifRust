@@ -22,6 +22,7 @@
 // tempted to tidy (the empty singleton comes back borrowed, _useCalloc is not calloc,
 // and minSize is assigned even after a failed resize).
 extern "C" {
+	AlifObject* alifRustObjects_bytesFromObject(AlifObject*);
 	AlifObject* alifRustObjects_bytesFromTuple(AlifObject*);
 	AlifObject* alifRustObjects_bytesFromIterator(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_bytesFromList(AlifObject*);
@@ -420,43 +421,8 @@ static AlifObject* _alifBytes_fromIterator(AlifObject* it,
 }
 
 AlifObject* alifBytes_fromObject(AlifObject* _x) { // 2943
-	AlifObject* it{}, * result{};
-
-	if (_x == nullptr) {
-		//ALIFERR_BADINTERNALCALL();
-		return nullptr;
-	}
-
-	if (ALIFBYTES_CHECKEXACT(_x)) {
-		return ALIF_NEWREF(_x);
-	}
-
-	/* Use the modern buffer interface */
-	if (alifObject_checkBuffer(_x))
-		return _alifBytes_fromBuffer(_x);
-
-	if (ALIFLIST_CHECKEXACT(_x))
-		return _alifBytes_fromList(_x);
-
-	if (ALIFTUPLE_CHECKEXACT(_x))
-		return _alifBytes_fromTuple(_x);
-
-	if (!ALIFUSTR_CHECK(_x)) {
-		it = alifObject_getIter(_x);
-		if (it != nullptr) {
-			result = _alifBytes_fromIterator(it, _x);
-			ALIF_DECREF(it);
-			return result;
-		}
-		if (!alifErr_exceptionMatches(_alifExcTypeError_)) {
-			return nullptr;
-		}
-	}
-
-	alifErr_format(_alifExcTypeError_,
-		"لا يمكن تحويل الكائن '%.200s' إلى نوع ثمانيات",
-		ALIF_TYPE(_x)->name);
-	return nullptr;
+	// شوّاظ إلى alifRustObjects_bytesFromObject (رست).
+	return alifRustObjects_bytesFromObject(_x);
 }
 
 
@@ -864,4 +830,9 @@ extern "C" AlifIntT _alifBytes_subTypeNewForRust(AlifObject** _out, AlifObject* 
 	AlifObject* _bytes) {
 	*_out = bytes_subTypeNew((AlifTypeObject*)_type, _bytes);
 	return *_out == nullptr ? -1 : 0;
+}
+
+// Static in this object; the Rust dispatcher reaches it through this wrapper.
+extern "C" AlifObject* _alifBytes_fromBufferForRust(AlifObject* _x) {
+	return _alifBytes_fromBuffer(_x);
 }

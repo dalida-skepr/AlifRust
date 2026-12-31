@@ -889,3 +889,21 @@ extern "C" {
 		return alifBytes_fromStringAndSize(nullptr, _n);
 	}
 }
+
+// ---- bytes: fromObject dispatch ---------------------------------------------
+extern "C" {
+	AlifObject* _alifBytes_fromBufferForRust(AlifObject*);
+	AlifIntT alifRustC_objects_isExactBytes(AlifObject* _o) {
+		return ALIFBYTES_CHECKEXACT(_o) ? 1 : 0;
+	}
+	AlifIntT alifRustC_objects_isExactList(AlifObject* _o) {
+		return ALIFLIST_CHECKEXACT(_o) ? 1 : 0;
+	}
+	AlifObject* alifRustC_objects_bytesFromBuffer(AlifObject* _x) {
+		return _alifBytes_fromBufferForRust(_x);
+	}
+	void alifRustC_objects_bytesFromObjectError(AlifObject* _x) {
+		alifErr_format(_alifExcTypeError_,
+			"لا يمكن تحويل الكائن '%.200s' إلى نوع ثمانيات", ALIF_TYPE(_x)->name);
+	}
+}

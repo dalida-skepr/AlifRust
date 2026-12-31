@@ -3327,3 +3327,52 @@ pub unsafe extern "C" fn alifRustObjects_bytesFromTuple(x: *mut c_void) -> *mut 
     }
     bytes
 }
+
+// ---- alifBytes_fromObject -----------------------------------------------------
+//
+// The dispatch order is the reference's: exact bytes are returned as-is (with a new
+// reference), a buffer object goes through the C++ buffer path, exact list and tuple
+// have their own builders, and everything else is iterated. A `TypeError` from
+// `getIter` is swallowed only to produce the reference's own message.
+
+extern "C" {
+    fn alifRustC_objects_isExactBytes(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_checkBuffer(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_objectGetIter(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_isExactList(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_bytesFromBuffer(x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_bytesFromObjectError(x: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesFromObject(x: *mut c_void) -> *mut c_void {
+    if x.is_null() {
+        return core::ptr::null_mut();
+    }
+    if alifRustC_objects_isExactBytes(x) != 0 {
+        alifRustC_objects_incref(x);
+        return x;
+    }
+    if alifRustC_objects_checkBuffer(x) != 0 {
+        return alifRustC_objects_bytesFromBuffer(x);
+    }
+    if alifRustC_objects_isExactList(x) != 0 {
+        return alifRustObjects_bytesFromList(x);
+    }
+    if alifRustC_objects_isExactTuple(x) != 0 {
+        return alifRustObjects_bytesFromTuple(x);
+    }
+    if alifRustC_objects_isUStr(x) == 0 {
+        let it = alifRustC_objects_objectGetIter(x);
+        if !it.is_null() {
+            let result = alifRustObjects_bytesFromIterator(it, x);
+            alifRustC_objects_decref(it);
+            return result;
+        }
+        if alifRustC_objects_typeErrorMatches() == 0 {
+            return core::ptr::null_mut();
+        }
+    }
+    alifRustC_objects_bytesFromObjectError(x);
+    core::ptr::null_mut()
+}
