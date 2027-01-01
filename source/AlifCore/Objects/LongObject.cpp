@@ -1718,19 +1718,14 @@ unsigned char _alifLongDigitValue_[256] = { // 2527
 };
 
 
-/* `long_fromBinaryBase` انتقلت إلى Rust: `alifRustLongArith_longFromBinaryBase` في
-   `long_arith.rs`. الشواهد: صحيح("ff", 16) = 255، صحيح("0b1010", 2) = 10، صحيح("777", 8) = 511. */
-extern "C" AlifIntT alifRustLongArith_longFromBinaryBase(const char* _start, const char* _end,
-	AlifSizeT _digits, AlifIntT _base, void** _res);
+/* `long_fromBinaryBase` انتقلت إلى Rust بالكامل: `alifRustLongArith_longFromBinaryBase` في
+   `long_arith.rs`، و`alifRustLongArith_longFromStringBase` يناديها هناك مباشرةً. الشوّاظ الذي
+   كان هنا صار بلا مستدعٍ في ++C فحُذف - الجسم الرستي هو المستعمل.
+   الشواهد: صحيح("ff", 16) = 255، صحيح("0b1010", 2) = 10، صحيح("777", 8) = 511. */
 
 /* جسر قراءة جدول قيم الأرقام: الجدول في ++C ولا يُنسخ في رست. */
 extern "C" AlifIntT alifRustC_objects_digitValue(AlifIntT _ch) {
 	return (AlifIntT)_alifLongDigitValue_[ALIF_CHARMASK(_ch)];
-}
-
-static AlifIntT long_fromBinaryBase(const char* _start,
-	const char* _end, AlifSizeT _digits, AlifIntT _base, AlifLongObject** _res) { // 2559
-	return alifRustLongArith_longFromBinaryBase(_start, _end, _digits, _base, (void**)_res);
 }
 
 
@@ -1767,15 +1762,10 @@ static AlifIntT alifLong_intFromString(const char* _start,
 #endif /* WITH_ALIFLONG_MODULE */
 
 
-/* `long_fromNonBinaryBase` انتقلت إلى Rust: `alifRustLongArith_longFromNonBinaryBase` في
-   `long_arith.rs`. الشواهد: صحيح("z" * 40, 36)، صحيح("123456789012345678901234567890")، صحيح("1_000"). */
-extern "C" AlifIntT alifRustLongArith_longFromNonBinaryBase(const char* _start, const char* _end,
-	AlifSizeT _digits, AlifIntT _base, void** _res);
-
-static AlifIntT long_fromNonBinaryBase(const char* _start,
-	const char* _end, AlifSizeT _digits, AlifIntT _base, AlifLongObject** _res) { // 2749
-	return alifRustLongArith_longFromNonBinaryBase(_start, _end, _digits, _base, (void**)_res);
-}
+/* `long_fromNonBinaryBase` انتقلت إلى Rust بالكامل: `alifRustLongArith_longFromNonBinaryBase`
+   في `long_arith.rs`، و`alifRustLongArith_longFromStringBase` يناديها هناك مباشرةً. الشوّاظ
+   الذي كان هنا صار بلا مستدعٍ في ++C فحُذف.
+   الشواهد: صحيح("z" * 40, 36)، صحيح("123456789012345678901234567890")، صحيح("1_000"). */
 
 /* `long_fromStringBase` انتقلت إلى Rust: `alifRustLongArith_longFromStringBase` في
    `long_arith.rs`. الشواهد: صحيح("ff", 16) = 255، صحيح("1_000") = 1000، والرفض
@@ -2663,72 +2653,26 @@ static AlifIntT alifLong_intDivmod(AlifLongObject* _v, AlifLongObject* _w,
 }
 #endif /* WITH_ALIFLONG_MODULE */
 
+/* `l_divmod` انتقلت إلى Rust: `alifRustLongArith_lDivmod` في `long_arith.rs` — نفس
+   الفحص الصفري، ونفس المسار السريع، ونفس تصحيح الإشارة، ونفس تحرير المراجع عند الفشل.
+   الشواهد: tests/conformance/objnum28_rem، op06_bits، objnum21_bit_and_division. */
+extern "C" AlifIntT alifRustLongArith_lDivmod(AlifObject* _v, AlifObject* _w,
+	AlifObject** _pDiv, AlifObject** _pMod);
+
 static AlifIntT l_divmod(AlifLongObject* _v, AlifLongObject* _w,
 	AlifLongObject** _pDiv, AlifLongObject** _pMod) { // 4387
-	AlifLongObject* div_{}, * mod_{};
-
-	if (_alifLong_digitCount(_w) == 0) {
-		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
-		return -1;
-	}
-	if (_alifLong_digitCount(_v) == 1 and _alifLong_digitCount(_w) == 1) {
-		div_ = nullptr;
-		if (_pDiv != nullptr) {
-			div_ = (AlifLongObject*)alifRustLongArith_fastFloorDiv((AlifObject*)_v, (AlifObject*)_w);
-			if (div_ == nullptr) {
-				return -1;
-			}
-		}
-		if (_pMod != nullptr) {
-			mod_ = (AlifLongObject*)alifRustLongArith_fastMod((AlifObject*)_v, (AlifObject*)_w);
-			if (mod_ == nullptr) {
-				ALIF_XDECREF(div_);
-				return -1;
-			}
-			*_pMod = mod_;
-		}
-		if (_pDiv != nullptr) {
-			*_pDiv = div_;
-		}
-		return 0;
-	}
 #if WITH_ALIFLONG_MODULE
-	AlifSizeT sizeV = _alifLong_digitCount(_v); /* digits in numerator */
-	AlifSizeT sizeW = _alifLong_digitCount(_w); /* digits in denominator */
+	/* فرع الوحدة المعلَّقة: `alifLong_intDivmod` جسمها كله معلَّق وتنتهي بـ`return -1;`
+	   بلا خطأ مضبوط. سلوك ++C محفوظ كما هو، ولا يُنقل لأنه لا منطق فيه.
+	   الترتيب آمن: `sizeW > 300` لا يتحقق مع مقسوم من صفر خانة ولا مع مسار الخانة الواحدة. */
+	AlifSizeT sizeV = _alifLong_digitCount(_v);
+	AlifSizeT sizeW = _alifLong_digitCount(_w);
 	if (sizeW > 300 and (sizeV - sizeW) > 150) {
 		return alifLong_intDivmod(_v, _w, _pDiv, _pMod);
 	}
 #endif
-	if (long_divrem(_v, _w, &div_, &mod_) < 0)
-		return -1;
-	if ((_alifLong_isNegative(mod_) and _alifLong_isPositive(_w)) or
-		(_alifLong_isPositive(mod_) and _alifLong_isNegative(_w))) {
-		AlifLongObject* temp{};
-		temp = long_add(mod_, _w);
-		ALIF_SETREF(mod_, temp);
-		if (mod_ == nullptr) {
-			ALIF_DECREF(div_);
-			return -1;
-		}
-		temp = long_sub(div_, (AlifLongObject*)_alifLong_getOne());
-		if (temp == nullptr) {
-			ALIF_DECREF(mod_);
-			ALIF_DECREF(div_);
-			return -1;
-		}
-		ALIF_SETREF(div_, temp);
-	}
-	if (_pDiv != nullptr)
-		*_pDiv = div_;
-	else
-		ALIF_DECREF(div_);
-
-	if (_pMod != nullptr)
-		*_pMod = mod_;
-	else
-		ALIF_DECREF(mod_);
-
-	return 0;
+	return alifRustLongArith_lDivmod((AlifObject*)_v, (AlifObject*)_w,
+		(AlifObject**)_pDiv, (AlifObject**)_pMod);
 }
 
 /* `l_mod` انتقلت إلى Rust: `alifRustLongArith_lMod` في `long_arith.rs` — نفس
@@ -2897,14 +2841,14 @@ static AlifObject* long_invert(AlifObject* _self) { // 5175
 	return (AlifObject*)x;
 }
 
+/* `long_neg` و`long_abs` انتقلوا إلى Rust: `alifRustLongArith_longNeg` و
+   `alifRustLongArith_longAbs` في `long_arith.rs` — نفس المسار المضغوط، ونفس النسخ ثم
+   قلب الإشارة، ونفس `long_long` لغير السالب. الجسمان كانا نسخة ثانية من نفس الحساب. */
+extern "C" AlifObject* alifRustLongArith_longNeg(AlifObject* _v);
+extern "C" AlifObject* alifRustLongArith_longAbs(AlifObject* _v);
+
 static AlifLongObject* long_neg(AlifLongObject* _v) { // 5191
-
-	if (alifLong_isCompact(_v))
-		return _alifLong_fromSTwoDigits(-MEDIUM_VALUE(_v));
-
-	AlifLongObject* z = (AlifLongObject*)_alifLong_copy(_v);
-	if (z != nullptr) _alifLong_flipSign(z);
-	return z;
+	return (AlifLongObject*)alifRustLongArith_longNeg((AlifObject*)_v);
 }
 
 static AlifObject* long_negMethod(AlifObject* _v) { // 5211
@@ -2912,10 +2856,7 @@ static AlifObject* long_negMethod(AlifObject* _v) { // 5211
 }
 
 static AlifLongObject* long_abs(AlifLongObject* _v) { // 5203
-	if (_alifLong_isNegative(_v))
-		return long_neg(_v);
-	else
-		return (AlifLongObject*)long_long((AlifObject*)_v);
+	return (AlifLongObject*)alifRustLongArith_longAbs((AlifObject*)_v);
 }
 
 static AlifObject* long_absMethod(AlifObject* _v) { // 5226
