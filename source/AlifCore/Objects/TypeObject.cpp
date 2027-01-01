@@ -3212,13 +3212,15 @@ static AlifObject* object_new(AlifTypeObject* type,
 	AlifObject* args, AlifObject* kwds) { // 6316
 	if (excess_args(args, kwds)) {
 		if (type->new_ != object_new) {
-			//alifErr_setString(_alifExcTypeError_,
-			//	"object.__new__() takes exactly one argument (the type to instantiate)");
+			alifErr_format(_alifExcTypeError_,
+				"الصنف '%.200s': __جديد__ بياخد 'النوع' لوحده، والوسائط بتروح لـ__تهيئة__",
+				type->name);
 			return nullptr;
 		}
 		if (type->init == object_init) {
-			//alifErr_format(_alifExcTypeError_, "%.200s() takes no arguments",
-			//	type->name);
+			alifErr_format(_alifExcTypeError_,
+				"الصنف '%.200s' ما بياخدش وسائط؛ عرّف __تهيئة__(نفس, ...) عشان تقبلها",
+				type->name);
 			return nullptr;
 		}
 	}
