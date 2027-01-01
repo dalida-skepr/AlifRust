@@ -4,8 +4,6 @@ alifRustC_eval_doRaise linuxBuild/build/AlifEval_rustc.o,linuxBuild/build/obj/Al
 alifRustC_eval_exceptionHandler linuxBuild/build/AlifEval_rustc.o,linuxBuild/build/obj/AlifCore/Objects/AlifEval.o
 alifRustC_eval_setFunctionAttributeImpl linuxBuild/build/AlifEval_rustc.o,linuxBuild/build/obj/AlifCore/Objects/AlifEval.o
 alifRustC_eval_trampolineInstructions linuxBuild/build/AlifEval_rustc.o,linuxBuild/build/obj/AlifCore/Objects/AlifEval.o
-alifRustC_objects_decref linuxBuild/build/obj/AlifCore/Objects/AlifObject.o,rust-port/objects/bridges.o
-alifRustC_objects_isUStr linuxBuild/build/obj/AlifCore/Objects/AlifObject.o,rust-port/objects/bridges.o
 alifRustC_objects_typeOffsets linuxBuild/build/TypeObject_rustc.o,linuxBuild/build/obj/AlifCore/Objects/TypeObject.o
 alifRustC_ustrCompare linuxBuild/build/UStrObject_rustc.o,linuxBuild/build/obj/AlifCore/Objects/UStrObject.o
 alifRustC_ustrDataAlloc linuxBuild/build/UStrObject_rustc.o,linuxBuild/build/obj/AlifCore/Objects/UStrObject.o

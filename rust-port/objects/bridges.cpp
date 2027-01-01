@@ -736,7 +736,6 @@ extern "C" {
 		return (char*)alifMem_dataRealloc(_p, _n);
 	}
 	void alifRustC_objects_dataFree(char* _p) { alifMem_dataFree(_p); }
-	void alifRustC_objects_decref(AlifObject* _o) { ALIF_DECREF(_o); }
 	void alifRustC_objects_baNegSizeError() {
 		alifErr_setString(_alifExcSystemError_,
 			"تم تمرير حجم بالقيمة السالبة لـ alifByteArray_fromStringAndSize");
@@ -760,7 +759,6 @@ extern "C" {
 		return _alifByteArray_setSliceForRust((AlifByteArrayObject*)_self, _lo, _hi, _it);
 	}
 	AlifIntT alifRustC_objects_checkBuffer(AlifObject* _o) { return alifObject_checkBuffer(_o); }
-	AlifIntT alifRustC_objects_isUStr(AlifObject* _o) { return ALIFUSTR_CHECK(_o) ? 1 : 0; }
 	void alifRustC_objects_baRangeError() {
 		alifErr_setString(_alifExcValueError_, "الثمانية يجب أن تكون في المدى(0, 256)");
 	}
