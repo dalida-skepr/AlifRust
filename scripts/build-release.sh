@@ -108,6 +108,15 @@ python3 scripts/ast_mirror_gen.py --check || {
 	echo "FATAL: مولِّد مرآة الشجرة ينتج غير المرتكب - لا تبنِ على ملف منحرف" >&2
 	exit 1
 }
+# مولِّد الجسور: كان يُنادى من لا مكان، فبقي أحمر بلا أن يراه أحد - وكان أحمر
+# بسبب مسار بيئة لا بسبب شجرة. مولِّد يكتب ملفًا فاضيًا بلا شكوى هو أسوأ من مولِّد
+# غائب: المرتكب يبدو متسقًا وهو ليس ناتج المولِّد الحالي.
+if [ -f scripts/check-bridges-regen.sh ]; then
+	bash scripts/check-bridges-regen.sh || {
+		echo "FATAL: مولِّد الجسور ينتج غير المرتكب - لا تبنِ على ملف منحرف" >&2
+		exit 1
+	}
+fi
 cd linuxBuild
 # USE_RUST_TYPES is on deliberately: the type-object ports cannot move a
 # benchmark, and code that measures the same is code we ship - the point is
@@ -135,7 +144,17 @@ fi
 # لا يُشغَّل على صفر كائنات: بعد --clean يكون build/obj موجودًا وفارغًا، فيطبع
 # الحارس "OK - 0 رمزًا" — نجاح أجوف على لا شيء، وهو أخطر من فشل لأنه يُقرأ أخضر.
 if [ -n "$(find build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
-	bash ../scripts/check-link-symbols.sh .. || exit 1
+	# 1 = رمز مطلوب بلا تعريف (فشل)، 2 = لم يُفحص (بناء ناقص أو صفر رموز).
+	# 2 ليس PASS وليس فشلًا: يُطبع ولا يُسقط البناء، كما في فحص إغلاق الربط أدناه.
+	rc=0
+	bash ../scripts/check-link-symbols.sh .. || rc=$?
+	if [ $rc -eq 1 ]; then
+		echo "FATAL: رمز تطلبه كائناتنا بلا تعريف - الربط سيفشل في مسار آخر" >&2
+		exit 1
+	fi
+	if [ $rc -eq 2 ]; then
+		echo "warning: فحص رموز الربط لم يكتمل (بناء ناقص) - ليس PASS" >&2
+	fi
 fi
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	echo "build-release: stage 3 - link"

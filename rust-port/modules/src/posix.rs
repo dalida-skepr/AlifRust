@@ -458,5 +458,35 @@ pub unsafe extern "C" fn alifRustPosix_exec(module: P) -> i32 {
     if alifRustC_posixModuleAddConstants(module) != 0 {
         return -1;
     }
+    // نوع `نتيجة_الحالة` على الوحدة نفسها. مسار رست كان يضبط حالة الوحدة فقط
+    // بلا تسجيل الصفة، فكانت `نظام_التشغيل.نتيجة_الحالة` مفقودة في البورت
+    // وموجودة في المرجع. النوع نفسه يُنشأ من الوصف الذي يستخدمه ++C.
+    let stat_type2 = alifRustC_posixStatResultType();
+    if stat_type2.is_null() {
+        return -1;
+    }
+    alifRustC_posixStateSetStatType(module, stat_type2);
+    let cname = std::ffi::CString::new("نتيجة_الحالة").unwrap();
+    if alifRustC_moduleAddObjectRef(module, cname.as_ptr(), stat_type2) < 0 {
+        return -1;
+    }
+    // الأنواع البسيطة الثلاثة: أوصافها منقولة إلى posix_def.cpp لأن
+    // PosixModule.cpp غير مربوط في بناء وحدات رست.
+    const SIMPLE: [(i32, &str); 4] = [
+        (0, "حجم_الطرفية"),
+        (1, "نتيجة_الوقت"),
+        (2, "نتيجة_بدون_اسم"),
+        (3, "نتيجة_حالة_ملف_النظام_الافتراضي"),
+    ];
+    for (which, name) in SIMPLE {
+        let t = alifRustC_posixNewSimpleType(which);
+        if t.is_null() {
+            return -1;
+        }
+        let cn = std::ffi::CString::new(name).unwrap();
+        if alifRustC_moduleAddObjectRef(module, cn.as_ptr(), t) < 0 {
+            return -1;
+        }
+    }
     0
 }

@@ -24,8 +24,21 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
+# `--revert || true` كان يبلع فشل الاسترجاع: المصدر يبقى معدَّلًا والشجرة وسخة بلا
+# إشارة، وكل قياس بعد كده على شجرة معدَّلة. الفشل يُعلَن، ويُفحص بـ`git diff`.
 cleanup() {
-    python3 scripts/opcode_instrument.py --revert >/dev/null 2>&1 || true
+    if ! python3 scripts/opcode_instrument.py --revert >/dev/null 2>&1; then
+        echo "FAIL: الاسترجاع (--revert) فشل - المصدر قد يبقى معدَّلًا. شغّل:" >&2
+        echo "  python3 scripts/opcode_instrument.py --revert && git diff --stat" >&2
+        rm -f linuxBuild/build/alif-opcode-dump
+        return 1
+    fi
+    if ! git diff --quiet -- source; then
+        echo "FAIL: source/ معدَّل بعد الاسترجاع - الشجرة موسخة" >&2
+        git diff --stat -- source >&2
+        rm -f linuxBuild/build/alif-opcode-dump
+        return 1
+    fi
     rm -f linuxBuild/build/alif-opcode-dump
 }
 trap cleanup EXIT INT TERM

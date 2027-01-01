@@ -1,0 +1,4 @@
+# أسماء ++C التي نقلها كرْت modules إلى رست.
+# posixModule_exec: جسمه في PosixModule.cpp، وهو مستبعد من الربط في بناء
+# وحدات رست (MODULES_FILTER)، والمسار الحالي alifRustPosix_exec.
+posixModule_exec

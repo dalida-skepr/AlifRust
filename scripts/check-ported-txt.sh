@@ -43,6 +43,25 @@ if [ -n "$added" ]; then nadded=$(printf '%s\n' "$added" | grep -c ''); else nad
 total=$(grep -c '' "$TMPD/cur.s" || true)
 base=$(grep -c '' "$TMPD/base" || true)
 
+# اسم واحد لا يجوز أن يكون «منقولًا» و«قرارًا منقولًا» معًا: الأولى تخبر العدّاد
+# أن الجسم ++C اختفى، والثانية تقول إنه باقٍ. التعارض يجعل العدّاد يعدّ الشغل مرتين
+# أو يعدّ ما لم يتم.
+both=0
+for f in rust-port/*/decision*.txt; do
+	[ -f "$f" ] || continue
+	c=$(basename "$(dirname "$f")")
+	grep -v '^#' "$f" | grep -v '^[[:space:]]*$' > "$TMPD/dec.$$"
+	while read -r dn; do
+		[ -n "$dn" ] || continue
+		if grep -qx "$c $dn" "$TMPD/cur.s"; then
+			echo "ported-txt: FAIL - $dn في $c مسجَّل منقولًا وفي decision في الوقت نفسه" >&2
+			both=$((both+1))
+		fi
+	done < "$TMPD/dec.$$"
+	rm -f "$TMPD/dec.$$"
+done
+if [ "$both" -gt 0 ]; then exit 1; fi
+
 if [ "$ngone" -gt 0 ]; then
 	echo "ported-txt: FAIL - $ngone اسمًا غاب عن سجل المنقول (من $base، والآن $total):" >&2
 	printf '%s\n' "$gone" | sed 's/^/  /' >&2
