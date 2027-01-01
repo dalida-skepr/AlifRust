@@ -426,10 +426,16 @@ if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 fi
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	echo "build-release: stage 3 - link"
+	# حارس بيشيل الأثر اللي بيحرسه أسوأ من حارس غايب: `make` بيمسح الهدف لو الربط
+	# اتقطع، فيفضل المستخدم بلا ثنائي خالص. النسخة الاحتياطية بتتحط قبل الربط
+	# وبتترجّع في التشغيل اللي بعده لو الثنائي غايب، وبتتشال بعد نجاح الربط.
+	if [ -x "$BIN" ]; then cp -f "$BIN" "$BIN.prev" 2>/dev/null || true
+	elif [ -f "$BIN.prev" ]; then cp -f "$BIN.prev" "$BIN" 2>/dev/null && echo "build-release: رجّعت الثنائي من النسخة الاحتياطية (ربط سابق اتقطع)"; fi
 	# لا حذف للثنائي هنا: `make` يعيد الربط لأن الأرشيف والكائنات من متطلبات
 	# الهدف، وحارس التقادم يرفض قياس ثنائي أقدم من أي كائن أو أرشيف.
 	make alif_release $MAKE_FLAGS DEPS="$DEPS_LOCAL" < /dev/null
 	[ -n "${BIN_BACKUP:-}" ] && rm -f "$BIN_BACKUP"
+	rm -f "$BIN.prev" 2>/dev/null || true
 	# البناء ما بيسيبش أثرًا في الشجرة: ترويسة مولَّدة متغيّرة أو كائن مقصوص = ثنائي
 	# مش من الشجرة الملتزمة، ومحدش بيبص. الحارس مستقل عن سبب الأثر.
 	sh "$ROOT/scripts/check-build-clean.sh" || exit 1
