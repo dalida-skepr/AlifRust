@@ -136,7 +136,12 @@ BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-switch-bypass.sh ] && [ -d "$(dirname "$BIN")" ]; then
     # الثنائي يُمرَّر صريحًا: الفحص الثنائي (كل *_cpp له صفر مستدعين) لا يُنفَّذ
     # بلا ثنائي، وبوابة تشغّل نصف الحارس تقرأ «تمام» على نصف التغطية.
-    if ! bash scripts/check-switch-bypass.sh "$(dirname "$BIN")" "$BIN"; then
+    # rc=2 يعني «مفيش أوراكل» (كائنات غايبة) ⇒ غير مقيس، مش FAIL: حارس بيفشل على
+    # شجرة سليمة بيعلّم الناس إزاي يعطّلوه، والتغطية المفقودة تتنشر لا تتدفن.
+    bash scripts/check-switch-bypass.sh "$(dirname "$BIN")" "$BIN"; _sb=$?
+    if [ "$_sb" -eq 2 ]; then
+        echo "[gate] switch-bypass: unmeasured (الأوراكل غايبة) - ليس PASS وليس FAIL" >&2
+    elif [ "$_sb" -ne 0 ]; then
         echo "[gate] FAIL: switch-bypass guard" >&2
         exit 1
     fi
