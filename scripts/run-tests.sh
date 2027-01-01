@@ -279,6 +279,7 @@ known=0
 knowndiff=0
 regress=0
 hang=0
+div=0
 # tests/ و examples/ و tests/conformance/: برنامج يشغّله المستخدم برنامج تشغّله
 # البوابة. مجموعة المطابقة كانت خارج هذا النمط، فلم يقسها شيء.
 # A gate nobody can run whole is not a gate: 852 programs do not fit in one
@@ -478,6 +479,9 @@ for t in "$@"; do
         if awk '$1 == n && $2 == "deliberate" { found = 1 } END { exit !found }' \
             n="$name" scripts/conformance_known_diffs.txt 2>/dev/null; then
             # افتراق مقصود: مطابقته لملفه المتوقّع هي الوضع الطبيعي، لا سطر قديم.
+            # يُعدّ هنا لا في الملف: برنامج معلن يكون مقصيًا أو انهيارًا ما كانش بيتنفّذ،
+            # فطرح عدد سطور الملف من الناجح كان بيقلل «مطابق للمرجع» بلا سبب.
+            div=$((div + 1))
             echo "DELIBERATE-DIVERGENCE [$LABEL] $t (intentional, see scripts/conformance_known_diffs.txt; the line stays)"
         elif awk '{print $1}' scripts/conformance_known_diffs.txt 2>/dev/null \
             | grep -qx "$name"; then
@@ -499,6 +503,10 @@ if [ "$record" = 1 ]; then
     exit 0
 fi
 echo "[$LABEL] passed: $pass  failed: $fail  skipped (no .expected): $skip"
+# رقمين منفصلين، عمرهم ما يتدمجوا: كم اختبار طابق توقّعه (المشتق من المرجع) وكم
+# تباعد مقصود مسجّل. الرقم الواحد المخلوط كان بيقرأ «كله مطابق للمرجع» وفيه تباعد.
+printf '[%s] matched-reference: %d · deliberate-divergence: %d (من %d ناجحًا)\n' \
+  "$LABEL" "$((pass - div))" "$div" "$pass"
 # المقام يُطبع مع النتيجة: رقم بلا مقام لا يُقارن برقم لين أخرى. الملفات هي
 # البرامج التي لها ملف، والانهيارات المعروفة والافتراقات تُعدّ داخل المقام.
 printf '[%s] programs: %d (files %d, skipped %d, known-crash %d, known-hang %d, known-diff %d, regression %d)\n' \
@@ -563,21 +571,22 @@ GATE_REC="$GATE_DIR/.gate-shard-$shard.rec"
 	echo "crash=$known"
 	echo "hang=$hang"
 	echo "declared=$DECLARED"
+	echo "div=$div"
 } > "$GATE_REC" 2>/dev/null || echo "[$LABEL] warning: ما قدرتش أكتب سجل الشارد $GATE_REC" >&2
 
 # التجميع: كل الشوارد ٠..N-1 موجودة، نفس الرأس والبصمة والمقام، وفشل صفر.
 # إعادة تشغيل شارد بتستبدل ملفه، فما بيتجمّعش مرتين.
 if [ -f "$GATE_REC" ]; then
-	_sp=0; _sf=0; _ss=0; _sc=0; _sh=0; _st=0; _bad=""; _i=0
+	_sp=0; _sf=0; _ss=0; _sc=0; _sh=0; _st=0; _dv=0; _bad=""; _i=0
 	while [ "$_i" -lt "$shards" ]; do
 		_r="$GATE_DIR/.gate-shard-$_i.rec"
 		if [ ! -f "$_r" ]; then _bad="$_bad s$_i(غايب)"; _i=$((_i+1)); continue; fi
-		_p=0; _f=0; _s=0; _c=0; _g=0; _tt=0; _hd=""; _bn=""; _in=""; _d=0
+		_p=0; _f=0; _s=0; _c=0; _g=0; _tt=0; _hd=""; _bn=""; _in=""; _d=0; _dvv=0
 		while IFS='=' read -r _k _v; do
 			case "$_k" in
 				pass) _p=$_v ;; fail) _f=$_v ;; skip) _s=$_v ;;
 				crash) _c=$_v ;; hang) _g=$_v ;; total) _tt=$_v ;; declared) _d=$_v ;;
-				head) _hd=$_v ;; bin) _bn=$_v ;; inputs) _in=$_v ;;
+				div) _dvv=$_v ;; head) _hd=$_v ;; bin) _bn=$_v ;; inputs) _in=$_v ;;
 			esac
 		done < "$_r"
 		[ "$_in" = "$GATE_INPUTS" ] || _bad="$_bad s$_i(مدخلات)"
@@ -585,6 +594,7 @@ if [ -f "$GATE_REC" ]; then
 		[ "$_tt" = "$total" ] || _bad="$_bad s$_i(مقام $_tt≠$total)"
 		[ "$_d" = "$DECLARED" ] || _bad="$_bad s$_i(انحرافات $_d≠$DECLARED)"
 		_sp=$((_sp+_p)); _sf=$((_sf+_f)); _ss=$((_ss+_s)); _sc=$((_sc+_c)); _sh=$((_sh+_g)); _st=$_tt
+		_dv=$((_dv+_dvv))
 		_i=$((_i+1))
 	done
 	if [ -n "$_bad" ]; then
@@ -613,11 +623,11 @@ if [ -f "$GATE_REC" ]; then
 			echo "hang=$_sh"
 			echo "total=$_st"
 			echo "gate=$_sp/$_sf/$_ss"
-			echo "matched=$((_sp-DECLARED))"
-			echo "divergent=$DECLARED"
+			echo "matched=$((_sp-_dv))"
+			echo "divergent=$_dv"
 			echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		} > "$GATE_DIR/.gate-passed" 2>/dev/null \
-			&& echo "[$LABEL] gate: الختم اتكتب - $shards شارد، $((_sp+_sf+_ss+_sc+_sh)) من $_st (ناجح $_sp · فاشل $_sf · مقصي $_ss · انهيار $_sc · تعليق $_sh) — **رقمين منفصلين: مطابق للمرجع $((_sp-DECLARED)) · تباعد متعمّد $DECLARED**"
+			&& echo "[$LABEL] gate: الختم اتكتب - $shards شارد، $((_sp+_sf+_ss+_sc+_sh)) من $_st (ناجح $_sp · فاشل $_sf · مقصي $_ss · انهيار $_sc · تعليق $_sh) — **رقمين منفصلين: مطابق للمرجع $((_sp-_dv)) · تباعد متعمّد $_dv**"
 	fi
 fi
 [ "$fail" -eq 0 ]
