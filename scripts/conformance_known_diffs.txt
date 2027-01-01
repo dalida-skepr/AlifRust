@@ -73,3 +73,7 @@ objio33_open_paths  deliberate  gap  # DELIBERATE DIVERGENCE: ENOENT raises خط
 93_file_missing  deliberate  gap  # DELIBERATE DIVERGENCE: ENOENT raises خطأ_ملف_غير_موجود (FileNotFoundError) instead of the reference's bare خطأ_نظام_تشغيل, so `خلل خطأ_ملف_غير_موجود` can catch a missing file. .expected is the port's output.
 errno08_contents_enoent  deliberate  gap  # DELIBERATE DIVERGENCE: ENOENT raises خطأ_ملف_غير_موجود instead of خطأ_نظام_تشغيل. .expected is the port's output.
 objio33_open_paths  deliberate  gap  # DELIBERATE DIVERGENCE: ENOENT raises خطأ_ملف_غير_موجود instead of خطأ_نظام_تشغيل. .expected is the port's output.
+errno01_eacces  deliberate  gap  # DELIBERATE DIVERGENCE: the errno raises خطأ_صلاحيات instead of the reference's bare خطأ_نظام_تشغيل. .expected is the port's output.
+errno02_eacces_ar  deliberate  gap  # DELIBERATE DIVERGENCE: the errno raises خطأ_صلاحيات instead of the reference's bare خطأ_نظام_تشغيل. .expected is the port's output.
+errno04_enotdir  deliberate  gap  # DELIBERATE DIVERGENCE: the errno raises خطأ_ليس_مجلد instead of the reference's bare خطأ_نظام_تشغيل. .expected is the port's output.
+errno09_contents_enotdir  deliberate  gap  # DELIBERATE DIVERGENCE: the errno raises خطأ_ليس_مجلد instead of the reference's bare خطأ_نظام_تشغيل. .expected is the port's output.

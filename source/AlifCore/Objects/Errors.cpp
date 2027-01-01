@@ -265,6 +265,8 @@ void _alifErr_chainStackItem(void) { // 710
 
 
 extern "C" AlifObject* alifExc_fileNotFoundError(void);
+extern "C" AlifObject* alifExc_permissionError(void);
+extern "C" AlifObject* alifExc_notADirectoryError(void);
 
 AlifObject* alifErr_setFromErrnoWithFilenameObject(AlifObject* _exc,
 	AlifObject* _fileNameObject) { // 783
@@ -277,8 +279,13 @@ AlifObject* alifErr_setFromErrnoWithFilenameObjects(AlifObject* exc,
 	AlifObject* message{};
 	AlifObject* v{}, * args{};
 	AlifIntT i = errno;
-	if (exc == _alifExcOSError_ and i == ENOENT) {
-		exc = alifExc_fileNotFoundError();
+	if (exc == _alifExcOSError_) {
+		switch (i) {
+			case ENOENT: exc = alifExc_fileNotFoundError(); break;
+			case EACCES: exc = alifExc_permissionError(); break;
+			case ENOTDIR: exc = alifExc_notADirectoryError(); break;
+			default: break;
+		}
 	}
 #ifdef _WINDOWS
 	WCHAR* s_buf = nullptr;

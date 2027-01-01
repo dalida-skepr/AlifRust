@@ -834,6 +834,14 @@ MIDDLINGEXTENDSEXCEPTION(_excOSError_, NotADirectoryError, خطأ_ليس_مجل�
 MIDDLINGEXTENDSEXCEPTION(_excOSError_, PermissionError, خطأ_صلاحيات, OSError,
 	"لا يوجد صلاحيات.");
 
+extern "C" AlifObject* alifExc_permissionError(void) {
+	return (AlifObject*)&_excPermissionError_;
+}
+
+extern "C" AlifObject* alifExc_notADirectoryError(void) {
+	return (AlifObject*)&_excNotADirectoryError_;
+}
+
 
 
 
