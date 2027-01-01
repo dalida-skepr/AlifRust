@@ -51,6 +51,19 @@ for arg in "$@"; do
 done
 case "$STAGE" in 1|2|3|all) ;; *) echo "build-release: --stage يقبل 1 أو 2 أو 3 أو all" >&2; exit 2 ;; esac
 
+# مانيفست `.expected`: هل عُدّل `.expected` بلا إعادة اشتقاقه من المرجع؟
+# الحارس موجود منذ cont36 ومسك عيبًا حقيقيًا (سطر مانيفست ناقص لـcont36_compare_ops)،
+# لكنه لم يكن موصولًا بأي شيء: مسكه من شغّله بإيده، والخطوة اليدوية التي وُجد لمنعها هي
+# نفسها التي كانت تشغّله. **حارس لا يناديه أحد وثيقة تُقرأ كتغطية.**
+# الكلفة مقيسة: ٢٢ مللي ثانية على ١٠٧٦ ملفًا — الأرخص في البناء كله، وأول ما يُسأل،
+# لأن خرجًا لم يُعَد اشتقاقه يلوّث كل رقم بعده.
+require_guard scripts/check-expected-manifest.sh
+bash scripts/check-expected-manifest.sh || {
+	echo "FATAL: .expected اتعدّل بلا إعادة اشتقاق من المرجع - لا تبنِ على خرج لم يُعَد اشتقاقه" >&2
+	echo "       أعد الاشتقاق بـscripts/check-expected-source.sh، ثم سجّل: bash scripts/check-expected-manifest.sh --record" >&2
+	exit 1
+}
+
 # كل ملف جسور يُصرَّف لوحده قبل البناء: الكتلة المنقولة من ذيل مشترك تصل بلا ترويساتها،
 # والخطأ يظهر في ملف لم يلمسه أحد. الفحص syntax فقط، كلفته ثوانٍ.
 bash scripts/check-bridge-standalone.sh
