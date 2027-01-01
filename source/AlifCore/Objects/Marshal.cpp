@@ -891,548 +891,87 @@ static AlifObject* r_ref(AlifObject* _o,
 
 
 
+/* ===== جسور marshal/r_object =====
+ * كل جسر سطر تفويض واحد بلا فرع: القرار كله في رست.
+ * RFILE يبقى في ++C، وكل وصول للحالة عبر هذه الجسور: لا نسخة ظل في رست.
+ */
+extern "C" AlifObject* alifRustMarshal_rObject(RFILE* p);
+
+extern "C" {
+
+/* ---- حالة RFILE: وصول لا نسخة ---- */
+AlifIntT    alifRustC_marshal_depthInc(RFILE* p) { return ++p->depth; }
+void        alifRustC_marshal_depthDec(RFILE* p) { --p->depth; }
+AlifIntT    alifRustC_marshal_maxDepth(void) { return MAX_MARSHAL_STACK_DEPTH; }
+AlifIntT    alifRustC_marshal_allowCode(RFILE* p) { return p->allowCode; }
+AlifSizeT   alifRustC_marshal_refsLen(RFILE* p) { return ALIFLIST_GET_SIZE(p->refs); }
+AlifObject* alifRustC_marshal_refItem(RFILE* p, AlifSizeT n) { return ALIFLIST_GET_ITEM(p->refs, n); }
+
+/* ---- قرّاء البايتات ---- */
+AlifIntT    alifRustC_marshal_rByte(RFILE* p) { return r_byte(p); }
+long        alifRustC_marshal_rLong(RFILE* p) { return r_long(p); }
+const char* alifRustC_marshal_rString(AlifSizeT n, RFILE* p) { return r_string(n, p); }
+double      alifRustC_marshal_rFloatStr(RFILE* p) { return r_floatStr(p); }
+double      alifRustC_marshal_rFloatBin(RFILE* p) { return r_floatBin(p); }
+AlifObject* alifRustC_marshal_rAlifLong(RFILE* p) { return r_alifLong(p); }
+AlifObject* alifRustC_marshal_rLong64(RFILE* p) { return r_long64(p); }
+AlifObject* alifRustC_marshal_rRef(AlifObject* o, AlifIntT f, RFILE* p) { return r_ref(o, f, p); }
+AlifSizeT   alifRustC_marshal_rRefReserve(AlifIntT f, RFILE* p) { return r_refReserve(f, p); }
+AlifObject* alifRustC_marshal_rRefInsert(AlifObject* o, AlifSizeT i, AlifIntT f, RFILE* p) { return r_refInsert(o, i, f, p); }
+
+/* ---- بناء الكائنات ---- */
+char*       alifRustC_marshal_bytesData(AlifObject* v) { return ALIFBYTES_AS_STRING(v); }
+AlifObject* alifRustC_marshal_uStrFromKindAndData(AlifIntT k, const char* ptr, AlifSizeT n) { return alifUStr_fromKindAndData((AlifUStrKind_)k, ptr, n); }
+AlifObject* alifRustC_marshal_uStrDecodeUTF8(const char* ptr, AlifSizeT n) { return alifUStr_decodeUTF8(ptr, n, "surrogatepass"); }
+AlifObject* alifRustC_marshal_emptyStr(void) { return alif_getConstant(ALIF_CONSTANT_EMPTY_STR); }
+void        alifRustC_marshal_internImmortal(AlifObject** o) { _alifUStr_internImmortal(_alifInterpreter_get(), o); }
+AlifObject* alifRustC_marshal_tupleNew(AlifSizeT n) { return alifTuple_new(n); }
+void        alifRustC_marshal_tupleSetItem(AlifObject* t, AlifSizeT i, AlifObject* v) { ALIFTUPLE_SET_ITEM(t, i, v); }
+AlifObject* alifRustC_marshal_listNew(AlifSizeT n) { return alifList_new(n); }
+void        alifRustC_marshal_listSetItem(AlifObject* l, AlifSizeT i, AlifObject* v) { ALIFLIST_SET_ITEM(l, i, v); }
+AlifObject* alifRustC_marshal_dictNew(void) { return alifDict_new(); }
+AlifIntT    alifRustC_marshal_dictSetItem(AlifObject* d, AlifObject* k, AlifObject* v) { return alifDict_setItem(d, k, v); }
+AlifObject* alifRustC_marshal_setNew(void) { return alifSet_new(nullptr); }
+AlifObject* alifRustC_marshal_frozenSetNew(void) { return alifFrozenSet_new(nullptr); }
+AlifIntT    alifRustC_marshal_setAdd(AlifObject* s, AlifObject* v) { return alifSet_add(s, v); }
+AlifObject* alifRustC_marshal_frozenSetCallNoArgs(void) { return _alifObject_callNoArgs((AlifObject*)&_alifFrozenSetType_); }
+AlifObject* alifRustC_marshal_codeNew(
+        AlifIntT argCount, AlifIntT posOnlyArgCount, AlifIntT kwOnlyArgCount,
+        AlifIntT stackSize, AlifIntT flags, AlifObject* code, AlifObject* consts,
+        AlifObject* names, AlifObject* localsPlusNames, AlifObject* localsPlusKinds,
+        AlifObject* filename, AlifObject* name, AlifObject* qualName,
+        AlifIntT firstLineno, AlifObject* lineTable, AlifObject* exceptionTable) {
+    AlifCodeConstructor con{
+        .filename = filename, .name = name, .qualname = qualName, .flags = flags,
+        .code = code, .firstLineno = firstLineno, .lineTable = lineTable,
+        .consts = consts, .names = names,
+        .localsPlusNames = localsPlusNames, .localsPlusKinds = localsPlusKinds,
+        .argCount = argCount, .posOnlyArgCount = posOnlyArgCount,
+        .kwOnlyArgCount = kwOnlyArgCount, .stackSize = stackSize,
+        .exceptionTable = exceptionTable,
+    };
+    if (_alifCode_validate(&con) < 0) return nullptr;
+    return (AlifObject*)alifCode_new(&con);
+}
+
+/* ---- ثوابت وأخطاء ---- */
+AlifObject* alifRustC_marshal_none(void) { return ALIF_NONE; }
+AlifObject* alifRustC_marshal_ellipsis(void) { return ALIF_ELLIPSIS; }
+AlifObject* alifRustC_marshal_false(void) { return ALIF_FALSE; }
+AlifObject* alifRustC_marshal_true(void) { return ALIF_TRUE; }
+AlifObject* alifRustC_marshal_stopIteration(void) { return ALIF_NEWREF(_alifExcStopIteration_); }
+void        alifRustC_marshal_setValueError(const char* msg) { alifErr_setString(_alifExcValueError_, msg); }
+AlifObject* alifRustC_marshal_newref(AlifObject* o) { return ALIF_NEWREF(o); }
+void        alifRustC_marshal_decref(AlifObject* o) { ALIF_DECREF(o); }
+void        alifRustC_marshal_xdecref(AlifObject* o) { ALIF_XDECREF(o); }
+AlifObject* alifRustC_marshal_setref_null(AlifObject** slot) { ALIF_SETREF(*slot, nullptr); return nullptr; }
+void        alifRustC_marshal_setref(AlifObject** slot, AlifObject* v) { ALIF_SETREF(*slot, v); }
+
+}
+
+/* r_object في رست. الحالة (RFILE) تبقى هنا، وكل وصول لها عبر الجسور أعلاه. */
 static AlifObject* r_object(RFILE* p) { // 1004
-	/* nullptr is a valid return value, it does not necessarily means that
-	   an exception is set. */
-	AlifObject* v{}, * v2{};
-	AlifSizeT idx = 0;
-	long i{}, n{};
-	AlifIntT type{}, code = r_byte(p);
-	AlifIntT flag{}, is_interned = 0;
-	AlifObject* retval = nullptr;
-
-	if (code == EOF) {
-		//if (alifErr_exceptionMatches(_alifExcEOFError_)) {
-		//	alifErr_setString(_alifExcEOFError_,
-		//		"EOF read where object expected");
-		//}
-		return nullptr;
-	}
-
-	p->depth++;
-
-	if (p->depth > MAX_MARSHAL_STACK_DEPTH) {
-		p->depth--;
-		alifErr_setString(_alifExcValueError_, "recursion limit exceeded");
-		return nullptr;
-	}
-
-	flag = code & FLAG_REF;
-	type = code & ~FLAG_REF;
-
-#define R_REF(_o) do{\
-    if (flag) \
-        _o = r_ref(_o, flag, p);\
-} while (0)
-
-	switch (type) {
-
-	case TYPE_NULL:
-		break;
-
-	case TYPE_NONE:
-		retval = ALIF_NONE;
-		break;
-
-	case TYPE_STOPITER:
-		retval = ALIF_NEWREF(_alifExcStopIteration_);
-		break;
-
-	case TYPE_ELLIPSIS:
-		retval = ALIF_ELLIPSIS;
-		break;
-
-	case TYPE_FALSE:
-		retval = ALIF_FALSE;
-		break;
-
-	case TYPE_TRUE:
-		retval = ALIF_TRUE;
-		break;
-
-	case TYPE_INT:
-		n = r_long(p);
-		if (n == -1 and alifErr_occurred()) {
-			break;
-		}
-		retval = alifLong_fromLong(n);
-		R_REF(retval);
-		break;
-
-	case TYPE_INT64:
-		retval = r_long64(p);
-		R_REF(retval);
-		break;
-
-	case TYPE_LONG:
-		retval = r_alifLong(p);
-		R_REF(retval);
-		break;
-
-	case TYPE_FLOAT:
-	{
-		double x = r_floatStr(p);
-		if (x == -1.0 and alifErr_occurred())
-			break;
-		retval = alifFloat_fromDouble(x);
-		R_REF(retval);
-		break;
-	}
-
-	case TYPE_BINARY_FLOAT:
-	{
-		double x = r_floatBin(p);
-		if (x == -1.0 and alifErr_occurred())
-			break;
-		retval = alifFloat_fromDouble(x);
-		R_REF(retval);
-		break;
-	}
-
-	case TYPE_COMPLEX:
-	{
-		AlifComplex c{};
-		c.real = r_floatStr(p);
-		if (c.real == -1.0 and alifErr_occurred())
-			break;
-		c.imag = r_floatStr(p);
-		if (c.imag == -1.0 and alifErr_occurred())
-			break;
-		//retval = alifComplex_fromCComplex(c);
-		R_REF(retval);
-		break;
-	}
-
-	case TYPE_BINARY_COMPLEX:
-	{
-		AlifComplex c{};
-		c.real = r_floatBin(p);
-		if (c.real == -1.0 and alifErr_occurred())
-			break;
-		c.imag = r_floatBin(p);
-		if (c.imag == -1.0 and alifErr_occurred())
-			break;
-		//retval = alifComplex_fromCComplex(c);
-		R_REF(retval);
-		break;
-	}
-
-	case TYPE_STRING:
-	{
-		const char* ptr;
-		n = r_long(p);
-		if (n < 0 or n > SIZE32_MAX) {
-			if (!alifErr_occurred()) {
-				//alifErr_setString(_alifExcValueError_,
-				//	"bad marshal data (bytes object size out of range)");
-			}
-			break;
-		}
-		v = alifBytes_fromStringAndSize((char*)nullptr, n);
-		if (v == nullptr)
-			break;
-		ptr = r_string(n, p);
-		if (ptr == nullptr) {
-			ALIF_DECREF(v);
-			break;
-		}
-		memcpy(ALIFBYTES_AS_STRING(v), ptr, n);
-		retval = v;
-		R_REF(retval);
-		break;
-	}
-
-	case TYPE_ASCII_INTERNED:
-		is_interned = 1;
-		ALIF_FALLTHROUGH;
-	case TYPE_ASCII:
-		n = r_long(p);
-		if (n < 0 or n > SIZE32_MAX) {
-			if (!alifErr_occurred()) {
-				//alifErr_setString(_alifExcValueError_,
-				//	"bad marshal data (string size out of range)");
-			}
-			break;
-		}
-		goto _read_ascii;
-
-	case TYPE_SHORT_ASCII_INTERNED:
-		is_interned = 1;
-		ALIF_FALLTHROUGH;
-	case TYPE_SHORT_ASCII:
-		n = r_byte(p);
-		if (n == EOF) {
-			break;
-		}
-_read_ascii:
-		{
-			const char* ptr;
-			ptr = r_string(n, p);
-			if (ptr == nullptr)
-				break;
-			v = alifUStr_fromKindAndData(AlifUStrKind_::AlifUStr_1Byte_Kind, ptr, n);
-			if (v == nullptr)
-				break;
-			if (is_interned) {
-				// marshal is meant to serialize .alifc files with code
-				// objects, and code-related strings are currently immortal.
-				AlifInterpreter* interp = _alifInterpreter_get();
-				_alifUStr_internImmortal(interp, &v);
-			}
-			retval = v;
-			R_REF(retval);
-			break;
-		}
-
-	case TYPE_INTERNED:
-		is_interned = 1;
-		ALIF_FALLTHROUGH;
-	case TYPE_UNICODE:
-	{
-		const char* buffer;
-
-		n = r_long(p);
-		if (n < 0 or n > SIZE32_MAX) {
-			if (!alifErr_occurred()) {
-				//alifErr_setString(_alifExcValueError_,
-				//	"bad marshal data (string size out of range)");
-			}
-			break;
-		}
-		if (n != 0) {
-			buffer = r_string(n, p);
-			if (buffer == nullptr)
-				break;
-			v = alifUStr_decodeUTF8(buffer, n, "surrogatepass");
-		}
-		else {
-			v = alif_getConstant(ALIF_CONSTANT_EMPTY_STR);
-		}
-		if (v == nullptr)
-			break;
-		if (is_interned) {
-			// marshal is meant to serialize .alifc files with code
-			// objects, and code-related strings are currently immortal.
-			AlifInterpreter* interp = _alifInterpreter_get();
-			_alifUStr_internImmortal(interp, &v);
-		}
-		retval = v;
-		R_REF(retval);
-		break;
-	}
-
-	case TYPE_SMALL_TUPLE:
-		n = r_byte(p);
-		if (n == EOF) {
-			break;
-		}
-		goto _read_tuple;
-	case TYPE_TUPLE:
-		n = r_long(p);
-		if (n < 0 or n > SIZE32_MAX) {
-			if (!alifErr_occurred()) {
-				//alifErr_setString(_alifExcValueError_,
-				//	"bad marshal data (tuple size out of range)");
-			}
-			break;
-		}
-_read_tuple:
-		v = alifTuple_new(n);
-		R_REF(v);
-		if (v == nullptr)
-			break;
-
-		for (i = 0; i < n; i++) {
-			v2 = r_object(p);
-			if (v2 == nullptr) {
-				if (!alifErr_occurred())
-					//alifErr_setString(_alifExcTypeError_,
-					//	"nullptr object in marshal data for tuple");
-					ALIF_SETREF(v, nullptr);
-				break;
-			}
-			ALIFTUPLE_SET_ITEM(v, i, v2);
-		}
-		retval = v;
-		break;
-
-	case TYPE_LIST:
-		n = r_long(p);
-		if (n < 0 or n > SIZE32_MAX) {
-			if (!alifErr_occurred()) {
-				//alifErr_setString(_alifExcValueError_,
-				//	"bad marshal data (list size out of range)");
-			}
-			break;
-		}
-		v = alifList_new(n);
-		R_REF(v);
-		if (v == nullptr)
-			break;
-		for (i = 0; i < n; i++) {
-			v2 = r_object(p);
-			if (v2 == nullptr) {
-				if (!alifErr_occurred())
-					//alifErr_setString(_alifExcTypeError_,
-					//	"nullptr object in marshal data for list");
-					ALIF_SETREF(v, nullptr);
-				break;
-			}
-			ALIFLIST_SET_ITEM(v, i, v2);
-		}
-		retval = v;
-		break;
-
-	case TYPE_DICT:
-		v = alifDict_new();
-		R_REF(v);
-		if (v == nullptr)
-			break;
-		for (;;) {
-			AlifObject* key, * val;
-			key = r_object(p);
-			if (key == nullptr)
-				break;
-			val = r_object(p);
-			if (val == nullptr) {
-				ALIF_DECREF(key);
-				break;
-			}
-			if (alifDict_setItem(v, key, val) < 0) {
-				ALIF_DECREF(key);
-				ALIF_DECREF(val);
-				break;
-			}
-			ALIF_DECREF(key);
-			ALIF_DECREF(val);
-		}
-		if (alifErr_occurred()) {
-			ALIF_SETREF(v, nullptr);
-		}
-		retval = v;
-		break;
-
-	case TYPE_SET:
-	case TYPE_FROZENSET:
-		n = r_long(p);
-		if (n < 0 or n > SIZE32_MAX) {
-			if (!alifErr_occurred()) {
-				//alifErr_setString(_alifExcValueError_,
-				//	"bad marshal data (set size out of range)");
-			}
-			break;
-		}
-
-		if (n == 0 && type == TYPE_FROZENSET) {
-			/* call frozenset() to get the empty frozenset singleton */
-			v = _alifObject_callNoArgs((AlifObject*)&_alifFrozenSetType_);
-			if (v == nullptr)
-				break;
-			R_REF(v);
-			retval = v;
-		}
-		else {
-			v = (type == TYPE_SET) ? alifSet_new(nullptr) : alifFrozenSet_new(nullptr);
-			if (type == TYPE_SET) {
-				R_REF(v);
-			}
-			else {
-				/* must use delayed registration of frozensets because they must
-				 * be init with a refcount of 1
-				 */
-				idx = r_refReserve(flag, p);
-				if (idx < 0)
-					ALIF_CLEAR(v); /* signal error */
-			}
-			if (v == nullptr)
-				break;
-
-			for (i = 0; i < n; i++) {
-				v2 = r_object(p);
-				if (v2 == nullptr) {
-					if (!alifErr_occurred())
-						//alifErr_setString(_alifExcTypeError_,
-						//	"nullptr object in marshal data for set");
-						ALIF_SETREF(v, nullptr);
-					break;
-				}
-				if (alifSet_add(v, v2) == -1) {
-					ALIF_DECREF(v);
-					ALIF_DECREF(v2);
-					v = nullptr;
-					break;
-				}
-				ALIF_DECREF(v2);
-			}
-			if (type != TYPE_SET)
-				v = r_refInsert(v, idx, flag, p);
-			retval = v;
-		}
-		break;
-
-	case TYPE_CODE:
-	{
-		AlifIntT argcount{};
-		AlifIntT posonlyargcount{};
-		AlifIntT kwonlyargcount{};
-		AlifIntT stacksize{};
-		AlifIntT flags{};
-		AlifObject* code = nullptr;
-		AlifObject* consts = nullptr;
-		AlifObject* names = nullptr;
-		AlifObject* localsplusnames = nullptr;
-		AlifObject* localspluskinds = nullptr;
-		AlifObject* filename = nullptr;
-		AlifObject* name = nullptr;
-		AlifObject* qualname = nullptr;
-		AlifIntT firstlineno{};
-		AlifObject* linetable = nullptr;
-		AlifObject* exceptiontable = nullptr;
-
-		if (!p->allowCode) {
-			//alifErr_setString(_alifExcValueError_,
-			//	"unmarshalling code objects is disallowed");
-			break;
-		}
-		idx = r_refReserve(flag, p);
-		if (idx < 0)
-			break;
-
-		v = nullptr;
-		AlifCodeConstructor con{}; //* alif
-
-		/* XXX ignore long->AlifIntT overflows for now */
-		argcount = (AlifIntT)r_long(p);
-		if (argcount == -1 && alifErr_occurred())
-			goto code_error;
-		posonlyargcount = (AlifIntT)r_long(p);
-		if (posonlyargcount == -1 && alifErr_occurred()) {
-			goto code_error;
-		}
-		kwonlyargcount = (AlifIntT)r_long(p);
-		if (kwonlyargcount == -1 && alifErr_occurred())
-			goto code_error;
-		stacksize = (AlifIntT)r_long(p);
-		if (stacksize == -1 && alifErr_occurred())
-			goto code_error;
-		flags = (AlifIntT)r_long(p);
-		if (flags == -1 && alifErr_occurred())
-			goto code_error;
-		code = r_object(p);
-		if (code == nullptr)
-			goto code_error;
-		consts = r_object(p);
-		if (consts == nullptr)
-			goto code_error;
-		names = r_object(p);
-		if (names == nullptr)
-			goto code_error;
-		localsplusnames = r_object(p);
-		if (localsplusnames == nullptr)
-			goto code_error;
-		localspluskinds = r_object(p);
-		if (localspluskinds == nullptr)
-			goto code_error;
-		filename = r_object(p);
-		if (filename == nullptr)
-			goto code_error;
-		name = r_object(p);
-		if (name == nullptr)
-			goto code_error;
-		qualname = r_object(p);
-		if (qualname == nullptr)
-			goto code_error;
-		firstlineno = (AlifIntT)r_long(p);
-		if (firstlineno == -1 && alifErr_occurred())
-			break;
-		linetable = r_object(p);
-		if (linetable == nullptr)
-			goto code_error;
-		exceptiontable = r_object(p);
-		if (exceptiontable == nullptr)
-			goto code_error;
-
-		con = {
-			.filename = filename,
-			.name = name,
-			.qualname = qualname,
-			.flags = flags,
-
-			.code = code,
-			.firstLineno = firstlineno,
-			.lineTable = linetable,
-
-			.consts = consts,
-			.names = names,
-
-			.localsPlusNames = localsplusnames,
-			.localsPlusKinds = localspluskinds,
-
-			.argCount = argcount,
-			.posOnlyArgCount = posonlyargcount,
-			.kwOnlyArgCount = kwonlyargcount,
-
-			.stackSize = stacksize,
-
-			.exceptionTable = exceptiontable,
-		};
-
-		if (_alifCode_validate(&con) < 0) {
-			goto code_error;
-		}
-
-		v = (AlifObject*)alifCode_new(&con);
-		if (v == nullptr) {
-			goto code_error;
-		}
-
-		v = r_refInsert(v, idx, flag, p);
-
-code_error:
-		if (v == nullptr and !alifErr_occurred()) {
-			//alifErr_setString(_alifExcTypeError_,
-			//	"nullptr object in marshal data for code object");
-		}
-		ALIF_XDECREF(code);
-		ALIF_XDECREF(consts);
-		ALIF_XDECREF(names);
-		ALIF_XDECREF(localsplusnames);
-		ALIF_XDECREF(localspluskinds);
-		ALIF_XDECREF(filename);
-		ALIF_XDECREF(name);
-		ALIF_XDECREF(qualname);
-		ALIF_XDECREF(linetable);
-		ALIF_XDECREF(exceptiontable);
-	}
-	retval = v;
-	break;
-
-	case TYPE_REF:
-		n = r_long(p);
-		if (n < 0 or n >= ALIFLIST_GET_SIZE(p->refs)) {
-			if (!alifErr_occurred()) {
-				//alifErr_setString(_alifExcValueError_,
-				//	"bad marshal data (invalid reference)");
-			}
-			break;
-		}
-		v = ALIFLIST_GET_ITEM(p->refs, n);
-		if (v == ALIF_NONE) {
-			//alifErr_setString(_alifExcValueError_, "bad marshal data (invalid reference)");
-			break;
-		}
-		retval = ALIF_NEWREF(v);
-		break;
-
-	default:
-		/* Bogus data got written, which isn't ideal.
-		   This will let you keep working and recover. */
-		   //alifErr_setString(_alifExcValueError_, "bad marshal data (unknown type code)");
-		break;
-
-	}
-	p->depth--;
-	return retval;
+	return alifRustMarshal_rObject(p);
 }
 
 

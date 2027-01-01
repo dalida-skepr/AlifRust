@@ -58,3 +58,4 @@ _alif_dgStrToDouble
 _alif_dgDoubletoASCII
 _alif_dgFreeDoubleToASCII
 _alifDtoa_init
+r_object

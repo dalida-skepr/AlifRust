@@ -26,6 +26,7 @@ use core::ffi::c_void;
 mod bytearray;
 mod setupdate;
 mod tupleobj;
+mod marshal;
 
 type AlifIntT = i32;
 type AlifSizeT = i64;
