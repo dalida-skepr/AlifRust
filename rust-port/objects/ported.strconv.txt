@@ -1,0 +1,3 @@
+# Every symbol the Rust crate takes over from AlifStrToULong.cpp, one per line.
+# Bodies are wrappers on the C++ side: the decision lives in Rust.
+alifOS_strToULong
