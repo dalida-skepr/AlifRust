@@ -562,6 +562,7 @@ GATE_REC="$GATE_DIR/.gate-shard-$shard.rec"
 	echo "skip=$skip"
 	echo "crash=$known"
 	echo "hang=$hang"
+	echo "declared=$DECLARED"
 } > "$GATE_REC" 2>/dev/null || echo "[$LABEL] warning: ما قدرتش أكتب سجل الشارد $GATE_REC" >&2
 
 # التجميع: كل الشوارد ٠..N-1 موجودة، نفس الرأس والبصمة والمقام، وفشل صفر.
@@ -571,17 +572,18 @@ if [ -f "$GATE_REC" ]; then
 	while [ "$_i" -lt "$shards" ]; do
 		_r="$GATE_DIR/.gate-shard-$_i.rec"
 		if [ ! -f "$_r" ]; then _bad="$_bad s$_i(غايب)"; _i=$((_i+1)); continue; fi
-		_p=0; _f=0; _s=0; _c=0; _g=0; _tt=0; _hd=""; _bn=""; _in=""
+		_p=0; _f=0; _s=0; _c=0; _g=0; _tt=0; _hd=""; _bn=""; _in=""; _d=0
 		while IFS='=' read -r _k _v; do
 			case "$_k" in
 				pass) _p=$_v ;; fail) _f=$_v ;; skip) _s=$_v ;;
-				crash) _c=$_v ;; hang) _g=$_v ;; total) _tt=$_v ;;
+				crash) _c=$_v ;; hang) _g=$_v ;; total) _tt=$_v ;; declared) _d=$_v ;;
 				head) _hd=$_v ;; bin) _bn=$_v ;; inputs) _in=$_v ;;
 			esac
 		done < "$_r"
 		[ "$_in" = "$GATE_INPUTS" ] || _bad="$_bad s$_i(مدخلات)"
 		[ "$_bn" = "$GATE_BIN" ] || _bad="$_bad s$_i(بصمة)"
 		[ "$_tt" = "$total" ] || _bad="$_bad s$_i(مقام $_tt≠$total)"
+		[ "$_d" = "$DECLARED" ] || _bad="$_bad s$_i(انحرافات $_d≠$DECLARED)"
 		_sp=$((_sp+_p)); _sf=$((_sf+_f)); _ss=$((_ss+_s)); _sc=$((_sc+_c)); _sh=$((_sh+_g)); _st=$_tt
 		_i=$((_i+1))
 	done
@@ -611,9 +613,11 @@ if [ -f "$GATE_REC" ]; then
 			echo "hang=$_sh"
 			echo "total=$_st"
 			echo "gate=$_sp/$_sf/$_ss"
+			echo "matched=$((_sp-DECLARED))"
+			echo "divergent=$DECLARED"
 			echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		} > "$GATE_DIR/.gate-passed" 2>/dev/null \
-			&& echo "[$LABEL] gate: الختم اتكتب - $shards شارد، $((_sp+_sf+_ss+_sc+_sh)) من $_st (ناجح $_sp · فاشل $_sf · مقصي $_ss · انهيار $_sc · تعليق $_sh)"
+			&& echo "[$LABEL] gate: الختم اتكتب - $shards شارد، $((_sp+_sf+_ss+_sc+_sh)) من $_st (ناجح $_sp · فاشل $_sf · مقصي $_ss · انهيار $_sc · تعليق $_sh) — **رقمين منفصلين: مطابق للمرجع $((_sp-DECLARED)) · تباعد متعمّد $DECLARED**"
 	fi
 fi
 [ "$fail" -eq 0 ]
