@@ -4204,7 +4204,7 @@ static void raise_encodeException(AlifObject** _exceptionObject,
 
 
 
-static AlifObject* uStr_encodeUcs1(AlifObject* unicode,
+AlifObject* uStr_encodeUcs1(AlifObject* unicode,
 	const char* errors, const AlifUCS4 limit) { // 7044
 	/* input state */
 	AlifSizeT pos = 0, size{};
@@ -4371,15 +4371,11 @@ onError:
 }
 
 
+extern "C" void* alifRustUStr_asLatin1String(void*, const char*);
+
 AlifObject* _alifUStr_asLatin1String(AlifObject* unicode, const char* errors) { // 7221
-	if (!ALIFUSTR_CHECK(unicode)) {
-		//alifErr_badArgument();
-		return nullptr;
-	}
-	if (ALIFUSTR_KIND(unicode) == AlifUStrKind_::AlifUStr_1Byte_Kind)
-		return alifBytes_fromStringAndSize((const char*)ALIFUSTR_DATA(unicode),
-			ALIFUSTR_GET_LENGTH(unicode));
-	return uStr_encodeUcs1(unicode, errors, 256);
+	/* منقول إلى رست: `alifRustUStr_asLatin1String` في `rust-port/ustr/src/lib.rs`. */
+	return (AlifObject*)alifRustUStr_asLatin1String((void*)unicode, errors);
 }
 
 

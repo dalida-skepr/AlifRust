@@ -4637,3 +4637,26 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8Entry(
     }
     alifRustC_ustrWriterFinish(w as *mut c_void) as P
 }
+
+// ---- نقل `_alifUStr_asLatin1String` (`UStrObject.cpp:4374`) ----
+//
+// مسار سريع للنص ذي البايت الواحد (نسخ مباشر إلى ثمانيات)، وإلا المُرمِّز
+// العام `uStr_encodeUcs1` بحد 256 عبر جسر.
+extern "C" {
+    fn alifRustCUStr_bytesFromStringAndSize(s: *const c_char, n: i64) -> P;
+    fn alifRustC_ustrEncodeUcs1(o: P, errors: *const c_char) -> P;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_asLatin1String(unicode: P, errors: *const c_char) -> P {
+    if alifRustC_ustrCheck(unicode) == 0 {
+        return null_mut();
+    }
+    if alifRustC_ustrKind(unicode) == 1 {
+        return alifRustCUStr_bytesFromStringAndSize(
+            alifRustC_ustrData(unicode) as *const c_char,
+            alifRustC_ustrLen(unicode),
+        );
+    }
+    alifRustC_ustrEncodeUcs1(unicode, errors)
+}

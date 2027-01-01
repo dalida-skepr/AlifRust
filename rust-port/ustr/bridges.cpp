@@ -666,3 +666,15 @@ void _alifUStrWriter_initWithBuffer(AlifUStrWriter*, AlifObject*);
 extern "C" void alifRustC_ustrWriterInitWithBuffer(void* _w, void* _o) {
 	_alifUStrWriter_initWithBuffer((AlifUStrWriter*)_w, (AlifObject*)_o);
 }
+
+/* --- ترميز لاتيني-١ المنقول (`_alifUStr_asLatin1String`) --- */
+/* الاسم مسبوق بـCUStr: `alifRustC_bytesFromStringAndSize` موجود عند مسلك الوحدات. */
+extern "C" void* alifRustCUStr_bytesFromStringAndSize(const char* _s, int64_t _n) {
+	return (void*)alifBytes_fromStringAndSize(_s, (AlifSizeT)_n);
+}
+
+AlifObject* uStr_encodeUcs1(AlifObject*, const char*, AlifUCS4);
+
+extern "C" void* alifRustC_ustrEncodeUcs1(void* _o, const char* _errors) {
+	return (void*)uStr_encodeUcs1((AlifObject*)_o, _errors, 256);
+}
