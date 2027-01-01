@@ -61,11 +61,9 @@ do_checks() {
     if ! bash scripts/check-port-symbols.sh linuxBuild/build/alif rust-port/types/ported.types.txt > /tmp/alif-sym.log 2>&1; then
         echo "PORT SYMBOLS FAILED - nothing committed"; tail -10 /tmp/alif-sym.log; return 1
     fi
-    echo "== runtime guard coverage"
-    if ! ./scripts/check-runtime-guards.sh > /tmp/alif-guards.log 2>&1; then
-        echo "GUARD CHECK FAILED - nothing committed"; cat /tmp/alif-guards.log; return 1
-    fi
-    tail -1 /tmp/alif-guards.log
+    # حراس وقت التشغيل انتقلت إلى `build-release.sh` (المرحلة ٣، بعد الربط):
+    # كلفتها ٣٧ ثانية مقيسة، وبوابة كوميت بتتأخر فيها كل مرة بوابة يتجاوزها الناس
+    # أو يعملوا --no-verify. البناء هو اللي بيسألها، وكل كوميت بيمرّ بالبناء.
     return 0
 }
 
