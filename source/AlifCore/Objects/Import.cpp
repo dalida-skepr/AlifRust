@@ -879,36 +879,8 @@ extern "C" void* alifRustRun_importFindExtension(void*, void*, void*);
 
 static AlifObject* import_findExtension(AlifThread* tstate,
 	AlifExtModuleLoaderInfo* info, ExtensionsCacheValue** p_cached) { // 1885
-#ifdef ALIF_RUST_RUNTIME
+	/* المنطق كله في `alifRustRun_importFindExtension`؛ الجسم ++C محذوف لا متروك في #else. */
 	return (AlifObject*)alifRustRun_importFindExtension((void*)tstate, (void*)info, (void*)p_cached);
-#else
-	/* Only single-phase init modules will be in the cache. */
-	ExtensionsCacheValue* cached
-		= _extensions_cacheGet(info->path, info->name);
-	if (cached == nullptr) {
-		return nullptr;
-	}
-
-	*p_cached = cached;
-
-	const char* name_buf = alifUStr_asUTF8(info->name);
-	if (_alifImport_checkSubinterpIncompatibleExtensionAllowed(name_buf) < 0) {
-		return nullptr;
-	}
-
-	AlifObject* mod = reload_singlephaseExtension(tstate, cached, info);
-	if (mod == nullptr) {
-		return nullptr;
-	}
-
-	//AlifIntT verbose = _alifInterpreterState_getConfig(tstate->interpreter)->verbose;
-	//if (verbose) {
-	//	alifSys_formatStderr("import %U # previously loaded (%R)\n",
-	//		info->name, info->path);
-	//}
-
-	return mod;
-#endif
 }
 
 
