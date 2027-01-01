@@ -27,31 +27,6 @@ pub extern "C" fn alifRustArgs_checkPositional(
     1
 }
 
-/// `scan_keywords` (`GetArgs.cpp:1325`): عدّ أسماء الكلمات المفتاحية، وفصل
-/// الموضعية عن المسمّاة. يعيد 0 للنجاح، و-1 لاسم فارغ بعد موضع الفصل
-/// (الرسالة تُرفع في ++C). الإثبات: تخريبها (`*_ptotal = 0`) أسقط **كل**
-/// شواهد الشريحة 5 (128/128)، والبصمة تحركت f3b255ad → 06326ba3.
-#[no_mangle]
-pub unsafe extern "C" fn alifRustArgs_scanKeywords(
-    keywords: *const *const i8,
-    ptotal: *mut i32,
-    pposonly: *mut i32,
-) -> i32 {
-    let mut i: isize = 0;
-    while !(*keywords.offset(i)).is_null() && *(*keywords.offset(i)) == 0 {
-        i += 1;
-    }
-    *pposonly = i as i32;
-    while !(*keywords.offset(i)).is_null() {
-        if *(*keywords.offset(i)) == 0 {
-            return -1;
-        }
-        i += 1;
-    }
-    *ptotal = i as i32;
-    0
-}
-
 type P = *mut core::ffi::c_void;
 
 extern "C" {
