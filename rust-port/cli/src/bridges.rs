@@ -102,4 +102,5 @@ extern "C" {
 
     /* -------------------------------- الإنهاء -------------------------------- */
     pub fn alifRustC_cli_freeRuntime();
+    pub fn alifRustC_cli_flushStd();
 }

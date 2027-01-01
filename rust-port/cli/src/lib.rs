@@ -442,6 +442,9 @@ fn alif_run_main() -> c_int {
     let exitcode = alif_main_run_alif();
 
     // alif_finalizeEx و alifMain_free معلَّقان في alif.cpp، فلا شيء بعدهما هنا.
+    // وفي `-ص` ده معناه إن المخزن بيضيع: الخرج بيظهر فقط عند امتلاء ٨ كيلوبايت.
+    // التصريف هنا هو اللي بيخلي أي وضع يطبع كل ما طبعه.
+    unsafe { bridges::alifRustC_cli_flushStd() };
     exitcode
 }
 

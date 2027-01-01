@@ -329,6 +329,18 @@ extern "C" AlifIntT alifRustC_cli_pathConfigComputeSysPath0(void* _config, void*
 
 /* ------------------------------ الإنهاء ------------------------------ */
 
+// تصريف المخرج القياسي قبل الخروج. مسار الملف بيصرفه في مكان آخر، ومسار النص
+// (`-ص`) كان بيخرج وبفرّغ المخزن ضايع: الخرج بيظهر فقط لما يعدّي ٨ كيلوبايت
+// (حجم المخزن)، وما دون ذلك بيضيع بلا رسالة. الإنهاء (`alif_finalizeEx`) معلَّق
+// في `alif.cpp`، و`flush_std_files()` معلَّق معه في `AlifLifeCycle.cpp`، فالتصريف
+// هنا هو اللي بيرجّع السلوك. `_alifFile_flush` هو نفس ماكرو `flush_std_files`.
+extern "C" void alifRustC_cli_flushStd(void) {
+	AlifObject* out = alifSys_getObject("__مخرجات__");
+	if (out != nullptr and out != ALIF_NONE) {
+		_alifFile_flush(out);
+	}
+}
+
 extern "C" void alifRustC_cli_freeRuntime(void) {
 	_alifWStringList_clear(&_alifRuntime_.origArgv);
 	_alifRuntime_finalize();
