@@ -3781,3 +3781,106 @@ pub unsafe extern "C" fn alifRustObjects_richCompareBool(
     alifRustC_objects_decref(res);
     ok
 }
+
+// `_alifObject_getMethod` (AlifObject.cpp:437): مسار `obj.name` للنداء.
+// METHOD_DESCRIPTOR = 1UL<<17 (AlifObject.h:297). الترتيب كما في ++C:
+// descr (قد يُنقص عند الخروج المبكر)، ثم dict (INCREF/DECREF حول getItemRef)،
+// وفي كل خروج: XDECREF(descr) إن لم يُسلَّم.
+const ALIF_TPFLAGS_METHOD_DESCRIPTOR: u64 = 1 << 17;
+
+extern "C" {
+    fn alifRustC_objects_uStrCheckExact(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_typeHasFeature(tp: *mut c_void, f: u64) -> AlifIntT;
+    fn alifRustC_objects_descrIsData(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_tryGetInstanceAttribute(o: *mut c_void, n: *mut c_void, a: *mut *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_getManagedDict(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_dictGetItemRef(d: *mut c_void, n: *mut c_void, res: *mut *mut c_void) -> AlifIntT;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_getMethod(
+    obj: *mut c_void,
+    name: *mut c_void,
+    method: *mut *mut c_void,
+) -> AlifIntT {
+    let mut methFound: AlifIntT = 0;
+    let tp = alifRustC_objects_typeOf(obj);
+    if alifRustC_objects_typeIsReady(tp) == 0 && alifRustC_objects_typeReady(tp) < 0 {
+        return 0;
+    }
+    let t = tp as *const AlifTypeMirror;
+    let getAttro = (*t).getAttro;
+    if getAttro != alifRustC_objects_genericGetAttrAddr()
+        || alifRustC_objects_uStrCheckExact(name) == 0
+    {
+        *method = alifRustObjects_getAttr(obj, name);
+        return 0;
+    }
+    let descr = alifRustC_objects_typeLookupRef(tp, name);
+    let mut f: *mut c_void = core::ptr::null_mut();
+    if !descr.is_null() {
+        let descrTp = alifRustC_objects_typeOf(descr);
+        if alifRustC_objects_typeHasFeature(descrTp, ALIF_TPFLAGS_METHOD_DESCRIPTOR) != 0 {
+            methFound = 1;
+        }
+        else {
+            f = (*(descrTp as *const AlifTypeMirror)).descrGet;
+            if !f.is_null() && alifRustC_objects_descrIsData(descr) != 0 {
+                let call: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void =
+                    core::mem::transmute(f);
+                *method = call(descr, obj, tp);
+                alifRustC_objects_decref(descr);
+                return 0;
+            }
+        }
+    }
+    let mut dict: *mut c_void = core::ptr::null_mut();
+    let mut attr: *mut c_void = core::ptr::null_mut();
+    let flags = (*t).flags;
+    if flags & ALIF_TPFLAGS_INLINE_VALUES != 0
+        && alifRustC_objects_tryGetInstanceAttribute(obj, name, &mut attr) != 0
+    {
+        if !attr.is_null() {
+            *method = attr;
+            alifRustC_objects_xdecref(descr);
+            return 0;
+        }
+        dict = core::ptr::null_mut();
+    }
+    else if flags & ALIF_TPFLAGS_MANAGED_DICT != 0 {
+        dict = alifRustC_objects_getManagedDict(obj);
+    }
+    else {
+        let dictptr = alifRustC_objects_computedDictPointer(obj) as *mut *mut c_void;
+        if !dictptr.is_null() {
+            dict = *dictptr;
+        }
+    }
+    if !dict.is_null() {
+        alifRustC_objects_incRef(dict);
+        if alifRustC_objects_dictGetItemRef(dict, name, method) != 0 {
+            alifRustC_objects_decref(dict);
+            alifRustC_objects_xdecref(descr);
+            return 0;
+        }
+        alifRustC_objects_decref(dict);
+    }
+    if methFound != 0 {
+        *method = descr;
+        return 1;
+    }
+    if !f.is_null() {
+        let call: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void =
+            core::mem::transmute(f);
+        *method = call(descr, obj, tp);
+        alifRustC_objects_decref(descr);
+        return 0;
+    }
+    if !descr.is_null() {
+        *method = descr;
+        return 0;
+    }
+    alifRustC_objects_noSuchAttrError(tp, name, 0);
+    alifRustC_objects_setAttributeErrorContext(obj, name);
+    0
+}
