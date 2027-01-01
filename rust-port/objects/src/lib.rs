@@ -4524,3 +4524,36 @@ pub unsafe extern "C" fn alifRustObjects_errSetObject(
     alifRustC_objects_incref(t);
     alifRustObjects_errRestore(thread, t, v, tb);
 }
+
+// `_alifErr_setKeyError` (Errors.cpp:157) و`_alifErr_setString` (Errors.cpp:169).
+extern "C" {
+    fn alifRustC_objects_threadGet() -> *mut c_void;
+    fn alifRustC_objects_keyErrorObj() -> *mut c_void;
+    fn alifRustC_objects_callOneArg(f: *mut c_void, a: *mut c_void) -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errSetKeyError(arg: *mut c_void) {
+    let thread = alifRustC_objects_threadGet();
+    let exc = alifRustC_objects_callOneArg(alifRustC_objects_keyErrorObj(), arg);
+    if exc.is_null() {
+        // المتصل بيتوقع أن الخطأ مضبوط على أي حال.
+        return;
+    }
+    alifRustObjects_errSetObject(thread, alifRustC_objects_typeOf(exc), exc);
+    alifRustC_objects_decref(exc);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errSetString(
+    thread: *mut c_void,
+    exception: *mut c_void,
+    s: *const core::ffi::c_char,
+) {
+    let value = alifRustC_objects_uStrFromString(s);
+    if !value.is_null() {
+        alifRustObjects_errSetObject(thread, exception, value);
+        alifRustC_objects_decref(value);
+    }
+}
+
