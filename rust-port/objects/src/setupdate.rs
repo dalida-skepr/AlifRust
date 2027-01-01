@@ -260,3 +260,37 @@ pub unsafe extern "C" fn alifRustObjects_setUpdateLocal(
     }
     alifRustObjects_setUpdateIterableLockHeld(so, other)
 }
+
+// ---- set_updateInternal -------------------------------------------------------
+//
+// Same three-way dispatch as `set_updateLocal`, with two differences that are why both
+// exist: a self-merge is a no-op here, and only the iterable branch takes the target's
+// lock. The two `CRITICAL_SECTION2` spans around the merge and dict paths are empty in
+// the reference — `alifCriticalSection2_begin/end` are commented out in
+// `CriticalSection.h`, so those braces never locked anything. Reproducing that is
+// deliberate: inventing a lock here would change behaviour the reference never had.
+
+extern "C" {
+    fn alifRustC_objects_isSame(a: *mut c_void, b: *mut c_void) -> AlifIntT;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setUpdateInternal(
+    so: *mut c_void,
+    other: *mut c_void,
+) -> AlifIntT {
+    if alifRustC_objects_anySetCheck(other) != 0 {
+        if alifRustC_objects_isSame(so, other) != 0 {
+            return 0;
+        }
+        return alifRustObjects_setMergeLockHeld(so, other);
+    } else if alifRustC_objects_dictCheckExact(other) != 0 {
+        return alifRustObjects_setUpdateDictLockHeld(so, other);
+    }
+    let mut cs = [0usize; 2];
+    let csPtr = cs.as_mut_ptr() as *mut c_void;
+    alifRustC_objects_setLockBegin(csPtr, so);
+    let rv = alifRustObjects_setUpdateIterableLockHeld(so, other);
+    alifRustC_objects_setLockEnd(csPtr);
+    rv
+}

@@ -37,6 +37,7 @@ extern "C" {
 	AlifObject* alifRustObjects_setIterNext(AlifObject*);
 	AlifIntT alifRustObjects_setAddKey(AlifSetObject*, AlifObject*);
 	AlifIntT alifRustObjects_setUpdateLocal(AlifObject*, AlifObject*);
+	AlifIntT alifRustObjects_setUpdateInternal(AlifObject*, AlifObject*);
 }
 
 
@@ -321,32 +322,6 @@ static AlifIntT setUpdate_lockHeld(AlifSetObject* _so, AlifObject* _other) { // 
 // set_update for a `_so` that is only visible to the current thread
 
 
-static AlifIntT set_updateInternal(AlifSetObject* _so, AlifObject* _other) { // 1019
-	if (ALIFANYSET_CHECK(_other)) {
-		if (ALIF_IS((AlifObject*)_so, _other)) {
-			return 0;
-		}
-		AlifIntT rv{};
-		ALIF_BEGIN_CRITICAL_SECTION2(_so, _other);
-		rv = setMerge_lockHeld(_so, _other);
-		ALIF_END_CRITICAL_SECTION2();
-		return rv;
-	}
-	else if (ALIFDICT_CHECKEXACT(_other)) {
-		AlifIntT rv{};
-		ALIF_BEGIN_CRITICAL_SECTION2(_so, _other);
-		rv = setUpdateDict_lockHeld(_so, _other);
-		ALIF_END_CRITICAL_SECTION2();
-		return rv;
-	}
-	else {
-		AlifIntT rv{};
-		ALIF_BEGIN_CRITICAL_SECTION(_so);
-		rv = setUpdateIterable_lockHeld(_so, _other);
-		ALIF_END_CRITICAL_SECTION();
-		return rv;
-	}
-}
 
 
 static AlifObject* make_newSet(AlifTypeObject* _type, AlifObject* _iterable) { // 1077
@@ -431,7 +406,7 @@ static AlifObject* set_ior(AlifObject* _self, AlifObject* _other) { // 1331
 		return ALIF_NOTIMPLEMENTED;
 
 	AlifSetObject* so = ALIFSET_CAST(_self);
-	if (set_updateInternal(so, _other)) {
+	if (alifRustObjects_setUpdateInternal((AlifObject*)so, _other)) {
 		return nullptr;
 	}
 	return ALIF_NEWREF(so);
@@ -689,7 +664,7 @@ AlifIntT _alifSet_update(AlifObject* _set, AlifObject* _iterable) { // 2740
 		//ALIFERR_BADINTERNALCALL();
 		return -1;
 	}
-	return set_updateInternal((AlifSetObject*)_set, _iterable);
+	return alifRustObjects_setUpdateInternal(_set, _iterable);
 }
 
 
@@ -714,6 +689,7 @@ extern "C" AlifIntT _alifSet_resizeForRust(AlifSetObject* _so, AlifSizeT _minUse
 // جسور مكرّر المجموعة: تخطيط SetIterObject والقسم الحرج يبقيان هنا.
 extern "C" {
 	AlifIntT alifRustC_objects_anySetCheck(AlifObject* _o) { return ALIFANYSET_CHECK(_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_isSame(AlifObject* _a, AlifObject* _b) { return ALIF_IS(_a, _b) ? 1 : 0; }
 	AlifIntT alifRustC_objects_dictCheckExact(AlifObject* _o) { return ALIFDICT_CHECKEXACT(_o) ? 1 : 0; }
 	AlifObject* alifRustC_objects_setIterGetSet(AlifObject* _si) { return (AlifObject*)((SetIterObject*)_si)->set; }
 	void alifRustC_objects_setIterSetSet(AlifObject* _si, AlifObject* _so) { ((SetIterObject*)_si)->set = (AlifSetObject*)_so; }
