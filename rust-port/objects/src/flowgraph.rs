@@ -773,3 +773,408 @@ pub unsafe extern "C" fn alifRustRun_cfgAddConst(new_const: P, consts: P, const_
     alifRustC_cfgDecref(obj);
     index as c_int
 }
+
+
+// ── swaptimize: ضغط سلاسل SWAP إلى الحد الأدنى من التبديلات ─────────────
+extern "C" {
+    fn alifRustC_cfgOpSwap() -> i32;
+    fn alifRustC_cfgVisitedMark() -> i32;
+    fn alifRustC_cfgAlloc(n: i64) -> P;
+}
+
+/// `swaptimize(block, &ix)` — يقرأ سلسلة `SWAP` في الكتلة بدءًا من `ix`، يحاكي
+/// أثرها على ترتيب أعلى `depth` عناصر، ثم يكتب التبديلات اللازمة فقط ويحوّل
+/// الباقي إلى `NOP`. يتقدّم `ix` إلى آخر تعليمة في السلسلة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgSwaptimize(block: P, ix: *mut i32) -> c_int {
+    let instr = alifRustC_cfgInstr(block);
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let base = instr.offset((*ix as isize) * isz);
+    let nop = alifRustC_cfgOpNop();
+    let swap = alifRustC_cfgOpSwap();
+    let visited = alifRustC_cfgVisitedMark();
+    let mut depth = alifRustC_cfgOparg(base);
+    let mut len: i32 = 0;
+    let mut more = false;
+    let limit = alifRustC_cfgIUsed(block) - *ix;
+    loop {
+        len += 1;
+        if len >= limit {
+            break;
+        }
+        let op = alifRustC_cfgOpcode(base.offset((len as isize) * isz));
+        if op == swap {
+            let arg = alifRustC_cfgOparg(base.offset((len as isize) * isz));
+            if arg > depth {
+                depth = arg;
+            }
+            more = true;
+        } else if op != nop {
+            break;
+        }
+    }
+    if !more {
+        return SUCCESS;
+    }
+    let stack = alifRustC_cfgAlloc((depth as i64) * 4) as *mut i32;
+    if stack.is_null() {
+        return ERROR;
+    }
+    let mut i: i32 = 0;
+    while i < depth {
+        *stack.offset(i as isize) = i;
+        i += 1;
+    }
+    i = 0;
+    while i < len {
+        let ins = base.offset((i as isize) * isz);
+        if alifRustC_cfgOpcode(ins) == swap {
+            let oparg = alifRustC_cfgOparg(ins);
+            let top = *stack;
+            *stack = *stack.offset((oparg - 1) as isize);
+            *stack.offset((oparg - 1) as isize) = top;
+        }
+        i += 1;
+    }
+    let mut current = len - 1;
+    i = 0;
+    while i < depth {
+        if *stack.offset(i as isize) == visited || *stack.offset(i as isize) == i {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        loop {
+            if j != 0 {
+                /* الأصل: instructions[current].opcode = SWAP ثم instructions[current--].oparg = j+1
+                   أي أن الخانتين تُكتبان في الموضع نفسه ثم يتقدّم المؤشر. */
+                let ins = base.offset((current as isize) * isz);
+                alifRustC_cfgSetOpcode(ins, swap);
+                alifRustC_cfgSetOparg(ins, j + 1);
+                current -= 1;
+            }
+            if *stack.offset(j as isize) == visited {
+                break;
+            }
+            let next_j = *stack.offset(j as isize);
+            *stack.offset(j as isize) = visited;
+            j = next_j;
+        }
+        i += 1;
+    }
+    while current >= 0 {
+        alifRustC_cfgSetOp0(base.offset((current as isize) * isz), nop);
+        current -= 1;
+    }
+    alifRustC_cfgMemFree(stack as P);
+    *ix += len - 1;
+    SUCCESS
+}
+
+
+// ── foldTuple_onConstants: سلسلة تحميل ثوابت تصير مترابطة واحدة ─────────
+extern "C" {
+    fn alifRustC_cfgTupleNew(n: i32) -> P;
+    fn alifRustC_cfgTupleSetItem(t: P, i: i32, v: P);
+    fn alifRustC_cfgSetOp1(i: P, op: i32, arg: i32);
+}
+
+/// `foldTuple_onConstants(constCache, inst, n, consts)` — إن كانت `n` تعليمة
+/// متتالية كلها تحمّل ثوابت، تُبنى منها مترابطة واحدة تُضاف إلى قائمة الثوابت،
+/// وتصير التعليمات `NOP` وتُستبدل بتحميل واحد لفهرسها.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgFoldTupleOnConstants(
+    const_cache: P,
+    inst: P,
+    n: i32,
+    consts: P,
+) -> c_int {
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let mut i: i32 = 0;
+    while i < n {
+        if alifRustRun_cfgLoadsConst(alifRustC_cfgOpcode(inst.offset((i as isize) * isz))) == 0 {
+            return SUCCESS;
+        }
+        i += 1;
+    }
+    let newconst = alifRustC_cfgTupleNew(n);
+    if newconst.is_null() {
+        return ERROR;
+    }
+    i = 0;
+    while i < n {
+        let ins = inst.offset((i as isize) * isz);
+        let op = alifRustC_cfgOpcode(ins);
+        let arg = alifRustC_cfgOparg(ins);
+        let constant = alifRustRun_cfgGetConstValue(op, arg, consts);
+        if constant.is_null() {
+            return ERROR;
+        }
+        alifRustC_cfgTupleSetItem(newconst, i, constant);
+        i += 1;
+    }
+    let index = alifRustRun_cfgAddConst(newconst, consts, const_cache);
+    if index < 0 {
+        return ERROR;
+    }
+    let nop = alifRustC_cfgOpNop();
+    i = 0;
+    while i < n {
+        alifRustC_cfgSetOp0(inst.offset((i as isize) * isz), nop);
+        i += 1;
+    }
+    alifRustC_cfgSetOp1(
+        inst.offset((n as isize) * isz),
+        alifRustC_cfgOpLoadConst(),
+        index,
+    );
+    SUCCESS
+}
+
+
+// ── next_swappableInstruction وapply_staticSwaps ────────────────────────
+extern "C" {
+    fn alifRustC_cfgIsSwappable(op: i32) -> i32;
+    fn alifRustC_cfgStoresTo(i: P) -> i32;
+    fn alifRustC_cfgSwapInstr(a: P, b: P);
+}
+
+/// `next_swappableInstruction(block, i, lineNo)` — أول تعليمة بعد `i` قابلة
+/// للتبديل، مع تخطي `NOP`؛ يعيد `-1` إن اعترضها شيء أو تغيّر السطر.
+unsafe fn next_swappable_instruction(block: P, mut i: i32, line_no: i32) -> i32 {
+    let instr = alifRustC_cfgInstr(block);
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let used = alifRustC_cfgIUsed(block);
+    let nop = alifRustC_cfgOpNop();
+    loop {
+        i += 1;
+        if i >= used {
+            return -1;
+        }
+        let ins = instr.offset((i as isize) * isz);
+        if line_no >= 0 && alifRustC_cfgInstrLine(ins) != line_no {
+            return -1;
+        }
+        let op = alifRustC_cfgOpcode(ins);
+        if op == nop {
+            continue;
+        }
+        if alifRustC_cfgIsSwappable(op) != 0 {
+            return i;
+        }
+        return -1;
+    }
+}
+
+/// `apply_staticSwaps(block, i)` — يحذف `SWAP` إن كان الطرفان قابلين للتبديل
+/// بلا أثر: لا يخزنان في الاسم نفسه، ولا شيء بينهما يخزّن فيهما.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgApplyStaticSwaps(block: P, mut i: i32) {
+    let instr = alifRustC_cfgInstr(block);
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let nop = alifRustC_cfgOpNop();
+    let swap = alifRustC_cfgOpSwap();
+    while i >= 0 {
+        let sw = instr.offset((i as isize) * isz);
+        let op = alifRustC_cfgOpcode(sw);
+        if op != swap {
+            if op == nop || alifRustC_cfgIsSwappable(op) != 0 {
+                i -= 1;
+                continue;
+            }
+            return;
+        }
+        let mut j = next_swappable_instruction(block, i, -1);
+        if j < 0 {
+            return;
+        }
+        let mut k = j;
+        let lineno = alifRustC_cfgInstrLine(instr.offset((j as isize) * isz));
+        let mut count = alifRustC_cfgOparg(sw) - 1;
+        while count > 0 {
+            k = next_swappable_instruction(block, k, lineno);
+            if k < 0 {
+                return;
+            }
+            count -= 1;
+        }
+        let store_j = alifRustC_cfgStoresTo(instr.offset((j as isize) * isz));
+        let store_k = alifRustC_cfgStoresTo(instr.offset((k as isize) * isz));
+        if store_j >= 0 || store_k >= 0 {
+            if store_j == store_k {
+                return;
+            }
+            let mut idx = j + 1;
+            while idx < k {
+                let store_idx = alifRustC_cfgStoresTo(instr.offset((idx as isize) * isz));
+                if store_idx >= 0 && (store_idx == store_j || store_idx == store_k) {
+                    return;
+                }
+                idx += 1;
+            }
+        }
+        alifRustC_cfgSetOp0(sw, nop);
+        alifRustC_cfgSwapInstr(instr.offset((j as isize) * isz), instr.offset((k as isize) * isz));
+        i -= 1;
+    }
+}
+
+
+// ── basicBlock_optimizeLoadConst: تحميل ثابت يليه شرط يصير قفزة/لا شيء ──
+extern "C" {
+    fn alifRustC_cfgIsTrue(v: P) -> i32;
+    fn alifRustC_cfgBoolFromLong(v: i32) -> P;
+    fn alifRustC_cfgStackEffectOp(op: i32, arg: i32) -> i32;
+    fn alifRustC_cfgIsNone(v: P) -> i32;
+    fn alifRustC_cfgOpJumpIfFalse() -> i32;
+    fn alifRustC_cfgOpJumpIfTrue() -> i32;
+    fn alifRustC_cfgOpIsOp() -> i32;
+    fn alifRustC_cfgOpToBool() -> i32;
+}
+
+/// `basicBlock_optimizeLoadConst(constCache, bb, consts)` — إن كان تحميل ثابت
+/// يتبعه شرط، يُحسم الشرط وقت التصريف: القفزة تصير `JUMP` أو `NOP`، و`IS_OP`
+/// على `عدم` يصير `POP_JUMP_IF_(NOT_)NONE`، و`TO_BOOL` على ثابت يصير تحميلًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgOptimizeLoadConst(
+    const_cache: P,
+    bb: P,
+    consts: P,
+) -> c_int {
+    let instr = alifRustC_cfgInstr(bb);
+    let isz = alifRustC_cfgInstrSize() as isize;
+    let used = alifRustC_cfgIUsed(bb);
+    let nop = alifRustC_cfgOpNop();
+    let load_const = alifRustC_cfgOpLoadConst();
+    let load_small_int = alifRustC_cfgOpcodeLoadSmallInt();
+    let copy_op = alifRustC_cfgOpCopy();
+    let mut opcode: i32 = 0;
+    let mut oparg: i32 = 0;
+    let mut i: i32 = 0;
+    while i < used {
+        let inst = instr.offset((i as isize) * isz);
+        let is_copy_of_load_const = opcode == load_const
+            && alifRustC_cfgOpcode(inst) == copy_op
+            && alifRustC_cfgOparg(inst) == 1;
+        if !is_copy_of_load_const {
+            opcode = alifRustC_cfgOpcode(inst);
+            oparg = alifRustC_cfgOparg(inst);
+        }
+        if opcode != load_const && opcode != load_small_int {
+            i += 1;
+            continue;
+        }
+        let nextop = if i + 1 < used {
+            alifRustC_cfgOpcode(instr.offset(((i + 1) as isize) * isz))
+        } else {
+            0
+        };
+        if nextop == alifRustC_cfgOpPopJumpIfFalse()
+            || nextop == alifRustC_cfgOpPopJumpIfTrue()
+            || nextop == alifRustC_cfgOpJumpIfFalse()
+            || nextop == alifRustC_cfgOpJumpIfTrue()
+        {
+            let cnt = alifRustRun_cfgGetConstValue(opcode, oparg, consts);
+            if cnt.is_null() {
+                return ERROR;
+            }
+            let is_true = alifRustC_cfgIsTrue(cnt);
+            alifRustC_cfgDecref(cnt);
+            if is_true == -1 {
+                return ERROR;
+            }
+            if alifRustC_cfgStackEffectOp(nextop, 0) == -1 {
+                alifRustC_cfgSetOp0(inst, nop);
+            }
+            let jump_if_true = nextop == alifRustC_cfgOpPopJumpIfTrue()
+                || nextop == alifRustC_cfgOpJumpIfTrue();
+            let next_ins = instr.offset(((i + 1) as isize) * isz);
+            if (is_true != 0) == jump_if_true {
+                alifRustC_cfgSetOpcode(next_ins, alifRustC_cfgOpJump());
+            } else {
+                alifRustC_cfgSetOp0(next_ins, nop);
+            }
+        } else if nextop == alifRustC_cfgOpIsOp() {
+            let cnt = alifRustRun_cfgGetConstValue(opcode, oparg, consts);
+            if cnt.is_null() {
+                return ERROR;
+            }
+            if alifRustC_cfgIsNone(cnt) == 0 {
+                alifRustC_cfgDecref(cnt);
+                i += 1;
+                continue;
+            }
+            if used <= i + 2 {
+                i += 1;
+                continue;
+            }
+            let is_instr = instr.offset(((i + 1) as isize) * isz);
+            let mut jump_instr = instr.offset(((i + 2) as isize) * isz);
+            if alifRustC_cfgOpcode(jump_instr) == alifRustC_cfgOpToBool() {
+                alifRustC_cfgSetOp0(jump_instr, nop);
+                if used <= i + 3 {
+                    i += 1;
+                    continue;
+                }
+                jump_instr = instr.offset(((i + 3) as isize) * isz);
+            }
+            let mut invert = alifRustC_cfgOparg(is_instr) != 0;
+            if alifRustC_cfgOpcode(jump_instr) == alifRustC_cfgOpPopJumpIfFalse() {
+                invert = !invert;
+            } else if alifRustC_cfgOpcode(jump_instr) != alifRustC_cfgOpPopJumpIfTrue() {
+                i += 1;
+                continue;
+            }
+            alifRustC_cfgSetOp0(inst, nop);
+            alifRustC_cfgSetOp0(is_instr, nop);
+            alifRustC_cfgSetOpcode(
+                jump_instr,
+                if invert {
+                    alifRustC_cfgOpPopJumpIfNotNone()
+                } else {
+                    alifRustC_cfgOpPopJumpIfNone()
+                },
+            );
+        } else if nextop == alifRustC_cfgOpToBool() {
+            let cnt = alifRustRun_cfgGetConstValue(opcode, oparg, consts);
+            if cnt.is_null() {
+                return ERROR;
+            }
+            let is_true = alifRustC_cfgIsTrue(cnt);
+            alifRustC_cfgDecref(cnt);
+            if is_true == -1 {
+                return ERROR;
+            }
+            let b = alifRustC_cfgBoolFromLong(is_true);
+            let index = alifRustRun_cfgAddConst(b, consts, const_cache);
+            if index < 0 {
+                return ERROR;
+            }
+            alifRustC_cfgSetOp0(inst, nop);
+            alifRustC_cfgSetOp1(
+                instr.offset(((i + 1) as isize) * isz),
+                alifRustC_cfgOpLoadConst(),
+                index,
+            );
+        }
+        i += 1;
+    }
+    SUCCESS
+}
+
+/// `optimize_loadConst(constCache, cfg, consts)` — على كل كتل الرسم.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgOptimizeLoadConstBlocks(
+    const_cache: P,
+    g: P,
+    consts: P,
+) -> c_int {
+    let mut b = alifRustC_cfgEntryBlock(g);
+    while !b.is_null() {
+        if alifRustRun_cfgOptimizeLoadConst(const_cache, b, consts) == ERROR {
+            return ERROR;
+        }
+        b = alifRustC_cfgNext(b);
+    }
+    SUCCESS
+}

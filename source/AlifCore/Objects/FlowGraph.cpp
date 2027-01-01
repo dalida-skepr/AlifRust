@@ -20,6 +20,12 @@ int32_t alifRustRun_cfgJumpThread(void*, void*, void*, int32_t);
 int32_t alifRustRun_cfgLoadsConst(int32_t);
 void* alifRustRun_cfgGetConstValue(int32_t, int32_t, void*);
 int32_t alifRustRun_cfgAddConst(void*, void*, void*);
+int32_t alifRustRun_cfgSwaptimize(void*, void*);
+int32_t alifRustRun_cfgFoldTupleOnConstants(void*, void*, int32_t, void*);
+int32_t alifRustRun_cfgNextSwappable(void*, int32_t, int32_t);
+void alifRustRun_cfgApplyStaticSwaps(void*, int32_t);
+int32_t alifRustRun_cfgOptimizeLoadConst(void*, void*, void*);
+int32_t alifRustRun_cfgOptimizeLoadConstBlocks(void*, void*, void*);
 }
 #endif
 
@@ -1318,7 +1324,8 @@ static AlifIntT add_const(AlifObject* _newConst, AlifObject* _consts, AlifObject
 #endif
 }
 
-static AlifIntT foldTuple_onConstants(AlifObject* _constCache,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT foldTuple_onConstants_cpp(AlifObject* _constCache,
 	CFGInstr* _inst, AlifIntT _n, AlifObject* _consts) { // 1337
 	for (AlifIntT i = 0; i < _n; i++) {
 		if (!loads_const(_inst[i].opcode)) {
@@ -1350,11 +1357,32 @@ static AlifIntT foldTuple_onConstants(AlifObject* _constCache,
 	INSTR_SET_OP1(&_inst[_n], LOAD_CONST, index);
 	return SUCCESS;
 }
+#endif
+
+static AlifIntT foldTuple_onConstants(AlifObject* _constCache, CFGInstr* _inst,
+	AlifIntT _n, AlifObject* _consts) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgFoldTupleOnConstants((void*)_constCache, (void*)_inst, _n, (void*)_consts);
+#else
+	return foldTuple_onConstants_cpp(_constCache, _inst, _n, _consts);
+#endif
+}
+
+extern "C" void* alifRustC_cfgTupleNew(int32_t _n) { return (void*)alifTuple_new((AlifSizeT)_n); }
+extern "C" void alifRustC_cfgTupleSetItem(void* _t, int32_t _i, void* _v) {
+	ALIFTUPLE_SET_ITEM((AlifObject*)_t, (AlifSizeT)_i, (AlifObject*)_v);
+}
+extern "C" void alifRustC_cfgSetOp1(void* _i, int32_t _op, int32_t _arg) {
+	CFGInstr* ins = (CFGInstr*)_i;
+	ins->opcode = _op;
+	ins->oparg = _arg;
+}
 
 #define VISITED (-1) // 1379
 
 
-static AlifIntT swaptimize(BasicBlock* _block, AlifIntT* _ix) { // 1383
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT swaptimize_cpp(BasicBlock* _block, AlifIntT* _ix) { // 1383
 	CFGInstr* instructions = &_block->instr[*_ix];
 
 	AlifIntT depth = instructions[0].oparg;
@@ -1420,6 +1448,19 @@ static AlifIntT swaptimize(BasicBlock* _block, AlifIntT* _ix) { // 1383
 	*_ix += len - 1;
 	return SUCCESS;
 }
+#endif
+
+static AlifIntT swaptimize(BasicBlock* _block, AlifIntT* _ix) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgSwaptimize((void*)_block, (void*)_ix);
+#else
+	return swaptimize_cpp(_block, _ix);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgOpSwap(void) { return SWAP; }
+extern "C" int32_t alifRustC_cfgVisitedMark(void) { return VISITED; }
+extern "C" void* alifRustC_cfgAlloc(int64_t _n) { return alifMem_dataAlloc(_n); }
 
 
 
@@ -1438,7 +1479,8 @@ static AlifIntT swaptimize(BasicBlock* _block, AlifIntT* _ix) { // 1383
      ? (_instr).oparg : -1)
 
 
-static AlifIntT next_swappableInstruction(BasicBlock* _block, AlifIntT _i, AlifIntT _lineNo) { // 1495
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT next_swappableInstruction_cpp(BasicBlock* _block, AlifIntT _i, AlifIntT _lineNo) { // 1495
 	while (++_i < _block->iused) {
 		CFGInstr* instruction = &_block->instr[_i];
 		if (0 <= _lineNo and instruction->loc.lineNo != _lineNo) {
@@ -1454,8 +1496,18 @@ static AlifIntT next_swappableInstruction(BasicBlock* _block, AlifIntT _i, AlifI
 	}
 	return -1;
 }
+#endif
 
-static void apply_staticSwaps(BasicBlock* _block, AlifIntT _i) { // 1518
+static AlifIntT next_swappableInstruction(BasicBlock* _block, AlifIntT _i, AlifIntT _lineNo) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgNextSwappable((void*)_block, _i, _lineNo);
+#else
+	return next_swappableInstruction_cpp(_block, _i, _lineNo);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static void apply_staticSwaps_cpp(BasicBlock* _block, AlifIntT _i) { // 1518
 	for (; 0 <= _i; _i--) {
 		CFGInstr* swap = &_block->instr[_i];
 		if (swap->opcode != SWAP) {
@@ -1498,12 +1550,30 @@ static void apply_staticSwaps(BasicBlock* _block, AlifIntT _i) { // 1518
 		_block->instr[k] = temp;
 	}
 }
+#endif
+
+static void apply_staticSwaps(BasicBlock* _block, AlifIntT _i) {
+#ifdef ALIF_RUST_RUNTIME
+	alifRustRun_cfgApplyStaticSwaps((void*)_block, _i);
+#else
+	apply_staticSwaps_cpp(_block, _i);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgIsSwappable(int32_t _op) { return SWAPPABLE(_op) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgStoresTo(void* _i) { return STORES_TO(*(CFGInstr*)_i); }
+extern "C" void alifRustC_cfgSwapInstr(void* _a, void* _b) {
+	CFGInstr tmp = *(CFGInstr*)_a;
+	*(CFGInstr*)_a = *(CFGInstr*)_b;
+	*(CFGInstr*)_b = tmp;
+}
 
 
 
 
 
-static AlifIntT basicBlock_optimizeLoadConst(AlifObject* const_cache,
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT basicBlock_optimizeLoadConst_cpp(AlifObject* const_cache,
 	BasicBlock* bb, AlifObject* consts) { // 1570
 	AlifIntT opcode = 0;
 	AlifIntT oparg = 0;
@@ -1606,14 +1676,42 @@ static AlifIntT basicBlock_optimizeLoadConst(AlifObject* const_cache,
 	}
 	return SUCCESS;
 }
+#endif
 
-static AlifIntT optimize_loadConst(AlifObject* _constCache,
+static AlifIntT basicBlock_optimizeLoadConst(AlifObject* const_cache, BasicBlock* bb, AlifObject* consts) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgOptimizeLoadConst((void*)const_cache, (void*)bb, (void*)consts);
+#else
+	return basicBlock_optimizeLoadConst_cpp(const_cache, bb, consts);
+#endif
+}
+
+#ifndef ALIF_RUST_RUNTIME
+static AlifIntT optimize_loadConst_cpp(AlifObject* _constCache,
 	CFGBuilder* _g, AlifObject* _consts) { // 1692
 	for (BasicBlock* b = _g->entryBlock; b != nullptr; b = b->next) {
 		RETURN_IF_ERROR(basicBlock_optimizeLoadConst(_constCache, b, _consts));
 	}
 	return SUCCESS;
 }
+#endif
+
+static AlifIntT optimize_loadConst(AlifObject* _constCache, CFGBuilder* _g, AlifObject* _consts) {
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifIntT)alifRustRun_cfgOptimizeLoadConstBlocks((void*)_constCache, (void*)_g, (void*)_consts);
+#else
+	return optimize_loadConst_cpp(_constCache, _g, _consts);
+#endif
+}
+
+extern "C" int32_t alifRustC_cfgIsTrue(void* _v) { return alifObject_isTrue((AlifObject*)_v); }
+extern "C" void* alifRustC_cfgBoolFromLong(int32_t _v) { return (void*)alifBool_fromLong(_v); }
+extern "C" int32_t alifRustC_cfgStackEffectOp(int32_t _op, int32_t _arg) { return alifCompile_opcodeStackEffect(_op, _arg); }
+extern "C" int32_t alifRustC_cfgIsNone(void* _v) { return ALIF_ISNONE((AlifObject*)_v) ? 1 : 0; }
+extern "C" int32_t alifRustC_cfgOpJumpIfFalse(void) { return JUMP_IF_FALSE; }
+extern "C" int32_t alifRustC_cfgOpJumpIfTrue(void) { return JUMP_IF_TRUE; }
+extern "C" int32_t alifRustC_cfgOpIsOp(void) { return IS_OP; }
+extern "C" int32_t alifRustC_cfgOpToBool(void) { return TO_BOOL; }
 
 static AlifIntT optimize_basicBlock(AlifObject* _constCache,
 	BasicBlock* _bb, AlifObject* _consts) { // 1700
