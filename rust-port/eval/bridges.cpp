@@ -376,9 +376,171 @@ extern "C" int alifRustC_eval_dictGetItemRef(void* _dict, void* _name, void** _v
 	return alifDict_getItemRef((AlifObject*)_dict, (AlifObject*)_name, (AlifObject**)_value);
 }
 
+// ---- اقتراح أقرب اسم في خطأ_اسم (مسار الفشل فقط) ----
+//
+// انحراف مقصود عن المرجع: المرجع لا يقترح شيئًا. الرسالة «غير معرف» لاسم قريب
+// جدًا من اسم موجود تدفع القارئ للبحث في المكان الخطأ (منطقي/منطق، لاجل/لكل).
+// التكلفة على التنفيذ العادي صفر: كل ما تحت لا يعمل إلا عند رفع خطأ_اسم.
+//
+// التطبيع قبل المقارنة: حذف التشكيل والتطويل، وتوحيد الهمزات والألف المقصورة
+// والتاء المربوطة (أ إ آ ٱ⇒ا، ى ئ⇒ي، ة⇒ه، ؤ⇒و).
+// المسافة: ليفنشتاين على نقاط الترميز. الحد المقبول:
+//   - مسافة 1 لأي اسم من 3 نقاط فأكثر (خطأ حرف واحد: منطقي/منطق)
+//   - مسافة 2 فقط لو أقصر الاسمين 6 نقاط فأكثر (خطأ حرفين في اسم طويل)
+//   - مسافة 0 مسموحة: الاسم يختلف عن الموجود بالتشكيل وحده
+// أي شيء أوسع من ذلك يُسكت: اقتراح غلط أسوأ من مفيش اقتراح.
+
+#define SUG_MAX_CODE_POINTS 64
+#define SUG_MAX_DIST 2
+
+static int sug_normalize(int _c) {
+	if ((_c >= 0x064B and _c <= 0x065F) or _c == 0x0670 or _c == 0x0640)
+		return -1;
+	switch (_c) {
+		case 0x0622: case 0x0623: case 0x0625: case 0x0671: return 0x0627;
+		case 0x0649: case 0x0626: return 0x064A;
+		case 0x0629: return 0x0647;
+		case 0x0624: return 0x0648;
+	}
+	return _c;
+}
+
+static int sug_decode(const char* _s, int* _out, int _cap) {
+	int n = 0;
+	const unsigned char* p = (const unsigned char*)_s;
+	while (*p) {
+		int c{}, len{};
+		if (*p < 0x80) { c = *p; len = 1; }
+		else if ((*p & 0xE0) == 0xC0) { c = *p & 0x1F; len = 2; }
+		else if ((*p & 0xF0) == 0xE0) { c = *p & 0x0F; len = 3; }
+		else if ((*p & 0xF8) == 0xF0) { c = *p & 0x07; len = 4; }
+		else return -1;
+		for (int i = 1; i < len; i++) {
+			if ((p[i] & 0xC0) != 0x80)
+				return -1;
+			c = (c << 6) | (p[i] & 0x3F);
+		}
+		p += len;
+		c = sug_normalize(c);
+		if (c < 0)
+			continue;
+		if (n >= _cap)
+			return -1;
+		_out[n++] = c;
+	}
+	return n;
+}
+
+static int sug_distance(const int* _a, int _la, const int* _b, int _lb) {
+	int prev[SUG_MAX_CODE_POINTS + 1];
+	int cur[SUG_MAX_CODE_POINTS + 1];
+	for (int j = 0; j <= _lb; j++)
+		prev[j] = j;
+	for (int i = 1; i <= _la; i++) {
+		cur[0] = i;
+		for (int j = 1; j <= _lb; j++) {
+			int cost = (_a[i - 1] == _b[j - 1]) ? 0 : 1;
+			int m = prev[j] + 1;
+			if (cur[j - 1] + 1 < m)
+				m = cur[j - 1] + 1;
+			if (prev[j - 1] + cost < m)
+				m = prev[j - 1] + cost;
+			cur[j] = m;
+		}
+		for (int j = 0; j <= _lb; j++)
+			prev[j] = cur[j];
+	}
+	return prev[_lb];
+}
+
+static void sug_consider(AlifObject* _dict, const int* _tgt, int _tl,
+		int* _bestDist, AlifObject** _best) {
+	if (_dict == nullptr or not ALIFDICT_CHECK(_dict))
+		return;
+	AlifSizeT pos = 0;
+	AlifObject* key{};
+	AlifObject* value{};
+	int bestLen = 0;
+	while (alifDict_next(_dict, &pos, &key, &value)) {
+		if (key == nullptr or not ALIFUSTR_CHECK(key))
+			continue;
+		const char* s = alifUStr_asUTF8(key);
+		if (s == nullptr)
+			continue;
+		int buf[SUG_MAX_CODE_POINTS];
+		int n = sug_decode(s, buf, SUG_MAX_CODE_POINTS);
+		if (n <= 0)
+			continue;
+		int diff = n - _tl;
+		if (diff < 0)
+			diff = -diff;
+		if (diff > SUG_MAX_DIST)
+			continue;
+		int d = sug_distance(_tgt, _tl, buf, n);
+		int minLen = (n < _tl) ? n : _tl;
+		if (minLen < 3 and d != 0)
+			continue;
+		if (d > 1 and minLen < 6)
+			continue;
+		if (d > SUG_MAX_DIST)
+			continue;
+		if (d < *_bestDist
+				or (d == *_bestDist and bestLen > 0
+					and ((n > _tl) ? n - _tl : _tl - n) < bestLen)) {
+			*_bestDist = d;
+			*_best = key;
+			bestLen = (n > _tl) ? n - _tl : _tl - n;
+		}
+	}
+}
+
 extern "C" void alifRustC_eval_nameError(void* _thread, void* _name) {
-	_alifEval_formatExcCheckArg((AlifThread*)_thread, _alifExcNameError_,
-		"الاسم '%.200s' غير معرف", (AlifObject*)_name);
+	AlifThread* thread = (AlifThread*)_thread;
+	AlifObject* name = (AlifObject*)_name;
+
+	if (name == nullptr or not ALIFUSTR_CHECK(name)) {
+		_alifEval_formatExcCheckArg(thread, _alifExcNameError_,
+			"الاسم '%.200s' غير معرف", name);
+		return;
+	}
+
+	const char* nameStr = alifUStr_asUTF8(name);
+	int tgt[SUG_MAX_CODE_POINTS];
+	int tl = (nameStr != nullptr) ? sug_decode(nameStr, tgt, SUG_MAX_CODE_POINTS) : -1;
+
+	AlifObject* best{};
+	int bestDist = SUG_MAX_DIST + 1;
+	if (tl > 0) {
+		AlifInterpreterFrame* fr = thread->currentFrame;
+		if (fr != nullptr) {
+			AlifObject* loc = _alifFrame_getLocals(fr);
+			if (loc != nullptr) {
+				sug_consider(loc, tgt, tl, &bestDist, &best);
+				ALIF_DECREF(loc);
+			}
+			sug_consider(fr->globals, tgt, tl, &bestDist, &best);
+			sug_consider(fr->builtins, tgt, tl, &bestDist, &best);
+		}
+		if (best == nullptr and thread->interpreter != nullptr)
+			sug_consider(thread->interpreter->builtins, tgt, tl, &bestDist, &best);
+	}
+
+	const char* bestStr = (best != nullptr) ? alifUStr_asUTF8(best) : nullptr;
+	if (bestStr == nullptr) {
+		_alifEval_formatExcCheckArg(thread, _alifExcNameError_,
+			"الاسم '%.200s' غير معرف", name);
+		return;
+	}
+
+	_alifErr_format(thread, _alifExcNameError_,
+		"الاسم '%.200s' غير معرف. هل تقصد '%.200s'؟", nameStr, bestStr);
+
+	AlifObject* raised = _alifErr_getRaisedException(thread);
+	if (raised != nullptr and alifErr_givenExceptionMatches(raised, _alifExcNameError_)) {
+		if (((AlifNameErrorObject*)raised)->name == nullptr)
+			(void)alifObject_setAttr(raised, &ALIF_STR(Name), name);
+		_alifErr_setRaisedException(thread, raised);
+	}
 }
 
 extern "C" int alifRustC_eval_nullLocalsError(void* _thread) {
