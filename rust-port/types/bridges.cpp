@@ -157,3 +157,20 @@ extern "C" const size_t* alifRustTypes_inheritTable(void) {
 	};
 	return table;
 }
+
+// نداء نوع أو صنف بلا مسار خطأ: رست بتقرر الحالة، والرسالة تُصاغ هنا لأن
+// تنسيق النصوص العربي في ++C. ترجّع -1 دائمًا، فالمستدعي بيرجّع nullptr.
+extern "C" int alifRustTypes_errNoNew(void* _thread, void* _type) {
+	(void)_thread;
+	alifErr_format(_alifExcTypeError_,
+		"الصنف '%.200s' مش بيسمح بإنشاء كائنات (مفيش __جديد__)",
+		((AlifTypeObject*)_type)->name);
+	return -1;
+}
+
+extern "C" int alifRustTypes_errTypeCallArity(void* _thread) {
+	(void)_thread;
+	alifErr_setString(_alifExcTypeError_,
+		"النوع بياخد وسيطًا واحدًا (نوع الكائن) أو ثلاثة (اسم، اساسات، قاموس)");
+	return -1;
+}

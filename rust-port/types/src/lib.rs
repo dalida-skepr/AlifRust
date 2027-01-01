@@ -44,6 +44,8 @@ extern "C" {
     fn alifRustTypes_isUStr(o: *mut c_void) -> i32;
     fn alifRustTypes_isBuiltins(o: *mut c_void) -> i32;
     fn alifRustTypes_errClear();
+    fn alifRustTypes_errNoNew(thread: *mut c_void, t: *mut c_void) -> i32;
+    fn alifRustTypes_errTypeCallArity(thread: *mut c_void) -> i32;
     fn alifRustTypes_reprOfPtr(t: *mut c_void) -> *mut c_void;
     fn alifRustTypes_reprOfModName(mod_: *mut c_void, name: *mut c_void) -> *mut c_void;
     fn alifRustTypes_reprOfName(t: *mut c_void) -> *mut c_void;
@@ -144,11 +146,13 @@ pub unsafe extern "C" fn alifRustTypes_type_call(
             return alifRustTypes_newRef(L::typeOf(item));
         }
         if nargs != 3 {
+            alifRustTypes_errTypeCallArity(thread);
             return core::ptr::null_mut();
         }
     }
 
     if alifRustTypes_hasNew(type_) == 0 {
+        alifRustTypes_errNoNew(thread, type_);
         return core::ptr::null_mut();
     }
 

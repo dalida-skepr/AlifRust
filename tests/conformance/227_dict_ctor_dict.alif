@@ -1,7 +1,8 @@
-# DEFECT-PIN: records a SystemError ("قام بالإرجاع بدون ضبط خطأ") from the dict constructor rather than a typed error. Re-derive when the constructor sets one.
+# DEFECT-PIN: مصنع القاموس بيرمي خطأ_نوع بدل خطأ_نظام (كان «قام بالإرجاع بدون ضبط خطأ»).
+# أعد الاشتقاق لما المصنع نفسه يتصلّح ويرجّع قاموسًا.
 د = {"أ": 1}
 حاول:
 	نسخة = قاموس(د)
-خلل خطأ_نظام ك خ:
+خلل خطأ_نوع ك خ:
 	اطبع("فشل:", نص(خ))
 اطبع("تم")
