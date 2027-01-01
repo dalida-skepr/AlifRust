@@ -61,6 +61,7 @@ extern "C" {
     fn alifRustC_tupleGetSize(t: P) -> i64;
     fn alifRustC_tupleGetItem(t: P, i: i64) -> P;
     fn alifRustC_argsUStrEqual(a: P, b: P) -> i32;
+    fn alifRustC_argsIncref(o: P);
 }
 
 /// `find_keyword` (`GetArgs.cpp:1515`): فهرس الكلمة المفتاحية في `kwnames` أو -1.
@@ -69,6 +70,19 @@ extern "C" {
 ///
 /// الإثبات: تخريب الدالة في ++C (`return nullptr`) أسقط الشريحتين 3 و5
 /// بالكامل (129/129 و128/128) والبصمة d29f16d8 → f150b267.
+/// الاسم المُشوَّه لـ`find_keyword(AlifObject*, AlifObject* const*, AlifObject*)`.
+/// يرجّع مؤشر العنصر بمرجع جديد (زيادة المرجع هنا)، أو null.
+#[export_name = "_Z12find_keywordP10AlifObjectPKS0_S0_"]
+pub unsafe extern "C" fn alif_args_find_keyword(kwnames: P, kwstack: *const P, key: P) -> P {
+    let i = alifRustArgs_findKeyword(kwnames, key);
+    if i < 0 {
+        return core::ptr::null_mut();
+    }
+    let v = *kwstack.offset(i as isize);
+    alifRustC_argsIncref(v);
+    v
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustArgs_findKeyword(kwnames: P, key: P) -> i64 {
     let n = alifRustC_tupleGetSize(kwnames);

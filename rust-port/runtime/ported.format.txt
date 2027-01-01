@@ -1,5 +1,7 @@
 # أسماء ++C التي نقلها كرْت runtime إلى رست **واختفى جسم ++C لها** (عدّاد البورت).
-# `_alifArg_checkPositional`: الجسم مسفوح من GetArgs.cpp، والاسم المُشوَّه
-# `_Z24_alifArg_checkPositionalPKclll` يُصدَّر من رست بـ`#[export_name]`.
-#   الشاهد: الكوربس كله (تخريب البورت أسقط الشريحة 5 بالكامل 131/131).
+# `_alifArg_checkPositional`: الجسم مسفوح، والاسم `_Z24_alifArg_checkPositionalPKclll`
+#   يُصدَّر من رست بـ`#[export_name]`. الشاهد: الشريحة 5 كاملة (131/131) تحت التخريب.
+# `find_keyword`: الجسم مسفوح، والاسم `_Z12find_keywordP10AlifObjectPKS0_S0_`
+#   يُصدَّر من رست بـ`#[export_name]` (زيادة المرجع في رست). الشاهد: الشريحة 5 كاملة.
 _alifArg_checkPositional
+find_keyword

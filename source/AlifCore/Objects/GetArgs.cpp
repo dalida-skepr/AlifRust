@@ -1507,15 +1507,9 @@ static AlifIntT parser_init(AlifArgParser* _parser) { // 2021
 }
 
 
-extern "C" int64_t alifRustArgs_findKeyword(AlifObject*, AlifObject*);
-
-static AlifObject* find_keyword(AlifObject* kwnames,
-	AlifObject* const* kwstack, AlifObject* key) { // 2048
-	/* البحث في رست (`rust-port/runtime/src/args.rs`)؛ زيادة المرجع هنا. */
-	int64_t i = alifRustArgs_findKeyword(kwnames, key);
-	return (i < 0) ? nullptr : ALIF_NEWREF(kwstack[i]);
-}
-
+/* الجسم في رست: الاسم المُشوَّه `_Z12find_keywordP10AlifObjectPKS0_S0_` يُصدَّر
+   من `rust-port/runtime/src/args.rs` بـ`#[export_name]`، وزيادة المرجع هناك. */
+AlifObject* find_keyword(AlifObject* kwnames, AlifObject* const* kwstack, AlifObject* key);
 
 static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nargs,
 	AlifObject* kwargs, AlifObject* kwnames, AlifArgParser* parser,

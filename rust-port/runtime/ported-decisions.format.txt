@@ -1,3 +1,2 @@
 # قرارات منقولة إلى رست وجسم ++C **لسه موجود** (غلاف تفويض؛ لا تُحسب بورتًا).
-scan_keywords              # العدّ في `alifRustArgs_scanKeywords`؛ ++C يرفع الخطأ
-find_keyword               # البحث في `alifRustArgs_findKeyword`؛ ++C يعمل ALIF_NEWREF
+scan_keywords              # العدّ في `alifRustArgs_scanKeywords`؛ ++C يرفع الخطأ (static → يحتاج رفع static قبل export_name)

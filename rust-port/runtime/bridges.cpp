@@ -630,3 +630,6 @@ int32_t alifRustC_fmtLayoutOffsets(uint64_t* _out, int32_t _n) {
 extern "C" int32_t alifRustC_argsUStrEqual(void* _a, void* _b) {
 	return (int32_t)_alifUStr_equal((AlifObject*)_a, (AlifObject*)_b);
 }
+
+/* زيادة مرجع من رست (بديل `ALIF_NEWREF` حين ينتقل الجسم إلى رست). */
+extern "C" void alifRustC_argsIncref(void* _o) { ALIF_INCREF((AlifObject*)_o); }
