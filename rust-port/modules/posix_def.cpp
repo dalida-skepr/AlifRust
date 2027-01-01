@@ -122,6 +122,65 @@ void* alifRustC_posixState(AlifObject* _module) {
 	return _alifModule_getState(_module);
 }
 
+/* أوصاف الأنواع البسيطة، منقولة كما هي من `PosixModule.cpp` (غير المربوط في
+   بناء وحدات رست) — نفس أسماء الحقول ونفس النصوص، فلا ينشأ نوعان مختلفان. */
+static AlifStructSequenceField _rustTerminalFields_[] = {
+	{"columns", "width of the terminal window in characters"},
+	{"lines", "height of the terminal window in characters"},
+	{nullptr, nullptr}
+};
+
+static AlifStructSequenceField _rustTimesFields_[] = {
+	{"user", "user time"},
+	{"system", "system time"},
+	{"children_user", "user time of children"},
+	{"children_system", "system time of children"},
+	{"elapsed", "elapsed time since an arbitrary point in the past"},
+	{nullptr}
+};
+
+static AlifStructSequenceField _rustUnameFields_[] = {
+	{"sysname", "operating system name"},
+	{"nodename", "name of machine on network (implementation-defined)"},
+	{"release", "operating system release"},
+	{"version", "operating system version"},
+	{"machine", "hardware identifier"},
+	{nullptr}
+};
+
+static AlifStructSequenceField _rustStatVfsFields_[] = {
+	{"f_bsize", nullptr},
+	{"f_frsize", nullptr},
+	{"f_blocks", nullptr},
+	{"f_bfree", nullptr},
+	{"f_bavail", nullptr},
+	{"f_files", nullptr},
+	{"f_ffree", nullptr},
+	{"f_favail", nullptr},
+	{"f_flag", nullptr},
+	{"f_namemax", nullptr},
+	{"f_fsid", nullptr},
+	{nullptr, nullptr}
+};
+
+static AlifStructSequenceDesc _rustStatVfsDesc_ = {
+	"نظام_التشغيل.نتيجة_حالة_ملف_النظام_الافتراضي", nullptr, _rustStatVfsFields_, 10
+};
+
+static AlifStructSequenceDesc _rustTerminalDesc_ = {"نظام_التشغيل.حجم_الطرفية", nullptr, _rustTerminalFields_, 2};
+static AlifStructSequenceDesc _rustTimesDesc_ = {"نظام_التشغيل.نتيجة_الوقت", nullptr, _rustTimesFields_, 5};
+static AlifStructSequenceDesc _rustUnameDesc_ = {"نظام_التشغيل.نتيجة_بدون_اسم", nullptr, _rustUnameFields_, 5};
+
+AlifObject* alifRustC_posixNewSimpleType(int32_t _which) {
+	switch (_which) {
+	case 0: return (AlifObject*)alifStructSequence_newType(&_rustTerminalDesc_);
+	case 1: return (AlifObject*)alifStructSequence_newType(&_rustTimesDesc_);
+	case 2: return (AlifObject*)alifStructSequence_newType(&_rustUnameDesc_);
+	case 3: return (AlifObject*)alifStructSequence_newType(&_rustStatVfsDesc_);
+	}
+	return nullptr;
+}
+
 AlifObject* alifRustC_posixStatResultType(void) {
 	/* النسب كما في المرجع: النوع يُعرض `نظام_التشغيل.نتيجة_الحالة` حتى لو كان
 	   اسم الوحدة `واجهة_نظام_يونكس`. المقارنة في objmod14 تقيس هذا النص. */
@@ -132,6 +191,10 @@ AlifObject* alifRustC_posixStatResultType(void) {
 	_alifRustStatResultDesc_.fields[8].name = _alifStructSequenceUnnamedField_;
 	_alifRustStatResultDesc_.fields[9].name = _alifStructSequenceUnnamedField_;
 	return (AlifObject*)alifStructSequence_newType(&_alifRustStatResultDesc_);
+}
+
+int alifRustC_moduleAddObjectRef(AlifObject* _module, const char* _name, AlifObject* _obj) {
+	return alifModule_addObjectRef(_module, _name, _obj);
 }
 
 void alifRustC_posixStateSetStatType(AlifObject* _module, AlifObject* _type) {

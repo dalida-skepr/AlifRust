@@ -8,15 +8,28 @@ error profile (class -> count) plus the distinct unresolved function names.
 import json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CXX2RUST = '/workspace/alif-port/parser/tools/cxx2rust.py'
-SRC = '/workspace/alif/source/AlifCore/Objects/AlifCompile.cpp'
-PRELUDE = '/tmp/prelude.rs'
-CONSTS = '/tmp/consts.rs'
-OUT = '/tmp/all_rules.rs'
-ENV = dict(os.environ,
-           PATH='/workspace/toolchain/cargo/bin:' + os.environ.get('PATH', ''),
-           RUSTUP_HOME='/workspace/toolchain/rustup',
-           CARGO_HOME='/workspace/toolchain/cargo')
+sys.path.insert(0, HERE)
+# Every input is resolved from this file's own location: the repo holds the C++
+# source, so there is no reason to read another tree, and no reason for /tmp.
+COMPILER = os.path.abspath(os.path.join(HERE, '..'))
+RUSTPORT = os.path.abspath(os.path.join(COMPILER, '..'))
+REPO = os.path.abspath(os.path.join(RUSTPORT, '..'))
+GEN = os.path.join(COMPILER, '.gen')
+CXX2RUST = os.path.join(RUSTPORT, 'parser', 'tools', 'cxx2rust.py')
+SRC = os.path.join(REPO, 'source', 'AlifCore', 'Objects', 'AlifCompile.cpp')
+PRELUDE = os.path.join(GEN, 'prelude.rs')
+CONSTS = os.path.join(GEN, 'consts.rs')
+OUT = os.path.join(GEN, 'all_rules.rs')
+COMMITTED = os.path.join(COMPILER, 'src', 'rules.rs')
+ENV = dict(os.environ)
+_TOOLCHAIN = os.environ.get('ALIF_TOOLCHAIN', '/workspace/toolchain')
+if os.path.isdir(os.path.join(_TOOLCHAIN, 'rustup')):
+    ENV.update(PATH=os.path.join(_TOOLCHAIN, 'cargo', 'bin') + ':' + os.environ.get('PATH', ''),
+               RUSTUP_HOME=os.path.join(_TOOLCHAIN, 'rustup'),
+               CARGO_HOME=os.path.join(_TOOLCHAIN, 'cargo'))
+
+import gen_shims
+import gen_extra
 
 EXTRAS = '''
 extern "C" {
@@ -297,24 +310,46 @@ def rustify(body):
 
 
 def main():
+    for p, what in ((CXX2RUST, 'translator'), (SRC, 'C++ source')):
+        if not os.path.exists(p):
+            print(f'FATAL: {what} not found at {p} - this tree is not the repo layout')
+            sys.exit(1)
     SIG.update(signatures())
     SIG.update(EXTRA_SIG)
     names = rule_names() + EXTRA_FUNCS
+    # The bridge map, derived in this run from the committed missing.txt and the
+    # repo headers. Used twice: to undo the translator's own mapping (it looks up
+    # extramap.json relative to its cwd, and /tmp) so every fixup below sees one
+    # spelling, and to re-apply the canonical symbol at the end.
+    _EMAP = gen_extra.build()[0]
+    # The translator looks for extramap.json relative to its own cwd and in /tmp,
+    # so the same rule translates to different symbols depending on where the
+    # generator was run from. Pin it: an empty canonical map in a directory we
+    # own, and run the translator there. The map is applied once, at the end.
+    os.makedirs(GEN, exist_ok=True)
+    json.dump({}, open(os.path.join(GEN, 'extramap.json'), 'w'))
     ok, failed = [], []
+    why = ''
     parts = []
     for n in names:
         try:
             r = subprocess.run([sys.executable, CXX2RUST, n],
-                               capture_output=True, text=True, timeout=10,
+                               capture_output=True, text=True, timeout=10, cwd=GEN,
                                env=dict(os.environ, ALIF_SRC=SRC, ALIF_EXTRA_FUNCS=','.join(EXTRA_FUNCS)))
         except subprocess.TimeoutExpired:
             failed.append(n + '(timeout)')
             continue
         if r.returncode != 0:
             failed.append(n)
+            if not why:
+                why = '\n'.join(r.stderr.strip().splitlines()[-3:])
             continue
         ok.append(n)
         body = wrap_goto(rustify(r.stdout))
+        for _c, _v in _EMAP.items():
+            _r = (_v or {}).get('rust')
+            if _r:
+                body = body.replace(_r + '(', _c + '(')
         # `!alifErr_occurred()` on an i32-returning helper: == 0, not is_null().
         body = body.replace('alifRustP_errOccurred().is_null()', 'alifRustP_errOccurred() == 0')
         # C macros with no Rust equivalent: route them through their bridges.
@@ -350,7 +385,7 @@ def main():
         body = body.replace('cc.u_ =alifRustC_alifCapsule_getPointer(capsule,capsule_name());',
                             'cc.u_ = alifRustC_alifCapsule_getPointer(capsule,capsule_name()) as *mut CompilerUnit;')
         # Bridge calls that take a C string: pass the bytes with their terminator.
-        body = re.sub(r'(alifRustC_(?:alifUStr_equalToUTF8|__alifUStr_equalToASCIIString)\([^,]+,\s*)"([^"]*)"',
+        body = re.sub(r'((?:alifRustC_)?(?:alifUStr_equalToUTF8|__alifUStr_equalToASCIIString)\([^,]+,\s*)"([^"]*)"',
                       lambda m: m.group(1) + '"' + m.group(2) + '\\0".as_ptr()', body)
         # `f->x` where f is a raw pointer to the fBlock entry.
         body = re.sub(r'\bf\.(block|loc|exit|datum)\b', r'(*f).\1', body)
@@ -358,8 +393,8 @@ def main():
         body = body.replace('if !capsule ||', 'if capsule.is_null() ||')
         body = body.replace('(*(f as *mut AlifPToken)).type_ = _t;', '(*f).type_ = _t;')
         body = body.replace('alifRustC_alifList_new(core::ptr::null_mut())', 'alifRustC_alifList_new(0)')
-        body = body.replace('alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut CompilerUnit',
-                            'alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut c_void as *mut CompilerUnit')
+        body = re.sub(r'(?:alifRustC_)?alifMem_dataAlloc\(core::mem::size_of::<CompilerUnit>\(\) as i64\) as \*mut CompilerUnit',
+                      'alifRustC_alifMem_dataAlloc(core::mem::size_of::<CompilerUnit>() as i64) as *mut c_void as *mut CompilerUnit', body)
         body = body.replace('>= MAXBLOCKS {', '>= MAXBLOCKS as i32 {')
         body = body.replace('_flags = & localFlags;', '_flags = localFlags;')
         body = body.replace('as *mut CompilerUnit;\n        if (alifRustC_alifFuture_fromAST',
@@ -403,7 +438,16 @@ def main():
             + ('    let u = _u;\n    let uu = &mut *(_u as *mut CompilerUnit);\n' if '_u' in [nm for nm, _ in rust_params(SIG.get(n, ''))] else '')
             + f'{body}\n'
             f'    {ret}\n}}\n')
-    shims = (open('/tmp/compiler_shims.rs').read() if os.path.exists('/tmp/compiler_shims.rs') else '') + HANDWRITTEN
+    if failed:
+        # A rule that does not translate is a missing function, not a warning:
+        # this used to be swallowed and shipped a 97-line rules.rs with rc=0.
+        print(f'FATAL: {len(failed)} of {len(names)} rules failed to translate: {", ".join(failed)}')
+        if why:
+            print('  translator stderr: ' + why.replace('\n', '\n  '))
+        print('  nothing was written')
+        sys.exit(1)
+    # The bridge declarations are part of the output, not a manual prep step.
+    shims = gen_shims.render()[1] + HANDWRITTEN
     enums = ''
     crate_mode = '--crate' in sys.argv
     if crate_mode:
@@ -471,11 +515,49 @@ def main():
         text = re.sub(r'while alifRustC__alifSet_nextEntry\((.*)\) \{', r'while (alifRustC__alifSet_nextEntry(\1)) != 0 {', text)
         for a, b in FINAL_FIXUPS:
             text = text.replace(a, b)
+        # Same fixups, made tolerant of the layer prefix gen_extra now puts in
+        # every bridge symbol: the anchors above were written for the pre-prefix
+        # spelling, so they silently stopped matching and the raw translator
+        # output shipped instead.
+        text = re.sub(r'((?:alifRustC_(?:[A-Za-z0-9]+_)?)?alifSet_new)\(0\)',
+                      r'\1(core::ptr::null_mut())', text)
+        text = re.sub(r'((?:alifRustC_(?:[A-Za-z0-9]+_)?)?alifCapsule_new)\(cc\.u_,',
+                      r'\1(cc.u_ as *mut c_void,', text)
+        text = re.sub(r'cc\.u_ ?= ?((?:alifRustC_(?:[A-Za-z0-9]+_)?)?alifCapsule_getPointer\(capsule,capsule_name\(\)\));',
+                      r'cc.u_ = \1 as *mut CompilerUnit;', text)
+        text = re.sub(r'((?:alifRustC_(?:[A-Za-z0-9]+_)?)?__alifUStr_equalToASCIIString\([^,]+,\s*)"([^"\\]*)"',
+                      lambda m: m.group(1) + 'b"' + m.group(2) + '\\0".as_ptr()', text)
+        text = re.sub(r'((?:alifRustC_(?:[A-Za-z0-9]+_)?)?alifUStr_equalToUTF8\([^,]+,\s*)"([^"\\]*)"',
+                      lambda m: m.group(1) + '"' + m.group(2) + '\\0".as_ptr()', text)
+        text = re.sub(r'\(\*u\)\.private_ = (alifRustC_newref\(_private\));',
+                      r'(*u).private_ = if _private.is_null() { core::ptr::null_mut() } else { \1 };', text)
+        text = re.sub(r'((?:alifRustC_(?:[A-Za-z0-9]+_)?)?alifLong_fromLong)\(outsymbol\)',
+                      r'\1(outsymbol as i64 as *mut c_void)', text)
+        text = re.sub(r'((?:alifRustC_(?:[A-Za-z0-9]+_)?)?alifST_isFunctionLike\(\(\*cc\.u_\)\.ste\))\.is_null\(\)',
+                      r'\1 == 0', text)
+        # start_location: the C macro is a static; fill a Location first, then pass
+        # its address. Prefix-tolerant, like the rest.
+        def _loc_block(m):
+            arg4 = 'core::ptr::null_mut()' if m.group(2) == 'false' else '1 as *mut c_void'
+            return ('{let mut _loc: AlifSourceLocation = core::mem::zeroed();'
+                    ' alifRustC_startLocation(stmts as *mut c_void, &mut _loc as *mut _ as *mut c_void);'
+                    ' ' + m.group(1) + '(c,&_loc as *const _ as *const u8,stmts,' + arg4 + ')}')
+        text = re.sub(r'((?:alifRustC_(?:[A-Za-z0-9]+_)?)?_alifCodegen_body)\(c,start_location\(stmts\),stmts,(false|true)\)',
+                      _loc_block, text)
+        text = re.sub(r'while ((?:alifRustC_(?:[A-Za-z0-9]+_)?)?_alifSet_nextEntry\([^{]*\)) \{',
+                      r'while (\1) != 0 {', text)
+        # __alifUStr_equalToASCIIString takes a C string: the bytes with their
+        # terminator, and the result compared against zero, not used as a bool.
+        text = re.sub(r'((?:alifRustC_(?:[A-Za-z0-9]+_)?)?_*alifUStr_equalToASCIIString\(_name,)"([^"\\]*)"',
+                      lambda m: m.group(1) + ' b"' + m.group(2) + '\\0".as_ptr()', text)
+        text = re.sub(r'((?:alifRustC_(?:[A-Za-z0-9]+_)?)?_*alifUStr_equalToASCIIString\(_name, b"[^"]*"\.as_ptr\(\)\))'
+                      r'\|\| ((?:alifRustC_(?:[A-Za-z0-9]+_)?)?_*alifUStr_equalToASCIIString\(_name, b"[^"]*"\.as_ptr\(\)\))',
+                      r'(\1 != 0)|| (\2 != 0)', text)
         # apply the bridge name map to everything still carrying a C name
-        try:
-            _emap = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'extramap.json')))
-        except Exception:
-            _emap = {}
+        # The bridge map is derived from the committed missing.txt and the repo
+        # headers, in this run. A stale or absent extramap.json must not decide
+        # which symbol a call lands on.
+        _emap = _EMAP
         _strs = []
         def _stash(m):
             _strs.append(m.group(0))
@@ -484,12 +566,32 @@ def main():
         for _c, _v in _emap.items():
             _r = (_v or {}).get('rust')
             if _r:
-                text = re.sub(r'(?<![\w])' + re.escape(_c) + r'\(', _r + '(', text)
+                # The translator emits either the bare C name or its own
+                # default `alifRustC_` prefix depending on its cwd; the bridge
+                # symbol belongs to the map, so both spellings are rewritten.
+                text = re.sub(r'(?<![\w])(?:alifRustC_)?' + re.escape(_c) + r'\(', _r + '(', text)
         text = re.sub(r'\x00STR(\d+)\x00', lambda m: _strs[int(m.group(1))], text)
         text = _err_format_pass(text)
-        open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src', 'rules.rs'), 'w').write(text)
-        print('wrote compiler/src/rules.rs')
-        return
+        # Write gate: the committed file stays the source of truth until the
+        # generation reproduces it byte for byte.
+        committed = open(COMMITTED).read() if os.path.exists(COMMITTED) else ''
+        if text == committed:
+            print(f'compiler/src/rules.rs: generation reproduces the committed file exactly ({text.count(chr(10))} lines)')
+            return
+        import difflib
+        diff = list(difflib.unified_diff(committed.splitlines(True), text.splitlines(True),
+                                         'committed/rust-port/compiler/src/rules.rs', 'generated', n=3))
+        os.makedirs(GEN, exist_ok=True)
+        newp = os.path.join(GEN, 'rules.rs.new')
+        open(newp, 'w').write(text)
+        print(f'MISMATCH: generated {text.count(chr(10))} lines, committed has {committed.count(chr(10))} lines')
+        print(f'  generated file left at {newp}; the committed file was NOT touched')
+        sys.stdout.writelines(diff[:20])
+        if '--write' in sys.argv:
+            open(COMMITTED, 'w').write(text)
+            print('--write: replaced src/rules.rs')
+            return
+        sys.exit(1)
     open(OUT, 'w').write(open(PRELUDE).read() + open(CONSTS).read() + EXTRAS + shims + enums + '\n'.join(parts))
     print(f'translated {len(ok)}/{len(names)} rules; translator failures: {failed}')
 
