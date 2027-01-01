@@ -675,6 +675,6 @@ extern "C" void* alifRustCUStr_bytesFromStringAndSize(const char* _s, int64_t _n
 
 AlifObject* uStr_encodeUcs1(AlifObject*, const char*, AlifUCS4);
 
-extern "C" void* alifRustC_ustrEncodeUcs1(void* _o, const char* _errors) {
-	return (void*)uStr_encodeUcs1((AlifObject*)_o, _errors, 256);
+extern "C" void* alifRustC_ustrEncodeUcs1(void* _o, const char* _errors, uint32_t _maxChar) {
+	return (void*)uStr_encodeUcs1((AlifObject*)_o, _errors, (AlifUCS4)_maxChar);
 }

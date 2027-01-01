@@ -4390,17 +4390,11 @@ AlifObject* alifUStr_decodeASCII(const char* _s,
 }
 
 
+extern "C" void* alifRustUStr_asASCIIString(void*, const char*);
+
 AlifObject* _alifUStr_asASCIIString(AlifObject* unicode, const char* errors) { // 7345
-	if (!ALIFUSTR_CHECK(unicode)) {
-		//alifErr_badArgument();
-		return nullptr;
-	}
-	/* Fast path: if it is an ASCII-only string, construct bytes object
-	   directly. Else defer to above function to raise the exception. */
-	if (ALIFUSTR_IS_ASCII(unicode))
-		return alifBytes_fromStringAndSize((const char*)ALIFUSTR_DATA(unicode),
-			ALIFUSTR_GET_LENGTH(unicode));
-	return uStr_encodeUcs1(unicode, errors, 128);
+	/* منقول إلى رست: `alifRustUStr_asASCIIString` في `rust-port/ustr/src/lib.rs`. */
+	return (AlifObject*)alifRustUStr_asASCIIString((void*)unicode, errors);
 }
 
 

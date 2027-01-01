@@ -1,3 +1,4 @@
+tests/conformance/asc05_ascii_encode.alif
 examples/BallFallSim.alif
 examples/PrimeNumbers.alif
 examples/QuadraticEquationRoots.alif

@@ -4644,7 +4644,7 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8Entry(
 // العام `uStr_encodeUcs1` بحد 256 عبر جسر.
 extern "C" {
     fn alifRustCUStr_bytesFromStringAndSize(s: *const c_char, n: i64) -> P;
-    fn alifRustC_ustrEncodeUcs1(o: P, errors: *const c_char) -> P;
+    fn alifRustC_ustrEncodeUcs1(o: P, errors: *const c_char, max_char: u32) -> P;
 }
 
 #[no_mangle]
@@ -4658,7 +4658,7 @@ pub unsafe extern "C" fn alifRustUStr_asLatin1String(unicode: P, errors: *const 
             alifRustC_ustrLen(unicode),
         );
     }
-    alifRustC_ustrEncodeUcs1(unicode, errors)
+    alifRustC_ustrEncodeUcs1(unicode, errors, 256)
 }
 
 // ---- نقل `alifUStr_decodeASCII` (`UStrObject.cpp:4384`) ----
@@ -4773,4 +4773,22 @@ pub unsafe extern "C" fn alifRustUStr_decodeASCIIEntry(
     alifRustC_xdecref(error_handler_obj as P);
     alifRustC_xdecref(exc as P);
     alifRustC_ustrWriterFinish(w as *mut c_void) as P
+}
+
+// ---- نقل `_alifUStr_asASCIIString` (`UStrObject.cpp:4485`) ----
+//
+// نص آسكي بالكامل ⇒ ثمانيات مباشرة، وإلا `uStr_encodeUcs1` بحد 128 (يرفع
+// `خطأ_ترميز` عبر معالج الخطأ).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_asASCIIString(unicode: P, errors: *const c_char) -> P {
+    if alifRustC_ustrCheck(unicode) == 0 {
+        return null_mut();
+    }
+    if alifRustC_ustrIsAscii(unicode) != 0 {
+        return alifRustCUStr_bytesFromStringAndSize(
+            alifRustC_ustrData(unicode) as *const c_char,
+            alifRustC_ustrLen(unicode),
+        );
+    }
+    alifRustC_ustrEncodeUcs1(unicode, errors, 128)
 }
