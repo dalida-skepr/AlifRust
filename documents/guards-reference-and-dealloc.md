@@ -63,3 +63,20 @@ be a guard with a fixed oracle.
 
 The count matters to anyone reading the project: it is the answer to "how is this build
 different from the original", and it should be quoted, not left in a file.
+
+## A new type needs a dealloc, and no guard catches its absence
+
+A type flagged `ALIF_TPFLAGS_HAVE_GC` with no `.dealloc` leaks every instance, and the
+leak is invisible to the gate: the programs still pass, the output is unchanged, and only
+long runs show the growth. Found on 2027-01-01 when the dict view types were wired up:
+`_alifDictKeysType_` and `_alifDictValuesType_` had `HAVE_GC` and no `.dealloc`, so every
+`ق.مفاتيح()` leaked its view object. Nothing failed; the gate stayed green throughout.
+
+An automated scan of `source/AlifCore/Objects/*.cpp` finds 7 of 76 types with `HAVE_GC`
+and no `.dealloc`. Five are deliberate (statically allocated types whose instances are
+never freed, as in the reference). Three are open: `_alifWeakrefProxyType_`,
+`_alifWeakrefCallableProxyType_` and `_alifCodeType_`.
+
+The scan reads source text, not execution. It says where to look; it does not prove a
+leak. That distinction is the point: a source-level scan is a lead, and a leak claim
+needs a measurement.
