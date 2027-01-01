@@ -122,6 +122,45 @@ void* alifRustC_posixState(AlifObject* _module) {
 	return _alifModule_getState(_module);
 }
 
+/* أوصاف الأنواع البسيطة، منقولة كما هي من `PosixModule.cpp` (غير المربوط في
+   بناء وحدات رست) — نفس أسماء الحقول ونفس النصوص، فلا ينشأ نوعان مختلفان. */
+static AlifStructSequenceField _rustTerminalFields_[] = {
+	{"columns", "width of the terminal window in characters"},
+	{"lines", "height of the terminal window in characters"},
+	{nullptr, nullptr}
+};
+
+static AlifStructSequenceField _rustTimesFields_[] = {
+	{"user", "user time"},
+	{"system", "system time"},
+	{"children_user", "user time of children"},
+	{"children_system", "system time of children"},
+	{"elapsed", "elapsed time since an arbitrary point in the past"},
+	{nullptr}
+};
+
+static AlifStructSequenceField _rustUnameFields_[] = {
+	{"sysname", "operating system name"},
+	{"nodename", "name of machine on network (implementation-defined)"},
+	{"release", "operating system release"},
+	{"version", "operating system version"},
+	{"machine", "hardware identifier"},
+	{nullptr}
+};
+
+static AlifStructSequenceDesc _rustTerminalDesc_ = {"نظام_التشغيل.حجم_الطرفية", nullptr, _rustTerminalFields_, 2};
+static AlifStructSequenceDesc _rustTimesDesc_ = {"نظام_التشغيل.نتيجة_الوقت", nullptr, _rustTimesFields_, 5};
+static AlifStructSequenceDesc _rustUnameDesc_ = {"نظام_التشغيل.نتيجة_بدون_اسم", nullptr, _rustUnameFields_, 5};
+
+AlifObject* alifRustC_posixNewSimpleType(int32_t _which) {
+	switch (_which) {
+	case 0: return (AlifObject*)alifStructSequence_newType(&_rustTerminalDesc_);
+	case 1: return (AlifObject*)alifStructSequence_newType(&_rustTimesDesc_);
+	case 2: return (AlifObject*)alifStructSequence_newType(&_rustUnameDesc_);
+	}
+	return nullptr;
+}
+
 AlifObject* alifRustC_posixStatResultType(void) {
 	/* النسب كما في المرجع: النوع يُعرض `نظام_التشغيل.نتيجة_الحالة` حتى لو كان
 	   اسم الوحدة `واجهة_نظام_يونكس`. المقارنة في objmod14 تقيس هذا النص. */
