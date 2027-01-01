@@ -1322,23 +1322,18 @@ static AlifIntT vGet_argsKeywords(AlifObject* args, AlifObject* kwargs,
 
 
 
+extern "C" int32_t alifRustArgs_scanKeywords(const char* const*, int32_t*, int32_t*);
+
 static AlifIntT scan_keywords(const char* const* _keywords,
 	AlifIntT* _ptotal, AlifIntT* _pposonly) { // 1820
-	AlifIntT i{};
-	for (i = 0; _keywords[i] and !*_keywords[i]; i++) {
+	/* العدّ في رست (`rust-port/runtime/src/args.rs`)؛ الرسالة هنا. */
+	int32_t r = alifRustArgs_scanKeywords(_keywords, (int32_t*)_ptotal, (int32_t*)_pposonly);
+	if (r == -1) {
+		alifErr_setString(_alifExcSystemError_, "اسم كلمة مفتاحية فارغة");
 	}
-	*_pposonly = i;
-
-	for (; _keywords[i]; i++) {
-		if (!*_keywords[i]) {
-			alifErr_setString(_alifExcSystemError_,
-				"اسم كلمة مفتاحية فارغ");
-			return -1;
-		}
-	}
-	*_ptotal = i;
-	return 0;
+	return (AlifIntT)r;
 }
+
 
 static AlifIntT parse_format(const char* _format, AlifIntT _total,
 	AlifIntT _npos, const char** _pfname, const char** _pCustomMsg,
