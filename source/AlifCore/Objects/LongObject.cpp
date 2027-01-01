@@ -2653,72 +2653,26 @@ static AlifIntT alifLong_intDivmod(AlifLongObject* _v, AlifLongObject* _w,
 }
 #endif /* WITH_ALIFLONG_MODULE */
 
+/* `l_divmod` انتقلت إلى Rust: `alifRustLongArith_lDivmod` في `long_arith.rs` — نفس
+   الفحص الصفري، ونفس المسار السريع، ونفس تصحيح الإشارة، ونفس تحرير المراجع عند الفشل.
+   الشواهد: tests/conformance/objnum28_rem، op06_bits، objnum21_bit_and_division. */
+extern "C" AlifIntT alifRustLongArith_lDivmod(AlifObject* _v, AlifObject* _w,
+	AlifObject** _pDiv, AlifObject** _pMod);
+
 static AlifIntT l_divmod(AlifLongObject* _v, AlifLongObject* _w,
 	AlifLongObject** _pDiv, AlifLongObject** _pMod) { // 4387
-	AlifLongObject* div_{}, * mod_{};
-
-	if (_alifLong_digitCount(_w) == 0) {
-		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
-		return -1;
-	}
-	if (_alifLong_digitCount(_v) == 1 and _alifLong_digitCount(_w) == 1) {
-		div_ = nullptr;
-		if (_pDiv != nullptr) {
-			div_ = (AlifLongObject*)alifRustLongArith_fastFloorDiv((AlifObject*)_v, (AlifObject*)_w);
-			if (div_ == nullptr) {
-				return -1;
-			}
-		}
-		if (_pMod != nullptr) {
-			mod_ = (AlifLongObject*)alifRustLongArith_fastMod((AlifObject*)_v, (AlifObject*)_w);
-			if (mod_ == nullptr) {
-				ALIF_XDECREF(div_);
-				return -1;
-			}
-			*_pMod = mod_;
-		}
-		if (_pDiv != nullptr) {
-			*_pDiv = div_;
-		}
-		return 0;
-	}
 #if WITH_ALIFLONG_MODULE
-	AlifSizeT sizeV = _alifLong_digitCount(_v); /* digits in numerator */
-	AlifSizeT sizeW = _alifLong_digitCount(_w); /* digits in denominator */
+	/* فرع الوحدة المعلَّقة: `alifLong_intDivmod` جسمها كله معلَّق وتنتهي بـ`return -1;`
+	   بلا خطأ مضبوط. سلوك ++C محفوظ كما هو، ولا يُنقل لأنه لا منطق فيه.
+	   الترتيب آمن: `sizeW > 300` لا يتحقق مع مقسوم من صفر خانة ولا مع مسار الخانة الواحدة. */
+	AlifSizeT sizeV = _alifLong_digitCount(_v);
+	AlifSizeT sizeW = _alifLong_digitCount(_w);
 	if (sizeW > 300 and (sizeV - sizeW) > 150) {
 		return alifLong_intDivmod(_v, _w, _pDiv, _pMod);
 	}
 #endif
-	if (long_divrem(_v, _w, &div_, &mod_) < 0)
-		return -1;
-	if ((_alifLong_isNegative(mod_) and _alifLong_isPositive(_w)) or
-		(_alifLong_isPositive(mod_) and _alifLong_isNegative(_w))) {
-		AlifLongObject* temp{};
-		temp = long_add(mod_, _w);
-		ALIF_SETREF(mod_, temp);
-		if (mod_ == nullptr) {
-			ALIF_DECREF(div_);
-			return -1;
-		}
-		temp = long_sub(div_, (AlifLongObject*)_alifLong_getOne());
-		if (temp == nullptr) {
-			ALIF_DECREF(mod_);
-			ALIF_DECREF(div_);
-			return -1;
-		}
-		ALIF_SETREF(div_, temp);
-	}
-	if (_pDiv != nullptr)
-		*_pDiv = div_;
-	else
-		ALIF_DECREF(div_);
-
-	if (_pMod != nullptr)
-		*_pMod = mod_;
-	else
-		ALIF_DECREF(mod_);
-
-	return 0;
+	return alifRustLongArith_lDivmod((AlifObject*)_v, (AlifObject*)_w,
+		(AlifObject**)_pDiv, (AlifObject**)_pMod);
 }
 
 /* `l_mod` انتقلت إلى Rust: `alifRustLongArith_lMod` في `long_arith.rs` — نفس
