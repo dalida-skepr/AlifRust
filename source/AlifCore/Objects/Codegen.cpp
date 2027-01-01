@@ -3843,20 +3843,48 @@ static AlifIntT codegen_validateKeywords(AlifCompiler* _c,
 }
 
 
-static AlifIntT codegen_call(AlifCompiler* _c, ExprTy _e) {
-	RETURN_IF_ERROR(codegen_validateKeywords(_c, _e->V.call.keywords));
-	AlifIntT ret = maybeOptimize_methodCall(_c, _e);
-	if (ret < 0) return ERROR;
-	if (ret == 1) return SUCCESS;
+// رست: جسم `codegen_call` منقول في rust-port/compiler/src/codegen_call.rs.
+//
+// الأغلفة تحت مكتوبة هنا مش في rust-port/compiler/bridges_codegen.cpp: الستة كلهم
+// `static` في وحدة التصريف دي، فملف جسر خارجي ما يشوفهمش، ورفع `static` عنهم بيفتح
+// رموزًا داخلية على مستوى الرابط كله. الأغلفة مفيش فيها فرع ولا قرار — استخراج حقل
+// ونداء واحد. القرار (الترتيب، `ret == 1`، الرجوع البدري) كله في رست.
+//
+// `Location` ما تعدّيش الحدود: جسرا `pushNull` و`callTail` بيحسبوها هنا، فما فيش
+// تخطيط صنف ++C متكرر في رست.
+extern "C" {
+AlifIntT alifRustCodegen_call(AlifCompiler*, ExprTy);
 
-	RETURN_IF_ERROR(check_caller(_c, _e->V.call.func));
-	VISIT(_c, Expr, _e->V.call.func);
+AlifIntT alifRustC_codegen_validateKeywords(AlifCompiler* _c, ExprTy _e) {
+	return codegen_validateKeywords(_c, _e->V.call.keywords);
+}
+
+AlifIntT alifRustC_codegen_maybeOptimizeMethodCall(AlifCompiler* _c, ExprTy _e) {
+	return maybeOptimize_methodCall(_c, _e);
+}
+
+AlifIntT alifRustC_codegen_checkCaller(AlifCompiler* _c, ExprTy _e) {
+	return check_caller(_c, _e->V.call.func);
+}
+
+AlifIntT alifRustC_codegen_visitCallFunc(AlifCompiler* _c, ExprTy _e) {
+	return codegen_visitExpr(_c, _e->V.call.func);
+}
+
+AlifIntT alifRustC_codegen_pushNull(AlifCompiler* _c, ExprTy _e) {
 	Location loc = LOC(_e->V.call.func);
-	ADDOP(_c, loc, PUSH_NULL);
-	loc = LOC(_e);
-	return codegen_callHelper(_c, loc, 0,
-		_e->V.call.args,
-		_e->V.call.keywords);
+	return codegen_addOpNoArg(INSTR_SEQUENCE(_c), PUSH_NULL, loc);
+}
+
+AlifIntT alifRustC_codegen_callTail(AlifCompiler* _c, ExprTy _e) {
+	Location loc = LOC(_e);
+	return codegen_callHelper(_c, loc, 0, _e->V.call.args, _e->V.call.keywords);
+}
+}
+
+
+static AlifIntT codegen_call(AlifCompiler* _c, ExprTy _e) {
+	return alifRustCodegen_call(_c, _e);
 }
 
 
