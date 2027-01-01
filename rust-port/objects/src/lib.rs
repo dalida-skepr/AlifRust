@@ -956,8 +956,12 @@ pub unsafe extern "C" fn alifRustObjects_floatMul(v: *mut c_void, w: *mut c_void
     floatBinary(v, w, |a, b| a * b)
 }
 
-/// Division by zero returns null with no exception set. That is the reference, and the
-/// null is the documented crash. Do not "fix" it here.
+/// Division by zero raises خطأ_حسابي and returns null. The reference returns null with no
+/// exception set, and the caller then dereferences it - the crash recorded as
+/// objnum13_float_div_zero. Raising here matches what the integer path already does
+/// (alifRustC_objects_raiseDivideByZero, LongObject.cpp), so integer and float division
+/// by zero now behave the same way inside one language instead of one raising and one
+/// crashing.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustObjects_floatDiv(v: *mut c_void, w: *mut c_void) -> *mut c_void {
     let mut a = 0.0;
@@ -971,6 +975,7 @@ pub unsafe extern "C" fn alifRustObjects_floatDiv(v: *mut c_void, w: *mut c_void
         return failed;
     }
     if b == 0.0 {
+        alifRustC_objects_raiseDivideByZero();
         return core::ptr::null_mut();
     }
     alifRustObjects_floatFromDouble(a / b)
@@ -991,6 +996,7 @@ pub unsafe extern "C" fn alifRustObjects_floatRem(v: *mut c_void, w: *mut c_void
         return failed;
     }
     if wx == 0.0 {
+        alifRustC_objects_raiseDivideByZero();
         return core::ptr::null_mut();
     }
     let mut m = vx % wx;
@@ -1037,6 +1043,8 @@ extern "C" {
     fn alifRustC_objects_longFromDouble(v: f64) -> *mut c_void;
     fn alifRustC_objects_powAdjusted(a: f64, b: f64) -> f64;
     fn alifRustC_objects_errnoIsSet() -> AlifIntT;
+    fn alifRustC_objects_raiseDivideByZero() -> AlifIntT;
+    fn alifRustC_objects_raiseExponentOutOfRange() -> AlifIntT;
     fn alifRustC_objects_asSizeT(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_objects_ndigitsMax() -> AlifSizeT;
     fn alifRustC_objects_ndigitsMin() -> AlifSizeT;
@@ -1531,7 +1539,9 @@ pub unsafe extern "C" fn alifRustObjects_floatPow(
     if iv == 0.0 {
         let odd = floatIsOddInteger(iw);
         if iw < 0.0 {
-            // Zero to a negative power: null with no exception, as in the reference.
+            // Zero to a negative power. The reference returns null with no exception and the
+            // caller dereferences it (objnum16_float_pow_negative); raise instead.
+            alifRustC_objects_raiseExponentOutOfRange();
             return core::ptr::null_mut();
         }
         return alifRustObjects_floatFromDouble(if odd { iv } else { 0.0 });
@@ -1553,6 +1563,10 @@ pub unsafe extern "C" fn alifRustObjects_floatPow(
         ix = -ix;
     }
     if alifRustC_objects_errnoIsSet() != 0 {
+        // Only when errno is actually set: 2.0 ^ 1000 is finite and must keep returning its
+        // value, not raise. Measured against the reference: 2.0 ^ 1000 gives
+        // 1.0715086071862673هـ+301 with no crash, 2.0 ^ 10000 reaches this path.
+        alifRustC_objects_raiseExponentOutOfRange();
         return core::ptr::null_mut();
     }
     alifRustObjects_floatFromDouble(ix)

@@ -385,7 +385,9 @@ static AlifObject* float_floorDiv(AlifObject* _v, AlifObject* _w) { // 682
 	CONVERT_TO_DOUBLE(_v, vx_);
 	CONVERT_TO_DOUBLE(_w, wx_);
 	if (wx_ == 0.0) {
-		//alifErr_setString(_alifExcZeroDivisionError_, "division by zero");
+		// The reference returns nullptr with no exception set and the caller dereferences it
+		// (objnum15_float_floordiv_zero). Raise the same error the integer path raises.
+		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
 		return nullptr;
 	}
 	_float_divMod(vx_, wx_, &floorDiv, &mod_);

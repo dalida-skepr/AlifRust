@@ -36,7 +36,6 @@
 # purpose: the right behaviour is not defined yet, and an expectation written now
 # would pin a guess. When it stops crashing the harness will show it as skipped,
 # and that is the moment to write one.
-tests/conformance/objnum13_float_div_zero.alif
 #
 # objlist02_concat_type: a list concatenated with anything that is not a list -
 # tuple, string, dict - segfaults with no output (rc 139) in BOTH builds. The
@@ -44,7 +43,6 @@ tests/conformance/objnum13_float_div_zero.alif
 # tuple+tuple work, so the type check exists on one side only. No .expected for
 # the same reason as the entry above: the right error class is not settled, and
 # the program will show as skipped the moment it stops crashing.
-tests/conformance/objlist02_concat_type.alif
 #
 # objscope01_free_write: a function that reads and writes a name from an
 # enclosing scope - the ordinary counter, ع += 1 where ع is a global or an
@@ -69,10 +67,6 @@ tests/conformance/objscope01_free_write.alif
 # The float arithmetic family: every guard on the float path is missing, while the
 # integer path raises خطأ_حسابي "القسمة على صفر" for all three division forms
 # (objnum18_int_zero_division is the control that proves the guard exists there).
-tests/conformance/objnum14_float_mod_zero.alif
-tests/conformance/objnum15_float_floordiv_zero.alif
-tests/conformance/objnum16_float_pow_negative.alif
-tests/conformance/objnum17_float_pow_overflow.alif
 
 # Calling اكتب on a text READ handle segfaults in both builds. Attribute access alone returns
 # nothing harmful (objio29 prints the bound method and exits 0); the crash is in the call.

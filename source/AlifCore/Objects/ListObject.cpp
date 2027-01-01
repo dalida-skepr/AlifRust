@@ -568,9 +568,12 @@ static AlifObject* listConcat_lockHeld(AlifListObject* _a, AlifListObject* _b) {
 
 static AlifObject* list_concat(AlifObject* aa, AlifObject* bb) { // 716
 	if (!ALIFLIST_CHECK(bb)) {
-		//alifErr_format(_alifExcTypeError_,
-		//	"can only concatenate list (not \"%.200s\") to list",
-		//	ALIF_TYPE(bb)->name);
+		/* The reference returns nullptr here with the raise commented out, and the caller
+		   dereferences it (objnum02_concat_type). The message is the one the commented code
+		   carried; it is restored rather than invented. */
+		alifErr_format(_alifExcTypeError_,
+			"لا يمكن جمع مصفوفة مع \"%.200s\" — المصفوفة تُجمع مع مصفوفة فقط",
+			ALIF_TYPE(bb)->name);
 		return nullptr;
 	}
 	AlifListObject* a = (AlifListObject*)aa;

@@ -2980,6 +2980,14 @@ extern "C" AlifIntT alifRustC_objects_raiseDivideByZero() {
 	return -1;
 }
 
+/* The float power path detects a failed pow() by checking errno, then returns nullptr. With no
+   exception set the caller dereferences it (objnum16/objnum17). Raised only on that path, so a
+   finite result such as 2.0 ^ 1000 keeps returning its value. */
+extern "C" AlifIntT alifRustC_objects_raiseExponentOutOfRange() {
+	alifErr_setString(_alifExcArithmeticError_, "نتيجة الأس خارج المدى");
+	return -1;
+}
+
 extern "C" AlifObject* alifRustC_objects_boolObject(AlifIntT _v) {
 	return _v ? ALIF_TRUE : ALIF_FALSE;
 }
