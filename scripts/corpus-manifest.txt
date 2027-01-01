@@ -467,6 +467,14 @@ tests/conformance/err03_args.alif
 tests/conformance/err04_kwargs.alif
 tests/conformance/err05_none_attr.alif
 tests/conformance/err06_index_type.alif
+tests/conformance/errno01_eacces.alif
+tests/conformance/errno02_eacces_ar.alif
+tests/conformance/errno03_eisdir.alif
+tests/conformance/errno04_enotdir.alif
+tests/conformance/errno05_enametoolong.alif
+tests/conformance/errno07_eexist.alif
+tests/conformance/errno08_contents_enoent.alif
+tests/conformance/errno09_contents_enotdir.alif
 tests/conformance/evalGlobal01_paths.alif
 tests/conformance/evalName01_resolution_paths.alif
 tests/conformance/exc01_order.alif
