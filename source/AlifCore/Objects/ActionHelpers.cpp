@@ -59,23 +59,12 @@ ExprTy alifParserEngine_joinNamesWithDot(AlifParser* _p,
 	return alifAST_name(str_, ExprContext_::Load, EXTRA_EXPR(_firstName, _secondName));
 }
 
-AlifIntT alifParserEngine_seqCountDots(ASDLSeq* _seq) { // 138
-	AlifIntT numberOfDots = 0;
-	for (AlifSizeT i = 0, l = ASDL_SEQ_LEN(_seq); i < l; i++) {
-		AlifPToken* currentExpr = (AlifPToken*)ASDL_SEQ_GETUNTYPED(_seq, i);
-		switch (currentExpr->type) {
-		case ELLIPSIS:
-			numberOfDots += 3;
-			break;
-		case DOT:
-			numberOfDots += 1;
-			break;
-		default:
-			ALIF_UNREACHABLE();
-		}
-	}
+// الجسم في رست (`alifRustParser_seqCountDots`، `rust-port/parser/src/actions.rs`). حُذف في prs-09.
+// الباب: `من "وحدة" استورد ا.ب` - `AlifParser.cpp:11218`.
+extern "C" int alifRustParser_seqCountDots(void*);
 
-	return numberOfDots;
+AlifIntT alifParserEngine_seqCountDots(ASDLSeq* _seq) { // 138
+	return alifRustParser_seqCountDots((void*)_seq);
 }
 
 AliasTy alifParserEngine_aliasForStar(AlifParser* _p,

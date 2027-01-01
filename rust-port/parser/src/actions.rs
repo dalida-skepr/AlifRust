@@ -324,3 +324,31 @@ pub unsafe extern "C" fn alifRustParser_seqFlatten(p: *mut AlifParser, seqs: *mu
     }
     flat
 }
+
+// ---------------------------------------------------------------- seqCountDots
+
+/// `alifParserEngine_seqCountDots` (`ActionHelpers.cpp:62`): عدد النقاط في اسم
+/// مستورد (`ا.ب` = ١، `...` = ٣). الباب: `من "وحدة" استورد ا.ب`
+/// (`AlifParser.cpp:11218`).
+///
+/// الإثبات (prs-09): عدّاد - 2,173 نداءً على الكوربس انتقلت من ++C إلى رست.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_seqCountDots(seq: *mut c_void) -> i32 {
+    let s = seq as *const AsdlExprSeq;
+    let len = if seq.is_null() { 0 } else { (*s).size };
+    let mut dots = 0i32;
+    let mut i = 0i64;
+    while i < len {
+        let tok = *(*s).elements.add(i as usize);
+        let t = *(tok as *const i32);
+        if t == 55 {
+            dots += 3;
+        } else if t == 17 {
+            dots += 1;
+        } else {
+            core::hint::unreachable_unchecked();
+        }
+        i += 1;
+    }
+    dots
+}

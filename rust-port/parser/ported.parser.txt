@@ -16,3 +16,4 @@ alifParserEngine_collectCallSeqs
 alifParserEngine_joinSequences
 alifParserEngine_getExprName
 alifParserEngine_seqFlatten
+alifParserEngine_seqCountDots
