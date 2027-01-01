@@ -1,1 +1,4 @@
 # قرارات منقولة إلى رست وجسم ++C **لسه موجود** (غلاف تفويض؛ لا تُحسب بورتًا).
+decode_str
+tok_underflowString
+_alifTokenizer_fromString

@@ -5,25 +5,12 @@
 #include "AlifTokenState.h"
 
 
+extern "C" int32_t alifRustTokenizer_tokUnderflowString(void*);
+
+/* الجسم في رست (`rust-port/runtime/src/tokenizer.rs`)؛ الغلاف باقٍ لأن مؤشر الدالة
+   `tok->underflow` لازم يفضل هو هو. */
 static AlifIntT tok_underflowString(TokenState* _tokState) {
-	char* end = strchr(_tokState->inp, '\n');
-	if (end != nullptr) {
-		end++;
-	}
-	else {
-		end = strchr(_tokState->inp, '\0');
-		if (end == _tokState->inp) {
-			_tokState->done = E_EOF;
-			return 0;
-		}
-	}
-	if (_tokState->start == nullptr) {
-		_tokState->buf = _tokState->cur;
-	}
-	_tokState->lineStart = _tokState->cur;
-	LINE_ADVANCE();
-	_tokState->inp = end;
-	return 1;
+	return (AlifIntT)alifRustTokenizer_tokUnderflowString((void*)_tokState);
 }
 
 
@@ -55,23 +42,13 @@ static char* decode_str(const char* input, AlifIntT single,
 }
 
 
+extern "C" void* alifRustTokenizer_fromString(const char*, int32_t, int32_t);
+
 TokenState* _alifTokenizer_fromString(const char* _str,
 	AlifIntT _execInput, AlifIntT _preserveCRIF) {
-	TokenState* tok = alifTokenizer_tokNew();
-	char* decoded{};
-
-	if (tok == nullptr)
-		return nullptr;
-	decoded = decode_str(_str, _execInput, tok, _preserveCRIF);
-	if (decoded == nullptr) {
-		alifTokenizer_free(tok);
-		return nullptr;
-	}
-
-	tok->buf = tok->cur = tok->inp = decoded;
-	tok->end = decoded;
-	tok->underflow = &tok_underflowString;
-	return tok;
+	/* القرار في رست؛ الحقول تُكتب هناك عبر جسور عنوان. */
+	return (TokenState*)alifRustTokenizer_fromString(_str, (int32_t)_execInput,
+		(int32_t)_preserveCRIF);
 }
 
 /* --- جسور رست لـ`decode_str` (الحالة والدوال المساعدة ملفّية هنا) --- */
@@ -102,3 +79,23 @@ extern "C" char* alifRustC_tokErrorRet(void* _t) { return _alifTokenizer_errorRe
 extern "C" char* alifRustC_tokBytesAsString(void* _o) {
 	return alifBytes_asString((AlifObject*)_o);
 }
+
+/* --- جسور الحقول لـ`_alifTokenizer_fromString` و`tok_underflowString` (وصول لا نسخ) --- */
+extern "C" char** alifRustC_tokInpAddr(void* _t) { return &((TokenState*)_t)->inp; }
+extern "C" char** alifRustC_tokCurAddr(void* _t) { return &((TokenState*)_t)->cur; }
+extern "C" char** alifRustC_tokBufAddr(void* _t) { return &((TokenState*)_t)->buf; }
+extern "C" const char** alifRustC_tokStartAddr(void* _t) { return &((TokenState*)_t)->start; }
+extern "C" const char** alifRustC_tokEndAddr(void* _t) { return &((TokenState*)_t)->end; }
+extern "C" const char** alifRustC_tokLineStartAddr(void* _t) {
+	return &((TokenState*)_t)->lineStart;
+}
+extern "C" int32_t* alifRustC_tokLineNoAddr(void* _t) { return &((TokenState*)_t)->lineNo; }
+extern "C" int32_t* alifRustC_tokColOffsetAddr(void* _t) {
+	return &((TokenState*)_t)->colOffset;
+}
+extern "C" int32_t* alifRustC_tokDoneAddr(void* _t) { return &((TokenState*)_t)->done; }
+extern "C" void alifRustC_tokSetStringUnderflow(void* _t) {
+	((TokenState*)_t)->underflow = &tok_underflowString;
+}
+extern "C" void* alifRustC_tokNewBridge(void) { return (void*)alifTokenizer_tokNew(); }
+extern "C" void alifRustC_tokFreeBridge(void* _t) { alifTokenizer_free((TokenState*)_t); }

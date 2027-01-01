@@ -15,6 +15,18 @@ extern "C" {
     fn alifRustC_tokCheckCodingSpec(s: *const i8, len: i64, t: P) -> i32;
     fn alifRustC_tokErrorRet(t: P) -> *mut i8;
     fn alifRustC_tokBytesAsString(o: P) -> *mut i8;
+    fn alifRustC_tokInpAddr(t: P) -> *mut *mut i8;
+    fn alifRustC_tokCurAddr(t: P) -> *mut *mut i8;
+    fn alifRustC_tokBufAddr(t: P) -> *mut *mut i8;
+    fn alifRustC_tokStartAddr(t: P) -> *mut *const i8;
+    fn alifRustC_tokEndAddr(t: P) -> *mut *const i8;
+    fn alifRustC_tokLineStartAddr(t: P) -> *mut *const i8;
+    fn alifRustC_tokLineNoAddr(t: P) -> *mut i32;
+    fn alifRustC_tokColOffsetAddr(t: P) -> *mut i32;
+    fn alifRustC_tokDoneAddr(t: P) -> *mut i32;
+    fn alifRustC_tokSetStringUnderflow(t: P);
+    fn alifRustC_tokNewBridge() -> P;
+    fn alifRustC_tokFreeBridge(t: P);
 }
 
 /// `DecodingState_`: 0 = `State_Init`، 1 = `State_Seek_Coding`، **2 = `State_Normal`**.
@@ -95,4 +107,69 @@ pub unsafe extern "C" fn alifRustTokenizer_decodeStr(
     }
     *alifRustC_tokDecodingBufferAddr(tok) = utf8;
     str_ as P
+}
+
+/// `E_EOF` (`ErrorCode.h:5`).
+const E_EOF: i32 = 11;
+
+/// `tok_underflowString` (`StringTokenizer.cpp:8`): يقرأ سطرًا من نص محفوظ في الذاكرة.
+/// `strchr(inp,'\n')` ثم `end++`، وإلا `strchr(inp,'\0')` (نهاية النص) — ولو المؤشر
+/// واقف على النهاية بالظبط فالحالة `E_EOF` و`0`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustTokenizer_tokUnderflowString(tok: P) -> i32 {
+    let inp_addr = alifRustC_tokInpAddr(tok);
+    let start_p = *inp_addr;
+    let mut q = start_p;
+    let mut end: *mut i8 = core::ptr::null_mut();
+    loop {
+        if *q == b'\n' as i8 {
+            end = q.offset(1);
+            break;
+        }
+        if *q == 0 {
+            break;
+        }
+        q = q.offset(1);
+    }
+    if end.is_null() {
+        if q == start_p {
+            *alifRustC_tokDoneAddr(tok) = E_EOF;
+            return 0;
+        }
+        end = q;
+    }
+    if (*alifRustC_tokStartAddr(tok)).is_null() {
+        *alifRustC_tokBufAddr(tok) = *alifRustC_tokCurAddr(tok);
+    }
+    *alifRustC_tokLineStartAddr(tok) = *alifRustC_tokCurAddr(tok) as *const i8;
+    /* LINE_ADVANCE(): lineNo++; colOffset = 0 */
+    *alifRustC_tokLineNoAddr(tok) += 1;
+    *alifRustC_tokColOffsetAddr(tok) = 0;
+    *inp_addr = end;
+    1
+}
+
+/// `_alifTokenizer_fromString` (`StringTokenizer.cpp:58`): توكنيّزر على نص في الذاكرة.
+///
+/// **الفرع الميت في `decode_str`**: فحص كوكي الترميز وفحص UTF-8 **معلَّقان** في
+/// `FileTokenizer.cpp:105-109` و`113-116`، ومسار الملف بيروح هناك لا هنا. الفرع منقول
+/// **للتكافؤ لا للحياة** — لو حد شغّل الفحص في ++C بكرة، النسخة دي تتصرف زيه.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustTokenizer_fromString(s: *const i8, exec_input: i32, preserve: i32) -> P {
+    let tok = alifRustC_tokNewBridge();
+    if tok.is_null() {
+        return core::ptr::null_mut();
+    }
+    let decoded = alifRustTokenizer_decodeStr(s, exec_input, tok, preserve);
+    if decoded.is_null() {
+        alifRustC_tokFreeBridge(tok);
+        return core::ptr::null_mut();
+    }
+    let p = decoded as *mut i8;
+    *alifRustC_tokBufAddr(tok) = p;
+    *alifRustC_tokCurAddr(tok) = p;
+    *alifRustC_tokInpAddr(tok) = p;
+    *alifRustC_tokEndAddr(tok) = p as *const i8;
+    alifRustC_tokSetStringUnderflow(tok);
+    tok
 }
