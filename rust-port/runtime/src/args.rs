@@ -8,8 +8,11 @@
 //! (87e1b28a → e9d4e59c) وأسقط **كل** الشواهد في الشريحتين 3 و5 (129/129 و128/128).
 
 /// يعيد 1 لو العدد مقبول، و0 لرفض (كما في ++C: بلا رسالة).
-#[no_mangle]
-pub extern "C" fn alifRustArgs_checkPositional(
+/// الاسم المُشوَّه لـ`_alifArg_checkPositional(const char*, AlifSizeT, AlifSizeT, AlifSizeT)`
+/// في `GetArgs.cpp`. يُصدَّر كما هو (`#[export_name]`) فيحلّ محل جسم ++C بلا غلاف؛
+/// الوسائط كلها POD فالـABI مطابق. الجسم ++C مسفوح من `GetArgs.cpp`.
+#[export_name = "_Z24_alifArg_checkPositionalPKclll"]
+pub extern "C" fn alif_arg_check_positional(
     _name: *const i8,
     nargs: i64,
     min: i64,

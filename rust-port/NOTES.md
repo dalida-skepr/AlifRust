@@ -9059,3 +9059,13 @@ _alif_dgStrToDouble تعديل nd0 · format_floatInternal (يُصرَّف ول�
 - **عقبة وحلّها**: حقول `UStrIterObject` كانت محلية في الملف، والجسور لازم تكون في `bridges.cpp` (لأن `UStrObject.cpp` بيتصرّف مرتين). فالتعريف انتقل إلى `source/AlifCore/Include/Core/AlifCore_UStrObject.h`، والوصول للحقول عبر جسور `alifRustC_ustrIterSeq/SetSeq/Index/SetIndex` + `alifRustC_ustrDecref`.
 - **الأرقام**: البصمة `308e7ce4`، الحارس `guard - binary 8479208 bytes`، البوابة 8 شرائح: 133/133/133/133/132/131/130/131 = **1056 ناجح، 0 فاشل**.
 - **تخريب البورت في رست**: البصمة `308e7ce4 → bc7a61ac`، والشاهد `objgen03_arguments` سقط. بعد الرجوع رجعت البصمة.
+
+## `_alifArg_checkPositional` — بورت بلا غلاف عبر `#[export_name]` (عدّاد +1)
+
+- الاسم المُشوَّه `_Z24_alifArg_checkPositionalPKclll` (من `nm` على `GetArgs.o`) يُصدَّر من رست:
+  `#[export_name = "_Z24_alifArg_checkPositionalPKclll"] pub extern "C" fn alif_arg_check_positional(...)`.
+  الوسائط كلها POD (`const char*`, `long`, `long`, `long`) فالـABI مطابق.
+- **الجسم ++C مسفوح** من `GetArgs.cpp` (بقى فيه تصريح الهيدر فقط)، و`nm` على الثنائي يوري **`T`** واحد بالاسم المُشوَّه.
+- **تخريب البورت في رست** (`return 0`): البصمة `f7f4ab2f → f1ac586c`، والشريحة 5 سقطت بالكامل (**131/131**). بعد الرجوع رجعت البصمة.
+- **الأرقام**: البصمة `f7f4ab2f`، الحارس `guard - binary 8479152 bytes`، البوابة 8 شرائح: 133/133/133/133/132/131/130/131 = **1056 ناجح، 0 فاشل**.
+- **شكل رابع للقواعد**: «اسم C++ مُشوَّه يتنقل بلا غلاف عبر `#[export_name]`، بشرط وسائط POD» — بيفتح كل الأسماء المغلّفة في `GetArgs.cpp`.

@@ -2066,16 +2066,6 @@ err:
 }
 
 
-extern "C" int32_t alifRustArgs_checkPositional(const char*, int64_t, int64_t, int64_t);
-
-AlifIntT _alifArg_checkPositional(const char* name, AlifSizeT nargs,
-	AlifSizeT min, AlifSizeT max) { // 2778
-	/* العدّ في رست (`rust-port/runtime/src/args.rs`)؛ حلقة va_arg تبقى هنا. */
-	return (AlifIntT)alifRustArgs_checkPositional(name, (int64_t)nargs,
-		(int64_t)min, (int64_t)max);
-}
-
-
 static AlifIntT unpack_stack(AlifObject* const* args,
 	AlifSizeT nargs, const char* name,
 	AlifSizeT min, AlifSizeT max, va_list vargs) { // 2822
