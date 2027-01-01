@@ -37,7 +37,7 @@ extern "C" AlifIntT alifRustUStr_eq(AlifObject*, AlifObject*);
 
 // Forward Declaration
 static AlifIntT alifUStrWriter_writeCharInline(AlifUStrWriter*, AlifUCS4);
-static inline void _alifUStrWriter_initWithBuffer(AlifUStrWriter*, AlifObject*);
+void _alifUStrWriter_initWithBuffer(AlifUStrWriter*, AlifObject*);
 
 #define MAX_UNICODE 0x10ffff // 106
 
@@ -2776,48 +2776,13 @@ static AlifIntT unicode_decodeUTF8Impl(AlifUStrWriter* writer, const char* start
 		(AlifIntT)error_handler, errors, (AlifSizeT*)consumed);
 }
 
+extern "C" void* alifRustUStr_decodeUTF8Entry(const char*, int64_t, int32_t, const char*, int64_t*);
+
 static AlifObject* unicode_decodeUTF8(const char* _str, AlifSizeT _size,
 	AlifErrorHandler_ _errorHandler, const char* _errors, AlifSizeT* _consumed) { // 5170
-	if (_size == 0) {
-		if (_consumed) {
-			*_consumed = 0;
-		}
-		ALIF_RETURN_UNICODE_EMPTY;
-	}
-
-	if (_size == 1 and (unsigned char)_str[0] < 128) {
-		if (_consumed) {
-			*_consumed = 1;
-		}
-		return get_latin1Char((unsigned char)_str[0]);
-	}
-
-	const char* starts = _str;
-	const char* end = _str + _size;
-	AlifObject* u = alifUStr_new(_size, 127);
-	if (u == nullptr) {
-		return nullptr;
-	}
-	AlifSizeT decoded = ascii_decode(_str, end, ALIFUSTR_1BYTE_DATA(u));
-	if (decoded == _size) {
-		if (_consumed) {
-			*_consumed = _size;
-		}
-		return u;
-	}
-	_str += decoded;
-	_size -= decoded;
-
-	AlifUStrWriter writer{};
-	_alifUStrWriter_initWithBuffer(&writer, u);
-	writer.pos = decoded;
-
-	if (unicode_decodeUTF8Impl(&writer, starts, _str, end,
-		_errorHandler, _errors, _consumed) < 0) {
-		_alifUStrWriter_dealloc(&writer);
-		return nullptr;
-	}
-	return _alifUStrWriter_finish(&writer);
+	/* منقول إلى رست: `alifRustUStr_decodeUTF8` في `rust-port/ustr/src/lib.rs`. */
+	return (AlifObject*)alifRustUStr_decodeUTF8Entry(_str, (int64_t)_size,
+		(AlifIntT)_errorHandler, _errors, (AlifSizeT*)_consumed);
 }
 
 
@@ -5680,7 +5645,7 @@ void alifUStrWriter_discard(AlifUStrWriter* _writer) { // 13456
 
 
 
-static inline void _alifUStrWriter_initWithBuffer(AlifUStrWriter* _writer,
+void _alifUStrWriter_initWithBuffer(AlifUStrWriter* _writer,
 	AlifObject* _buffer) { // 13439
 	memset(_writer, 0, sizeof(*_writer));
 	_writer->buffer = _buffer;

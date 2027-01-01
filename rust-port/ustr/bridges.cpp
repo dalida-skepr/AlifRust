@@ -646,3 +646,23 @@ extern "C" int32_t alifRustC_ustrDecodeCallErrorHandlerWriter(
 		_encoding, _reason, _input, _inend, (AlifSizeT*)_startInPos, (AlifSizeT*)_endInPos,
 		(AlifObject**)_exc, _inPtr, (AlifUStrWriter*)_writer);
 }
+
+/* --- مدخل فكّ UTF-8 المنقول (`unicode_decodeUTF8`) --- */
+extern "C" void* alifRustC_ustrWriterFinish(void* _w) {
+	return (void*)_alifUStrWriter_finish((AlifUStrWriter*)_w);
+}
+
+extern "C" void alifRustC_ustrWriterDealloc(void* _w) {
+	_alifUStrWriter_dealloc((AlifUStrWriter*)_w);
+}
+
+extern "C" void* alifRustC_ustr1ByteData(void* _o) {
+	return (void*)ALIFUSTR_1BYTE_DATA((AlifObject*)_o);
+}
+
+/* `_alifUStrWriter_initWithBuffer` (كانت `static inline`، بقيت جسرًا لا نسخة) */
+void _alifUStrWriter_initWithBuffer(AlifUStrWriter*, AlifObject*);
+
+extern "C" void alifRustC_ustrWriterInitWithBuffer(void* _w, void* _o) {
+	_alifUStrWriter_initWithBuffer((AlifUStrWriter*)_w, (AlifObject*)_o);
+}

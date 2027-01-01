@@ -4566,3 +4566,74 @@ pub unsafe extern "C" fn alifRustUStr_utf8DecodeImpl(
     alifRustC_xdecref(exc as P);
     rc
 }
+
+// ---- نقل `unicode_decodeUTF8` (`UStrObject.cpp:2761`) ----
+//
+// مدخل فكّ UTF-8: حالات صغيرة سريعة، ثم `alifUStr_new` + `ascii_decode`،
+// ثم الكاتب على المخزن والحلقة المنقولة. `_alifUStrWriter_initWithBuffer` عبر جسر
+// (بلا نسخ منطق: نسختان من منطق الترميز بتفترقان).
+
+extern "C" {
+    fn alifRustC_ustrWriterInitWithBuffer(w: *mut c_void, o: P);
+    fn alifRustC_ustrWriterFinish(w: *mut c_void) -> *mut c_void;
+    fn alifRustC_ustrWriterDealloc(w: *mut c_void);
+    fn alifRustC_ustr1ByteData(o: P) -> *mut c_void;
+}
+
+const WRITER_BUF_QWORDS: usize = 16;
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_decodeUTF8Entry(
+    str_in: *const c_char,
+    size: i64,
+    error_handler: i32,
+    errors: *const c_char,
+    consumed: *mut i64,
+) -> P {
+    if size == 0 {
+        if !consumed.is_null() {
+            *consumed = 0;
+        }
+        return alifRustC_ustrEmpty();
+    }
+
+    if size == 1 && *(str_in as *const u8) < 128 {
+        if !consumed.is_null() {
+            *consumed = 1;
+        }
+        return alifRustC_ustrLatin1Char(*(str_in as *const u8));
+    }
+
+    let starts = str_in;
+    let end = str_in.add(size as usize);
+    let u = alifRustC_ustrNew(size, 127);
+    if u.is_null() {
+        return null_mut();
+    }
+    let decoded = alifRustUStr_asciiDecode(
+        str_in as *const u8,
+        end as *const u8,
+        alifRustC_ustr1ByteData(u) as *mut u8,
+    );
+    if decoded == size {
+        if !consumed.is_null() {
+            *consumed = size;
+        }
+        return u;
+    }
+    let s = str_in.add(decoded as usize);
+
+    let mut wbuf = [0u64; WRITER_BUF_QWORDS];
+    let w = wbuf.as_mut_ptr() as *mut u8;
+    let o = writer_offsets();
+    alifRustC_ustrWriterInitWithBuffer(w as *mut c_void, u);
+    *wp::<i64>(w, o.pos) = decoded;
+
+    if alifRustUStr_utf8DecodeImpl(w as *mut c_void, starts, s, end, error_handler, errors, consumed)
+        < 0
+    {
+        alifRustC_ustrWriterDealloc(w as *mut c_void);
+        return null_mut();
+    }
+    alifRustC_ustrWriterFinish(w as *mut c_void) as P
+}
