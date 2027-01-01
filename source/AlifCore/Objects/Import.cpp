@@ -1570,70 +1570,11 @@ AlifObject* alifImport_importModule(const char* _name) { // 3376
 }
 
 
+extern "C" void alifRustRun_removeImportLibFrames(void*);
+
 static void remove_importLibFrames(AlifThread* _thread) { // 3415
-	const char *importlibFilename = "<مصرف Importlib._bootstrap>";
-	const char *externalFilename = "<مصرف Importlib._bootstrap_external>";
-	const char *removeFrames = "_استدعي_بدون_إطار";
-	AlifIntT alwaysTrim = 0;
-	AlifIntT inImportlib = 0;
-	AlifObject** prevLink, **outerLink = nullptr;
-	AlifObject* baseTB = nullptr;
-
-	/* Synopsis: if it's an ImportError, we trim all importlib chunks
-	from the traceback. We always trim chunks
-	which end with a call to "_استدعي_بدون_إطار". */
-
-	AlifObject *exc = _alifErr_getRaisedException(_thread);
-	if (exc == nullptr or _alifInterpreterState_getConfig(_thread->interpreter)->verbose) {
-		goto done;
-	}
-
-	if (alifType_isSubType(ALIF_TYPE(exc), (AlifTypeObject*)_alifExcImportError_)) {
-		alwaysTrim = 1;
-	}
-
-	baseTB = alifException_getTraceback(exc);
-	prevLink = &baseTB;
-	AlifObject* tb; tb = baseTB;
-	while (tb != nullptr) {
-		AlifTracebackObject *traceback = (AlifTracebackObject*)tb;
-		AlifObject *next = (AlifObject*)traceback->next;
-		AlifFrameObject *frame = traceback->frame;
-		AlifCodeObject *code = alifFrame_getCode(frame);
-		AlifIntT nowInImportlib{};
-
-		//* alif
-		// here we use alifUStr_equalToUTF8 instade of _alifUStr_equalToASCIIString
-		// because the name contains unicode "Arabic" letters
-		nowInImportlib = alifUStr_equalToUTF8(code->filename, importlibFilename)
-			or
-			alifUStr_equalToUTF8(code->filename, externalFilename);
-		if (nowInImportlib and !inImportlib) {
-			/* This is the link to this chunk of importlib tracebacks */
-			outerLink = prevLink;
-		}
-		inImportlib = nowInImportlib;
-
-		if (inImportlib and
-			(alwaysTrim or
-				alifUStr_equalToUTF8(code->name, removeFrames))) {
-			ALIF_XSETREF(*outerLink, ALIF_XNEWREF(next));
-			prevLink = outerLink;
-		}
-		else {
-			prevLink = (AlifObject**) &traceback->next;
-		}
-		ALIF_DECREF(code);
-		tb = next;
-	}
-	if (baseTB == nullptr) {
-		baseTB = ALIF_NONE;
-		ALIF_INCREF(ALIF_NONE);
-	}
-	alifException_setTraceback(exc, baseTB);
-done:
-	ALIF_XDECREF(baseTB);
-	_alifErr_setRaisedException(_thread, exc);
+	/* المنطق كله في `alifRustRun_removeImportLibFrames`؛ الجسم ++C محذوف لا متروك في #else. */
+	alifRustRun_removeImportLibFrames((void*)_thread);
 }
 
 

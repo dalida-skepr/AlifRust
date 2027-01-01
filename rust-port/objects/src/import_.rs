@@ -118,3 +118,93 @@ pub unsafe extern "C" fn alifRustRun_importFindExtension(
     }
     alifRustC_impReloadSinglephase(tstate, cached, info)
 }
+
+/// `remove_importLibFrames(tstate)` — يقلّم إطارات `Importlib` من تتبّع
+/// الاستثناء المرفوع. يُنادى فقط عند فشل الاستيراد (`finalMod == nullptr`).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_removeImportLibFrames(thread: P) {
+    const IMPORTLIB: &[u8] = "<مصرف Importlib._bootstrap>\0".as_bytes();
+    const EXTERNAL: &[u8] = "<مصرف Importlib._bootstrap_external>\0".as_bytes();
+    const REMOVE_FRAMES: &[u8] = "_استدعي_بدون_إطار\0".as_bytes();
+
+    let exc = alifRustErr_getRaisedException(thread);
+    if exc.is_null() || alifRustC_impVerbose(thread) != 0 {
+        alifRustErr_setRaisedException(thread, exc);
+        return;
+    }
+
+    let always_trim = alifRustC_impIsImportError(exc) != 0;
+    let mut base: P = alifRustException_getTraceback(exc);
+    // `prev` يشير إلى الخانة التي تُكتب عند التقليم: `base` أو `tb->next`.
+    let mut prev: *mut P = &mut base as *mut P;
+    let mut outer: *mut P = core::ptr::null_mut();
+    let mut in_importlib: i32 = 0;
+    let mut tb = base;
+    while !tb.is_null() {
+        let next = alifRustC_impTbNext(tb);
+        let frame = alifRustC_impTbFrame(tb);
+        let code = alifRustC_impFrameCode(frame);
+        let filename = alifRustC_impCodeFilename(code);
+        let now_in = (alifRustC_impUStrEqUtf8(filename, IMPORTLIB.as_ptr() as *const c_char) != 0)
+            || (alifRustC_impUStrEqUtf8(filename, EXTERNAL.as_ptr() as *const c_char) != 0);
+        if now_in && in_importlib == 0 {
+            // وصلة أول كتلة Importlib في هذا التتبّع.
+            outer = prev;
+        }
+        in_importlib = if now_in { 1 } else { 0 };
+        let trim = in_importlib != 0
+            && (always_trim
+                || alifRustC_impUStrEqUtf8(
+                    alifRustC_impCodeName(code),
+                    REMOVE_FRAMES.as_ptr() as *const c_char,
+                ) != 0);
+        if trim {
+            // `ALIF_XSETREF(*outerLink, ALIF_XNEWREF(next))`: المرجع الجديد مملوك،
+            // والقديم يُحرَّر.
+            let owned = next;
+            // `ALIF_XNEWREF`: الـX يعني «احتمل العدم» — بلا هذا الشرط كان
+            // التقليم إلى نهاية السلسلة يفكّ مرجعًا للعدم وينهار.
+            if !owned.is_null() {
+                alifRustC_objects_incref(owned);
+            }
+            let old = *outer;
+            *outer = owned;
+            if !old.is_null() {
+                alifRustC_objects_decref(old);
+            }
+            prev = outer;
+        } else {
+            prev = alifRustC_impTbNextSlot(tb) as *mut P;
+        }
+        alifRustC_objects_decref(code);
+        tb = next;
+    }
+    if base.is_null() {
+        base = alifRustC_objects_noneObj();
+        alifRustC_objects_incref(base);
+    }
+    alifRustC_impSetExcTraceback(exc, base);
+    if !base.is_null() {
+        alifRustC_objects_decref(base);
+    }
+    alifRustErr_setRaisedException(thread, exc);
+}
+
+extern "C" {
+    fn alifRustC_impVerbose(thread: P) -> i32;
+    fn alifRustC_impIsImportError(exc: P) -> i32;
+    fn alifRustC_impTbNext(tb: P) -> P;
+    fn alifRustC_impTbNextSlot(tb: P) -> *mut P;
+    fn alifRustC_impTbFrame(tb: P) -> P;
+    fn alifRustC_impFrameCode(frame: P) -> P;
+    fn alifRustC_impCodeFilename(code: P) -> P;
+    fn alifRustC_impCodeName(code: P) -> P;
+    fn alifRustC_impUStrEqUtf8(s: P, u: *const c_char) -> i32;
+    fn alifRustC_impSetExcTraceback(exc: P, tb: P) -> i32;
+    fn alifRustC_objects_incref(o: P);
+    fn alifRustC_objects_decref(o: P);
+    fn alifRustC_objects_noneObj() -> P;
+    fn alifRustErr_getRaisedException(thread: P) -> P;
+    fn alifRustErr_setRaisedException(thread: P, exc: P);
+    fn alifRustException_getTraceback(exc: P) -> P;
+}

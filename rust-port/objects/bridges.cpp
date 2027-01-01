@@ -1203,5 +1203,26 @@ extern "C" {
 extern "C" {
 	void* alifRustC_objects_tupleGetItem(void* _t, AlifSizeT _i) {
 		return (void*)ALIFTUPLE_GET_ITEM((AlifObject*)_t, _i);
+}
+// ===== نقل remove_importLibFrames =====
+// الوصول إلى حقول التتبّع والإطار والكود يبقى هنا لأن التخطيطات في ++C.
+	AlifIntT alifRustC_impVerbose(void* _thread) {
+		return _alifInterpreterState_getConfig(((AlifThread*)_thread)->interpreter)->verbose;
+	}
+	AlifIntT alifRustC_impIsImportError(void* _exc) {
+		return alifType_isSubType(ALIF_TYPE((AlifObject*)_exc), (AlifTypeObject*)_alifExcImportError_) ? 1 : 0;
+	}
+	void* alifRustC_impTbNext(void* _tb) { return (void*)((AlifTracebackObject*)_tb)->next; }
+	void** alifRustC_impTbNextSlot(void* _tb) { return (void**)&((AlifTracebackObject*)_tb)->next; }
+	void* alifRustC_impTbFrame(void* _tb) { return (void*)((AlifTracebackObject*)_tb)->frame; }
+	void* alifRustC_impFrameCode(void* _frame) { return (void*)alifFrame_getCode((AlifFrameObject*)_frame); }
+	void* alifRustC_impCodeFilename(void* _code) { return (void*)((AlifCodeObject*)_code)->filename; }
+	void* alifRustC_impCodeName(void* _code) { return (void*)((AlifCodeObject*)_code)->name; }
+	AlifIntT alifRustC_impUStrEqUtf8(void* _s, const char* _u) {
+		if (_s == nullptr) { return 0; }
+		return alifUStr_equalToUTF8((AlifObject*)_s, _u) ? 1 : 0;
+	}
+	AlifIntT alifRustC_impSetExcTraceback(void* _exc, void* _tb) {
+		return alifException_setTraceback((AlifObject*)_exc, (AlifObject*)_tb);
 	}
 }
