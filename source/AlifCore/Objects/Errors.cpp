@@ -267,6 +267,8 @@ void _alifErr_chainStackItem(void) { // 710
 extern "C" AlifObject* alifExc_fileNotFoundError(void);
 extern "C" AlifObject* alifExc_permissionError(void);
 extern "C" AlifObject* alifExc_notADirectoryError(void);
+extern "C" AlifObject* alifExc_isADirectoryError(void);
+extern "C" AlifObject* alifExc_fileExistsError(void);
 
 AlifObject* alifErr_setFromErrnoWithFilenameObject(AlifObject* _exc,
 	AlifObject* _fileNameObject) { // 783
@@ -284,6 +286,8 @@ AlifObject* alifErr_setFromErrnoWithFilenameObjects(AlifObject* exc,
 			case ENOENT: exc = alifExc_fileNotFoundError(); break;
 			case EACCES: exc = alifExc_permissionError(); break;
 			case ENOTDIR: exc = alifExc_notADirectoryError(); break;
+			case EISDIR: exc = alifExc_isADirectoryError(); break;
+			case EEXIST: exc = alifExc_fileExistsError(); break;
 			default: break;
 		}
 	}

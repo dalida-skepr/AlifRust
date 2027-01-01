@@ -134,9 +134,23 @@ extern "C" {
 		return alifUStr_fromStringAndSize(_s, _n);
 	}
 	void alifRustC_objects_intFromStringErr(AlifIntT _base, AlifObject* _str) {
-		alifErr_format(_alifExcValueError_,
-			"قيمة غير صحيحة لـ AlifIntT() للأساس %d: %.200R",
-			_base, _str);
+		// رسالة مستخدم: لا اسم نوع داخلي فيها، وفيها الحل. للأساس ١٠ الكسر
+		// هو السبب الغالب، فنوجّه إلى عشري().
+		const char* txt = alifUStr_asUTF8(_str);
+		bool looksFraction = (txt != nullptr) and
+			(strchr(txt, '.') != nullptr or strchr(txt, 'e') != nullptr or
+				strchr(txt, 'E') != nullptr);
+		if (_base == 10 and looksFraction) {
+			alifErr_format(_alifExcValueError_,
+				"%.200R مش عدد صحيح — استخدم عشري() للكسور", _str);
+		}
+		else if (_base == 10) {
+			alifErr_format(_alifExcValueError_, "%.200R مش عدد صحيح", _str);
+		}
+		else {
+			alifErr_format(_alifExcValueError_,
+				"%.200R مش عدد صحيح للأساس %d", _str, _base);
+		}
 	}
 }
 

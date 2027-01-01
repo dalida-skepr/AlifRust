@@ -103,7 +103,7 @@ static void alifTime_timeTOverflow() { // 103
 
 static void alifTime_overflow(void) { // 111
 	alifErr_setString(_alifExcOverflowError_,
-		"الطابع الزمني كبير جداً ولا يمكن تحويله إلى AlifTimeT");
+		"الطابع الزمني كبير جداً ولا يمكن تمثيله");
 }
 
 static inline AlifIntT alifTime_add(AlifTimeT* _t1, AlifTimeT _t2) { // 120

@@ -834,12 +834,28 @@ MIDDLINGEXTENDSEXCEPTION(_excOSError_, NotADirectoryError, خطأ_ليس_مجل�
 MIDDLINGEXTENDSEXCEPTION(_excOSError_, PermissionError, خطأ_صلاحيات, OSError,
 	"لا يوجد صلاحيات.");
 
+// نوعان مش موجودان في الأصل: بدونهما `خلل خطأ_هو_مجلد` و`خلل خطأ_موجود_بالفعل`
+// لا يمسكان شيئًا أبدًا، فمعالجة أخطاء الملفات تحتاج فحص errno داخل نص.
+MIDDLINGEXTENDSEXCEPTION(_excOSError_, IsADirectoryError, خطأ_هو_مجلد, OSError,
+	"العملية تحتاج ملفًا لا مجلدًا.");
+
+MIDDLINGEXTENDSEXCEPTION(_excOSError_, FileExistsError, خطأ_موجود_بالفعل, OSError,
+	"الملف موجود بالفعل.");
+
 extern "C" AlifObject* alifExc_permissionError(void) {
 	return (AlifObject*)&_excPermissionError_;
 }
 
 extern "C" AlifObject* alifExc_notADirectoryError(void) {
 	return (AlifObject*)&_excNotADirectoryError_;
+}
+
+extern "C" AlifObject* alifExc_isADirectoryError(void) {
+	return (AlifObject*)&_excIsADirectoryError_;
+}
+
+extern "C" AlifObject* alifExc_fileExistsError(void) {
+	return (AlifObject*)&_excFileExistsError_;
 }
 
 
@@ -1275,6 +1291,8 @@ static StaticException _staticExceptions_[] = { // 3615
 	//ITEM(IsADirectoryError),
 	ITEM(NotADirectoryError, خطأ_ليس_مجلد),
 	ITEM(PermissionError, خطأ_صلاحيات),
+	ITEM(IsADirectoryError, خطأ_هو_مجلد),
+	ITEM(FileExistsError, خطأ_موجود_بالفعل),
 	//ITEM(ProcessLookupError),
 	//ITEM(TimeoutError),
 

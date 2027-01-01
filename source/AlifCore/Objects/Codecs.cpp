@@ -48,7 +48,7 @@ static AlifObject* normalize_string(const char* string) { // 90
 	}
 
 	if (!_alif_normalizeEncoding(string, encoding, len + 1)) {
-		alifErr_setString(_alifExcRuntimeError_, "_alif_normalizeEncoding() فشل");
+		alifErr_setString(_alifExcRuntimeError_, "تعذّر تطبيع اسم الترميز");
 		alifMem_dataFree(encoding);
 		return nullptr;
 	}
