@@ -208,6 +208,10 @@ extern "C" {
         frame: *mut AlifInterpreterFrame,
         name: *mut c_void,
     ) -> *mut c_void;
+    fn alifRustC_eval_mappingGetOptional(mapping: *mut c_void, name: *mut c_void, value: *mut *mut c_void) -> i32;
+    fn alifRustC_eval_dictGetItemRef(dict: *mut c_void, name: *mut c_void, value: *mut *mut c_void) -> i32;
+    fn alifRustC_eval_nameError(t: *mut c_void, name: *mut c_void);
+    fn alifRustC_eval_nullLocalsError(t: *mut c_void) -> i32;
 }
 
 /// Raw stderr write for tracing: no formatting, no locks, nothing that can
@@ -818,6 +822,41 @@ impl Drop for RecursionGuard {
     fn drop(&mut self) {
         unsafe { alifRustC_eval_leaveRecursiveCall(self.0) };
     }
+}
+
+/// LOAD_NAME: البحث الثلاثي (محلي ← عام ← مدمج) هنا، لا في ++C. الرسالة وحدها
+/// تُصاغ هناك. الترتيب هو القرار: أول طبقة تجد الاسم تفوز، وغيابه في الثلاث
+/// يرفع خطأ_اسم باسمه.
+unsafe fn loadName(
+    thread: *mut c_void,
+    frame: *mut AlifInterpreterFrame,
+    name: *mut c_void,
+) -> *mut c_void {
+    let locals = (*frame).locals;
+    if locals.is_null() {
+        alifRustC_eval_nullLocalsError(thread);
+        return core::ptr::null_mut();
+    }
+    let mut value: *mut c_void = core::ptr::null_mut();
+    if alifRustC_eval_mappingGetOptional(locals, name, &mut value) < 0 {
+        return core::ptr::null_mut();
+    }
+    if !value.is_null() {
+        return value;
+    }
+    if alifRustC_eval_dictGetItemRef((*frame).globals, name, &mut value) < 0 {
+        return core::ptr::null_mut();
+    }
+    if !value.is_null() {
+        return value;
+    }
+    if alifRustC_eval_mappingGetOptional((*frame).builtins, name, &mut value) < 0 {
+        return core::ptr::null_mut();
+    }
+    if value.is_null() {
+        alifRustC_eval_nameError(thread, name);
+    }
+    value
 }
 
 unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
@@ -1741,7 +1780,7 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                     alifRustC_eval_codeName(frame, oparg as i32)
                 };
                 (*frame).stackPointer = stackPointer;
-                let vObj = alifRustC_eval_loadName(thread, frame, name);
+                let vObj = loadName(thread, frame, name);
                 stackPointer = (*frame).stackPointer;
                 (*frame).stackPointer = stackPointer;
                 if vObj.is_null() {

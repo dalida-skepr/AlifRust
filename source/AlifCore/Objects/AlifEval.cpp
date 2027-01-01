@@ -1,4 +1,46 @@
 #include "alif.h"
+// عدّادات مسار eval: رقم لا استنتاج. «الدالة لا تُنادى» لازم يبقى عددًا من مشي
+// الكوربس كله، لا حدسًا من قراءة الشيفرة. التكلفة زيادة واحدة لكل نداء، والطبع
+// على stderr عند الخروج فقط حين ALIF_EVAL_COUNT=1 - والبناء المشحَن لا يطبع شيئًا.
+#include <cstdio>
+#include <cstdlib>
+namespace {
+struct EvalCounters {
+	const char* names[32];
+	unsigned long counts[32];
+	int n = 0;
+	int add(const char* name) { names[n] = name; counts[n] = 0; return n++; }
+	void dump() {
+		const char* on = getenv("ALIF_EVAL_COUNT");
+		if (on == nullptr or on[0] != '1') { return; }
+		for (int i = 0; i < n; i++) { fprintf(stderr, "ECOUNT %s %lu\n", names[i], counts[i]); }
+	}
+};
+EvalCounters g_evalCounters;
+void dumpEvalCounters() { g_evalCounters.dump(); }
+struct EvalCountersAtExit { EvalCountersAtExit() { atexit(dumpEvalCounters); } };
+EvalCountersAtExit g_evalCountersAtExit;
+int ec_evalCode = g_evalCounters.add("evalCode");
+int ec_evalCodeEx = g_evalCounters.add("evalCodeEx");
+int ec_vector = g_evalCounters.add("vector");
+int ec_exceptionGroupMatch = g_evalCounters.add("exceptionGroupMatch");
+int ec_unpackIterableStackRef = g_evalCounters.add("unpackIterableStackRef");
+int ec_sliceIndex = g_evalCounters.add("sliceIndex");
+int ec_loadName = g_evalCounters.add("loadName");
+int ec_importName = g_evalCounters.add("importName");
+int ec_importFrom = g_evalCounters.add("importFrom");
+int ec_checkExceptTypeValid = g_evalCounters.add("checkExceptTypeValid");
+int ec_checkExceptStarTypeValid = g_evalCounters.add("checkExceptStarTypeValid");
+int ec_checkRecursiveCall = g_evalCounters.add("checkRecursiveCall");
+int ec_getBuiltinsT = g_evalCounters.add("getBuiltinsT");
+int ec_getFrameLocals = g_evalCounters.add("getFrameLocals");
+int ec_getGlobals = g_evalCounters.add("getGlobals");
+int ec_mergeCompilerFlags = g_evalCounters.add("mergeCompilerFlags");
+int ec_argsIterable = g_evalCounters.add("argsIterable");
+int ec_loadGlobalStackRef = g_evalCounters.add("loadGlobalStackRef");
+int ec_formatExcCheckArg = g_evalCounters.add("formatExcCheckArg");
+int ec_frameClearAndPop = g_evalCounters.add("frameClearAndPop");
+}
 
 #include "AlifCore_Abstract.h"
 #include "AlifCore_Audit.h"
@@ -78,7 +120,8 @@ static AlifInterpreterFrame* _alifEval_framePushAndInitEx(AlifThread*, AlifStack
 	AlifSizeT, AlifObject*, AlifObject*, AlifInterpreterFrame*); // 279
 
 
-AlifIntT _alif_checkRecursiveCall(AlifThread* _thread, const char* _where) { // 305
+AlifIntT _alif_checkRecursiveCall(AlifThread* _thread, const char* _where) {
+	g_evalCounters.counts[ec_checkRecursiveCall]++; // 305
 #ifdef USE_STACKCHECK
 	if (alifOS_checkStack()) {
 		++_thread->cppRecursionRemaining;
@@ -217,7 +260,8 @@ static inline void alifEval_ensureRustHook(void) {
 }
 
 AlifObject* alifEval_evalCode(AlifObject* _co,
-	AlifObject* _globals, AlifObject* _locals) { // 592
+	AlifObject* _globals, AlifObject* _locals) {
+	g_evalCounters.counts[ec_evalCode]++; // 592
 	AlifThread* thread = _alifThread_get();
 	alifEval_ensureRustHook();
 	if (_locals == nullptr) {
@@ -846,7 +890,8 @@ static void clear_genFrame(AlifThread* _thread,
 	_frame->previous = nullptr;
 }
 
-void _alifEval_frameClearAndPop(AlifThread* _thread, AlifInterpreterFrame* _frame) { // 1677
+void _alifEval_frameClearAndPop(AlifThread* _thread, AlifInterpreterFrame* _frame) {
+	g_evalCounters.counts[ec_frameClearAndPop]++; // 1677
 	if (_frame->owner == FrameOwner::FRAME_OWNED_BY_THREAD) {
 		clear_threadFrame(_thread, _frame);
 	}
@@ -924,11 +969,13 @@ static AlifInterpreterFrame* _alifEvalFramePushAndInit_unTagged(AlifThread* _thr
 
 #include <cstdlib>
 #include <cstdio>
+
 static inline const char* alifGetenvTrace(void) { return getenv("ALIF_RUST_TRACE"); }
 
 AlifObject* _alifEval_vector(AlifThread* _tstate, AlifFunctionObject* _func,
 	AlifObject* _locals, AlifObject* const* _args, AlifUSizeT _argCount,
-	AlifObject* _kwNames) { // 1876
+	AlifObject* _kwNames) {
+	g_evalCounters.counts[ec_vector]++; // 1876
 	{
 		if (alifGetenvTrace() != nullptr) {
 			fprintf(stderr, "[vector] func=%p locals=%p argc=%ld kw=%p\n",
@@ -1000,6 +1047,7 @@ AlifObject* alifEval_evalCodeEx(AlifObject* _co, AlifObject* _globals, AlifObjec
 	AlifObject* const* _kws, AlifIntT _kwCount,
 	AlifObject* const* _defs, AlifIntT _defCount,
 	AlifObject* _kwDefs, AlifObject* _closure) {
+	g_evalCounters.counts[ec_evalCodeEx]++;
 	AlifThread* tstate = _alifThread_get();
 	AlifObject* res = nullptr;
 	AlifObject* defaults = _alifTuple_fromArray(_defs, _defCount);
@@ -1173,7 +1221,8 @@ extern "C" AlifIntT alifRustC_eval_doRaise(AlifThread* _thread, AlifObject* _exc
 
 
 AlifIntT _alifEval_exceptionGroupMatch(AlifObject* _excValue, AlifObject* _matchType,
-	AlifObject** _match, AlifObject** _rest) { // 2040
+	AlifObject** _match, AlifObject** _rest) {
+	g_evalCounters.counts[ec_exceptionGroupMatch]++; // 2040
 	if (ALIF_ISNONE(_excValue)) {
 		*_match = ALIF_NEWREF(ALIF_NONE);
 		*_rest = ALIF_NEWREF(ALIF_NONE);
@@ -1226,7 +1275,8 @@ AlifIntT _alifEval_exceptionGroupMatch(AlifObject* _excValue, AlifObject* _match
 
 
 AlifIntT _alifEval_unpackIterableStackRef(AlifThread* _thread, AlifStackRef _vStackRef,
-	AlifIntT _argCnt, AlifIntT _argCntAfter, AlifStackRef* _sp) { // 2064
+	AlifIntT _argCnt, AlifIntT _argCntAfter, AlifStackRef* _sp) {
+	g_evalCounters.counts[ec_unpackIterableStackRef]++; // 2064
 	AlifIntT i = 0, j = 0;
 	AlifSizeT ll = 0;
 	AlifObject* it{};  /* iter(v) */
@@ -1337,7 +1387,8 @@ Error:
 
 
 
-AlifObject* _alifEval_getBuiltins(AlifThread* _thread) { // 2444
+AlifObject* _alifEval_getBuiltins(AlifThread* _thread) {
+	g_evalCounters.counts[ec_getBuiltinsT]++; // 2444
 	AlifInterpreterFrame* frame = _alifThreadState_getFrame(_thread);
 	if (frame != nullptr) {
 		return frame->builtins;
@@ -1352,7 +1403,8 @@ AlifObject* alifEval_getBuiltins() { // 2455
 }
 
 
-AlifObject* _alifEval_getFrameLocals(void) { // 2617
+AlifObject* _alifEval_getFrameLocals(void) {
+	g_evalCounters.counts[ec_getFrameLocals]++; // 2617
 	AlifThread* tstate = _alifThread_get();
 	AlifInterpreterFrame* current_frame = _alifThreadState_getFrame(tstate);
 	if (current_frame == nullptr) {
@@ -1394,7 +1446,8 @@ AlifObject* alifEval_getGlobals() { // 2651
 }
 
 
-AlifIntT alifEval_mergeCompilerFlags(AlifCompilerFlags* _cf) { // 2684
+AlifIntT alifEval_mergeCompilerFlags(AlifCompilerFlags* _cf) {
+	g_evalCounters.counts[ec_mergeCompilerFlags]++; // 2684
 	AlifThread* thread = _alifThread_get();
 	AlifInterpreterFrame* currentFrame = thread->currentFrame;
 	AlifIntT result = _cf->flags != 0;
@@ -1411,7 +1464,8 @@ AlifIntT alifEval_mergeCompilerFlags(AlifCompilerFlags* _cf) { // 2684
 }
 
 
-AlifIntT _alifEval_sliceIndex(AlifObject* _v, AlifSizeT* _pi) { // 2720
+AlifIntT _alifEval_sliceIndex(AlifObject* _v, AlifSizeT* _pi) {
+	g_evalCounters.counts[ec_sliceIndex]++; // 2720
 	AlifThread* thread = _alifThread_get();
 	if (!ALIF_ISNONE(_v)) {
 		AlifSizeT x{};
@@ -1433,7 +1487,8 @@ AlifIntT _alifEval_sliceIndex(AlifObject* _v, AlifSizeT* _pi) { // 2720
 
 
 AlifObject* _alifEval_importName(AlifThread* _thread, AlifInterpreterFrame* _frame,
-	AlifObject* _name, AlifObject* _fromList, AlifObject* _level) { // 2683
+	AlifObject* _name, AlifObject* _fromList, AlifObject* _level) {
+	g_evalCounters.counts[ec_importName]++; // 2683
 	AlifObject* importFunc{};
 	if (alifMapping_getOptionalItem(_frame->builtins, &ALIF_STR(__import__), &importFunc) < 0) {
 		return nullptr;
@@ -1466,7 +1521,8 @@ AlifObject* _alifEval_importName(AlifThread* _thread, AlifInterpreterFrame* _fra
 }
 
 AlifObject* _alifEval_importFrom(AlifThread* _thread,
-	AlifObject* _v, AlifObject* _name) { // 2722
+	AlifObject* _v, AlifObject* _name) {
+	g_evalCounters.counts[ec_importFrom]++; // 2722
 	AlifObject* x{};
 	AlifObject* fullmodname{}, * modName{}, * origin{}, * modNameOrUnknown{}, * errmsg{}, * spec{};
 
@@ -1613,7 +1669,8 @@ done:
 #define CANNOT_EXCEPT_STAR_EG "catching ExceptionGroup with except* "\
                               "is not allowed. Use except instead."
 
-AlifIntT _alifEval_checkExceptTypeValid(AlifThread* _thread, AlifObject* _right) { // 2867
+AlifIntT _alifEval_checkExceptTypeValid(AlifThread* _thread, AlifObject* _right) {
+	g_evalCounters.counts[ec_checkExceptTypeValid]++; // 2867
 	if (ALIFTUPLE_CHECK(_right)) {
 		AlifSizeT i{}, length{};
 		length = ALIFTUPLE_GET_SIZE(_right);
@@ -1636,7 +1693,8 @@ AlifIntT _alifEval_checkExceptTypeValid(AlifThread* _thread, AlifObject* _right)
 	return 0;
 }
 
-AlifIntT _alifEval_checkExceptStarTypeValid(AlifThread* _thread, AlifObject* _right) { // 2892
+AlifIntT _alifEval_checkExceptStarTypeValid(AlifThread* _thread, AlifObject* _right) {
+	g_evalCounters.counts[ec_checkExceptStarTypeValid]++; // 2892
 	if (_alifEval_checkExceptTypeValid(_thread, _right) < 0) {
 		return -1;
 	}
@@ -1672,7 +1730,8 @@ AlifIntT _alifEval_checkExceptStarTypeValid(AlifThread* _thread, AlifObject* _ri
 }
 
 
-AlifIntT _alifCheck_argsIterable(AlifThread* _thread, AlifObject* _func, AlifObject* _args) { // 2951
+AlifIntT _alifCheck_argsIterable(AlifThread* _thread, AlifObject* _func, AlifObject* _args) {
+	g_evalCounters.counts[ec_argsIterable]++; // 2951
 	if (ALIF_TYPE(_args)->iter == nullptr and !alifSequence_check(_args)) {
 		_alifErr_clear(_thread);
 		AlifObject* funcstr = _alifObject_functionStr(_func);
@@ -1689,7 +1748,8 @@ AlifIntT _alifCheck_argsIterable(AlifThread* _thread, AlifObject* _func, AlifObj
 
 
 void _alifEval_loadGlobalStackRef(AlifObject* _globals, AlifObject* _builtins,
-	AlifObject* _name, AlifStackRef* _writeto) { // 3225
+	AlifObject* _name, AlifStackRef* _writeto) {
+	g_evalCounters.counts[ec_loadGlobalStackRef]++; // 3225
 	AlifObject* res{};
 	if (ALIFDICT_CHECKEXACT(_globals) and ALIFDICT_CHECKEXACT(_builtins)) {
 		_alifDict_loadGlobalStackRef((AlifDictObject*)_globals,
@@ -1723,7 +1783,8 @@ void _alifEval_loadGlobalStackRef(AlifObject* _globals, AlifObject* _builtins,
 
 
 void _alifEval_formatExcCheckArg(AlifThread* _thread, AlifObject* _exc,
-	const char* _formatStr, AlifObject* _obj) { // 3093
+	const char* _formatStr, AlifObject* _obj) {
+	g_evalCounters.counts[ec_formatExcCheckArg]++; // 3093
 	const char* objStr{};
 
 	if (!_obj)
@@ -1748,7 +1809,8 @@ void _alifEval_formatExcCheckArg(AlifThread* _thread, AlifObject* _exc,
 
 
 AlifObject* _alifEval_loadName(AlifThread* _thread,
-	AlifInterpreterFrame* _frame, AlifObject* _name) { // 3133
+	AlifInterpreterFrame* _frame, AlifObject* _name) {
+	g_evalCounters.counts[ec_loadName]++; // 3133
 
 	AlifObject* value{};
 	if (_frame->locals == nullptr) {
