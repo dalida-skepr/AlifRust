@@ -11,6 +11,7 @@ use crate::{alifRustBool_fromLong, AlifIntT, AlifSizeT};
 
 extern "C" {
     fn alifRustC_dict_isDict(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_dict_usedLoad(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_dict_size(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_dict_next(
         o: *mut c_void,
@@ -22,6 +23,17 @@ extern "C" {
     fn alifRustC_objects_richCompareBool(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> AlifIntT;
     fn alifRustC_objects_errOccurred() -> AlifIntT;
     fn alifRustC_objects_notImplementedBorrowed() -> *mut c_void;
+}
+
+/// `alifDict_size` (`DictObject.cpp:3980`): عدد المفاتيح المستخدمة.
+/// `-1` لغير القاموس؛ الخطأ الداخلي معلَّق في ++C كما هو، فالسكوت هنا مقصود.
+/// الجسر `alifRustC_dict_usedLoad` يقرأ الحقل من ++C لأنه داخلي لا تراه ملفات الجسور.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_size(o: *mut c_void) -> AlifSizeT {
+    if o.is_null() || alifRustC_dict_isDict(o) == 0 {
+        return -1;
+    }
+    alifRustC_dict_usedLoad(o)
 }
 
 const ALIF_EQ: AlifIntT = 2;

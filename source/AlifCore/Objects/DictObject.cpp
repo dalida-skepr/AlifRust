@@ -2371,12 +2371,25 @@ AlifObject* alifDict_copy(AlifObject* _o) { // 3963
 	return res;
 }
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" AlifSizeT alifRustDict_size(AlifObject*);
+// الجسر الوحيد: `used` حقل داخلي لا تراه ملفات الجسور، فيُقرأ من هنا. قراءة واحدة
+// بلا تفريع، والفحص والقرار في رست.
+extern "C" AlifSizeT alifRustC_dict_usedLoad(AlifObject* _o) {
+	return alifAtomic_loadSizeRelaxed(&((AlifDictObject*)_o)->used);
+}
+#endif
+
 AlifSizeT alifDict_size(AlifObject* _mp) { // 3980
+#ifdef ALIF_RUST_RUNTIME
+	return alifRustDict_size(_mp);
+#else
 	if (_mp == nullptr or !ALIFDICT_CHECK(_mp)) {
 		//ALIFERR_BADINTERNALCALL();
 		return -1;
 	}
 	return alifAtomic_loadSizeRelaxed(&((AlifDictObject*)_mp)->used);
+#endif
 }
 
 static AlifIntT dictSetDefault_refLockHeld(AlifObject* _d, AlifObject* _key, AlifObject* _defaultValue,
