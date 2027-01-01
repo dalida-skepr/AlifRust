@@ -280,21 +280,14 @@ else
 	OBJECTS_DEPS =
 endif
 
-# USE_RUST_DTOA: تحويل العشري إلى نص والعكس منقولان إلى رست (rust-port/dtoa).
-# كائن ++C يُستبعد من الربط ولا يُحذف مصدره في هذه الخطوة: التعريفات الأربعة
-# تأتي من bridges.cpp، والملف يبقى على حاله حتى تُثبت الشواهد والبوابة أن نسخة
-# رست تقوم بالعمل. العلامة على الثنائي: `_alif_dgStrToDouble` يُحلّ من bridges.o.
+# dtoa: تحويل العشري إلى نص والعكس منقولان إلى رست (rust-port/dtoa)، وجسم ++C
+# حُذف بالكامل من source/AlifCore/Objects/dtoa/DoubleToASCII.cpp. لا كائن يُستبعد
+# ولا أرشيف ++C يُربط: التعريفات الأربعة تأتي من bridges.cpp وحده.
+# الدليل: round_off مُثبت بتخريب (بصمة 47d22ffd، سطران تحرّكا)، وbump_up مُثبت
+# تفاضليًا (20009 سطرًا مقابل الثنائي المرجعي، صفر فرق)، والشاهد objnum43.
 DTOA_DIR = $(RUSTPORT_DIR)/dtoa
-DTOA_WIRED := $(if $(wildcard $(DTOA_DIR)/Cargo.toml),1,)
-ifeq ($(DTOA_WIRED), 1)
-	DTOA_FILTER = $(OBJ_DIR)/AlifCore/Objects/dtoa/DoubleToASCII.o
-	DTOA_LIBS = $(DTOA_DIR)/bridges.o -Wl,--start-group $(DTOA_DIR)/target/$(CRATE_TARGETDIR)/libalif_dtoa.a -Wl,--end-group
-	DTOA_DEPS = $(DTOA_DIR)/target/$(CRATE_TARGETDIR)/libalif_dtoa.a $(DTOA_DIR)/bridges.o
-else
-	DTOA_FILTER =
-	DTOA_LIBS =
-	DTOA_DEPS =
-endif
+DTOA_LIBS = $(DTOA_DIR)/bridges.o -Wl,--start-group $(DTOA_DIR)/target/$(CRATE_TARGETDIR)/libalif_dtoa.a -Wl,--end-group
+DTOA_DEPS = $(DTOA_DIR)/target/$(CRATE_TARGETDIR)/libalif_dtoa.a $(DTOA_DIR)/bridges.o
 
 # OBJECTS_TARGET names the Rust target for a cross build, the same way
 # USTR_TARGET does. Without it the android link took the host archive and died on
@@ -733,7 +726,7 @@ $(TARGET_FREEZE): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPE
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(DTOA_FILTER) $(RUST_ALL_DEPS) $(TYPES_DEPS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(DICT_LIBS) $(MODULES_LIBS) $(DTOA_LIBS) $(RUNTIME_LIBS) -o $@
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/AlifCore/Objects/Frozen.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS) $(TYPES_DEPS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS), $^) $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(DICT_LIBS) $(MODULES_LIBS) $(DTOA_LIBS) $(RUNTIME_LIBS) -o $@
 	@echo "تم بناء مجرد الشيفرة بنجاح"
 	@echo "جاري بناء ومعالجة البرامج المكتوبة بلغة ألف"
 # مُقارن حقول التكوين: نفس ملفات الكائنات، لكن مدخلًا بديلًا بدل alif.o.
@@ -743,7 +736,7 @@ configcheck: $(OBJECTS) $(RUST_ALL_DEPS) | $(BUILD_DIR) frozen
 	@$(CPP) $(CPPFLAGS) -c $(SOURCE_DIR)/AlifCore/Objects/Frozen.cpp -o $(OBJ_DIR)/AlifCore/Objects/Frozen.o
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER) $(DTOA_FILTER) $(RUST_ALL_DEPS) $(TYPES_DEPS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS), $^) $(OBJ_DIR)/config_check.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(DTOA_LIBS) $(RUNTIME_LIBS) -o $(BUILD_DIR)/config_check
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS) $(TYPES_DEPS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS), $^) $(OBJ_DIR)/config_check.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(MODULES_LIBS) $(DTOA_LIBS) $(RUNTIME_LIBS) -o $(BUILD_DIR)/config_check
 
 .PHONY: configcheck
 
@@ -761,7 +754,7 @@ $(TARGET_ALIF): $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(DTOA_FILTER) $(RUST_ALL_DEPS) $(TYPES_DEPS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS), $^)	\
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS) $(TYPES_DEPS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS), $^)	\
 	 -o $@ $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(DTOA_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS)
 	@echo "تم بناء لغة ألف بنجاح"
 
@@ -783,7 +776,7 @@ alloccheck: $(OBJECTS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS) $(TYPES_DEPS
 	@$(RUSTE_PREP)
 	@$(RUNTIME_PREP)
 	@$(RUNTIME_REBUILD)
-	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(DTOA_FILTER) $(RUST_ALL_DEPS) $(TYPES_DEPS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS), $^) \
+	@$(CPP) $(LDFLAGS) $(filter-out build/obj/Alif/alif.o build/obj/FreezeModule/FreezeModule.o build/obj/FreezeModule/GetPathFreeze.o $(RUSTLEX_FILTER) $(RUSTC_FILTER) $(RUSTE_FILTER) $(TYPES_FILTER) $(USTR_FILTER) $(OBJECTS_FILTER) $(MODULES_FILTER) $(RUST_ALL_DEPS) $(TYPES_DEPS) $(USTR_DEPS) $(OBJECTS_DEPS) $(RUNTIME_DEPS), $^) \
 	 $(OBJ_DIR)/alloc_counter.o $(OBJ_DIR)/AlifCore/Objects/GetPath.o $(OBJ_DIR)/AlifCore/Objects/Frozen.o $(RUSTLEX_LIBS) $(RUSTPARSE_LIBS) $(RUSTC_LIBS) $(RUSTE_LIBS) $(TYPES_LIBS) $(USTR_LIBS) $(OBJECTS_LIBS) $(MODULES_LIBS) $(DTOA_LIBS) $(RUNTIME_LIBS) $(RUSTCLI_LIBS) -o $(BUILD_DIR)/alloccheck
 	@out=$$($(BUILD_DIR)/alloccheck); echo "$$out"; \
 	 case "$$out" in *"ALLOC: OK"*) ;; *) echo "alloccheck: FAIL - the allocator counter does not behave as the mirror says" >&2; exit 1 ;; esac

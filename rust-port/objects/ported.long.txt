@@ -54,3 +54,7 @@ x_divrem
 long_divrem
 long_fromBinaryBase
 long_fromNonBinaryBase
+_alif_dgStrToDouble
+_alif_dgDoubletoASCII
+_alif_dgFreeDoubleToASCII
+_alifDtoa_init
