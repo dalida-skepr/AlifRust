@@ -108,6 +108,15 @@ python3 scripts/ast_mirror_gen.py --check || {
 	echo "FATAL: مولِّد مرآة الشجرة ينتج غير المرتكب - لا تبنِ على ملف منحرف" >&2
 	exit 1
 }
+# مولِّد الجسور: كان يُنادى من لا مكان، فبقي أحمر بلا أن يراه أحد - وكان أحمر
+# بسبب مسار بيئة لا بسبب شجرة. مولِّد يكتب ملفًا فاضيًا بلا شكوى هو أسوأ من مولِّد
+# غائب: المرتكب يبدو متسقًا وهو ليس ناتج المولِّد الحالي.
+if [ -f scripts/check-bridges-regen.sh ]; then
+	bash scripts/check-bridges-regen.sh || {
+		echo "FATAL: مولِّد الجسور ينتج غير المرتكب - لا تبنِ على ملف منحرف" >&2
+		exit 1
+	}
+fi
 cd linuxBuild
 # USE_RUST_TYPES is on deliberately: the type-object ports cannot move a
 # benchmark, and code that measures the same is code we ship - the point is
