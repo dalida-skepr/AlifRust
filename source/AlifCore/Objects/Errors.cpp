@@ -264,6 +264,8 @@ void _alifErr_chainStackItem(void) { // 710
 }
 
 
+extern "C" AlifObject* alifExc_fileNotFoundError(void);
+
 AlifObject* alifErr_setFromErrnoWithFilenameObject(AlifObject* _exc,
 	AlifObject* _fileNameObject) { // 783
 	return alifErr_setFromErrnoWithFilenameObjects(_exc, _fileNameObject, nullptr);
@@ -275,6 +277,9 @@ AlifObject* alifErr_setFromErrnoWithFilenameObjects(AlifObject* exc,
 	AlifObject* message{};
 	AlifObject* v{}, * args{};
 	AlifIntT i = errno;
+	if (exc == _alifExcOSError_ and i == ENOENT) {
+		exc = alifExc_fileNotFoundError();
+	}
 #ifdef _WINDOWS
 	WCHAR* s_buf = nullptr;
 #endif /* Unix/Windows */

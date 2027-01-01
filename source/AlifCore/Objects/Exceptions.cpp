@@ -824,6 +824,10 @@ MIDDLINGEXTENDSEXCEPTION(_excOSError_, BlockingIOError, خطأ_منع_التبا
 MIDDLINGEXTENDSEXCEPTION(_excOSError_, FileNotFoundError, خطأ_ملف_غير_موجود, OSError,
 	"لم يتم العثور على الملف.");
 
+extern "C" AlifObject* alifExc_fileNotFoundError(void) {
+	return (AlifObject*)&_excFileNotFoundError_;
+}
+
 MIDDLINGEXTENDSEXCEPTION(_excOSError_, NotADirectoryError, خطأ_ليس_مجلد, OSError,
 	"العمليات تعمل فقط على المجلدات.");
 
