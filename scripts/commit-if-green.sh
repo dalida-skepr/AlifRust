@@ -58,7 +58,7 @@ do_checks() {
     if ! bash scripts/check-opcode-coverage.sh > /tmp/alif-cov.log 2>&1; then
         echo "OPCODE COVERAGE FAILED - nothing committed"; tail -10 /tmp/alif-cov.log; return 1
     fi
-    if ! bash scripts/check-port-symbols.sh linuxBuild/build/alif rust-port/types/ported.txt > /tmp/alif-sym.log 2>&1; then
+    if ! bash scripts/check-port-symbols.sh linuxBuild/build/alif rust-port/types/ported.types.txt > /tmp/alif-sym.log 2>&1; then
         echo "PORT SYMBOLS FAILED - nothing committed"; tail -10 /tmp/alif-sym.log; return 1
     fi
     echo "== runtime guard coverage"

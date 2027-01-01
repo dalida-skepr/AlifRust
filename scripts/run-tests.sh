@@ -128,8 +128,8 @@ fi
 # حارس رموز البورت: كان يُنادى من `commit-if-green.sh` وحده، فبوابة تُشغَّل يدويًا
 # لا تمرّ عليه. «غير قابل للتطبيق» منه صار 2 لا 0، و2 هنا فشل صريح: بناء لا يحمل
 # البورت لا يُقاس عليه رقم.
-if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-port-symbols.sh ] && [ -f rust-port/types/ported.txt ]; then
-    if ! bash scripts/check-port-symbols.sh "$BIN" rust-port/types/ported.txt > /tmp/port-symbols.$$ 2>&1; then
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-port-symbols.sh ] && [ -f rust-port/types/ported.types.txt ]; then
+    if ! bash scripts/check-port-symbols.sh "$BIN" rust-port/types/ported.types.txt > /tmp/port-symbols.$$ 2>&1; then
         echo "[gate] FAIL: port-symbols guard" >&2
         tail -5 /tmp/port-symbols.$$ >&2
         rm -f /tmp/port-symbols.$$
