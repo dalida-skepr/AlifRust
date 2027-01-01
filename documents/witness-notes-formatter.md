@@ -301,3 +301,21 @@ nm linuxBuild/build/obj/<path>.o | grep <name>
 
 **`_alifUStrWriter_initWithBuffer` اتحوّلت لجسر** (شيل `static inline` + جسر في `bridges.cpp`) بعد قرار
 `main`: **نسختان من منطق الترميز بتفترقان، والتكلفة صفر لأنها بتتنادى مرة لكل فكّ لا لكل محرف.**
+
+## افتراقات مقصودة عن المرجع (لازم تتسجّل في `conformance_known_diffs.txt` عند المدمج)
+
+| الشاهد | البرنامج | المرجع | إحنا | السبب |
+|---|---|---|---|---|
+| `dec2` | `اطبع(نص(ثمانيات([0x41,0xFF]), "utf-8"))` | `خطأ_نظام: <صنف 'نص'> قام بالإرجاع بدون ضبط خطأ` | `خطأ_ترميز: لا يمكن فكّ ترميز 'utf-8': بايت غير صالح` | **انحراف `main` المتعمّد**: `خطأ_ترميز` بقى بيُرفع فعلًا في مسار UTF-8 (`حاول/خلل` بيمسكه). كان SAME قبل ما ينزل. |
+
+**قاعدة**: أي شاهد جديد بيمسّ الترميز لازم يتوقّع الافتراق ده، وإلا هيتحسب انحدارًا بالغلط.
+
+## قايمة تعديلات ++C في `source/AlifCore/Objects/UStrObject.cpp` (مسلك الفورمة)
+
+1. `uStrDecode_callErrorHandlerWriter` — شيل `static` (عشان جسر معالج الأخطاء).
+2. `_alifUStrWriter_initWithBuffer` — شيل `static inline` من التعريف والإعلان (عشان جسر بدل نسخ الجسم).
+3. جسم `unicode_decodeUTF8Impl` — سطر واحد بينادي `alifRustUStr_utf8DecodeImpl`.
+4. جسم `uStr_decodeUTF8Writer` — سطر واحد بينادي `alifRustUStr_decodeUTF8Writer`.
+5. جسم `unicode_decodeUTF8` — سطر واحد بينادي `alifRustUStr_decodeUTF8Entry`.
+
+**كلها في ملف المسلك ده فقط، ومفيش ملف تاني اتلمس.** (وفيه تعديل سادس سبق واندمج في `main` مع `79dc1518`: جسم `uStr_encodeUtf8`.)
