@@ -16,7 +16,13 @@ for src in $(grep -rl 'ifndef ALIF_RUST_RUNTIME' source --include=*.cpp 2>/dev/n
     fi
 done
 
-derived=$(cd linuxBuild && make -p release USE_RUST_RUNTIME=1 2>/dev/null | grep '^RUNTIME_GUARDED_OBJS' | head -1 | sed 's/^[^:]*:= //')
+# `make -p <هدف>` **بينفّذ الهدف** ثم يطبع قاعدة البيانات: الحارس اللي بيقرأ القائمة كان
+# بيبني `release` كاملًا قبل ما يقرأها، فزمنه يعتمد على حالة البناء - وده ظرف ثابت في
+# حارس. `-n` بيسيب الطباعة ويوقف التنفيذ، والقيمة لا تتغيّر لأن الاشتقاق في وقت قراءة
+# الميك فايل ($(shell ...)) لا في التنفيذ.
+# مقيس على شجرة بلا بناء: `make -p release` عدّى ٦٠ ثانية بلا نتيجة، و`make -p -n release`
+# طبع RUNTIME_GUARDED_OBJS في ٣٤٣ مللي ثانية.
+derived=$(cd linuxBuild && make -p -n release USE_RUST_RUNTIME=1 < /dev/null 2>/dev/null | grep '^RUNTIME_GUARDED_OBJS' | head -1 | sed 's/^[^:]*:= //')
 [ -n "$derived" ] || { echo "GUARD CHECK: RUNTIME_GUARDED_OBJS غير معرّفة"; exit 1; }
 
 for src in $(grep -rl 'ifndef ALIF_RUST_RUNTIME' source --include=*.cpp 2>/dev/null); do
