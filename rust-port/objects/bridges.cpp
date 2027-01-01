@@ -1226,3 +1226,17 @@ extern "C" {
 		return alifException_setTraceback((AlifObject*)_exc, (AlifObject*)_tb);
 	}
 }
+
+// ===== نقل _alifErr_createException =====
+extern "C" {
+	AlifObject* alifRustC_objects_callKw(AlifObject* _f, AlifObject* _args) {
+		return alifObject_call(_f, _args, nullptr);
+	}
+	// نص TypeError يفضل في ++C: متغير الوسائط وبيقرا اسم النوع.
+	void alifRustC_objects_errFormatNotException(void* _type, void* _exc) {
+		alifErr_format(_alifExcTypeError_,
+			"calling %R should have returned an instance of "
+			"BaseException, not %s",
+			(AlifObject*)_type, ((AlifTypeObject*)ALIF_TYPE((AlifObject*)_exc))->name);
+	}
+}

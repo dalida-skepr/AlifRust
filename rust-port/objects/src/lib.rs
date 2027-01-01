@@ -4661,3 +4661,32 @@ pub unsafe extern "C" fn alifRustObjects_errGivenExceptionMatches(
     if e == exc { 1 } else { 0 }
 }
 
+// `_alifErr_createException` (Errors.cpp:32): 24 lines, moved whole.
+extern "C" {
+    fn alifRustC_objects_callKw(f: *mut c_void, args: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_errFormatNotException(ty: *mut c_void, exc: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errCreateException(
+    ty: *mut c_void,
+    value: *mut c_void,
+) -> *mut c_void {
+    let mut exc: *mut c_void;
+    if value.is_null() || value == alifRustC_objects_noneObj() {
+        exc = alifRustC_objects_callNoArgs(ty);
+    }
+    else if alifRustC_objects_isExactTupleOrSub(value) != 0 {
+        exc = alifRustC_objects_callKw(ty, value);
+    }
+    else {
+        exc = alifRustC_objects_callOneArg(ty, value);
+    }
+    if !exc.is_null() && alifRustC_objects_isExceptionInstance(exc) == 0 {
+        alifRustC_objects_errFormatNotException(ty, exc);
+        alifRustC_objects_decref(exc);
+        exc = core::ptr::null_mut();
+    }
+    exc
+}
+

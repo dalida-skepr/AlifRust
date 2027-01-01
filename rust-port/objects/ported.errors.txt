@@ -8,3 +8,4 @@ _alifErr_setHandledException
 _alifErr_chainStackItem
 _alifErr_chainExceptions1
 alifErr_givenExceptionMatches
+_alifErr_createException

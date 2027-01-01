@@ -22,29 +22,12 @@ void _alifErr_setRaisedException(AlifThread* _thread, AlifObject* _exc) { // 24
 }
 
 
+extern "C" AlifObject* alifRustObjects_errCreateException(void*, void*);
+
+// إنشاء الاستثناء انتقل إلى رست. غلاف فقط.
 static AlifObject* _alifErr_createException(AlifObject* _exceptionType,
 	AlifObject* _value) { // 32
-	AlifObject* exc{};
-
-	if (_value == nullptr or _value == ALIF_NONE) {
-		exc = _alifObject_callNoArgs(_exceptionType);
-	}
-	else if (ALIFTUPLE_CHECK(_value)) {
-		exc = alifObject_call(_exceptionType, _value, nullptr);
-	}
-	else {
-		exc = alifObject_callOneArg(_exceptionType, _value);
-	}
-
-	if (exc != nullptr and !ALIFEXCEPTIONINSTANCE_CHECK(exc)) {
-		alifErr_format(_alifExcTypeError_,
-			"calling %R should have returned an instance of "
-			"BaseException, not %s",
-			_exceptionType, ALIF_TYPE(exc)->name);
-		ALIF_CLEAR(exc);
-	}
-
-	return exc;
+	return alifRustObjects_errCreateException((void*)_exceptionType, (void*)_value);
 }
 
 
