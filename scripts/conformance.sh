@@ -83,6 +83,16 @@ for b in "$REF" "$CAND" $THIRD; do
 	[ -x "$b" ] || { echo "conformance: no executable at $b" >&2; exit 2; }
 done
 
+# نسخة واحدة في المرة: بعض البرامج تكتب على مسارات مطلقة (/tmp/alif_objio25.txt)،
+# وعزل المجلد يحمي المسارات النسبية وحدها. تشغيلان متزامنان تخانقا مرة على نفس
+# الملف وطلعا فرقين وهميين كلّفوا bisect كامل. القفل على اسم التسمية، فتشغيل
+# بتسمية تانية مسموح ومقصود (ثنائي آخر).
+LOCKFILE="${TMPDIR:-/tmp}/alif-conformance-$LABEL.lock"
+exec 9>"$LOCKFILE"
+if ! flock -n 9; then
+	echo "conformance: نسخة أخرى تعمل بنفس التسمية ($LABEL) - القفل $LOCKFILE مشغول" >&2
+	exit 4
+fi
 WORK=$(mktemp -d) || exit 2
 trap 'rm -rf "$WORK"' EXIT
 DIFFS="/tmp/alif-conformance-$LABEL"
@@ -182,7 +192,8 @@ run_one() {
 		while IFS= read -r mod; do
 			cp "$ROOT/tests/conformance/$mod.alif" "$dir/" 2>/dev/null
 		done
-	( cd "$dir" && timeout 60 "$bin" "$(basename "$prog")" >out.txt 2>err.txt </dev/null; echo "rc=$?" >rc.txt )
+	mkdir -p "$dir/tmp"
+	( cd "$dir" && TMPDIR="$dir/tmp" timeout 60 "$bin" "$(basename "$prog")" >out.txt 2>err.txt </dev/null; echo "rc=$?" >rc.txt )
 	sed "s|$dir|<run>|g" "$dir/out.txt" | norm >"$dir/out.norm"
 	sed "s|$dir|<run>|g" "$dir/err.txt" | norm >"$dir/err.norm"
 }
