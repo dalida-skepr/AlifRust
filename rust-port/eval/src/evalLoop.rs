@@ -1490,36 +1490,6 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                         }
                     }
                 }
-                // A dict indexed by any key: one direct lookup instead of the
-                // abstract mapping protocol, which searches the type for
-                // __getitem__ and calls it before the dict itself is searched.
-                // The reference does the same single lookup inside its own
-                // handler. A miss falls through to the generic call so the
-                // KeyError text stays the one the C++ raises.
-                {
-                    let dictObj = boundary(container.bits, opcode);
-                    if alifRustC_eval_isExactDict(dictObj) != 0 {
-                        let subObj = boundary(sub.bits, opcode);
-                        let mut value: *mut c_void = core::ptr::null_mut();
-                        let rc = alifRustC_eval_dictGetItemRef(dictObj, subObj, &mut value);
-                        if rc < 0 {
-                            stackRefClose(container);
-                            stackRefClose(sub);
-                            stackPointer = stackPointer.sub(2);
-                            (*frame).stackPointer = stackPointer;
-                            break 'dispatch;
-                        }
-                        if !value.is_null() {
-                            stackRefClose(container);
-                            stackRefClose(sub);
-                            *stackPointer.sub(2) = AlifStackRef {
-                                bits: value as usize,
-                            };
-                            stackPointer = stackPointer.sub(1);
-                            continue;
-                        }
-                    }
-                }
                 (*frame).stackPointer = stackPointer;
                 let containerArg = Boundary::new(container.bits, opcode);
                 let subArg = Boundary::new(sub.bits, opcode);
