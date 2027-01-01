@@ -73,6 +73,9 @@ extern "C" {
     fn alifRustC_objects_decimalConsts(out: *mut u64);
     fn alifRustC_objects_longFromInt64(v: i64) -> *mut c_void;
     fn alifRustLong_numBits(v: *mut c_void) -> i64;
+    fn alifRustLong_asDouble(v: *mut c_void) -> f64;
+    fn alifRustC_objects_errOccurred() -> AlifIntT;
+    fn alifRustLong_compare(a: *mut c_void, b: *mut c_void) -> crate::AlifSizeT;
     fn alifRustC_objects_longIsNonNegativeCompact(o: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_longInvmod(a: *mut c_void, n: *mut c_void) -> *mut c_void;
     fn alifRustC_objects_noneBits() -> *mut c_void;
@@ -753,6 +756,58 @@ pub unsafe extern "C" fn alifRustLongArith_longAbs(v: *mut c_void) -> *mut c_voi
     } else {
         alifRustC_objects_longLongOf(v)
     }
+}
+
+/// `long_bool`: الصدق يعني «ليس صفرًا» فقط؛ لا خطأ ولا تخصيص.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longBool(v: *mut c_void) -> AlifIntT {
+    if alifRustC_objects_longIsZero(v) == 0 { 1 } else { 0 }
+}
+
+/// `long_float`: التحويل إلى double. الفشل يُعلَن بالخطأ المضبوط لا بالقيمة وحدها،
+/// فـ`-1.0` نتيجة صحيحة ما لم يكن هناك خطأ معلَّق.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longFloat(v: *mut c_void) -> *mut c_void {
+    let result = alifRustLong_asDouble(v);
+    if result == -1.0 && alifRustC_objects_errOccurred() != 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_floatFromDouble(result)
+}
+
+/// `long_richCompare`: `CHECK_BINOP`، ثم الصفر عندما يكون الطرفان نفس الكائن، ثم `long_compare`،
+/// ثم الرمز `_op` يُقارن بالقيم الست المقروءة من ++C عند الإقلاع (`RC_OPS`) لا بأرقام منسوخة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longRichCompare(
+    a: *mut c_void,
+    b: *mut c_void,
+    op: AlifIntT,
+) -> *mut c_void {
+    if alifRustC_objects_isLong(a) == 0 || alifRustC_objects_isLong(b) == 0 {
+        return alifRustC_objects_notImplementedBorrowed();
+    }
+    let result = if a == b {
+        0
+    } else {
+        alifRustLong_compare(a, b)
+    };
+    let truth = if op == RC_OPS[2] {
+        result == 0 // ALIF_EQ
+    } else if op == RC_OPS[3] {
+        result != 0 // ALIF_NE
+    } else if op == RC_OPS[0] {
+        result < 0 // ALIF_LT
+    } else if op == RC_OPS[4] {
+        result > 0 // ALIF_GT
+    } else if op == RC_OPS[1] {
+        result <= 0 // ALIF_LE
+    } else if op == RC_OPS[5] {
+        result >= 0 // ALIF_GE
+    } else {
+        // ++C: ALIF_UNREACHABLE(). `_op` لا يأتي إلا من الرموز الست.
+        panic!("long_richCompare: unknown comparison op");
+    };
+    alifRustC_objects_boolObject(if truth { 1 } else { 0 })
 }
 
 /// `fast_mod`: باقي عددين كل منهما رقم واحد، بإشارة المقسوم عليه.

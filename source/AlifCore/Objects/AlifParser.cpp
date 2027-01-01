@@ -15296,6 +15296,9 @@ extern "C" int alifRustP_errOccurred() { return alifErr_occurred() ? 1 : 0; }
 extern "C" void* alifRustP_newGenericSeq(long long size, void* astMem) {
     return (void*)alifNew_genericSeq((AlifSizeT)size, (AlifASTMem*)astMem);
 }
+extern "C" void* alifRustP_newIntSeq(long long size, void* astMem) {
+    return (void*)alifNew_intSeq((AlifSizeT)size, (AlifASTMem*)astMem);
+}
 extern "C" void alifRustP_seqSetUntyped(void* seq, int i, void* v) {
     ASDL_SEQ_SETUNTYPED((ASDLSeq*)seq, i, v);
 }

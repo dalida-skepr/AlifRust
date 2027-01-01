@@ -2,8 +2,8 @@
 # switch_prep.sh renames exactly these to <name>_cpp and fails if the count or the
 # list disagrees; scripts/check-port-symbols.sh asserts the built binary carries
 # the Rust implementation under the plain name.
-alifType_genericNew
-alifType_isSubType
+override:alifType_genericNew
+override:alifType_isSubType
 alifStaticType_initBuiltin
 
 # override:<name> is a function whose only caller sits in the same object, so a
@@ -13,6 +13,6 @@ alifStaticType_initBuiltin
 # to override the weak one and jump into the Rust crate.
 override:clear_slots_port
 override:type_repr_port
-_alifType_lookupRef
+override:_alifType_lookupRef
 override:_alifType_lookupRef_port
 override:inherit_special_port

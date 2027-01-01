@@ -1987,14 +1987,13 @@ static AlifSizeT long_compare(AlifLongObject* _a, AlifLongObject* _b) { // 3563
 	return alifRustLong_compare(_a, _b);
 }
 
+/* `long_richCompare` انتقلت إلى Rust: `alifRustLongArith_longRichCompare` في `long_arith.rs` —
+   نفس `CHECK_BINOP`، ونفس الصفر عند تطابق الكائنين، ونفس `long_compare`، ونفس الرموز الست.
+   الشواهد: tests/conformance/objnum35_richcompare. */
+extern "C" AlifObject* alifRustLongArith_longRichCompare(AlifObject* _a, AlifObject* _b, AlifIntT _op);
+
 static AlifObject* long_richCompare(AlifObject* _self, AlifObject* _other, AlifIntT _op) { // 3583
-	AlifSizeT result{};
-	CHECK_BINOP(_self, _other);
-	if (_self == _other)
-		result = 0;
-	else
-		result = long_compare((AlifLongObject*)_self, (AlifLongObject*)_other);
-	ALIF_RETURN_RICHCOMPARE(result, 0, _op);
+	return alifRustLongArith_longRichCompare(_self, _other, _op);
 }
 
 static void long_dealloc(AlifObject* _self) { // 3595
@@ -2710,8 +2709,13 @@ static AlifObject* long_absMethod(AlifObject* _v) { // 5226
 	return (AlifObject*)long_abs(ALIFLONG_CAST(_v));
 }
 
+/* `long_bool` انتقلت إلى Rust: `alifRustLongArith_longBool` في `long_arith.rs` —
+   الصدق يعني «ليس صفرًا» فقط، بلا خطأ وبلا تخصيص.
+   الشواهد: tests/conformance/objnum37_truthiness. */
+extern "C" AlifIntT alifRustLongArith_longBool(AlifObject* _v);
+
 static AlifIntT long_bool(AlifObject* _v) { // 5212
-	return !_alifLong_isZero(ALIFLONG_CAST(_v));
+	return alifRustLongArith_longBool(_v);
 }
 
 
@@ -3030,11 +3034,13 @@ error:
 }
 
 
+/* `long_float` انتقلت إلى Rust: `alifRustLongArith_longFloat` في `long_arith.rs` — نفس التحويل،
+   ونفس شرط `-1.0` مع خطأ معلَّق.
+   الشواهد: tests/conformance/objnum36_float_from_int. */
+extern "C" AlifObject* alifRustLongArith_longFloat(AlifObject* _v);
+
 static AlifObject* long_float(AlifObject* _v) { // 5848
-	double result{};
-	result = alifLong_asDouble(_v);
-	if (result == -1.0 and alifErr_occurred()) return nullptr;
-	return alifFloat_fromDouble(result);
+	return alifRustLongArith_longFloat(_v);
 }
 
 

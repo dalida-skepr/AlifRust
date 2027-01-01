@@ -271,3 +271,46 @@ pub unsafe extern "C" fn alifRustAST_unaryOp(op: i32, operand: *mut c_void, line
     }
     alifRustC_astNewUnaryOp(op, operand, line, col, endline, endcol, mem)
 }
+
+// ---------------------------------------------------------------- ActionHelpers: getCmpOps
+
+/// مرآة `ASDLSeq`/`ASDLIntSeq` من `AlifCore_ASDL.h`: الحجم، ثم متجه العناصر، ثم
+/// العناصر النوعية (وهي هنا `AlifIntT`، أي `i32`، فتبدأ عند الإزاحة ١٦).
+#[repr(C)]
+pub struct AsdlIntSeq {
+    pub size: i64,
+    pub elements: *mut *mut c_void,
+    pub typed: [i32; 1],
+}
+
+/// مرآة `CompExprPair` من `AlifParserEngine.h:72`: العامل، ثم المعامل.
+#[repr(C)]
+pub struct CompExprPair {
+    pub cmpOp: i32,
+    pub expr: *mut c_void,
+}
+
+extern "C" {
+    fn alifRustP_newIntSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
+}
+
+/// `alifParserEngine_getCmpOps` (`ActionHelpers.cpp:139`): عوامل سلسلة مقارنة،
+/// تُسحب من الأزواج التي جمعتها القاعدة.
+///
+/// الإثبات (prs-01): تخريب `cmpOp` واحد في هذا الجسم أسقط شواهد السلسلة بالاسم،
+/// وهي `cmp01_chain` و`197_chained_cmp` و`99_compare_chain` و`num04_chain`؛
+/// والتخريب قبل النقل على الجسم ++C لم يحرّك شيئًا، فالجسم المنفَّذ كان ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_getCmpOps(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void {
+    let astMem = (*p).astMem;
+    let len = if seq.is_null() { 0 } else { (*(seq as *const AsdlIntSeq)).size };
+    let newSeq = alifRustP_newIntSeq(len, astMem);
+    if newSeq.is_null() { return core::ptr::null_mut(); }
+    let dst = &mut (*(newSeq as *mut AsdlIntSeq)).typed as *mut [i32; 1] as *mut i32;
+    let src = seq as *const AsdlIntSeq;
+    for i in 0..len {
+        let pair = *(*src).elements.add(i as usize) as *const CompExprPair;
+        *dst.add(i as usize) = (*pair).cmpOp;
+    }
+    newSeq
+}

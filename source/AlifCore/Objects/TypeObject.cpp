@@ -757,10 +757,6 @@ AlifObject* alifType_genericAlloc(AlifTypeObject* _type, AlifSizeT _nitems) { //
 	return obj;
 }
 
-AlifObject* alifType_genericNew(AlifTypeObject* _type,
-	AlifObject* _args, AlifObject* _kwds) { // 2268
-	return _type->alloc(_type, 0);
-}
 
 static inline AlifMemberDef* _alifHeapType_getMembers(AlifHeapTypeObject* _type) { // 2282
 	return (AlifMemberDef*)alifObject_getItemData((AlifObject*)_type);
@@ -976,9 +972,6 @@ static AlifIntT isSubType_withMro(AlifObject* _methResOrder,
 	return res;
 }
 
-AlifIntT alifType_isSubType(AlifTypeObject* a, AlifTypeObject* b) { // 2673
-	return isSubType_withMro(a->mro, a, b);
-}
 
 
 AlifObject* _alifObject_lookupSpecial(AlifObject* _self, AlifObject* _attr) { // 2694
@@ -3022,40 +3015,6 @@ extern "C" void* alifTypes_lookupRefSlowOf(void* _t, void* _name, void* _entry) 
 	return (void*)lookupRef_slow((AlifTypeObject*)_t, (AlifObject*)_name, (TypeCacheEntry*)_entry);
 }
 
-AlifObject* _alifType_lookupRef(AlifTypeObject* _type, AlifObject* _name) { // 5420
-	AlifObject* res{};
-	AlifIntT error{};
-	AlifInterpreter* interp = _alifInterpreter_get();
-
-	AlifUIntT h_ = MCACHE_HASH_METHOD(_type, _name);
-	TypeCache* cache = get_typeCache();
-	TypeCacheEntry* entry = &cache->hashTable[h_];
-	while (1) {
-		uint32_t sequence = _alifSeqLock_beginRead(&entry->sequence);
-		uint32_t entryVersion = alifAtomic_loadUint32Relaxed(&entry->version);
-		uint32_t typeVersion = alifAtomic_loadUint32Acquire(&_type->versionTag);
-		if (entryVersion == typeVersion and
-			alifAtomic_loadPtrRelaxed(&entry->name) == _name) {
-			AlifObject* value = (AlifObject*)alifAtomic_loadPtrRelaxed(&entry->value);
-			if (value == nullptr or alif_tryIncRef(value)) {
-				if (_alifSeqLock_endRead(&entry->sequence, sequence)) {
-					return value;
-				}
-				ALIF_XDECREF(value);
-			}
-			else {
-				break;
-			}
-		}
-		else {
-			break;
-		}
-	}
-
-	(void)error;
-	(void)interp;
-	return lookupRef_slow(_type, _name, entry);
-}
 
 AlifObject* _alifType_getAttroImpl(AlifTypeObject* _type,
 	AlifObject* _name, AlifIntT* _suppressMissingAttribute) { // 5580

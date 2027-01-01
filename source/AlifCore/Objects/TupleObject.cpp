@@ -16,6 +16,7 @@
 // singleton comes back borrowed from four of them, and tuple_alloc hands out an
 // untracked object with stale slots.
 extern "C" {
+	AlifHashT alifRustObjects_tupleHash(AlifObject*);
 	AlifObject* alifRustObjects_tupleConcat(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_tupleAlloc(AlifSizeT);
 	AlifObject* alifRustObjects_tupleEmpty();
@@ -130,30 +131,7 @@ static AlifObject* tuple_repr(AlifObject* _self) { // 216
 #endif
 
 
-static AlifHashT tuple_hash(AlifObject* _op) { // 318
-	AlifTupleObject* v = ALIFTUPLE_CAST(_op);
-	AlifSizeT len = ALIF_SIZE(v);
-	AlifObject** item = v->item;
 
-	AlifUHashT acc = ALIFHASH_XXPRIME_5;
-	for (AlifSizeT i = 0; i < len; i++) {
-		AlifUHashT lane = alifObject_hash(item[i]);
-		if (lane == (AlifUHashT)-1) {
-			return -1;
-		}
-		acc += lane * ALIFHASH_XXPRIME_2;
-		acc = ALIFHASH_XXROTATE(acc);
-		acc *= ALIFHASH_XXPRIME_1;
-	}
-
-	/* Add input length, mangled to keep the historical value of hash(()). */
-	acc += len ^ (ALIFHASH_XXPRIME_5 ^ 3527539UL);
-
-	if (acc == (AlifUHashT)-1) {
-		return 1546275796;
-	}
-	return acc;
-}
 
 
 
@@ -294,7 +272,7 @@ AlifTypeObject _alifTupleType_ = { // 865
 	.dealloc = (Destructor)tuple_dealloc,
 	.repr = tuple_repr,
 	.asSequence = &tupleAsSequence,
-	.hash = tuple_hash,
+	.hash = (HashFunc)alifRustObjects_tupleHash, // رست: الجسم ++C محذوف
 	.getAttro = alifObject_genericGetAttr,
 	.flags = ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_HAVE_GC |
 		ALIF_TPFLAGS_BASETYPE | ALIF_TPFLAGS_TUPLE_SUBCLASS |

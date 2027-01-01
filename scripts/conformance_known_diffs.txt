@@ -36,3 +36,6 @@ t99_hang_big_power deliberate  hang  # hang: ب = 12345678901234567; اطبع(ب
 # two failed imports in a row raise the right class twice on both builds (imp01), and the
 # program itself printed two lines on both builds while its .expected held three, so it
 # never demonstrated anything. Removed the line and the program, kept imp01 as the witness.
+# §٤٢ في عيوب-الـC++-الأصلية.md: المرجع يسرّب namespace الصنف فيطبع <صنف 'فهرس'>
+# حيث يطبع CPython <صنف 'صحيح'>. انحراف موروث مقصود، لا ثقب بورت.
+opc85_class_in_function

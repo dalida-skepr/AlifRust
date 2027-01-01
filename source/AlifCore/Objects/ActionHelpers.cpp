@@ -136,18 +136,12 @@ CompExprPair* alifParserEngine_compExprPair(AlifParser* _p, CmpOp_ _cmpOp, ExprT
 	return a_;
 }
 
+// الجسم في رست (`alifRustParser_getCmpOps`، `rust-port/parser/src/lib.rs`).
+// حُذف جسم ++C في prs-01: القاعدة تجمع الأزواج، واستخراج العوامل صار رستيًا.
+extern "C" void* alifRustParser_getCmpOps(AlifParser*, void*);
+
 ASDLIntSeq* alifParserEngine_getCmpOps(AlifParser* _p, ASDLSeq* _seq) { // 206
-	AlifSizeT len_ = ASDL_SEQ_LEN(_seq);
-
-	ASDLIntSeq* newSeq = alifNew_intSeq(len_, _p->astMem);
-	if (!newSeq) return nullptr;
-
-	for (AlifSizeT i = 0; i < len_; i++) {
-		CompExprPair* pair = (CompExprPair*)ASDL_SEQ_GETUNTYPED(_seq, i);
-		ASDL_SEQ_SET(newSeq, i, pair->cmpOp);
-	}
-
-	return newSeq;
+	return (ASDLIntSeq*)alifRustParser_getCmpOps(_p, (void*)_seq);
 }
 
 ASDLExprSeq* alifParserEngine_getExprs(AlifParser* _p, ASDLSeq* _seq) { // 223

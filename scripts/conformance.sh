@@ -29,6 +29,14 @@
 # of them in that stream, and then each is replaced by its position (<addr1>,
 # <addr2> ...). A build that prints a different number of objects stays a diff.
 #
+# SPLIT RUNS: the full sweep is ~1038 programs x 2 builds and does not fit one
+# command window, so it is normally run in 3-4 batches. **Each batch needs its own
+# output file.** Two batches appending to the same file, or a count taken by adding
+# a partial run to another partial run, gives a random number - that is how the
+# modules lane reported 722 differences that did not exist. Sum `same` and `DIFF`
+# lines only across complete batches, and only if every batch covers disjoint
+# programs.
+#
 # A difference is a finding, not a failure of this script: it prints the program,
 # both sides, and where the full diff was kept. Nothing is fixed here.
 set -u

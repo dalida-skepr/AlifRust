@@ -48,44 +48,17 @@ static AlifObject* _alifErr_createException(AlifObject* _exceptionType,
 }
 
 
+// شيم: `_alifErr_createException` يبقى static هنا، وهذا النداء الوحيد من رست.
+extern "C" void* alifRustC_objects_errCreateException(void* _t, void* _v) {
+	return (void*)_alifErr_createException((AlifObject*)_t, (AlifObject*)_v);
+}
+
+extern "C" void alifRustObjects_errRestore(void*, void*, void*, void*);
+
+// استعادة الخطأ انتقلت إلى رست. غلاف فقط.
 void _alifErr_restore(AlifThread* _thread, AlifObject* _type, AlifObject* _value,
 	AlifObject* _traceback) { // 58
-	if (_type == nullptr) {
-		_alifErr_setRaisedException(_thread, nullptr);
-		return;
-	}
-	if (_value != nullptr and _type == (AlifObject*)ALIF_TYPE(_value)) {
-		/* Already normalized */
-	}
-	else {
-		AlifObject* exc = _alifErr_createException(_type, _value);
-		ALIF_XDECREF(_value);
-		if (exc == nullptr) {
-			ALIF_DECREF(_type);
-			ALIF_XDECREF(_traceback);
-			return;
-		}
-		_value = exc;
-	}
-
-	if (_traceback != nullptr and !ALIFTRACEBACK_CHECK(_traceback)) {
-		if (_traceback == ALIF_NONE) {
-			ALIF_DECREF(ALIF_NONE);
-			_traceback = nullptr;
-		}
-		else {
-			alifErr_setString(_alifExcTypeError_, "نظام التتبع العكسي يجب أن يكون من نوع تتبع_عكسي او عدم");
-			ALIF_XDECREF(_value);
-			ALIF_DECREF(_type);
-			ALIF_XDECREF(_traceback);
-			return;
-		}
-	}
-	AlifObject* old_traceback = ((AlifBaseExceptionObject*)_value)->traceback;
-	((AlifBaseExceptionObject*)_value)->traceback = _traceback;
-	ALIF_XDECREF(old_traceback);
-	_alifErr_setRaisedException(_thread, _value);
-	ALIF_DECREF(_type);
+	alifRustObjects_errRestore((void*)_thread, (void*)_type, (void*)_value, (void*)_traceback);
 }
 
 

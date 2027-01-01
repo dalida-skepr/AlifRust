@@ -23,7 +23,11 @@ while [ $# -gt 0 ]; do
         --record) record=1; shift ;;
         --shard)
             if [ $# -lt 2 ]; then echo "run-tests: --shard needs a value" >&2; exit 2; fi
-            shard="$2"; shift 2 ;;
+            shard="$2"; shift 2
+            # الحُرّاس في الشارد ٠ يُقرؤون `SHARD` من البيئة، لا `shard` الداخلي. فبلا
+            # هذا السطر كان **كل** شارد يعيد تشغيل الحُرّاس الخمسة (~١٠٠ ثانية)، والفحص
+            # الواحد كان يأخذ ٨٥ ثانية لخمسة عشر اختبارًا بدل ٥.
+            SHARD="$shard"; export SHARD ;;
         --shards)
             if [ $# -lt 2 ]; then echo "run-tests: --shards needs a value" >&2; exit 2; fi
             shards="$2"; shift 2 ;;
@@ -113,6 +117,16 @@ if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-stale-objects.sh ]; then
     fi
 fi
 
+# الأجسام لا الـrelocations: `switch-bypass` يعدّ النداءات المعلنة، والطيّ inline
+# يخفيها، فيصير "أخضر" بلا معنى. هذا الحارس يسأل السؤال الصحيح لكل اسم في
+# `ported.txt`: هل لا يزال لجسم ++C وجود؟ الفشل على الجديد فقط، وخط الأساس يُقصّ.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-bodies.sh ]; then
+    if ! sh scripts/check-ported-bodies.sh; then
+        echo "[gate] FAIL: ported-bodies guard" >&2
+        exit 1
+    fi
+fi
+
 # ملف رست موجود ولا يصرّفه `lib.rs` = إضافة صامتة. التعارض يوقف الدمج، أما الملف
 # الجديد فيدخل الشجرة بلا أن يراه شيء. والملف غير المتتبَّع أسوأ: يقيس مسار على كود
 # ليس في التسليم.
@@ -123,7 +137,11 @@ if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-orphan-modules.sh ]; then
     fi
 fi
 
-norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
+# العنوان يُطبَّع **بعرضه** لا بوجوده: مؤشرات 64-بت تظهر بـ١٠ خانات ست عشرية أو أكثر،
+# أما `0x110000` فثابت لغة. النمط القديم `{6,}` كان يمحو أي ثابت من ست خانات، فيُخفي
+# فرقًا حقيقيًا في أي شاهد يقارن ثابتًا سادس عشريًا كبيرًا - و`292_chr_bounds` نفسه
+# يطبع `0x110000` ويُقارن به.
+norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{10,\}|<addr>|g"; }
 
 # أداة التجميد تُبنى بـtest -x وحده، فتبقى قديمة لو وُجدت: وحدات مجمّدة قديمة
 # تُخبز في الثنائي بلا أن يتغيّر شيء ظاهر.

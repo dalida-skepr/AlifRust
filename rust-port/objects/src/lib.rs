@@ -3781,3 +3781,339 @@ pub unsafe extern "C" fn alifRustObjects_richCompareBool(
     alifRustC_objects_decref(res);
     ok
 }
+
+// `_alifObject_getMethod` (AlifObject.cpp:437): مسار `obj.name` للنداء.
+// METHOD_DESCRIPTOR = 1UL<<17 (AlifObject.h:297). الترتيب كما في ++C:
+// descr (قد يُنقص عند الخروج المبكر)، ثم dict (INCREF/DECREF حول getItemRef)،
+// وفي كل خروج: XDECREF(descr) إن لم يُسلَّم.
+const ALIF_TPFLAGS_METHOD_DESCRIPTOR: u64 = 1 << 17;
+
+extern "C" {
+    fn alifRustC_objects_uStrCheckExact(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_typeHasFeature(tp: *mut c_void, f: u64) -> AlifIntT;
+    fn alifRustC_objects_descrIsData(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_tryGetInstanceAttribute(o: *mut c_void, n: *mut c_void, a: *mut *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_getManagedDict(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_dictGetItemRef(d: *mut c_void, n: *mut c_void, res: *mut *mut c_void) -> AlifIntT;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_getMethod(
+    obj: *mut c_void,
+    name: *mut c_void,
+    method: *mut *mut c_void,
+) -> AlifIntT {
+    let mut methFound: AlifIntT = 0;
+    let tp = alifRustC_objects_typeOf(obj);
+    if alifRustC_objects_typeIsReady(tp) == 0 && alifRustC_objects_typeReady(tp) < 0 {
+        return 0;
+    }
+    let t = tp as *const AlifTypeMirror;
+    let getAttro = (*t).getAttro;
+    if getAttro != alifRustC_objects_genericGetAttrAddr()
+        || alifRustC_objects_uStrCheckExact(name) == 0
+    {
+        *method = alifRustObjects_getAttr(obj, name);
+        return 0;
+    }
+    let descr = alifRustC_objects_typeLookupRef(tp, name);
+    let mut f: *mut c_void = core::ptr::null_mut();
+    if !descr.is_null() {
+        let descrTp = alifRustC_objects_typeOf(descr);
+        if alifRustC_objects_typeHasFeature(descrTp, ALIF_TPFLAGS_METHOD_DESCRIPTOR) != 0 {
+            methFound = 1;
+        }
+        else {
+            f = (*(descrTp as *const AlifTypeMirror)).descrGet;
+            if !f.is_null() && alifRustC_objects_descrIsData(descr) != 0 {
+                let call: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void =
+                    core::mem::transmute(f);
+                *method = call(descr, obj, tp);
+                alifRustC_objects_decref(descr);
+                return 0;
+            }
+        }
+    }
+    let mut dict: *mut c_void = core::ptr::null_mut();
+    let mut attr: *mut c_void = core::ptr::null_mut();
+    let flags = (*t).flags;
+    if flags & ALIF_TPFLAGS_INLINE_VALUES != 0
+        && alifRustC_objects_tryGetInstanceAttribute(obj, name, &mut attr) != 0
+    {
+        if !attr.is_null() {
+            *method = attr;
+            alifRustC_objects_xdecref(descr);
+            return 0;
+        }
+        dict = core::ptr::null_mut();
+    }
+    else if flags & ALIF_TPFLAGS_MANAGED_DICT != 0 {
+        dict = alifRustC_objects_getManagedDict(obj);
+    }
+    else {
+        let dictptr = alifRustC_objects_computedDictPointer(obj) as *mut *mut c_void;
+        if !dictptr.is_null() {
+            dict = *dictptr;
+        }
+    }
+    if !dict.is_null() {
+        alifRustC_objects_incRef(dict);
+        if alifRustC_objects_dictGetItemRef(dict, name, method) != 0 {
+            alifRustC_objects_decref(dict);
+            alifRustC_objects_xdecref(descr);
+            return 0;
+        }
+        alifRustC_objects_decref(dict);
+    }
+    if methFound != 0 {
+        *method = descr;
+        return 1;
+    }
+    if !f.is_null() {
+        let call: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void =
+            core::mem::transmute(f);
+        *method = call(descr, obj, tp);
+        alifRustC_objects_decref(descr);
+        return 0;
+    }
+    if !descr.is_null() {
+        *method = descr;
+        return 0;
+    }
+    alifRustC_objects_noSuchAttrError(tp, name, 0);
+    alifRustC_objects_setAttributeErrorContext(obj, name);
+    0
+}
+
+// `_alifObject_genericGetAttrWithDict` (AlifObject.cpp:446): 109 lines.
+// C++ order: INCREF(name); isReady/ready; lookupRef; descrGet for data descr;
+// dict (INCREF/DECREF around getItemRef); f then descr then error; at done:
+// XDECREF(descr) then DECREF(name). Error text is the LONG form, as in :626.
+extern "C" {
+    fn alifRustC_objects_materializeManagedDict(o: *mut c_void) -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_genericGetAttrWithDict(
+    obj: *mut c_void,
+    name: *mut c_void,
+    dict: *mut c_void,
+    suppress: AlifIntT,
+) -> *mut c_void {
+    let tp = alifRustC_objects_typeOf(obj);
+    let mut descr: *mut c_void = core::ptr::null_mut();
+    let mut res: *mut c_void = core::ptr::null_mut();
+    let mut f: *mut c_void = core::ptr::null_mut();
+    let mut d = dict;
+
+    if alifRustC_objects_isUStr(name) == 0 {
+        alifRustC_objects_getAttrNameTypeError(name);
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_incRef(name);
+
+    if alifRustC_objects_typeIsReady(tp) == 0 && alifRustC_objects_typeReady(tp) < 0 {
+        alifRustC_objects_xdecref(descr);
+        alifRustC_objects_decref(name);
+        return res;
+    }
+
+    descr = alifRustC_objects_typeLookupRef(tp, name);
+    let t = tp as *const AlifTypeMirror;
+    if !descr.is_null() {
+        let descrTp = alifRustC_objects_typeOf(descr);
+        f = (*(descrTp as *const AlifTypeMirror)).descrGet;
+        if !f.is_null() && alifRustC_objects_descrIsData(descr) != 0 {
+            let call: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void =
+                core::mem::transmute(f);
+            res = call(descr, obj, tp);
+            if res.is_null() && suppress != 0
+                && alifRustC_objects_exceptionMatchesAttributeError() != 0
+            {
+                alifRustC_objects_errClear();
+            }
+            alifRustC_objects_xdecref(descr);
+            alifRustC_objects_decref(name);
+            return res;
+        }
+    }
+
+    if d.is_null() {
+        let flags = (*t).flags;
+        if flags & ALIF_TPFLAGS_INLINE_VALUES != 0 {
+            if alifRustC_objects_uStrCheckExact(name) != 0
+                && alifRustC_objects_tryGetInstanceAttribute(obj, name, &mut res) != 0
+            {
+                if !res.is_null() {
+                    alifRustC_objects_xdecref(descr);
+                    alifRustC_objects_decref(name);
+                    return res;
+                }
+            }
+            else {
+                d = alifRustC_objects_materializeManagedDict(obj);
+                if d.is_null() {
+                    alifRustC_objects_xdecref(descr);
+                    alifRustC_objects_decref(name);
+                    return core::ptr::null_mut();
+                }
+            }
+        }
+        else if flags & ALIF_TPFLAGS_MANAGED_DICT != 0 {
+            d = alifRustC_objects_getManagedDict(obj);
+        }
+        else {
+            let dictPtr = alifRustC_objects_computedDictPointer(obj) as *mut *mut c_void;
+            if !dictPtr.is_null() {
+                d = *dictPtr;
+            }
+        }
+    }
+
+    if !d.is_null() {
+        alifRustC_objects_incRef(d);
+        let rc = alifRustC_objects_dictGetItemRef(d, name, &mut res);
+        alifRustC_objects_decref(d);
+        if !res.is_null() {
+            alifRustC_objects_xdecref(descr);
+            alifRustC_objects_decref(name);
+            return res;
+        }
+        else if rc < 0 {
+            if suppress != 0 && alifRustC_objects_exceptionMatchesAttributeError() != 0 {
+                alifRustC_objects_errClear();
+            }
+            else {
+                alifRustC_objects_xdecref(descr);
+                alifRustC_objects_decref(name);
+                return res;
+            }
+        }
+    }
+
+    if !f.is_null() {
+        let call: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void =
+            core::mem::transmute(f);
+        res = call(descr, obj, tp);
+        if res.is_null() && suppress != 0 {
+            alifRustC_objects_errClear();
+        }
+        alifRustC_objects_xdecref(descr);
+        alifRustC_objects_decref(name);
+        return res;
+    }
+
+    if !descr.is_null() {
+        res = descr;
+        descr = core::ptr::null_mut();
+    }
+    else if suppress == 0 {
+        alifRustC_objects_noSuchAttrError(tp, name, 0);
+        alifRustC_objects_setAttributeErrorContext(obj, name);
+    }
+    alifRustC_objects_xdecref(descr);
+    alifRustC_objects_decref(name);
+    res
+}
+
+// `_alifErr_restore` (Errors.cpp:51): 39 lines. Order as in C++:
+// type==nullptr -> setRaisedException(null); normalized check; else createException
+// (XDECREF value, on failure DECREF type + XDECREF tb); traceback validation
+// (ALIF_NONE -> DECREF none, tb=null; else TypeError + release all);
+// then swap the traceback field, set raised, DECREF type.
+extern "C" {
+    fn alifRustC_objects_errCreateException(t: *mut c_void, v: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_errSetRaisedException(thread: *mut c_void, v: *mut c_void);
+    fn alifRustC_objects_tracebackCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_errSetString(exc: *mut c_void, s: *const u8);
+    fn alifRustC_objects_noneObj() -> *mut c_void;
+    fn alifRustC_objects_excTraceback(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setExcTraceback(o: *mut c_void, tb: *mut c_void);
+    fn alifRustC_objects_typeErrorMessage();
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errRestore(
+    thread: *mut c_void,
+    ty: *mut c_void,
+    value: *mut c_void,
+    traceback: *mut c_void,
+) {
+    let mut v = value;
+    let mut tb = traceback;
+    if ty.is_null() {
+        alifRustC_objects_errSetRaisedException(thread, core::ptr::null_mut());
+        return;
+    }
+    if v.is_null() || ty != alifRustC_objects_typeOf(v) {
+        let exc = alifRustC_objects_errCreateException(ty, v);
+        alifRustC_objects_xdecref(v);
+        if exc.is_null() {
+            alifRustC_objects_decref(ty);
+            alifRustC_objects_xdecref(tb);
+            return;
+        }
+        v = exc;
+    }
+    if !tb.is_null() && alifRustC_objects_tracebackCheck(tb) == 0 {
+        if tb == alifRustC_objects_noneObj() {
+            alifRustC_objects_decref(tb);
+            tb = core::ptr::null_mut();
+        }
+        else {
+            alifRustC_objects_typeErrorMessage();
+            alifRustC_objects_xdecref(v);
+            alifRustC_objects_decref(ty);
+            alifRustC_objects_xdecref(tb);
+            return;
+        }
+    }
+    let old = alifRustC_objects_excTraceback(v);
+    alifRustC_objects_setExcTraceback(v, tb);
+    alifRustC_objects_xdecref(old);
+    alifRustC_objects_errSetRaisedException(thread, v);
+    alifRustC_objects_decref(ty);
+}
+
+// ---- tuple_hash ---------------------------------------------------------------
+//
+// The constants are the reference's, including the 64-bit primes and the 31-bit
+// rotate: the hash value feeds dict and set ordering, so any deviation shows up as a
+// different iteration order rather than a wrong answer. `(AlifUHashT)-1` from a failed
+// element hash is `u64::MAX` here, and the length is mixed in the same way so that
+// `hash(())` keeps its historical value.
+
+const ALIFHASH_XXPRIME_1: u64 = 11400714785074694791;
+const ALIFHASH_XXPRIME_2: u64 = 14029467366897019727;
+const ALIFHASH_XXPRIME_5: u64 = 2870177450012600261;
+
+fn xxrotate(x: u64) -> u64 {
+    (x << 31) | (x >> 33)
+}
+
+extern "C" {
+    fn alifRustC_objects_hash(o: *mut c_void) -> i64;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleHash(op: *mut c_void) -> i64 {
+    let len = alifRustC_objects_tupleSize(op);
+    let mut acc: u64 = ALIFHASH_XXPRIME_5;
+    let mut i: AlifSizeT = 0;
+    while i < len {
+        let item = alifRustC_objects_tupleSlot(op, i);
+        let lane = alifRustC_objects_hash(item) as u64;
+        if lane == u64::MAX {
+            return -1;
+        }
+        acc = acc.wrapping_add(lane.wrapping_mul(ALIFHASH_XXPRIME_2));
+        acc = xxrotate(acc);
+        acc = acc.wrapping_mul(ALIFHASH_XXPRIME_1);
+        i += 1;
+    }
+    acc = acc.wrapping_add((len as u64) ^ (ALIFHASH_XXPRIME_5 ^ 3527539u64));
+    if acc == u64::MAX {
+        return 1546275796;
+    }
+    acc as i64
+}
