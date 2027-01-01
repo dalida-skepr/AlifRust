@@ -630,3 +630,7 @@ int32_t alifRustC_fmtLayoutOffsets(uint64_t* _out, int32_t _n) {
 extern "C" int32_t alifRustC_argsUStrEqual(void* _a, void* _b) {
 	return (int32_t)_alifUStr_equal((AlifObject*)_a, (AlifObject*)_b);
 }
+/* رفع خطأ نظام من رست (رسالة `scan_keywords` انتقلت مع الجسم). */
+extern "C" void alifRustC_argsSetSystemError(const char* _msg) {
+	alifErr_setString(_alifExcSystemError_, _msg);
+}

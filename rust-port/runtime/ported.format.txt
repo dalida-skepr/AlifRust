@@ -1,3 +1,4 @@
 # أسماء ++C التي نقلها كرْت runtime إلى رست **واختتفى جسم ++C لها** (عدّاد البورت).
-# (فاضي الآن: الثلاثة لسه لهم جسم ++C غلاف — انتقل القرار فقط،
-#  وهم في `ported-decisions.format.txt`.)
+# `_alifArg_checkPositional` و`find_keyword` لسه في `ported-decisions.format.txt` على main:
+# شرائحهما لم تُدمج بعد، فلا يُحتسبان بورتًا هنا. `scan_keywords` دخل مع شريحته.
+scan_keywords

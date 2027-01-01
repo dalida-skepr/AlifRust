@@ -1322,18 +1322,8 @@ static AlifIntT vGet_argsKeywords(AlifObject* args, AlifObject* kwargs,
 
 
 
-extern "C" int32_t alifRustArgs_scanKeywords(const char* const*, int32_t*, int32_t*);
-
-static AlifIntT scan_keywords(const char* const* _keywords,
-	AlifIntT* _ptotal, AlifIntT* _pposonly) { // 1820
-	/* العدّ في رست (`rust-port/runtime/src/args.rs`)؛ الرسالة هنا. */
-	int32_t r = alifRustArgs_scanKeywords(_keywords, (int32_t*)_ptotal, (int32_t*)_pposonly);
-	if (r == -1) {
-		alifErr_setString(_alifExcSystemError_, "اسم كلمة مفتاحية فارغة");
-	}
-	return (AlifIntT)r;
-}
-
+/* الجسم في رست: الاسم المُشوَّه يُصدَّر بـ`#[export_name]`، ورسالة الخطأ هناك. */
+AlifIntT scan_keywords(const char* const* _keywords, AlifIntT* _ptotal, AlifIntT* _pposonly);
 
 static AlifIntT parse_format(const char* _format, AlifIntT _total,
 	AlifIntT _npos, const char** _pfname, const char** _pCustomMsg,

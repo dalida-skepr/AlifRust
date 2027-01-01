@@ -1,4 +1,3 @@
 # قرارات منقولة إلى رست وجسم ++C **لسه موجود** (غلاف تفويض؛ لا تُحسب بورتًا).
 _alifArg_checkPositional   # العدّ في `alifRustArgs_checkPositional`؛ ++C يفوّض ويرجع
-scan_keywords              # العدّ في `alifRustArgs_scanKeywords`؛ ++C يرفع الخطأ
 find_keyword               # البحث في `alifRustArgs_findKeyword`؛ ++C يعمل ALIF_NEWREF
