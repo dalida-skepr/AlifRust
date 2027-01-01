@@ -8,6 +8,11 @@
 # (لأن المتوقّع هو مخرج المنفذ المقصود)، فكان المِشْحَن يقول عنه MATCHES-REFERENCE
 # أي «السطر صار قديمًا فاحذفه» - وحذفه يحوّل افتراقًا مختارًا إلى فشل. الآن يقول
 # DELIBERATE-DIVERGENCE ويبقى السطر. أما MATCHES-REFERENCE فتبقى للأسطر التي
+#
+# عمود ثالث اختياري: `ref=NNN` يسجّل رمز خروج المرجع على البرنامج. **تسجيل لا فحص.**
+# المرجع مجمّد، فسؤال «هل المرجع لسه بيسقّط؟» هيعدّي دايمًا ويبقى حارسًا بعرّاف ثابت.
+# قيمته إن اللي بيقرا بعد سنة يعرف ليه السطر مستثنى، لا إن الحارس يتأكد منه.
+# الستة اللي عليه ref=139 هي الانهيارات الموروثة اللي اترفعت لخطأ قابل للمسك.
 # تعني فعلًا أن العيب انتهى.
 261_slice_variable_step  deliberate  gap  # DELIBERATE DIVERGENCE, not a port bug: the reference builds the three-part slice with None where the variable step was and raises a type error; the port passes the value and produces the slice. The reference mishandles this, the port does not. The project's first deliberate divergence.
 objslic31_variable_step_strings  deliberate  gap  # DELIBERATE DIVERGENCE, not a port bug: the reference builds the three-part slice with None where the variable step was and raises خطأ_نوع; the port passes the value and slices. .expected is the port's output.
@@ -41,9 +46,9 @@ t99_hang_big_power deliberate  hang  # hang: ب = 12345678901234567; اطبع(ب
 # §٤٢ في عيوب-الـC++-الأصلية.md: المرجع يسرّب namespace الصنف فيطبع <صنف 'فهرس'>
 # حيث يطبع CPython <صنف 'صحيح'>. انحراف موروث مقصود، لا ثقب بورت.
 opc85_class_in_function
-objnum13_float_div_zero  deliberate  gap  # DELIBERATE DIVERGENCE: float division by zero. The reference returns null with no exception and the caller dereferences it (SIGSEGV, rc=139). The port raises خطأ_حسابي, the same error the integer path already raises for 1 \ 0. .expected is the port's output.
-objnum14_float_mod_zero  deliberate  gap  # DELIBERATE DIVERGENCE: float remainder by zero. Same cause and same divergence: the reference crashes, the port raises خطأ_حسابي. .expected is the port's output.
-objnum15_float_floordiv_zero  deliberate  gap  # DELIBERATE DIVERGENCE: float floor division by zero. Same cause: the reference crashes, the port raises خطأ_حسابي. .expected is the port's output.
-objnum16_float_pow_negative  deliberate  gap  # DELIBERATE DIVERGENCE: zero to a negative power. The reference crashes, the port raises خطأ_حسابي. Raised only on that branch, so 2.0 ^ 1000 still returns its value. .expected is the port's output.
-objnum17_float_pow_overflow  deliberate  gap  # DELIBERATE DIVERGENCE: power overflow. The reference crashes on the errno path, the port raises خطأ_حسابي only when errno is set - not whenever the result is infinite. .expected is the port's output.
-objlist02_concat_type  deliberate  gap  # DELIBERATE DIVERGENCE: concatenating a list with a tuple. The reference returns null with the TypeError commented out and crashes; the port raises خطأ_نوع, which is what the commented code intended. .expected is the port's output.
+objnum13_float_div_zero  deliberate  gap  ref=139  # DELIBERATE DIVERGENCE: float division by zero. The reference returns null with no exception and the caller dereferences it (SIGSEGV, rc=139). The port raises خطأ_حسابي, the same error the integer path already raises for 1 \ 0. .expected is the port's output.
+objnum14_float_mod_zero  deliberate  gap  ref=139  # DELIBERATE DIVERGENCE: float remainder by zero. Same cause and same divergence: the reference crashes, the port raises خطأ_حسابي. .expected is the port's output.
+objnum15_float_floordiv_zero  deliberate  gap  ref=139  # DELIBERATE DIVERGENCE: float floor division by zero. Same cause: the reference crashes, the port raises خطأ_حسابي. .expected is the port's output.
+objnum16_float_pow_negative  deliberate  gap  ref=139  # DELIBERATE DIVERGENCE: zero to a negative power. The reference crashes, the port raises خطأ_حسابي. Raised only on that branch, so 2.0 ^ 1000 still returns its value. .expected is the port's output.
+objnum17_float_pow_overflow  deliberate  gap  ref=139  # DELIBERATE DIVERGENCE: power overflow. The reference crashes on the errno path, the port raises خطأ_حسابي only when errno is set - not whenever the result is infinite. .expected is the port's output.
+objlist02_concat_type  deliberate  gap  ref=139  # DELIBERATE DIVERGENCE: concatenating a list with a tuple. The reference returns null with the TypeError commented out and crashes; the port raises خطأ_نوع, which is what the commented code intended. .expected is the port's output.
