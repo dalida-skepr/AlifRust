@@ -17,7 +17,7 @@ TMPD=$(mktemp -d) || exit 2
 trap 'rm -rf "$TMPD"' EXIT INT TERM
 
 [ -f "$BASE" ] || { echo "ported-txt: لا خط أساس $BASE - لا شيء مقيس" >&2; exit 2; }
-grep -v '^#' "$BASE" | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u > "$TMPD/base"
+grep -v '^#' "$BASE" | grep -v '^[[:space:]]*$' | sed 's/[[:space:]]*#.*$//' | LC_ALL=C sort -u > "$TMPD/base"
 
 cur=0
 : > "$TMPD/cur"
@@ -25,7 +25,7 @@ for f in rust-port/*/ported*.txt; do
 	[ -f "$f" ] || continue
 	cur=$((cur+1))
 	c=$(basename "$(dirname "$f")")
-	grep -v '^#' "$f" | grep -v '^[[:space:]]*$' | sed "s|^|$c |" >> "$TMPD/cur"
+	grep -v '^#' "$f" | grep -v '^[[:space:]]*$' | sed 's/[[:space:]]*#.*$//' | sed "s|^|$c |" >> "$TMPD/cur"
 done
 LC_ALL=C sort -u "$TMPD/cur" > "$TMPD/cur.s"
 

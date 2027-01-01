@@ -124,6 +124,9 @@ parser alifParserEngine_getValues
 parser alifParserEngine_joinSequences
 parser alifParserEngine_slashWithDefault
 parser alifParserEngine_starEtc
+runtime _alifArg_checkPositional
+runtime find_keyword
+runtime scan_keywords
 types alifStaticType_initBuiltin
 types override:_alifType_lookupRef
 types override:_alifType_lookupRef_port
@@ -132,8 +135,11 @@ types override:alifType_isSubType
 types override:clear_slots_port
 types override:inherit_special_port
 types override:type_repr_port
-runtime _alifArg_checkPositional   # العدّ في `alifRustArgs_checkPositional`؛ ++C يفوّض ويرجع
-runtime find_keyword               # البحث في `alifRustArgs_findKeyword`؛ ++C يعمل ALIF_NEWREF
-runtime scan_keywords              # العدّ في `alifRustArgs_scanKeywords`؛ ++C يرفع الخطأ
-ustr UStrIter_next      # القرار في `alifRustUStr_iterNext`؛ ++C يعمل uStr_char و ALIF_DECREF
+ustr UStrIter_next
 ustr uStr_subScript
+compiler codegen_addCompare
+objects _alifDtoa_init
+objects _alif_dgDoubletoASCII
+objects _alif_dgFreeDoubleToASCII
+objects _alif_dgStrToDouble
+parser alifParserEngine_getExprName
