@@ -114,13 +114,19 @@ require_guard() {
 # 1 يُسقط البناء. 2 يُطبع باسمه ويكمّل: حارس رفض يقيس ليس فشلًا، وقتله للبناء
 # بيعلّم الناس `--skip` بدل ما يصلّحوا. والعكس كان يمرّ أخضر قبل كده: `2` يُقرأ
 # «نجاح» في نداء بلا معالجة، فيبقى الحارس اللي ما قاسش حاجةً شهادةَ نظافة.
+# حارس ما اشتغلش مش حارس نجح. rc=2 («لم يُقس») كان تحذيرًا وبيمرّ، فماكينة بلا cargo
+# كانت بتدخل أخضر عبر check-build-determinism. يُجمع في UNMEASURED ويُطبع رقمًا
+# ظاهرًا، ويفشل قبل علامة البوابة إلا لو الحارس معلن استثناءً في guards-exceptions.txt.
+UNMEASURED=""
 guard_verdict() {
 	_v_name="$1"
 	_v_rc="$2"
 	case "$_v_rc" in
 	0) return 0 ;;
 	1) return 1 ;;
-	*) echo "warning: الحارس $_v_name لم يُقس (rc=$_v_rc) - ليس PASS" >&2; return 0 ;;
+	*) echo "warning: الحارس $_v_name لم يُقس (rc=$_v_rc) - ليس PASS" >&2
+	   UNMEASURED="$UNMEASURED $_v_name"
+	   return 0 ;;
 	esac
 }
 # يشغّل حارسًا باسمه. المسار مطلق دائمًا: الحارس بيحسب جذره من `$0`، فنداء نسبي
@@ -557,6 +563,25 @@ if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 		echo "build-release: FAIL - الثنائي لا يعمل من مجلد خارج الشجرة (اعتماد على cwd)" >&2
 		exit 1
 	}
+fi
+
+# رقم الحرّاس اللي ما قاستش: رقم ظاهر لا تحذير. أي واحد مش معلن استثناءً بيمنع العلامة،
+# لأن علامة بوابة على حرّاس ما اشتغلتش بتختم تغطية على ورق.
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
+	_umn=0
+	[ -n "$UNMEASURED" ] && _umn=$(printf '%s\n' $UNMEASURED | wc -l)
+	echo "build-release: guards: unmeasured=$_umn${UNMEASURED:+ ·$UNMEASURED}"
+	if [ "$_umn" -gt 0 ]; then
+		_ubad=""
+		for _u in $UNMEASURED; do
+			grep -qE "^${_u}(\.sh|\.py)?([[:space:]]|$)" "$ROOT/scripts/guards-exceptions.txt" 2>/dev/null || _ubad="$_ubad $_u"
+		done
+		if [ -n "$_ubad" ]; then
+			echo "REFUSED: حرّاس لم تُقس وليست في scripts/guards-exceptions.txt:$_ubad" >&2
+			echo "  كل واحد: يتصلّح شرطه، أو يتكتب بسبب في guards-exceptions.txt. حارس ما اشتغلش مش حارس نجح." >&2
+			exit 1
+		fi
+	fi
 fi
 
 # علامة البوابة: رأس الشجرة اللي مرّت الحرّاس في مرحلة الربط. `--dist` بيقراها
