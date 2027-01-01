@@ -34,7 +34,7 @@ library/      <- must be a sibling of the binary
 **3. Run it.**
 
 ```sh
-./alif hello.alif
+bin/alif hello.alif
 ```
 
 ```

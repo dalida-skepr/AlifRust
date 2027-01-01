@@ -591,6 +591,7 @@ if [ "$DIST" = "1" ]; then
 	mkdir -p "$PKG/bin" "$PKG/$DIST_LIB_PREFIX"
 	cp "$BIN_A" "$PKG/bin/alif"
 	cp -r "$ROOT/library" "$PKG/${DIST_LIB_PREFIX}library"
+	cp -r "$ROOT/docs" "$PKG/docs"
 	# برنامجان لا واحد: الأول يثبت أن الثنائي بيقلع، والتاني يثبت أن المكتبة القياسية
 	# **اتحمّلت** لا إنها موجودة. الأول لوحده بيمرّ و`library/` غايبة.
 	printf 'اطبع("مرحبا")\n' > "$PKG/hello.alif"

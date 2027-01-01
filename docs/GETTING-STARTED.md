@@ -7,19 +7,24 @@ one directory that ships with it.
 
 ## 1. Unpack the release
 
-Unpack the archive wherever you want. You get two things:
+Unpack the archive wherever you want. You get:
 
 ```
-alif-0.1.0/
-├── alif          the binary
-└── library/      the standard library — required
+alif-<sha>/
+├── bin/
+│   ├── alif      the binary
+│   └── library/  the standard library — required, must sit next to the binary
+├── docs/         this guide, the syntax notes, and eight runnable examples
+├── hello.alif
+├── stdlib.alif
+└── README
 ```
 
 Check that it runs:
 
 ```sh
-cd alif-0.1.0
-./alif -ن
+cd alif-<sha>
+bin/alif -ن
 ```
 
 ```
@@ -28,14 +33,14 @@ alif 0.1.0 [GCC 11.4.0]
 
 ## 2. Run hello
 
-Create `hello.alif` next to the binary:
+Create `hello.alif` next to the binary (or use the one already in the archive):
 
 ```alif
 اطبع("مرحبا بالعالم")
 ```
 
 ```sh
-./alif hello.alif
+bin/alif hello.alif
 ```
 
 ```
@@ -93,7 +98,7 @@ Run it from the `docs/examples/` directory so the relative path resolves:
 
 ```sh
 cd docs/examples
-../../alif 08_file.alif
+../../bin/alif 08_file.alif
 ```
 
 ```
