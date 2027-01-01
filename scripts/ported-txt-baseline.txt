@@ -2,7 +2,6 @@ compiler codegen_call
 compiler is_constantSlice
 compiler shouldApplyTwoElement_sliceOptimization
 eval _alifEval_loadName
-modules posixModule_exec
 objects _alifBytes_decodeEscape
 objects _alifBytes_fromIterator
 objects _alifBytes_fromList
