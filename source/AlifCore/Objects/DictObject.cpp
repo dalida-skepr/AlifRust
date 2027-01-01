@@ -3023,6 +3023,36 @@ AlifTypeObject _alifDictIterItemType_ = { // 5515
 
 
 
+static AlifObject* dictIter_iterNextValue(AlifObject* self) { // مكرّر القيم
+	DictIterObject* di = (DictIterObject*)self;
+	AlifDictObject* d = di->dict;
+
+	if (d == nullptr)
+		return nullptr;
+
+	AlifObject* key{};
+	AlifObject* value{};
+	if (dictIter_iterNextThreadSafe(d, self, &key, &value) < 0)
+		return nullptr;
+	if (value == nullptr)
+		return nullptr;
+	// المساعد بيرجّع مراجع مستعارة (بيحطها في صفوفة بحوزة المكرّر). مكرّر
+	// بايثون لازم يرجّع مرجعًا جديدًا، وإلا الحلقة تحرّر قيمة الفهرس.
+	ALIF_INCREF(value);
+	return value;
+}
+
+AlifTypeObject _alifDictIterValueType_ = { // مكرّر قيم الفهرس
+	.objBase = ALIFVAROBJECT_HEAD_INIT(&_alifTypeType_, 0),
+	.name = "فهرس_تكرار_القيم",
+	.basicSize = sizeof(DictIterObject),
+	/* methods */
+	.getAttro = alifObject_genericGetAttr,
+	.flags = ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_HAVE_GC,
+	.iter = alifObject_selfIter,
+	.iterNext = dictIter_iterNextValue,
+};
+
 AlifTypeObject _alifDictRevIterKeyType_ = { // 5665
 	.objBase = ALIFVAROBJECT_HEAD_INIT(&_alifTypeType_, 0),
 	.name = "فهرس_تكرار_المفاتيح_العكسي",
@@ -3119,14 +3149,48 @@ Done:
 
 
 
+// طول العرض = حجم الفهرس لحظة السؤال. `عناصر()` كان بيقبل التكرار بس ومش بيقبل
+// `طول()`؛ الجدول ده بيدّي الطول للأنواع التلاتة، والعدّ بعد كده يشتغل.
+static AlifSizeT dictView_length(AlifObject* _self) {
+	AlifDictViewObject* dv = (AlifDictViewObject*)_self;
+	if (dv->dict == nullptr)
+		return 0;
+	return ALIFDICT_GET_SIZE(dv->dict);
+}
+
+// الفهرسة مش منطقية لعرض فهرس: الموضع مش مستقر. الرسالة تقول الحل بدل
+// «كائن ليس من نوع نص جزئي» اللي بتوحي إن المشكلة في نوع المفتاح.
+static AlifObject* dictView_item(AlifObject* _self, AlifSizeT _i) {
+	alifErr_format(_alifExcTypeError_,
+		"'%.200s' مش قابلة للفهرسة — استخدم مصفوفة(…)",
+		ALIF_TYPE(_self)->name);
+	return nullptr;
+}
+
+static AlifSequenceMethods _dictViewAsSequence_ = {
+	.length = dictView_length,
+	.item = dictView_item,
+};
+
+// مكرّر المفاتيح: نفس مسار `عناصر()` بالحرف، بنوع مكرّر المفاتيح الموجود أصلًا.
+static AlifObject* dictKeys_iter(AlifObject* _self) {
+	AlifDictViewObject* dv = (AlifDictViewObject*)_self;
+	if (dv->dict == nullptr)
+		return ALIF_NONE;
+	return dictIter_new(dv->dict, &_alifDictIterKeyType_);
+}
+
 AlifTypeObject _alifDictKeysType_ = { // 6300
 	.objBase = ALIFVAROBJECT_HEAD_INIT(&_alifTypeType_, 0),
 	.name = "مفاتيح_فهرس",
 	.basicSize = sizeof(AlifDictViewObject),
 	/* methods */
+	.dealloc = dictView_dealloc,
 	.repr = dictView_repr,
+	.asSequence = &_dictViewAsSequence_,
 	.getAttro = alifObject_genericGetAttr,
 	.flags = ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_HAVE_GC,
+	.iter = dictKeys_iter,
 };
 
 
@@ -3149,7 +3213,7 @@ AlifTypeObject _alifDictItemsType_ = { // 6525
 	/* methods */
 	.dealloc = dictView_dealloc,
 	.repr = dictView_repr,
-	//.asSequence = &_dictItemsAsSequence_,
+	.asSequence = &_dictViewAsSequence_,
 	.getAttro = alifObject_genericGetAttr,
 	.flags = ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_HAVE_GC,
 	.iter = dictItems_iter,
@@ -3160,14 +3224,32 @@ static AlifObject* dict_itemsImpl(AlifDictObject* _self) { // 6564
 }
 
 
+// مكرّر القيم لسه مش مبني: مساعد التكرار بيرجّع مراجع مستعارة والحلقة بتموت
+// (rc=139). الرسالة بتقول البديل بدل ما تسيب `لكل` تدخل مسار الفهرسة.
+static AlifObject* dictValues_iter(AlifObject* _self) {
+	alifErr_setString(_alifExcTypeError_,
+		"'قيم_فهرس' مش قابلة للتكرار بعد — استخدم مصفوفة(ق.قيم())");
+	return nullptr;
+}
+
+static AlifObject* dictValues_iterOld(AlifObject* _self) {
+	AlifDictViewObject* dv = (AlifDictViewObject*)_self;
+	if (dv->dict == nullptr)
+		return ALIF_NONE;
+	return dictIter_new(dv->dict, &_alifDictIterValueType_);
+}
+
 AlifTypeObject _alifDictValuesType_ = { // 6562
 	.objBase = ALIFVAROBJECT_HEAD_INIT(&_alifTypeType_, 0),
 	.name = "قيم_فهرس",
 	.basicSize = sizeof(AlifDictViewObject),
 	/* methods */
+	.dealloc = dictView_dealloc,
 	.repr = dictView_repr,
+	.asSequence = &_dictViewAsSequence_,
 	.getAttro = alifObject_genericGetAttr,
 	.flags = ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_HAVE_GC,
+	.iter = dictValues_iter,
 };
 
 
