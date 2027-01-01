@@ -347,8 +347,26 @@ extern "C" void* alifRustC_eval_namesBase(AlifInterpreterFrame* _frame, long lon
 	return (void*)&ALIFTUPLE_GET_ITEM(names, 0);
 }
 
-extern "C" void* alifRustC_eval_loadName(AlifThread* _thread, AlifInterpreterFrame* _frame, void* _name) {
-	return (void*)_alifEval_loadName(_thread, _frame, (AlifObject*)_name);
+
+// LOAD_NAME: القرار (محلي ← عام ← مدمج) انتقل إلى رست. هذه الجسور الأربعة هي
+// الحدّ الذي بقي في ++C: بحثان في التعيين، وصياغة رسالة خطأ_اسم، ورسالة
+// «اسماء_محلية فارغة». لا قرار في أي منها - كل واحدة تحويل نوع ونداء واحد.
+extern "C" int alifRustC_eval_mappingGetOptional(void* _mapping, void* _name, void** _value) {
+	return alifMapping_getOptionalItem((AlifObject*)_mapping, (AlifObject*)_name, (AlifObject**)_value);
+}
+
+extern "C" int alifRustC_eval_dictGetItemRef(void* _dict, void* _name, void** _value) {
+	return alifDict_getItemRef((AlifObject*)_dict, (AlifObject*)_name, (AlifObject**)_value);
+}
+
+extern "C" void alifRustC_eval_nameError(void* _thread, void* _name) {
+	_alifEval_formatExcCheckArg((AlifThread*)_thread, _alifExcNameError_,
+		"الاسم '%.200s' غير معرف", (AlifObject*)_name);
+}
+
+extern "C" int alifRustC_eval_nullLocalsError(void* _thread) {
+	_alifErr_setString((AlifThread*)_thread, _alifExcSystemError_, "اسماء_محلية فارغة");
+	return -1;
 }
 
 extern "C" int alifRustC_eval_listAppendTakeRef(void* _list, void* _v) {

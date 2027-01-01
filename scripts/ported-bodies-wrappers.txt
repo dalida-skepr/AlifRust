@@ -13,6 +13,10 @@
 #   **المنطق لسه في ++C، والرست غلاف** - لا يُحتسب إنجاز بورت.
 alifStaticType_initBuiltin
 
+# alifEval_frameClearAndPop  (٦ أسطر، AlifEval.cpp)
+#   الجسم: تفريع على `owner` إلى clear_threadFrame أو clear_genFrame ثم إرجاع.
+#   لا قرار فيه: اختيار الدالة حسب خانة موجودة، والمنطق كله في الدالتين.
+#   العدّاد: 318597 نداءً في مشي الكوربس كله (1055 برنامجًا) - غلاف لا بورت.
 # uStr_startsWithImpl / uStr_endsWithImpl (UStrObject.cpp:6950/6955)
 #   الجسم: `return _alifUStr_startsWith(...)` / `_alifUStr_endsWith(...)` — نداء واحد وإرجاع.
 #   المنطق في رست أصلًا (`alifRustUStr_startsWith`/`endsWith`)، فالغلاف تفويض بلا قرار.
