@@ -38,13 +38,19 @@ join "$TMPD/plain" "$TMPD/defs" > "$TMPD/hits" 2>/dev/null || true
 # الأساس = الإصلاح وصل، والخط يجب أن ينزل معه.
 BASE="${PORTED_BODIES_BASELINE:-scripts/ported-bodies-baseline.txt}"
 [ -f "$BASE" ] && grep -v '^#' "$BASE" | grep -v '^[[:space:]]*$' | sort -u > "$TMPD/base" || : > "$TMPD/base"
-cut -d' ' -f1 "$TMPD/hits" | sort -u > "$TMPD/hitnames"
+cut -d' ' -f1 "$TMPD/hits" | sort -u > "$TMPD/hitnames.all"
+# أغلفة مقصودة: الجسم ++C يبقى لأن الرست تناديه. تُطرح من العدّ وتُذكر صريحًا،
+# وإلا صار الحارس يطالب بحذف ما لا يجوز حذفه.
+WRAP="${PORTED_BODIES_WRAPPERS:-scripts/ported-bodies-wrappers.txt}"
+[ -f "$WRAP" ] && grep -v '^#' "$WRAP" | grep -v '^[[:space:]]*$' | sort -u > "$TMPD/wrap" || : > "$TMPD/wrap"
+comm -23 "$TMPD/hitnames.all" "$TMPD/wrap" > "$TMPD/hitnames"
+wrappers=$(comm -12 "$TMPD/hitnames.all" "$TMPD/wrap" | grep -c '' || true)
 new=$(comm -23 "$TMPD/hitnames" "$TMPD/base" | grep -c '' || true)
 gone=$(comm -13 "$TMPD/hitnames" "$TMPD/base" | grep -c '' || true)
 count=$(grep -c '' "$TMPD/hitnames" || true)
 total=$(grep -c '' "$TMPD/plain" || true)
 base=$(grep -c '' "$TMPD/base" || true)
-echo "ported-bodies: $count من $total اسمًا منقولة نقلًا عاديًا لا يزال جسم ++C لها معرَّفًا (خط الأساس $base)"
+echo "ported-bodies: $count من $total اسمًا منقولة نقلًا عاديًا لا يزال جسم ++C لها معرَّفًا (خط الأساس $base، أغلفة مقصودة $wrappers)"
 fail=0
 if [ "$new" -gt 0 ]; then
 	echo "ported-bodies: FAIL - أسماء جديدة لها جسمان:" >&2
