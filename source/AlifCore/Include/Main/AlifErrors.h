@@ -81,6 +81,8 @@ ALIFEXCAPI_DATA(AlifObject*) _alifExcSystemError_; // 112
 ALIFEXCAPI_DATA(AlifObject*) _alifExcSystemExit_; // 113
 ALIFEXCAPI_DATA(AlifObject*) _alifExcTypeError_; // 114
 
+ALIFEXCAPI_DATA(AlifObject*) _alifExcUnicodeError_; // 116
+
 ALIFEXCAPI_DATA(AlifObject*) _alifExcUnicodeEncodeError_; // 117
 
 ALIFEXCAPI_DATA(AlifObject*) _alifExcValueError_; // 120

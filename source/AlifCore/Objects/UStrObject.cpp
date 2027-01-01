@@ -2627,15 +2627,33 @@ AlifIntT uStrDecode_callErrorHandlerWriter(
 	const char* newInptr{};
 
 	if (*_errorHandler == nullptr) {
-		//*_errorHandler = alifCodec_lookupError(_errors); //* todo
-		if (*_errorHandler == nullptr)
+		/* اسم معالج مجهول: خطأ_قيمة، لا خطأ_ترميز — التمييز بين «اسم غلط»
+		   و«بايت غير صالح» هو الفرق بين خطأ في الاستخدام وخطأ في البيانات. */
+		if (alif_getErrorHandler(_errors) == AlifErrorHandler_::Alif_Error_Unknown) {
+			alifErr_format(_alifExcValueError_, "اسم معالج أخطاء غير معروف: '%s'",
+				_errors != nullptr ? _errors : "");
 			goto onError;
+		}
+		//*_errorHandler = alifCodec_lookupError(_errors); //* todo
+		if (*_errorHandler == nullptr) {
+			/* `make_decodeException` معطّل في الأصل، والرجوع بلا استثناء كان
+			   يخلّي المستدعي يرفع خطأ_نظام «قام بالإرجاع بدون ضبط خطأ».
+			   نرفع هنا خطأ_ترميز صريحًا: الفشل فشل فكّ ترميز لا عيب داخلي. */
+			alifErr_format(_alifExcUnicodeError_,
+				"لا يمكن فكّ ترميز '%s': %s (الموضع %zd)",
+				_encoding, _reason, *_startinpos);
+			goto onError;
+		}
 	}
 
 	//make_decodeException(_exceptionObject, _encoding, *_input,
 	//	*_inend - *_input, *_startinpos, *_endinpos, _reason); //* todo
-	if (*_exceptionObject == nullptr)
+	if (*_exceptionObject == nullptr) {
+		alifErr_format(_alifExcUnicodeError_,
+			"لا يمكن فكّ ترميز '%s': %s (الموضع %zd)",
+			_encoding, _reason, *_startinpos);
 		goto onError;
+	}
 
 	resTuple = alifObject_callOneArg(*_errorHandler, *_exceptionObject);
 	if (resTuple == nullptr)
