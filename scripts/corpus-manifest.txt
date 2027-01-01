@@ -460,6 +460,8 @@ tests/conformance/err03_args.alif
 tests/conformance/err04_kwargs.alif
 tests/conformance/err05_none_attr.alif
 tests/conformance/err06_index_type.alif
+tests/conformance/evalGlobal01_paths.alif
+tests/conformance/evalName01_resolution_paths.alif
 tests/conformance/exc01_order.alif
 tests/conformance/exc01_types.alif
 tests/conformance/exc02_reraise.alif
