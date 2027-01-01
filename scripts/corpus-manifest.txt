@@ -423,6 +423,7 @@ tests/conformance/cont37_return_paths.alif
 tests/conformance/cont38_decorators.alif
 tests/conformance/cont39_kwonly_defaults.alif
 tests/conformance/cont40_compare_chain.alif
+tests/conformance/cont41_call_check.alif
 tests/conformance/conv01_str_int.alif
 tests/conformance/conv02_float_parse.alif
 tests/conformance/crash01_plus_types.alif

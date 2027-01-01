@@ -8,6 +8,7 @@ mod codegen_return;
 mod codegen_decorators;
 mod codegen_kwdefaults;
 mod codegen_compare_chain;
+mod codegen_callcheck;
 use core::ffi::c_void;
 
 pub type AlifIntT = i32;

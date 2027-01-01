@@ -3641,30 +3641,17 @@ static AlifTypeObject* infer_type(ExprTy _e) {
 
 
 
-static AlifIntT check_caller(AlifCompiler* _c, ExprTy _e) {
-	switch (_e->type) {
-	case ExprK_::ConstantK:
-	case ExprK_::TupleK:
-	case ExprK_::ListK:
-	case ExprK_::ListCompK:
-	case ExprK_::DictK:
-	case ExprK_::DictCompK:
-	case ExprK_::SetK:
-	case ExprK_::SetCompK:
-	case ExprK_::GeneratorExprK:
-	case ExprK_::JoinStrK:
-	case ExprK_::FormattedValK: {
-		Location loc = LOC(_e);
-		//return _alifCompiler_warn(_c, loc, "'%.200s' object is not callable; "
-		//	"perhaps you missed a comma?",
-		//	infer_type(_e)->name);
-		return -1; //* alif
-	}
-	default:
-		return SUCCESS;
-	}
+// رست: جسم `check_caller` في rust-port/compiler/src/codegen_callcheck.rs.
+// الجسور في rust-port/compiler/bridges_codegen.cpp: الأنواع كلها عامة، فما فيش حاجة
+// داخلية في وحدة التصريف دي.
+extern "C" {
+AlifIntT alifRustCodegen_checkCaller(AlifCompiler*, ExprTy);
 }
 
+
+static AlifIntT check_caller(AlifCompiler* _c, ExprTy _e) {
+	return alifRustCodegen_checkCaller(_c, _e);
+}
 
 static AlifIntT check_subScripter(AlifCompiler* _c, ExprTy _e) {
 	AlifObject* v{};

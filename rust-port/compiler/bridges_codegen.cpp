@@ -17,3 +17,25 @@ extern "C" {
 	ExprTy alifRustC_codegen_sliceUpper(ExprTy _e) { return _e->V.slice.upper; }
 	ExprTy alifRustC_codegen_sliceStep(ExprTy _e) { return _e->V.slice.step; }
 }
+
+// جسور `check_caller`: مجموعة الأنواع المرفوضة بتتسأل من ++C كجدول، فالـenum ما بيتنسخش
+// في رست. الترتيب هنا لازم يقابل `REJECTED` في codegen_callcheck.rs.
+extern "C" {
+	void alifRustC_codegen_callcheckTable(AlifIntT* _out) {
+		_out[0] = (AlifIntT)ExprK_::ConstantK;
+		_out[1] = (AlifIntT)ExprK_::TupleK;
+		_out[2] = (AlifIntT)ExprK_::ListK;
+		_out[3] = (AlifIntT)ExprK_::ListCompK;
+		_out[4] = (AlifIntT)ExprK_::DictK;
+		_out[5] = (AlifIntT)ExprK_::DictCompK;
+		_out[6] = (AlifIntT)ExprK_::SetK;
+		_out[7] = (AlifIntT)ExprK_::SetCompK;
+		_out[8] = (AlifIntT)ExprK_::GeneratorExprK;
+		_out[9] = (AlifIntT)ExprK_::JoinStrK;
+		_out[10] = (AlifIntT)ExprK_::FormattedValK;
+	}
+
+	AlifIntT alifRustC_codegen_callcheckType(ExprTy _e) {
+		return (AlifIntT)_e->type;
+	}
+}

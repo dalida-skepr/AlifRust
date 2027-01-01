@@ -5,3 +5,4 @@ codegen_decorators
 codegen_applyDecorators
 codegen_kwOnlyDefaults
 codegen_compare
+check_caller
