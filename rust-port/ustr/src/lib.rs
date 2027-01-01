@@ -4660,3 +4660,117 @@ pub unsafe extern "C" fn alifRustUStr_asLatin1String(unicode: P, errors: *const 
     }
     alifRustC_ustrEncodeUcs1(unicode, errors)
 }
+
+// ---- نقل `alifUStr_decodeASCII` (`UStrObject.cpp:4384`) ----
+//
+// بايتات ASCII → نص. مسار سريع `ascii_decode`، ثم حلقة على البايتات غير الآسكية
+// بأنماط الخطأ الثلاثة (replace / surrogateescape / ignore) ومعالج المستخدم.
+const ASCII_MSG: &[u8] = "الرمز ليس في المدى(128)\0".as_bytes();
+const ASCII_ENC: &[u8] = "ascii\0".as_bytes();
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_decodeASCIIEntry(
+    s_in: *const c_char,
+    size: i64,
+    errors: *const c_char,
+) -> P {
+    if size == 0 {
+        return alifRustC_ustrEmpty();
+    }
+    if size == 1 && *(s_in as *const u8) < 128 {
+        return alifRustC_ustrLatin1Char(*(s_in as *const u8));
+    }
+    let starts = s_in;
+    let end = s_in.add(size as usize);
+    let u = alifRustC_ustrNew(size, 127);
+    if u.is_null() {
+        return null_mut();
+    }
+    let outpos = alifRustUStr_asciiDecode(
+        s_in as *const u8,
+        end as *const u8,
+        alifRustC_ustr1ByteData(u) as *mut u8,
+    );
+    if outpos == size {
+        return u;
+    }
+
+    let mut wbuf = [0u64; WRITER_BUF_QWORDS];
+    let w = wbuf.as_mut_ptr() as *mut u8;
+    let o = writer_offsets();
+    alifRustC_ustrWriterInitWithBuffer(w as *mut c_void, u);
+    *wp::<i64>(w, o.pos) = outpos;
+
+    let mut p = s_in.add(outpos as usize);
+    let mut eh: i32 = 0;
+    let mut error_handler_obj: *mut c_void = null_mut();
+    let mut exc: *mut c_void = null_mut();
+    let mut failed = false;
+
+    while (p as usize) < (end as usize) {
+        let c = *(p as *const u8) as u32;
+        if c < 128 {
+            if alifRustUStr_writerWriteChar(w as *mut c_void, c) < 0 {
+                failed = true;
+                break;
+            }
+            p = p.add(1);
+            continue;
+        }
+        if eh == 0 {
+            eh = alifRustC_ustrGetErrorHandler(errors);
+        }
+        match eh {
+            /* Replace | SurrogateEscape */
+            3 | 2 => {
+                if alifRustC_ustrWriterPrepareKind(w as *mut c_void, 2) < 0 {
+                    failed = true;
+                    break;
+                }
+                let out = if eh == 3 { 0xfffd } else { c + 0xdc00 };
+                if alifRustUStr_writerWriteChar(w as *mut c_void, out) < 0 {
+                    failed = true;
+                    break;
+                }
+                p = p.add(1);
+            }
+            /* Ignore */
+            4 => {
+                p = p.add(1);
+            }
+            _ => {
+                let mut starts_v = starts;
+                let mut end_v = end;
+                let mut start_in_pos: i64 = p as i64 - starts as i64;
+                let mut end_in_pos: i64 = start_in_pos + 1;
+                if alifRustC_ustrDecodeCallErrorHandlerWriter(
+                    errors,
+                    &mut error_handler_obj,
+                    ASCII_ENC.as_ptr() as *const c_char,
+                    ASCII_MSG.as_ptr() as *const c_char,
+                    &mut starts_v,
+                    &mut end_v,
+                    &mut start_in_pos,
+                    &mut end_in_pos,
+                    &mut exc,
+                    &mut p,
+                    w as *mut c_void,
+                ) != 0
+                {
+                    failed = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    if failed {
+        alifRustC_ustrWriterDealloc(w as *mut c_void);
+        alifRustC_xdecref(error_handler_obj as P);
+        alifRustC_xdecref(exc as P);
+        return null_mut();
+    }
+    alifRustC_xdecref(error_handler_obj as P);
+    alifRustC_xdecref(exc as P);
+    alifRustC_ustrWriterFinish(w as *mut c_void) as P
+}
