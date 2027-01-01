@@ -47,6 +47,15 @@
     <ClCompile Include="..\rust-port\runtime\bridges.cpp">
       <ObjectFileName>$(IntDir)rust_rust-port_runtime_bridges.obj</ObjectFileName>
     </ClCompile>
+    <ClCompile Include="..\rust-port\compiler\bridges_codegen.cpp">
+      <!-- Every crate has a bridges.cpp and they all default to the same
+           bridges.obj in one IntDir: with /MP they collide. One object name
+           per file, derived from its path. -->
+      <ObjectFileName>$(IntDir)rust_compiler_bridges_codegen.obj</ObjectFileName>
+    </ClCompile>
+    <ClCompile Include="..\rust-port\dtoa\bridges.cpp">
+      <ObjectFileName>$(IntDir)rust_dtoa_bridges.obj</ObjectFileName>
+    </ClCompile>
     <!-- The modules family is NOT the Rust crate on Windows: see
          scripts/known_platform_gaps.txt, entry windows-modules. The C++
          module layer (source/Modules/*.cpp) is what runs there. -->
