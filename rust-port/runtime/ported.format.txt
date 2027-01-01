@@ -4,3 +4,4 @@
 scan_keywords
 _alifArg_checkPositional
 _alifArg_unpackKeywords
+_alifOS_getOpt
