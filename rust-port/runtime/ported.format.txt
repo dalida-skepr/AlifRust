@@ -1,7 +1,7 @@
 # أسماء ++C التي نقلها كرْت runtime إلى رست **واختتفى جسم ++C لها** (عدّاد البورت).
-# `find_keyword` لسه في `ported-decisions.format.txt`: فيه قرار باقٍ (`ALIF_NEWREF` في ++C).
 # `_alifArg_checkPositional` و`scan_keywords`: الجسم مسفوح، والقرار كله في رست (شيم تفويض).
 scan_keywords
 _alifArg_checkPositional
 _alifArg_unpackKeywords
 _alifOS_getOpt
+find_keyword
