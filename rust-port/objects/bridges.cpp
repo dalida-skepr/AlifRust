@@ -1186,3 +1186,17 @@ extern "C" {
 	void* alifRustC_objects_threadGet(void) { return (void*)alifThread_get(); }
 	void* alifRustC_objects_keyErrorObj(void) { return (void*)_alifExcKeyError_; }
 }
+
+// ===== نقل _alifErr_setHandledException و _alifErr_chainStackItem و _alifErr_chainExceptions1 =====
+extern "C" {
+	void* alifRustC_objects_errOccurredThread(void* _thread) {
+		return (void*)_alifErr_occurred((AlifThread*)_thread);
+	}
+	void* alifRustC_objects_excInfoValue(void* _thread) {
+		return (void*)((AlifThread*)_thread)->excInfo->excValue;
+	}
+	// ضبط خام بلا عدّ مراجع: العدّ يتعمل في رست عشان ترتيب XSETREF/XNEWREF يفضل مرئي.
+	void alifRustC_objects_setExcInfoValue(void* _thread, void* _v) {
+		((AlifThread*)_thread)->excInfo->excValue = (AlifObject*)_v;
+	}
+}
