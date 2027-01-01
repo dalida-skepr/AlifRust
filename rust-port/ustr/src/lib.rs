@@ -4156,3 +4156,63 @@ pub unsafe extern "C" fn alifRustUStr_iterNextOwned(seqField: *mut P, indexField
     }
     alifRustC_ustrChar(c as u32)
 }
+
+/// `ascii_decode` (`UStrObject.cpp:2739`): ينسخ البادئة الآسكية من `start` إلى `dest`
+/// ويرجّع عدد البايتات المنسوخة. مسار سريع بكلمة (٨ بايت) عند محاذاة المؤشرين،
+/// وإلا مسح بايتًا بايتًا مع تخطٍّ كلميّ عندما تصبح `p` محاذاة، ثم `memcpy` للبادئة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_asciiDecode(
+    start: *const u8,
+    end: *const u8,
+    dest: *mut u8,
+) -> i64 {
+    const MASK: u64 = 0x8080_8080_8080_8080;
+    const W: usize = 8;
+    let mut p = start;
+    if (p as usize) % W == 0 && (dest as usize) % W == 0 {
+        let mut q = dest;
+        let mut pp = p;
+        while (pp as usize) + W <= end as usize {
+            let value = core::ptr::read_unaligned(pp as *const u64);
+            if value & MASK != 0 {
+                break;
+            }
+            core::ptr::write_unaligned(q as *mut u64, value);
+            pp = pp.add(W);
+            q = q.add(W);
+        }
+        p = pp;
+        while (p as usize) < end as usize {
+            if *p & 0x80 != 0 {
+                break;
+            }
+            *q = *p;
+            q = q.add(1);
+            p = p.add(1);
+        }
+        return (p as i64) - (start as i64);
+    }
+    while (p as usize) < end as usize {
+        if (p as usize) % W == 0 {
+            let mut pp = p;
+            while (pp as usize) + W <= end as usize {
+                let value = core::ptr::read_unaligned(pp as *const u64);
+                if value & MASK != 0 {
+                    break;
+                }
+                pp = pp.add(W);
+            }
+            p = pp;
+            if pp as usize == end as usize {
+                break;
+            }
+        }
+        if *p & 0x80 != 0 {
+            break;
+        }
+        p = p.add(1);
+    }
+    let n = (p as i64) - (start as i64);
+    core::ptr::copy_nonoverlapping(start, dest, n as usize);
+    n
+}

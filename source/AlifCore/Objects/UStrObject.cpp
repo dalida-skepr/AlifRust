@@ -2736,50 +2736,13 @@ AlifObject* alifUStr_decodeUTF8(const char* _str,
 #endif
 
 
-static AlifSizeT ascii_decode(const char* _start, const char* _end, AlifUCS1* _dest) { // 4972
-	const char* p = _start;
+extern "C" int64_t alifRustUStr_asciiDecode(const uint8_t*, const uint8_t*, uint8_t*);
 
-#if SIZEOF_SIZE_T <= SIZEOF_VOID_P
-	if (ALIF_IS_ALIGNED(p, ALIGNOF_SIZE_T)
-		and ALIF_IS_ALIGNED(_dest, ALIGNOF_SIZE_T)) {
-		const char* _p = p;
-		AlifUCS1* q = _dest;
-		while (_p + SIZEOF_SIZE_T <= _end) {
-			size_t value = *(const size_t*)_p;
-			if (value & ASCII_CHAR_MASK)
-				break;
-			*((size_t*)q) = value;
-			_p += SIZEOF_SIZE_T;
-			q += SIZEOF_SIZE_T;
-		}
-		p = _p;
-		while (p < _end) {
-			if ((unsigned char)*p & 0x80)
-				break;
-			*q++ = *p++;
-		}
-		return p - _start;
-	}
-#endif
-	while (p < _end) {
-		if (ALIF_IS_ALIGNED(p, ALIGNOF_SIZE_T)) {
-			const char* _p = p;
-			while (_p + SIZEOF_SIZE_T <= _end) {
-				AlifUSizeT value = *(const AlifUSizeT*)_p;
-				if (value & ASCII_CHAR_MASK)
-					break;
-				_p += SIZEOF_SIZE_T;
-			}
-			p = _p;
-			if (_p == _end)
-				break;
-		}
-		if ((unsigned char)*p & 0x80)
-			break;
-		++p;
-	}
-	memcpy(_dest, _start, p - _start);
-	return p - _start;
+/* الجسم في رست (`rust-port/ustr/src/lib.rs`): نقل المسار الساخن مع الحفاظ على
+   مسار المحاذاة الكلميّ نفسه. الغلاف باقٍ ليبقى الاسم والنداءات كما هي. */
+static AlifSizeT ascii_decode(const char* _start, const char* _end, AlifUCS1* _dest) { // 4972
+	return (AlifSizeT)alifRustUStr_asciiDecode((const uint8_t*)_start,
+		(const uint8_t*)_end, (uint8_t*)_dest);
 }
 
 static AlifIntT unicode_decodeUTF8Impl(AlifUStrWriter* writer, const char* starts,
