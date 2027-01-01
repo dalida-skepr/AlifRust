@@ -49,6 +49,40 @@ for o in $(find linuxBuild/build/obj -name '*.o' 2>/dev/null); do
 	done
 done
 
+# كائنات الجسور خارج `build/obj`: `rust-port/<crate>/bridges.o` كائن ++C يُبنى في
+# مكانه لا في `build/obj`، فكان يخرج من كل فحص. الحالة التي أنشأت هذا القسم: رابط
+# `--stage=2` سقط بـ`undefined reference to _alifTuple_resize` من `bridges.o` تاريخه
+# أقدم من نقل الدالة - والرمز **موجود في المصدر**. المطارد يروح يدوّر في الكود بدل
+# الكائن، ويضيّع نافذة. القاعدة: كل `.o` في الشجرة يُقاس، لا `.o` داخل مجلد واحد.
+for o in $(find rust-port -name '*.o' 2>/dev/null); do
+	d="${o%.o}.d"
+	src="${o%.o}.cpp"
+	if [ -f "$d" ]; then
+		compared=$((compared+1))
+		deps=$(sed -e ':a' -e '/\\$/N; s/\\\n/ /; ta' "$d" | sed -e 's/^[^:]*:[[:space:]]*//')
+		for p in $deps; do
+			case "$p" in
+				/*) f="$p" ;;
+				*)  f="$(dirname "$o")/$p" ;;
+			esac
+			[ -f "$f" ] || continue
+			if [ "$o" -ot "$f" ]; then
+				echo "stale-objects: $o أقدم من $f" >&2
+				stale=$((stale+1))
+			fi
+		done
+	elif [ -f "$src" ]; then
+		compared=$((compared+1))
+		if [ "$o" -ot "$src" ]; then
+			echo "stale-objects: $o أقدم من $src" >&2
+			stale=$((stale+1))
+		fi
+	else
+		echo "stale-objects: $o بلا مصدر ولا تبعيات - لا يُقاس" >&2
+		nodeps=$((nodeps+1))
+	fi
+done
+
 # أرشيفات رست: `.a` أقدم من أي `.rs` أو `Cargo.toml` في حزمته = أرشيف من شجرة أخرى.
 # `make` لا يعيد بناء الحزمة دائمًا (cargo يقرر بنفسه)، فحارس الكائنات وحده لا يرى هذا.
 # الأرشيف الذي يدخل الربط هو `target/<profile>/lib*.a` وحده. أرشيفات `target/*/deps/`
