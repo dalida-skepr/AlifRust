@@ -21,7 +21,9 @@ cd "$ROOT" || exit 2
 BASE="scripts/duplicate-symbols-baseline.txt"
 
 OBJS=$(ls linuxBuild/build/obj/*/*.o linuxBuild/build/obj/*/*/*.o linuxBuild/build/*.o 2>/dev/null)
-LIBS=$(ls rust-port/*/*.o rust-port/*/target/release/*.a 2>/dev/null)
+# `rust-port/all` كرْتة تجميع: أرشيفها يحوي نسخًا من رموز كل الكرْتات، فمقارنته
+# بأرشيفاتها الأم تُنتج "تكرارًا" في كل رمز بحكم التصميم. لا يُربط في الشجرة، فيُستثنى.
+LIBS=$(ls rust-port/*/*.o rust-port/*/target/release/*.a 2>/dev/null | grep -v '^rust-port/all/')
 [ -n "$OBJS$LIBS" ] || { echo "duplicate-symbols: لا كائنات - البناء أولًا" >&2; exit 2; }
 
 # shellcheck disable=SC2086
