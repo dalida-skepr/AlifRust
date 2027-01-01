@@ -225,3 +225,38 @@ pub unsafe extern "C" fn alifRustObjects_setUpdateIterableLockHeld(
     alifRustC_objects_decref(it);
     0
 }
+
+// ---- set_updateLocal ----------------------------------------------------------
+//
+// The dispatch behind `مميزة(س)` and `س.تحديث(...)`: another set merges, an exact dict
+// contributes its keys, anything else is iterated. Only the first two take the lock,
+// and they take it on the *other* object — the target is already held by the caller.
+// The iterable path takes no lock at all, exactly as the C++ left it.
+
+extern "C" {
+    fn alifRustC_objects_anySetCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_dictCheckExact(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_setLockBegin(storage: *mut c_void, o: *mut c_void);
+    fn alifRustC_objects_setLockEnd(storage: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setUpdateLocal(
+    so: *mut c_void,
+    other: *mut c_void,
+) -> AlifIntT {
+    let mut cs = [0usize; 2];
+    let csPtr = cs.as_mut_ptr() as *mut c_void;
+    if alifRustC_objects_anySetCheck(other) != 0 {
+        alifRustC_objects_setLockBegin(csPtr, other);
+        let rv = alifRustObjects_setMergeLockHeld(so, other);
+        alifRustC_objects_setLockEnd(csPtr);
+        return rv;
+    } else if alifRustC_objects_dictCheckExact(other) != 0 {
+        alifRustC_objects_setLockBegin(csPtr, other);
+        let rv = alifRustObjects_setUpdateDictLockHeld(so, other);
+        alifRustC_objects_setLockEnd(csPtr);
+        return rv;
+    }
+    alifRustObjects_setUpdateIterableLockHeld(so, other)
+}

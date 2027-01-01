@@ -36,6 +36,7 @@ extern "C" {
 	AlifIntT alifRustObjects_setUpdateIterableLockHeld(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_setIterNext(AlifObject*);
 	AlifIntT alifRustObjects_setAddKey(AlifSetObject*, AlifObject*);
+	AlifIntT alifRustObjects_setUpdateLocal(AlifObject*, AlifObject*);
 }
 
 
@@ -318,23 +319,6 @@ static AlifIntT setUpdate_lockHeld(AlifSetObject* _so, AlifObject* _other) { // 
 }
 
 // set_update for a `_so` that is only visible to the current thread
-static AlifIntT set_updateLocal(AlifSetObject* _so, AlifObject* _other) { // 999
-	if (ALIFANYSET_CHECK(_other)) {
-		AlifIntT rv_{};
-		ALIF_BEGIN_CRITICAL_SECTION(_other);
-		rv_ = setMerge_lockHeld(_so, _other);
-		ALIF_END_CRITICAL_SECTION();
-		return rv_;
-	}
-	else if (ALIFDICT_CHECKEXACT(_other)) {
-		AlifIntT rv_{};
-		ALIF_BEGIN_CRITICAL_SECTION(_other);
-		rv_ = setUpdateDict_lockHeld(_so, _other);
-		ALIF_END_CRITICAL_SECTION();
-		return rv_;
-	}
-	return setUpdateIterable_lockHeld(_so, _other);
-}
 
 
 static AlifIntT set_updateInternal(AlifSetObject* _so, AlifObject* _other) { // 1019
@@ -381,7 +365,7 @@ static AlifObject* make_newSet(AlifTypeObject* _type, AlifObject* _iterable) { /
 	so_->weakRefList = nullptr;
 
 	if (_iterable != nullptr) {
-		if (set_updateLocal(so_, _iterable)) {
+		if (alifRustObjects_setUpdateLocal((AlifObject*)so_, _iterable)) {
 			ALIF_DECREF(so_);
 			return nullptr;
 		}
@@ -729,6 +713,8 @@ extern "C" AlifIntT _alifSet_resizeForRust(AlifSetObject* _so, AlifSizeT _minUse
 
 // جسور مكرّر المجموعة: تخطيط SetIterObject والقسم الحرج يبقيان هنا.
 extern "C" {
+	AlifIntT alifRustC_objects_anySetCheck(AlifObject* _o) { return ALIFANYSET_CHECK(_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_dictCheckExact(AlifObject* _o) { return ALIFDICT_CHECKEXACT(_o) ? 1 : 0; }
 	AlifObject* alifRustC_objects_setIterGetSet(AlifObject* _si) { return (AlifObject*)((SetIterObject*)_si)->set; }
 	void alifRustC_objects_setIterSetSet(AlifObject* _si, AlifObject* _so) { ((SetIterObject*)_si)->set = (AlifSetObject*)_so; }
 	AlifSizeT alifRustC_objects_setIterGetUsed(AlifObject* _si) { return alifAtomic_loadSize(&((SetIterObject*)_si)->used); }
