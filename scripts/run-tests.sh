@@ -113,6 +113,16 @@ if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-stale-objects.sh ]; then
     fi
 fi
 
+# الأجسام لا الـrelocations: `switch-bypass` يعدّ النداءات المعلنة، والطيّ inline
+# يخفيها، فيصير "أخضر" بلا معنى. هذا الحارس يسأل السؤال الصحيح لكل اسم في
+# `ported.txt`: هل لا يزال لجسم ++C وجود؟ الفشل على الجديد فقط، وخط الأساس يُقصّ.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-bodies.sh ]; then
+    if ! sh scripts/check-ported-bodies.sh; then
+        echo "[gate] FAIL: ported-bodies guard" >&2
+        exit 1
+    fi
+fi
+
 # ملف رست موجود ولا يصرّفه `lib.rs` = إضافة صامتة. التعارض يوقف الدمج، أما الملف
 # الجديد فيدخل الشجرة بلا أن يراه شيء. والملف غير المتتبَّع أسوأ: يقيس مسار على كود
 # ليس في التسليم.

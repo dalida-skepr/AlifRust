@@ -1,0 +1,63 @@
+#!/bin/sh
+# حارس: كل اسم مكتوب في ported.txt كنقل عادي يجب ألا يبقى لجسم ++C وجود.
+#
+# الحارس الآخر (switch-bypass) يعدّ relocations، والطيّ inline يخفيه: النداء يُطوى
+# وقت التصريف، فتصير نسخة من جسم ++C داخل الكود بلا أي relocation تشاور على `_cpp`.
+# فيبقى "أخضر" بلا معنى. هذا الحارس يقيس الحقيقة التي تهم: كم اسم له جسمان.
+#
+# القاعدة من switch_prep: `override:` تعني أن الرمز ما يكونش موجودًا في الكائن أصلًا.
+# فالاسم المكتوب نقلًا عاديًا وباقٍ له `_cpp` في كائن = جسم ++C حيّ.
+set -u
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 2
+cd "$ROOT" || exit 2
+
+PORTED="${1:-rust-port/types/ported.txt}"
+BUILD="${2:-linuxBuild/build}"
+[ -f "$PORTED" ] || { echo "ported-bodies: لا يوجد $PORTED" >&2; exit 2; }
+[ -d "$BUILD" ] || { echo "ported-bodies: لا يوجد $BUILD - ابنِ أولًا" >&2; exit 2; }
+
+TMPD=$(mktemp -d) || exit 2
+trap 'rm -rf "$TMPD"' EXIT INT TERM
+
+grep -v '^#' "$PORTED" | grep -v '^override:' | grep -v '^[[:space:]]*$' | sort -u > "$TMPD/plain"
+
+find "$BUILD" -name '*.o' > "$TMPD/objs"
+[ -s "$TMPD/objs" ] || { echo "ported-bodies: لا كائنات في $BUILD - ابنِ أولًا" >&2; exit 2; }
+
+# shellcheck disable=SC2046
+# صيغة `nm -A`: `file:addr type name` - بلا مسافة بعد النقطتين، فالحقل الأول ملف:عنوان.
+nm --defined-only -A $(cat "$TMPD/objs") 2>/dev/null \
+	| awk '$2 ~ /^[TtWw]$/ && $3 ~ /_cpp$/ {print $3, $1}' \
+	| sed 's/_cpp / /' \
+	| sort -u > "$TMPD/defs"
+
+# أسماء نقلها عادي ولسه جسم ++C بتاعها معرَّف في كائن.
+join "$TMPD/plain" "$TMPD/defs" > "$TMPD/hits" 2>/dev/null || true
+# خط الأساس: أسماء معلومة بأن لها جسمين اليوم. الفشل على **الجديد** فقط، وإلا صار
+# الحارس عقبة تُعطَّل بدل أن تكون حاجزًا. وخط الأساس يُقصّ: اسم اختفى جسمه من خط
+# الأساس = الإصلاح وصل، والخط يجب أن ينزل معه.
+BASE="${PORTED_BODIES_BASELINE:-scripts/ported-bodies-baseline.txt}"
+[ -f "$BASE" ] && grep -v '^#' "$BASE" | grep -v '^[[:space:]]*$' | sort -u > "$TMPD/base" || : > "$TMPD/base"
+cut -d' ' -f1 "$TMPD/hits" | sort -u > "$TMPD/hitnames"
+new=$(comm -23 "$TMPD/hitnames" "$TMPD/base" | grep -c '' || true)
+gone=$(comm -13 "$TMPD/hitnames" "$TMPD/base" | grep -c '' || true)
+count=$(grep -c '' "$TMPD/hitnames" || true)
+total=$(grep -c '' "$TMPD/plain" || true)
+base=$(grep -c '' "$TMPD/base" || true)
+echo "ported-bodies: $count من $total اسمًا منقولة نقلًا عاديًا لا يزال جسم ++C لها معرَّفًا (خط الأساس $base)"
+fail=0
+if [ "$new" -gt 0 ]; then
+	echo "ported-bodies: FAIL - أسماء جديدة لها جسمان:" >&2
+	comm -23 "$TMPD/hitnames" "$TMPD/base" | sed 's/^/  /' >&2
+	fail=1
+fi
+if [ "$gone" -gt 0 ]; then
+	echo "ported-bodies: FAIL - أسماء في خط الأساس لم يبق لها جسم ++C - أنزل الخط:" >&2
+	comm -13 "$TMPD/hitnames" "$TMPD/base" | sed 's/^/  /' >&2
+	fail=1
+fi
+if [ "$fail" -eq 1 ]; then
+	echo "  fix: احذف جسم ++C، ثم انقل الاسم إلى override: في $PORTED" >&2
+	exit 1
+fi
+echo "ported-bodies: OK - لا اسم جديد منقول نقلًا عاديًا له جسم ++C معرَّف"

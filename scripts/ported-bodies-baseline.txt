@@ -1,0 +1,6 @@
+# أسماء منقولة نقلًا عاديًا ولا يزال جسم ++C لها معرَّفًا - خط أساس يُقصّ لا يُمدّ.
+# كل اسم هنا دين مكتوب، ويخرج من هذا الملف في نفس الكوميت الذي يحذف جسمه ++C.
+_alifType_lookupRef
+alifStaticType_initBuiltin
+alifType_genericNew
+alifType_isSubType
