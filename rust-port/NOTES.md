@@ -8968,3 +8968,9 @@ _alif_dgStrToDouble تعديل nd0 · format_floatInternal (يُصرَّف ول�
 | `get_integer` · `is_alignmentToken` · `is_signElement` | FormatterUStr.cpp:27-73 | حُجبت، البصمة 04d1ec6b قبل/بعد |
 | `format_stringInternal` (96 سطرًا) | FormatterUStr.cpp:677 | حُجب، البصمة 87e1b28a قبل/بعد |
 | `_alifLong_formatAdvancedWriter` جسم ++C (150 سطرًا) | FormatterUStr.cpp:1373-1469 | محجوب أصلاً بـ`#ifndef ALIF_RUST_RUNTIME`؛ الحيّ سطر 1526 → `alifRustFormat_longWriter` → `formatspec.rs` |
+
+## `_alifArg_checkPositional` (GetArgs.cpp:2087) — منقولة إلى رست
+
+- **فحص التمثيل**: تخريب `alifArg_unpackTuple` (سطر 2144) بـ`return 0;` كأول سطر في الجسم — قطع الدالة من أولها. البصمة **87e1b28a → e9d4e59c**، والشرائح 3 و5: **129/129 و128/128 ساقطة، صفر ناجح** ⇒ كل الكوربس بيمرّ من هنا. أقوى إثبات تمثيل في الحارة.
+- **البورت**: حلقة `va_arg` في `unpack_stack` **تبقى في ++C** (رست مايقراش `va_list`)، والقرار فقط انتقل: `alifRustArgs_checkPositional` في `rust-port/runtime/src/args.rs`، والجسم ++C بقى استدعاء جسر (5 أسطر).
+- **بعد البورت**: سطر الحارس `guard - binary 8455360 bytes`، البصمة `f3b255ad` (عن 87e1b28a). البوابة: الشرائح 3/5/1/2/4/6/7 = 129/131/129/130/130/130/130، **0 فاشل**.
