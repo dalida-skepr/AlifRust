@@ -29,6 +29,7 @@ pub struct StarEtc {
 extern "C" {
     fn alifRustP_astMemMalloc(size: i64, astMem: *mut c_void) -> *mut c_void;
     fn alifRustP_newExprSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
+    fn alifRustP_newGenericSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
     fn alifRustP_dummyName(p: *mut AlifParser) -> *mut c_void;
     fn alifRustP_seqExtractStarExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void;
     fn alifRustP_seqDeleteStarExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void;
@@ -152,4 +153,40 @@ pub unsafe extern "C" fn alifRustParser_collectCallSeqs(
 
     alifRustAST_call(alifRustP_dummyName(p), args, keywords,
                      lineNo, colOffset, endLineNo, endColOffset, astMem)
+}
+
+/// `alifParserEngine_joinSequences` (`ActionHelpers.cpp:274`): لصق تسلسلين في تسلسل
+/// عام واحد. الباب من اللغة: `f(*أ، ب=2)` - قاعدة `وسيط_مفتاحي_او_نجمة+ "," ...+`
+/// في `AlifParser.cpp:2129`، وأيضًا تركيب قوائم الوسائط في `make_arguments`.
+///
+/// الإثبات (prs-06): تخريب يُسقط المجموعة الثانية أسقط شواهد النداء المفتاحي بالاسم.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_joinSequences(
+    p: *mut AlifParser,
+    a: *mut c_void,
+    b: *mut c_void,
+) -> *mut c_void {
+    let firstLen = if a.is_null() { 0 } else { (*(a as *const AsdlExprSeq)).size };
+    let secondLen = if b.is_null() { 0 } else { (*(b as *const AsdlExprSeq)).size };
+    let newSeq = alifRustP_newGenericSeq(firstLen + secondLen, (*p).astMem);
+    if newSeq.is_null() {
+        return core::ptr::null_mut();
+    }
+    let dst = &mut (*(newSeq as *mut AsdlExprSeq)).typed as *mut [*mut c_void; 1] as *mut *mut c_void;
+    let srcA = a as *const AsdlExprSeq;
+    let srcB = b as *const AsdlExprSeq;
+    let mut k = 0usize;
+    let mut i = 0i64;
+    while i < firstLen {
+        *dst.add(k) = *(*srcA).elements.add(i as usize);
+        k += 1;
+        i += 1;
+    }
+    i = 0;
+    while i < secondLen {
+        *dst.add(k) = *(*srcB).elements.add(i as usize);
+        k += 1;
+        i += 1;
+    }
+    newSeq
 }
