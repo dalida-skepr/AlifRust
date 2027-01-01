@@ -88,3 +88,65 @@ pub unsafe extern "C" fn _alifTuple_resize(
     alifRustC_objects_tupleTrack(sv);
     0
 }
+
+// ---- tuple_newImpl / tuple_subTypeNew ------------------------------------------
+//
+// Two constructors, one decision each. `tuple_newImpl` sends a non-exact type to the
+// subclass path, an empty call to the borrowed empty singleton, and everything else to
+// `alifSequence_tuple`. `tuple_subTypeNew` then builds the subclass instance by copying
+// the plain tuple's slots one new reference at a time — the tuple it copies from is a
+// temporary and is released, and the new object is tracked only if the allocator left
+// it untracked.
+
+extern "C" {
+    fn alifRustC_objects_tupleType() -> *mut c_void;
+    fn alifRustC_objects_sequenceTuple(x: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_isEmptyTupleSingleton(t: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_typeAlloc(tp: *mut c_void, n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_tupleSlot(t: *mut c_void, i: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_tupleSetSlot(t: *mut c_void, i: AlifSizeT, v: *mut c_void);
+    fn alifRustC_objects_newref(o: *mut c_void) -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleNewImpl(
+    tp: *mut c_void,
+    iterable: *mut c_void,
+) -> *mut c_void {
+    if tp != alifRustC_objects_tupleType() {
+        return alifRustObjects_tupleSubTypeNew(tp, iterable);
+    }
+    if iterable.is_null() {
+        return alifRustC_objects_tupleEmpty();
+    }
+    alifRustC_objects_sequenceTuple(iterable)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleSubTypeNew(
+    tp: *mut c_void,
+    iterable: *mut c_void,
+) -> *mut c_void {
+    let tmp = alifRustObjects_tupleNewImpl(alifRustC_objects_tupleType(), iterable);
+    if tmp.is_null() {
+        return core::ptr::null_mut();
+    }
+    let n = alifRustC_objects_tupleSize(tmp);
+    let newobj = alifRustC_objects_typeAlloc(tp, n);
+    if newobj.is_null() {
+        alifRustC_objects_decref(tmp);
+        return core::ptr::null_mut();
+    }
+    let mut i: AlifSizeT = 0;
+    while i < n {
+        let item = alifRustC_objects_tupleSlot(tmp, i);
+        alifRustC_objects_tupleSetSlot(newobj, i, alifRustC_objects_newref(item));
+        i += 1;
+    }
+    alifRustC_objects_decref(tmp);
+
+    if alifRustC_objects_tupleIsTracked(newobj) == 0 {
+        alifRustC_objects_tupleTrack(newobj);
+    }
+    newobj
+}
