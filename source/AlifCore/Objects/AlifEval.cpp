@@ -233,6 +233,7 @@ typedef void (*AlifEvalRustHookFn)(void);
 static AlifEvalRustHookFn alifEval_rustHook = nullptr;
 
 extern "C" int alifRustEval_initializeLocalsDefaults(AlifThread*, void*, void*, long, long, long);
+extern "C" int alifRustEval_initializeLocalsVarArgs(void*, void*, void*, long, long, long);
 extern "C" void alifEval_setRustHook(AlifEvalRustHookFn _fn) {
 	alifEval_rustHook = _fn;
 }
@@ -676,24 +677,10 @@ static AlifIntT initialize_locals(AlifThread* _thread, AlifFunctionObject* _func
 		_localsPlus[j] = _args[j];
 	}
 
-	if (co->flags & CO_VARARGS) {
-		AlifObject* u = nullptr;
-		if (_argCount == n) {
-			u = (AlifObject*)&ALIF_SINGLETON(tupleEmpty);
-		}
-		else {
-			u = _alifTuple_fromStackRefSteal(_args + n, _argCount - n);
-		}
-		if (u == nullptr) {
-			goto fail_post_positional;
-		}
-		_localsPlus[totalArgs] = ALIFSTACKREF_FROMALIFOBJECTSTEAL(u);
-	}
-	else if (_argCount > n) {
-		/* Too many positional args. Error is reported later */
-		for (j = n; j < _argCount; j++) {
-			ALIFSTACKREF_CLOSE(_args[j]);
-		}
+	/* المرحلة ٣ (*args): القرار في رست؛ الخطأ والعدّ في ++C عبر الجسور. */
+	if (alifRustEval_initializeLocalsVarArgs(co, _localsPlus, (void*)_args,
+			_argCount, n, totalArgs) != 0) {
+		goto fail_post_positional;
 	}
 
 	/* Handle keyword arguments */

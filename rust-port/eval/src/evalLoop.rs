@@ -95,6 +95,11 @@ extern "C" {
         defcount: i64,
     );
     fn alifRustC_eval_copyDefaultAt(func: *mut c_void, localsPlus: *mut c_void, m: i64, i: i64);
+    fn alifRustC_eval_isVarArgs(co: *mut c_void) -> i32;
+    fn alifRustC_eval_tupleEmptySingleton() -> *mut c_void;
+    fn alifRustC_eval_buildTupleAt(args: *mut c_void, offset: i64, n: i64) -> *mut c_void;
+    fn alifRustC_eval_setStackRefAt(localsPlus: *mut c_void, idx: i64, bits: usize);
+    fn alifRustC_eval_closeStackRefAt(args: *mut c_void, idx: i64);
     fn alifRustC_eval_recursionCounterAddr(t: *mut c_void) -> *mut i32;
     fn alifRustC_eval_namesBase(f: *mut AlifInterpreterFrame, len: *mut i64) -> *mut *mut c_void;
     fn alifRustC_eval_checkExceptStarTypeValid(t: *mut c_void, ty: *mut c_void) -> i32;
@@ -933,6 +938,38 @@ pub unsafe extern "C" fn alifRustEval_initializeLocalsDefaults(
                 alifRustC_eval_copyDefaultAt(func, localsPlus, m, i);
             }
             i += 1;
+        }
+    }
+    0
+}
+
+/// المرحلة ٣ من `initialize_locals`: `*args`. القرار هنا، والعدّ والتقليم في ++C
+/// عبر الجسور: tuple من الزيادة، أو `tupleEmpty` لما مفيش زيادة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustEval_initializeLocalsVarArgs(
+    co: *mut c_void,
+    localsPlus: *mut c_void,
+    args: *mut c_void,
+    argCount: i64,
+    n: i64,
+    totalArgs: i64,
+) -> i32 {
+    if alifRustC_eval_isVarArgs(co) != 0 {
+        let u = if argCount == n {
+            alifRustC_eval_tupleEmptySingleton()
+        } else {
+            alifRustC_eval_buildTupleAt(args, n, argCount - n)
+        };
+        if u.is_null() {
+            return -1;
+        }
+        alifRustC_eval_setStackRefAt(localsPlus, totalArgs, alifRustC_eval_refFromSteal(u));
+    } else if argCount > n {
+        // زيادة موضعية بلا `*args`: الخطأ يتأجل، والمراجع الزيادة تتقفل هنا.
+        let mut j = n;
+        while j < argCount {
+            alifRustC_eval_closeStackRefAt(args, j);
+            j += 1;
         }
     }
     0

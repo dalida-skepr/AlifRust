@@ -1478,3 +1478,24 @@ extern "C" void alifRustC_eval_copyDefaultAt(void* _func, void* _localsPlus, lon
 	((AlifStackRef*)_localsPlus)[_m + _i] =
 		ALIFSTACKREF_FROMALIFOBJECTNEW(ALIFTUPLE_GET_ITEM(f->defaults, _i));
 }
+
+// المرحلة ٣ من `initialize_locals`: `*args`.
+extern "C" int alifRustC_eval_isVarArgs(void* _co) {
+	return (((AlifCodeObject*)_co)->flags & CO_VARARGS) ? 1 : 0;
+}
+
+extern "C" void* alifRustC_eval_tupleEmptySingleton() {
+	return (void*)&ALIF_SINGLETON(tupleEmpty);
+}
+
+extern "C" void* alifRustC_eval_buildTupleAt(void* _args, long _offset, long _n) {
+	return (void*)_alifTuple_fromStackRefSteal((AlifStackRef*)_args + _offset, (AlifSizeT)_n);
+}
+
+extern "C" void alifRustC_eval_setStackRefAt(void* _localsPlus, long _idx, size_t _bits) {
+	((AlifStackRef*)_localsPlus)[_idx].bits = (uintptr_t)_bits;
+}
+
+extern "C" void alifRustC_eval_closeStackRefAt(void* _args, long _idx) {
+	ALIFSTACKREF_CLOSE(((AlifStackRef*)_args)[_idx]);
+}
