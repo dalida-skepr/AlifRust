@@ -1131,3 +1131,8 @@ extern "C" {
 		alifErr_setString(_alifExcTypeError_, "نظام التتبع العكسي يجب أن يكون من نوع تتبع_عكسي او عدم");
 	}
 }
+
+// ---- tuple: the hash needs the element hash ----------------------------------
+extern "C" {
+	AlifHashT alifRustC_objects_hash(AlifObject* _o) { return alifObject_hash(_o); }
+}

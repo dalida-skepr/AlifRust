@@ -4074,3 +4074,46 @@ pub unsafe extern "C" fn alifRustObjects_errRestore(
     alifRustC_objects_errSetRaisedException(thread, v);
     alifRustC_objects_decref(ty);
 }
+
+// ---- tuple_hash ---------------------------------------------------------------
+//
+// The constants are the reference's, including the 64-bit primes and the 31-bit
+// rotate: the hash value feeds dict and set ordering, so any deviation shows up as a
+// different iteration order rather than a wrong answer. `(AlifUHashT)-1` from a failed
+// element hash is `u64::MAX` here, and the length is mixed in the same way so that
+// `hash(())` keeps its historical value.
+
+const ALIFHASH_XXPRIME_1: u64 = 11400714785074694791;
+const ALIFHASH_XXPRIME_2: u64 = 14029467366897019727;
+const ALIFHASH_XXPRIME_5: u64 = 2870177450012600261;
+
+fn xxrotate(x: u64) -> u64 {
+    (x << 31) | (x >> 33)
+}
+
+extern "C" {
+    fn alifRustC_objects_hash(o: *mut c_void) -> i64;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleHash(op: *mut c_void) -> i64 {
+    let len = alifRustC_objects_tupleSize(op);
+    let mut acc: u64 = ALIFHASH_XXPRIME_5;
+    let mut i: AlifSizeT = 0;
+    while i < len {
+        let item = alifRustC_objects_tupleSlot(op, i);
+        let lane = alifRustC_objects_hash(item) as u64;
+        if lane == u64::MAX {
+            return -1;
+        }
+        acc = acc.wrapping_add(lane.wrapping_mul(ALIFHASH_XXPRIME_2));
+        acc = xxrotate(acc);
+        acc = acc.wrapping_mul(ALIFHASH_XXPRIME_1);
+        i += 1;
+    }
+    acc = acc.wrapping_add((len as u64) ^ (ALIFHASH_XXPRIME_5 ^ 3527539u64));
+    if acc == u64::MAX {
+        return 1546275796;
+    }
+    acc as i64
+}
