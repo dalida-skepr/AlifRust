@@ -237,3 +237,22 @@ pub unsafe extern "C" fn alifRustArgs_unpackKeywords(
     }
     buf as *const P
 }
+
+extern "C" {
+    fn alifRustC_argsNewRef(o: P) -> P;
+}
+
+/// `find_keyword` (`GetArgs.cpp:2048`): البحث في رست، **والملكية تُطلب** من ++C بجسر
+/// (`ALIF_NEWREF`) — مفيش نسخة ملكية في رست.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustArgs_findKeywordOwned(
+    kwnames: P,
+    kwstack: *const P,
+    key: P,
+) -> P {
+    let i = alifRustArgs_findKeyword(kwnames, key);
+    if i < 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_argsNewRef(*kwstack.offset(i as isize))
+}

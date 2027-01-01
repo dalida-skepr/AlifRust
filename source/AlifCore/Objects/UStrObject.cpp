@@ -1034,7 +1034,7 @@ static AlifObject* get_latin1Char(AlifUCS1 _ch) { // 1867
 	return LATIN1(_ch);
 }
 
-static AlifObject* uStr_char(AlifUCS4 _ch) { // 1874
+AlifObject* uStr_char(AlifUCS4 _ch) { // 1874
 	/* المنطق في رست: أقل من ٢٥٦، ونوع التمثيل، وأي خانة تُكتب. مُبرهن بتخريب
 	   النوع ١ (get_latin1Char(_ch+1)) الذي أسقط ٣٢ برنامجًا قبل النقل. */
 	return alifRustUStr_char(_ch);
@@ -6631,20 +6631,12 @@ static void uStrIter_dealloc(UStrIterObject* _it) { // 15752
 
 extern "C" int64_t alifRustUStr_iterNext(AlifObject*, int64_t*);
 
-static AlifObject* UStrIter_next(UStrIterObject* it) { // 15767
-	/* القرار في رست (`rust-port/ustr/src/lib.rs`)؛ الحرف والتحرير هنا. */
-	AlifObject* seq = it->itSeq;
-	if (seq == nullptr)
-		return nullptr;
-	int64_t index = (int64_t)it->itIndex;
-	int64_t chr = alifRustUStr_iterNext(seq, &index);
-	it->itIndex = (AlifSizeT)index;
-	if (chr < 0) {
-		it->itSeq = nullptr;
-		ALIF_DECREF(seq);
-		return nullptr;
-	}
-	return uStr_char((AlifUCS4)chr);
+extern "C" void* alifRustUStr_iterNextOwned(void**, int64_t*);
+
+static AlifObject* UStrIter_next(UStrIterObject* it) { // 6675
+	/* القرار والملكية في رست (`alifRustUStr_iterNextOwned`): يقرأ الحرف، يقدّم الفهرس،
+	   وعند النهاية يصفّر `itSeq` **ويطلب تحرير المرجع** من ++C بجسر — الملكية تُطلب لا تُنسخ. */
+	return (AlifObject*)alifRustUStr_iterNextOwned((void**)&it->itSeq, (int64_t*)&it->itIndex);
 }
 
 

@@ -4137,3 +4137,22 @@ pub unsafe extern "C" fn alif_ustr_as_kind(
         _ => core::ptr::null_mut(),
     }
 }
+
+extern "C" {
+    fn alifRustC_ustrChar(ch: u32) -> P;
+}
+
+/// `UStrIter_next` (`UStrObject.cpp:6675`): القرار كله هنا — قراءة الحرف وتقديم الفهرس،
+/// وعند النهاية تصفير `itSeq` **وطلب تحرير المرجع** من ++C. الحقول تُقرأ وتُكتب عبر
+/// مؤشرات إلى بنية ++C (وصول لا نسخة)، فما فيش نسخة ظل للملكية في رست.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_iterNextOwned(seqField: *mut P, indexField: *mut i64) -> P {
+    let seq = *seqField;
+    let c = alifRustUStr_iterNext(seq, indexField);
+    if c < 0 {
+        *seqField = core::ptr::null_mut();
+        alifRustC_ustrDecRef(seq);
+        return core::ptr::null_mut();
+    }
+    alifRustC_ustrChar(c as u32)
+}

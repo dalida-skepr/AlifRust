@@ -693,3 +693,6 @@ AlifObject* find_keyword(AlifObject*, AlifObject* const*, AlifObject*);
 extern "C" void* alifRustC_argsFindKeyword(void* _kwnames, void* const* _kwstack, void* _key) {
 	return (void*)find_keyword((AlifObject*)_kwnames, (AlifObject* const*)_kwstack, (AlifObject*)_key);
 }
+
+/* زيادة مرجع يملكه ++C بناءً على طلب رست (الملكية تُطلب لا تُنسخ). */
+extern "C" void* alifRustC_argsNewRef(void* _o) { return (void*)ALIF_NEWREF((AlifObject*)_o); }
