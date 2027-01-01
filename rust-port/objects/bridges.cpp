@@ -1111,3 +1111,23 @@ extern "C" {
 		return (void*)_alifObject_materializeManagedDict((AlifObject*)_o);
 	}
 }
+
+// ===== نقل _alifErr_restore =====
+// `alifRustC_objects_errCreateException` تُعرَّف في Errors.cpp نفسه، لأن
+// `_alifErr_createException` static هناك ولا يُرى من هذه الوحدة.
+
+extern "C" {
+	void alifRustC_objects_errSetRaisedException(void* _thread, void* _v) {
+		_alifErr_setRaisedException((AlifThread*)_thread, (AlifObject*)_v);
+	}
+	AlifIntT alifRustC_objects_tracebackCheck(void* _o) { return ALIFTRACEBACK_CHECK((AlifObject*)_o) ? 1 : 0; }
+	// `alifRustC_objects_errSetString` موجود أصلًا في bridges_numeric.cpp - لا نكرره.
+	void* alifRustC_objects_noneObj(void) { return (void*)ALIF_NONE; }
+	void* alifRustC_objects_excTraceback(void* _o) { return (void*)((AlifBaseExceptionObject*)_o)->traceback; }
+	void alifRustC_objects_setExcTraceback(void* _o, void* _tb) {
+		((AlifBaseExceptionObject*)_o)->traceback = (AlifObject*)_tb;
+	}
+	void alifRustC_objects_typeErrorMessage(void) {
+		alifErr_setString(_alifExcTypeError_, "نظام التتبع العكسي يجب أن يكون من نوع تتبع_عكسي او عدم");
+	}
+}
