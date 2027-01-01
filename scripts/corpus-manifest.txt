@@ -394,6 +394,8 @@ tests/conformance/ar03_concat.alif
 tests/conformance/ar04_iter.alif
 tests/conformance/ar05_mixed.alif
 tests/conformance/ar06_marks.alif
+tests/conformance/asc01_ascii_decode.alif
+tests/conformance/asc02_ascii_ignore.alif
 tests/conformance/base_guard.alif
 tests/conformance/bi01_minmax.alif
 tests/conformance/bi03_enumerate_pair.alif
