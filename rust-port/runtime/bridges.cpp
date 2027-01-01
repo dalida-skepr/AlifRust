@@ -633,3 +633,8 @@ extern "C" int32_t alifRustC_argsUStrEqual(void* _a, void* _b) {
 
 /* زيادة مرجع من رست (بديل `ALIF_NEWREF` حين ينتقل الجسم إلى رست). */
 extern "C" void alifRustC_argsIncref(void* _o) { ALIF_INCREF((AlifObject*)_o); }
+
+/* رفع خطأ نظام من رست (رسالة `scan_keywords` انتقلت مع الجسم). */
+extern "C" void alifRustC_argsSetSystemError(const char* _msg) {
+	alifErr_setString(_alifExcSystemError_, _msg);
+}

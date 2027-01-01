@@ -5,3 +5,4 @@
 #   يُصدَّر من رست بـ`#[export_name]` (زيادة المرجع في رست). الشاهد: الشريحة 5 كاملة.
 _alifArg_checkPositional
 find_keyword
+scan_keywords
