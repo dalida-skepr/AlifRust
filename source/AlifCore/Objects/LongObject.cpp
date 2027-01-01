@@ -1718,19 +1718,14 @@ unsigned char _alifLongDigitValue_[256] = { // 2527
 };
 
 
-/* `long_fromBinaryBase` انتقلت إلى Rust: `alifRustLongArith_longFromBinaryBase` في
-   `long_arith.rs`. الشواهد: صحيح("ff", 16) = 255، صحيح("0b1010", 2) = 10، صحيح("777", 8) = 511. */
-extern "C" AlifIntT alifRustLongArith_longFromBinaryBase(const char* _start, const char* _end,
-	AlifSizeT _digits, AlifIntT _base, void** _res);
+/* `long_fromBinaryBase` انتقلت إلى Rust بالكامل: `alifRustLongArith_longFromBinaryBase` في
+   `long_arith.rs`، و`alifRustLongArith_longFromStringBase` يناديها هناك مباشرةً. الشوّاظ الذي
+   كان هنا صار بلا مستدعٍ في ++C فحُذف - الجسم الرستي هو المستعمل.
+   الشواهد: صحيح("ff", 16) = 255، صحيح("0b1010", 2) = 10، صحيح("777", 8) = 511. */
 
 /* جسر قراءة جدول قيم الأرقام: الجدول في ++C ولا يُنسخ في رست. */
 extern "C" AlifIntT alifRustC_objects_digitValue(AlifIntT _ch) {
 	return (AlifIntT)_alifLongDigitValue_[ALIF_CHARMASK(_ch)];
-}
-
-static AlifIntT long_fromBinaryBase(const char* _start,
-	const char* _end, AlifSizeT _digits, AlifIntT _base, AlifLongObject** _res) { // 2559
-	return alifRustLongArith_longFromBinaryBase(_start, _end, _digits, _base, (void**)_res);
 }
 
 
@@ -1767,15 +1762,10 @@ static AlifIntT alifLong_intFromString(const char* _start,
 #endif /* WITH_ALIFLONG_MODULE */
 
 
-/* `long_fromNonBinaryBase` انتقلت إلى Rust: `alifRustLongArith_longFromNonBinaryBase` في
-   `long_arith.rs`. الشواهد: صحيح("z" * 40, 36)، صحيح("123456789012345678901234567890")، صحيح("1_000"). */
-extern "C" AlifIntT alifRustLongArith_longFromNonBinaryBase(const char* _start, const char* _end,
-	AlifSizeT _digits, AlifIntT _base, void** _res);
-
-static AlifIntT long_fromNonBinaryBase(const char* _start,
-	const char* _end, AlifSizeT _digits, AlifIntT _base, AlifLongObject** _res) { // 2749
-	return alifRustLongArith_longFromNonBinaryBase(_start, _end, _digits, _base, (void**)_res);
-}
+/* `long_fromNonBinaryBase` انتقلت إلى Rust بالكامل: `alifRustLongArith_longFromNonBinaryBase`
+   في `long_arith.rs`، و`alifRustLongArith_longFromStringBase` يناديها هناك مباشرةً. الشوّاظ
+   الذي كان هنا صار بلا مستدعٍ في ++C فحُذف.
+   الشواهد: صحيح("z" * 40, 36)، صحيح("123456789012345678901234567890")، صحيح("1_000"). */
 
 /* `long_fromStringBase` انتقلت إلى Rust: `alifRustLongArith_longFromStringBase` في
    `long_arith.rs`. الشواهد: صحيح("ff", 16) = 255، صحيح("1_000") = 1000، والرفض
