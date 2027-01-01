@@ -27,7 +27,10 @@ fi
 
 tmpd=$(mktemp -d); trap 'rm -rf "$tmpd"' EXIT
 
-for f in $files; do cp "$root/$f" "$tmpd/$(basename "$f").committed"; done
+# `cp -p` في الحفظ والاسترجاع: الاسترجاع العادي يقدّم وقت الملف، فيصير الأرشيف
+# المبني من الملف أقدم من مصدره، ويرفضه حارس التقادم في البناء التالي. الحارس
+# الذي يجعل الشجرة تبدو قديمة بعد أن يفحصها يجعل نفسه عقبة.
+for f in $files; do cp -p "$root/$f" "$tmpd/$(basename "$f").committed"; done
 python3 "$gen" >/dev/null 2>"$tmpd/gen.err" || { echo "FAIL: المولِّد فشل - وليس هذا نتيجة" >&2; cat "$tmpd/gen.err" >&2; exit 2; }
 diffs=0
 for f in $files; do
@@ -38,7 +41,7 @@ for f in $files; do
 		echo "  $f: $n سطرًا مختلفًا عن المرتكب"
 		diff "$tmpd/$b.committed" "$root/$f" | grep '^[<>]' | head -4 | sed 's/^/    /'
 	fi
-	cp "$tmpd/$b.committed" "$root/$f"   # أعد المرتكب كما كان
+	cp -p "$tmpd/$b.committed" "$root/$f"   # أعد المرتكب كما كان، بوقته
 done
 # وبعد الاسترجاع: الشجرة تعود نضيفة. لو ما رجعتش، الاسترجاع نفسه فشل، وأي رقم
 # بعد كده مقيس على ملف مولَّد لا على المرتكب.
