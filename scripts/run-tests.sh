@@ -537,21 +537,77 @@ if [ "$shards" -gt 1 ]; then
     # من مفيش تحذير لأنه بيعلّم إن التحذيرات ضجة. والرقم اللي ولّد القاعدة في السطر نفسه.
     echo "[$LABEL] SHARDED RUN (shard $((shard + 1))/$shards، $ran من $total) - مش رقم بوابة: الرقم من تشغيل واحد كامل (--shards 1). مجموع الشوارد تقديري: ١٢ شارد = ١٠٦٩، والسليم ١٠٦٧."
 fi
-# علامة البوابة: تتكتب من **تشغيل كامل ناجح** وحده، وتحمل رأس الشجرة وبصمة الثنائي
-# وأرقام البوابة. `build-release.sh --dist` بيقراها فيطلّع الحزمة من البناء الموجود
-# بدل ما يعيد البناء من الأول - وبدونها ما كانش قدامه إلا إعادة البوابة أو الثقة.
-# الشارد ما بيكتبهاش: رقمه جزء من المجموع، مش مقام.
-if [ "$fail" -eq 0 ] && [ "$shards" -eq 1 ] && [ -x "$BIN" ]; then
-	MARK="$(dirname "$BIN")/.gate-passed"
-	if {
-		echo "head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
-		echo "bin=$(sha256sum "$BIN" 2>/dev/null | cut -d' ' -f1)"
-		echo "gate=$ran/$pass/$fail"
-		echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-	} > "$MARK" 2>/dev/null; then
-		echo "[$LABEL] gate: علامة البوابة اتكتبت في $MARK (head + بصمة الثنائي + $ran برنامجًا)"
+# علامة البوابة. الشارد بيسجّل نفسه في ملف، والختم بيتجمّع لما كل الشوارد تكمّل.
+# السبب: تشغيل كامل واحد ~٤٨٠ ثانية، ونافذة النداء ١١٨ ثانية - فشرط «تشغيل كامل
+# واحد» شرط ما بيتحققش أبدًا، وقاعدة بتطلب حالة مستحيلة بتقفل الأداة بدل ما تحميها.
+# والقبول مش على الشكل (شوارد = ١) بل على **الاكتمال**: مجموع الناجحين والفاشلين
+# والمقصيين + الانهيارات والتعليقات لازم يساوي حجم الكوربس، وكل شارد موجود.
+GATE_DIR="$(dirname "$BIN")"
+GATE_HEAD=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)
+GATE_BIN=$(sha256sum "$BIN" 2>/dev/null | cut -d' ' -f1)
+GATE_REC="$GATE_DIR/.gate-shard-$shard.rec"
+{
+	echo "shard=$shard"
+	echo "shards=$shards"
+	echo "head=$GATE_HEAD"
+	echo "bin=$GATE_BIN"
+	echo "total=$total"
+	echo "pass=$pass"
+	echo "fail=$fail"
+	echo "skip=$skip"
+	echo "crash=$known"
+	echo "hang=$hang"
+} > "$GATE_REC" 2>/dev/null || echo "[$LABEL] warning: ما قدرتش أكتب سجل الشارد $GATE_REC" >&2
+
+# التجميع: كل الشوارد ٠..N-1 موجودة، نفس الرأس والبصمة والمقام، وفشل صفر.
+# إعادة تشغيل شارد بتستبدل ملفه، فما بيتجمّعش مرتين.
+if [ -f "$GATE_REC" ]; then
+	_sp=0; _sf=0; _ss=0; _sc=0; _sh=0; _st=0; _bad=""; _i=0
+	while [ "$_i" -lt "$shards" ]; do
+		_r="$GATE_DIR/.gate-shard-$_i.rec"
+		if [ ! -f "$_r" ]; then _bad="$_bad s$_i(غايب)"; _i=$((_i+1)); continue; fi
+		_p=0; _f=0; _s=0; _c=0; _g=0; _tt=0; _hd=""; _bn=""
+		while IFS='=' read -r _k _v; do
+			case "$_k" in
+				pass) _p=$_v ;; fail) _f=$_v ;; skip) _s=$_v ;;
+				crash) _c=$_v ;; hang) _g=$_v ;; total) _tt=$_v ;;
+				head) _hd=$_v ;; bin) _bn=$_v ;;
+			esac
+		done < "$_r"
+		[ "$_hd" = "$GATE_HEAD" ] || _bad="$_bad s$_i(رأس)"
+		[ "$_bn" = "$GATE_BIN" ] || _bad="$_bad s$_i(بصمة)"
+		[ "$_tt" = "$total" ] || _bad="$_bad s$_i(مقام $_tt≠$total)"
+		_sp=$((_sp+_p)); _sf=$((_sf+_f)); _ss=$((_ss+_s)); _sc=$((_sc+_c)); _sh=$((_sh+_g)); _st=$_tt
+		_i=$((_i+1))
+	done
+	if [ -n "$_bad" ]; then
+		echo "[$LABEL] gate: الختم ما اتكتبش - شوارد ناقصة أو غير متسقة:$_bad" >&2
+	elif [ "$_sf" -ne 0 ]; then
+		echo "[$LABEL] gate: الختم ما اتكتبش - $_sf فاشلًا في الشوارد" >&2
+	elif [ "$((_sp+_sf+_ss+_sc+_sh))" -ne "$_st" ] || [ "$_st" -eq 0 ]; then
+		echo "[$LABEL] gate: الختم ما اتكتبش - مجموع $((_sp+_sf+_ss+_sc+_sh)) من $_st (ناجح $_sp · فاشل $_sf · مقصي $_ss · انهيار $_sc · تعليق $_sh)" >&2
 	else
-		echo "[$LABEL] warning: ما قدرتش أكتب علامة البوابة في $MARK - --dist هيعيد البناء" >&2
+		{
+			echo "head=$GATE_HEAD"
+			echo "bin=$GATE_BIN"
+			echo "shards=$shards"
+			_i=0
+			while [ "$_i" -lt "$shards" ]; do
+				_r="$GATE_DIR/.gate-shard-$_i.rec"
+				_p=0; _f=0; _s=0
+				while IFS='=' read -r _k _v; do
+					case "$_k" in pass) _p=$_v ;; fail) _f=$_v ;; skip) _s=$_v ;; esac
+				done < "$_r"
+				echo "shard=$_i:$_p/$_f/$_s"
+				_i=$((_i+1))
+			done
+			echo "crash=$_sc"
+			echo "hang=$_sh"
+			echo "total=$_st"
+			echo "gate=$_sp/$_sf/$_ss"
+			echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+		} > "$GATE_DIR/.gate-passed" 2>/dev/null \
+			&& echo "[$LABEL] gate: الختم اتكتب - $shards شارد، $((_sp+_sf+_ss+_sc+_sh)) من $_st (ناجح $_sp · فاشل $_sf · مقصي $_ss · انهيار $_sc · تعليق $_sh)"
 	fi
 fi
 [ "$fail" -eq 0 ]

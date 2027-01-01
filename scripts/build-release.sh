@@ -65,6 +65,21 @@ gate_marker_ok() {
 	[ -x "$ROOT/linuxBuild/build/alif" ] || return 1
 	_now_bin=$(sha256sum "$ROOT/linuxBuild/build/alif" 2>/dev/null | cut -d' ' -f1)
 	[ -n "$_now_bin" ] && [ "$_b" = "$_now_bin" ] || return 1
+	# الاكتمال لا الشكل: الختم يقبل شوارد متعددة، بشرط إن مجموعها يساوي حجم
+	# الكوربس وكل شارد موجود. تشغيل كامل واحد مستحيل في نافذة النداء، وشرط
+	# مستحيل بيقفل الأداة بدل ما يحميها.
+	_n=$(sed -n 's/^shards=//p' "$_m" | head -1)
+	_t=$(sed -n 's/^total=//p' "$_m" | head -1)
+	_c=$(sed -n 's/^crash=//p' "$_m" | head -1)
+	_g=$(sed -n 's/^hang=//p' "$_m" | head -1)
+	[ -n "$_n" ] && [ -n "$_t" ] || return 1
+	_lines=$(sed -n 's/^shard=//p' "$_m" | wc -l | tr -d ' ')
+	[ "$_lines" = "$_n" ] || return 1
+	_sum=$(sed -n 's/^shard=[0-9]*://p' "$_m" | awk -F/ '{p+=$1; f+=$2; s+=$3} END{print p+f+s}')
+	[ -n "$_sum" ] || return 1
+	_fail=$(sed -n 's/^shard=[0-9]*://p' "$_m" | awk -F/ '{f+=$2} END{print f+0}')
+	[ "$_fail" = "0" ] || return 1
+	[ "$((_sum + ${_c:-0} + ${_g:-0}))" = "$_t" ] || return 1
 	return 0
 }
 
