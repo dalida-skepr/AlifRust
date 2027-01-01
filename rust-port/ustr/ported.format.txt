@@ -2,3 +2,4 @@
 # `uStr_subScript`: الجسم أُزيل من UStrObject.cpp، و`_uStrAsMapping_` يشاور على
 # `alifRustUStr_subScript` مباشرة. الشواهد: 74_unicode_slice، objslic15_types، objslic23_concatenated.
 uStr_subScript
+uStr_asKind
