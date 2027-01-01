@@ -233,15 +233,15 @@ if [ -x build/freezemodule ] || [ -x linuxBuild/build/freezemodule ]; then
 fi
 
 # قبل المجموعة لا بعدها: تأكيد سلبي لا يمكن أن يفشل يجعل كل ما بعده أقل صدقًا،
-# وتكلفة الفحص تنفيذ سكربت واحد. يقرأ tests/conformance/*.alif بنفسه.
+# وتكلفة الفحص تنفيذ سكربت واحد. يقرأ tests/conformance/*.alif tests/builtins/*.alif بنفسه.
 # الفحص مستقل عن الشريحة، وتكلفته على قرص مشغول (٣٧-١٠٠ ثانية) أكبر من كلفة شريحة
 # كاملة من البرامج: ثمانية شرائح كانت تدفعها ثماني مرات ولا تقيس برنامجًا واحدًا.
 # يُشغَّل مرة واحدة (الشريحة 0) ويُختم ببصمة الشجرة، وباقي الشرائح تقرأ الختم.
 # المفتاح على الكوربس لا على HEAD: كل commit وثائق كان يُبطل الختم فيدفع الفحص من جديد.
-NEG_KEY=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C md5sum | md5sum | cut -c1-16)
+NEG_KEY=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif tests/builtins/*.alif 2>/dev/null | LC_ALL=C md5sum | md5sum | cut -c1-16)
 # git بطيء أو مقفول يرجع فراغًا، فالختم كان يصير "nohead" ولا يُقرأ: الفحص يعيد نفسه
 # في كل شريحة ويتحوّل إلى تكلفة ثابتة تُدفع ثماني مرات. البديل عدّاد ملفات لا git.
-[ -n "$NEG_KEY" ] || NEG_KEY="nofiles-$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C wc -l)"
+[ -n "$NEG_KEY" ] || NEG_KEY="nofiles-$(ls tests/*.alif examples/*.alif tests/conformance/*.alif tests/builtins/*.alif 2>/dev/null | LC_ALL=C wc -l)"
 NEG_MARK="${TMPDIR:-/tmp}/alif-negcheck.$NEG_KEY.ok"
 # لا استثناء للشريحة 0: كان `[ "$shard" = "0" ] ||` بيفرض الفحص على كل شوط أول،
 # فالشريحة 0 بتدفع ٣٩-١٠٠ ثانية في كل تشغيل حتى والختم موجود. الختم مبني على بصمة
@@ -286,7 +286,7 @@ hang=0
 # The split is deterministic - one list, sorted under LC_ALL=C, and a shard takes
 # every `shards`-th entry at offset `shard` - so the shards partition the corpus
 # exactly: no program twice, none missing, and the counts add up.
-list=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C sort)
+list=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif tests/builtins/*.alif 2>/dev/null | LC_ALL=C sort)
 # المقام من **manifest** لا من `ls` على القرص. الرقم الذي يقارن نفسه بنفسه لا يقول
 # شيئًا: استنساخ قديم أعطى «973» و«1040» مقابل 1067 في يوم واحد، والبوابة كانت
 # خضراء لأن البسط والمقام جاءا من نفس القرص الناقص. المانيفست هو الطرف الثابت.
