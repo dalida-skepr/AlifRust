@@ -24,6 +24,11 @@ static void unknown_presentationType(AlifUCS4 _presentationType,
 
 
 
+/* الشوارد الثلاثة هذه تُستدعى فقط من جسم C++ للمحلّل (المحجوب تحت ALIF_RUST_RUNTIME)،
+   فهي ميتة في بناء رست: تخريبها لا يحرّك بصمة الثنائي (04d1ec6b قبل وبعد). */
+#include "AlifCore_FormatSpec.h"
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT get_integer(AlifObject* str, AlifSizeT* ppos, AlifSizeT end,
 	AlifSizeT* result) { // 59
 	AlifSizeT accumulator, digitval, pos = *ppos;
@@ -68,8 +73,9 @@ ALIF_LOCAL_INLINE(AlifIntT) is_signElement(AlifUCS4 _c) { // 109
 	}
 }
 
-#include "AlifCore_FormatSpec.h"
 
+
+#endif /* ALIF_RUST_RUNTIME */
 
 #ifndef ALIF_RUST_RUNTIME
 static AlifIntT parseInternal_renderFormatSpec(AlifObject* _obj,
