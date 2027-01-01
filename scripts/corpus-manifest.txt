@@ -571,6 +571,9 @@ tests/conformance/io03_append.alif
 tests/conformance/io04_missing.alif
 tests/conformance/io05_read_lines.alif
 tests/conformance/io07_read_units.alif
+tests/conformance/iter01_ascii_chars.alif
+tests/conformance/iter02_arabic_chars.alif
+tests/conformance/iter03_mixed_chars.alif
 tests/conformance/kinds01_map_values.alif
 tests/conformance/kinds02_set_values.alif
 tests/conformance/kinds03_call_kwarg_values.alif

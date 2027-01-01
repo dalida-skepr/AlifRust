@@ -6535,6 +6535,10 @@ static AlifObject* uStr_asciiIterNext(UStrIterObject* _it) { // 15791
 		AlifUCS1 chr = (AlifUCS1)ALIFUSTR_READ(AlifUStrKind_::AlifUStr_1Byte_Kind,
 			data, _it->itIndex);
 		_it->itIndex++;
+		// كان بيرجع nullptr دايمًا: الجسم بيقرا ويقدّم وبعدين بيسقط على
+		// تصفير itSeq والتحرير، فـ`لكل حرف في "abc"` ما بيطبعش ولا حرف.
+		// مسار CPython: بعد التقديم يرجّع المحرف، والتنظيف في حالة النهاية بس.
+		return alifUStr_fromOrdinal(chr);
 	}
 	_it->itSeq = nullptr;
 	ALIF_DECREF(seq);
