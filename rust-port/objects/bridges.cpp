@@ -1180,3 +1180,9 @@ extern "C" {
 		alifException_setContext((AlifObject*)_o, (AlifObject*)_c);
 	}
 }
+
+// ===== نقل _alifErr_setKeyError و _alifErr_setString =====
+extern "C" {
+	void* alifRustC_objects_threadGet(void) { return (void*)alifThread_get(); }
+	void* alifRustC_objects_keyErrorObj(void) { return (void*)_alifExcKeyError_; }
+}
