@@ -36,6 +36,29 @@ require_guard() {
 	fi
 }
 
+# كل حارس يرجّع: 0 = نجح، 1 = عيب، 2 = لم يُقس.
+# 1 يُسقط البناء. 2 يُطبع باسمه ويكمّل: حارس رفض يقيس ليس فشلًا، وقتله للبناء
+# بيعلّم الناس `--skip` بدل ما يصلّحوا. والعكس كان يمرّ أخضر قبل كده: `2` يُقرأ
+# «نجاح» في نداء بلا معالجة، فيبقى الحارس اللي ما قاسش حاجةً شهادةَ نظافة.
+guard_verdict() {
+	_v_name="$1"
+	_v_rc="$2"
+	case "$_v_rc" in
+	0) return 0 ;;
+	1) return 1 ;;
+	*) echo "warning: الحارس $_v_name لم يُقس (rc=$_v_rc) - ليس PASS" >&2; return 0 ;;
+	esac
+}
+# يشغّل حارسًا باسمه. المسار مطلق دائمًا: الحارس بيحسب جذره من `$0`، فنداء نسبي
+# بعد أي `cd` بيخلّي `$ROOT` غلط ويرجع 2 على شجرة سليمة.
+guard_rc() {
+	_g_name="$1"
+	shift
+	_g_rc=0
+	"$@" || _g_rc=$?
+	guard_verdict "$_g_name" "$_g_rc"
+}
+
 # قفل البناء: كل حارس بيقرأ كاتج (`.o`/`.a`/الثنائي) بيسأل عنه، ويرفض يقيس وهو شغّال.
 # بصاحب واحد: القفل بيحمل pid البناء، والحُرّاس بيسمحوا له لأن `ALIF_BUILD_PID` بيطابق.
 # بناءان متوازيان على نفس الشجرة بيقيسان خليطًا، فالثاني يُرفض بدل ما يفسد الأول.
@@ -77,8 +100,8 @@ case "$STAGE" in 1|2|3|all) ;; *) echo "build-release: --stage يقبل 1 أو 2
 # نفسها التي كانت تشغّله. **حارس لا يناديه أحد وثيقة تُقرأ كتغطية.**
 # الكلفة مقيسة: ٢٢ مللي ثانية على ١٠٧٦ ملفًا — الأرخص في البناء كله، وأول ما يُسأل،
 # لأن خرجًا لم يُعَد اشتقاقه يلوّث كل رقم بعده.
-require_guard scripts/check-expected-manifest.sh
-bash scripts/check-expected-manifest.sh || {
+require_guard "$ROOT/scripts/check-expected-manifest.sh"
+guard_rc check-expected-manifest bash "$ROOT/scripts/check-expected-manifest.sh" || {
 	echo "FATAL: .expected اتعدّل بلا إعادة اشتقاق من المرجع - لا تبنِ على خرج لم يُعَد اشتقاقه" >&2
 	echo "       أعد الاشتقاق بـscripts/check-expected-source.sh، ثم سجّل: bash scripts/check-expected-manifest.sh --record" >&2
 	exit 1
@@ -86,7 +109,10 @@ bash scripts/check-expected-manifest.sh || {
 
 # كل ملف جسور يُصرَّف لوحده قبل البناء: الكتلة المنقولة من ذيل مشترك تصل بلا ترويساتها،
 # والخطأ يظهر في ملف لم يلمسه أحد. الفحص syntax فقط، كلفته ثوانٍ.
-bash scripts/check-bridge-standalone.sh
+guard_rc check-bridge-standalone bash "$ROOT/scripts/check-bridge-standalone.sh" || {
+	echo "FATAL: جسر لا يُصرَّف وحده - الكتلة المنقولة وصلت بلا ترويساتها" >&2
+	exit 1
+}
 # «باتش محدَّث» قد يضيف بنية موجودة أصلًا: patch يطبّق بـfuzz وgit apply يعلن النجاح،
 # والنتيجة مرآتان لنفس البنية - إحداهما لا يفحصها أحد. الفحص هنا سطران.
 for f in rust-port/*/src/*.rs; do
@@ -109,7 +135,10 @@ done
 # فحص تصريف الكرْتات: **بره شرط المرحلة**. كل المسالك بتبني بـ`--stage=3` بعد
 # `cargo build`، فحارس جوّه `STAGE=1` كان مش بيدور في المسار اللي الكل بيستخدمه.
 # القاعدة ٧ (`make` بيربط الـstaticlib ولا بيبنيه) بتحتاج الحارس ده بالظبط هناك.
-bash scripts/check-crates-compile.sh || exit 1
+guard_rc check-crates-compile bash "$ROOT/scripts/check-crates-compile.sh" || {
+	echo "FATAL: تصريف كرْتات رست فشل - البناء بلا staticlib" >&2
+	exit 1
+}
 
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "1" ]; then
 	# المسح **مرة واحدة لكل حالة شجرة**، لا في كل تشغيل ولا مع --clean وحده.
@@ -160,7 +189,7 @@ if [ "$STAGE" = "all" ] || [ "$STAGE" = "1" ]; then
 		rm -f linuxBuild/build/alif linuxBuild/build/freezemodule
 		printf '%s\n' "$TREE_DIGEST" > "$STAMP" 2>/dev/null || true
 	fi
-	ALIF_PGO="${ALIF_PGO:-0}" bash rust-port/build.sh
+	ALIF_PGO="${ALIF_PGO:-0}" bash "$ROOT/rust-port/build.sh"
 fi
 # المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
 # يكتمل في نافذة أمر واحدة (نافذة الحارة ١١٨ ثانية) لا يكتمل أبدًا. مع --clean
@@ -186,11 +215,21 @@ fi
 # الرابط لا يكشف التعريف المزدوج في خمسة مسارات تحمل
 # --allow-multiple-definition (آلية *_switch.o تعتمد عليه)، فالفحص سكربت.
 # تقرير لا بوابة: الرمز في ملفين سؤال عن مسار التصريف، ليس عيبًا بذاته.
-python3 scripts/check-bridge-duplicates.py . | sed 's/^/build-release: /'
+# رمز الخروج من السكربت لا من الأنبوب: `pipefail` كان بينقذ الرمز، لكن `sed`
+# كان بياخده لو الاتنين اتفقوا على الغلط - والقراءة من ملف تفصل الاثنين.
+_bd_log=$(mktemp)
+_bd_rc=0
+python3 "$ROOT/scripts/check-bridge-duplicates.py" "$ROOT" > "$_bd_log" 2>&1 || _bd_rc=$?
+sed 's/^/build-release: /' "$_bd_log"
+rm -f "$_bd_log"
+guard_verdict check-bridge-duplicates "$_bd_rc" || {
+	echo "FATAL: تعريف مزدوج جديد في الجسور" >&2
+	exit 1
+}
 # regen-check: مولِّدات هذه الشجرة تُفحص قبل البناء. التوليد الذي يغيّر المرتكب
 # يعني أن الملف المرتكب ليس ناتج المولِّد الحالي، والانحراف يُكتشف هنا لا في ربط
 # يفشل بعد أسبوع. الفحص لا يعدّل الشجرة.
-python3 scripts/ast_mirror_gen.py --check || {
+guard_rc ast-mirror-gen python3 "$ROOT/scripts/ast_mirror_gen.py" --check || {
 	echo "FATAL: مولِّد مرآة الشجرة ينتج غير المرتكب - لا تبنِ على ملف منحرف" >&2
 	exit 1
 }
@@ -199,20 +238,22 @@ python3 scripts/ast_mirror_gen.py --check || {
 # غائب: المرتكب يبدو متسقًا وهو ليس ناتج المولِّد الحالي.
 # جسم المصدر: اسم مسجَّل «منقولًا» وله جسم ++C فيه شغل = العدّاد منفوخ. الحارس
 # كان تقريرًا يخرج 0 على ثلاثة أجسام شغّالة، والتقرير الذي لا يفشل يُقرأ «تمام».
-require_guard scripts/check-ported-source-bodies.py
-python3 scripts/check-ported-source-bodies.py > /tmp/ported-source.log 2>&1 || {
+require_guard "$ROOT/scripts/check-ported-source-bodies.py"
+_psb_rc=0
+python3 "$ROOT/scripts/check-ported-source-bodies.py" > /tmp/ported-source.log 2>&1 || _psb_rc=$?
+guard_verdict check-ported-source-bodies "$_psb_rc" || {
 		echo "FATAL: اسم مسجَّل منقولًا وله جسم ++C يعمل - العدّاد منفوخ" >&2
 		tail -5 /tmp/ported-source.log >&2
 		exit 1
 	}
-require_guard scripts/check-dual-impl.sh
-bash scripts/check-dual-impl.sh || {
+require_guard "$ROOT/scripts/check-dual-impl.sh"
+guard_rc check-dual-impl bash "$ROOT/scripts/check-dual-impl.sh" || {
 		echo "build-release: FAIL - تنفيذ مزدوج جديد (#ifdef ALIF_RUST_RUNTIME مع #else بجسم)" >&2
 		exit 1
 	}
 
-require_guard scripts/check-bridges-regen.sh
-bash scripts/check-bridges-regen.sh || {
+require_guard "$ROOT/scripts/check-bridges-regen.sh"
+guard_rc check-bridges-regen bash "$ROOT/scripts/check-bridges-regen.sh" || {
 		echo "FATAL: مولِّد الجسور ينتج غير المرتكب - لا تبنِ على ملف منحرف" >&2
 		exit 1
 	}

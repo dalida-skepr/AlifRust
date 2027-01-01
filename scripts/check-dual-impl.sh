@@ -7,7 +7,8 @@
 # الاستثناءات: `scripts/dual-impl-baseline.txt` بعدد لكل ملف — لا بأرقام أسطر،
 # لأن السطر يزحف مع كل تعديل فيصير الخط ضجيجًا.
 set -u
-ROOT="$(pwd)"
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 2
+cd "$ROOT" || exit 2
 BASE="$ROOT/scripts/dual-impl-baseline.txt"
 MODE="${1:-}"
 [ -f "$BASE" ] || { echo "dual-impl: لا خط أساس $BASE - لا شيء مقيس" >&2; exit 2; }

@@ -4,7 +4,8 @@
 # وهذا السكربت يثبت أن الفحص الكامل جرى بعد آخر تعديل: بيقارن بصمات كل ملفات .expected
 # بملف البصمات المسجَّل. أي اختلاف معناه أن .expected تعدّل ولم يُعَد اشتقاقه.
 set -u
-ROOT="$(pwd)"
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 2
+cd "$ROOT" || exit 2
 MANIFEST="scripts/expected-manifest.sha256"
 if [ "${1:-}" = "--record" ]; then
 	find tests examples -name '*.expected' -type f | LC_ALL=C sort | xargs sha256sum > "$MANIFEST"
