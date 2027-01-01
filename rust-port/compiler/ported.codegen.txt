@@ -1,1 +1,2 @@
 codegen_call
+codegen_addCompare

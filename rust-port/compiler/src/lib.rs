@@ -3,6 +3,7 @@
 #![allow(non_snake_case, non_camel_case_types, dead_code)]
 mod codegen_slice;
 mod codegen_call;
+mod codegen_compare;
 use core::ffi::c_void;
 
 pub type AlifIntT = i32;

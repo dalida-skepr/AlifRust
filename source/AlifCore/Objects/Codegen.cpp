@@ -1725,45 +1725,51 @@ static AlifIntT codegen_checkCompare(AlifCompiler* _c, ExprTy _e) {
 
 
 
-static AlifIntT codegen_addCompare(AlifCompiler* _c, Location _loc, CmpOp_ _op) {
-	AlifIntT cmp;
-	switch (_op) {
-	case CmpOp_::Equal:
-		cmp = ALIF_EQ;
-		break;
-	case CmpOp_::NotEq:
-		cmp = ALIF_NE;
-		break;
-	case CmpOp_::LessThan:
-		cmp = ALIF_LT;
-		break;
-	case CmpOp_::LessThanEq:
-		cmp = ALIF_LE;
-		break;
-	case CmpOp_::GreaterThan:
-		cmp = ALIF_GT;
-		break;
-	case CmpOp_::GreaterThanEq:
-		cmp = ALIF_GE;
-		break;
-	case CmpOp_::Is:
-		ADDOP_I(_c, _loc, IS_OP, 0);
-		return SUCCESS;
-	case CmpOp_::IsNot:
-		ADDOP_I(_c, _loc, IS_OP, 1);
-		return SUCCESS;
-	case CmpOp_::In:
-		ADDOP_I(_c, _loc, CONTAINS_OP, 0);
-		return SUCCESS;
-	case CmpOp_::NotIn:
-		ADDOP_I(_c, _loc, CONTAINS_OP, 1);
-		return SUCCESS;
-	default:
-		ALIF_UNREACHABLE();
-	}
-	ADDOP_I(_c, _loc, COMPARE_OP, (cmp << 5) | _compareMasks_[cmp]);
-	return SUCCESS;
+// رست: جسم `codegen_addCompare` منقول في rust-port/compiler/src/codegen_compare.rs.
+//
+// الأغلفة هنا لأن `codegen_addOpI` و`INSTR_SEQUENCE` داخليان في وحدة التصريف دي.
+// مفيش فيها فرع ولا قرار: جدول يُملأ، وقيمة تُقرأ، ونداء واحد.
+extern "C" {
+AlifIntT alifRustCodegen_addCompare(AlifCompiler*, Location*, AlifIntT);
+
+// ترتيب الجدول متطابق مع ثوابت `codegen_compare.rs`؛ أي إضافة هنا لازم تقابلها هناك.
+void alifRustC_codegen_cmpTable(AlifIntT* _out) {
+	_out[0] = (AlifIntT)CmpOp_::Equal;
+	_out[1] = (AlifIntT)CmpOp_::NotEq;
+	_out[2] = (AlifIntT)CmpOp_::LessThan;
+	_out[3] = (AlifIntT)CmpOp_::LessThanEq;
+	_out[4] = (AlifIntT)CmpOp_::GreaterThan;
+	_out[5] = (AlifIntT)CmpOp_::GreaterThanEq;
+	_out[6] = (AlifIntT)CmpOp_::Is;
+	_out[7] = (AlifIntT)CmpOp_::IsNot;
+	_out[8] = (AlifIntT)CmpOp_::In;
+	_out[9] = (AlifIntT)CmpOp_::NotIn;
+	_out[10] = (AlifIntT)IS_OP;
+	_out[11] = (AlifIntT)CONTAINS_OP;
+	_out[12] = (AlifIntT)COMPARE_OP;
+	_out[13] = (AlifIntT)ALIF_LT;
+	_out[14] = (AlifIntT)ALIF_LE;
+	_out[15] = (AlifIntT)ALIF_EQ;
+	_out[16] = (AlifIntT)ALIF_NE;
+	_out[17] = (AlifIntT)ALIF_GT;
+	_out[18] = (AlifIntT)ALIF_GE;
 }
+
+AlifIntT alifRustC_codegen_compareMask(AlifIntT _cmp) {
+	return _compareMasks_[_cmp];
+}
+
+AlifIntT alifRustC_codegen_addOpI(AlifCompiler* _c, AlifIntT _op, AlifSizeT _arg, Location* _loc) {
+	return codegen_addOpI(INSTR_SEQUENCE(_c), _op, _arg, *_loc);
+}
+}
+
+
+static AlifIntT codegen_addCompare(AlifCompiler* _c, Location _loc, CmpOp_ _op) {
+	return alifRustCodegen_addCompare(_c, &_loc, (AlifIntT)_op);
+}
+
+
 
 
 
