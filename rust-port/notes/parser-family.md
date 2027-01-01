@@ -1,0 +1,124 @@
+# عائلة المحلّل — `prs-` (جرد أوّل)
+
+الملف المسمّى في التكليف `source/AlifCore/Parser/AlifParser.cpp` غير موجود بهذا المسار؛
+المحلّل في `source/AlifCore/Objects/`. والنطاق الحقيقي ستة ملفات لا واحد، لأن أفعال
+التحليل (action helpers) في ملف مستقل يُنادَى من القواعد في الاثنين:
+
+| الملف | أسطر الملف | دوال | أسطر أجسام |
+|---|---|---|---|
+| `AlifParser.cpp` | 15,342 | 251 | 14,113 |
+| `ActionHelpers.cpp` | 1,271 | 59 | 1,198 |
+| `AlifParserEngine.cpp` | 728 | 31 | 663 |
+| `AlifParserEngineErrors.cpp` | 361 | 8 | 331 |
+| `StringParser.cpp` | — | 5 | 196 |
+| `ParserEngineAPI.cpp` | 16 | 1 | 10 |
+| **المجموع** | — | **355** | **≈16,511** |
+
+## الطريقة (نفس طريقة `long-family.md`)
+
+1. الدوال من `nm -S --defined-only` على كائنات المحلّل الخمسة في `linuxBuild/build/obj`
+   (T وt وW)، ثم `c++filt` للاسم، ثم عدّ أسطر الجسم من المصدر بمسح الأقواس.
+2. **الحرارة**: عدد مواضع `call` إلى الرمز في تفكيك **الثنائي المشحون**
+   (`objdump -d linuxBuild/build/alif`)، لا في الكائن. الرمز الغائب عن الثنائي حرارته صفر.
+3. **الباب**: من ينادي الدالة، وهل يصل إليها برنامج ألف.
+
+الثنائي المقيس: `6ef84473105e7dfb7b97b95479cbd63c` (8,448,912 بايت)، بناء
+`USE_RUST_*` الثمانية على `main` = `cca855c6`.
+
+## الحقيقة البنيوية: **محلّلان حيّان للقواعد نفسها**
+
+`alifParserEngine_parse` (`AlifParser.cpp:15249`) يوزّع على مسارين:
+
+```c
+#if defined(ALIF_RUST_PARSER)
+	if (_p->startRule == ALIF_FILE_INPUT) {
+		return alifRustParser_parseFile(_p);      // رست: rules.rs المولَّد
+	}
+#endif
+	if (_p->startRule == ALIF_FILE_INPUT)  result = fileRun_rule(_p);       // ++C
+	else if (ALIF_SINGLE_INPUT)            result = interactiveRun_rule(_p);
+	else if (ALIF_EVAL_INPUT)              result = evalRun_rule(_p);
+	else if (ALIF_FUNC_TYPE_INPUT)         result = funcRun_rule(_p);
+```
+
+فبمفتاح `USE_RUST_PARSER=1` (وهو مفتاح البناء المشحون، `scripts/build-release.sh:99`):
+
+- **مدخل الملف** (كل برامج البوابة) ← رست. `fileRun_rule` ++C في هذه الحالة **كود ميت**.
+- **`ALIF_SINGLE_INPUT` و`ALIF_EVAL_INPUT` و`ALIF_FUNC_TYPE_INPUT`** ← ++C، والقواعد
+  الرستية لا تُبلَغ فيها. أي أن `rules.rs` تغطي مدخلًا واحدًا من أربعة.
+
+**الخطر ليس نظريًا وهو نفس صنف عائلة `long`:** قواعد واحدة لها نسختان حيّتان
+(`AlifParser.cpp` و`rules.rs` المولَّد من `tools/gen_all.py`)، تُنفَّذ كل واحدة في مدخل
+مختلف، **ولا شيء يقارن بينهما**. أي تعديل على قواعد ++C (أو إعادة توليد ناقصة) يجعل
+`ترجم("...")` والبرنامج من ملف يحلّلان بقاعدتين. الحل هو حل عائلة `long`: حذف جسم ++C
+وشوّاظه - لكن هنا لا يمكن الحذف قبل أن يخدم محلّل رست المداخل الأربعة، لأن الحذف يعني
+«لا محلّل» لـ`SINGLE`/`EVAL`/`FUNC_TYPE`.
+
+**جرد الجسر**: `rust-port/parser/bridges.cpp` = 124 جسرًا (400 سطر)، و`AlifParser.cpp:15285-15342`
+يحمل 22 جسرًا آخر داخل الملف نفسه. فمحلّل رست يعبر إلى ++C في 146 رمزًا.
+
+## الحرارة (أعلى ١٥)
+
+| # | الدالة | مواضع النداء | أسطر الجسم | تصنيف |
+|---|---|---|---|---|
+| ١ | `alifParserEngine_expectToken` | **144** | 22 | محرّك مشترك |
+| ٢ | `alifParserEngineError_stackOverflow` | **141** | 5 | محرّك مشترك |
+| ٣ | `alifParserEngine_getLastNonWhitespaceToken` | 65 | 11 | محرّك مشترك |
+| ٤ | `alifParserEngine_fillToken` | 60 | 41 | محرّك مشترك |
+| ٥ | `expression_rule` (++C) | 21 | 86 | قاعدة ++C |
+| ٦ | `alifParserEngine_isMemorized` | 19 | 19 | محرّك مشترك |
+| ٧ | `bitwiseOr_rule` (++C) | 16 | 39 | قاعدة ++C |
+| ٨ | `alifParserEngine_lookaheadWithInt` | 13 | 7 | محرّك مشترك |
+| ٩ | `alifParserEngine_insertMemo` | 11 | 11 | محرّك مشترك |
+| ١٠ | `factor_rule` (++C) | 9 | 117 | قاعدة ++C |
+| ١١ | `alifParserEngine_nameToken` | 9 | 4 | محرّك مشترك |
+| ١٢ | `starTarget_rule` (++C) | 8 | 160 | قاعدة ++C |
+| ١٣ | `alifParserEngine_updateMemo` | 8 | 11 | محرّك مشترك |
+| ١٤ | `alifParserEngine_lookahead` | 8 | 7 | محرّك مشترك |
+| ١٥ | `term_rule` (++C) | 7 | 38 | قاعدة ++C |
+
+توزيع العائلة: **145 دالة قاعدة** (8,952 سطرًا) + **92 مولَّدة** (`alifN`/`loop0`/`gather`،
+3,974 سطرًا) + **31 محرّك** (852 سطرًا) + 59 فعلًا في `ActionHelpers.cpp` (1,198 سطرًا).
+
+## ما لا يُنقل، بالاسم
+
+| الدالة | السبب |
+|---|---|
+| `alifParserEngine_expectToken`، `fillToken`، `nameToken`، `isMemorized`، `insertMemo`، `updateMemo`، `lookahead*` | **ساخنة على كل تحليل**: تخريبها يسقّط كل برامج المجموعة (١٤٤ و٦٠ و١٩ موضع نداء)، فالنتيجة لا تميّز وصولًا من تطابق. تُثبت بالوصول فقط، وتبقى ++C بقاعدة «دالة يمرّ بها كل برنامج لا تُثبت بالعدد». |
+| `alifParserEngine_dummyName` | **C-variadic**: الترميز `dummyNameP10AlifParserz` ينتهي بـ`z`، و`alifAST_call` يبني الاسم الوهمي من `va_list`. رست 1.83 لا يعرّف دالة متغيّرة ولا يستهلك `va_list` - نفس جدار `GetArgs`. |
+| `fileRun_rule` (++C) | **كود ميت في البناء المشحون**: `alifParserEngine_parse` لا يبلغه مع `ALIF_RUST_PARSER=1`. لا يُنقل جسم ميت، ويُسجَّل هنا حتى لا يُقرأ «قاعدة ++C حيّة». |
+
+## المرشّحون للنقل (من الباب الضيّق، لا من أعلى الحرارة)
+
+| الدالة | الملف:السطر | الأسطر | الباب من اللغة | جسور جديدة | النسبة |
+|---|---|---|---|---|---|
+| `alifParserEngine_getCmpOps` | `ActionHelpers.cpp:139` | ~14 | `اطبع(1 < 2 < 3)` - سلسلة مقارنة | 0 (جسر قائم `bridges.cpp:309`) | ≥14/1 |
+| `alifParserEngine_getKeys` / `getValues` | `ActionHelpers.cpp:244` / `:258` | ~14 لكل | `{**أ، "ب": 1}` | 0 (`:321`، `:324`) | ≥14/1 |
+| `alifParserEngine_seqFlatten` | `ActionHelpers.cpp` | — | تسلسل عبارات في `EVAL_INPUT` | 0 (`:291`) | يُقاس قبل النقل |
+| `alifParserEngine_starEtc` | `ActionHelpers.cpp:295` | — | `دالة f(*أ، **ك)` | 0 | يُقاس قبل النقل |
+
+كلها أفعال تُنفَّذ في المسارين (قواعد ++C تناديها مباشرة، وقواعد رست تناديها بالجسر)،
+فنقلها يحذف جسم ++C ويجعل الجسر يذهب إلى رست مباشرةً: **صفر جسر جديد، وحذف كامل**.
+والإثبات صنف أ: تخريب في الجسم الرستي (عامل مقارنة واحد مثلًا) يجب أن يحرّك شاهدًا
+واحدًا بالاسم لا كل المجموعة.
+
+## قياس البناء والبوابة (أساس هذه الليلة)
+
+```
+[base] passed: 253  failed: 0  skipped: 0        (شريحة 0 من 4، 256 برنامجًا)
+[base] programs: 1021 (files 1021, known-crash 3, known-hang 0, known-diff 0, regression 0)
+[base] binary: 8448912 bytes, md5 6ef84473105e7dfb7b97b95479cbd63c
+```
+
+زمن الشريحة الواحدة 64 ثانية على نواتين؛ البوابة كاملة نحو ٤٫٣ دقيقة.
+
+## عيب بناء اكتُشف عند أول بناء على استنساخ نظيف
+
+`scripts/build-release.sh:104`:
+```sh
+DEPS_LOCAL="$(find build -name '*.d' 2>/dev/null | tr '\n' ' ')"
+```
+على استنساخ نظيف لا وجود لـ`linuxBuild/build`، فـ`find` يرجع ١، و`pipefail` + `set -e`
+يخرجان من السكربت **بلا رسالة ولا بناء** (`rc=1` وأول سطر بعده غائب). هذا نفس صنف
+«`grep` تحت `set -e`» المسجَّل في `AGENTS.md`، ونفس العلاج: `mkdir -p build` قبل السطر،
+أو `|| true`. لم يُعدَّل السكربت هنا (خارج نطاق الشريحة)؛ العيب مسجَّل.
