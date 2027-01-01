@@ -186,6 +186,21 @@ static void _set_moduleIndex(AlifModuleDef* def, AlifSizeT index) { // 404
 	}
 }
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" {
+int32_t alifRustRun_importModulesByIndexSet(void*, int64_t, void*);
+}
+extern "C" void* alifRustC_impModulesByIndexGet(void* _i) { return (void*)MODULES_BY_INDEX((AlifInterpreter*)_i); }
+extern "C" void alifRustC_impModulesByIndexSet(void* _i, void* _v) { MODULES_BY_INDEX((AlifInterpreter*)_i) = (AlifObject*)_v; }
+extern "C" void* alifRustC_impListNew(int64_t _n) { return (void*)alifList_new((AlifSizeT)_n); }
+extern "C" int32_t alifRustC_impListAppend(void* _l, void* _v) { return (int32_t)alifList_append((AlifObject*)_l, (AlifObject*)_v); }
+extern "C" int32_t alifRustC_impListSetItem(void* _l, int64_t _i, void* _v) { return (int32_t)alifList_setItem((AlifObject*)_l, (AlifSizeT)_i, (AlifObject*)_v); }
+extern "C" int64_t alifRustC_impListSize(void* _l) { return (int64_t)ALIFLIST_GET_SIZE((AlifObject*)_l); }
+extern "C" void* alifRustC_impNone(void) { return (void*)ALIF_NONE; }
+extern "C" void alifRustC_impIncref(void* _o) { ALIF_INCREF((AlifObject*)_o); }
+#endif
+
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT _modulesByIndex_set(AlifInterpreter* interp,
 	AlifSizeT index, AlifObject* module) { // 450
 	if (MODULES_BY_INDEX(interp) == nullptr) {
@@ -203,6 +218,12 @@ static AlifIntT _modulesByIndex_set(AlifInterpreter* interp,
 
 	return alifList_setItem(MODULES_BY_INDEX(interp), index, ALIF_NEWREF(module));
 }
+#else
+static AlifIntT _modulesByIndex_set(AlifInterpreter* interp,
+	AlifSizeT index, AlifObject* module) {
+	return (AlifIntT)alifRustRun_importModulesByIndexSet((void*)interp, (int64_t)index, (void*)module);
+}
+#endif
 
 
 
