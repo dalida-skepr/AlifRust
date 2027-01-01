@@ -4557,3 +4557,54 @@ pub unsafe extern "C" fn alifRustObjects_errSetString(
     }
 }
 
+// `_alifErr_setHandledException` (Errors.cpp:286) و`_alifErr_chainStackItem` (:313)
+// و`_alifErr_chainExceptions1` (:?): 29 سطرًا.
+extern "C" {
+    fn alifRustC_objects_errOccurredThread(thread: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_excInfoValue(thread: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setExcInfoValue(thread: *mut c_void, v: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errSetHandledException(thread: *mut c_void, exc: *mut c_void) {
+    // ALIF_XSETREF(excInfo->excValue, ALIF_XNEWREF(exc == ALIF_NONE ? nullptr : exc))
+    let new_value = if exc.is_null() || exc == alifRustC_objects_noneObj() {
+        core::ptr::null_mut()
+    }
+    else {
+        alifRustC_objects_incref(exc);
+        exc
+    };
+    let old = alifRustC_objects_excInfoValue(thread);
+    alifRustC_objects_setExcInfoValue(thread, new_value);
+    alifRustC_objects_xdecref(old);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errChainStackItem() {
+    let tstate = alifRustC_objects_threadGet();
+    let held = alifRustC_objects_excInfoValue(tstate);
+    if held.is_null() || held == alifRustC_objects_noneObj() {
+        return;
+    }
+    let exc = alifRustC_objects_errGetRaisedException(tstate);
+    alifRustObjects_errSetObject(tstate, alifRustC_objects_typeOf(exc), exc);
+    alifRustC_objects_decref(exc);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errChainExceptions1(exc: *mut c_void) {
+    if exc.is_null() {
+        return;
+    }
+    let thread = alifRustC_objects_threadGet();
+    if !alifRustC_objects_errOccurredThread(thread).is_null() {
+        let exc2 = alifRustC_objects_errGetRaisedException(thread);
+        alifRustC_objects_exceptionSetContext(exc2, exc);
+        alifRustC_objects_errSetRaisedException(thread, exc2);
+    }
+    else {
+        alifRustC_objects_errSetRaisedException(thread, exc);
+    }
+}
+

@@ -226,3 +226,21 @@ make release USE_RUST_*=1 …
 **القاعدة:** أي جسر بيغطي دالة بتاخد `AlifThread*` لازم يمرّر الخيط المعامل، وممنوع يستخدم
 `alifThread_get()` بدلًا عنه. الجسور القديمة اللي فيها `alifThread_get()` تُراجع عند أول استخدام في
 مسار بياخد الخيط كمعامل.
+
+## بند مفتوح بعد الإصدار: تكراران في خط الأساس
+
+`alifRustC_objects_decref` و`alifRustC_objects_isUStr` معرَّفان مرتين:
+
+| الرمز | التعريف الأول | التعريف الثاني |
+|---|---|---|
+| `alifRustC_objects_decref` | `rust-port/objects/bridges.cpp:739` | `source/AlifCore/Objects/AlifObject.cpp:948` |
+| `alifRustC_objects_isUStr` | `rust-port/objects/bridges.cpp:763` | `source/AlifCore/Objects/AlifObject.cpp:947` |
+
+**الحالة:** مقبولان في `scripts/duplicate-symbols-baseline.txt` (خط الأساس ٣٠ بعد شيل
+`alifRustC_bytesSize`)، والأجسام متطابقة حرفيًا (`ALIF_DECREF` و`ALIFUSTR_CHECK`). الحارس بيقبلهم
+بقرار مسجّل.
+
+**القرار:** بند **نظافة بعد الإصدار، مش قبل التسليم** - لا يُلمس الآن.
+
+**ملاحظة:** في `bridges.cpp:253` تعليق بيقول «لا تعريف هنا: AlifObject.cpp يعرّف ... بنفس الجسم»،
+والنسخة لسه موجودة في ٧٣٩. فالتعليق سبق التنفيذ - لو حد رجع للبند ده يبدأ من السطر ٧٣٩ مش من التعليق.

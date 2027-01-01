@@ -274,8 +274,10 @@ void alifErr_clear(void) { // 529
 }
 
 
+extern "C" void alifRustObjects_errSetHandledException(void*, void*);
+
 void _alifErr_setHandledException(AlifThread* _thread, AlifObject* _exc) { // 593
-	ALIF_XSETREF(_thread->excInfo->excValue, ALIF_XNEWREF(_exc == ALIF_NONE ? nullptr : _exc));
+	alifRustObjects_errSetHandledException((void*)_thread, (void*)_exc);
 }
 
 void alifErr_setHandledException(AlifObject* _exc) { // 599
@@ -284,35 +286,18 @@ void alifErr_setHandledException(AlifObject* _exc) { // 599
 }
 
 
+extern "C" void alifRustObjects_errChainExceptions1(void*);
+
 void _alifErr_chainExceptions1(AlifObject* _exc) { // 686
-	if (_exc == nullptr) {
-		return;
-	}
-	AlifThread* thread = _alifThread_get();
-	if (_alifErr_occurred(thread)) {
-		AlifObject* exc2 = _alifErr_getRaisedException(thread);
-		alifException_setContext(exc2, _exc);
-		_alifErr_setRaisedException(thread, exc2);
-	}
-	else {
-		_alifErr_setRaisedException(thread, _exc);
-	}
+	alifRustObjects_errChainExceptions1((void*)_exc);
 }
 
 
 
+extern "C" void alifRustObjects_errChainStackItem(void);
+
 void _alifErr_chainStackItem(void) { // 710
-	AlifThread* tstate = _alifThread_get();
-
-	AlifErrStackItem* exc_info = tstate->excInfo;
-	if (exc_info->excValue == nullptr or exc_info->excValue == ALIF_NONE) {
-		return;
-	}
-
-	AlifObject* exc = _alifErr_getRaisedException(tstate);
-
-	_alifErr_setObject(tstate, (AlifObject*)ALIF_TYPE(exc), exc);
-	ALIF_DECREF(exc);
+	alifRustObjects_errChainStackItem();
 }
 
 
