@@ -4689,3 +4689,193 @@ pub unsafe extern "C" fn alifRustObjects_errCreateException(
     exc
 }
 
+// `alifOS_strToULong` (AlifStrToULong.cpp:100): 213 lines, moved whole.
+// Branch map: case 0 (87-147), case 16 (148-169), case 8 (170-191), case 2 (192-215),
+// base check + zero skip (216-229), conversion loop + overflow (230-269), tail/overflowed (270-285).
+extern "C" {
+    fn alifRustC_objects_digitLimit(base: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_smallMax(base: AlifIntT) -> u64;
+    fn alifRustC_objects_isSpaceC(c: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_setErrnoRange();
+}
+
+const AR_DIGIT1: u8 = 216;
+const AR_DIGIT2: u8 = 217;
+const AR_X: u8 = 179;
+const AR_O: u8 = 133;
+const AR_B: u8 = 171;
+
+unsafe fn str_to_ulong_overflowed(s: *const u8, ptr: *mut *mut u8, base: AlifIntT) -> u64 {
+    if !ptr.is_null() {
+        let mut p = s;
+        while alifRustC_objects_digitValue(*p as AlifIntT) < base {
+            p = p.add(1);
+        }
+        *ptr = p as *mut u8;
+    }
+    alifRustC_objects_setErrnoRange();
+    u64::MAX
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_strToULong(
+    s0: *const u8,
+    ptr: *mut *mut u8,
+    base0: AlifIntT,
+) -> u64 {
+    let mut s = s0;
+    let mut base = base0;
+    let mut result: u64 = 0;
+    let mut ov_limit: AlifIntT;
+
+    // skip leading white space
+    while *s != 0 && alifRustC_objects_isSpaceC(*s as AlifIntT) != 0 {
+        s = s.add(1);
+    }
+
+    let mut prefix16 = |s: &mut *const u8| -> bool {
+        // returns true when the caller must return 0
+        if alifRustC_objects_digitValue(**s as AlifIntT) >= 16 {
+            return true;
+        }
+        *s = (*s).add(1);
+        false
+    };
+
+    match base {
+        0 => {
+            if *s == b'0' {
+                s = s.add(1);
+                if *s == AR_DIGIT1 || *s == AR_DIGIT2 { s = s.add(1); }
+                if *s == AR_X || *s == b'x' || *s == b'X' {
+                    let bad = alifRustC_objects_digitValue(*s.add(1) as AlifIntT) >= 16;
+                    if bad {
+                        if !ptr.is_null() { *ptr = s as *mut u8; }
+                        return 0;
+                    }
+                    s = s.add(1);
+                    base = 16;
+                }
+                else if *s == AR_O || *s == b'o' || *s == b'O' {
+                    let bad = alifRustC_objects_digitValue(*s.add(1) as AlifIntT) >= 8;
+                    if bad {
+                        if !ptr.is_null() { *ptr = s as *mut u8; }
+                        return 0;
+                    }
+                    s = s.add(1);
+                    base = 8;
+                }
+                else if *s == AR_B || *s == b'b' || *s == b'B' {
+                    let bad = alifRustC_objects_digitValue(*s.add(1) as AlifIntT) >= 2;
+                    if bad {
+                        if !ptr.is_null() { *ptr = s as *mut u8; }
+                        return 0;
+                    }
+                    s = s.add(1);
+                    base = 2;
+                }
+                else {
+                    while *s == b'0' { s = s.add(1); }
+                    while *s != 0 && alifRustC_objects_isSpaceC(*s as AlifIntT) != 0 { s = s.add(1); }
+                    if *s == AR_DIGIT1 || *s == AR_DIGIT2 { s = s.add(1); }
+                    if *s == AR_X || *s == b'x' || *s == b'X' {
+                        let bad = alifRustC_objects_digitValue(*s.add(1) as AlifIntT) >= 16;
+                        if bad {
+                            if !ptr.is_null() { *ptr = s as *mut u8; }
+                            return 0;
+                        }
+                        s = s.add(1);
+                    }
+                }
+            }
+            else {
+                base = 10;
+            }
+        }
+        16 => {
+            if *s == b'0' {
+                s = s.add(1);
+                if *s == AR_DIGIT1 || *s == AR_DIGIT2 { s = s.add(1); }
+                if *s == AR_X || *s == b'x' || *s == b'X' {
+                    let bad = alifRustC_objects_digitValue(*s.add(1) as AlifIntT) >= 16;
+                    if bad {
+                        if !ptr.is_null() { *ptr = s as *mut u8; }
+                        return 0;
+                    }
+                    s = s.add(1);
+                }
+            }
+        }
+        8 => {
+            if *s == b'0' {
+                s = s.add(1);
+                if *s == AR_DIGIT1 || *s == AR_DIGIT2 { s = s.add(1); }
+                if *s == AR_O || *s == b'o' || *s == b'O' {
+                    let bad = alifRustC_objects_digitValue(*s.add(1) as AlifIntT) >= 8;
+                    if bad {
+                        if !ptr.is_null() { *ptr = s as *mut u8; }
+                        return 0;
+                    }
+                    s = s.add(1);
+                }
+            }
+        }
+        2 => {
+            if *s == b'0' {
+                s = s.add(1);
+                if *s == AR_DIGIT1 || *s == AR_DIGIT2 { s = s.add(1); }
+                if *s == AR_B || *s == b'b' || *s == b'B' {
+                    let bad = alifRustC_objects_digitValue(*s.add(1) as AlifIntT) >= 2;
+                    if bad {
+                        if !ptr.is_null() { *ptr = s as *mut u8; }
+                        return 0;
+                    }
+                    s = s.add(1);
+                }
+            }
+        }
+        _ => {}
+    }
+    let _ = &mut prefix16;
+
+    // catch silly bases
+    if base < 2 || base > 36 {
+        if !ptr.is_null() { *ptr = s as *mut u8; }
+        return 0;
+    }
+
+    // skip leading zeroes
+    while *s == b'0' { s = s.add(1); }
+    if *s == AR_DIGIT1 || *s == AR_DIGIT2 { s = s.add(1); }
+
+    ov_limit = alifRustC_objects_digitLimit(base);
+
+    loop {
+        let c = alifRustC_objects_digitValue(*s as AlifIntT);
+        if c >= base { break; }
+        if ov_limit > 0 {
+            result = result.wrapping_mul(base as u64).wrapping_add(c as u64);
+        }
+        else {
+            if ov_limit < 0 {
+                return str_to_ulong_overflowed(s, ptr, base);
+            }
+            if result > alifRustC_objects_smallMax(base) {
+                return str_to_ulong_overflowed(s, ptr, base);
+            }
+            result = result.wrapping_mul(base as u64);
+            let temp_result = result.wrapping_add(c as u64);
+            if temp_result < result {
+                return str_to_ulong_overflowed(s, ptr, base);
+            }
+            result = temp_result;
+        }
+        s = s.add(1);
+        ov_limit -= 1;
+        if *s == AR_DIGIT1 || *s == AR_DIGIT2 { s = s.add(1); }
+    }
+
+    if !ptr.is_null() { *ptr = s as *mut u8; }
+    result
+}
+
