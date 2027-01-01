@@ -70,6 +70,20 @@ endif
 # alifTokenizer_get_cpp, so both lexers remain reachable.
 RUSTPORT_DIR = ../rust-port
 RUSTLEX_DIR = $(RUSTPORT_DIR)/abiport
+# الأعلام التي يُبنى بها الإصدار، كافتراضٍ **قبل** كل `ifeq` يقرأها. make يقيّم
+# `ifeq` بالترتيب، فمتغيّر يُضبط بعد الشرط لا يراه. وبلا هذه الافتراضات يبني
+# `make release` مجرّدًا شجرةً نصفها رست ونصفها ++C: `ALIF_RUST_RUNTIME` مفعّل
+# افتراضيًا فيستبدل أجسام ++C بنداءات رست، بينما كريتات الـparser/compiler/ustr
+# لا تُبنى ولا تُربط، فيسقط الربط بعشرات `undefined reference`. أي رقم بوابة من
+# بناء كهذا ليس رقمًا. القيم هنا مطابقة لـ`MAKE_FLAGS` في `scripts/build-release.sh`.
+USE_RUST_LEXER ?= 1
+USE_RUST_PARSER ?= 1
+USE_RUST_COMPILER ?= 1
+USE_RUST_EVAL ?= 1
+USE_RUST_CLI ?= 1
+USE_RUST_USTR ?= 1
+USE_RUST_MODULES ?= 1
+
 ifeq ($(USE_RUST_LEXER), 1)
 	RUSTLEX_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o
 	RUSTLEX_OBJ = $(BUILD_DIR)/AlifLexer_rustlex.o
