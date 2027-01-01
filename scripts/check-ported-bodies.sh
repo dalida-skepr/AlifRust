@@ -52,6 +52,27 @@ total=$(grep -c '' "$TMPD/plain" || true)
 base=$(grep -c '' "$TMPD/base" || true)
 echo "ported-bodies: $count من $total اسمًا منقولة نقلًا عاديًا لا يزال جسم ++C لها معرَّفًا (خط الأساس $base، أغلفة مقصودة $wrappers)"
 fail=0
+# الغلاف مقفول الباب: يُقاس طول جسم ++C لكل اسم في ملف الأغلفة، ويفشل لو تجاوز
+# الحد. غلاف فيه `if` أو تحويل أو تخصيص جسم حقيقي لا يُحتسب، وباب يتوسّع بعد أسبوع.
+WRAP_LIMIT="${PORTED_BODIES_WRAP_LIMIT:-10}"
+wrapfail=0
+if [ -s "$TMPD/wrap" ]; then
+	while read -r wname; do
+		[ -n "$wname" ] || continue
+		span=$(awk -v n="$wname" '
+			FNR == 1 { inb = 0; start = 0 }
+			!inb && index($0, n "(") > 0 && /^[A-Za-z_].*\(/ { start = FNR; inb = 1; next }
+			inb && /^}/ { print FNR - start + 1; exit }
+		' source/AlifCore/Objects/*.cpp source/AlifCore/*/*.cpp 2>/dev/null | head -1)
+		[ -n "$span" ] || span="?"
+		echo "ported-bodies: غلاف $wname - جسم ++C $span سطرًا (الحد $WRAP_LIMIT)"
+		if [ "$span" != "?" ] && [ "$span" -gt "$WRAP_LIMIT" ]; then
+			echo "ported-bodies: FAIL - الغلاف $wname تجاوز الحد: $span > $WRAP_LIMIT - فيه منطق، لا يُحتسب غلافًا" >&2
+			wrapfail=1
+		fi
+	done < "$TMPD/wrap"
+fi
+
 if [ "$new" -gt 0 ]; then
 	echo "ported-bodies: FAIL - أسماء جديدة لها جسمان:" >&2
 	comm -23 "$TMPD/hitnames" "$TMPD/base" | sed 's/^/  /' >&2
@@ -60,6 +81,9 @@ fi
 if [ "$gone" -gt 0 ]; then
 	echo "ported-bodies: FAIL - أسماء في خط الأساس لم يبق لها جسم ++C - أنزل الخط:" >&2
 	comm -13 "$TMPD/hitnames" "$TMPD/base" | sed 's/^/  /' >&2
+	fail=1
+fi
+if [ "$wrapfail" -eq 1 ]; then
 	fail=1
 fi
 if [ "$fail" -eq 1 ]; then
