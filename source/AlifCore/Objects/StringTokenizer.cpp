@@ -44,56 +44,14 @@ static AlifIntT buf_setreadl(TokenState* tok, const char* enc) {
 }
 
 
+extern "C" void* alifRustTokenizer_decodeStr(const char*, int32_t, void*, int32_t);
+
 static char* decode_str(const char* input, AlifIntT single,
 	TokenState* tok, AlifIntT preserve_crlf) {
-	AlifObject* utf8 = nullptr;
-	char* str{};
-	const char* s{};
-	const char* newl[2] = { nullptr, nullptr };
-	int lineno = 0;
-	tok->input = str = _alifTokenizer_translateNewlines(input, single, preserve_crlf, tok);
-	if (str == nullptr)
-		return nullptr;
-	tok->enc = nullptr;
-	tok->string = str;
-	if (!_alifTokenizer_checkBom(buf_getc, buf_ungetc, buf_setreadl, tok))
-		return _alifTokenizer_errorRet(tok);
-	str = tok->string;             /* string after BOM if any */
-	if (tok->enc != nullptr) {
-		utf8 = _alifTokenizer_translateIntoUTF8(str, tok->enc);
-		if (utf8 == nullptr)
-			return _alifTokenizer_errorRet(tok);
-		str = alifBytes_asString(utf8);
-	}
-	for (s = str;; s++) {
-		if (*s == '\0') break;
-		else if (*s == '\n') {
-			newl[lineno] = s;
-			lineno++;
-			if (lineno == 2) break;
-		}
-	}
-	tok->enc = nullptr;
-	/* need to check line 1 and 2 separately since check_coding_spec
-	   assumes a single line as input */
-	if (newl[0]) {
-		if (!_alifTokenizer_checkCodingSpec(str, newl[0] - str, tok, buf_setreadl)) {
-			return nullptr;
-		}
-		if (tok->enc == nullptr and tok->decodingState != DecodingState_::State_Normal and newl[1]) {
-			if (!_alifTokenizer_checkCodingSpec(newl[0] + 1, newl[1] - newl[0],
-				tok, buf_setreadl))
-				return nullptr;
-		}
-	}
-	if (tok->enc != nullptr) {
-		utf8 = _alifTokenizer_translateIntoUTF8(str, tok->enc);
-		if (utf8 == nullptr)
-			return _alifTokenizer_errorRet(tok);
-		str = ALIFBYTES_AS_STRING(utf8);
-	}
-	tok->decodingBuffer = utf8; /* CAUTION */
-	return str;
+	/* القرار كله في رست (`rust-port/runtime/src/tokenizer.rs`)؛ الحقول تُقرأ وتُكتب
+	   عبر جسور عنوان (وصول لا نسخ)، والدوال المساعدة تُنادى بجسور. */
+	return (char*)alifRustTokenizer_decodeStr(input, (int32_t)single, (void*)tok,
+		(int32_t)preserve_crlf);
 }
 
 
@@ -114,4 +72,33 @@ TokenState* _alifTokenizer_fromString(const char* _str,
 	tok->end = decoded;
 	tok->underflow = &tok_underflowString;
 	return tok;
+}
+
+/* --- جسور رست لـ`decode_str` (الحالة والدوال المساعدة ملفّية هنا) --- */
+extern "C" void* alifRustC_tokInputAddr(void* _t) { return (void*)&((TokenState*)_t)->input; }
+extern "C" void* alifRustC_tokStringAddr(void* _t) { return (void*)&((TokenState*)_t)->string; }
+extern "C" void* alifRustC_tokEncAddr(void* _t) { return (void*)&((TokenState*)_t)->enc; }
+extern "C" void* alifRustC_tokDecodingBufferAddr(void* _t) {
+	return (void*)&((TokenState*)_t)->decodingBuffer;
+}
+extern "C" int32_t alifRustC_tokDecodingState(void* _t) {
+	return (int32_t)((TokenState*)_t)->decodingState;
+}
+extern "C" char* alifRustC_tokTranslateNewlines(const char* _in, int32_t _single,
+		int32_t _preserve, void* _t) {
+	return _alifTokenizer_translateNewlines(_in, _single, _preserve, (TokenState*)_t);
+}
+extern "C" int32_t alifRustC_tokCheckBom(void* _t) {
+	return _alifTokenizer_checkBom(buf_getc, buf_ungetc, buf_setreadl, (TokenState*)_t) ? 1 : 0;
+}
+extern "C" void* alifRustC_tokTranslateIntoUtf8(char* _s, const char* _enc) {
+	return (void*)_alifTokenizer_translateIntoUTF8(_s, _enc);
+}
+extern "C" int32_t alifRustC_tokCheckCodingSpec(const char* _s, int64_t _len, void* _t) {
+	return _alifTokenizer_checkCodingSpec(_s, (AlifSizeT)_len, (TokenState*)_t,
+		buf_setreadl) ? 1 : 0;
+}
+extern "C" char* alifRustC_tokErrorRet(void* _t) { return _alifTokenizer_errorRet((TokenState*)_t); }
+extern "C" char* alifRustC_tokBytesAsString(void* _o) {
+	return alifBytes_asString((AlifObject*)_o);
 }
