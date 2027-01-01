@@ -1,3 +1,5 @@
 codegen_call
 codegen_addCompare
 codegen_return
+codegen_decorators
+codegen_applyDecorators

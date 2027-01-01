@@ -864,29 +864,43 @@ static AlifIntT codegen_makeClosure(AlifCompiler* _c, Location _loc,
 
 
 
-static AlifIntT codegen_decorators(AlifCompiler* _c, ASDLExprSeq* _decos) {
-	if (!_decos) {
-		return SUCCESS;
-	}
+// رست: جسم `codegen_decorators` و`codegen_applyDecorators` في
+// rust-port/compiler/src/codegen_decorators.rs.
+//
+// الأغلفة هنا لأن `codegen_visitExpr` و`codegen_addOpI` داخليان في وحدة التصريف دي.
+// مفيش فيها فرع: قراءة عنصر، أو زيارة، أو إصدار `CALL 0` في موقع العنصر نفسه.
+// الترتيب - الأمامي للزيارة والمعكوس للتطبيق - هو القرار، وهو في رست.
+extern "C" {
+AlifIntT alifRustCodegen_decorators(AlifCompiler*, ASDLExprSeq*);
+AlifIntT alifRustCodegen_applyDecorators(AlifCompiler*, ASDLExprSeq*);
 
-	for (AlifSizeT i = 0; i < ASDL_SEQ_LEN(_decos); i++) {
-		VISIT(_c, Expr, (ExprTy)ASDL_SEQ_GET(_decos, i));
-	}
-	return SUCCESS;
+AlifSizeT alifRustC_codegen_decoLen(ASDLExprSeq* _seq) {
+	return ASDL_SEQ_LEN(_seq);
+}
+
+ExprTy alifRustC_codegen_decoGet(ASDLExprSeq* _seq, AlifSizeT _i) {
+	return (ExprTy)ASDL_SEQ_GET(_seq, _i);
+}
+
+AlifIntT alifRustC_codegen_decoVisit(AlifCompiler* _c, ExprTy _e) {
+	return codegen_visitExpr(_c, _e);
+}
+
+AlifIntT alifRustC_codegen_decoCall(AlifCompiler* _c, ExprTy _e) {
+	Location loc = LOC(_e);
+	return codegen_addOpI(INSTR_SEQUENCE(_c), CALL, 0, loc);
+}
+}
+
+
+static AlifIntT codegen_decorators(AlifCompiler* _c, ASDLExprSeq* _decos) {
+	return alifRustCodegen_decorators(_c, _decos);
 }
 
 
 
 static AlifIntT codegen_applyDecorators(AlifCompiler* _c, ASDLExprSeq* decos) {
-	if (!decos) {
-		return SUCCESS;
-	}
-
-	for (AlifSizeT i = ASDL_SEQ_LEN(decos) - 1; i > -1; i--) {
-		Location loc = LOC((ExprTy)ASDL_SEQ_GET(decos, i));
-		ADDOP_I(_c, loc, CALL, 0);
-	}
-	return SUCCESS;
+	return alifRustCodegen_applyDecorators(_c, decos);
 }
 
 

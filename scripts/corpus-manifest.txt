@@ -420,6 +420,7 @@ tests/conformance/cont32_tuple_newimpl.alif
 tests/conformance/cont35_call_shapes.alif
 tests/conformance/cont36_compare_ops.alif
 tests/conformance/cont37_return_paths.alif
+tests/conformance/cont38_decorators.alif
 tests/conformance/conv01_str_int.alif
 tests/conformance/conv02_float_parse.alif
 tests/conformance/crash01_plus_types.alif
