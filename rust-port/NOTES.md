@@ -9044,3 +9044,11 @@ _alif_dgStrToDouble تعديل nd0 · format_floatInternal (يُصرَّف ول�
 - **جسم ++C لسه موجود وبينفّذ** في كل ما نقلته حتى الآن: `uStr_subScript` (يوزّع على أربع حالات وينفّذ ويكتب)، `UStrIter_next` (`uStr_char` + `ALIF_DECREF`)، `_alifArg_checkPositional`/`scan_keywords`/`find_keyword` (غلاف تفويض + ملكية).
 - فالعدّاد الصادق: **صفر بورتات** بهذا المعنى في حارتي حتى الآن؛ اللي اتنقل **قرار** فقط. الأسماء انتقلت من `ported.format.txt` إلى `ported-decisions.format.txt` في الكرْتتين.
 - لاحظ: حارس `ported-bodies` ما التقطش ده، لأنه بيقيس آلية `switch_prep` (إعادة تسمية `_cpp`)، ونقل القرار بجسر لا يعيد تسمية. أي اسم في `ported*.txt` لازم يُراجع يدويًا حتى يتوسّع الحارس.
+
+## `uStr_subScript` — بورت كامل، وجسم ++C اختفى (عدّاد +1)
+
+- **الشكل**: التوزيع والحالات الأربع كلها في `alifRustUStr_subScript` (`rust-port/ustr/src/lib.rs`)؛ `_uStrAsMapping_` في `UStrObject.cpp` يشاور على رمز رست `extern "C"` مباشرة، **والدالة مسفوحة** من الملف (بقى فيه تعليق الجسور فقط).
+- **مسار الفهرس أُعيد بناؤه في رست** بدل جسر إلى `uStr_getItem` (كانت `static`): حدّ + `IndexError` بنص «مؤشر النص خارج النطاق» + `alifRustUStr_char(readUnit(...))`.
+- **الجسور** في `rust-port/ustr/bridges.cpp` (ملف واحد، لا في `UStrObject.cpp`): السبب أن `UStrObject.cpp` بيتصرّف مرتين (`UStrObject.o` و`UStrObject_rustc.o`) فأي `extern "C"` غير محجوب فيه بيتكرر — و`duplicate-symbols` رفضه فعلًا في أول محاولة.
+- **الأرقام**: البصمة `be90dbbc`، سطر الحارس `guard - binary 8479032 bytes`، البوابة الكاملة 8 شرائح: 133/133/133/133/132/131/130/131 = **1056 ناجح، 0 فاشل**.
+- **تخريب البورت في رست** (يرجّع النص الفارغ دائمًا): البصمة `8cf88390 → c90172bc`، والشواهد `74_unicode_slice` و`objslic15_types` سقطا. بعد الرجوع رجعت البصمة.

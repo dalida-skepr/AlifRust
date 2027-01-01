@@ -6323,43 +6323,12 @@ static AlifSequenceMethods _uStrAsSequence_ = { // 14056
 
 extern "C" int32_t alifRustUStr_slicePlan(int64_t, int64_t, int64_t, int64_t);
 
-static AlifObject* uStr_subScript(AlifObject* self, AlifObject* item) { // 14067
-	if (_alifIndex_check(item)) {
-		AlifSizeT i = alifNumber_asSizeT(item, _alifExcIndexError_);
-		if (i == -1 and alifErr_occurred())
-			return nullptr;
-		if (i < 0)
-			i += ALIFUSTR_GET_LENGTH(self);
-		return uStr_getItem(self, i);
-	} else if (ALIFSLICE_CHECK(item)) {
-		AlifSizeT start{}, stop{}, step{}, slicelength{};
 
-		if (alifSlice_unpack(item, &start, &stop, &step) < 0) {
-			return nullptr;
-		}
-		slicelength = alifSlice_adjustIndices(ALIFUSTR_GET_LENGTH(self),
-			&start, &stop, step);
-
-		switch (alifRustUStr_slicePlan((int64_t)ALIFUSTR_GET_LENGTH(self),
-				(int64_t)start, (int64_t)slicelength, (int64_t)step)) {
-			case 0: ALIF_RETURN_UNICODE_EMPTY;
-			case 1: return uStr_resultUnchanged(self);
-			case 2: return alifUStr_subString(self, start, start + slicelength);
-			default: break;
-		}
-		/* الحالة العامة في رست: الحلقة، ونوع تمثيل الناتج، والكتابة بموضعها.
-		   الدليل: تخريب `cur += step` ← `cur += 1` أسقط ١٦ برنامجًا قبل النقل. */
-		return alifRustUStr_sliceStep(self, start, slicelength, step);
-	} else {
-		alifErr_format(_alifExcTypeError_, "مؤشرات النص يجب أن تكون اعداد صحيحة, وليس '%.200s'",
-			ALIF_TYPE(item)->name);
-		return nullptr;
-	}
-}
+extern "C" AlifObject* alifRustUStr_subScript(AlifObject*, AlifObject*);
 
 static AlifMappingMethods _uStrAsMapping_ = { // 14137
 	(LenFunc)uStr_length,
-	(BinaryFunc)uStr_subScript,
+	(BinaryFunc)alifRustUStr_subScript,
 };
 
 

@@ -1,3 +1,4 @@
-# أسماء ++C التي نقلها كرْت ustr إلى رست **واختتفى جسم ++C لها** (عدّاد البورت).
-# (فاضي الآن: `UStrIter_next` و`uStr_subScript` لسه لهم جسم ++C — انتقل القرار فقط،
-#  وهما في `ported-decisions.format.txt`.)
+# أسماء ++C التي نقلها كرْت ustr إلى رست **واختفى جسم ++C لها** (عدّاد البورت).
+# `uStr_subScript`: الجسم أُزيل من UStrObject.cpp، و`_uStrAsMapping_` يشاور على
+# `alifRustUStr_subScript` مباشرة. الشواهد: 74_unicode_slice، objslic15_types، objslic23_concatenated.
+uStr_subScript

@@ -1,4 +1,2 @@
 # قرارات منقولة إلى رست وجسم ++C **لسه موجود وبينفّذ** (لا تُحسب بورتًا في العدّاد).
-# القاعدة: البورت بيخلص لما جسم ++C يختفي؛ الأغلفة المسموحة سطران بلا قرار.
-uStr_subScript     # القرار في `alifRustUStr_slicePlan`؛ ++C يوزّع وينفّذ ويكتب
 UStrIter_next      # القرار في `alifRustUStr_iterNext`؛ ++C يعمل uStr_char و ALIF_DECREF
