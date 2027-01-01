@@ -8974,3 +8974,7 @@ _alif_dgStrToDouble تعديل nd0 · format_floatInternal (يُصرَّف ول�
 - **فحص التمثيل**: تخريب `alifArg_unpackTuple` (سطر 2144) بـ`return 0;` كأول سطر في الجسم — قطع الدالة من أولها. البصمة **87e1b28a → e9d4e59c**، والشرائح 3 و5: **129/129 و128/128 ساقطة، صفر ناجح** ⇒ كل الكوربس بيمرّ من هنا. أقوى إثبات تمثيل في الحارة.
 - **البورت**: حلقة `va_arg` في `unpack_stack` **تبقى في ++C** (رست مايقراش `va_list`)، والقرار فقط انتقل: `alifRustArgs_checkPositional` في `rust-port/runtime/src/args.rs`، والجسم ++C بقى استدعاء جسر (5 أسطر).
 - **بعد البورت**: سطر الحارس `guard - binary 8455360 bytes`، البصمة `f3b255ad` (عن 87e1b28a). البوابة: الشرائح 3/5/1/2/4/6/7 = 129/131/129/130/130/130/130، **0 فاشل**.
+
+### شواهد `_alifArg_checkPositional` (من الشواهد القائمة، بلا ملف جديد)
+
+سقطت كلها في فحص التمثيل وعدّت بعد البورت: `examples/Statements.alif`، `tests/conf155_div_by_zero.alif`، `tests/conf166_ascii_compare.alif`، `tests/conf174_find_count.alif`، `tests/conf181_longformat.alif`، `tests/conf188_fillnumber.alif` … وإجمالًا **129/129 في الشريحة 3 و128/128 في الشريحة 5**. البورت على `f3b255ad`: البوابة 1038/0 (8 شرائح).
