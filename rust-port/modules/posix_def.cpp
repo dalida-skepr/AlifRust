@@ -134,6 +134,10 @@ AlifObject* alifRustC_posixStatResultType(void) {
 	return (AlifObject*)alifStructSequence_newType(&_alifRustStatResultDesc_);
 }
 
+int alifRustC_moduleAddObjectRef(AlifObject* _module, const char* _name, AlifObject* _obj) {
+	return alifModule_addObjectRef(_module, _name, _obj);
+}
+
 void alifRustC_posixStateSetStatType(AlifObject* _module, AlifObject* _type) {
 	((RustPosixState*)_alifModule_getState(_module))->statResultType = _type;
 }
