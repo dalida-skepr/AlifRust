@@ -1086,3 +1086,21 @@ extern "C" {
 	AlifIntT alifRustC_objects_isTrueCall(void* _o) { return alifObject_isTrue((AlifObject*)_o); }
 	void* alifRustC_objects_trueObj(void) { return (void*)ALIF_TRUE; }
 }
+
+// ===== نقل _alifObject_getMethod =====
+extern "C" {
+	AlifIntT alifRustC_objects_uStrCheckExact(void* _o) { return ALIFUSTR_CHECKEXACT((AlifObject*)_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_typeHasFeature(void* _tp, uint64_t _f) {
+		return _alifType_hasFeature((AlifTypeObject*)_tp, (unsigned long)_f);
+	}
+	AlifIntT alifRustC_objects_descrIsData(void* _o) { return alifDescr_isData((AlifObject*)_o); }
+	AlifIntT alifRustC_objects_tryGetInstanceAttribute(void* _o, void* _n, void** _a) {
+		return alifObject_tryGetInstanceAttribute((AlifObject*)_o, (AlifObject*)_n, (AlifObject**)_a) ? 1 : 0;
+	}
+	void* alifRustC_objects_getManagedDict(void* _o) {
+		return (void*)_alifObject_getManagedDict((AlifObject*)_o);
+	}
+	AlifIntT alifRustC_objects_dictGetItemRef(void* _d, void* _n, void** _res) {
+		return alifDict_getItemRef((AlifObject*)_d, (AlifObject*)_n, (AlifObject**)_res);
+	}
+}
