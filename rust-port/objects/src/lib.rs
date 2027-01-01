@@ -2847,6 +2847,7 @@ mod dict;
 mod abstractObj;
 
 mod long_arith;
+mod import_;
 
 // ===== عدّ المراجع: alif_decRefSharedDebug =====
 // الثوابت من الترويسة: ALIF_REF_SHARED_SHIFT=2 (RefCount.h:16)،
