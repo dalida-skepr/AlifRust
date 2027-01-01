@@ -203,11 +203,6 @@ extern "C" {
         name: *mut c_void,
         v: *mut c_void,
     ) -> i32;
-    fn alifRustC_eval_loadName(
-        t: *mut c_void,
-        frame: *mut AlifInterpreterFrame,
-        name: *mut c_void,
-    ) -> *mut c_void;
     fn alifRustC_eval_mappingGetOptional(mapping: *mut c_void, name: *mut c_void, value: *mut *mut c_void) -> i32;
     fn alifRustC_eval_dictGetItemRef(dict: *mut c_void, name: *mut c_void, value: *mut *mut c_void) -> i32;
     fn alifRustC_eval_nameError(t: *mut c_void, name: *mut c_void);

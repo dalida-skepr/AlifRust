@@ -40,6 +40,8 @@ int ec_argsIterable = g_evalCounters.add("argsIterable");
 int ec_loadGlobalStackRef = g_evalCounters.add("loadGlobalStackRef");
 int ec_formatExcCheckArg = g_evalCounters.add("formatExcCheckArg");
 int ec_frameClearAndPop = g_evalCounters.add("frameClearAndPop");
+int ec_lgsrGeneric = g_evalCounters.add("lgsr_generic");
+int ec_lgsrFast = g_evalCounters.add("lgsr_fast");
 }
 
 #include "AlifCore_Abstract.h"
@@ -1752,6 +1754,7 @@ void _alifEval_loadGlobalStackRef(AlifObject* _globals, AlifObject* _builtins,
 	g_evalCounters.counts[ec_loadGlobalStackRef]++; // 3225
 	AlifObject* res{};
 	if (ALIFDICT_CHECKEXACT(_globals) and ALIFDICT_CHECKEXACT(_builtins)) {
+		g_evalCounters.counts[ec_lgsrFast]++;
 		_alifDict_loadGlobalStackRef((AlifDictObject*)_globals,
 			(AlifDictObject*)_builtins, _name, _writeto);
 		if (ALIFSTACKREF_ISNULL(*_writeto) and !alifErr_occurred()) {
@@ -1760,6 +1763,7 @@ void _alifEval_loadGlobalStackRef(AlifObject* _globals, AlifObject* _builtins,
 		}
 	}
 	else {
+		g_evalCounters.counts[ec_lgsrGeneric]++;
 		AlifObject* res{};
 		if (alifMapping_getOptionalItem(_globals, _name, &res) < 0) {
 			*_writeto = _alifStackRefNull_;
@@ -1808,38 +1812,7 @@ void _alifEval_formatExcCheckArg(AlifThread* _thread, AlifObject* _exc,
 }
 
 
-AlifObject* _alifEval_loadName(AlifThread* _thread,
-	AlifInterpreterFrame* _frame, AlifObject* _name) {
-	g_evalCounters.counts[ec_loadName]++; // 3133
 
-	AlifObject* value{};
-	if (_frame->locals == nullptr) {
-		_alifErr_setString(_thread, _alifExcSystemError_,
-			"اسماء_محلية فارغة");
-		return nullptr;
-	}
-	if (alifMapping_getOptionalItem(_frame->locals, _name, &value) < 0) {
-		return nullptr;
-	}
-	if (value != nullptr) {
-		return value;
-	}
-	if (alifDict_getItemRef(_frame->globals, _name, &value) < 0) {
-		return nullptr;
-	}
-	if (value != nullptr) {
-		return value;
-	}
-	if (alifMapping_getOptionalItem(_frame->builtins, _name, &value) < 0) {
-		return nullptr;
-	}
-	if (value == nullptr) {
-		_alifEval_formatExcCheckArg(
-			_thread, _alifExcNameError_,
-			NAME_ERROR_MSG, _name);
-	}
-	return value;
-}
 
 
 // Bridge for the Rust eval loop (USE_RUST_EVAL=1).

@@ -347,9 +347,6 @@ extern "C" void* alifRustC_eval_namesBase(AlifInterpreterFrame* _frame, long lon
 	return (void*)&ALIFTUPLE_GET_ITEM(names, 0);
 }
 
-extern "C" void* alifRustC_eval_loadName(AlifThread* _thread, AlifInterpreterFrame* _frame, void* _name) {
-	return (void*)_alifEval_loadName(_thread, _frame, (AlifObject*)_name);
-}
 
 // LOAD_NAME: القرار (محلي ← عام ← مدمج) انتقل إلى رست. هذه الجسور الأربعة هي
 // الحدّ الذي بقي في ++C: بحثان في التعيين، وصياغة رسالة خطأ_اسم، ورسالة
