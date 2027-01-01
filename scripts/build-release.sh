@@ -231,3 +231,12 @@ if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ -n "${NEWEST_A:-}" ] && 
 	echo "FATAL: $BIN_A أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2
 	exit 1
 fi
+
+# حارس استقلال الـcwd: البوابة كلها تشغّل من جذر الشجرة، فثنائي يعمل من الجذر وحده
+# يبقى أخضر عندنا ومكسورًا عند المستخدم. يشغّل برنامجًا واحدًا من مجلد مؤقت.
+if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ -f "$ROOT/scripts/check-cwd-independence.sh" ]; then
+	bash "$ROOT/scripts/check-cwd-independence.sh" "$BIN_A" || {
+		echo "build-release: FAIL - الثنائي لا يعمل من مجلد خارج الشجرة (اعتماد على cwd)" >&2
+		exit 1
+	}
+fi
