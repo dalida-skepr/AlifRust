@@ -1499,3 +1499,24 @@ extern "C" void alifRustC_eval_setStackRefAt(void* _localsPlus, long _idx, size_
 extern "C" void alifRustC_eval_closeStackRefAt(void* _args, long _idx) {
 	ALIFSTACKREF_CLOSE(((AlifStackRef*)_args)[_idx]);
 }
+
+// المرحلة ١ من `initialize_locals`: `**kwargs`.
+extern "C" int alifRustC_eval_isVarKeywords(void* _co) {
+	return (((AlifCodeObject*)_co)->flags & CO_VARKEYWORDS) ? 1 : 0;
+}
+
+extern "C" void* alifRustC_eval_dictNew() {
+	return (void*)alifDict_new();
+}
+
+// المرحلة ٥و: إدخال الكلمة في القاموس ثم إغلاق مرجع القيمة، بنفس ترتيب ++C.
+extern "C" int alifRustC_eval_dictSetItemAndClose(void* _dict, void* _key, size_t _bits) {
+	AlifStackRef v{};
+	v.bits = (uintptr_t)_bits;
+	if (alifDict_setItem((AlifObject*)_dict, (AlifObject*)_key,
+			alifStackRef_asAlifObjectBorrow(v)) == -1) {
+		return -1;
+	}
+	ALIFSTACKREF_CLOSE(v);
+	return 0;
+}

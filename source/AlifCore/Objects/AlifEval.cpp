@@ -234,6 +234,9 @@ static AlifEvalRustHookFn alifEval_rustHook = nullptr;
 
 extern "C" int alifRustEval_initializeLocalsDefaults(AlifThread*, void*, void*, long, long, long);
 extern "C" int alifRustEval_initializeLocalsVarArgs(void*, void*, void*, long, long, long);
+extern "C" int alifRustEval_initializeLocalsKwDict(void*, void*, long);
+extern "C" int alifRustEval_initializeLocalsKwInsert(void*, void*, size_t);
+extern "C" int alifRustEval_initializeLocalsKwIsDuplicate(void*, long);
 extern "C" void alifEval_setRustHook(AlifEvalRustHookFn _fn) {
 	alifEval_rustHook = _fn;
 }
@@ -652,19 +655,22 @@ static AlifIntT initialize_locals(AlifThread* _thread, AlifFunctionObject* _func
 	AlifObject* kwdict{};
 	AlifSizeT i{};
 	AlifSizeT j{}, n{};
-	if (co->flags & CO_VARKEYWORDS) {
-		kwdict = alifDict_new();
-		if (kwdict == nullptr) {
+	/* المرحلة ١ (**kwargs): القرار في رست. */
+	{
+		AlifIntT made = alifRustEval_initializeLocalsKwDict(co, _localsPlus, totalArgs);
+		if (made < 0) {
 			goto failPrePositional;
 		}
-		i = totalArgs;
-		if (co->flags & CO_VARARGS) {
-			i++;
+		if (made) {
+			AlifSizeT slot = totalArgs;
+			if (co->flags & CO_VARARGS) {
+				slot++;
+			}
+			kwdict = alifStackRef_asAlifObjectBorrow(_localsPlus[slot]);
 		}
-		_localsPlus[i] = ALIFSTACKREF_FROMALIFOBJECTSTEAL(kwdict);
-	}
-	else {
-		kwdict = nullptr;
+		else {
+			kwdict = nullptr;
+		}
 	}
 
 	if (_argCount > co->argCount) {
@@ -760,10 +766,9 @@ static AlifIntT initialize_locals(AlifThread* _thread, AlifFunctionObject* _func
 				goto kw_fail;
 			}
 
-			if (alifDict_setItem(kwdict, keyword, alifStackRef_asAlifObjectBorrow(valueStackRef)) == -1) {
+			if (alifRustEval_initializeLocalsKwInsert(kwdict, keyword, valueStackRef.bits) != 0) {
 				goto kw_fail;
 			}
-			ALIFSTACKREF_CLOSE(valueStackRef);
 			continue;
 
 kw_fail:
@@ -773,7 +778,7 @@ kw_fail:
 			goto fail_post_args;
 
 kw_found:
-			if (alifStackRef_asAlifObjectBorrow(_localsPlus[j]) != nullptr) {
+			if (alifRustEval_initializeLocalsKwIsDuplicate(_localsPlus, j) != 0) {
 				_alifErr_format(_thread, _alifExcTypeError_,
 					"%U() تم تمرير قيم متعددة للمعامل '%S'",
 					_func->qualname, keyword);

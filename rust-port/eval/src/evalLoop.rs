@@ -100,6 +100,9 @@ extern "C" {
     fn alifRustC_eval_buildTupleAt(args: *mut c_void, offset: i64, n: i64) -> *mut c_void;
     fn alifRustC_eval_setStackRefAt(localsPlus: *mut c_void, idx: i64, bits: usize);
     fn alifRustC_eval_closeStackRefAt(args: *mut c_void, idx: i64);
+    fn alifRustC_eval_isVarKeywords(co: *mut c_void) -> i32;
+    fn alifRustC_eval_dictNew() -> *mut c_void;
+    fn alifRustC_eval_dictSetItemAndClose(dict: *mut c_void, key: *mut c_void, bits: usize) -> i32;
     fn alifRustC_eval_recursionCounterAddr(t: *mut c_void) -> *mut i32;
     fn alifRustC_eval_namesBase(f: *mut AlifInterpreterFrame, len: *mut i64) -> *mut *mut c_void;
     fn alifRustC_eval_checkExceptStarTypeValid(t: *mut c_void, ty: *mut c_void) -> i32;
@@ -973,6 +976,53 @@ pub unsafe extern "C" fn alifRustEval_initializeLocalsVarArgs(
         }
     }
     0
+}
+
+/// المرحلة ١ من `initialize_locals`: `**kwargs`. ترجع ١ لو أنشأت dict، ٠ لو الدالة
+/// بلا `CO_VARKEYWORDS`، و-1 عند فشل التخصيص (مسار `failPrePositional`).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustEval_initializeLocalsKwDict(
+    co: *mut c_void,
+    localsPlus: *mut c_void,
+    totalArgs: i64,
+) -> i32 {
+    if alifRustC_eval_isVarKeywords(co) == 0 {
+        return 0;
+    }
+    let kwdict = alifRustC_eval_dictNew();
+    if kwdict.is_null() {
+        return -1;
+    }
+    let slot = if alifRustC_eval_isVarArgs(co) != 0 {
+        totalArgs + 1
+    } else {
+        totalArgs
+    };
+    alifRustC_eval_setStackRefAt(localsPlus, slot, alifRustC_eval_refFromSteal(kwdict));
+    1
+}
+
+/// المرحلة ٥و: إدخال كلمة مفتاحية في `kwdict` وإغلاق مرجع القيمة. 0 نجاح، -1 فشل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustEval_initializeLocalsKwInsert(
+    kwdict: *mut c_void,
+    keyword: *mut c_void,
+    valueBits: usize,
+) -> i32 {
+    alifRustC_eval_dictSetItemAndClose(kwdict, keyword, valueBits)
+}
+
+/// المرحلة ٥ز: هل الموضع `j` مشغول أصلًا؟ (كلمة مكررة). القرار هنا، والرسالة في ++C.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustEval_initializeLocalsKwIsDuplicate(
+    localsPlus: *mut c_void,
+    j: i64,
+) -> i32 {
+    if alifRustC_eval_stackRefBorrowIsNull(localsPlus, j) != 0 {
+        0
+    } else {
+        1
+    }
 }
 
 unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
