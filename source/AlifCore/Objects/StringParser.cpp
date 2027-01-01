@@ -110,7 +110,7 @@ static AlifObject* decode_uStrWithEscapes(AlifParser* _parser,
 static AlifObject* decode_bytesWithEscapes(AlifParser* _p, const char* _str,
 	AlifSizeT _len, AlifPToken* _t) { // 166
 	const char* first_invalid_escape;
-	AlifObject* result = _alifBytes_decodeEscape(_str, _len, nullptr, &first_invalid_escape);
+	AlifObject* result = alifRustObjects_bytesDecodeEscape(_str, _len, nullptr, &first_invalid_escape);
 	if (result == nullptr) {
 		return nullptr;
 	}

@@ -4117,3 +4117,144 @@ pub unsafe extern "C" fn alifRustObjects_tupleHash(op: *mut c_void) -> i64 {
     }
     acc as i64
 }
+
+// ---- _alifBytes_decodeEscape --------------------------------------------------
+//
+// Runs while the parser reads a string literal, so it runs during boot as well. The
+// C++ walked two raw pointers; this walks one index into the source, which keeps the
+// two places that report a position (`\x` and the unknown-escape case) honest.
+//
+// `firstInvalidEscape` is an out-parameter into the original buffer, and it is set only
+// the first time. An unknown escape keeps its backslash and is re-read as a literal
+// character, which is the reference's behaviour, not an error.
+
+extern "C" {
+    fn alifRustC_objects_digitValue(ch: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_isXDigit(ch: AlifIntT) -> AlifIntT;
+}
+
+unsafe fn errorsIs(p: *const i8, want: &[u8]) -> bool {
+    if p.is_null() {
+        return false;
+    }
+    let mut i = 0usize;
+    loop {
+        let c = *p.offset(i as isize) as u8;
+        if i >= want.len() {
+            return c == 0;
+        }
+        if c != want[i] {
+            return false;
+        }
+        if c == 0 {
+            return true;
+        }
+        i += 1;
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_bytesDecodeEscape(
+    s: *const i8,
+    len: AlifSizeT,
+    errors: *const i8,
+    firstInvalidEscape: *mut *const i8,
+) -> *mut c_void {
+    let w = alifRustC_objects_bytesWriterNew();
+    let mut p = alifRustC_objects_bytesWriterAlloc(w, len);
+    if p.is_null() {
+        alifRustC_objects_bytesWriterFree(w);
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_bytesWriterSetOverAllocate(w, 1);
+    *firstInvalidEscape = core::ptr::null();
+
+    let mut i: AlifSizeT = 0;
+    'outer: while i < len {
+        let c = *s.offset(i as isize);
+        if c != b'\\' as i8 {
+            *p = c;
+            p = p.add(1);
+            i += 1;
+            continue;
+        }
+        i += 1;
+        if i == len {
+            alifRustC_objects_bytesWriterDealloc(w);
+            return core::ptr::null_mut();
+        }
+        let e = *s.offset(i as isize);
+        i += 1;
+        match e as u8 {
+            b'\n' => {}
+            b'\\' => { *p = b'\\' as i8; p = p.add(1); }
+            b'\'' => { *p = b'\'' as i8; p = p.add(1); }
+            b'"' => { *p = b'"' as i8; p = p.add(1); }
+            b'b' => { *p = 8; p = p.add(1); }
+            b'f' => { *p = 12; p = p.add(1); }
+            b't' => { *p = b'\t' as i8; p = p.add(1); }
+            b'n' => { *p = b'\n' as i8; p = p.add(1); }
+            b'r' => { *p = b'\r' as i8; p = p.add(1); }
+            b'v' => { *p = 11; p = p.add(1); }
+            b'a' => { *p = 7; p = p.add(1); }
+            b'0'..=b'7' => {
+                let mut v: i32 = (e as u8 - b'0') as i32;
+                if i < len {
+                    let d = *s.offset(i as isize) as u8;
+                    if (b'0'..=b'7').contains(&d) {
+                        v = (v << 3) + (d - b'0') as i32;
+                        i += 1;
+                        if i < len {
+                            let d2 = *s.offset(i as isize) as u8;
+                            if (b'0'..=b'7').contains(&d2) {
+                                v = (v << 3) + (d2 - b'0') as i32;
+                                i += 1;
+                            }
+                        }
+                    }
+                }
+                if v > 0o377 && (*firstInvalidEscape).is_null() {
+                    *firstInvalidEscape = s.offset((i - 3) as isize);
+                }
+                *p = v as i8;
+                p = p.add(1);
+            }
+            b'x' => {
+                if i + 1 < len {
+                    let d1 = alifRustC_objects_digitValue(*s.offset(i as isize) as AlifIntT);
+                    let d2 = alifRustC_objects_digitValue(*s.offset((i + 1) as isize) as AlifIntT);
+                    if d1 < 16 && d2 < 16 {
+                        *p = ((d1 << 4) + d2) as i8;
+                        p = p.add(1);
+                        i += 2;
+                        continue 'outer;
+                    }
+                }
+                if errors.is_null() || errorsIs(errors, b"strict") {
+                    alifRustC_objects_bytesWriterDealloc(w);
+                    return core::ptr::null_mut();
+                }
+                if errorsIs(errors, b"replace") {
+                    *p = b'?' as i8;
+                    p = p.add(1);
+                } else if errorsIs(errors, b"ignore") {
+                } else {
+                    alifRustC_objects_bytesWriterDealloc(w);
+                    return core::ptr::null_mut();
+                }
+                if i < len && alifRustC_objects_isXDigit(*s.offset(i as isize) as AlifIntT) != 0 {
+                    i += 1;
+                }
+            }
+            _ => {
+                if (*firstInvalidEscape).is_null() {
+                    *firstInvalidEscape = s.offset((i - 1) as isize);
+                }
+                *p = b'\\' as i8;
+                p = p.add(1);
+                i -= 1;
+            }
+        }
+    }
+    alifRustC_objects_bytesWriterFinish(w, p)
+}

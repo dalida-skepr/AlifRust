@@ -11,6 +11,9 @@
 
 ALIFAPI_FUNC(AlifObject*) _alifBytes_decodeEscape(const char*, AlifSizeT, const char*, const char**); // 23
 
+// رست: الجسم ++C محذوف.
+extern "C" AlifObject* alifRustObjects_bytesDecodeEscape(const char*, AlifSizeT, const char*, const char**);
+
 
 
 ALIFAPI_FUNC(void) _alifBytes_repeat(char*, AlifSizeT, const char*, AlifSizeT); // 59

@@ -1,0 +1,7 @@
+n b'\n' 10
+t b'\t' 9
+x41 b'A' 65
+back b'\\' 92
+quote b'"' 34
+mix b'a\n\tA\\"z'
+bad b'\\q'
