@@ -23,6 +23,7 @@ extern "C" {
 	AlifObject* alifRustObjects_byteArrayExtend(AlifObject*, AlifObject*);
 	AlifIntT alifRustObjects_byteArraySetSliceLinear(AlifObject*, AlifSizeT, AlifSizeT,
 		char*, AlifSizeT);
+	AlifIntT alifRustObjects_byteArraySetSlice(AlifObject*, AlifSizeT, AlifSizeT, AlifObject*);
 }
 
 static AlifIntT _get_bytevalue(AlifObject* _arg, AlifIntT* _value) { // 23
@@ -96,51 +97,6 @@ static AlifIntT byteArray_setSliceLinear(AlifByteArrayObject* _self, AlifSizeT _
 		_bytes, _bytesLen);
 }
 
-static AlifIntT byteArray_setSlice(AlifByteArrayObject* _self,
-	AlifSizeT _lo, AlifSizeT _hi, AlifObject* _values) { // 527
-	AlifSizeT needed{};
-	void* bytes{};
-	AlifBuffer vbytes{};
-	AlifIntT res = 0;
-
-	vbytes.len = -1;
-	if (_values == (AlifObject*)_self) {
-		AlifIntT err;
-		_values = alifByteArray_fromStringAndSize(ALIFBYTEARRAY_AS_STRING(_values),
-			ALIFBYTEARRAY_GET_SIZE(_values));
-		if (_values == nullptr)
-			return -1;
-		err = byteArray_setSlice(_self, _lo, _hi, _values);
-		ALIF_DECREF(_values);
-		return err;
-	}
-	if (_values == nullptr) {
-		bytes = nullptr;
-		needed = 0;
-	}
-	else {
-		if (alifObject_getBuffer(_values, &vbytes, ALIFBUF_SIMPLE) != 0) {
-			alifErr_format(_alifExcTypeError_,
-				"لا يمكن ضبط قطع مصفوفة_ثمانية من %.100s",
-				ALIF_TYPE(_values)->name);
-			return -1;
-		}
-		needed = vbytes.len;
-		bytes = vbytes.buf;
-	}
-
-	if (_lo < 0)
-		_lo = 0;
-	if (_hi < _lo)
-		_hi = _lo;
-	if (_hi > ALIF_SIZE(_self))
-		_hi = ALIF_SIZE(_self);
-
-	res = byteArray_setSliceLinear(_self, _lo, _hi, (char*)bytes, needed);
-	if (vbytes.len != -1)
-		alifBuffer_release(&vbytes);
-	return res;
-}
 
 
 
@@ -292,5 +248,18 @@ static AlifObject* byteArray_iter(AlifObject* _seq) { // 2596
 // reaches it through this wrapper. Declared in rust-port/objects/bridges.cpp.
 extern "C" AlifIntT _alifByteArray_setSliceForRust(AlifByteArrayObject* _self,
 	AlifSizeT _lo, AlifSizeT _hi, AlifObject* _it) {
-	return byteArray_setSlice(_self, _lo, _hi, _it);
+	return alifRustObjects_byteArraySetSlice((AlifObject*)_self, _lo, _hi, _it);
+}
+
+// جسور القطع: تخطيط AlifBuffer يبقى هنا، ورست بتملك المخزن.
+extern "C" {
+	AlifIntT alifRustC_objects_bufferSimple() { return ALIFBUF_SIMPLE; }
+	AlifIntT alifRustC_objects_getBufferView(AlifObject* _x, void* _view, AlifIntT _flags) {
+		return alifObject_getBuffer(_x, (AlifBuffer*)_view, _flags);
+	}
+	void alifRustC_objects_bufferReleaseView(void* _view) { alifBuffer_release((AlifBuffer*)_view); }
+	void alifRustC_objects_byteArraySetSliceTypeError(AlifObject* _v) {
+		alifErr_format(_alifExcTypeError_,
+			"لا يمكن ضبط قطع مصفوفة_ثمانية من %.100s", ALIF_TYPE(_v)->name);
+	}
 }
