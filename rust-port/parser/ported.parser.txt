@@ -20,3 +20,4 @@ alifParserEngine_seqCountDots
 alifParserEngine_nameDefaultPair
 alifParserEngine_seqExtractStarExprs
 alifParserEngine_seqDeleteStarExprs
+alifParserEngine_joinNamesWithDot

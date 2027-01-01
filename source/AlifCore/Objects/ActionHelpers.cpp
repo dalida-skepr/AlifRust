@@ -43,20 +43,28 @@ ASDLSeq* alifParserEngine_seqFlatten(AlifParser* _p, ASDLSeq* _seqs) { // 81
 	return (ASDLSeq*)alifRustParser_seqFlatten(_p, (void*)_seqs);
 }
 
+// جسور `joinNamesWithDot` (prs-11): أربع عمليات منفصلة، القرار في رست.
+extern "C" void* alifRustP_ustrFromFormat2(void* a, void* b) {
+	return (void*)alifUStr_fromFormat("%U.%U", (AlifObject*)a, (AlifObject*)b);
+}
+extern "C" void* alifRustP_internImmortal(void* s) {
+	AlifObject* o = (AlifObject*)s;
+	AlifInterpreter* interp = _alifInterpreter_get();
+	_alifUStr_internImmortal(interp, &o);
+	return (void*)o;
+}
+extern "C" int alifRustP_listAddAlifObj(void* astMem, void* o) {
+	return (alifASTMem_listAddAlifObj((AlifASTMem*)astMem, (AlifObject*)o) < 0) ? -1 : 0;
+}
+
 // Creates a new name like first_name.second_name
+// الجسم في رست (`alifRustParser_joinNamesWithDot`، `rust-port/parser/src/actions.rs`). حُذف في prs-11.
+// الباب: `من "وحدة" استورد ا.ب` - `AlifParser.cpp:10462`.
+extern "C" void* alifRustParser_joinNamesWithDot(AlifParser*, void*, void*);
+
 ExprTy alifParserEngine_joinNamesWithDot(AlifParser* _p,
 	ExprTy _firstName, ExprTy _secondName) { // 118
-	AlifObject* str_ = alifUStr_fromFormat("%U.%U", _firstName->V.name.name, _secondName->V.name.name);
-	if (!str_) return nullptr;
-
-	AlifInterpreter* interp = _alifInterpreter_get();
-	_alifUStr_internImmortal(interp, &str_);
-	if (alifASTMem_listAddAlifObj(_p->astMem, str_) < 0) {
-		ALIF_DECREF(str_);
-		return nullptr;
-	}
-
-	return alifAST_name(str_, ExprContext_::Load, EXTRA_EXPR(_firstName, _secondName));
+	return (ExprTy)alifRustParser_joinNamesWithDot(_p, (void*)_firstName, (void*)_secondName);
 }
 
 // الجسم في رست (`alifRustParser_seqCountDots`، `rust-port/parser/src/actions.rs`). حُذف في prs-09.
