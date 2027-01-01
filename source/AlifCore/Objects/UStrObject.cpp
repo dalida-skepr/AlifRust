@@ -3296,10 +3296,17 @@ AlifIntT _alif_encodeUTF8Ex(const wchar_t* _text, char** _str, AlifUSizeT* _erro
 }
 
 
+extern "C" uint8_t* alifRustUStr_utf8Encode(void*, void*, const void*, int64_t, int32_t,
+	int32_t, const char*, int64_t*);
+
+static void make_encodeException(AlifObject**, const char*, AlifObject*, AlifSizeT,
+	AlifSizeT, const char*);
+
+/* الجسم في رست (`rust-port/ustr/src/lib.rs`): نسخة واحدة parameterized على حجم المحرف
+   بدل أربع نسخ من `STRINGLIB(utf8Encoder)`. الكاتب (`AlifBytesWriter`) يبقى في ++C. */
 static AlifObject* uStr_encodeUtf8(AlifObject* unicode,
 	AlifErrorHandler_ error_handler, const char* errors) { // 5557
 	if (!ALIFUSTR_CHECK(unicode)) {
-		//alifErr_badArgument();
 		return nullptr;
 	}
 
@@ -3311,26 +3318,26 @@ static AlifObject* uStr_encodeUtf8(AlifObject* unicode,
 	AlifIntT kind = ALIFUSTR_KIND(unicode);
 	const void* data = ALIFUSTR_DATA(unicode);
 	AlifSizeT size = ALIFUSTR_GET_LENGTH(unicode);
+	AlifIntT charSize = kind == AlifUStrKind_::AlifUStr_1Byte_Kind ? 1
+		: (kind == AlifUStrKind_::AlifUStr_2Byte_Kind ? 2 : 4);
 
 	AlifBytesWriter writer{};
-	char* end{};
-
-	switch (kind) {
-	default:
-		ALIF_UNREACHABLE();
-	case AlifUStrKind_::AlifUStr_1Byte_Kind:
-		end = ucs1Lib_utf8Encoder(&writer, unicode, (AlifUCS1*)data, size, error_handler, errors);
-		break;
-	case AlifUStrKind_::AlifUStr_2Byte_Kind:
-		end = ucs2Lib_utf8Encoder(&writer, unicode, (AlifUCS2*)data, size, error_handler, errors);
-		break;
-	case AlifUStrKind_::AlifUStr_4Byte_Kind:
-		end = ucs4Lib_utf8Encoder(&writer, unicode, (AlifUCS4*)data, size, error_handler, errors);
-		break;
-	}
+	int64_t surrogateAt = -1;
+	uint8_t* end = alifRustUStr_utf8Encode(&writer, (void*)unicode, data, (int64_t)size,
+		(int32_t)charSize, (int32_t)error_handler, errors, &surrogateAt);
 
 	if (end == nullptr) {
 		_alifBytesWriter_dealloc(&writer);
+		if (surrogateAt >= 0) {
+			/* انحراف متعمّد: المرجع بيدخل دورانًا أبديًا هنا (Codecs.h:296/118/158) */
+			AlifObject* exc = nullptr;
+			make_encodeException(&exc, "utf-8", unicode, (AlifSizeT)surrogateAt,
+				(AlifSizeT)(surrogateAt + 1), "محارف surrogate غير مسموحة");
+			if (exc != nullptr) {
+				alifErr_setObject(_alifExcUnicodeEncodeError_, exc);
+				ALIF_DECREF(exc);
+			}
+		}
 		return nullptr;
 	}
 	return _alifBytesWriter_finish(&writer, end);

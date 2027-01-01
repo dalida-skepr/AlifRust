@@ -4216,3 +4216,77 @@ pub unsafe extern "C" fn alifRustUStr_asciiDecode(
     core::ptr::copy_nonoverlapping(start, dest, n as usize);
     n
 }
+
+extern "C" {
+    fn alifRustC_bytesWriterInit(w: *mut c_void);
+    fn alifRustC_bytesWriterAlloc(w: *mut c_void, n: i64) -> *mut u8;
+}
+
+/// `STRINGLIB(utf8Encoder)` (`StringLib/Codecs.h:248`) — نسخة واحدة parameterized على حجم
+/// المحرف بدل أربع نسخ (1byte/2byte/4byte/ascii). المسارات المرئية من اللغة: آسكي،
+/// محرف عربي (٢ بايت)، محرف فوق `FFFF` (٤ بايت).
+///
+/// **انحراف متعمّد**: المرجع في فرع `surrogate` بيدخل دورانًا أبديًا (`newpos` بيفضل صفر،
+/// `Codecs.h:296`/`:118`/`:158`)؛ هنا بنرفع `خطأ_ترميز` بدلًا منه — مسجّل في
+/// `documents/known-limits.md`، والفرع غير قابل للوصول من اللغة اليوم.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_utf8Encode(
+    writer: *mut c_void,
+    ustr: P,
+    data: *const c_void,
+    size: i64,
+    char_size: i32,
+    _error_handler: i32,
+    _errors: *const c_char,
+    surrogate_at: *mut i64,
+) -> *mut u8 {
+    let max_char_size: i64 = match char_size {
+        1 => 2,
+        2 => 3,
+        _ => 4,
+    };
+    if size < 0 || (size as u64) > (i64::MAX as u64) / (max_char_size as u64) {
+        return null_mut();
+    }
+    alifRustC_bytesWriterInit(writer);
+    let mut p = alifRustC_bytesWriterAlloc(writer, size * max_char_size);
+    if p.is_null() {
+        return null_mut();
+    }
+    let mut i: i64 = 0;
+    while i < size {
+        let ch: u32 = match char_size {
+            1 => *(data as *const u8).offset(i as isize) as u32,
+            2 => *(data as *const u16).offset(i as isize) as u32,
+            _ => *(data as *const u32).offset(i as isize),
+        };
+        i += 1;
+        if ch < 0x80 {
+            *p = ch as u8;
+            p = p.add(1);
+        } else if ch < 0x0800 {
+            *p = (0xc0 | (ch >> 6)) as u8;
+            *p.add(1) = (0x80 | (ch & 0x3f)) as u8;
+            p = p.add(2);
+        } else if (0xD800..=0xDFFF).contains(&ch) {
+            /* انحراف متعمّد: ++C بيرفع الخطأ بعد الرجوع بدل الدوران الأبدي في المرجع */
+            if !surrogate_at.is_null() {
+                *surrogate_at = i - 1;
+            }
+            let _ = ustr;
+            return null_mut();
+        } else if ch < 0x10000 {
+            *p = (0xe0 | (ch >> 12)) as u8;
+            *p.add(1) = (0x80 | ((ch >> 6) & 0x3f)) as u8;
+            *p.add(2) = (0x80 | (ch & 0x3f)) as u8;
+            p = p.add(3);
+        } else {
+            *p = (0xf0 | (ch >> 18)) as u8;
+            *p.add(1) = (0x80 | ((ch >> 12) & 0x3f)) as u8;
+            *p.add(2) = (0x80 | ((ch >> 6) & 0x3f)) as u8;
+            *p.add(3) = (0x80 | (ch & 0x3f)) as u8;
+            p = p.add(4);
+        }
+    }
+    p
+}

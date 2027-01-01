@@ -13,6 +13,7 @@
 #include "AlifCore_Errors.h"
 #include "AlifCore_Format.h"
 #include "AlifCore_Object.h"
+#include "AlifCore_BytesObject.h"
 #include "AlifCore_Hash.h"
 #include "AlifCore_UStrObject.h"
 #include "UStrObject.h"
@@ -609,3 +610,11 @@ extern "C" void* alifRustC_ustrMemAlloc(size_t _n) {
 /* تحرير مرجع يملكه ++C بناءً على طلب رست (الملكية تُطلب لا تُنسخ). */
 AlifObject* uStr_char(AlifUCS4);
 extern "C" void* alifRustC_ustrChar(uint32_t _ch) { return (void*)uStr_char((AlifUCS4)_ch); }
+
+/* --- كاتب الثمانيات لمُرمِّز UTF-8 المنقول (وصول لا نسخ) --- */
+extern "C" void alifRustC_bytesWriterInit(void* _w) {
+	_alifBytesWriter_init((AlifBytesWriter*)_w);
+}
+extern "C" uint8_t* alifRustC_bytesWriterAlloc(void* _w, int64_t _n) {
+	return (uint8_t*)_alifBytesWriter_alloc((AlifBytesWriter*)_w, (AlifSizeT)_n);
+}
