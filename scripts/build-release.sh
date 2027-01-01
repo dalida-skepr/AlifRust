@@ -24,6 +24,18 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
+# حارس مفقود = فشل، لا تعدٍّ صامت. الحُرّاس اللي مسكوا أربع عيوب حقيقية كانوا مربوطين
+# بـ`[ -f ... ]`: ملف بيتشال أو بيتغيّر اسمه، والبناء يفضل أخضر بلا إشارة. والفرع القديم
+# اللي الحراس الجديدة مش موجودة عنده لازم يفشل أيضًا - بس يفشل ويقول له يعمل إيه.
+require_guard() {
+	if [ ! -f "$1" ]; then
+		echo "FATAL: الحارس $1 مطلوب وغير موجود." >&2
+		echo "       الأرجح إن فرعك أقدم من الحراس. اسحب main وأعد المحاولة." >&2
+		echo "       لا تبنِ بلا حراس - البناء بلا حراس بيدّي رقماً كذاباً." >&2
+		exit 1
+	fi
+}
+
 CLEAN=0
 # مرحلة: البناء الكامل يتجاوز نافذة الأمر، وتشغيل يُقتل في نصفه ثم يعاد من أوله
 # لا يكمل أبدًا. ALIF_BUILD_STAGE=1 بناء الكريتات، 2 freeze، 3 الربط والفحوص،
@@ -61,10 +73,12 @@ done
 # version`، والبناء كان بيكمّل بغير PGO ويقول PGO. الحارس في rust-port/build.sh بقى
 # يفشل لو اتعمل ALIF_PGO=1 والبروفايل مرفوض، فالثنائي المشحون هنا **غير PGO** ومكتوب
 # كذلك في التقرير. يتغيّر لـ1 بعد ما يتولّد eval.profdata بنفس toolchain الـCI.
+# فحص تصريف الكرْتات: **بره شرط المرحلة**. كل المسالك بتبني بـ`--stage=3` بعد
+# `cargo build`، فحارس جوّه `STAGE=1` كان مش بيدور في المسار اللي الكل بيستخدمه.
+# القاعدة ٧ (`make` بيربط الـstaticlib ولا بيبنيه) بتحتاج الحارس ده بالظبط هناك.
+bash scripts/check-crates-compile.sh || exit 1
+
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "1" ]; then
-	# فحص تصريف قبل البناء: خطأ تصريف في كرْت لا يظهر في `check-link-symbols`
-	# (الذي يرى الرموز وحدها)، وكان كوميت فيه تعريف مزدوج يمرّ إلى `main`.
-	bash scripts/check-crates-compile.sh || exit 1
 	# المسح قبل البناء **دائماً**، لا مع --clean وحده: بعد `git checkout`/`rebase`
 	# تكون كائنات `build/obj` أحدث من مصادرها فيتخطاها make، فتقيس ثنائيًا فيه كود
 	# فرع آخر. حصل فعلًا: `ListObject.o` من فرع آخر بقي في الشجرة. البناء التزايدي
@@ -113,26 +127,23 @@ python3 scripts/ast_mirror_gen.py --check || {
 # غائب: المرتكب يبدو متسقًا وهو ليس ناتج المولِّد الحالي.
 # جسم المصدر: اسم مسجَّل «منقولًا» وله جسم ++C فيه شغل = العدّاد منفوخ. الحارس
 # كان تقريرًا يخرج 0 على ثلاثة أجسام شغّالة، والتقرير الذي لا يفشل يُقرأ «تمام».
-if [ -f scripts/check-ported-source-bodies.py ]; then
-	python3 scripts/check-ported-source-bodies.py > /tmp/ported-source.log 2>&1 || {
+require_guard scripts/check-ported-source-bodies.py
+python3 scripts/check-ported-source-bodies.py > /tmp/ported-source.log 2>&1 || {
 		echo "FATAL: اسم مسجَّل منقولًا وله جسم ++C يعمل - العدّاد منفوخ" >&2
 		tail -5 /tmp/ported-source.log >&2
 		exit 1
 	}
-fi
-if [ -f scripts/check-dual-impl.sh ]; then
-	bash scripts/check-dual-impl.sh || {
+require_guard scripts/check-dual-impl.sh
+bash scripts/check-dual-impl.sh || {
 		echo "build-release: FAIL - تنفيذ مزدوج جديد (#ifdef ALIF_RUST_RUNTIME مع #else بجسم)" >&2
 		exit 1
 	}
-fi
 
-if [ -f scripts/check-bridges-regen.sh ]; then
-	bash scripts/check-bridges-regen.sh || {
+require_guard scripts/check-bridges-regen.sh
+bash scripts/check-bridges-regen.sh || {
 		echo "FATAL: مولِّد الجسور ينتج غير المرتكب - لا تبنِ على ملف منحرف" >&2
 		exit 1
 	}
-fi
 cd linuxBuild
 # USE_RUST_TYPES is on deliberately: the type-object ports cannot move a
 # benchmark, and code that measures the same is code we ship - the point is
@@ -183,7 +194,8 @@ fi
 # التي دخلت الثنائي فعلًا. كان تعليق هذا السكربت يشير إليه كأنه يعمل هنا، ولم يكن
 # يُنادى من أي مكان في البناء - كان يُنادى من `run-tests.sh` وحده، فبناء يجري
 # ويُدفع بلا أن يُسأل سؤاله. السؤال الذي يجيبه: هل الثنائي بُني من هذه المصادر؟
-if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ -f "$ROOT/scripts/check-stale-objects.sh" ]; then
+require_guard "$ROOT/scripts/check-stale-objects.sh"
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	if ! sh "$ROOT/scripts/check-stale-objects.sh"; then
 		echo "FATAL: كائنات متقادمة بعد الربط - الثنائي لا يخص هذه المصادر" >&2
 		exit 1
@@ -196,7 +208,8 @@ fi
 # الفشل (رمز بلا تعريف) يُسقط البناء؛ الرفض/التخطي (٢) يُطبع ولا يُسقطه، لأن
 # «لم يُفحص» ليس «فيه عيب» - لكنه ليس نجاحًا أيضًا.
 # المسار نسبي من linuxBuild: السطر أعلاه cd linuxBuild، وهذا الفحص يعمل من هناك.
-if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ -f ../scripts/check-link-closure.sh ]; then
+require_guard ../scripts/check-link-closure.sh
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	bash ../scripts/check-link-closure.sh --profile full
 	rc=$?
 	if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ $rc -eq 1 ]; then
@@ -234,7 +247,8 @@ fi
 
 # حارس استقلال الـcwd: البوابة كلها تشغّل من جذر الشجرة، فثنائي يعمل من الجذر وحده
 # يبقى أخضر عندنا ومكسورًا عند المستخدم. يشغّل برنامجًا واحدًا من مجلد مؤقت.
-if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ -f "$ROOT/scripts/check-cwd-independence.sh" ]; then
+require_guard "$ROOT/scripts/check-cwd-independence.sh"
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	bash "$ROOT/scripts/check-cwd-independence.sh" "$BIN_A" || {
 		echo "build-release: FAIL - الثنائي لا يعمل من مجلد خارج الشجرة (اعتماد على cwd)" >&2
 		exit 1
