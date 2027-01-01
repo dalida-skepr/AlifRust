@@ -3,9 +3,15 @@ examples/PrimeNumbers.alif
 examples/QuadraticEquationRoots.alif
 examples/Statements.alif
 examples/XOGame.alif
+examples/أداة_أوامر.alif
+examples/تنظيف_نص_عربي.alif
 examples/زمن_شحن_المكثف.alif
 examples/شريط_التقدم.alif
+examples/عد_الكلمات.alif
+examples/كتابة_جيسون.alif
 examples/لعبة_اكس-او_بالذكاء_الإصطناعي.alif
+examples/محلل_تعبير.alif
+examples/ملخص_جدول.alif
 tests/builtins/01_print.alif
 tests/builtins/02_len.alif
 tests/builtins/03_type.alif
