@@ -19,12 +19,19 @@ from pathlib import Path
 CPP_DEF = re.compile(r'^\s*(?:extern\s+"C"\s+)?[A-Za-z_][\w \*&:<>,]*?\b(alifRustC_\w+|alifRust\w+)\s*\(', re.M)
 RS_DEF = re.compile(r'^\s*pub\s+(?:unsafe\s+)?extern\s+"C"\s+fn\s+(\w+)', re.M)
 RS_ANY = re.compile(r'^\s*(?:pub\s+)?(?:unsafe\s+)?fn\s+(alifRust\w+)', re.M)
+# زوج المنصّة: واحد فقط يُصرَّف في أي بناء، فلا يُعدّ تكرارًا.
+PLATFORM_PAIR = re.compile(r'_(posix|win|win32|linux|darwin)\.cpp$')
 
 
 def scan(root: Path):
     where = {}
     for p in root.rglob('*'):
-        if p.suffix == '.cpp' and 'bridge' in p.name:
+        # كل `.cpp` لا ملفات الجسور وحدها: التعريف المكرَّر يظهر في `bridges_numeric.cpp`
+        # أو `bridges_abstract.cpp` أو في ملف مصدر عادي، والأداة التي ترى نصف الحالة
+        # تُطمئن كذبًا - وهي أسوأ من أداة غائبة.
+        # ويُستثنى زوج المنصّة (`*_posix.cpp` / `*_win.cpp`): يُصرَّف واحد منهما فقط،
+        # فالتكرار بينهما ليس تكرارًا في أي بناء.
+        if p.suffix == '.cpp' and not PLATFORM_PAIR.search(p.name):
             text = p.read_text(encoding='utf-8', errors='ignore')
             for line in text.split('\n'):
                 if '{' not in line or line.rstrip().endswith(';'):
