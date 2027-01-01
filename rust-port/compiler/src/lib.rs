@@ -4,6 +4,7 @@
 mod codegen_slice;
 mod codegen_call;
 mod codegen_compare;
+mod codegen_return;
 use core::ffi::c_void;
 
 pub type AlifIntT = i32;

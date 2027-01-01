@@ -2080,45 +2080,70 @@ static AlifIntT codegen_while(AlifCompiler* _c, StmtTy _s) {
 }
 
 
-static AlifIntT codegen_return(AlifCompiler* _c, StmtTy _s) {
-	Location loc = LOC(_s);
-	AlifIntT preserve_tos = ((_s->V.return_.val != nullptr) and
-		(_s->V.return_.val->type != ExprK_::ConstantK));
+// رست: جسم `codegen_return` منقول في rust-port/compiler/src/codegen_return.rs.
+//
+// الأغلفة هنا لأن `codegen_visitExpr` و`codegen_addOpNoArg` و`codegen_addOpLoadConst`
+// و`codegen_unwindFBlockStack` داخليون في وحدة التصريف دي. مفيش فيها فرع قرار: كل واحد
+// بيختار `Location` ويصدر أمرًا واحدًا. القرار (`preserve_tos`، وترتيب الخطوات، وإعادة
+// ضبط الموقع) في رست.
+extern "C" {
+AlifIntT alifRustCodegen_return(AlifCompiler*, StmtTy);
 
-	AlifSTEntryObject* ste = SYMTABLE_ENTRY(_c);
-	if (!alifST_isFunctionLike(ste)) {
-		//return _alifCompiler_error(_c, loc, "'return' outside function");
-	}
-	if (_s->V.return_.val != nullptr and ste->coroutine and ste->generator) {
-		//return _alifCompiler_error(_c, loc, "'return' with value in async generator");
-	}
-
-	if (preserve_tos) {
-		VISIT(_c, Expr, _s->V.return_.val);
-	}
-	else {
-		/* Emit instruction with line number for return value */
-		if (_s->V.return_.val != nullptr) {
-			loc = LOC(_s->V.return_.val);
-			ADDOP(_c, loc, NOP);
-		}
-	}
-	if (_s->V.return_.val == nullptr or _s->V.return_.val->lineNo != _s->lineNo) {
-		loc = LOC(_s);
-		ADDOP(_c, loc, NOP);
-	}
-
-	RETURN_IF_ERROR(codegen_unwindFBlockStack(_c, &loc, preserve_tos, nullptr));
-	if (_s->V.return_.val == nullptr) {
-		ADDOP_LOAD_CONST(_c, loc, ALIF_NONE);
-	}
-	else if (!preserve_tos) {
-		ADDOP_LOAD_CONST(_c, loc, _s->V.return_.val->V.constant.val);
-	}
-	ADDOP(_c, loc, RETURN_VALUE);
-
-	return SUCCESS;
+AlifIntT alifRustC_codegen_retHasValue(StmtTy _s) {
+	return _s->V.return_.val != nullptr;
 }
+
+AlifIntT alifRustC_codegen_retValIsConstant(StmtTy _s) {
+	return _s->V.return_.val->type == ExprK_::ConstantK;
+}
+
+AlifIntT alifRustC_codegen_retValLine(StmtTy _s) {
+	return _s->V.return_.val->lineNo;
+}
+
+AlifIntT alifRustC_codegen_retStmtLine(StmtTy _s) {
+	return _s->lineNo;
+}
+
+// نسخة كومة من الموقع، لأن `codegen_unwindFBlockStack` بيكتب فيها بالمؤشر.
+Location* alifRustC_codegen_locNew(StmtTy _s, AlifIntT _useValLoc) {
+	return new Location(_useValLoc ? LOC(_s->V.return_.val) : LOC(_s));
+}
+
+void alifRustC_codegen_locFree(Location* _loc) {
+	delete _loc;
+}
+
+AlifIntT alifRustC_codegen_retVisitVal(AlifCompiler* _c, StmtTy _s) {
+	return codegen_visitExpr(_c, _s->V.return_.val);
+}
+
+AlifIntT alifRustC_codegen_retNop(AlifCompiler* _c, Location* _loc) {
+	return codegen_addOpNoArg(INSTR_SEQUENCE(_c), NOP, *_loc);
+}
+
+AlifIntT alifRustC_codegen_retUnwind(AlifCompiler* _c, Location* _loc, AlifIntT _preserveTos) {
+	return codegen_unwindFBlockStack(_c, _loc, _preserveTos, nullptr);
+}
+
+AlifIntT alifRustC_codegen_retLoadNone(AlifCompiler* _c, Location* _loc) {
+	return codegen_addOpLoadConst(_c, *_loc, ALIF_NONE);
+}
+
+AlifIntT alifRustC_codegen_retLoadConst(AlifCompiler* _c, StmtTy _s, Location* _loc) {
+	return codegen_addOpLoadConst(_c, *_loc, _s->V.return_.val->V.constant.val);
+}
+
+AlifIntT alifRustC_codegen_retReturnValue(AlifCompiler* _c, Location* _loc) {
+	return codegen_addOpNoArg(INSTR_SEQUENCE(_c), RETURN_VALUE, *_loc);
+}
+}
+
+
+static AlifIntT codegen_return(AlifCompiler* _c, StmtTy _s) {
+	return alifRustCodegen_return(_c, _s);
+}
+
 
 
 static AlifIntT codegen_break(AlifCompiler* _c, Location _loc) {
