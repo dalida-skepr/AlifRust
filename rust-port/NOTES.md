@@ -9052,3 +9052,10 @@ _alif_dgStrToDouble تعديل nd0 · format_floatInternal (يُصرَّف ول�
 - **الجسور** في `rust-port/ustr/bridges.cpp` (ملف واحد، لا في `UStrObject.cpp`): السبب أن `UStrObject.cpp` بيتصرّف مرتين (`UStrObject.o` و`UStrObject_rustc.o`) فأي `extern "C"` غير محجوب فيه بيتكرر — و`duplicate-symbols` رفضه فعلًا في أول محاولة.
 - **الأرقام**: البصمة `be90dbbc`، سطر الحارس `guard - binary 8479032 bytes`، البوابة الكاملة 8 شرائح: 133/133/133/133/132/131/130/131 = **1056 ناجح، 0 فاشل**.
 - **تخريب البورت في رست** (يرجّع النص الفارغ دائمًا): البصمة `8cf88390 → c90172bc`، والشواهد `74_unicode_slice` و`objslic15_types` سقطا. بعد الرجوع رجعت البصمة.
+
+## `UStrIter_next` — بورت كامل، وجسم ++C اختفى (عدّاد +1)
+
+- **الشكل**: المنطق كله (الحدّ، قراءة الحرف، زيادة الفهرس، تحرير المرجع عند النهاية) في `alifRustUStr_iterNext`؛ `_alifUStrIterType_.iterNext` يشاور على رمز رست، **والدالة مسفوحة** من `UStrObject.cpp`.
+- **عقبة وحلّها**: حقول `UStrIterObject` كانت محلية في الملف، والجسور لازم تكون في `bridges.cpp` (لأن `UStrObject.cpp` بيتصرّف مرتين). فالتعريف انتقل إلى `source/AlifCore/Include/Core/AlifCore_UStrObject.h`، والوصول للحقول عبر جسور `alifRustC_ustrIterSeq/SetSeq/Index/SetIndex` + `alifRustC_ustrDecref`.
+- **الأرقام**: البصمة `308e7ce4`، الحارس `guard - binary 8479208 bytes`، البوابة 8 شرائح: 133/133/133/133/132/131/130/131 = **1056 ناجح، 0 فاشل**.
+- **تخريب البورت في رست**: البصمة `308e7ce4 → bc7a61ac`، والشاهد `objgen03_arguments` سقط. بعد الرجوع رجعت البصمة.

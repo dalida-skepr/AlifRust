@@ -127,3 +127,13 @@ public:
 };
 
 ALIFAPI_FUNC(const char*) _alifUStr_asUTF8NoNUL(AlifObject*); // 327
+
+/* مكرِّر النص: التعريف هنا ليشترك فيه ++C والجسور (كان محليًا في UStrObject.cpp،
+   فما كانش ممكن الوصول لحقوله من جسر في ملف آخر). */
+class UStrIterObject {
+public:
+	ALIFOBJECT_HEAD;
+	AlifSizeT itIndex{};
+	AlifObject* itSeq{};
+};
+

@@ -600,3 +600,15 @@ extern "C" void alifRustC_ustrBadSubScriptType(AlifObject* _o) {
 extern "C" void alifRustC_ustrIndexOutOfRange(void) {
 	alifErr_setString(_alifExcIndexError_, "مؤشر النص خارج النطاق");
 }
+
+/* مكرِّر النص: وصول رست إلى حقول `UStrIterObject` (التعريف انتقل إلى
+   `AlifCore_UStrObject.h` ليشترك فيه ++C والجسور). */
+extern "C" void* alifRustC_ustrIterSeq(UStrIterObject* _it) { return (void*)_it->itSeq; }
+extern "C" void alifRustC_ustrIterSetSeq(UStrIterObject* _it, void* _s) {
+	_it->itSeq = (AlifObject*)_s;
+}
+extern "C" int64_t alifRustC_ustrIterIndex(UStrIterObject* _it) { return (int64_t)_it->itIndex; }
+extern "C" void alifRustC_ustrIterSetIndex(UStrIterObject* _it, int64_t _i) {
+	_it->itIndex = (AlifSizeT)_i;
+}
+extern "C" void alifRustC_ustrDecref(void* _o) { ALIF_XDECREF((AlifObject*)_o); }

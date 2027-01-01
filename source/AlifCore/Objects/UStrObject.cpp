@@ -6657,37 +6657,13 @@ AlifObject* alifUStr_internFromString(const char* _cp) { // 15592
 
 /* ---------------------------- UStr Iterator ---------------------------- */
 
-class UStrIterObject { // 15746
-public:
-	ALIFOBJECT_HEAD;
-	AlifSizeT itIndex{};
-	AlifObject* itSeq{};
-};
-
 static void uStrIter_dealloc(UStrIterObject* _it) { // 15752
 	ALIFOBJECT_GC_UNTRACK(_it);
 	ALIF_XDECREF(_it->itSeq);
 	alifObject_gcDel(_it);
 }
 
-extern "C" int64_t alifRustUStr_iterNext(AlifObject*, int64_t*);
-
-static AlifObject* UStrIter_next(UStrIterObject* it) { // 15767
-	/* القرار في رست (`rust-port/ustr/src/lib.rs`)؛ الحرف والتحرير هنا. */
-	AlifObject* seq = it->itSeq;
-	if (seq == nullptr)
-		return nullptr;
-	int64_t index = (int64_t)it->itIndex;
-	int64_t chr = alifRustUStr_iterNext(seq, &index);
-	it->itIndex = (AlifSizeT)index;
-	if (chr < 0) {
-		it->itSeq = nullptr;
-		ALIF_DECREF(seq);
-		return nullptr;
-	}
-	return uStr_char((AlifUCS4)chr);
-}
-
+extern "C" AlifObject* alifRustUStr_iterNext(void*);
 
 static AlifObject* uStr_asciiIterNext(UStrIterObject* _it) { // 15791
 	AlifObject* seq = _it->itSeq;
@@ -6715,7 +6691,7 @@ AlifTypeObject _alifUStrIterType_ = { // 15875
 	.flags = ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_HAVE_GC,/* tp_flags */
 	//.traverse = (TraverseProc)UStrIter_traverse,
 	.iter = alifObject_selfIter,
-	.iterNext = (IterNextFunc)UStrIter_next,
+	.iterNext = (IterNextFunc)alifRustUStr_iterNext,
 	//.methods = _UStrIterMethods_,
 };
 

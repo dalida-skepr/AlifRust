@@ -1,4 +1,7 @@
 # أسماء ++C التي نقلها كرْت ustr إلى رست **واختفى جسم ++C لها** (عدّاد البورت).
-# `uStr_subScript`: الجسم أُزيل من UStrObject.cpp، و`_uStrAsMapping_` يشاور على
-# `alifRustUStr_subScript` مباشرة. الشواهد: 74_unicode_slice، objslic15_types، objslic23_concatenated.
+# `uStr_subScript`: الجسم أُزيل، و`_uStrAsMapping_` يشاور على `alifRustUStr_subScript`.
+#   الشواهد: 74_unicode_slice، objslic15_types، objslic23_concatenated.
+# `UStrIter_next`: الجسم أُزيل، و`_alifUStrIterType_.iterNext` يشاور على `alifRustUStr_iterNext`.
+#   الشاهد: objgen03_arguments.
 uStr_subScript
+UStrIter_next

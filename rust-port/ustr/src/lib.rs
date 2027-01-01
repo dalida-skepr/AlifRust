@@ -3990,23 +3990,34 @@ mod utf16_tests {
     }
 }
 
-/// `UStrIter_next` (`UStrObject.cpp:6705`): الحدّ، وقراءة الحرف، وزيادة الفهرس.
-/// إنشاء الحرف (`uStr_char`) وتحرير المرجع عند النهاية يبقيان في ++C (ملكية).
-/// الإثبات: تخريب `it->itIndex++` في ++C إلى `+= 2` أسقط
-/// `tests/conformance/objgen03_arguments.alif`.
+extern "C" {
+    fn alifRustC_ustrIterSeq(it: P) -> P;
+    fn alifRustC_ustrIterSetSeq(it: P, s: P);
+    fn alifRustC_ustrIterIndex(it: P) -> i64;
+    fn alifRustC_ustrIterSetIndex(it: P, i: i64);
+    fn alifRustC_ustrDecref(o: P);
+}
+
+/// `UStrIter_next` (`UStrObject.cpp:6675`) — **البورت الكامل**: الحدّ، وقراءة
+/// الحرف، وزيادة الفهرس، وتحرير المرجع عند النهاية. جسم ++C اختفى والجدول
+/// `_alifUStrIterType_.iterNext` يشاور على هذا الرمز.
+/// الشاهد: `tests/conformance/objgen03_arguments.alif`.
 #[no_mangle]
-pub unsafe extern "C" fn alifRustUStr_iterNext(seq: P, index: *mut i64) -> i64 {
+pub unsafe extern "C" fn alifRustUStr_iterNext(it: P) -> P {
+    let seq = alifRustC_ustrIterSeq(it);
     if seq.is_null() {
-        return -1;
+        return core::ptr::null_mut();
     }
-    let i = *index;
+    let i = alifRustC_ustrIterIndex(it);
     if i < directLen(seq) {
         let (data, kind) = shape(seq);
         let ch = readUnit(data, kind, i);
-        *index = i + 1;
-        return ch as i64;
+        alifRustC_ustrIterSetIndex(it, i + 1);
+        return alifRustUStr_char(ch);
     }
-    -1
+    alifRustC_ustrIterSetSeq(it, core::ptr::null_mut());
+    alifRustC_ustrDecref(seq);
+    core::ptr::null_mut()
 }
 
 /// `uStr_subScript` (`UStrObject.cpp:6324`): قرار الشريحة بعد ضبط المؤشرات.
