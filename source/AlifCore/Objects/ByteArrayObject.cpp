@@ -257,7 +257,8 @@ extern "C" {
 	AlifIntT alifRustC_objects_getBufferView(AlifObject* _x, void* _view, AlifIntT _flags) {
 		return alifObject_getBuffer(_x, (AlifBuffer*)_view, _flags);
 	}
-	void alifRustC_objects_bufferReleaseView(void* _view) { alifBuffer_release((AlifBuffer*)_view); }
+	// التعريف في rust-port/objects/bridges_numeric.cpp (بيت الجسور) - هنا تصريح فقط.
+	extern "C" void alifRustC_objects_bufferReleaseView(void* _view);
 	void alifRustC_objects_byteArraySetSliceTypeError(AlifObject* _v) {
 		alifErr_format(_alifExcTypeError_,
 			"لا يمكن ضبط قطع مصفوفة_ثمانية من %.100s", ALIF_TYPE(_v)->name);
