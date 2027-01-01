@@ -6731,7 +6731,6 @@ static AlifObject* uStr_asciiIterNext(UStrIterObject* _it) { // 15791
 		AlifUCS1 chr = (AlifUCS1)ALIFUSTR_READ(AlifUStrKind_::AlifUStr_1Byte_Kind,
 			data, _it->itIndex);
 		_it->itIndex++;
-		return (AlifObject*)&ALIF_SINGLETON(strings).ascii[chr];
 	}
 	_it->itSeq = nullptr;
 	ALIF_DECREF(seq);
