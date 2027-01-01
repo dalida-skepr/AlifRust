@@ -235,9 +235,13 @@ esac
 for prog in $SETS; do
 	[ -f "$prog" ] || continue
 	name=$(basename "$prog" .alif)
+	# مفتاح الاستئناف مسار البرنامج بالنسبة للجذر، لا اسمه المجرّد: برنامجان بنفس
+	# الاسم في tests/ وtests/conformance/ برنامجان مختلفان ولا يجوز أن يُحسب أحدهما
+	# عن الآخر.
+	key=${prog#"$ROOT"/}
 	# مفتاح الاستئناف هو اسم البرنامج وحده، فبرنامجان بنفس الاسم في tests/ وtests/conformance/
 	# (وهما متطابقان بايت-بايت) يُقاس أحدهما مرة واحدة. أي تكرار بغير التطابق لازم يُقاس يدويًا.
-	if [ -n "$RESULTS" ] && grep -q "^$name|" "$RESULTS"; then
+	if [ -n "$RESULTS" ] && grep -qF "$key|" "$RESULTS"; then
 		resumed=$((resumed + 1))
 		continue
 	fi
@@ -259,7 +263,7 @@ for prog in $SETS; do
 	if cmp -s "$a/out.cmp" "$b/out.cmp" && cmp -s "$a/err.cmp" "$b/err.cmp" && cmp -s "$a/rc.txt" "$b/rc.txt"; then
 		same=$((same + 1))
 		echo "same $name"
-		[ -n "$RESULTS" ] && echo "$name|same" >> "$RESULTS"
+		[ -n "$RESULTS" ] && echo "$key|same" >> "$RESULTS"
 	else
 		differ=$((differ + 1))
 		failed_list="$failed_list $name"
@@ -272,7 +276,7 @@ for prog in $SETS; do
 			diff -u "$a/out.cmp" "$b/out.cmp" | sed 's/^/stdout /'
 			diff -u "$a/err.cmp" "$b/err.cmp" | sed 's/^/stderr /'
 		} >"$DIFFS/$name.diff"
-		[ -n "$RESULTS" ] && echo "$name|diff|$(sed -n '2p' "$DIFFS/$name.diff" 2>/dev/null)" >> "$RESULTS"
+		[ -n "$RESULTS" ] && echo "$key|diff|$(sed -n '2p' "$DIFFS/$name.diff" 2>/dev/null)" >> "$RESULTS"
 		head -20 "$DIFFS/$name.diff" | sed 's/^/    /'
 	fi
 	if [ -n "$THIRD" ]; then
