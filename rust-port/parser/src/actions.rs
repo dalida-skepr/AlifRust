@@ -29,6 +29,11 @@ pub struct StarEtc {
 extern "C" {
     fn alifRustP_astMemMalloc(size: i64, astMem: *mut c_void) -> *mut c_void;
     fn alifRustP_newExprSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
+    fn alifRustP_dummyName(p: *mut AlifParser) -> *mut c_void;
+    fn alifRustP_seqExtractStarExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void;
+    fn alifRustP_seqDeleteStarExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void;
+    fn alifRustAST_call(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void,
+                        a3: i32, a4: i32, a5: i32, a6: i32, a7: *mut c_void) -> *mut c_void;
 }
 
 /// `alifParserEngine_slashWithDefault` (`ActionHelpers.cpp:264`): تجميع قائمتي
@@ -93,4 +98,58 @@ pub unsafe extern "C" fn alifRustParser_getExprs(p: *mut AlifParser, seq: *mut c
         *dst.add(i as usize) = (*pair).expr;
     }
     newSeq
+}
+
+/// `alifParserEngine_collectCallSeqs` (`ActionHelpers.cpp:778`): يبني عقدة النداء من
+/// المعاملات الموضعية + معاملات `*`، ويفصل المفاتيح عن `**`. الباب من اللغة: `f(أ، ب)`
+/// و`f(*أ، ك=1)` - قاعدة `وسيطات` في `AlifParser.cpp:2433`.
+///
+/// الإثبات (prs-05): تخريب يأخذ `stars[i]` بدل `args[i]` في المعاملات الموضعية أسقط
+/// شواهد النداء بالاسم.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_collectCallSeqs(
+    p: *mut AlifParser,
+    a: *mut c_void,
+    b: *mut c_void,
+    lineNo: i32,
+    colOffset: i32,
+    endLineNo: i32,
+    endColOffset: i32,
+    astMem: *mut c_void,
+) -> *mut c_void {
+    let argsLen = if a.is_null() { 0 } else { (*(a as *const AsdlExprSeq)).size };
+    let mut totalLen = argsLen;
+
+    if b.is_null() {
+        return alifRustAST_call(alifRustP_dummyName(p), a, core::ptr::null_mut(),
+                                lineNo, colOffset, endLineNo, endColOffset, astMem);
+    }
+
+    let stars = alifRustP_seqExtractStarExprs(p, b);
+    let keywords = alifRustP_seqDeleteStarExprs(p, b);
+
+    if !stars.is_null() {
+        totalLen += (*(stars as *const AsdlExprSeq)).size;
+    }
+
+    let args = alifRustP_newExprSeq(totalLen, astMem);
+    if args.is_null() {
+        return core::ptr::null_mut();
+    }
+
+    let dst = &mut (*(args as *mut AsdlExprSeq)).typed as *mut [*mut c_void; 1] as *mut *mut c_void;
+    let srcA = a as *const AsdlExprSeq;
+    let srcS = stars as *const AsdlExprSeq;
+    let mut i = 0i64;
+    while i < argsLen {
+        *dst.add(i as usize) = *(*srcA).elements.add(i as usize);
+        i += 1;
+    }
+    while i < totalLen {
+        *dst.add(i as usize) = *(*srcS).elements.add((i - argsLen) as usize);
+        i += 1;
+    }
+
+    alifRustAST_call(alifRustP_dummyName(p), args, keywords,
+                     lineNo, colOffset, endLineNo, endColOffset, astMem)
 }

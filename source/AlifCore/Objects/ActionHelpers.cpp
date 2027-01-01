@@ -775,38 +775,16 @@ const char* _alifParserEngine_getExprName(ExprTy _e) { // 1028
 	}
 }
 
+// الجسم في رست (`alifRustParser_collectCallSeqs`، `rust-port/parser/src/actions.rs`). حُذف في prs-05.
+// الباب: قاعدة `وسيطات` في `AlifParser.cpp:2433` - أي نداء دالة بمعاملات.
+extern "C" void* alifRustParser_collectCallSeqs(AlifParser*, void*, void*,
+	int, int, int, int, void*);
+
 ExprTy alifParserEngine_collectCallSeqs(AlifParser* _p, ASDLExprSeq* _a, ASDLSeq* _b,
 	AlifIntT _lineNo, AlifIntT _colOffset, AlifIntT _endLineNo,
 	AlifIntT _endColOffset, AlifASTMem* _astMem) { // 1111
-
-	AlifSizeT argsLen = ASDL_SEQ_LEN(_a);
-	AlifSizeT totalLen = argsLen;
-
-	if (_b == nullptr) {
-		return alifAST_call((ExprTy)alifParserEngine_dummyName(_p), _a, nullptr,
-			_lineNo, _colOffset, _endLineNo, _endColOffset, _astMem);
-	}
-
-	ASDLExprSeq* stars = alifParserEngine_seqExtractStarExprs(_p, _b);
-	ASDLKeywordSeq* keywords = alifParserEngine_seqDeleteStarExprs(_p, _b);
-
-	if (stars) totalLen += ASDL_SEQ_LEN(stars);
-
-	ASDLExprSeq* args = alifNew_exprSeq(totalLen, _astMem);
-	if (args == nullptr) {
-		return nullptr;
-	}
-
-	AlifSizeT i = 0;
-	for (i = 0; i < argsLen; i++) {
-		ASDL_SEQ_SET(args, i, ASDL_SEQ_GET(_a, i));
-	}
-	for (; i < totalLen; i++) {
-		ASDL_SEQ_SET(args, i, ASDL_SEQ_GET(stars, i - argsLen));
-	}
-
-	return alifAST_call((ExprTy)alifParserEngine_dummyName(_p), args, keywords,
-		_lineNo, _colOffset, _endLineNo, _endColOffset, _astMem);
+	return (ExprTy)alifRustParser_collectCallSeqs(_p, (void*)_a, (void*)_b,
+		_lineNo, _colOffset, _endLineNo, _endColOffset, (void*)_astMem);
 }
 
 ExprTy _alifParserEngine_getInvalidTarget(ExprTy e, TargetsType_ targets_type) { // 1146
