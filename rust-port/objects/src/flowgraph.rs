@@ -966,6 +966,15 @@ unsafe fn next_swappable_instruction(block: P, mut i: i32, line_no: i32) -> i32 
     }
 }
 
+/// الجسر الذي يناديه `FlowGraph.cpp` باسم `alifRustRun_cfgNextSwappable`
+/// (إعلان في السطر 25 ونداء في 1503). النظير Rust كان دالة داخلية فقط،
+/// والغلاف في ++C ينادي اسمًا غير معرَّف: الربط ينجح في `alif` لأن الدالة
+/// `static` ولا نداء حيًّا لها، ويسقط في `freezemodule` بـundefined reference.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_cfgNextSwappable(block: P, i: i32, line_no: i32) -> i32 {
+    next_swappable_instruction(block, i, line_no)
+}
+
 /// `apply_staticSwaps(block, i)` — يحذف `SWAP` إن كان الطرفان قابلين للتبديل
 /// بلا أثر: لا يخزنان في الاسم نفسه، ولا شيء بينهما يخزّن فيهما.
 #[no_mangle]
