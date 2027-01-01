@@ -12,10 +12,6 @@ use crate::{alifRustBool_fromLong, AlifIntT, AlifSizeT};
 extern "C" {
     fn alifRustC_dict_isDict(o: *mut c_void) -> AlifIntT;
     fn alifRustC_dict_usedLoad(o: *mut c_void) -> AlifSizeT;
-    fn alifRustC_dict_lookupThreadSafe(
-        mp: *mut c_void, key: *mut c_void, hash: AlifSizeT, value: *mut *mut c_void,
-    ) -> AlifSizeT;
-    fn alifRustC_dict_setKeyError(key: *mut c_void);
     fn alifRustC_dict_size(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_dict_next(
         o: *mut c_void,
@@ -36,9 +32,6 @@ extern "C" {
 pub unsafe extern "C" fn alifRustDict_length(o: *mut c_void) -> AlifSizeT {
     alifRustC_dict_usedLoad(o)
 }
-
-const DKIX_EMPTY: AlifSizeT = -1;
-const DKIX_ERROR: AlifSizeT = -3;
 
 /// `dict_subscript` (`DictObject.cpp:3234`): `ق[مفتاح]`. البحث نفسه (`lookupThreadSafe`)
 /// يبقى في ++C، والقرار هنا: خطأ التجزئة، ثم خطأ البحث، ثم مفتاح ناقص (`خطأ_مفتاح`)،
