@@ -1121,3 +1121,4 @@ tests/ustr02_hash.alif
 tests/ustr03_compare.alif
 tests/ustr04_utf8.alif
 tests/ustr05_literals.alif
+tests/conformance/227b_dict_ctor_dict_caught.alif
