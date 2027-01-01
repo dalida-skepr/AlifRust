@@ -1,0 +1,2 @@
+  الملف "<repo>/tests/conformance/prs07_invalid_assign_target.alif", السطر 0
+خطأ_نسق: ('لا يمكن الإسناد لـ حرف', ('<repo>/tests/conformance/prs07_invalid_assign_target.alif', 1, 5, 'لكل 1 في [1, 2]:\n', 1, 6))

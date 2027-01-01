@@ -986,6 +986,7 @@ tests/conformance/probe09_init.alif
 tests/conformance/probe10_set_len.alif
 tests/conformance/probe12_obj_print.alif
 tests/conformance/prop01_getter.alif
+tests/conformance/prs07_invalid_assign_target.alif
 tests/conformance/scope01_closure.alif
 tests/conformance/scope02_nested_params.alif
 tests/conformance/scope03_global.alif
