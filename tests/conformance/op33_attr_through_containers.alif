@@ -1,0 +1,15 @@
+# Attribute stores reached through a list index, through a dict lookup, and on the object
+# a call returned: the object is the same one the container holds.
+صنف ص:
+	مرر
+ل = [ص(), ص()]
+ل[0].س = 1
+ل[1].س = 2 + 1
+اطبع(ل[0].س, ل[1].س)
+ب = {"م": ل[0]}
+ب["م"].س = 9
+اطبع(ل[0].س)
+دالة ع():
+	ارجع ص()
+ع().س = 5
+اطبع("تم")

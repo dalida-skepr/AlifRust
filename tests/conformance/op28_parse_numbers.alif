@@ -1,0 +1,7 @@
+# Text to number: plain, signed, padded with spaces, a zero and a leading-zero form, a
+# two-digit string raised to 70, and float parsing including a negative zero and an
+# exponent.
+اطبع(صحيح("42"), صحيح("-42"), صحيح("+42"), صحيح(" 42 "))
+اطبع(صحيح("0"), صحيح("-0"), صحيح("0007"))
+اطبع(صحيح("2") ^ 70)
+اطبع(عشري("3.5"), عشري("-0.0"), عشري("1e3"))

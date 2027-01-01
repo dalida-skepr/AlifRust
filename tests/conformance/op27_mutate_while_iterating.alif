@@ -1,0 +1,10 @@
+# Appending to a list from inside the loop that iterates it, then a dict loop.
+ل = [1, 2, 3, 4]
+لكل ع في ل:
+	اذا ع == 2:
+		ل.اضف(9)
+	اطبع(ع)
+اطبع(ل)
+س = {"ا": 1, "ب": 2}
+لكل م في س:
+	اطبع(م, س[م])

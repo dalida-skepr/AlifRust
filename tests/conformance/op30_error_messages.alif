@@ -1,0 +1,23 @@
+# The message of each common failure, with the value that produced it: a type error naming
+# both types, an index out of range, a missing key, an attribute on None, and an undefined
+# name. The text is part of the contract - a program that catches these prints them.
+حاول:
+	اطبع(1 + "نص")
+خلل خطأ_نوع ك خ:
+	اطبع("١:", نص(خ))
+حاول:
+	اطبع([1][5])
+خلل خطأ_مؤشر ك خ:
+	اطبع("٢:", نص(خ))
+حاول:
+	اطبع({"ا": 1}["ب"])
+خلل خطأ_مفتاح ك خ:
+	اطبع("٣:", نص(خ))
+حاول:
+	اطبع(عدم.س)
+خلل خطأ_صفة ك خ:
+	اطبع("٤:", نص(خ))
+حاول:
+	اطبع(س_غير_معرف)
+خلل خطأ_اسم ك خ:
+	اطبع("٥:", نص(خ))
