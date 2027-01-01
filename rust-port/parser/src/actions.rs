@@ -39,6 +39,10 @@ extern "C" {
     fn alifRustP_addTypeCommentToArg(p: *mut AlifParser, arg: *mut c_void, tc: *mut c_void) -> *mut c_void;
     fn alifRustP_newKeywordSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
     fn alifRustP_seqSetUntyped(seq: *mut c_void, i: i32, v: *mut c_void);
+    fn alifRustP_ustrFromFormat2(a: *mut c_void, b: *mut c_void) -> *mut c_void;
+    fn alifRustP_internImmortal(s: *mut c_void) -> *mut c_void;
+    fn alifRustAST_name(a0: *mut c_void, a1: i32, a2: i32, a3: i32, a4: i32,
+                        a5: i32, a6: *mut c_void) -> *mut c_void;
     fn alifRustP_internFromString(s: *const i8) -> *mut c_void;
     fn alifRustP_newArgSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
     fn alifRustAST_arguments(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void, a3: *mut c_void,
@@ -658,7 +662,6 @@ pub unsafe extern "C" fn alifRustParser_mapNamesToIds(
 /// (`دالة f():`).
 #[no_mangle]
 pub unsafe extern "C" fn alifRustParser_emptyArguments(p: *mut AlifParser) -> *mut c_void {
-    eprintln!("EMPTYARGRUST rust=1");
     let astMem = (*p).astMem;
     let posOnlyArgs = alifRustP_newArgSeq(0, astMem);
     if posOnlyArgs.is_null() {
@@ -703,7 +706,6 @@ pub unsafe extern "C" fn alifRustParser_makeArguments(
     namesWithDefault: *mut c_void,
     starEtc: *mut c_void,
 ) -> *mut c_void {
-    eprintln!("MAKEARGRUST rust=1");
     let mut posOnlyArgs: *mut c_void = core::ptr::null_mut();
     if alifRustP_makePosOnlyArgs(p, slashWithoutDefault, slashWithDefault, &mut posOnlyArgs) == -1 {
         return core::ptr::null_mut();
@@ -745,4 +747,36 @@ pub unsafe extern "C" fn alifRustParser_makeArguments(
         posDefaults,
         (*p).astMem,
     )
+}
+
+// ---------------------------------------------------------------- joinNamesWithDot
+
+/// `alifParserEngine_joinNamesWithDot` (`ActionHelpers.cpp:47`): اسم مركّب بنقطة
+/// (`أ.ب`) من تعبيرَي اسم. الباب: `من "وحدة" استورد ا.ب` - `AlifParser.cpp:10462`.
+///
+/// أربعة جسور دقيقة، كل واحد لعملية واحدة (`%U.%U`، تدويل الاسم، تسجيله في ذاكرة
+/// الـAST، وبناء عقدة الاسم): القرار في رست، والجسور نقل عمليات لا قرار.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_joinNamesWithDot(
+    p: *mut AlifParser,
+    firstName: *mut c_void,
+    secondName: *mut c_void,
+) -> *mut c_void {
+    let n1 = alifRustAST_nameOf(firstName);
+    let n2 = alifRustAST_nameOf(secondName);
+    let s0 = alifRustP_ustrFromFormat2(n1, n2);
+    if s0.is_null() {
+        return core::ptr::null_mut();
+    }
+    let str_ = alifRustP_internImmortal(s0);
+    if str_.is_null() {
+        return core::ptr::null_mut();
+    }
+    if alifRustP_listAddAlifObj((*p).astMem, str_) < 0 {
+        return core::ptr::null_mut();
+    }
+    let h = &*(firstName as *const ExprHdr);
+    let t = &*(secondName as *const ExprHdr);
+    alifRustAST_name(str_, 1 /* Load */, h.lineNo, h.colOffset, t.endLineNo,
+                     t.endColOffset, (*p).astMem)
 }

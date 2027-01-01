@@ -26,11 +26,6 @@ static AlifIntT make_kwArgs(AlifParser*, StarEtc*, ASDLArgSeq**, ASDLExprSeq**);
 extern "C" void* alifRustP_newArgSeq(long long size, void* astMem) {
 	return (void*)alifNew_argSeq((AlifSizeT)size, (AlifASTMem*)astMem);
 }
-extern "C" void* alifRustAST_arguments(void* a0, void* a1, void* a2, void* a3, void* a4,
-	void* a5, void* a6, void* a7) {
-	return (void*)alifAST_arguments((ASDLArgSeq*)a0, (ASDLArgSeq*)a1, (ArgTy)a2,
-		(ASDLArgSeq*)a3, (ASDLExprSeq*)a4, (Arg*)a5, (ASDLExprSeq*)a6, (AlifASTMem*)a7);
-}
 extern "C" int alifRustP_makePosOnlyArgs(AlifParser* p, void* a1, void* a2, void** out) {
 	return make_posOnlyArgs(p, (ASDLArgSeq*)a1, (SlashWithDefault*)a2, (ASDLArgSeq**)out);
 }
