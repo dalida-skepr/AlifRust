@@ -1,5 +1,5 @@
 //! `Import`: قرارات جدول الوحدات. الوصول إلى ++C عبر جسور فقط.
-use core::ffi::{c_int, c_void};
+use core::ffi::{c_char, c_int, c_void};
 
 type P = *mut c_void;
 
@@ -10,6 +10,10 @@ extern "C" {
     fn alifRustC_impModuleNewObject(name: P) -> P;
     fn alifRustC_impSetItem(d: P, k: P, v: P) -> c_int;
     fn alifRustC_impIncref(o: P);
+    fn alifRustC_impCacheGet(info: P) -> P;
+    fn alifRustC_impNameAsUtf8(info: P) -> *const c_char;
+    fn alifRustC_impCheckSubinterp(name: *const c_char) -> c_int;
+    fn alifRustC_impReloadSinglephase(tstate: P, cached: P, info: P) -> P;
     fn alifRustC_impDecref(o: P);
     fn alifRustC_impXDecref(o: P);
     fn alifRustC_impModulesByIndexGet(interp: P) -> P;
@@ -91,4 +95,26 @@ pub unsafe extern "C" fn alifRustRun_importGetModule(thread: P, name: P) -> P {
     let _ = alifRustC_impMappingGetOptional(modules, name, &mut m);
     alifRustC_impDecref(modules);
     m
+}
+
+/// `import_findExtension(tstate, info, p_cached)` — قرارات: غياب الوحدة من
+/// كاش الإمتدادات يعني «لا شيء» **قبل** أي عمل آخر (فلا يُكتب `p_cached`)،
+/// ثم فحص توافق الوحدة مع التفسير الفرعي (سالب = فشل)، ثم إعادة التحميل.
+/// `p_cached` يُكتب فقط بعد نجاح البحث، كالأصل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_importFindExtension(
+    tstate: P,
+    info: P,
+    p_cached: P,
+) -> P {
+    let cached = alifRustC_impCacheGet(info);
+    if cached.is_null() {
+        return core::ptr::null_mut();
+    }
+    *(p_cached as *mut P) = cached;
+    let name_buf = alifRustC_impNameAsUtf8(info);
+    if alifRustC_impCheckSubinterp(name_buf) < 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_impReloadSinglephase(tstate, cached, info)
 }
