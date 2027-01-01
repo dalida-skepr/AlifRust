@@ -121,3 +121,21 @@ extern "C" {
 	void* alifRustC_objects_bufferViewBuf(void* _view) { return ((AlifBuffer*)_view)->buf; }
 	AlifSizeT alifRustC_objects_bufferViewLen(void* _view) { return ((AlifBuffer*)_view)->len; }
 }
+
+// alifLong_fromString: the three things the string door needs and cannot read itself.
+// Each is one call: the C string length, the uStr the error message is built from, and
+// the message itself, whose format string belongs to C++ (`%d` and `%.200R` are C
+// conversions, and a Rust-side format would be a second definition of the message).
+extern "C" {
+	unsigned long long alifRustC_objects_cStrLen(const char* _s) {
+		return (unsigned long long)strlen(_s);
+	}
+	AlifObject* alifRustC_objects_uStrFromStringAndSize(const char* _s, AlifSizeT _n) {
+		return alifUStr_fromStringAndSize(_s, _n);
+	}
+	void alifRustC_objects_intFromStringErr(AlifIntT _base, AlifObject* _str) {
+		alifErr_format(_alifExcValueError_,
+			"قيمة غير صحيحة لـ AlifIntT() للأساس %d: %.200R",
+			_base, _str);
+	}
+}
