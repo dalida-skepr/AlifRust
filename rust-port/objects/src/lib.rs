@@ -3884,3 +3884,134 @@ pub unsafe extern "C" fn alifRustObjects_getMethod(
     alifRustC_objects_setAttributeErrorContext(obj, name);
     0
 }
+
+// `_alifObject_genericGetAttrWithDict` (AlifObject.cpp:446): 109 lines.
+// C++ order: INCREF(name); isReady/ready; lookupRef; descrGet for data descr;
+// dict (INCREF/DECREF around getItemRef); f then descr then error; at done:
+// XDECREF(descr) then DECREF(name). Error text is the LONG form, as in :626.
+extern "C" {
+    fn alifRustC_objects_materializeManagedDict(o: *mut c_void) -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_genericGetAttrWithDict(
+    obj: *mut c_void,
+    name: *mut c_void,
+    dict: *mut c_void,
+    suppress: AlifIntT,
+) -> *mut c_void {
+    let tp = alifRustC_objects_typeOf(obj);
+    let mut descr: *mut c_void = core::ptr::null_mut();
+    let mut res: *mut c_void = core::ptr::null_mut();
+    let mut f: *mut c_void = core::ptr::null_mut();
+    let mut d = dict;
+
+    if alifRustC_objects_isUStr(name) == 0 {
+        alifRustC_objects_getAttrNameTypeError(name);
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_incRef(name);
+
+    if alifRustC_objects_typeIsReady(tp) == 0 && alifRustC_objects_typeReady(tp) < 0 {
+        alifRustC_objects_xdecref(descr);
+        alifRustC_objects_decref(name);
+        return res;
+    }
+
+    descr = alifRustC_objects_typeLookupRef(tp, name);
+    let t = tp as *const AlifTypeMirror;
+    if !descr.is_null() {
+        let descrTp = alifRustC_objects_typeOf(descr);
+        f = (*(descrTp as *const AlifTypeMirror)).descrGet;
+        if !f.is_null() && alifRustC_objects_descrIsData(descr) != 0 {
+            let call: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void =
+                core::mem::transmute(f);
+            res = call(descr, obj, tp);
+            if res.is_null() && suppress != 0
+                && alifRustC_objects_exceptionMatchesAttributeError() != 0
+            {
+                alifRustC_objects_errClear();
+            }
+            alifRustC_objects_xdecref(descr);
+            alifRustC_objects_decref(name);
+            return res;
+        }
+    }
+
+    if d.is_null() {
+        let flags = (*t).flags;
+        if flags & ALIF_TPFLAGS_INLINE_VALUES != 0 {
+            if alifRustC_objects_uStrCheckExact(name) != 0
+                && alifRustC_objects_tryGetInstanceAttribute(obj, name, &mut res) != 0
+            {
+                if !res.is_null() {
+                    alifRustC_objects_xdecref(descr);
+                    alifRustC_objects_decref(name);
+                    return res;
+                }
+            }
+            else {
+                d = alifRustC_objects_materializeManagedDict(obj);
+                if d.is_null() {
+                    alifRustC_objects_xdecref(descr);
+                    alifRustC_objects_decref(name);
+                    return core::ptr::null_mut();
+                }
+            }
+        }
+        else if flags & ALIF_TPFLAGS_MANAGED_DICT != 0 {
+            d = alifRustC_objects_getManagedDict(obj);
+        }
+        else {
+            let dictPtr = alifRustC_objects_computedDictPointer(obj) as *mut *mut c_void;
+            if !dictPtr.is_null() {
+                d = *dictPtr;
+            }
+        }
+    }
+
+    if !d.is_null() {
+        alifRustC_objects_incRef(d);
+        let rc = alifRustC_objects_dictGetItemRef(d, name, &mut res);
+        alifRustC_objects_decref(d);
+        if !res.is_null() {
+            alifRustC_objects_xdecref(descr);
+            alifRustC_objects_decref(name);
+            return res;
+        }
+        else if rc < 0 {
+            if suppress != 0 && alifRustC_objects_exceptionMatchesAttributeError() != 0 {
+                alifRustC_objects_errClear();
+            }
+            else {
+                alifRustC_objects_xdecref(descr);
+                alifRustC_objects_decref(name);
+                return res;
+            }
+        }
+    }
+
+    if !f.is_null() {
+        let call: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> *mut c_void =
+            core::mem::transmute(f);
+        res = call(descr, obj, tp);
+        if res.is_null() && suppress != 0 {
+            alifRustC_objects_errClear();
+        }
+        alifRustC_objects_xdecref(descr);
+        alifRustC_objects_decref(name);
+        return res;
+    }
+
+    if !descr.is_null() {
+        res = descr;
+        descr = core::ptr::null_mut();
+    }
+    else if suppress == 0 {
+        alifRustC_objects_noSuchAttrError(tp, name, 0);
+        alifRustC_objects_setAttributeErrorContext(obj, name);
+    }
+    alifRustC_objects_xdecref(descr);
+    alifRustC_objects_decref(name);
+    res
+}
