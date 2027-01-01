@@ -1034,7 +1034,7 @@ static AlifObject* get_latin1Char(AlifUCS1 _ch) { // 1867
 	return LATIN1(_ch);
 }
 
-static AlifObject* uStr_char(AlifUCS4 _ch) { // 1874
+AlifObject* uStr_char(AlifUCS4 _ch) { // 1874
 	/* المنطق في رست: أقل من ٢٥٦، ونوع التمثيل، وأي خانة تُكتب. مُبرهن بتخريب
 	   النوع ١ (get_latin1Char(_ch+1)) الذي أسقط ٣٢ برنامجًا قبل النقل. */
 	return alifRustUStr_char(_ch);
@@ -2736,50 +2736,13 @@ AlifObject* alifUStr_decodeUTF8(const char* _str,
 #endif
 
 
-static AlifSizeT ascii_decode(const char* _start, const char* _end, AlifUCS1* _dest) { // 4972
-	const char* p = _start;
+extern "C" int64_t alifRustUStr_asciiDecode(const uint8_t*, const uint8_t*, uint8_t*);
 
-#if SIZEOF_SIZE_T <= SIZEOF_VOID_P
-	if (ALIF_IS_ALIGNED(p, ALIGNOF_SIZE_T)
-		and ALIF_IS_ALIGNED(_dest, ALIGNOF_SIZE_T)) {
-		const char* _p = p;
-		AlifUCS1* q = _dest;
-		while (_p + SIZEOF_SIZE_T <= _end) {
-			size_t value = *(const size_t*)_p;
-			if (value & ASCII_CHAR_MASK)
-				break;
-			*((size_t*)q) = value;
-			_p += SIZEOF_SIZE_T;
-			q += SIZEOF_SIZE_T;
-		}
-		p = _p;
-		while (p < _end) {
-			if ((unsigned char)*p & 0x80)
-				break;
-			*q++ = *p++;
-		}
-		return p - _start;
-	}
-#endif
-	while (p < _end) {
-		if (ALIF_IS_ALIGNED(p, ALIGNOF_SIZE_T)) {
-			const char* _p = p;
-			while (_p + SIZEOF_SIZE_T <= _end) {
-				AlifUSizeT value = *(const AlifUSizeT*)_p;
-				if (value & ASCII_CHAR_MASK)
-					break;
-				_p += SIZEOF_SIZE_T;
-			}
-			p = _p;
-			if (_p == _end)
-				break;
-		}
-		if ((unsigned char)*p & 0x80)
-			break;
-		++p;
-	}
-	memcpy(_dest, _start, p - _start);
-	return p - _start;
+/* الجسم في رست (`rust-port/ustr/src/lib.rs`): نقل المسار الساخن مع الحفاظ على
+   مسار المحاذاة الكلميّ نفسه. الغلاف باقٍ ليبقى الاسم والنداءات كما هي. */
+static AlifSizeT ascii_decode(const char* _start, const char* _end, AlifUCS1* _dest) { // 4972
+	return (AlifSizeT)alifRustUStr_asciiDecode((const uint8_t*)_start,
+		(const uint8_t*)_end, (uint8_t*)_dest);
 }
 
 static AlifIntT unicode_decodeUTF8Impl(AlifUStrWriter* writer, const char* starts,
@@ -6631,20 +6594,12 @@ static void uStrIter_dealloc(UStrIterObject* _it) { // 15752
 
 extern "C" int64_t alifRustUStr_iterNext(AlifObject*, int64_t*);
 
-static AlifObject* UStrIter_next(UStrIterObject* it) { // 15767
-	/* القرار في رست (`rust-port/ustr/src/lib.rs`)؛ الحرف والتحرير هنا. */
-	AlifObject* seq = it->itSeq;
-	if (seq == nullptr)
-		return nullptr;
-	int64_t index = (int64_t)it->itIndex;
-	int64_t chr = alifRustUStr_iterNext(seq, &index);
-	it->itIndex = (AlifSizeT)index;
-	if (chr < 0) {
-		it->itSeq = nullptr;
-		ALIF_DECREF(seq);
-		return nullptr;
-	}
-	return uStr_char((AlifUCS4)chr);
+extern "C" void* alifRustUStr_iterNextOwned(void**, int64_t*);
+
+static AlifObject* UStrIter_next(UStrIterObject* it) { // 6675
+	/* القرار والملكية في رست (`alifRustUStr_iterNextOwned`): يقرأ الحرف، يقدّم الفهرس،
+	   وعند النهاية يصفّر `itSeq` **ويطلب تحرير المرجع** من ++C بجسر — الملكية تُطلب لا تُنسخ. */
+	return (AlifObject*)alifRustUStr_iterNextOwned((void**)&it->itSeq, (int64_t*)&it->itIndex);
 }
 
 

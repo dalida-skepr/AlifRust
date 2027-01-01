@@ -1044,6 +1044,7 @@ tests/conformance/str04_find.alif
 tests/conformance/str05_digit.alif
 tests/conformance/str06_slice.alif
 tests/conformance/unary_invert_big.alif
+tests/conformance/ureg01_ascii_decode_ignore.alif
 tests/conformance/ustr01_ops.alif
 tests/conformance/ustr02_compare.alif
 tests/conformance/ustr03_methods.alif

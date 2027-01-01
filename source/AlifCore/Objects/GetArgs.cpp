@@ -1499,11 +1499,14 @@ AlifIntT parser_init(AlifArgParser* _parser) { // 2021
 
 extern "C" int64_t alifRustArgs_findKeyword(AlifObject*, AlifObject*);
 
+extern "C" void* alifRustArgs_findKeywordOwned(void*, void* const*, void*);
+
 AlifObject* find_keyword(AlifObject* kwnames,
 	AlifObject* const* kwstack, AlifObject* key) { // 2048
-	/* البحث في رست (`rust-port/runtime/src/args.rs`)؛ زيادة المرجع هنا. */
-	int64_t i = alifRustArgs_findKeyword(kwnames, key);
-	return (i < 0) ? nullptr : ALIF_NEWREF(kwstack[i]);
+	/* البحث والملكية في رست (`alifRustArgs_findKeywordOwned`): زيادة المرجع تُطلب
+	   من ++C بجسر، فلا تُنسخ الملكية. */
+	return (AlifObject*)alifRustArgs_findKeywordOwned((void*)kwnames,
+		(void* const*)kwstack, (void*)key);
 }
 
 

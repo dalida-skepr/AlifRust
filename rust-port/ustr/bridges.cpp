@@ -605,3 +605,7 @@ extern "C" void alifRustC_ustrIndexOutOfRange(void) {
 extern "C" void* alifRustC_ustrMemAlloc(size_t _n) {
 	return alifMem_dataAlloc(_n);
 }
+
+/* تحرير مرجع يملكه ++C بناءً على طلب رست (الملكية تُطلب لا تُنسخ). */
+AlifObject* uStr_char(AlifUCS4);
+extern "C" void* alifRustC_ustrChar(uint32_t _ch) { return (void*)uStr_char((AlifUCS4)_ch); }
