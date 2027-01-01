@@ -4015,3 +4015,62 @@ pub unsafe extern "C" fn alifRustObjects_genericGetAttrWithDict(
     alifRustC_objects_decref(name);
     res
 }
+
+// `_alifErr_restore` (Errors.cpp:51): 39 lines. Order as in C++:
+// type==nullptr -> setRaisedException(null); normalized check; else createException
+// (XDECREF value, on failure DECREF type + XDECREF tb); traceback validation
+// (ALIF_NONE -> DECREF none, tb=null; else TypeError + release all);
+// then swap the traceback field, set raised, DECREF type.
+extern "C" {
+    fn alifRustC_objects_errCreateException(t: *mut c_void, v: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_errSetRaisedException(thread: *mut c_void, v: *mut c_void);
+    fn alifRustC_objects_tracebackCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_errSetString(exc: *mut c_void, s: *const u8);
+    fn alifRustC_objects_noneObj() -> *mut c_void;
+    fn alifRustC_objects_excTraceback(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setExcTraceback(o: *mut c_void, tb: *mut c_void);
+    fn alifRustC_objects_typeErrorMessage();
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errRestore(
+    thread: *mut c_void,
+    ty: *mut c_void,
+    value: *mut c_void,
+    traceback: *mut c_void,
+) {
+    let mut v = value;
+    let mut tb = traceback;
+    if ty.is_null() {
+        alifRustC_objects_errSetRaisedException(thread, core::ptr::null_mut());
+        return;
+    }
+    if v.is_null() || ty != alifRustC_objects_typeOf(v) {
+        let exc = alifRustC_objects_errCreateException(ty, v);
+        alifRustC_objects_xdecref(v);
+        if exc.is_null() {
+            alifRustC_objects_decref(ty);
+            alifRustC_objects_xdecref(tb);
+            return;
+        }
+        v = exc;
+    }
+    if !tb.is_null() && alifRustC_objects_tracebackCheck(tb) == 0 {
+        if tb == alifRustC_objects_noneObj() {
+            alifRustC_objects_decref(tb);
+            tb = core::ptr::null_mut();
+        }
+        else {
+            alifRustC_objects_typeErrorMessage();
+            alifRustC_objects_xdecref(v);
+            alifRustC_objects_decref(ty);
+            alifRustC_objects_xdecref(tb);
+            return;
+        }
+    }
+    let old = alifRustC_objects_excTraceback(v);
+    alifRustC_objects_setExcTraceback(v, tb);
+    alifRustC_objects_xdecref(old);
+    alifRustC_objects_errSetRaisedException(thread, v);
+    alifRustC_objects_decref(ty);
+}
