@@ -1,3 +1,4 @@
+compiler codegen_call
 compiler is_constantSlice
 compiler shouldApplyTwoElement_sliceOptimization
 eval _alifEval_loadName
