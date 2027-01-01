@@ -18,6 +18,10 @@ set -u
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 2
 cd "$ROOT" || exit 2
 
+# كاتج البناء بيتغيّر تحت إيد الحارس: `nm` على كائن نصف مكتوب بيرجّع صفرًا لرمز
+# معرَّف في المصدر، فيُقرأ «مفيش دليل» كأنه حكم. يُرفض القياس وقت بناء شغّال (2 = لم يُقس).
+sh "$ROOT/scripts/build-in-progress.sh" || exit 2
+
 stale=0
 compared=0
 nodeps=0

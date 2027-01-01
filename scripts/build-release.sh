@@ -36,6 +36,22 @@ require_guard() {
 	fi
 }
 
+# قفل البناء: كل حارس بيقرأ كاتج (`.o`/`.a`/الثنائي) بيسأل عنه، ويرفض يقيس وهو شغّال.
+# بصاحب واحد: القفل بيحمل pid البناء، والحُرّاس بيسمحوا له لأن `ALIF_BUILD_PID` بيطابق.
+# بناءان متوازيان على نفس الشجرة بيقيسان خليطًا، فالثاني يُرفض بدل ما يفسد الأول.
+BUILD_LOCK="$ROOT/linuxBuild/.alif-build-in-progress"
+if [ -f "$BUILD_LOCK" ]; then
+	other=$(tr -dc '0-9' < "$BUILD_LOCK" 2>/dev/null || true)
+	if [ -n "$other" ] && [ "$other" != "$$" ] && kill -0 "$other" 2>/dev/null; then
+		echo "FATAL: بناء آخر شغّال على نفس الشجرة (pid $other) - بناءان متوازيان يقيسان خليطًا" >&2
+		exit 1
+	fi
+fi
+mkdir -p "$ROOT/linuxBuild"
+printf '%s\n' "$$" > "$BUILD_LOCK"
+export ALIF_BUILD_PID="$$"
+trap 'rm -f "$BUILD_LOCK"' EXIT INT TERM
+
 CLEAN=0
 # مرحلة: البناء الكامل يتجاوز نافذة الأمر، وتشغيل يُقتل في نصفه ثم يعاد من أوله
 # لا يكمل أبدًا. ALIF_BUILD_STAGE=1 بناء الكريتات، 2 freeze، 3 الربط والفحوص،

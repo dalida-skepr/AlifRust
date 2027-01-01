@@ -5,6 +5,10 @@
 set -u
 cd "$(dirname "$0")/.."
 
+# كاتج البناء بيتغيّر تحت إيد الحارس: `nm` على كائن نصف مكتوب بيرجّع صفرًا لرمز
+# معرَّف في المصدر، فيُقرأ «مفيش دليل» كأنه حكم. يُرفض القياس وقت بناء شغّال (2 = لم يُقس).
+sh "$(dirname -- "$0")/build-in-progress.sh" || exit 2
+
 missing=0
 for src in $(grep -rl 'ifndef ALIF_RUST_RUNTIME' source --include=*.cpp 2>/dev/null); do
     obj="build/obj/${src#source/}"

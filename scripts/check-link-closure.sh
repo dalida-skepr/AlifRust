@@ -40,6 +40,10 @@ case "$only" in ""|lexer|full) ;; *) echo "--profile يقبل lexer أو full" >
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root" || exit 2
 
+# كاتج البناء بيتغيّر تحت إيد الحارس: `nm` على كائن نصف مكتوب بيرجّع صفرًا لرمز
+# معرَّف في المصدر، فيُقرأ «مفيش دليل» كأنه حكم. يُرفض القياس وقت بناء شغّال (2 = لم يُقس).
+sh "$(dirname -- "$0")/build-in-progress.sh" || exit 2
+
 PROFILE_NAMES=(lexer full)
 PROFILE_FLAGS=("USE_RUST_LEXER=1"
                "USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL=1 USE_RUST_CLI=1 USE_RUST_USTR=1 USE_RUST_TYPES=1 USE_RUST_MODULES=1")

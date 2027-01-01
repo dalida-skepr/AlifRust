@@ -11,6 +11,7 @@ DerivedData
 *.xopp
 *.DS_Store
 /linuxBuild/build
+/linuxBuild/.alif-build-in-progress
 
 # ملفات تكتبها برامج الاختبار وقت التشغيل. الأسماء صريحة لا نمط عام مثل
 # ملف_*.الف، لأن في المستودع ملفًا متتبعًا باسم ملف_تجريبي.الف كان النمط

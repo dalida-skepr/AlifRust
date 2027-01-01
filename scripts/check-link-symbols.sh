@@ -12,6 +12,10 @@
 set -u
 ROOT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 cd "$ROOT" || exit 2
+
+# كاتج البناء بيتغيّر تحت إيد الحارس: `nm` على كائن نصف مكتوب بيرجّع صفرًا لرمز
+# معرَّف في المصدر، فيُقرأ «مفيش دليل» كأنه حكم. يُرفض القياس وقت بناء شغّال (2 = لم يُقس).
+sh "$ROOT/scripts/build-in-progress.sh" || exit 2
 BUILD=linuxBuild/build
 [ -d "$BUILD" ] || { echo "check-link-symbols: لا بناء في $BUILD" >&2; exit 2; }
 

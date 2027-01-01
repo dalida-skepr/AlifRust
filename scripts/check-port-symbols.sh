@@ -14,6 +14,10 @@
 #
 # Usage: scripts/check-port-symbols.sh <binary> <ported.txt>
 set -eu
+
+# كاتج البناء بيتغيّر تحت إيد الحارس: `nm` على كائن نصف مكتوب بيرجّع صفرًا لرمز
+# معرَّف في المصدر، فيُقرأ «مفيش دليل» كأنه حكم. يُرفض القياس وقت بناء شغّال (2 = لم يُقس).
+sh "$(dirname -- "$0")/build-in-progress.sh" || exit 2
 BIN=${1:?binary}
 LIST=${2:?ported list}
 [ -f "$BIN" ] || { echo "no binary at $BIN" >&2; exit 1; }
