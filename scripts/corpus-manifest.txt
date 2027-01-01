@@ -475,8 +475,11 @@ tests/conformance/dict02_ctor_forms.alif
 tests/conformance/dict02_views.alif
 tests/conformance/dict03_iter.alif
 tests/conformance/dict03_remove_workaround.alif
+tests/conformance/dict04_computed_key_accum.alif
 tests/conformance/dict04_delete.alif
 tests/conformance/dict04_views.alif
+tests/conformance/dict05_value_text.alif
+tests/conformance/dict06_value_list.alif
 tests/conformance/dict_unpack_inline_crash.alif
 tests/conformance/dict_unpack_mixed.alif
 tests/conformance/dunder01_operators.alif
