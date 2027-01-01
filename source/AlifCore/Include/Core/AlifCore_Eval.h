@@ -146,7 +146,6 @@ ALIFAPI_FUNC(AlifObject**) _alifObjectArray_fromStackRefArray(AlifStackRef*, Ali
 
 ALIFAPI_FUNC(void) _alifObjectArray_free(AlifObject**, AlifObject**); // 271
 
-ALIFAPI_FUNC(void) _alifEval_loadGlobalStackRef(AlifObject*, AlifObject*, AlifObject*, AlifStackRef*); // 274
 
 
 ALIFAPI_FUNC(AlifIntT) _alifCheck_argsIterable(AlifThread*, AlifObject*, AlifObject*); // 279

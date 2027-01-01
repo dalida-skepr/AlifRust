@@ -56,18 +56,16 @@ extern "C" {
     fn alifRustC_eval_richCompare(l: *mut c_void, r: *mut c_void, op: i32) -> *mut c_void;
     fn alifRustC_eval_isTrue(o: *mut c_void) -> i32;
     fn alifRustC_eval_iterNext(o: *mut c_void) -> *mut c_void;
-    fn alifRustC_eval_errOccurred(t: *mut c_void) -> i32;
     fn alifRustC_eval_excMatchesStopIter(t: *mut c_void) -> i32;
     fn alifRustC_eval_errClear(t: *mut c_void);
     fn alifRustC_eval_codeName(frame: *mut AlifInterpreterFrame, i: i32) -> *mut c_void;
     fn alifRustC_eval_listAppendTakeRef(list: *mut c_void, v: *mut c_void) -> i32;
     fn alifRustC_eval_asObjectSteal(bits: usize) -> *mut c_void;
-    fn alifRustC_eval_loadGlobalStackRef(
-        globals: *mut c_void,
-        builtins: *mut c_void,
-        name: *mut c_void,
-        out: *mut usize,
-    );
+    fn alifRustC_eval_isExactDict(o: *mut c_void) -> i32;
+    fn alifRustC_eval_dictLoadGlobalStackRef(g: *mut c_void, b: *mut c_void, name: *mut c_void, writeto: *mut c_void);
+    fn alifRustC_eval_errOccurred(t: *mut c_void) -> i32;
+    fn alifRustC_eval_bumpLgsrFast();
+    fn alifRustC_eval_bumpLgsrGeneric();
     fn alifRustC_eval_nullBits() -> usize;
     fn alifRustC_eval_getMethod(o: *mut c_void, name: *mut c_void, out: *mut *mut c_void) -> i32;
     fn alifRustC_eval_getAttr(o: *mut c_void, name: *mut c_void) -> *mut c_void;
@@ -852,6 +850,41 @@ unsafe fn loadName(
         alifRustC_eval_nameError(thread, name);
     }
     value
+}
+
+/// LOAD_GLOBAL: التفريع هنا. قاموسان بالضبط (العام والمدمج) ← المسار السريع،
+/// وإلا المسار العام عبر التعيين. الرسالة تبقى في ++C.
+unsafe fn loadGlobalStackRef(
+    thread: *mut c_void,
+    globals: *mut c_void,
+    builtins: *mut c_void,
+    name: *mut c_void,
+    writeto: *mut usize,
+) {
+    if alifRustC_eval_isExactDict(globals) != 0 && alifRustC_eval_isExactDict(builtins) != 0 {
+        alifRustC_eval_bumpLgsrFast();
+        alifRustC_eval_dictLoadGlobalStackRef(globals, builtins, name, writeto as *mut c_void);
+        if *writeto == alifRustC_eval_nullBits() && alifRustC_eval_errOccurred(thread) == 0 {
+            alifRustC_eval_nameError(thread, name);
+        }
+        return;
+    }
+    alifRustC_eval_bumpLgsrGeneric();
+    let mut res: *mut c_void = core::ptr::null_mut();
+    if alifRustC_eval_mappingGetOptional(globals, name, &mut res) < 0 {
+        *writeto = alifRustC_eval_nullBits();
+        return;
+    }
+    if res.is_null() {
+        if alifRustC_eval_mappingGetOptional(builtins, name, &mut res) < 0 {
+            *writeto = alifRustC_eval_nullBits();
+            return;
+        }
+        if res.is_null() {
+            alifRustC_eval_nameError(thread, name);
+        }
+    }
+    *writeto = alifRustC_eval_refFromSteal(res);
 }
 
 unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
@@ -1808,7 +1841,8 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 let name = alifRustC_eval_codeName(frame, (oparg >> 1) as i32);
                 let mut res = alifRustC_eval_nullBits();
                 (*frame).stackPointer = stackPointer;
-                alifRustC_eval_loadGlobalStackRef(
+                loadGlobalStackRef(
+                    thread,
                     (*frame).globals,
                     (*frame).builtins,
                     name,

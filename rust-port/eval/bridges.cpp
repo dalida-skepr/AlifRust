@@ -351,6 +351,23 @@ extern "C" void* alifRustC_eval_namesBase(AlifInterpreterFrame* _frame, long lon
 // LOAD_NAME: القرار (محلي ← عام ← مدمج) انتقل إلى رست. هذه الجسور الأربعة هي
 // الحدّ الذي بقي في ++C: بحثان في التعيين، وصياغة رسالة خطأ_اسم، ورسالة
 // «اسماء_محلية فارغة». لا قرار في أي منها - كل واحدة تحويل نوع ونداء واحد.
+// LOAD_GLOBAL: القرار (قاموسان بالضبط ← المسار السريع، وإلا المسار العام) في رست.
+// كل جسر هنا تفويض سطر واحد بلا فرع.
+extern "C" int alifRustC_eval_isExactDict(void* _o) {
+	return ALIFDICT_CHECKEXACT((AlifObject*)_o) ? 1 : 0;
+}
+
+extern "C" void alifRustC_eval_dictLoadGlobalStackRef(void* _g, void* _b, void* _name, void* _writeto) {
+	_alifDict_loadGlobalStackRef((AlifDictObject*)_g, (AlifDictObject*)_b,
+		(AlifObject*)_name, (AlifStackRef*)_writeto);
+}
+
+extern "C" void alifEval_bumpLgsrFast(void);
+extern "C" void alifEval_bumpLgsrGeneric(void);
+
+extern "C" void alifRustC_eval_bumpLgsrFast(void) { alifEval_bumpLgsrFast(); }
+extern "C" void alifRustC_eval_bumpLgsrGeneric(void) { alifEval_bumpLgsrGeneric(); }
+
 extern "C" int alifRustC_eval_mappingGetOptional(void* _mapping, void* _name, void** _value) {
 	return alifMapping_getOptionalItem((AlifObject*)_mapping, (AlifObject*)_name, (AlifObject**)_value);
 }
@@ -380,11 +397,6 @@ extern "C" void* alifRustC_eval_asObjectSteal(size_t _bits) {
 	return (void*)alifStackRef_asAlifObjectSteal(r);
 }
 
-extern "C" void alifRustC_eval_loadGlobalStackRef(void* _globals, void* _builtins, void* _name, size_t* _out) {
-	AlifStackRef res = _alifStackRefNull_;
-	_alifEval_loadGlobalStackRef((AlifObject*)_globals, (AlifObject*)_builtins, (AlifObject*)_name, &res);
-	*_out = (size_t)res.bits;
-}
 
 extern "C" size_t alifRustC_eval_nullBits(void) {
 	return (size_t)_alifStackRefNull_.bits;

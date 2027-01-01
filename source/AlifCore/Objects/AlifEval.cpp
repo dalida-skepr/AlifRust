@@ -1749,41 +1749,11 @@ AlifIntT _alifCheck_argsIterable(AlifThread* _thread, AlifObject* _func, AlifObj
 }
 
 
-void _alifEval_loadGlobalStackRef(AlifObject* _globals, AlifObject* _builtins,
-	AlifObject* _name, AlifStackRef* _writeto) {
-	g_evalCounters.counts[ec_loadGlobalStackRef]++; // 3225
-	AlifObject* res{};
-	if (ALIFDICT_CHECKEXACT(_globals) and ALIFDICT_CHECKEXACT(_builtins)) {
-		g_evalCounters.counts[ec_lgsrFast]++;
-		_alifDict_loadGlobalStackRef((AlifDictObject*)_globals,
-			(AlifDictObject*)_builtins, _name, _writeto);
-		if (ALIFSTACKREF_ISNULL(*_writeto) and !alifErr_occurred()) {
-			_alifEval_formatExcCheckArg(ALIFTHREADSTATE_GET(), _alifExcNameError_,
-				NAME_ERROR_MSG, _name);
-		}
-	}
-	else {
-		g_evalCounters.counts[ec_lgsrGeneric]++;
-		AlifObject* res{};
-		if (alifMapping_getOptionalItem(_globals, _name, &res) < 0) {
-			*_writeto = _alifStackRefNull_;
-			return;
-		}
-		if (res == nullptr) {
-			/* namespace 2: builtins */
-			if (alifMapping_getOptionalItem(_builtins, _name, &res) < 0) {
-				*_writeto = _alifStackRefNull_;
-				return;
-			}
-			if (res == nullptr) {
-				_alifEval_formatExcCheckArg(
-					ALIFTHREADSTATE_GET(), _alifExcNameError_,
-					NAME_ERROR_MSG, _name);
-			}
-		}
-		*_writeto = ALIFSTACKREF_FROMALIFOBJECTSTEAL(res);
-	}
-}
+// عدّادا مسار LOAD_GLOBAL: القرار انتقل إلى رست، والقياس يبقى هنا حتى تُقاس
+// نفس الأرقام قبل النقل وبعده. دالتان بلا منطق: زيادة واحدة.
+extern "C" void alifEval_bumpLgsrFast(void) { g_evalCounters.counts[ec_lgsrFast]++; }
+extern "C" void alifEval_bumpLgsrGeneric(void) { g_evalCounters.counts[ec_lgsrGeneric]++; }
+
 
 
 void _alifEval_formatExcCheckArg(AlifThread* _thread, AlifObject* _exc,
