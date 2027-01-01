@@ -9,6 +9,7 @@ extern "C" {
     fn alifRustC_impModuleCheck(o: P) -> c_int;
     fn alifRustC_impModuleNewObject(name: P) -> P;
     fn alifRustC_impSetItem(d: P, k: P, v: P) -> c_int;
+    fn alifRustC_impIncref(o: P);
     fn alifRustC_impDecref(o: P);
     fn alifRustC_impXDecref(o: P);
     fn alifRustC_impModulesByIndexGet(interp: P) -> P;
@@ -18,7 +19,6 @@ extern "C" {
     fn alifRustC_impListSetItem(list: P, i: i64, item: P) -> c_int;
     fn alifRustC_impListSize(list: P) -> i64;
     fn alifRustC_impNone() -> P;
-    fn alifRustC_impIncref(o: P);
 }
 
 /// `_modulesByIndex_set(interp, index, module)` — ثلاث قرارات:
@@ -75,4 +75,20 @@ pub unsafe extern "C" fn alifRustRun_importAddModule(thread: P, name: P) -> P {
         return core::ptr::null_mut();
     }
     created
+}
+
+/// `import_getModule(thread, name)` — قرار واحد: القاموس قد يكون غائبًا فتُرجَّع
+/// لا شيء. القاموس يُثبَّت بمرجع حول البحث (كما في الأصل)، وفشل البحث **يُبتلع**
+/// (`(void)` في ++C) وتُرجَّع القيمة كما هي — حتى لو كانت `عدم`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_importGetModule(thread: P, name: P) -> P {
+    let modules = alifRustC_impModulesDict(thread, 0);
+    if modules.is_null() {
+        return core::ptr::null_mut();
+    }
+    let mut m: P = core::ptr::null_mut();
+    alifRustC_impIncref(modules);
+    let _ = alifRustC_impMappingGetOptional(modules, name, &mut m);
+    alifRustC_impDecref(modules);
+    m
 }
