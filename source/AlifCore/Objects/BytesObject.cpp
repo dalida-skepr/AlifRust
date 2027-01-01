@@ -414,63 +414,6 @@ error:
 }
 
 
-AlifIntT _alifBytes_resize(AlifObject** _pv, AlifSizeT _newSize) { // 3141
-	AlifObject* v{};
-	AlifBytesObject* sv{};
-	v = *_pv;
-	if (!ALIFBYTES_CHECK(v) or _newSize < 0) {
-		*_pv = 0;
-		ALIF_DECREF(v);
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-	AlifSizeT oldsize = ALIFBYTES_GET_SIZE(v);
-	if (oldsize == _newSize) {
-		/* return early if newsize equals to v->size */
-		return 0;
-	}
-	if (oldsize == 0) {
-		*_pv = _alifBytes_fromSize(_newSize, 0);
-		ALIF_DECREF(v);
-		return (*_pv == nullptr) ? -1 : 0;
-	}
-	if (_newSize == 0) {
-		*_pv = bytes_getEmpty();
-		ALIF_DECREF(v);
-		return 0;
-	}
-	if (ALIF_REFCNT(v) != 1) {
-		if (oldsize < _newSize) {
-			*_pv = _alifBytes_fromSize(_newSize, 0);
-			if (*_pv) {
-				memcpy(ALIFBYTES_AS_STRING(*_pv), ALIFBYTES_AS_STRING(v), oldsize);
-			}
-		}
-		else {
-			*_pv = alifBytes_fromStringAndSize(ALIFBYTES_AS_STRING(v), _newSize);
-		}
-		ALIF_DECREF(v);
-		return (*_pv == nullptr) ? -1 : 0;
-	}
-
-	_ALIFREFTRACERTRACK(v, AlifRefTracerEvent_::Alif_RefTracer_Destroy);
-	*_pv = (AlifObject*)
-		alifMem_objRealloc(v, ALIFBYTESOBJECT_SIZE + _newSize);
-	if (*_pv == nullptr) {
-		alifMem_objFree(v);
-		//alifErr_noMemory();
-		return -1;
-	}
-	_alif_newReferenceNoTotal(*_pv);
-	sv = (AlifBytesObject*)*_pv;
-	ALIF_SET_SIZE(sv, _newSize);
-	sv->val[_newSize] = '\0';
-	ALIF_COMP_DIAG_PUSH;
-	ALIF_COMP_DIAG_IGNORE_DEPR_DECLS;
-	sv->hash = -1;          /* invalidate cached hash value */
-	ALIF_COMP_DIAG_POP;
-	return 0;
-}
 
 
 
@@ -597,6 +540,19 @@ extern "C" {
 
 	void alifRustC_objects_bytesNullTerminate(AlifObject* _op, AlifSizeT _size) {
 		((AlifBytesObject*)_op)->val[_size] = '\0';
+	}
+
+	AlifSizeT alifRustC_objects_refCnt(AlifObject* _o) { return ALIF_REFCNT(_o); }
+	void* alifRustC_objects_objRealloc(void* _p, AlifUSizeT _n) { return alifMem_objRealloc(_p, _n); }
+	void alifRustC_objects_objFree(void* _p) { alifMem_objFree(_p); }
+	void alifRustC_objects_newReferenceNoTotal(AlifObject* _o) { _alif_newReferenceNoTotal(_o); }
+	void alifRustC_objects_setSize(AlifObject* _o, AlifSizeT _n) { ALIF_SET_SIZE(_o, _n); }
+	void alifRustC_objects_bytesSetHash(AlifObject* _o, AlifHashT _h) { ((AlifBytesObject*)_o)->hash = _h; }
+	AlifObject* alifRustC_objects_bytesFromStringAndSize(const char* _s, AlifSizeT _n) {
+		return alifBytes_fromStringAndSize(_s, _n);
+	}
+	void alifRustC_objects_refTraceDestroy(AlifObject* _o) {
+		_ALIFREFTRACERTRACK(_o, AlifRefTracerEvent_::Alif_RefTracer_Destroy);
 	}
 
 	char* alifRustC_objects_bytesAsStringRaw(AlifObject* _op) {

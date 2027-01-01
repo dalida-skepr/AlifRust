@@ -39,7 +39,9 @@ public:
 	 */
 };
 
+extern "C" {
 ALIFAPI_FUNC(AlifIntT) _alifBytes_resize(AlifObject**, AlifSizeT); // 17
+}
 
 // 20
 #define ALIFBYTES_CAST(op) \

@@ -4258,3 +4258,75 @@ pub unsafe extern "C" fn alifRustObjects_bytesDecodeEscape(
     }
     alifRustC_objects_bytesWriterFinish(w, p)
 }
+
+extern "C" {
+    fn alifRustC_objects_refCnt(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_objRealloc(p: *mut c_void, n: usize) -> *mut c_void;
+    fn alifRustC_objects_objFree(p: *mut c_void);
+    fn alifRustC_objects_newReferenceNoTotal(o: *mut c_void);
+    fn alifRustC_objects_bytesSetHash(o: *mut c_void, h: AlifSizeT);
+    fn alifRustC_objects_bytesFromStringAndSize(s: *const i8, n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_refTraceDestroy(o: *mut c_void);
+}
+
+// The C++ side keeps the declaration in AlifCore_BytesObject.h under extern "C",
+// so every existing caller in BufferedIO/FileIO/AlifAssemble binds to this symbol.
+#[no_mangle]
+pub unsafe extern "C" fn _alifBytes_resize(
+    pv: *mut *mut c_void,
+    newSize: AlifSizeT,
+) -> AlifIntT {
+    let v = *pv;
+    if alifRustC_objects_isBytes(v) == 0 || newSize < 0 {
+        *pv = core::ptr::null_mut();
+        alifRustC_objects_decref(v);
+        return -1;
+    }
+    let oldsize = alifRustC_objects_bytesSize(v);
+    if oldsize == newSize {
+        return 0;
+    }
+    if oldsize == 0 {
+        *pv = alifRustC_objects_bytesFromSize(newSize, 0);
+        alifRustC_objects_decref(v);
+        return if (*pv).is_null() { -1 } else { 0 };
+    }
+    if newSize == 0 {
+        *pv = alifRustC_objects_bytesEmpty();
+        alifRustC_objects_decref(v);
+        return 0;
+    }
+    if alifRustC_objects_refCnt(v) != 1 {
+        if oldsize < newSize {
+            *pv = alifRustC_objects_bytesFromSize(newSize, 0);
+            if !(*pv).is_null() {
+                core::ptr::copy_nonoverlapping(
+                    alifRustC_objects_bytesVal(v) as *const u8,
+                    alifRustC_objects_bytesVal(*pv) as *mut u8,
+                    oldsize as usize,
+                );
+            }
+        } else {
+            *pv = alifRustC_objects_bytesFromStringAndSize(
+                alifRustC_objects_bytesVal(v),
+                newSize,
+            );
+        }
+        alifRustC_objects_decref(v);
+        return if (*pv).is_null() { -1 } else { 0 };
+    }
+    alifRustC_objects_refTraceDestroy(v);
+    *pv = alifRustC_objects_objRealloc(
+        v,
+        (alifRustC_objects_bytesObjectSize() + newSize) as usize,
+    );
+    if (*pv).is_null() {
+        alifRustC_objects_objFree(v);
+        return -1;
+    }
+    alifRustC_objects_newReferenceNoTotal(*pv);
+    alifRustC_objects_setSize(*pv, newSize);
+    *alifRustC_objects_bytesVal(*pv).offset(newSize as isize) = 0;
+    alifRustC_objects_bytesSetHash(*pv, -1);
+    0
+}
