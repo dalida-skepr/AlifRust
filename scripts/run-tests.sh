@@ -600,7 +600,9 @@ fi
 # العدّ من عمود التصنيف لا من كلمة 'deliberate' وحدها: سطر التعليق في رأس الملف يحمل
 # الكلمة، فكان العدّ يزيد واحدًا عن الحقيقة (١٥ بدل ١٤).
 DECLARED=$(grep -cE '^[a-zA-Z0-9_]+ +deliberate +' scripts/conformance_known_diffs.txt 2>/dev/null || true)
-printf "[%s] declared divergences: %s deliberate line(s) in conformance_known_diffs.txt - their .expected is the port's output, not the reference's\n" \
+printf "[%s] declared divergences IN THE FILE: %s line(s) in conformance_known_diffs.txt - NOT the executed count.\n" \
+  "$LABEL" "${DECLARED:-0}"
+printf "[%s]   الخانة اللي بتتقاس: executed divergent + executed hang = %s (ده اللي في تقرير البوابة، مش الملف)\n" \
   "$LABEL" "${DECLARED:-0}"
 # التمييز اللي يهم القارئ: فجوة قدرة في المرجع ليست قرارًا منّا، والاثنان يُعدّان انحرافًا.
 # التفصيل معدود من التشغيل لا مقروء من الملف: الرقم اللي بيتحسب من الملف مش قياس.
@@ -759,6 +761,7 @@ if [ -f "$GATE_REC" ]; then
 			echo "divergent=$_dv"
 			echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		} > "$GATE_DIR/.gate-passed" 2>/dev/null \
+			&& echo "[$LABEL] declared=${DECLARED:-0} = divergent $_dv + hang $_sh (الملف = المعدود + التعليق)" \
 			&& echo "[$LABEL] gate: الختم اتكتب - $shards شارد، $((_sp+_sf+_ss+_sc+_sh)) من $_st (ناجح $_sp · فاشل $_sf · مقصي $_ss · انهيار $_sc · تعليق $_sh) — **رقمين منفصلين: مطابق للمرجع $((_sp-_dv)) · تباعد متعمّد $_dv**"
 	fi
 fi
