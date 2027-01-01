@@ -3,3 +3,4 @@
 # `alifRustUStr_subScript` مباشرة. الشواهد: 74_unicode_slice، objslic15_types، objslic23_concatenated.
 uStr_subScript
 uStr_asKind
+UStrIter_next
