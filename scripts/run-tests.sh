@@ -544,12 +544,17 @@ fi
 # والمقصيين + الانهيارات والتعليقات لازم يساوي حجم الكوربس، وكل شارد موجود.
 GATE_DIR="$(dirname "$BIN")"
 GATE_HEAD=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)
+# مدخلات البناء لا الرأس: كوميت في `docs/` أو `.gitignore` مستحيل يغيّر الثنائي.
+GATE_INPUTS=$( { git -C "$ROOT" ls-files -s -- source rust-port linuxBuild 2>/dev/null
+                 git -C "$ROOT" status --porcelain -- source rust-port linuxBuild ':(exclude)linuxBuild/build' 2>/dev/null
+               } | sha256sum | cut -d' ' -f1 )
 GATE_BIN=$(sha256sum "$BIN" 2>/dev/null | cut -d' ' -f1)
 GATE_REC="$GATE_DIR/.gate-shard-$shard.rec"
 {
 	echo "shard=$shard"
 	echo "shards=$shards"
 	echo "head=$GATE_HEAD"
+	echo "inputs=$GATE_INPUTS"
 	echo "bin=$GATE_BIN"
 	echo "total=$total"
 	echo "pass=$pass"
@@ -566,15 +571,15 @@ if [ -f "$GATE_REC" ]; then
 	while [ "$_i" -lt "$shards" ]; do
 		_r="$GATE_DIR/.gate-shard-$_i.rec"
 		if [ ! -f "$_r" ]; then _bad="$_bad s$_i(غايب)"; _i=$((_i+1)); continue; fi
-		_p=0; _f=0; _s=0; _c=0; _g=0; _tt=0; _hd=""; _bn=""
+		_p=0; _f=0; _s=0; _c=0; _g=0; _tt=0; _hd=""; _bn=""; _in=""
 		while IFS='=' read -r _k _v; do
 			case "$_k" in
 				pass) _p=$_v ;; fail) _f=$_v ;; skip) _s=$_v ;;
 				crash) _c=$_v ;; hang) _g=$_v ;; total) _tt=$_v ;;
-				head) _hd=$_v ;; bin) _bn=$_v ;;
+				head) _hd=$_v ;; bin) _bn=$_v ;; inputs) _in=$_v ;;
 			esac
 		done < "$_r"
-		[ "$_hd" = "$GATE_HEAD" ] || _bad="$_bad s$_i(رأس)"
+		[ "$_in" = "$GATE_INPUTS" ] || _bad="$_bad s$_i(مدخلات)"
 		[ "$_bn" = "$GATE_BIN" ] || _bad="$_bad s$_i(بصمة)"
 		[ "$_tt" = "$total" ] || _bad="$_bad s$_i(مقام $_tt≠$total)"
 		_sp=$((_sp+_p)); _sf=$((_sf+_f)); _ss=$((_ss+_s)); _sc=$((_sc+_c)); _sh=$((_sh+_g)); _st=$_tt
@@ -589,6 +594,8 @@ if [ -f "$GATE_REC" ]; then
 	else
 		{
 			echo "head=$GATE_HEAD"
+			echo "inputs=$GATE_INPUTS"
+	echo "inputs=$GATE_INPUTS"
 			echo "bin=$GATE_BIN"
 			echo "shards=$shards"
 			_i=0

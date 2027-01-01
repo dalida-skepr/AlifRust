@@ -55,13 +55,28 @@ restore_bin_on_failure() {
 }
 trap restore_bin_on_failure EXIT
 
+# بصمة **مدخلات البناء**: ما يمكن أن يغيّر الثنائي. `git rev-parse HEAD` مش مدخل
+# بناء: كوميت في `docs/` أو `.gitignore` أو `documents/` مستحيل يغيّر الثنائي،
+# وربط الختم بالرأس كان بيبطّل بوابة صحيحة على كوميت مستندات. البصمة دي بتتحرك لما
+# يتغيّر ملف متتبَّع أو غير مرتكب **جوّه** الشجرات التلاتة اللي بتُبنى، و`build/`
+# مستثنى لأن الختم نفسه بيتكتب جوّاه - أول نسخة كانت بتتغيّر بمجرد كتابة العلامة،
+# فالعلامة تُكتب وترفض نفسها.
+build_inputs_digest() {
+	{ git -C "$ROOT" ls-files -s -- source rust-port linuxBuild 2>/dev/null
+	  git -C "$ROOT" status --porcelain -- source rust-port linuxBuild ':(exclude)linuxBuild/build' 2>/dev/null
+	} | sha256sum | cut -d' ' -f1
+}
+
 gate_marker_ok() {
 	_m="$ROOT/linuxBuild/build/.gate-passed"
 	[ -f "$_m" ] || return 1
 	_h=$(sed -n 's/^head=//p' "$_m" | head -1)
 	_b=$(sed -n 's/^bin=//p' "$_m" | head -1)
-	_now_head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo "")
-	[ -n "$_now_head" ] && [ "$_h" = "$_now_head" ] || return 1
+	# الشرط: بصمة مدخلات البناء. الرأس سياق يُطبع ولا يُشترط.
+	_i=$(sed -n 's/^inputs=//p' "$_m" | head -1)
+	[ -n "$_i" ] || return 1
+	_now_inputs=$(build_inputs_digest)
+	[ -n "$_now_inputs" ] && [ "$_i" = "$_now_inputs" ] || return 1
 	[ -x "$ROOT/linuxBuild/build/alif" ] || return 1
 	_now_bin=$(sha256sum "$ROOT/linuxBuild/build/alif" 2>/dev/null | cut -d' ' -f1)
 	[ -n "$_now_bin" ] && [ "$_b" = "$_now_bin" ] || return 1
@@ -157,9 +172,17 @@ done
 if [ "$DIST" = "1" ]; then
 	if gate_marker_ok; then
 		STAGE=dist
-		echo "build-release: dist - بناء مُبوَّب مطابق للرأس ($(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null))، توزيع بلا إعادة بناء"
+		echo "build-release: dist - بناء مُبوَّب مطابق لمدخلات الشجرة ($(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null))، توزيع بلا إعادة بناء"
 	else
-		STAGE=all
+		# لا سقوط صامت لبناء كامل: «رفض صامت اتحوّل لبناء صامت» أسوأ الاتنين. اللي
+		# بيطلب --dist مستني حزمة لا بناء خمس دقايق، ولو النداء اتقتل في النص
+		# الشجرة بتفضل بلا ثنائي.
+		echo "REFUSED: مفيش علامة بوابة صالحة لمدخلات الشجرة دي - مش هبني من الصفر في صمت" >&2
+		echo "  مدخلات الشجرة الحالية: $(build_inputs_digest)" >&2
+		echo "  العلامة: $(tr '\n' ' ' < "$ROOT/linuxBuild/build/.gate-passed" 2>/dev/null || echo '<مفيش>')" >&2
+		echo "  للتجديد: build-release.sh --stage=all ثم scripts/run-tests.sh (كل الشوارد)" >&2
+		echo "  و--dist بعدها تطلّع الحزمة في ثانية." >&2
+		exit 2
 	fi
 fi
 case "$STAGE" in 1|2|3|all|dist) ;; *) echo "build-release: --stage يقبل 1 أو 2 أو 3 أو all" >&2; exit 2 ;; esac
@@ -521,6 +544,7 @@ if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	_prev_gate=$(sed -n 's/^gate=//p' "$ROOT/linuxBuild/build/.gate-passed" 2>/dev/null | head -1)
 	{
 		echo "head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+		echo "inputs=$(build_inputs_digest)"
 		echo "bin=$(sha256sum "$ROOT/linuxBuild/build/alif" 2>/dev/null | cut -d' ' -f1)"
 		echo "gate=${_prev_gate:-unknown}"
 		echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
