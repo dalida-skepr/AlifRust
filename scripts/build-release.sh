@@ -183,6 +183,26 @@ if [ -n "$(find build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
 		echo "warning: فحص رموز الربط لم يكتمل (بناء ناقص) - ليس PASS" >&2
 	fi
 fi
+# أداة التجميد تربط نفس أرشيفات رست التي يربطها الثنائي، وهدف `frozen` بيشغّلها بعد
+# كده لتوليد الترويسات المجمّدة - فأداة قديمة تُخبز وحدات قديمة في الثنائي، و`run-tests.sh`
+# بيرفض القياس عليه. `freeze_release` في المرحلة ٢ وحدها، فمسار بيبني كرْت بـ`cargo` ثم
+# يقيس بـ`--stage=3` - وهو مسار كل المسالك - كان يوصل بحالة يرفضها القياس: **بناء شرعي
+# وقياس ممنوع**، والحل اليدوي (`rm build/freezemodule && make release`) يعرفه من رآه فقط.
+# السؤال عن الحالة لا عن العدد: أرشيف أحدث من الأداة، أو الأداة غائبة ⇒ أعد الربط هنا،
+# قبل ربط الثنائي، لأن `frozen` بيولّد الترويسات بالأداة اللي على القرص في اللحظة دي.
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
+	FREEZE_BIN="$ROOT/linuxBuild/build/freezemodule"
+	FREEZE_STALE=""
+	if [ ! -x "$FREEZE_BIN" ]; then
+		FREEZE_STALE="(أداة التجميد غير موجودة)"
+	else
+		FREEZE_STALE=$(find "$ROOT/rust-port" -path '*/target/release/*.a' -newer "$FREEZE_BIN" -print -quit 2>/dev/null || true)
+	fi
+	if [ -n "$FREEZE_STALE" ]; then
+		echo "build-release: أداة التجميد أقدم من $FREEZE_STALE - إعادة ربطها قبل ربط الثنائي"
+		make -j"$(nproc)" freeze_release $MAKE_FLAGS DEPS="$DEPS_LOCAL" < /dev/null
+	fi
+fi
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	echo "build-release: stage 3 - link"
 	# لا حذف للثنائي هنا: `make` يعيد الربط لأن الأرشيف والكائنات من متطلبات

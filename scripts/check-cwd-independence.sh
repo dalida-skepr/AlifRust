@@ -10,16 +10,32 @@ BIN="${1:-$ROOT/linuxBuild/build/alif}"
 PROG="$ROOT/tests/conformance/01_arith.alif"
 EXP="$ROOT/tests/conformance/01_arith.expected"
 [ -x "$BIN" ] || { echo "cwd-independence: لا ثنائي $BIN - لا شيء مقيس" >&2; exit 2; }
+# مسار نسبي كان بيفشل بعد `cd` للمجلد المؤقت بـ`No such file`، والحارس يعلن «الثنائي لا
+# يعمل من مجلد خارج الشجرة» - تشخيص مضلِّل: العيب في الاستدعاء لا في الكود. يُثبَّت مطلقًا
+# مرة واحدة، بعد فحص الوجود ليبقى المسار في رسالة الغياب كما أُعطي.
+BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 [ -f "$PROG" ] || { echo "cwd-independence: لا برنامج $PROG - لا شيء مقيس" >&2; exit 2; }
 TMPD=$(mktemp -d)
+ERRF=$(mktemp)
 cp "$PROG" "$TMPD/prog.alif"
-out=$(cd "$TMPD" && "$BIN" "$TMPD/prog.alif" 2>&1)
+# stderr في ملف منفصل، لا مدموجًا في المقارنة: عدّاد مؤقت في الثنائي بيطبع على stderr كان
+# بيكسر الحارس بنفس رسالة «لا يعمل من مجلد خارج الشجرة»، والثنائي سليم. المقارنة على stdout
+# وحده، وstderr يُعرض عند الفشل بدل ما يُخفى.
+out=$(cd "$TMPD" && "$BIN" "$TMPD/prog.alif" 2>"$ERRF")
+rc=$?
+err=$(head -5 "$ERRF")
+errn=$(grep -c '' "$ERRF" || true)
 want=$(sed -e "s|<repo>|$ROOT|g" "$EXP")
 rm -rf "$TMPD"
+rm -f "$ERRF"
 if [ "$out" != "$want" ]; then
-	echo "cwd-independence: FAIL - الثنائي لا يعمل من مجلد خارج الشجرة" >&2
-	echo "  من $TMPD كان المتوقع خرج $PROG، والخرج الفعلي:" >&2
+	echo "cwd-independence: FAIL - الثنائي لا يعمل من مجلد خارج الشجرة (rc=$rc)" >&2
+	echo "  من مجلد مؤقت كان المتوقع خرج $PROG، والخرج الفعلي:" >&2
 	printf '%s\n' "$out" | head -3 >&2
+	if [ "$errn" -gt 0 ]; then
+		echo "  وعلى stderr ($errn سطرًا):" >&2
+		printf '%s\n' "$err" >&2
+	fi
 	echo "  الفشل يقع قبل حساب مسار البحث أصلًا، فلا تبدأ من pathconfig.rs." >&2
 	echo "  مصدر الرسالة: build/obj/AlifCore/Objects/GetPath.o و InitConfig.o — والنص عريض UTF-32،" >&2
 	echo "  فلا يظهر في grep على المصدر ولا في strings؛ استخدم objdump -s على .rodata." >&2
@@ -27,4 +43,5 @@ if [ "$out" != "$want" ]; then
 	echo "  قيم تهيئتنا عند الفشل: prefix=\"/\" exec_prefix=\"/\" executable=\"\" moduleSearchPaths=[\"/\",\"/\"]." >&2
 	exit 1
 fi
+[ "$errn" -eq 0 ] || echo "cwd-independence: ملاحظة - الثنائي كتب $errn سطرًا على stderr والخرج مطابق (لا يُفشل الحارس)"
 echo "cwd-independence: OK - الثنائي عمل من مجلد مؤقت بمسارات مطلقة"
