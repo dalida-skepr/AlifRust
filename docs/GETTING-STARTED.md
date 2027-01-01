@@ -78,7 +78,10 @@ counts its non-empty lines:
 ```alif
 استورد تبادل
 
-م = تبادل.افتح("بيانات.txt", "ق")
+م = تبادل.افتح("اسطر_المثال.txt", "ك")
+م.اكتب("سطر أول\nسطر ثاني\nسطر ثالث\n")
+م.اغلق()
+م = تبادل.افتح("اسطر_المثال.txt", "ق")
 محتوى = م.اقرا()
 م.اغلق()
 
@@ -91,8 +94,9 @@ counts its non-empty lines:
 ```
 
 The mode string is Arabic: `"ق"` opens for reading, `"ك"` opens for writing (and
-truncates). The full program is [examples/08_file.alif](examples/08_file.alif), with a
-sample [examples/بيانات.txt](examples/بيانات.txt) beside it.
+truncates). The full program is [examples/08_file.alif](examples/08_file.alif). It writes its own
+data file first, so it runs from any working directory: the file it creates sits next to
+wherever you ran it, not next to the script.
 
 Run it from the `docs/examples/` directory so the relative path resolves:
 
