@@ -1,6 +1,9 @@
+# عزل الشاهد: المسار فريد لكل تشغيل. المسار الثابت كان يجعل «قبل الإغلاق»
+# يقرأ محتوى ملف قديم من تشغيل سابق، فيقيس الشاهد حالة القرص لا سلوك البناء.
+استورد الوقت
 # The update mode: ك+ writes then reads on one handle, ق+ reads then writes. With no seek,
 # the position after a write is the end, so a read straight after a write has nothing left.
-د = "/tmp/alif_objio30.txt"
+د = "/tmp/alif_objio30_" + نص(الوقت.الان()) + ".txt"
 م = افتح(د, "ك+")
 م.اكتب("ابج")
 اطبع("بعد الكتابة:", "[" + م.اقرا(10) + "]")
