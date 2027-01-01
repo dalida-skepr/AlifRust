@@ -13,6 +13,8 @@ extern "C" {
     fn alifRustC_dict_isDict(o: *mut c_void) -> AlifIntT;
     fn alifRustC_dict_usedLoad(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_dict_setKeyError(key: *mut c_void);
+    fn alifRustC_dict_setItem(mp: *mut c_void, key: *mut c_void, value: *mut c_void) -> AlifIntT;
+    fn alifRustC_dict_delItem(mp: *mut c_void, key: *mut c_void) -> AlifIntT;
     fn alifRustC_dict_size(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_dict_next(
         o: *mut c_void,
@@ -53,6 +55,19 @@ pub unsafe extern "C" fn alifRustDict_subscript(o: *mut c_void, key: *mut c_void
         return core::ptr::null_mut();
     }
     value
+}
+
+/// `dict_assSub` (`DictObject.cpp:3269`): `ق[مفتاح] = قيمة`. قرار واحد: قيمة غائبة
+/// (`nullptr`) تعني حذف المفتاح، وإلا إسناد. العمل نفسه في ++C عبر جسرين قائمين.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_assSub(
+    mp: *mut c_void, key: *mut c_void, value: *mut c_void,
+) -> AlifIntT {
+    if value.is_null() {
+        alifRustC_dict_delItem(mp, key)
+    } else {
+        alifRustC_dict_setItem(mp, key, value)
+    }
 }
 
 const ALIF_EQ: AlifIntT = 2;
