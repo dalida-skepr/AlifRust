@@ -153,7 +153,7 @@ fi
 # جسم المصدر: `ported-bodies` يقيس آلية `switch_prep`، والنقل بالجسر لا يعيد
 # تسمية، فالاسم يمرّ وله جسم ++C كامل. هذا يسأل على مستوى المصدر.
 if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-source-bodies.py ]; then
-    if ! python3 scripts/check-ported-source-bodies.py; then
+    if ! python3 scripts/check-ported-source-bodies.py >/dev/null; then
         echo "[gate] FAIL: ported-source-bodies guard" >&2
         exit 1
     fi

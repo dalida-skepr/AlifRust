@@ -1,0 +1,6 @@
+# أسماء مسجَّلة «منقولة» ولها جسم ++C فيه شغل — دَين معلوم، يُقصّ ولا يزيد.
+_alifEval_loadName
+_modulesByIndex_set
+alifErr_givenExceptionMatches
+l_divmod
+posixModule_exec
