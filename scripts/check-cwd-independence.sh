@@ -20,9 +20,11 @@ if [ "$out" != "$want" ]; then
 	echo "cwd-independence: FAIL - الثنائي لا يعمل من مجلد خارج الشجرة" >&2
 	echo "  من $TMPD كان المتوقع خرج $PROG، والخرج الفعلي:" >&2
 	printf '%s\n' "$out" | head -3 >&2
-	echo "  المشتبه الحيّ: program_full_path المبني من alifRustC_cfgStr(config, F_EXECUTABLE) في" >&2
-	echo "  rust-port/runtime/src/pathconfig.rs:118 — لو فاضي أو نسبي، كل اشتقاق مسار يرجع للـcwd." >&2
-	echo "  (exec_prefix = null ليس السبب: المرجع نفسه يُبنى بـ EXEC_PREFIX nullptr ويعمل.)" >&2
+	echo "  الفشل يقع قبل حساب مسار البحث أصلًا، فلا تبدأ من pathconfig.rs." >&2
+	echo "  مصدر الرسالة: build/obj/AlifCore/Objects/GetPath.o و InitConfig.o — والنص عريض UTF-32،" >&2
+	echo "  فلا يظهر في grep على المصدر ولا في strings؛ استخدم objdump -s على .rodata." >&2
+	echo "  قاعدة المرجع: اصعد من مجلد التنفيذ حتى أول مجلد فيه library/." >&2
+	echo "  قيم تهيئتنا عند الفشل: prefix=\"/\" exec_prefix=\"/\" executable=\"\" moduleSearchPaths=[\"/\",\"/\"]." >&2
 	exit 1
 fi
 echo "cwd-independence: OK - الثنائي عمل من مجلد مؤقت بمسارات مطلقة"
