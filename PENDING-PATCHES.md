@@ -9,3 +9,4 @@
 | `0001-cont33-set_ior-alifTuple_getItem-3d7e7c2a.patch` | `633505f` | `c3b39bfb` | **معلّق** | يبني على `cont32` غير المدمج؛ ولا يُدمج قبل تثبيت قالب clinic |
 | `0001-cont34-is_constantSlice-shouldApplyTwoElement_sliceO-36b5bda9.patch` | `39a5ce6` | `4a374251` | **معلّق** | يمسّ `linuxBuild/Makefile` (هدف `bridges_codegen.o`) و`compiler/bridges_codegen.cpp` جديد؛ ومحتاج عدّاد جسم ++C قبل/بعد |
 | `import-4 / 9358a373` (فرع `import-4`) | `9358a373` | `4cd83c75` | **معلّق** | نقل `import_findExtension` — مُقنَّعة: تخريبان غيّرا البصمة ولم يغيّرا أي خرج، فلا شاهد كوربس ولا اختبار بوابة يستطيع تمييزها. الدمج يزيد دَين المنقول ٣→٤ بلا إثبات ممكن. قرار لـmain |
+| `0003-cont41-check_caller-62d1eada.patch` | `89946b9` | `5f0f5f1e` | **معلّق** | متسلسل على `cont39`+`cont40` (المدمجان في `c80dcd6e`)؛ يُطبَّق على `1e3941c3` في الوندو التالي — بوابة + تخريب قبل الدمج |
