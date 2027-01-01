@@ -8,11 +8,15 @@
 
 use crate::rt::*;
 use std::ffi::{c_char, c_void, CStr};
+use std::os::unix::ffi::OsStrExt;
 use std::ptr::{null, null_mut};
 
 const NAME_STAT: &CStr = c"حالة";
 const NAME_LISTDIR: &CStr = c"محتويات_المجلد";
 const NAME_MKDIR: &CStr = c"اوجد_مجلد";
+const NAME_EXISTS: &CStr = c"موجود";
+const NAME_REMOVE: &CStr = c"ازل";
+const NAME_DIRNAME: &CStr = c"اسم_المجلد";
 const KW_PATH: &CStr = c"مسار";
 const KW_PATH_CAP: &CStr = c"المسار";
 const KW_DIR_FD: &CStr = c"مجلد_واصف_ملف";
@@ -430,6 +434,129 @@ pub unsafe extern "C" fn alifRustPosix_mkdir(
     }
     release(&path);
     alifRustC_none()
+}
+
+
+/// مسار Alif كنص C للاستخدام في رسائل الخطأ و`std`.
+unsafe fn path_cstring(obj: P) -> Option<(std::ffi::CString, ParsedPath)> {
+    let parsed = convert_path(obj, 0)?;
+    if parsed.bytes.is_null() {
+        release(&parsed);
+        return None;
+    }
+    let raw = alifRustC_bytesAsString(parsed.bytes) as *const c_char;
+    let text = std::ffi::CStr::from_ptr(raw).to_bytes().to_vec();
+    let c = std::ffi::CString::new(text).ok()?;
+    Some((c, parsed))
+}
+
+/// `موجود(مسار)` — هل المسار موجود؟ نص صحيح أو ثمانيات.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPosix_exists(_module: P, args: *const P, nargs: i64, kwnames: P) -> P {
+    let keywords: [*const c_char; 2] = [KW_PATH_CAP.as_ptr(), null()];
+    let mut parsed: [P; 1] = [null_mut(); 1];
+    if alifRustC_unpackKeywords(NAME_EXISTS.as_ptr(), keywords.as_ptr(), args, nargs, kwnames,
+        parsed.as_mut_ptr(), 1, 1, 1, 0) == 0 {
+        return null_mut();
+    }
+    let Some((cpath, held)) = path_cstring(parsed[0]) else {
+        alifRustC_errSetString(alifRustC_excTypeError(), c"موجود: مسار غير صالح".as_ptr());
+        return null_mut();
+    };
+    let found = std::fs::symlink_metadata(std::path::Path::new(std::ffi::OsStr::from_bytes(cpath.as_bytes()))).is_ok();
+    release(&held);
+    alifRustC_boolFromLong(if found { 1i32 } else { 0i32 })
+}
+
+/// `احذف(مسار)` — يحذف ملفًا أو مجلدًا فارغًا، ورسالة الخطأ عربية وفيها المسار.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPosix_remove(_module: P, args: *const P, nargs: i64, kwnames: P) -> P {
+    let keywords: [*const c_char; 2] = [KW_PATH_CAP.as_ptr(), null()];
+    let mut parsed: [P; 1] = [null_mut(); 1];
+    if alifRustC_unpackKeywords(NAME_REMOVE.as_ptr(), keywords.as_ptr(), args, nargs, kwnames,
+        parsed.as_mut_ptr(), 1, 1, 1, 0) == 0 {
+        return null_mut();
+    }
+    let Some((cpath, held)) = path_cstring(parsed[0]) else {
+        alifRustC_errSetString(alifRustC_excTypeError(), c"ازل: مسار غير صالح".as_ptr());
+        return null_mut();
+    };
+    let target = std::path::Path::new(std::ffi::OsStr::from_bytes(cpath.as_bytes()));
+    let outcome: Result<(), &str> = match std::fs::symlink_metadata(target) {
+        Err(_) => Err("المسار غير موجود"),
+        Ok(m) if m.is_dir() => std::fs::remove_dir(target).map_err(|_| "المجلد غير فارغ أو لا يمكن حذفه"),
+        Ok(_) => std::fs::remove_file(target).map_err(|_| "تعذّر حذف الملف"),
+    };
+    match outcome {
+        Ok(()) => {
+            release(&held);
+            alifRustC_none()
+        }
+        Err(why) => {
+            let msg = format!("احذف: {}: {}", why, cpath.to_string_lossy());
+            let cmsg = std::ffi::CString::new(msg).unwrap_or_default();
+            release(&held);
+            alifRustC_osErrorArabic(cmsg.as_ptr())
+        }
+    }
+}
+
+/// `اسم_المجلد(مسار)` — الجزء الذي قبل آخر `/`، و`.` لو مفيش فاصل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustPosix_dirname(_module: P, args: *const P, nargs: i64, kwnames: P) -> P {
+    let keywords: [*const c_char; 2] = [KW_PATH_CAP.as_ptr(), null()];
+    let mut parsed: [P; 1] = [null_mut(); 1];
+    if alifRustC_unpackKeywords(NAME_DIRNAME.as_ptr(), keywords.as_ptr(), args, nargs, kwnames,
+        parsed.as_mut_ptr(), 1, 1, 1, 0) == 0 {
+        return null_mut();
+    }
+    if alifRustC_uStrCheck(parsed[0]) == 0 {
+        alifRustC_errSetString(alifRustC_excTypeError(), c"اسم_المجلد: المسار لازم يكون نصًا".as_ptr());
+        return null_mut();
+    }
+    let raw = alifRustC_uStrData(parsed[0]);
+    if raw.is_null() {
+        return alifRustC_dirDot();
+    }
+    // `uStrData` يرجع وحدات التخزين لا UTF-8: الوحدة ١ أو ٢ أو ٤ بايتات حسب
+    // `uStrKind`. القراءة كـCStr كانت تقف عند أول صفر داخل وحدة ٤ بايتات،
+    // فمسار عربي كان يرجع "/" بدل مجلده.
+    let len = alifRustC_uStrLen(parsed[0]);
+    if len <= 0 {
+        return alifRustC_dirDot();
+    }
+    let kind = alifRustC_uStrKind(parsed[0]);
+    let mut cut: i64 = -1;
+    for i in (0..len).rev() {
+        let unit: u32 = match kind {
+            1 => *(raw as *const u8).offset(i as isize) as u32,
+            2 => *(raw as *const u16).offset(i as isize) as u32,
+            _ => *(raw as *const u32).offset(i as isize),
+        };
+        if unit == b'/' as u32 {
+            cut = i;
+            break;
+        }
+    }
+    if cut < 0 {
+        return alifRustC_dirDot();
+    }
+    let mut stop = cut;
+    while stop > 0 {
+        let unit: u32 = match kind {
+            1 => *(raw as *const u8).offset((stop - 1) as isize) as u32,
+            2 => *(raw as *const u16).offset((stop - 1) as isize) as u32,
+            _ => *(raw as *const u32).offset((stop - 1) as isize),
+        };
+        if unit != b'/' as u32 {
+            break;
+        }
+        stop -= 1;
+    }
+    if stop == 0 {
+        return alifRustC_uStrSubString(parsed[0], 0, 1);
+    }
+    alifRustC_uStrSubString(parsed[0], 0, stop)
 }
 
 /// `alifOS_fsPath`: نص أو ثمانيات تُعاد كما هي، وغيرها يكرّر مسار ++C حرفيًا.

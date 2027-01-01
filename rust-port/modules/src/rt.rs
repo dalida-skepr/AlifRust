@@ -119,6 +119,9 @@ extern "C" {
 
     // ---- الأخطاء ----
     pub fn alifRustC_errSetString(exc: P, message: *const c_char);
+    pub fn alifRustC_boolFromLong(v: i32) -> P;
+    pub fn alifRustC_osErrorArabic(message: *const c_char) -> P;
+    pub fn alifRustC_dirDot() -> P;
     pub fn alifRustC_errOccurred() -> P;
     pub fn alifRustC_errExceptionMatches(exc: P) -> i32;
     pub fn alifRustC_excValueError() -> P;

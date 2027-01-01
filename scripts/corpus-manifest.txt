@@ -1139,3 +1139,6 @@ tests/ustr05_literals.alif
 tests/conformance/asc03_ascii_error_message.alif
 tests/conformance/asc04_utf8_error_message.alif
 tests/conformance/dict07_keys_iterable.alif
+tests/conformance/fs01_exists.alif
+tests/conformance/fs02_remove.alif
+tests/conformance/fs03_dirname.alif

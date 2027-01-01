@@ -25,6 +25,9 @@ extern "C" {
 AlifObject* alifRustPosix_cpuCount(AlifObject*, AlifObject*);
 AlifObject* alifRustPosix_getcwd(AlifObject*, AlifObject*);
 AlifObject* alifRustPosix_mkdir(AlifObject*, AlifObject* const*, int64_t, AlifObject*);
+AlifObject* alifRustPosix_exists(AlifObject*, AlifObject* const*, int64_t, AlifObject*);
+AlifObject* alifRustPosix_remove(AlifObject*, AlifObject* const*, int64_t, AlifObject*);
+AlifObject* alifRustPosix_dirname(AlifObject*, AlifObject* const*, int64_t, AlifObject*);
 AlifObject* alifRustPosix_stat(AlifObject*, AlifObject* const*, int64_t, AlifObject*);
 AlifObject* alifRustPosix_listdir(AlifObject*, AlifObject* const*, int64_t, AlifObject*);
 AlifObject* alifRustPosix_fsPath(AlifObject*);
@@ -74,6 +77,9 @@ static AlifMethodDef _alifRustPosixMethods_[] = {
 	{"اجلب_مسار_العمل", (AlifCPPFunction)alifRustPosix_getcwd, METHOD_NOARGS},
 	{"اوجد_مجلد", ALIF_CPPFUNCTION_CAST(alifRustPosix_mkdir), METHOD_FASTCALL | METHOD_KEYWORDS},
 	{"عدد_المعالجات", (AlifCPPFunction)alifRustPosix_cpuCount, METHOD_NOARGS},
+	{"موجود", ALIF_CPPFUNCTION_CAST(alifRustPosix_exists), METHOD_FASTCALL | METHOD_KEYWORDS},
+	{"ازل", ALIF_CPPFUNCTION_CAST(alifRustPosix_remove), METHOD_FASTCALL | METHOD_KEYWORDS},
+	{"اسم_المجلد", ALIF_CPPFUNCTION_CAST(alifRustPosix_dirname), METHOD_FASTCALL | METHOD_KEYWORDS},
 	{nullptr, nullptr}
 };
 
@@ -114,6 +120,15 @@ int alifRustC_enoent(void) {
 
 
 /* نفس path_objectError في ++C: اسم الملف يمرّر كما هو، والفارغ يعني بلا اسم */
+AlifObject* alifRustC_osErrorArabic(const char* _msg) {
+	alifErr_setString(_alifExcOSError_, _msg);
+	return nullptr;
+}
+
+AlifObject* alifRustC_dirDot(void) {
+	return alifUStr_fromString(".");
+}
+
 AlifObject* alifRustC_pathObjectError(AlifObject* _path) {
 	return alifErr_setFromErrnoWithFilenameObject(_alifExcOSError_, _path);
 }
