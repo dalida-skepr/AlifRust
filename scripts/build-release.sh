@@ -57,14 +57,18 @@ CLEAN=0
 # لا يكمل أبدًا. ALIF_BUILD_STAGE=1 بناء الكريتات، 2 freeze، 3 الربط والفحوص،
 # all (الافتراضي) الثلاثة. كل مرحلة تستأنف من حيث انتهت لأن make تزايدي.
 STAGE="${ALIF_BUILD_STAGE:-all}"
+DIST=0
 for arg in "$@"; do
 	case "$arg" in
 		--clean) CLEAN=1 ;;
 		--stage) shift; STAGE="${1:-}" ;;
 		--stage=*) STAGE="${arg#--stage=}" ;;
+		--dist) DIST=1 ;;
 		*) echo "build-release: unknown option $arg" >&2; exit 2 ;;
 	esac
 done
+# --dist تبني كل المراحل: أرشيف من مرحلة نصفية = نسخة من كود نصف مبني.
+[ "$DIST" = "1" ] && STAGE=all
 case "$STAGE" in 1|2|3|all) ;; *) echo "build-release: --stage يقبل 1 أو 2 أو 3 أو all" >&2; exit 2 ;; esac
 
 # مانيفست `.expected`: هل عُدّل `.expected` بلا إعادة اشتقاقه من المرجع؟
@@ -382,4 +386,107 @@ if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 		echo "build-release: FAIL - الثنائي لا يعمل من مجلد خارج الشجرة (اعتماد على cwd)" >&2
 		exit 1
 	}
+fi
+
+# علامة البوابة: رأس الشجرة اللي مرّت الحرّاس في مرحلة الربط. `--dist` بيقراها
+# ويرفض يطلّع أرشيفًا على غيره.
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
+	git -C "$ROOT" rev-parse HEAD > "$ROOT/linuxBuild/build/.gate-passed" 2>/dev/null || true
+fi
+
+# ---------------------------------------------------------------------------
+# --dist: نسخة تتفرّك وتشتغل.
+#
+# «قابلة للاستخدام» ليست صفة تُدّعى: أرشيف يتفكّ في مجلد فاضي ويشغّل برنامجًا بلا
+# المستودع ولا make ولا cargo. ولا شيء في الشجرة كان يطلّع أرشيفًا قبل هذا.
+#
+# شرطان:
+#   1. الثنائي من شجرة مرّت بوابة كاملة: علامة `build/.gate-passed` تُكتب في نهاية
+#      مرحلة الربط الناجحة وتحمل رأس الشجرة. أرشيف من شجرة حراسها حمرا هو نفس عيب
+#      «رقم على كود غلط»، فـ`--dist` يرفضه (2) بدل أن يطلّعه.
+#   2. الأرشيف نفسه يتحقق: يُفكّ في مجلد مؤقت، ويُشغّل `hello.alif` من cwd آخر،
+#      ويُمسح إن لم يطبع. أرشيف بيفكّ وما بيقلعش أسوأ من مفيش أرشيف.
+#
+# موضع المكتبة القياسية: الإقلاع يبحث **تصاعديًا** من مجلد التنفيذي عن
+# `library/نظام_التشغيل.aliflib` (`source/Modules/تحديد_المسارات.alif:181-186`)،
+# فـ`library/` في جذر الأرشيف جنب `bin/` تُوجد بصعود خطوة واحدة. الموضع كله في
+# متغيّر واحد: لو التجربة قالت غير كده، `DIST_LIB_PREFIX` وحده يتغيّر.
+# الموضع **مقيس** (١ يناير): `library/` جوّه مجلد الثنائي ✅، و`lib/library/` ❌
+# («لم يتم العثور على مكتبة المنصة المنفصلة» + `rc=1`). الاسم `library` حرفيًّا، لا
+# `lib` ولا `share`. الموضع كله في المتغيّر ده.
+DIST_LIB_PREFIX="bin/"
+if [ "$DIST" = "1" ]; then
+	echo "build-release: dist - حزمة نسخة قابلة للاستخدام"
+	BIN_A="$ROOT/linuxBuild/build/alif"
+	[ -x "$BIN_A" ] || { echo "FATAL: لا $BIN_A - ابنِ أولًا" >&2; exit 1; }
+	HEAD_SHA=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo "")
+	GATE_SHA=$(cat "$ROOT/linuxBuild/build/.gate-passed" 2>/dev/null || echo "")
+	if [ -z "$HEAD_SHA" ] || [ "$HEAD_SHA" != "$GATE_SHA" ]; then
+		echo "REFUSED: البوابة ما مرّتش على رأس الشجرة ده - ما يطلعش أرشيف من شجرة حراسها حمرا" >&2
+		echo "  HEAD=$HEAD_SHA · علامة البوابة=${GATE_SHA:-<مفيش>} · شغّل build-release.sh --stage=all أولًا" >&2
+		exit 2
+	fi
+	SHORT=$(printf '%s' "$HEAD_SHA" | cut -c1-7)
+	STAGE_DIR=$(mktemp -d) || exit 2
+	PKG="$STAGE_DIR/alif-$SHORT"
+	mkdir -p "$PKG/bin" "$PKG/$DIST_LIB_PREFIX"
+	cp "$BIN_A" "$PKG/bin/alif"
+	cp -r "$ROOT/library" "$PKG/${DIST_LIB_PREFIX}library"
+	# برنامجان لا واحد: الأول يثبت أن الثنائي بيقلع، والتاني يثبت أن المكتبة القياسية
+	# **اتحمّلت** لا إنها موجودة. الأول لوحده بيمرّ و`library/` غايبة.
+	printf 'اطبع("مرحبا")\n' > "$PKG/hello.alif"
+	printf 'استورد الوقت\nاطبع("المكتبة القياسية اتحمّلت")\n' > "$PKG/stdlib.alif"
+	cat > "$PKG/README" <<'EOF'
+alif - a small release bundle
+=============================
+
+Run
+    bin/alif hello.alif          prints: مرحبا
+    bin/alif stdlib.alif         prints: المكتبة القياسية اتحمّلت  (loads the standard library)
+
+The standard library lives in `bin/library/`, next to the executable. The name is
+literally `library` (not `lib`, not `share`) and the startup searches upward from the
+executable's own directory, so `bin/library/` is found in one step. A bundle with the
+library in `lib/library/` fails to start: `لم يتم العثور على مكتبة المنصة المنفصلة`.
+
+Requirements: a Linux x86-64 system with libstdc++, libm, libgcc_s and libc. There are
+no project-specific shared libraries, so no LD_LIBRARY_PATH is needed.
+
+The bundle is self-contained: no repository, no make, no cargo, no Rust toolchain.
+
+If startup prints `لم يتم العثور على مكتبة المنصة المنفصلة` (the separate platform
+library was not found), the library is not where the executable looks: put `library/`
+next to the binary - `bin/library/` - and it starts.
+EOF
+	OUT_DIR="${ALIF_DIST_DIR:-$ROOT/dist}"
+	mkdir -p "$OUT_DIR"
+	TARBALL="$OUT_DIR/alif-$SHORT.tar.gz"
+	tar -czf "$TARBALL" -C "$STAGE_DIR" "alif-$SHORT"
+	n_files=$(tar -tzf "$TARBALL" | grep -c . || true)
+	TEST_DIR=$(mktemp -d)
+	tar -xzf "$TARBALL" -C "$TEST_DIR"
+	SMOKE=0
+	( cd / && "$TEST_DIR/alif-$SHORT/bin/alif" "$TEST_DIR/alif-$SHORT/hello.alif" ) > "$TEST_DIR/out.txt" 2>&1 || SMOKE=$?
+	OUT=$(cat "$TEST_DIR/out.txt")
+	LIB_RC=0
+	( cd / && "$TEST_DIR/alif-$SHORT/bin/alif" "$TEST_DIR/alif-$SHORT/stdlib.alif" ) > "$TEST_DIR/lib.txt" 2>&1 || LIB_RC=$?
+	LIB_OUT=$(cat "$TEST_DIR/lib.txt")
+	echo "build-release: dist - $n_files مدخلًا · hello: rc=$SMOKE · stdlib: rc=$LIB_RC"
+	printf '%s\n' "$OUT" | head -2 | sed 's/^/  hello  /'
+	printf '%s\n' "$LIB_OUT" | head -2 | sed 's/^/  stdlib /'
+	rm -rf "$STAGE_DIR" "$TEST_DIR"
+	# دعويان مختلفتان، فحكمان مختلفان في **الرسالة** لا في النتيجة: حزمة بتقلع وما
+	# بتستوردش مش حزمة - دي أسوأ من مفيش حزمة لأنها بتوهم إنها شغالة. الاتنين بيمسحوا.
+	if [ "$SMOKE" -ne 0 ] || ! printf '%s' "$OUT" | grep -q "مرحبا"; then
+		rm -f "$TARBALL"
+		echo "REFUSED: فشل الإقلاع - الثنائي ما اشتغلش، والأرشيف اتمسح. الرسالة فوق." >&2
+		exit 1
+	fi
+	if [ "$LIB_RC" -ne 0 ] || ! printf '%s' "$LIB_OUT" | grep -q "اتحمّلت"; then
+		rm -f "$TARBALL"
+		echo "REFUSED: فشل تحميل المكتبة القياسية - library/ مش في المكان الصح (جنب الثنائي)، والأرشيف اتمسح" >&2
+		printf '%s\n' "$LIB_OUT" | head -3 | sed 's/^/  /' >&2
+		exit 1
+	fi
+	echo "build-release: dist OK - $TARBALL"
 fi
