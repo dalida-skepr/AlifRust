@@ -7,7 +7,7 @@
 
 use core::ffi::c_void;
 
-use crate::{AlifParser, AsdlExprSeq, CompExprPair};
+use crate::{AlifParser, AsdlExprSeq, CompExprPair, KeyValuePair};
 
 /// مرآة `SlashWithDefault` من `AlifParserEngine.h`: قائمة الأسماء قبل `/`، وقائمة
 /// الأسماء التي لها قيم افتراضية.
@@ -38,6 +38,7 @@ extern "C" {
     fn alifRustP_dummyName(p: *mut AlifParser) -> *mut c_void;
     fn alifRustP_addTypeCommentToArg(p: *mut AlifParser, arg: *mut c_void, tc: *mut c_void) -> *mut c_void;
     fn alifRustP_newKeywordSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
+    fn alifRustP_seqSetUntyped(seq: *mut c_void, i: i32, v: *mut c_void);
     fn alifRustP_ustrFromFormat2(a: *mut c_void, b: *mut c_void) -> *mut c_void;
     fn alifRustP_internImmortal(s: *mut c_void) -> *mut c_void;
     fn alifRustP_listAddAlifObj(astMem: *mut c_void, o: *mut c_void) -> i32;
@@ -472,6 +473,126 @@ pub unsafe extern "C" fn alifRustParser_seqDeleteStarExprs(
         i += 1;
     }
     newSeq
+}
+
+// ------------------------------------------- singletonSeq / seqInsertInFront
+
+/// `alifParserEngine_singletonSeq` (`ActionHelpers.cpp:15`): تسلسل من عنصر واحد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_singletonSeq(
+    p: *mut AlifParser,
+    a: *mut c_void,
+) -> *mut c_void {
+    let seq = alifRustP_newGenericSeq(1, (*p).astMem);
+    if seq.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustP_seqSetUntyped(seq, 0, a);
+    seq
+}
+
+/// `alifParserEngine_seqInsertInFront` (`ActionHelpers.cpp:28`): إدخال عنصر في
+/// مقدمة تسلسل، وتسلسل جديد من عنصر واحد إذا كان التسلسل غائبًا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_seqInsertInFront(
+    p: *mut AlifParser,
+    a: *mut c_void,
+    seq: *mut c_void,
+) -> *mut c_void {
+    if seq.is_null() {
+        return alifRustParser_singletonSeq(p, a);
+    }
+    let len = (*(seq as *const AsdlExprSeq)).size;
+    let newSeq = alifRustP_newGenericSeq(len + 1, (*p).astMem);
+    if newSeq.is_null() {
+        return core::ptr::null_mut();
+    }
+    let dst = (*(newSeq as *mut AsdlExprSeq)).elements;
+    let src = (*(seq as *const AsdlExprSeq)).elements;
+    *dst = a;
+    let mut i = 0i64;
+    while i < len {
+        *dst.add(i as usize + 1) = *src.add(i as usize);
+        i += 1;
+    }
+    newSeq
+}
+
+// ------------------------------------- compExprPair / keyValuePair / keywordOrStarred / augOperator
+
+/// مرآة `AugOperator` من `AlifParserEngine.h:104`.
+#[repr(C)]
+pub struct AugOperator {
+    pub type_: i32,
+}
+
+/// `alifParserEngine_compExprPair` (`ActionHelpers.cpp:193`): زوج (مقارنة، تعبير)
+/// في سلسلة المقارنات. الباب: `0 < س < 5`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_compExprPair(
+    p: *mut AlifParser,
+    cmpOp: i32,
+    expr: *mut c_void,
+) -> *mut c_void {
+    let a = alifRustP_astMemMalloc(core::mem::size_of::<CompExprPair>() as i64, (*p).astMem)
+        as *mut CompExprPair;
+    if a.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*a).cmpOp = cmpOp;
+    (*a).expr = expr;
+    a as *mut c_void
+}
+
+/// `alifParserEngine_keyValuePair` (`ActionHelpers.cpp:338`): زوج (مفتاح، قيمة).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_keyValuePair(
+    p: *mut AlifParser,
+    key: *mut c_void,
+    val: *mut c_void,
+) -> *mut c_void {
+    let a = alifRustP_astMemMalloc(core::mem::size_of::<KeyValuePair>() as i64, (*p).astMem)
+        as *mut KeyValuePair;
+    if a.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*a).key = key;
+    (*a).val = val;
+    a as *mut c_void
+}
+
+/// `alifParserEngine_keywordOrStarred` (`ActionHelpers.cpp:764`): عنصر وسائط إمّا
+/// مفتاحي وإمّا نجمة. الباب: `f(*أ، ب=2)`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_keywordOrStarred(
+    p: *mut AlifParser,
+    element: *mut c_void,
+    isKeyword: i32,
+) -> *mut c_void {
+    let a = alifRustP_astMemMalloc(core::mem::size_of::<KeywordOrStar>() as i64, (*p).astMem)
+        as *mut KeywordOrStar;
+    if a.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*a).element = element;
+    (*a).isKeyword = isKeyword;
+    a as *mut c_void
+}
+
+/// `alifParserEngine_augOperator` (`ActionHelpers.cpp:710`): عامل الإسناد المركّب
+/// (`+=`). الباب: `س += 1`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_augOperator(
+    p: *mut AlifParser,
+    type_: i32,
+) -> *mut c_void {
+    let a = alifRustP_astMemMalloc(core::mem::size_of::<AugOperator>() as i64, (*p).astMem)
+        as *mut AugOperator;
+    if a.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*a).type_ = type_;
+    a as *mut c_void
 }
 
 // ---------------------------------------------------------------- joinNamesWithDot

@@ -10,29 +10,19 @@ void* alifParserEngine_dummyName(AlifParser* p, ...) { // 8
 	return &_alifRuntime_.parser.dummyName;
 }
 
+// الجسم في رست (`alifRustParser_singletonSeq`). حُذف في prs-12.
+extern "C" void* alifRustParser_singletonSeq(AlifParser*, void*);
+
 ASDLSeq* alifParserEngine_singletonSeq(AlifParser* _p, void* _a) { // 15
-	ASDLSeq* seq = (ASDLSeq*)alifNew_genericSeq(1, _p->astMem);
-	if (!seq) return nullptr;
-	ASDL_SEQ_SETUNTYPED(seq, 0, _a);
-	return seq;
+	return (ASDLSeq*)alifRustParser_singletonSeq(_p, _a);
 }
+
+// الجسم في رست (`alifRustParser_seqInsertInFront`). حُذف في prs-12.
+extern "C" void* alifRustParser_seqInsertInFront(AlifParser*, void*, void*);
 
 ASDLSeq* alifParserEngine_seqInsertInFront(AlifParser* _p,
 	void* _a, ASDLSeq* _seq) { // 28
-
-	if (!_seq) {
-		return alifParserEngine_singletonSeq(_p, _a);
-	}
-
-	ASDLSeq* newSeq = (ASDLSeq*)alifNew_genericSeq(ASDL_SEQ_LEN(_seq) + 1, _p->astMem);
-	if (!newSeq) return nullptr;
-
-	ASDL_SEQ_SETUNTYPED(newSeq, 0, _a);
-	for (AlifUSizeT i = 1, l = ASDL_SEQ_LEN(newSeq); i < l; i++) {
-		ASDL_SEQ_SETUNTYPED(newSeq, i, ASDL_SEQ_GETUNTYPED(_seq, i - 1));
-	}
-
-	return newSeq;
+	return (ASDLSeq*)alifRustParser_seqInsertInFront(_p, _a, (void*)_seq);
 }
 
 // الجسمان في رست (`alifRustParser_seqFlatten`، `rust-port/parser/src/actions.rs`). حُذفا في prs-08.
@@ -104,15 +94,12 @@ ASDLIdentifierSeq* alifParserEngine_mapNamesToIds(AlifParser* _p,
 	return newSeq;
 }
 
+// الجسم في رست (`alifRustParser_compExprPair`). حُذف في prs-12.
+extern "C" void* alifRustParser_compExprPair(AlifParser*, int, void*);
+
 CompExprPair* alifParserEngine_compExprPair(AlifParser* _p, CmpOp_ _cmpOp, ExprTy _expr) { // 193
 
-	CompExprPair* a_ = (CompExprPair*)alifASTMem_malloc(_p->astMem, sizeof(CompExprPair));
-	if (!a_) return nullptr;
-
-	a_->cmpOp = _cmpOp;
-	a_->expr = _expr;
-
-	return a_;
+	return (CompExprPair*)alifRustParser_compExprPair(_p, (int)_cmpOp, (void*)_expr);
 }
 
 // الجسم في رست (`alifRustParser_getCmpOps`، `rust-port/parser/src/lib.rs`).
@@ -197,15 +184,12 @@ ExprTy alifParserEngine_setExprContext(AlifParser* _p, ExprTy _expr, ExprContext
 	return new_;
 }
 
+// الجسم في رست (`alifRustParser_keyValuePair`). حُذف في prs-12.
+extern "C" void* alifRustParser_keyValuePair(AlifParser*, void*, void*);
+
 KeyValuePair* alifParserEngine_keyValuePair(AlifParser* _p, ExprTy _key, ExprTy _val) { // 338
 
-	KeyValuePair* a_ = (KeyValuePair*)alifASTMem_malloc(_p->astMem, sizeof(KeyValuePair));
-	if (!a_) return nullptr;
-
-	a_->key = _key;
-	a_->val = _val;
-
-	return a_;
+	return (KeyValuePair*)alifRustParser_keyValuePair(_p, (void*)_key, (void*)_val);
 }
 
 // الجسم في رست (`alifRustParser_getKeys`، `rust-port/parser/src/lib.rs`). حُذف في prs-02.
@@ -434,13 +418,12 @@ ArgumentsTy alifParserEngine_emptyArguments(AlifParser* _p) { // 681
 		kwDefaults, nullptr, posDefaults, _p->astMem);
 }
 
+// الجسم في رست (`alifRustParser_augOperator`). حُذف في prs-12.
+extern "C" void* alifRustParser_augOperator(AlifParser*, int);
+
 AugOperator* alifParserEngine_augOperator(AlifParser* _p, Operator_ _type) { // 710
 
-	AugOperator* a_ = (AugOperator*)alifASTMem_malloc(_p->astMem, sizeof(AugOperator));
-	if (!a_) return nullptr;
-
-	a_->type = _type;
-	return a_;
+	return (AugOperator*)alifRustParser_augOperator(_p, (int)_type);
 }
 
 // `seqNumber_ofStarExprs` انتقلت إلى رست مع `seqExtractStarExprs` (prs-10):
@@ -484,16 +467,13 @@ StmtTy alifParserEngine_classDefDecorators(AlifParser* _p,
 }
 
 
+// الجسم في رست (`alifRustParser_keywordOrStarred`). حُذف في prs-12.
+extern "C" void* alifRustParser_keywordOrStarred(AlifParser*, void*, int);
+
 KeywordOrStar* alifParserEngine_keywordOrStarred(AlifParser* _p,
 	void* _element, AlifIntT _isKeyword) { // 764
 
-	KeywordOrStar* a_ = (KeywordOrStar*)alifASTMem_malloc(_p->astMem, sizeof(KeywordOrStar));
-	if (!a_) return nullptr;
-
-	a_->element = _element;
-	a_->isKeyword = _isKeyword;
-
-	return a_;
+	return (KeywordOrStar*)alifRustParser_keywordOrStarred(_p, _element, (int)_isKeyword);
 }
 
 // الجسم في رست (`alifRustParser_seqExtractStarExprs`، `rust-port/parser/src/actions.rs`). حُذف في prs-10.
