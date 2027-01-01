@@ -73,6 +73,11 @@ if [ "$CLEAN" = 1 ]; then
 	find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
 	rm -f linuxBuild/build/alif
 	rm -f linuxBuild/build/freezemodule
+	# كائنات وأرشيفات رست كذلك: `--clean` كان يمسح كائنات ++C وحدها، فـ`types_switch.o`
+	# وأرشيف كريت يبقيان من بناء سابق، والربط "ينجح" على شجرة دافية. المقياس الذي لا
+	# يمسح كل شيء لا يستحق اسم "من الصفر".
+	find rust-port -name '*.o' -delete 2>/dev/null || true
+	find rust-port -name '*.a' -path '*/release/*' -delete 2>/dev/null || true
 elif [ -d linuxBuild/build/obj ] && [ -n "$(find linuxBuild/build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
 	echo "build-release: resuming an existing build (pass --clean for a from-zero build)"
 fi

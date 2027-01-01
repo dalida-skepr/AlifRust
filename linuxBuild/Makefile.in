@@ -144,6 +144,11 @@ else
 	RUSTE_PREP = true
 endif
 
+# الافتراضي **قبل** `ifeq` الذي يقرأه: make يقيّم `ifeq` بالترتيب، فمتغيّر يُضبط
+# بعده لا يراه الشرط. بدون هذا السطر `TYPES_DEPS` تبقى فارغة و`types_switch.o` لا
+# يُبنى، فيسقط الربط بـ`undefined reference to alifType_isSubType`.
+USE_RUST_TYPES ?= 1
+
 # USE_RUST_TYPES=1: the type object's creation and allocation surface, ported.
 # TypeObject.o is filtered out of the link and TypeObject_rustc.o takes its place,
 # with the ported symbols renamed to <name>_cpp so the C++ path stays reachable.
