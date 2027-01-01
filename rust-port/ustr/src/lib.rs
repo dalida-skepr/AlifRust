@@ -4290,3 +4290,266 @@ pub unsafe extern "C" fn alifRustUStr_utf8Encode(
     }
     p
 }
+
+// ---- نقل `unicode_decodeUTF8Impl` (`UStrObject.cpp:2748`) ----
+//
+// حلقة الفكّ بقت في رست. `STRINGLIB(utf8Decode)` نفسه لسه ++C عبر الجسر
+// `alifRustC_utf8DecodeOne`، والكتابة في الكاتب عبر `alifRustUStr_writerWriteChar`
+// (المنقولة أصلًا)، وملكية كائنات معالج الأخطاء بتتحرر بـ`alifRustC_xdecref`.
+
+extern "C" {
+    fn alifRustC_ustrGetErrorHandler(errors: *const c_char) -> i32;
+    fn alifRustC_ustrWriterPrepareKind(w: *mut c_void, kind: i32) -> i32;
+    fn alifRustC_ustrDecodeCallErrorHandlerWriter(
+        errors: *const c_char,
+        error_handler_obj: *mut *mut c_void,
+        encoding: *const c_char,
+        reason: *const c_char,
+        input: *mut *const c_char,
+        inend: *mut *const c_char,
+        start_in_pos: *mut i64,
+        end_in_pos: *mut i64,
+        exception_object: *mut *mut c_void,
+        in_ptr: *mut *const c_char,
+        writer: *mut c_void,
+    ) -> i32;
+}
+
+/// نتيجة خطوة فكّ واحدة: إما (المحرف، الموضع التالي) أو رمز سبب الخطأ
+/// (`0` نهاية بيانات، `1` بايت بداية، `2/3/4` بايت استمرار عند الموضع ١/٢/٣).
+/// **الموضع لا يتقدّم عند الخطأ** — نفس ما يفعله ++C.
+unsafe fn decode_one_seq(s: *const u8, end: *const u8) -> Result<(u32, *const u8), u32> {
+    let ch = *s as u32;
+    let rem = end as usize - s as usize;
+    if ch < 0x80 {
+        return Ok((ch, s.add(1)));
+    }
+    if ch < 0xE0 {
+        if ch < 0xC2 {
+            return Err(1);
+        }
+        if rem < 2 {
+            return Err(0);
+        }
+        let c2 = *s.add(1) as u32;
+        if !is_cont(c2 as u8) {
+            return Err(2);
+        }
+        return Ok((((ch & 0x1F) << 6) | (c2 & 0x3F), s.add(2)));
+    }
+    if ch < 0xF0 {
+        if rem < 3 {
+            if rem < 2 {
+                return Err(0);
+            }
+            let c2 = *s.add(1) as u32;
+            if !is_cont(c2 as u8) || (if c2 < 0xA0 { ch == 0xE0 } else { ch == 0xED }) {
+                return Err(2);
+            }
+            return Err(0);
+        }
+        let c2 = *s.add(1) as u32;
+        let c3 = *s.add(2) as u32;
+        if !is_cont(c2 as u8) {
+            return Err(2);
+        }
+        if ch == 0xE0 {
+            if c2 < 0xA0 {
+                return Err(2);
+            }
+        } else if ch == 0xED && c2 >= 0xA0 {
+            return Err(2);
+        }
+        if !is_cont(c3 as u8) {
+            return Err(3);
+        }
+        return Ok((((ch & 0x0F) << 12) | ((c2 & 0x3F) << 6) | (c3 & 0x3F), s.add(3)));
+    }
+    if ch < 0xF5 {
+        if rem < 4 {
+            if rem < 2 {
+                return Err(0);
+            }
+            let c2 = *s.add(1) as u32;
+            if !is_cont(c2 as u8) || (if c2 < 0x90 { ch == 0xF0 } else { ch == 0xF4 }) {
+                return Err(2);
+            }
+            if rem < 3 {
+                return Err(0);
+            }
+            let c3 = *s.add(2) as u32;
+            if !is_cont(c3 as u8) {
+                return Err(3);
+            }
+            return Err(0);
+        }
+        let c2 = *s.add(1) as u32;
+        let c3 = *s.add(2) as u32;
+        let c4 = *s.add(3) as u32;
+        if !is_cont(c2 as u8) {
+            return Err(2);
+        }
+        if ch == 0xF0 {
+            if c2 < 0x90 {
+                return Err(2);
+            }
+        } else if ch == 0xF4 && c2 >= 0x90 {
+            return Err(2);
+        }
+        if !is_cont(c3 as u8) {
+            return Err(3);
+        }
+        if !is_cont(c4 as u8) {
+            return Err(4);
+        }
+        return Ok((
+            ((ch & 0x07) << 18) | ((c2 & 0x3F) << 12) | ((c3 & 0x3F) << 6) | (c4 & 0x3F),
+            s.add(4),
+        ));
+    }
+    Err(1)
+}
+
+const DEC_MSG_END: &[u8] = "نهاية بيانات غير صحيحة\0".as_bytes();
+const DEC_MSG_START: &[u8] = "خطأ في ثمانية البداية\0".as_bytes();
+const DEC_MSG_CONT: &[u8] = "امتداد ثمانيات غير صحيح\0".as_bytes();
+const DEC_ENCODING: &[u8] = "utf-8\0".as_bytes();
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_utf8DecodeImpl(
+    writer: *mut c_void,
+    starts: *const c_char,
+    s_in: *const c_char,
+    end: *const c_char,
+    error_handler: i32,
+    errors: *const c_char,
+    consumed: *mut i64,
+) -> i32 {
+    let mut s = s_in;
+    let mut start_in_pos: i64 = 0;
+    let mut end_in_pos: i64 = 0;
+    let mut err_msg: *const c_char = DEC_MSG_END.as_ptr() as *const c_char;
+    let mut error_handler_obj: *mut c_void = null_mut();
+    let mut exc: *mut c_void = null_mut();
+    let mut eh = error_handler;
+    let mut rc: i32 = 0;
+
+    'outer: while (s as usize) < (end as usize) {
+        match decode_one_seq(s as *const u8, end as *const u8) {
+            Ok((ch, next)) => {
+                if alifRustUStr_writerWriteChar(writer, ch) < 0 {
+                    rc = -1;
+                    break 'outer;
+                }
+                s = next as *const c_char;
+                continue;
+            }
+            Err(code) => match code {
+                0 => {
+                    if s == end || !consumed.is_null() {
+                        break 'outer;
+                    }
+                    err_msg = DEC_MSG_END.as_ptr() as *const c_char;
+                    start_in_pos = s as i64 - starts as i64;
+                    end_in_pos = end as i64 - starts as i64;
+                }
+                1 => {
+                    err_msg = DEC_MSG_START.as_ptr() as *const c_char;
+                    start_in_pos = s as i64 - starts as i64;
+                    end_in_pos = start_in_pos + 1;
+                }
+                2 => {
+                    let b0 = *(s as *const u8);
+                    if !consumed.is_null()
+                        && b0 == 0xED
+                        && (end as i64 - s as i64) == 2
+                        && *(s as *const u8).add(1) >= 0xA0
+                        && *(s as *const u8).add(1) <= 0xBF
+                    {
+                        /* بديل مبتور D800-DFFF في آخر المخزن: نهاية صامتة */
+                        break 'outer;
+                    }
+                    err_msg = DEC_MSG_CONT.as_ptr() as *const c_char;
+                    start_in_pos = s as i64 - starts as i64;
+                    end_in_pos = start_in_pos + 1;
+                }
+                3 | 4 => {
+                    err_msg = DEC_MSG_CONT.as_ptr() as *const c_char;
+                    start_in_pos = s as i64 - starts as i64;
+                    end_in_pos = start_in_pos + code as i64 - 1;
+                }
+                _ => {
+                    rc = -1;
+                    break 'outer;
+                }
+            },
+        }
+
+        if eh == 0 {
+            eh = alifRustC_ustrGetErrorHandler(errors);
+        }
+
+        match eh {
+            /* Alif_Error_Ignore */
+            4 => {
+                s = (s as i64 + (end_in_pos - start_in_pos)) as *const c_char;
+            }
+            /* Alif_Error_Replace */
+            3 => {
+                if alifRustUStr_writerWriteChar(writer, 0xfffd) < 0 {
+                    rc = -1;
+                    break 'outer;
+                }
+                s = (s as i64 + (end_in_pos - start_in_pos)) as *const c_char;
+            }
+            /* Alif_Error_SurrogateEscape */
+            2 => {
+                if alifRustC_ustrWriterPrepareKind(writer, 2) < 0 {
+                    rc = -1;
+                    break 'outer;
+                }
+                let mut i = start_in_pos;
+                while i < end_in_pos {
+                    let b = *(starts.add(i as usize) as *const u8) as u32;
+                    if alifRustUStr_writerWriteChar(writer, b + 0xdc00) < 0 {
+                        rc = -1;
+                        break 'outer;
+                    }
+                    i += 1;
+                }
+                s = (s as i64 + (end_in_pos - start_in_pos)) as *const c_char;
+            }
+            _ => {
+                let mut starts_v = starts;
+                let mut end_v = end;
+                if alifRustC_ustrDecodeCallErrorHandlerWriter(
+                    errors,
+                    &mut error_handler_obj,
+                    DEC_ENCODING.as_ptr() as *const c_char,
+                    err_msg,
+                    &mut starts_v,
+                    &mut end_v,
+                    &mut start_in_pos,
+                    &mut end_in_pos,
+                    &mut exc,
+                    &mut s,
+                    writer,
+                ) != 0
+                {
+                    rc = -1;
+                    break 'outer;
+                }
+                if alifRustC_ustrWriterPrepare(writer, end as i64 - s as i64, 127) < 0 {
+                    return -1;
+                }
+            }
+        }
+    }
+
+    if !consumed.is_null() {
+        *consumed = s as i64 - starts as i64;
+    }
+    alifRustC_xdecref(error_handler_obj as P);
+    alifRustC_xdecref(exc as P);
+    rc
+}

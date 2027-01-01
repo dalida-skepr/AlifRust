@@ -2608,7 +2608,7 @@ const char* alifUStr_getDefaultEncoding(void) { // 4277
 }
 
 
-static AlifIntT uStrDecode_callErrorHandlerWriter(
+AlifIntT uStrDecode_callErrorHandlerWriter(
 	const char* _errors, AlifObject** _errorHandler,
 	const char* _encoding, const char* _reason,
 	const char** _input, const char** _inend, AlifSizeT* _startinpos,
@@ -2745,120 +2745,17 @@ static AlifSizeT ascii_decode(const char* _start, const char* _end, AlifUCS1* _d
 		(const uint8_t*)_end, (uint8_t*)_dest);
 }
 
+extern "C" int32_t alifRustUStr_utf8DecodeImpl(void*, const char*, const char*, const char*,
+	int32_t, const char*, int64_t*);
+
 static AlifIntT unicode_decodeUTF8Impl(AlifUStrWriter* writer, const char* starts,
 	const char* _s, const char* end, AlifErrorHandler_ error_handler,
 	const char* errors, AlifSizeT* consumed) { // 5028
-
-	AlifSizeT startInPos{}, endInpos{};
-	const char* errMsg = "";
-	AlifObject* errorHandlerObj = nullptr;
-	AlifObject* exc = nullptr;
-
-	while (_s < end) {
-		AlifUCS4 ch_{};
-		AlifIntT kind = writer->kind;
-
-		if (kind == AlifUStrKind_::AlifUStr_1Byte_Kind) {
-			if (ALIFUSTR_IS_ASCII(writer->buffer))
-				ch_ = asciiLib_utf8Decode(&_s, end, (AlifUCS1*)writer->data, &writer->pos);
-			else
-				ch_ = ucs1Lib_utf8Decode(&_s, end, (AlifUCS1*)writer->data, &writer->pos);
-		}
-		else if (kind == AlifUStrKind_::AlifUStr_2Byte_Kind) {
-			ch_ = ucs2Lib_utf8Decode(&_s, end, (AlifUCS2*)writer->data, &writer->pos);
-		}
-		else {
-			ch_ = ucs4Lib_utf8Decode(&_s, end, (AlifUCS4*)writer->data, &writer->pos);
-		}
-
-		switch (ch_) {
-		case 0:
-			if (_s == end or consumed)
-				goto End;
-			errMsg = "نهاية بيانات غير صحيحة";
-			startInPos = _s - starts;
-			endInpos = end - starts;
-			break;
-		case 1:
-			errMsg = "خطأ في ثمانية البداية";
-			startInPos = _s - starts;
-			endInpos = startInPos + 1;
-			break;
-		case 2:
-			if (consumed and (unsigned char)_s[0] == 0xED and end - _s == 2
-				and (unsigned char)_s[1] >= 0xA0 and (unsigned char)_s[1] <= 0xBF) {
-				/* Truncated surrogate code in range D800-DFFF */
-				goto End;
-			}
-			ALIF_FALLTHROUGH;
-		case 3:
-		case 4:
-			errMsg = "امتداد ثمانيات غير صحيح";
-			startInPos = _s - starts;
-			endInpos = startInPos + ch_ - 1;
-			break;
-		default:
-			if (alifUStrWriter_writeCharInline(writer, ch_) < 0)
-				goto onError;
-			continue;
-		}
-
-		if (error_handler == AlifErrorHandler_::Alif_Error_Unknown)
-			error_handler = alif_getErrorHandler(errors);
-
-		switch (error_handler) {
-		case AlifErrorHandler_::Alif_Error_Ignore:
-			_s += (endInpos - startInPos);
-			break;
-
-		case AlifErrorHandler_::Alif_Error_Replace:
-			if (alifUStrWriter_writeCharInline(writer, 0xfffd) < 0)
-				goto onError;
-			_s += (endInpos - startInPos);
-			break;
-
-		case AlifErrorHandler_::Alif_Error_SurrogateEscape:
-		{
-			AlifSizeT i;
-
-			if (ALIFUSTRWRITER_PREPAREKIND(writer, AlifUStrKind_::AlifUStr_2Byte_Kind) < 0)
-				goto onError;
-			for (i = startInPos; i < endInpos; i++) {
-				ch_ = (AlifUCS4)(unsigned char)(starts[i]);
-				alifUStr_write(writer->kind, writer->data, writer->pos, ch_ + 0xdc00);
-				writer->pos++;
-			}
-			_s += (endInpos - startInPos);
-			break;
-		}
-
-		default:
-			if (uStrDecode_callErrorHandlerWriter(
-				errors, &errorHandlerObj,
-				"utf-8", errMsg,
-				&starts, &end, &startInPos, &endInpos, &exc, &_s,
-				writer)) {
-				goto onError;
-			}
-
-			if (ALIFUSTRWRITER_PREPARE(writer, end - _s, 127) < 0) {
-				return -1;
-			}
-		}
-	}
-
-End:
-	if (consumed)
-		*consumed = _s - starts;
-
-	ALIF_XDECREF(errorHandlerObj);
-	ALIF_XDECREF(exc);
-	return 0;
-
-onError:
-	ALIF_XDECREF(errorHandlerObj);
-	ALIF_XDECREF(exc);
-	return -1;
+	/* منقول إلى رست: `alifRustUStr_utf8DecodeImpl` في `rust-port/ustr/src/lib.rs`.
+	   فكّ التسلسل نفسه (`STRINGLIB(utf8Decode)`) لسه ++C عبر جسر، وكذلك الكتابة في
+	   الكاتب (`alifRustUStr_writerWriteChar`) وتحليل معالج الأخطاء. */
+	return (AlifIntT)alifRustUStr_utf8DecodeImpl((void*)writer, starts, _s, end,
+		(AlifIntT)error_handler, errors, (AlifSizeT*)consumed);
 }
 
 static AlifObject* unicode_decodeUTF8(const char* _str, AlifSizeT _size,

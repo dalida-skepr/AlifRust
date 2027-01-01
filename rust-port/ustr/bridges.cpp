@@ -14,6 +14,7 @@
 #include "AlifCore_Format.h"
 #include "AlifCore_Object.h"
 #include "AlifCore_BytesObject.h"
+#include "AlifCore_FileUtils.h"
 #include "AlifCore_Hash.h"
 #include "AlifCore_UStrObject.h"
 #include "UStrObject.h"
@@ -617,4 +618,27 @@ extern "C" void alifRustC_bytesWriterInit(void* _w) {
 }
 extern "C" uint8_t* alifRustC_bytesWriterAlloc(void* _w, int64_t _n) {
 	return (uint8_t*)_alifBytesWriter_alloc((AlifBytesWriter*)_w, (AlifSizeT)_n);
+}
+
+/* --- فكّ UTF-8 المنقول (`unicode_decodeUTF8Impl`): أنماط الخطأ ومعالجه --- */
+extern "C" int32_t alifRustC_ustrGetErrorHandler(const char* _errors) {
+	return (int32_t)alif_getErrorHandler(_errors);
+}
+
+extern "C" int32_t alifRustC_ustrWriterPrepareKind(void* _w, int32_t _kind) {
+	return (AlifIntT)ALIFUSTRWRITER_PREPAREKIND((AlifUStrWriter*)_w, (AlifIntT)_kind);
+}
+
+/* مُعلَنة في `UStrObject.cpp` بلا `static` عشان الجسر ده (نفس نمط `uStr_char`). */
+AlifIntT uStrDecode_callErrorHandlerWriter(const char*, AlifObject**, const char*, const char*,
+	const char**, const char**, AlifSizeT*, AlifSizeT*, AlifObject**, const char**,
+	AlifUStrWriter*);
+
+extern "C" int32_t alifRustC_ustrDecodeCallErrorHandlerWriter(
+	const char* _errors, void** _errorHandler, const char* _encoding, const char* _reason,
+	const char** _input, const char** _inend, int64_t* _startInPos, int64_t* _endInPos,
+	void** _exc, const char** _inPtr, void* _writer) {
+	return (AlifIntT)uStrDecode_callErrorHandlerWriter(_errors, (AlifObject**)_errorHandler,
+		_encoding, _reason, _input, _inend, (AlifSizeT*)_startInPos, (AlifSizeT*)_endInPos,
+		(AlifObject**)_exc, _inPtr, (AlifUStrWriter*)_writer);
 }
