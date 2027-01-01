@@ -1987,14 +1987,13 @@ static AlifSizeT long_compare(AlifLongObject* _a, AlifLongObject* _b) { // 3563
 	return alifRustLong_compare(_a, _b);
 }
 
+/* `long_richCompare` انتقلت إلى Rust: `alifRustLongArith_longRichCompare` في `long_arith.rs` —
+   نفس `CHECK_BINOP`، ونفس الصفر عند تطابق الكائنين، ونفس `long_compare`، ونفس الرموز الست.
+   الشواهد: tests/conformance/objnum35_richcompare. */
+extern "C" AlifObject* alifRustLongArith_longRichCompare(AlifObject* _a, AlifObject* _b, AlifIntT _op);
+
 static AlifObject* long_richCompare(AlifObject* _self, AlifObject* _other, AlifIntT _op) { // 3583
-	AlifSizeT result{};
-	CHECK_BINOP(_self, _other);
-	if (_self == _other)
-		result = 0;
-	else
-		result = long_compare((AlifLongObject*)_self, (AlifLongObject*)_other);
-	ALIF_RETURN_RICHCOMPARE(result, 0, _op);
+	return alifRustLongArith_longRichCompare(_self, _other, _op);
 }
 
 static void long_dealloc(AlifObject* _self) { // 3595
