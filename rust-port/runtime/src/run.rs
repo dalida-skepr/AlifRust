@@ -5,6 +5,7 @@
 
 use std::ffi::{c_char, c_int, c_void};
 use crate::layout::{ensure_list_layout, LIST_ITEM_OFF};
+use std::ptr;
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -874,19 +875,19 @@ pub unsafe extern "C" fn alifRustRun_moduleGetAttroImpl(m: P, name: P, suppress:
     }
     if suppress == 1 {
         if alifRustC_modErrOccurred() != 0 {
-            return null_mut();
+            return ptr::null_mut();
         }
     }
     else {
         if alifRustC_modErrMatchesAttr() == 0 {
-            return null_mut();
+            return ptr::null_mut();
         }
         alifRustC_runErrClear();
     }
 
     let mut get_attr: P = null_mut();
     if alifRustC_modDictGetItemRef(dict, alifRustC_modKey(0), &mut get_attr) < 0 {
-        return null_mut();
+        return ptr::null_mut();
     }
     if !get_attr.is_null() {
         let result = alifRustC_modCallOneArg(get_attr, name);
@@ -894,28 +895,28 @@ pub unsafe extern "C" fn alifRustRun_moduleGetAttroImpl(m: P, name: P, suppress:
         return result;
     }
     if suppress == 1 {
-        return null_mut();
+        return ptr::null_mut();
     }
 
     let mut mod_name: P = null_mut();
     if alifRustC_modDictGetItemRef(dict, alifRustC_modKey(1), &mut mod_name) < 0 {
-        return null_mut();
+        return ptr::null_mut();
     }
     if mod_name.is_null() || alifRustC_runUStrCheck(mod_name) == 0 {
         alifRustC_runXDecRef(mod_name);
         alifRustC_modErrFormat(modFmt(MOD_MSG_NO_ATTR), name, null_mut(), null_mut(), null_mut());
-        return null_mut();
+        return ptr::null_mut();
     }
 
     let mut spec: P = null_mut();
     if alifRustC_modDictGetItemRef(dict, alifRustC_modKey(2), &mut spec) < 0 {
         alifRustC_modDecRef(mod_name);
-        return null_mut();
+        return ptr::null_mut();
     }
     if spec.is_null() {
         alifRustC_modErrFormat(modFmt(MOD_MSG_NO_ATTR2), mod_name, name, null_mut(), null_mut());
         alifRustC_modDecRef(mod_name);
-        return null_mut();
+        return ptr::null_mut();
     }
 
     let mut origin: P = null_mut();
@@ -1096,6 +1097,9 @@ unsafe fn ensure_merge_layout() {
 
 extern "C" {
     fn alifRustC_lsSizeGet(op: *mut c_void) -> i64;
+    fn alifRustC_lsHasFeature(t: P, f: u64) -> c_int;
+    fn alifRustC_lsListSubclassFlag() -> u64;
+    fn alifRustC_lsErrSetIndex();
     fn alifRustC_lsSizeSet(op: *mut c_void, n: i64);
     fn alifRustC_lsNew0() -> *mut c_void;
     fn alifRustC_lsNewPrealloc(n: i64) -> *mut c_void;
@@ -1403,7 +1407,7 @@ pub unsafe extern "C" fn alifRustRun_listSliceLockHeld(
     }
     let np = alifRustC_lsNewPrealloc(len_);
     if np.is_null() {
-        return null_mut();
+        return ptr::null_mut();
     }
     let src = list_items(a).offset(i_low as isize);
     let dest = list_items(np);
@@ -1433,7 +1437,7 @@ pub unsafe extern "C" fn alifRustRun_listConcatLockHeld(
     }
     let np = alifRustC_lsNewPrealloc(size);
     if np.is_null() {
-        return null_mut();
+        return ptr::null_mut();
     }
     let src_a = list_items(a);
     let dest = list_items(np);
@@ -1583,7 +1587,7 @@ pub unsafe extern "C" fn alifRustRun_listReprImpl(v: *mut c_void) -> *mut c_void
     let w = alifRustC_objects_uStrWriterCreate(prealloc);
     if w.is_null() {
         alifRustC_objects_reprLeave(v);
-        return null_mut();
+        return ptr::null_mut();
     }
     let mut ok = alifRustC_objects_uStrWriterWriteChar(w, '[' as u32) >= 0;
     let mut i: i64 = 0;
@@ -1611,7 +1615,7 @@ pub unsafe extern "C" fn alifRustRun_listReprImpl(v: *mut c_void) -> *mut c_void
     if !ok {
         alifRustC_objects_uStrWriterDiscard(w);
         alifRustC_objects_reprLeave(v);
-        return null_mut();
+        return ptr::null_mut();
     }
     alifRustC_objects_reprLeave(v);
     alifRustC_objects_uStrWriterFinish(w)
@@ -1622,6 +1626,33 @@ extern "C" {
     fn alifRustC_lsFreeItems(items: *mut c_void, qsbr: c_int);
     fn alifRustC_lsGcIsShared(o: *mut c_void) -> c_int;
     fn alifRustC_lsAtomicStoreItem(self_: *mut c_void, p: *mut c_void);
+}
+
+/// `alifList_size(op)` — `-1` إن لم يكن الكائن من نوع فرعي من المصفوفة، وإلا الحجم.
+/// `ALIFLIST_CHECK` = `ALIFTYPE_FASTSUBCLASS(type, ALIF_TPFLAGS_LIST_SUBCLASS)`
+/// أي فحص subclass لا مطابقة نوع تامة، فالنظير هنا يمرّ بالجسر نفسه لا بـ`lsTypeIs`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listSize(op: P) -> i64 {
+    if alifRustC_lsHasFeature(alifRustC_lsTypeOf(op), alifRustC_lsListSubclassFlag()) == 0 {
+        return -1;
+    }
+    alifRustC_lsSizeGet(op)
+}
+
+/// `alifList_getItem(op, i)` — قرار حقيقي: فحص subclass، ثم فحص حدّ بـ
+/// `(AlifUSizeT)i < (AlifUSizeT)limit` (فالسالب يفشل بلا مقارنة إضافية)،
+/// ثم `IndexError` بالنص `ListErr`، وإلا العنصر بلا incref.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_listGetItem(op: P, i: i64) -> P {
+    if alifRustC_lsHasFeature(alifRustC_lsTypeOf(op), alifRustC_lsListSubclassFlag()) == 0 {
+        return ptr::null_mut();
+    }
+    if (i as u64) >= (alifRustC_lsSizeGet(op) as u64) {
+        alifRustC_lsErrSetIndex();
+        return ptr::null_mut();
+    }
+    let items = alifRustC_lsFastItems(op) as *mut P;
+    *items.offset(i as isize)
 }
 
 /// `list_resize(self, newSize)` — إعادة تحجيم المخزن. ٤ جسور مقابل ٤٠ سطرًا.

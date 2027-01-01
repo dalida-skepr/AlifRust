@@ -54,6 +54,9 @@ static void free_listItems(AlifObject** _items, bool _useQSBR) { // 55
 #ifdef ALIF_RUST_RUNTIME
 extern "C" {
 int32_t alifRustRun_listResize(void*, int64_t);
+int64_t alifRustRun_listSize(void*);
+void* alifRustRun_listGetItem(void*, int64_t);
+void alifRustC_lsErrSetIndex(void);
 }
 #endif
 
@@ -174,6 +177,9 @@ static AlifObject* list_newPrealloc(AlifSizeT _size) { // 252
 }
 
 AlifSizeT alifList_size(AlifObject* _op) { // 279
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifSizeT)alifRustRun_listSize((void*)_op);
+#else
 	if (!ALIFLIST_CHECK(_op)) {
 		//ALIFERR_BADINTERNALCALL();
 		return -1;
@@ -181,6 +187,7 @@ AlifSizeT alifList_size(AlifObject* _op) { // 279
 	else {
 		return ALIFLIST_GET_SIZE(_op);
 	}
+#endif
 }
 
 static inline AlifIntT valid_index(AlifSizeT i, AlifSizeT limit) { // 291
@@ -236,6 +243,9 @@ static inline AlifObject* listGet_itemRef(AlifListObject* _op, AlifSizeT _i) { /
 
 
 AlifObject* alifList_getItem(AlifObject* _op, AlifSizeT _i) { // 365
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_listGetItem((void*)_op, (int64_t)_i);
+#else
 	if (!ALIFLIST_CHECK(_op)) {
 		//ALIFERR_BADINTERNALCALL();
 		return nullptr;
@@ -245,6 +255,7 @@ AlifObject* alifList_getItem(AlifObject* _op, AlifSizeT _i) { // 365
 		return nullptr;
 	}
 	return ((AlifListObject*)_op)->item[_i];
+#endif
 }
 
 
@@ -2339,6 +2350,8 @@ void* alifRustC_lsCmpObjectSafe(void);
 void* alifRustC_lsCmpTupleUnsafe(void);
 void* alifRustC_lsTypeOf(void*);
 int32_t alifRustC_lsTypeIs(void*, void*);
+int32_t alifRustC_lsHasFeature(void*, uint64_t);
+uint64_t alifRustC_lsListSubclassFlag(void);
 int32_t alifRustC_lsTypeKind(void*);
 int64_t alifRustC_lsTupleLen(void*);
 void* alifRustC_lsTupleItem(void*, int64_t);
@@ -2357,6 +2370,18 @@ void* alifRustC_lsCmpObjectUnsafe(void) { return (void*)unsafe_objectCompare; }
 void* alifRustC_lsCmpObjectSafe(void) { return (void*)safe_objectCompare; }
 void* alifRustC_lsCmpTupleUnsafe(void) { return (void*)unsafe_tupleCompare; }
 void* alifRustC_lsTypeOf(void* _o) { return (void*)ALIF_TYPE((AlifObject*)_o); }
+
+extern "C" int32_t alifRustC_lsHasFeature(void* _t, uint64_t _f) {
+	return alifType_hasFeature((AlifTypeObject*)_t, _f) ? 1 : 0;
+}
+
+extern "C" void alifRustC_lsErrSetIndex(void) {
+	alifErr_setObject(_alifExcIndexError_, &ALIF_STR(ListErr));
+}
+
+extern "C" uint64_t alifRustC_lsListSubclassFlag(void) {
+	return (uint64_t)ALIF_TPFLAGS_LIST_SUBCLASS;
+}
 int32_t alifRustC_lsTypeIs(void* _o, void* _t) {
 	return (int32_t)ALIF_IS_TYPE((AlifObject*)_o, (AlifTypeObject*)_t);
 }
