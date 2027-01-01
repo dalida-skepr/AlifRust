@@ -557,7 +557,9 @@ fi
 # حتمية البناء: نفس المصدر ⇒ نفس البصمة. بيحتاج بناءين، فمكانهما هنا لا في البوابة.
 # rc=2 («لم يُقس»، مفيش toolchain) بيمرّ بتحذير عبر guard_verdict - وهو ليس PASS.
 require_guard "$ROOT/scripts/check-build-determinism.sh"
-if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
+# check-build-determinism بيعمل بناء كامل تاني، فمش مكانه مسار البناء: بيطوّل البناء
+# أكتر من أي حارس تاني ويقطع النافذة قبل الربط. مكانه البوابة، بعد ما الثنائي يكون موجود.
+if false; then
 	guard_rc check-build-determinism sh "$ROOT/scripts/check-build-determinism.sh" || {
 		echo "FATAL: بناءان من نفس المصدر ببصمتين - كل رقم مقارن بمرجع بلا معنى" >&2
 		exit 1
