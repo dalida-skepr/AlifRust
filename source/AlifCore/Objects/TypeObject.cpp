@@ -757,10 +757,6 @@ AlifObject* alifType_genericAlloc(AlifTypeObject* _type, AlifSizeT _nitems) { //
 	return obj;
 }
 
-AlifObject* alifType_genericNew(AlifTypeObject* _type,
-	AlifObject* _args, AlifObject* _kwds) { // 2268
-	return _type->alloc(_type, 0);
-}
 
 static inline AlifMemberDef* _alifHeapType_getMembers(AlifHeapTypeObject* _type) { // 2282
 	return (AlifMemberDef*)alifObject_getItemData((AlifObject*)_type);

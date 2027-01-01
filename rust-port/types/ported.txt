@@ -2,7 +2,7 @@
 # switch_prep.sh renames exactly these to <name>_cpp and fails if the count or the
 # list disagrees; scripts/check-port-symbols.sh asserts the built binary carries
 # the Rust implementation under the plain name.
-alifType_genericNew
+override:alifType_genericNew
 override:alifType_isSubType
 alifStaticType_initBuiltin
 
