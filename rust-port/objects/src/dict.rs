@@ -12,6 +12,7 @@ use crate::{alifRustBool_fromLong, AlifIntT, AlifSizeT};
 extern "C" {
     fn alifRustC_dict_isDict(o: *mut c_void) -> AlifIntT;
     fn alifRustC_dict_usedLoad(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_dict_setKeyError(key: *mut c_void);
     fn alifRustC_dict_size(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_dict_next(
         o: *mut c_void,
