@@ -232,6 +232,7 @@ static AlifIntT do_raise(AlifThread*, AlifObject*, AlifObject*); // 633
 typedef void (*AlifEvalRustHookFn)(void);
 static AlifEvalRustHookFn alifEval_rustHook = nullptr;
 
+extern "C" int alifRustEval_initializeLocalsDefaults(AlifThread*, void*, void*, long, long, long);
 extern "C" void alifEval_setRustHook(AlifEvalRustHookFn _fn) {
 	alifEval_rustHook = _fn;
 }
@@ -803,33 +804,11 @@ kw_found:
 	}
 
 	/* Add missing positional arguments (copy default values from defs) */
-	if (_argCount < co->argCount) {
-		AlifSizeT defcount = _func->defaults == nullptr ? 0 : ALIFTUPLE_GET_SIZE(_func->defaults);
-		AlifSizeT m = co->argCount - defcount;
-		AlifSizeT missing = 0;
-		for (i = _argCount; i < m; i++) {
-			if (ALIFSTACKREF_ISNULL(_localsPlus[i])) {
-				missing++;
-			}
-		}
-		if (missing) {
-			missing_arguments(_thread, co, missing, defcount, _localsPlus,
-				_func->qualname);
-			goto fail_post_args;
-		}
-		if (n > m)
-			i = n - m;
-		else
-			i = 0;
-		if (defcount) {
-			AlifObject** defs = &ALIFTUPLE_GET_ITEM(_func->defaults, 0);
-			for (; i < defcount; i++) {
-				if (alifStackRef_asAlifObjectBorrow(_localsPlus[m + i]) == nullptr) {
-					AlifObject* def = defs[i];
-					_localsPlus[m + i] = ALIFSTACKREF_FROMALIFOBJECTNEW(def);
-				}
-			}
-		}
+	/* القرار في رست (initializeLocalsDefaults)؛ الرسالة تفضل هنا في ++C. */
+	if (_argCount < co->argCount
+		and alifRustEval_initializeLocalsDefaults(_thread, _func, _localsPlus,
+			_argCount, n, co->argCount) != 0) {
+		goto fail_post_args;
 	}
 
 	/* Add missing keyword arguments (copy default values from kwdefs) */
