@@ -488,5 +488,14 @@ pub unsafe extern "C" fn alifRustPosix_exec(module: P) -> i32 {
             return -1;
         }
     }
+    // `مدخل_مجلد`: صفة موجودة في المرجع وغائبة عن البورت.
+    let de = alifRustC_posixDirEntryType(module);
+    if de.is_null() {
+        return -1;
+    }
+    let dn = std::ffi::CString::new("مدخل_مجلد").unwrap();
+    if alifRustC_moduleAddObjectRef(module, dn.as_ptr(), de) < 0 {
+        return -1;
+    }
     0
 }

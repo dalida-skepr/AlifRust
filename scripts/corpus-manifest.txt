@@ -283,6 +283,7 @@ tests/conformance/289_type_refcount_witness.alif
 tests/conformance/28_try.alif
 tests/conformance/291_float_str_errors.alif
 tests/conformance/292_chr_bounds.alif
+tests/conformance/293_os_module_attrs.alif
 tests/conformance/29_try_finally.alif
 tests/conformance/30_traceback.alif
 tests/conformance/31_error_name.alif

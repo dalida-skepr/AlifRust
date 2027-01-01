@@ -181,6 +181,46 @@ AlifObject* alifRustC_posixNewSimpleType(int32_t _which) {
 	return nullptr;
 }
 
+typedef struct {
+	ALIFOBJECT_HEAD;
+	AlifObject* name;
+	AlifObject* path;
+	AlifObject* stat;
+	AlifObject* lstat;
+	ino_t d_ino;
+	AlifIntT dir_fd;
+} RustDirEntry;
+
+static AlifMemberDef _rustDirEntryMembers_[] = {
+	{"اسم", ALIF_T_OBJECT_EX, offsetof(RustDirEntry, name), ALIF_READONLY},
+	{"مسار", ALIF_T_OBJECT_EX, offsetof(RustDirEntry, path), ALIF_READONLY},
+	{nullptr}
+};
+
+static AlifMethodDef _rustDirEntryMethods_[] = {
+	{nullptr}
+};
+
+static AlifTypeSlot _rustDirEntrySlots_[] = {
+	{ALIF_TP_METHODS, _rustDirEntryMethods_},
+	{ALIF_TP_MEMBERS, _rustDirEntryMembers_},
+	{0, 0},
+};
+
+static AlifTypeSpec _rustDirEntrySpec_ = {
+	"نظام_التشغيل.مدخل_مجلد",
+	sizeof(RustDirEntry),
+	0,
+	ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_DISALLOW_INSTANTIATION,
+	_rustDirEntrySlots_
+};
+
+/* نوع `مدخل_مجلد` (DirEntry). في المرجع يُسجَّل داخل posixModule_exec،
+   وPosixModule.cpp مستبعد من ربط وحدات رست، فالسجل هنا بنفس الوصف. */
+AlifObject* alifRustC_posixDirEntryType(void* _m) {
+	return (AlifObject*)alifType_fromModuleAndSpec((AlifObject*)_m, &_rustDirEntrySpec_, nullptr);
+}
+
 AlifObject* alifRustC_posixStatResultType(void) {
 	/* النسب كما في المرجع: النوع يُعرض `نظام_التشغيل.نتيجة_الحالة` حتى لو كان
 	   اسم الوحدة `واجهة_نظام_يونكس`. المقارنة في objmod14 تقيس هذا النص. */
@@ -192,6 +232,7 @@ AlifObject* alifRustC_posixStatResultType(void) {
 	_alifRustStatResultDesc_.fields[9].name = _alifStructSequenceUnnamedField_;
 	return (AlifObject*)alifStructSequence_newType(&_alifRustStatResultDesc_);
 }
+
 
 int alifRustC_moduleAddObjectRef(AlifObject* _module, const char* _name, AlifObject* _obj) {
 	return alifModule_addObjectRef(_module, _name, _obj);
