@@ -1137,3 +1137,4 @@ tests/ustr04_utf8.alif
 tests/ustr05_literals.alif
 tests/conformance/asc03_ascii_error_message.alif
 tests/conformance/asc04_utf8_error_message.alif
+tests/conformance/dict07_keys_iterable.alif
