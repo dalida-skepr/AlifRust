@@ -6,3 +6,4 @@
 | الباتش | الكوميت | الأساس | الحالة | ما يمنع الدمج |
 |---|---|---|---|---|
 | `0001-cont32-tuple_newImpl-tuple_subTypeNew-a0da1efd.patch` | `99772ae` | `c3b39bfb` | **معلّق** | يعدّل ملفًا مولَّدًا يدويًا (`clinic/TupleObject.cpp.h:25,45`)؛ لا يُدمج قبل تثبيت السطرين في قالب مولِّد clinic |
+| `0001-cont33-set_ior-alifTuple_getItem-3d7e7c2a.patch` | `633505f` | `c3b39bfb` | **معلّق** | يبني على `cont32` غير المدمج؛ ولا يُدمج قبل تثبيت قالب clinic |
