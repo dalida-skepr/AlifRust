@@ -65,6 +65,15 @@ if [ "$STAGE" = "all" ] || [ "$STAGE" = "1" ]; then
 	# فحص تصريف قبل البناء: خطأ تصريف في كرْت لا يظهر في `check-link-symbols`
 	# (الذي يرى الرموز وحدها)، وكان كوميت فيه تعريف مزدوج يمرّ إلى `main`.
 	bash scripts/check-crates-compile.sh || exit 1
+	# المسح قبل البناء **دائماً**، لا مع --clean وحده: بعد `git checkout`/`rebase`
+	# تكون كائنات `build/obj` أحدث من مصادرها فيتخطاها make، فتقيس ثنائيًا فيه كود
+	# فرع آخر. حصل فعلًا: `ListObject.o` من فرع آخر بقي في الشجرة. البناء التزايدي
+	# الذي يثق في الوقت هو أصل المرض، وثمن بناء كامل أرخص من رقم ملوَّث.
+	echo "build-release: مسح كل الكائنات والأرشيفات قبل البناء (لا ثقة في الوقت)"
+	find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
+	find rust-port -name '*.o' -delete 2>/dev/null || true
+	find rust-port -name '*.a' -path '*/release/*' -delete 2>/dev/null || true
+	rm -f linuxBuild/build/alif linuxBuild/build/freezemodule
 	ALIF_PGO="${ALIF_PGO:-0}" bash rust-port/build.sh
 fi
 # المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
