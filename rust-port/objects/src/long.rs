@@ -487,3 +487,153 @@ pub unsafe extern "C" fn alifRustLong_numberLong(o: *mut c_void) -> *mut c_void 
 
     core::ptr::null_mut()
 }
+
+extern "C" {
+    fn alifRustC_objects_longIsZero(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_longFlipSign(o: *mut c_void);
+    fn alifRustC_objects_longNormalize(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_maybeSmallLong(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_isSpace(ch: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_cStrLen(s: *const u8) -> u64;
+    fn alifRustC_objects_uStrFromStringAndSize(s: *const u8, n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_intFromStringErr(base: AlifIntT, s: *mut c_void);
+}
+
+/// بايتات البادئات العربية: `س` لستة عشر، `م` لثمانية، `ث` لاثنين.
+const PREFIX_HEX: [u8; 2] = [0xD8, 0xB3];
+const PREFIX_OCT: [u8; 2] = [0xD9, 0x85];
+const PREFIX_BIN: [u8; 2] = [0xD8, 0xAB];
+
+/// `alifLong_fromString` — تحليل نص إلى عدد صحيح: مسافات، ثم إشارة، ثم بادئة أساس إن
+/// كان الأساس صفرًا، ثم الجسم في `alifRustLongArith_longFromStringBase`، ثم الإشارة
+/// والتطبيع والتصغير.
+///
+/// كل قراءة هنا بايت بايت كما في ++C، بما فيها قراءات `str[1]`/`str[2]` بعد `0`: هي
+/// قراءات على نفس المخزن المنتهي بصفر، والنقل يحفظها ولا «يصلحها» إلى فحص طول، لأن
+/// تغييرها يغيّر أي نص يُقبل وأي نص يُرفض.
+///
+/// `errorIfNonZero` هو مسار «صفر بادئة قديمة»: `0` وحدها مقبولة، و`0123` مرفوضة برسالة
+/// الأساس صفر. ورسالة الخطأ تُبنى بنفس صيغة ++C عبر جسر واحد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_fromString(
+    str_in: *const u8,
+    pend: *mut *mut u8,
+    base_in: AlifIntT,
+) -> *mut c_void {
+    let mut sign: AlifIntT = 1;
+    let mut error_if_non_zero: AlifIntT = 0;
+    let orig_str = str_in;
+    let mut base = base_in;
+
+    if (base != 0 && base < 2) || base > 36 {
+        return core::ptr::null_mut();
+    }
+
+    let mut s = str_in;
+    while *s != 0 && alifRustC_objects_isSpace(*s as AlifIntT) != 0 {
+        s = s.add(1);
+    }
+    if *s == b'+' {
+        s = s.add(1);
+    } else if *s == b'-' {
+        s = s.add(1);
+        sign = -1;
+    }
+
+    if base == 0 {
+        if *s != b'0' {
+            base = 10;
+        } else if (*s.add(1) == PREFIX_HEX[0] && *s.add(2) == PREFIX_HEX[1])
+            || *s.add(1) == b'x'
+            || *s.add(1) == b'X'
+        {
+            base = 16;
+        } else if (*s.add(1) == PREFIX_OCT[0] && *s.add(2) == PREFIX_OCT[1])
+            || *s.add(1) == b'o'
+            || *s.add(1) == b'O'
+        {
+            base = 8;
+        } else if (*s.add(1) == PREFIX_BIN[0] && *s.add(2) == PREFIX_BIN[1])
+            || *s.add(1) == b'b'
+            || *s.add(1) == b'B'
+        {
+            base = 2;
+        } else {
+            error_if_non_zero = 1;
+            base = 10;
+        }
+    }
+
+    if *s == b'0'
+        && ((base == 16 && (*s.add(1) == b'x' || *s.add(1) == b'X'))
+            || (base == 8 && (*s.add(1) == b'o' || *s.add(1) == b'O'))
+            || (base == 2 && (*s.add(1) == b'b' || *s.add(1) == b'B')))
+    {
+        s = s.add(2);
+        if *s == b'_' {
+            s = s.add(1);
+        }
+    } else if *s == b'0'
+        && ((base == 16 && *s.add(1) == PREFIX_HEX[0] && *s.add(2) == PREFIX_HEX[1])
+            || (base == 8 && *s.add(1) == PREFIX_OCT[0] && *s.add(2) == PREFIX_OCT[1])
+            || (base == 2 && *s.add(1) == PREFIX_BIN[0] && *s.add(2) == PREFIX_BIN[1]))
+    {
+        s = s.add(3);
+        if *s == b'_' {
+            s = s.add(1);
+        }
+    }
+
+    let mut z_: *mut c_void = core::ptr::null_mut();
+    let ret = crate::long_arith::alifRustLongArith_longFromStringBase(&mut s, base, &mut z_);
+    if ret == -1 {
+        return from_string_error(orig_str, pend, s, base, z_);
+    }
+    if z_.is_null() {
+        return core::ptr::null_mut();
+    }
+
+    if error_if_non_zero != 0 {
+        // الأساس يعود صفرًا، وإلا صارت رسالة الخطأ بلا معنى.
+        base = 0;
+        if alifRustC_objects_longIsZero(z_) == 0 {
+            return from_string_error(orig_str, pend, s, base, z_);
+        }
+    }
+
+    if sign < 0 {
+        alifRustC_objects_longFlipSign(z_);
+    }
+    alifRustC_objects_longNormalize(z_);
+    z_ = alifRustC_objects_maybeSmallLong(z_);
+
+    if !pend.is_null() {
+        *pend = s as *mut u8;
+    }
+    z_
+}
+
+/// مسار `onError` في ++C: نهاية النص، تحرير ما بُني، ثم رسالة الخطأ من أول ٢٠٠ بايت.
+unsafe fn from_string_error(
+    orig_str: *const u8,
+    pend: *mut *mut u8,
+    s: *const u8,
+    base: AlifIntT,
+    z_: *mut c_void,
+) -> *mut c_void {
+    if !pend.is_null() {
+        *pend = s as *mut u8;
+    }
+    if !z_.is_null() {
+        alifRustC_objects_decref(z_);
+    }
+    let len = alifRustC_objects_cStrLen(orig_str);
+    let slen: AlifSizeT = if len < 200 { len as AlifSizeT } else { 200 };
+    let str_obj = alifRustC_objects_uStrFromStringAndSize(orig_str, slen);
+    if str_obj.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_intFromStringErr(base, str_obj);
+    alifRustC_objects_decref(str_obj);
+    core::ptr::null_mut()
+}

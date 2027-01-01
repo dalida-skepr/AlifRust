@@ -5296,7 +5296,6 @@ AlifIntT alifUStr_equalToUTF8AndSize(AlifObject* _uStr,
    ليست دالة هنا بل ماكرو يُوجَّه إلى رست حين يُبنى بالعلم ALIF_RUST_USTR. */
 
 extern "C" AlifObject* alifRustC_boolFromLong(int32_t);
-AlifObject* alifRustC_boolFromLong(int32_t _v) { return alifBool_fromLong((AlifIntT)_v); }
 
 
 extern "C" AlifObject* alifRustC_ustrTrue(void);

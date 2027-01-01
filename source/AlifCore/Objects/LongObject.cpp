@@ -1723,120 +1723,14 @@ static AlifIntT long_fromStringBase(const char** _str,
 
 
 
+/* `alifLong_fromString` انتقلت إلى Rust: `alifRustLong_fromString` في `long.rs` — نفس
+   الترتيب: مسافات، إشارة، بادئة أساس، ثم `long_fromStringBase`، ثم الإشارة والتطبيع
+   والتصغير، ومسار الخطأ برسالته الأصلية.
+   الشواهد: tests/conformance/objnum41_from_string. */
+extern "C" AlifObject* alifRustLong_fromString(const char* _str, char** _pend, AlifIntT _base);
+
 AlifObject* alifLong_fromString(const char* _str, char** _pend, AlifIntT _base) { // 2995
-	AlifIntT sign = 1, errorIfNonZero = 0;
-	const char* orig_str = _str;
-	AlifLongObject* z_ = nullptr;
-	AlifObject* strObj{};
-	AlifSizeT slen{};
-
-	if ((_base != 0 and _base < 2) or _base > 36) {
-		//alifErr_setString(_alifExcValueError_,
-		//	"AlifIntT() arg 2 must be >= 2 and <= 36");
-		return nullptr;
-	}
-	while (*_str != '\0' and ALIF_ISSPACE(*_str)) {
-		++_str;
-	}
-	if (*_str == '+') {
-		++_str;
-	}
-	else if (*_str == '-') {
-		++_str;
-		sign = -1;
-	}
-	if (_base == 0) {
-		if (_str[0] != '0') {
-			_base = 10;
-		}
-		else if ((_str[1] == "س"[0] and _str[2] == "س"[1])
-			or _str[1] == 'x' or _str[1] == 'X') {
-			_base = 16;
-		}
-		else if ((_str[1] == "م"[0] and _str[2] == "م"[1])
-			or _str[1] == 'o' or _str[1] == 'O') {
-			_base = 8;
-		}
-		else if ((_str[1] == "ث"[0] and _str[2] == "ث"[1])
-			or _str[1] == 'b' or _str[1] == 'B') {
-			_base = 2;
-		}
-		else {
-			/* "old" (C-style) octal literal, now invalid.
-			   it might still be zero though */
-			errorIfNonZero = 1;
-			_base = 10;
-		}
-	}
-	if (_str[0] == '0' and
-		((_base == 16 and (_str[1] == 'x' or _str[1] == 'X')) or
-			(_base == 8  and (_str[1] == 'o' or _str[1] == 'O')) or
-			(_base == 2  and (_str[1] == 'b' or _str[1] == 'B')))) {
-		_str += 2;
-		/* One underscore allowed here. */
-		if (*_str == '_') {
-			++_str;
-		}
-	} else if (_str[0] == '0' and
-		((_base == 16 and _str[1] == "س"[0] and _str[2] == "س"[1])
-			or (_base == 8 and _str[1] == "م"[0] and _str[2] == "م"[1])
-			or (_base == 2 and _str[1] == "ث"[0] and _str[2] == "ث"[1]))) {
-		_str += 3;
-		/* One underscore allowed here. */
-		if (*_str == '_') {
-			++_str;
-		}
-	}
-
-	/* long_fromStringBase is the main workhorse here. */
-	AlifIntT ret_ = long_fromStringBase(&_str, _base, &z_);
-	if (ret_ == -1) {
-		/* Syntax error. */
-		goto onError;
-	}
-	if (z_ == nullptr) {
-		/* Error. exception already set. */
-		return nullptr;
-	}
-
-	if (errorIfNonZero) {
-		/* reset the base to 0, else the exception message
-		   doesn't make too much sense */
-		_base = 0;
-		if (!_alifLong_isZero(z_)) {
-			goto onError;
-		}
-		/* there might still be other problems, therefore base
-		   remains zero here for the same reason */
-	}
-
-	/* Set sign and normalize */
-	if (sign < 0) {
-		_alifLong_flipSign(z_);
-	}
-	long_normalize(z_);
-	z_ = maybe_smallLong(z_);
-
-	if (_pend != nullptr) {
-		*_pend = (char*)_str;
-	}
-	return (AlifObject*)z_;
-
-onError:
-	if (_pend != nullptr) {
-		*_pend = (char*)_str;
-	}
-	ALIF_XDECREF(z_);
-	slen = strlen(orig_str) < 200 ? strlen(orig_str) : 200;
-	strObj = alifUStr_fromStringAndSize(orig_str, slen);
-	if (strObj == nullptr) {
-		return nullptr;
-	}
-	alifErr_format(_alifExcValueError_,
-		"قيمة غير صحيحة لـ AlifIntT() للأساس %d: %.200R",
-		_base, strObj);
-	ALIF_DECREF(strObj);
-	return nullptr;
+	return alifRustLong_fromString(_str, _pend, _base);
 }
 
 

@@ -11,6 +11,8 @@ use crate::{alifRustBool_fromLong, AlifIntT, AlifSizeT};
 
 extern "C" {
     fn alifRustC_dict_isDict(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_dict_usedLoad(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_dict_setKeyError(key: *mut c_void);
     fn alifRustC_dict_size(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_dict_next(
         o: *mut c_void,
@@ -22,6 +24,35 @@ extern "C" {
     fn alifRustC_objects_richCompareBool(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> AlifIntT;
     fn alifRustC_objects_errOccurred() -> AlifIntT;
     fn alifRustC_objects_notImplementedBorrowed() -> *mut c_void;
+}
+
+/// `dict_length` (`DictObject.cpp:3228`): سلوت `طول` للقاموس — قراءة `used`.
+/// هذا هو المسار الذي يمشيه `طول(قاموس)` فعلًا؛ `alifDict_size` مسار آخر (kwargs
+/// والتفكيك) ولا يمرّ منه الشاهد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_length(o: *mut c_void) -> AlifSizeT {
+    alifRustC_dict_usedLoad(o)
+}
+
+/// `dict_subscript` (`DictObject.cpp:3234`): `ق[مفتاح]`. البحث نفسه (`lookupThreadSafe`)
+/// يبقى في ++C، والقرار هنا: خطأ التجزئة، ثم خطأ البحث، ثم مفتاح ناقص (`خطأ_مفتاح`)،
+/// وإلا القيمة. مسار `__missing__` معلَّق في ++C كما هو.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_subscript(o: *mut c_void, key: *mut c_void) -> *mut c_void {
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        return core::ptr::null_mut();
+    }
+    let mut value: *mut c_void = core::ptr::null_mut();
+    let ix = alifRustC_dict_lookupThreadSafe(o, key, hash, &mut value);
+    if ix == DKIX_ERROR {
+        return core::ptr::null_mut();
+    }
+    if ix == DKIX_EMPTY || value.is_null() {
+        alifRustC_dict_setKeyError(key);
+        return core::ptr::null_mut();
+    }
+    value
 }
 
 const ALIF_EQ: AlifIntT = 2;

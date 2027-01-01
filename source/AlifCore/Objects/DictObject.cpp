@@ -2008,11 +2008,30 @@ static AlifObject* dict_repr(AlifObject* _self) { // 3218
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" AlifSizeT alifRustDict_length(AlifObject*);
+extern "C" AlifObject* alifRustDict_subscript(AlifObject*, AlifObject*);
+// جسر `lookupThreadSafe` موجود أصلًا في `rust-port/objects/bridges_dict.cpp`، فلا
+// يُكرَّر هنا. الباقي جسر واحد: رفع `خطأ_مفتاح` كما هو.
+extern "C" void alifRustC_dict_setKeyError(AlifObject* _key) { _alifErr_setKeyError(_key); }
+// `used` حقل داخلي لا تراه ملفات الجسور، فيُقرأ من هنا: قراءة واحدة بلا تفريع.
+extern "C" AlifSizeT alifRustC_dict_usedLoad(AlifObject* _o) {
+	return alifAtomic_loadSizeRelaxed(&((AlifDictObject*)_o)->used);
+}
+#endif
+
 static AlifSizeT dict_length(AlifObject* _self) { // 3228
+#ifdef ALIF_RUST_RUNTIME
+	return alifRustDict_length(_self);
+#else
 	return alifAtomic_loadSizeRelaxed(&((AlifDictObject*)_self)->used);
+#endif
 }
 
 static AlifObject* dict_subscript(AlifObject* _self, AlifObject* _key) { // 3234
+#ifdef ALIF_RUST_RUNTIME
+	return alifRustDict_subscript(_self, _key);
+#else
 	AlifDictObject* mp = (AlifDictObject*)_self;
 	AlifSizeT ix{};
 	AlifHashT hash{};
@@ -2042,6 +2061,7 @@ static AlifObject* dict_subscript(AlifObject* _self, AlifObject* _key) { // 3234
 		return nullptr;
 	}
 	return value;
+#endif
 }
 
 static AlifIntT dict_assSub(AlifObject* _mp, AlifObject* _v, AlifObject* _w) { // 3269
