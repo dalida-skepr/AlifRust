@@ -907,6 +907,8 @@ bigcomp(U* rv, const char* s0, BCinfo* bc) {
 
 
 
+extern "C" int alifRustOS_exponentSign(const unsigned char*, long long*); // rust-port/parser/src/lib.rs
+
 double _alif_dgStrToDouble(const char* s00, char** se) { // 1383
 	int bb2, bb5, bbe, bd2, bd5, bs2, c, dsign, e, e1, error;
 	int esign, i, j, k, lz, nd, nd0, odd, sign;
@@ -994,12 +996,13 @@ double _alif_dgStrToDouble(const char* s00, char** se) { // 1383
 		c = *++s;
 
 		/* Exponent sign. */
-		esign = 0;
-		switch (c) {
-		case '-':
-			esign = 1;
-		case '+':
-			c = *++s;
+		/* القرار في رست: `alifRustOS_exponentSign` (rust-port/parser/src/lib.rs).
+		   مُبرهن بتخريب إشارة '-' : أسقط ٤ برامج صنف أ (٢/١/٠/١). */
+		{
+			long long consumed = 0;
+			esign = alifRustOS_exponentSign((const unsigned char*)s, &consumed);
+			s += consumed;
+			c = *s;
 		}
 
 		/* Skip zeros.  lz is true iff there are leading zeros. */

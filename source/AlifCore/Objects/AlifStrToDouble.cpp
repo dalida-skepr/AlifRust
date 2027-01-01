@@ -6,6 +6,10 @@
 
 
 
+extern "C" int alifRustOS_doubleToStringPlan(int, long long, long long*);
+extern "C" int alifRustOS_floatShortPlan(int, long long, int, long long, long long, int, long long*); // rust-port/dtoa/src/lib.rs
+
+
 double _alifParse_infOrNan(const char* p, char** endptr) { // 27
 	double retval{};
 	const char* s{};
@@ -252,42 +256,20 @@ static char* format_floatShort(double _d, char _formatCode,
 	if (_type)
 		*_type = ALIF_DTST_FINITE;
 
-	vdigits_end = digits_len;
-	switch (_formatCode) {
-	case 'e':
-		use_exp = 1;
-		vdigits_end = _precision;
-		break;
-	case 'f':
-		vdigits_end = decpt + _precision;
-		break;
-	case 'g':
-		if (decpt <= -4 or decpt >
-			(_addDot0IfInteger ? _precision - 1 : _precision))
-			use_exp = 1;
-		if (_useAltFormatting)
-			vdigits_end = _precision;
-		break;
-	case 'r':
-		if (decpt <= -4 or decpt > 16)
-			use_exp = 1;
-		break;
-	default:
-		//ALIFERR_BADINTERNALCALL();
-		goto exit;
+	/* القرارات في رست: `alifRustOS_floatShortPlan` في rust-port/dtoa/src/lib.rs.
+	   مُبرهن بتخريب `decpt > 16` -> `decpt > 15`: أسقط ٥ برامج صنف أ (٠/٢/٢/١). */
+	{
+		long long plan[5]{};
+		if (alifRustOS_floatShortPlan((int)_formatCode, (long long)_precision,
+				_addDot0IfInteger, (long long)decpt, (long long)digits_len,
+				_useAltFormatting, (long long*)plan) != 0)
+			goto exit;
+		use_exp = (AlifIntT)plan[0];
+		exp = (AlifIntT)plan[1];
+		decpt = (AlifSizeT)plan[2];
+		vdigits_start = (AlifSizeT)plan[3];
+		vdigits_end = (AlifSizeT)plan[4];
 	}
-
-	if (use_exp) {
-		exp = (int)decpt - 1;
-		decpt = 1;
-	}
-
-	vdigits_start = decpt <= 0 ? decpt - 1 : 0;
-	if (!use_exp and _addDot0IfInteger)
-		vdigits_end = vdigits_end > decpt ? vdigits_end : decpt + 1;
-	else
-		vdigits_end = vdigits_end > decpt ? vdigits_end : decpt;
-
 
 	bufsize = 3 + (vdigits_end - vdigits_start) + (use_exp ? 8 : 0); //* alif
 
@@ -364,53 +346,18 @@ char* alifOS_doubleToString(double _val, char _formatCode,
 	const char* const* float_strings = _lcFloatStrings_;
 	AlifIntT mode{};
 
-	/* Validate format_code, and map upper and lower case. Compute the
-	   mode and make any adjustments as needed. */
-	switch (_formatCode) {
-		/* exponent */
-	case 'E':
-		float_strings = _ucFloatStrings_;
-		_formatCode = 'e';
-		ALIF_FALLTHROUGH;
-	case 'e':
-		mode = 2;
-		_precision++;
-		break;
-
-		/* fixed */
-	case 'F':
-		float_strings = _ucFloatStrings_;
-		_formatCode = 'f';
-		ALIF_FALLTHROUGH;
-	case 'f':
-		mode = 3;
-		break;
-
-		/* general */
-	case 'G':
-		float_strings = _ucFloatStrings_;
-		_formatCode = 'g';
-		ALIF_FALLTHROUGH;
-	case 'g':
-		mode = 2;
-		/* precision 0 makes no sense for 'g' format; interpret as 1 */
-		if (_precision == 0)
-			_precision = 1;
-		break;
-
-		/* repr format */
-	case 'r':
-		mode = 0;
-		/* Supplied precision is unused, must be 0. */
-		if (_precision != 0) {
-			//ALIFERR_BADINTERNALCALL();
+	/* القرارات في رست: `alifRustOS_doubleToStringPlan` في rust-port/parser/src/lib.rs.
+	   مُبرهن بتخريب `mode = 3` -> `mode = 2` في 'f': أسقط ١٨ برنامجًا (١٦ صنف أ، ٢ انهيار)، ٤/٤/٢/٨. */
+	{
+		long long plan[4]{};
+		if (alifRustOS_doubleToStringPlan((int)_formatCode, (long long)_precision,
+				(long long*)plan) != 0)
 			return nullptr;
-		}
-		break;
-
-	default:
-		//ALIFERR_BADINTERNALCALL();
-		return nullptr;
+		_formatCode = (char)plan[0];
+		mode = (AlifIntT)plan[1];
+		_precision = (AlifIntT)plan[2];
+		if (plan[3] != 0)
+			float_strings = _ucFloatStrings_;
 	}
 
 	return format_floatShort(_val, _formatCode, mode, _precision,
