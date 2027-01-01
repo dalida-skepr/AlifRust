@@ -537,4 +537,21 @@ if [ "$shards" -gt 1 ]; then
     # من مفيش تحذير لأنه بيعلّم إن التحذيرات ضجة. والرقم اللي ولّد القاعدة في السطر نفسه.
     echo "[$LABEL] SHARDED RUN (shard $((shard + 1))/$shards، $ran من $total) - مش رقم بوابة: الرقم من تشغيل واحد كامل (--shards 1). مجموع الشوارد تقديري: ١٢ شارد = ١٠٦٩، والسليم ١٠٦٧."
 fi
+# علامة البوابة: تتكتب من **تشغيل كامل ناجح** وحده، وتحمل رأس الشجرة وبصمة الثنائي
+# وأرقام البوابة. `build-release.sh --dist` بيقراها فيطلّع الحزمة من البناء الموجود
+# بدل ما يعيد البناء من الأول - وبدونها ما كانش قدامه إلا إعادة البوابة أو الثقة.
+# الشارد ما بيكتبهاش: رقمه جزء من المجموع، مش مقام.
+if [ "$fail" -eq 0 ] && [ "$shards" -eq 1 ] && [ -x "$BIN" ]; then
+	MARK="$(dirname "$BIN")/.gate-passed"
+	if {
+		echo "head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+		echo "bin=$(sha256sum "$BIN" 2>/dev/null | cut -d' ' -f1)"
+		echo "gate=$ran/$pass/$fail"
+		echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	} > "$MARK" 2>/dev/null; then
+		echo "[$LABEL] gate: علامة البوابة اتكتبت في $MARK (head + بصمة الثنائي + $ran برنامجًا)"
+	else
+		echo "[$LABEL] warning: ما قدرتش أكتب علامة البوابة في $MARK - --dist هيعيد البناء" >&2
+	fi
+fi
 [ "$fail" -eq 0 ]

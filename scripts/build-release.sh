@@ -24,6 +24,50 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 cd "$ROOT"
 
+# علامة البوابة: `linuxBuild/build/.gate-passed`، أربعة حقول بصيغة `key=value`:
+#   head=<sha>                 رأس الشجرة اللي اتبنى منها الثنائي
+#   bin=<sha256>               بصمة الثنائي نفسه
+#   gate=<ran>/<pass>/<fail>   أرقام البوابة اللي عدّت
+#   when=<iso>
+# التلاتة الأولى هي اللي بتخلّي «مُبوَّب» **حالة تتقرأ** بدل إعادة تُعاد. الرأس لوحده
+# ما يكفيش: ثنائي مختلف على نفس الرأس بناءٌ آخر. والبصمة لوحدها ما تكفيش: نفس البصمة
+# على رأس تاني شجرة أخرى. وبدون الثلاثة، أعرف إن البناء مُبوَّب إلا بإعادة البوابة.
+# الثنائي ما بيضيعش لما البناء يفشل. المسح (تغيّر الشجرة أو `--clean`) بيحذف
+# `build/alif` قبل ما يبني بديله، والنداء اللي بيتقتل عند السقف بيسيب الشجرة بلا
+# ثنائي - وأداة توزيع تفشل وتسيب المستخدم بلا نسخة شغالة عيب مش إزعاج.
+# نسخة احتياطية واحدة + ردّ عند الخروج بلا ثنائي. الردّ مشروط بغياب الثنائي،
+# فبناء نجح ما بيتمسحش منه حاجة.
+BIN_BACKUP=""
+if [ -x "$ROOT/linuxBuild/build/alif" ]; then
+	BIN_BACKUP="$ROOT/linuxBuild/build/.alif.before-build"
+	cp -p "$ROOT/linuxBuild/build/alif" "$BIN_BACKUP" 2>/dev/null || BIN_BACKUP=""
+fi
+restore_bin_on_failure() {
+	_rc=$?
+	if [ -n "${BIN_BACKUP:-}" ] && [ -f "$BIN_BACKUP" ] && [ ! -x "$ROOT/linuxBuild/build/alif" ]; then
+		mv -f "$BIN_BACKUP" "$ROOT/linuxBuild/build/alif" 2>/dev/null \
+			&& echo "build-release: البناء ما اكتملش - الثنائي السابق اترجع مكانه" >&2
+	elif [ -n "${BIN_BACKUP:-}" ] && [ -f "$BIN_BACKUP" ]; then
+		# ثنائي موجود ⇒ النسخة الاحتياطية انتهى دورها (نجاح، أو توزيع من بناء قائم)
+		rm -f "$BIN_BACKUP"
+	fi
+	exit "$_rc"
+}
+trap restore_bin_on_failure EXIT
+
+gate_marker_ok() {
+	_m="$ROOT/linuxBuild/build/.gate-passed"
+	[ -f "$_m" ] || return 1
+	_h=$(sed -n 's/^head=//p' "$_m" | head -1)
+	_b=$(sed -n 's/^bin=//p' "$_m" | head -1)
+	_now_head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo "")
+	[ -n "$_now_head" ] && [ "$_h" = "$_now_head" ] || return 1
+	[ -x "$ROOT/linuxBuild/build/alif" ] || return 1
+	_now_bin=$(sha256sum "$ROOT/linuxBuild/build/alif" 2>/dev/null | cut -d' ' -f1)
+	[ -n "$_now_bin" ] && [ "$_b" = "$_now_bin" ] || return 1
+	return 0
+}
+
 # حارس مفقود = فشل، لا تعدٍّ صامت. الحُرّاس اللي مسكوا أربع عيوب حقيقية كانوا مربوطين
 # بـ`[ -f ... ]`: ملف بيتشال أو بيتغيّر اسمه، والبناء يفضل أخضر بلا إشارة. والفرع القديم
 # اللي الحراس الجديدة مش موجودة عنده لازم يفشل أيضًا - بس يفشل ويقول له يعمل إيه.
@@ -90,9 +134,20 @@ for arg in "$@"; do
 		*) echo "build-release: unknown option $arg" >&2; exit 2 ;;
 	esac
 done
-# --dist تبني كل المراحل: أرشيف من مرحلة نصفية = نسخة من كود نصف مبني.
-[ "$DIST" = "1" ] && STAGE=all
-case "$STAGE" in 1|2|3|all) ;; *) echo "build-release: --stage يقبل 1 أو 2 أو 3 أو all" >&2; exit 2 ;; esac
+# --dist وظيفتها التوزيع، لا إعادة إثبات إن الشجرة بتبني. لو الثنائي مبني ومُبوَّب
+# ومطابق للرأس الحالي، تطلّع الحزمة منه بلا أي إعادة بناء: مرحلة `frozen` وحدها
+# ١١٨ ثانية، والنداء بيتقتل عند السقف قبل ما يوصل للتوزيع - فيبقى `--dist` أشهر
+# في الفشل منه في التوزيع. وإلا تبني كل المراحل: أرشيف من مرحلة نصفية = نسخة من
+# كود نصف مبني.
+if [ "$DIST" = "1" ]; then
+	if gate_marker_ok; then
+		STAGE=dist
+		echo "build-release: dist - بناء مُبوَّب مطابق للرأس ($(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null))، توزيع بلا إعادة بناء"
+	else
+		STAGE=all
+	fi
+fi
+case "$STAGE" in 1|2|3|all|dist) ;; *) echo "build-release: --stage يقبل 1 أو 2 أو 3 أو all" >&2; exit 2 ;; esac
 
 # مانيفست `.expected`: هل عُدّل `.expected` بلا إعادة اشتقاقه من المرجع؟
 # الحارس موجود منذ cont36 ومسك عيبًا حقيقيًا (سطر مانيفست ناقص لـcont36_compare_ops)،
@@ -100,6 +155,9 @@ case "$STAGE" in 1|2|3|all) ;; *) echo "build-release: --stage يقبل 1 أو 2
 # نفسها التي كانت تشغّله. **حارس لا يناديه أحد وثيقة تُقرأ كتغطية.**
 # الكلفة مقيسة: ٢٢ مللي ثانية على ١٠٧٦ ملفًا — الأرخص في البناء كله، وأول ما يُسأل،
 # لأن خرجًا لم يُعَد اشتقاقه يلوّث كل رقم بعده.
+# التوزيع من بناء موجود مش محتاج حرّاس قبل البناء: الحرّاس بتسأل «ينفع نبني؟»
+# والسؤال بعد البناء. وكلهم هنا بيكلّفوا (تصريف كرْتات، تصريف كل جسر).
+if [ "$STAGE" != "dist" ]; then
 require_guard "$ROOT/scripts/check-expected-manifest.sh"
 guard_rc check-expected-manifest bash "$ROOT/scripts/check-expected-manifest.sh" || {
 	echo "FATAL: .expected اتعدّل بلا إعادة اشتقاق من المرجع - لا تبنِ على خرج لم يُعَد اشتقاقه" >&2
@@ -258,6 +316,7 @@ guard_rc check-bridges-regen bash "$ROOT/scripts/check-bridges-regen.sh" || {
 		exit 1
 	}
 cd linuxBuild
+fi
 # USE_RUST_TYPES is on deliberately: the type-object ports cannot move a
 # benchmark, and code that measures the same is code we ship - the point is
 # deleting C++, not only deleting slow C++. If this ever moves a benchmark the
@@ -326,6 +385,7 @@ if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	# لا حذف للثنائي هنا: `make` يعيد الربط لأن الأرشيف والكائنات من متطلبات
 	# الهدف، وحارس التقادم يرفض قياس ثنائي أقدم من أي كائن أو أرشيف.
 	make alif_release $MAKE_FLAGS DEPS="$DEPS_LOCAL" < /dev/null
+	[ -n "${BIN_BACKUP:-}" ] && rm -f "$BIN_BACKUP"
 fi
 
 # حارس التقادم بعد الربط لا قبله: قبل البناء تكون الكائنات من تصريف آخر، وبعده هي
@@ -441,7 +501,15 @@ fi
 # علامة البوابة: رأس الشجرة اللي مرّت الحرّاس في مرحلة الربط. `--dist` بيقراها
 # ويرفض يطلّع أرشيفًا على غيره.
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
-	git -C "$ROOT" rev-parse HEAD > "$ROOT/linuxBuild/build/.gate-passed" 2>/dev/null || true
+	# العلامة بثلاثة حقول، لا الرأس وحده: من يقرأها يعرف **أي ثنائي** و**أي بوابة**،
+	# مش بس أي شجرة. `gate=` يُحفظ من العلامة السابقة لأن البوابة بتتشغّل في ملف تاني.
+	_prev_gate=$(sed -n 's/^gate=//p' "$ROOT/linuxBuild/build/.gate-passed" 2>/dev/null | head -1)
+	{
+		echo "head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
+		echo "bin=$(sha256sum "$ROOT/linuxBuild/build/alif" 2>/dev/null | cut -d' ' -f1)"
+		echo "gate=${_prev_gate:-unknown}"
+		echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+	} > "$ROOT/linuxBuild/build/.gate-passed" 2>/dev/null || true
 fi
 
 # ---------------------------------------------------------------------------
@@ -470,10 +538,11 @@ if [ "$DIST" = "1" ]; then
 	BIN_A="$ROOT/linuxBuild/build/alif"
 	[ -x "$BIN_A" ] || { echo "FATAL: لا $BIN_A - ابنِ أولًا" >&2; exit 1; }
 	HEAD_SHA=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo "")
-	GATE_SHA=$(cat "$ROOT/linuxBuild/build/.gate-passed" 2>/dev/null || echo "")
-	if [ -z "$HEAD_SHA" ] || [ "$HEAD_SHA" != "$GATE_SHA" ]; then
-		echo "REFUSED: البوابة ما مرّتش على رأس الشجرة ده - ما يطلعش أرشيف من شجرة حراسها حمرا" >&2
-		echo "  HEAD=$HEAD_SHA · علامة البوابة=${GATE_SHA:-<مفيش>} · شغّل build-release.sh --stage=all أولًا" >&2
+	if ! gate_marker_ok; then
+		echo "REFUSED: البوابة ما مرّتش على رأس الشجرة ده، أو الثنائي اتغيّر بعد البوابة - ما يطلعش أرشيف من شجرة حراسها حمرا" >&2
+		echo "  HEAD=$HEAD_SHA · العلامة: $(tr '\n' ' ' < "$ROOT/linuxBuild/build/.gate-passed" 2>/dev/null || echo '<مفيش>')" >&2
+		echo "  الثنائي الحالي: $(sha256sum "$ROOT/linuxBuild/build/alif" 2>/dev/null | cut -d' ' -f1)" >&2
+		echo "  شغّل: build-release.sh --stage=all ثم scripts/run-tests.sh (التشغيل الكامل الناجح بيكتب العلامة)" >&2
 		exit 2
 	fi
 	SHORT=$(printf '%s' "$HEAD_SHA" | cut -c1-7)
