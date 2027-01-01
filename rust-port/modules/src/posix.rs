@@ -458,5 +458,17 @@ pub unsafe extern "C" fn alifRustPosix_exec(module: P) -> i32 {
     if alifRustC_posixModuleAddConstants(module) != 0 {
         return -1;
     }
+    // نوع `نتيجة_الحالة` على الوحدة نفسها. مسار رست كان يضبط حالة الوحدة فقط
+    // بلا تسجيل الصفة، فكانت `نظام_التشغيل.نتيجة_الحالة` مفقودة في البورت
+    // وموجودة في المرجع. النوع نفسه يُنشأ من الوصف الذي يستخدمه ++C.
+    let stat_type2 = alifRustC_posixStatResultType();
+    if stat_type2.is_null() {
+        return -1;
+    }
+    alifRustC_posixStateSetStatType(module, stat_type2);
+    let cname = std::ffi::CString::new("نتيجة_الحالة").unwrap();
+    if alifRustC_moduleAddObjectRef(module, cname.as_ptr(), stat_type2) < 0 {
+        return -1;
+    }
     0
 }

@@ -267,6 +267,7 @@ extern "C" {
     pub fn alifRustC_posixStateSetBillion(module: P, billion: P);
     pub fn alifRustC_posixStateBillion(module: P) -> P;
     pub fn alifRustC_posixModuleAddConstants(module: P) -> i32;
+    pub fn alifRustC_moduleAddObjectRef(module: P, name: *const c_char, obj: P) -> i32;
     pub fn alifRustC_bytesFromStringAndSize(s: *const c_char, len: i64) -> P;
     pub fn alifRustC_uStrDecodeFSDefault(s: *const c_char) -> P;
     pub fn alifRustC_uStrDecodeFSDefaultSize(s: *const c_char, len: i64) -> P;
