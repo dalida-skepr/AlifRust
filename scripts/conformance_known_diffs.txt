@@ -70,3 +70,6 @@ dict07_keys_iterable  deliberate  gap  # DELIBERATE DIVERGENCE: keys view iterat
 93_file_missing  deliberate  gap  # DELIBERATE DIVERGENCE: ENOENT raises خطأ_ملف_غير_موجود (FileNotFoundError) instead of the reference's bare خطأ_نظام_تشغيل, so `خلل خطأ_ملف_غير_موجود` can catch a missing file. .expected is the port's output.
 errno08_contents_enoent  deliberate  gap  # DELIBERATE DIVERGENCE: ENOENT raises خطأ_ملف_غير_موجود instead of خطأ_نظام_تشغيل. .expected is the port's output.
 objio33_open_paths  deliberate  gap  # DELIBERATE DIVERGENCE: ENOENT raises خطأ_ملف_غير_موجود instead of خطأ_نظام_تشغيل. .expected is the port's output.
+93_file_missing  deliberate  gap  # DELIBERATE DIVERGENCE: ENOENT raises خطأ_ملف_غير_موجود (FileNotFoundError) instead of the reference's bare خطأ_نظام_تشغيل, so `خلل خطأ_ملف_غير_موجود` can catch a missing file. .expected is the port's output.
+errno08_contents_enoent  deliberate  gap  # DELIBERATE DIVERGENCE: ENOENT raises خطأ_ملف_غير_موجود instead of خطأ_نظام_تشغيل. .expected is the port's output.
+objio33_open_paths  deliberate  gap  # DELIBERATE DIVERGENCE: ENOENT raises خطأ_ملف_غير_موجود instead of خطأ_نظام_تشغيل. .expected is the port's output.
