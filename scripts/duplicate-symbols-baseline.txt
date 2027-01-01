@@ -1,5 +1,4 @@
 alifRustC_boolFromLong linuxBuild/build/UStrObject_rustc.o,linuxBuild/build/obj/AlifCore/Objects/UStrObject.o,rust-port/ustr/bridges.o
-alifRustC_bytesSize rust-port/modules/posix_def.o,rust-port/ustr/bridges.o
 alifRustC_eval_binaryOpTable linuxBuild/build/AlifEval_rustc.o,linuxBuild/build/obj/AlifCore/Objects/AlifEval.o
 alifRustC_eval_doRaise linuxBuild/build/AlifEval_rustc.o,linuxBuild/build/obj/AlifCore/Objects/AlifEval.o
 alifRustC_eval_exceptionHandler linuxBuild/build/AlifEval_rustc.o,linuxBuild/build/obj/AlifCore/Objects/AlifEval.o
