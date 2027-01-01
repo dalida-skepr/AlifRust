@@ -1144,3 +1144,13 @@ extern "C" {
 	}
 	AlifIntT alifRustC_objects_isXDigit(AlifIntT _ch) { return ALIF_ISXDIGIT(_ch) ? 1 : 0; }
 }
+
+// ---- tuple iterator: allocation stays here, the wiring moves to Rust ----------
+extern "C" {
+	void alifRustC_objects_tupleIterSet(AlifObject* _it, AlifSizeT _index, AlifObject* _seq) {
+		AlifTupleIterObject* it = (AlifTupleIterObject*)_it;
+		it->index = _index;
+		it->seq = (AlifTupleObject*)_seq;
+	}
+	void alifRustC_objects_gcTrack(AlifObject* _o) { ALIFOBJECT_GC_TRACK(_o); }
+}

@@ -4330,3 +4330,30 @@ pub unsafe extern "C" fn _alifBytes_resize(
     alifRustC_objects_bytesSetHash(*pv, -1);
     0
 }
+
+// ---- tuple_iter -----------------------------------------------------------------
+//
+// The iterator object is allocated and its fields are set through bridges, so its
+// layout stays in C++. The new reference on the tuple is taken here, and the object is
+// tracked only after both fields are in place.
+
+extern "C" {
+    fn alifRustC_objects_tupleIterNew() -> *mut c_void;
+    fn alifRustC_objects_tupleIterSet(it: *mut c_void, index: AlifSizeT, seq: *mut c_void);
+    fn alifRustC_objects_gcTrack(o: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_tupleIter(seq: *mut c_void) -> *mut c_void {
+    if alifRustC_objects_isExactTupleOrSub(seq) == 0 {
+        return core::ptr::null_mut();
+    }
+    let it = alifRustC_objects_tupleIterNew();
+    if it.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_incref(seq);
+    alifRustC_objects_tupleIterSet(it, 0, seq);
+    alifRustC_objects_gcTrack(it);
+    it
+}

@@ -17,6 +17,7 @@
 // untracked object with stale slots.
 extern "C" {
 	AlifHashT alifRustObjects_tupleHash(AlifObject*);
+	AlifObject* alifRustObjects_tupleIter(AlifObject*);
 	AlifObject* alifRustObjects_tupleConcat(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_tupleAlloc(AlifSizeT);
 	AlifObject* alifRustObjects_tupleEmpty();
@@ -277,7 +278,7 @@ AlifTypeObject _alifTupleType_ = { // 865
 	.flags = ALIF_TPFLAGS_DEFAULT | ALIF_TPFLAGS_HAVE_GC |
 		ALIF_TPFLAGS_BASETYPE | ALIF_TPFLAGS_TUPLE_SUBCLASS |
 		_ALIF_TPFLAGS_MATCH_SELF | ALIF_TPFLAGS_SEQUENCE,
-	.iter = tuple_iter,
+	.iter = (GetIterFunc)alifRustObjects_tupleIter, // رست: الجسم ++C محذوف
 	.methods = _tupleMethods_,
 	.new_ = tuple_new,
 	.free = alifObject_gcDel,
@@ -387,21 +388,7 @@ AlifTypeObject _alifTupleIterType_ = { // 1076
 
 
 
-static AlifObject* tuple_iter(AlifObject* _seq) { // 1109
-	AlifTupleIterObject* it{};
 
-	if (!ALIFTUPLE_CHECK(_seq)) {
-		//ALIFERR_BADINTERNALCALL();
-		return nullptr;
-	}
-	it = ALIFOBJECT_GC_NEW(AlifTupleIterObject, &_alifTupleIterType_);
-	if (it == nullptr)
-		return nullptr;
-	it->index = 0;
-	it->seq = (AlifTupleObject*)ALIF_NEWREF(_seq);
-	ALIFOBJECT_GC_TRACK(it);
-	return (AlifObject*)it;
-}
 
 
 
@@ -409,4 +396,9 @@ static AlifObject* tuple_iter(AlifObject* _seq) { // 1109
 static inline AlifIntT maybe_freeListPush(AlifTupleObject* _op) {
 	// شوّاظ إلى alifRustObjects_tupleFreeListPush (رست).
 	return alifRustObjects_tupleFreeListPush((AlifObject*)_op);
+}
+
+// The iterator type is static in this object, so its allocation lives here too.
+extern "C" AlifObject* alifRustC_objects_tupleIterNew() {
+	return (AlifObject*)ALIFOBJECT_GC_NEW(AlifTupleIterObject, &_alifTupleIterType_);
 }
