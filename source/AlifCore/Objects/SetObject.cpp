@@ -34,6 +34,7 @@ extern "C" {
 	AlifIntT alifRustObjects_setMergeLockHeld(AlifObject*, AlifObject*);
 	AlifIntT alifRustObjects_setUpdateDictLockHeld(AlifObject*, AlifObject*);
 	AlifIntT alifRustObjects_setUpdateIterableLockHeld(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_setIterNext(AlifObject*);
 }
 
 
@@ -262,45 +263,6 @@ static void setIter_dealloc(AlifObject* _self) { // 786
 }
 
 
-static AlifObject* setIter_iterNext(AlifObject* _self) { // 839
-	SetIterObject* si = (SetIterObject*)_self;
-	AlifObject* key = nullptr;
-	AlifSizeT i{}, mask{};
-	SetEntry* entry{};
-	AlifSetObject* so = si->set;
-
-	if (so == nullptr)
-		return nullptr;
-
-	AlifSizeT soUsed = alifAtomic_loadSize(&so->used);
-	AlifSizeT siUsed = alifAtomic_loadSize(&si->used);
-	if (siUsed != soUsed) {
-		alifErr_setString(_alifExcRuntimeError_,
-			"تم تغيير حجم المميزة اثناء التكرار");
-		si->used = -1;
-		return nullptr;
-	}
-
-	ALIF_BEGIN_CRITICAL_SECTION(so);
-	i = si->pos;
-	entry = so->table;
-	mask = so->mask;
-	while (i <= mask and (entry[i].key == nullptr or entry[i].key == DUMMY)) {
-		i++;
-	}
-	if (i <= mask) {
-		key = ALIF_NEWREF(entry[i].key);
-	}
-	ALIF_END_CRITICAL_SECTION();
-	si->pos = i + 1;
-	if (key == nullptr) {
-		si->set = nullptr;
-		ALIF_DECREF(so);
-		return nullptr;
-	}
-	si->len--;
-	return key;
-}
 
 AlifTypeObject _alifSetIterType_ = { // 881
 	.objBase = ALIFVAROBJECT_HEAD_INIT(&_alifTypeType_, 0),
@@ -325,7 +287,7 @@ AlifTypeObject _alifSetIterType_ = { // 881
 	.richCompare = 0,
 	.weakListOffset = 0,
 	.iter = alifObject_selfIter,
-	.iterNext = setIter_iterNext,
+	.iterNext = (IterNextFunc)alifRustObjects_setIterNext, // رست: الجسم ++C محذوف
 };
 
 
@@ -769,4 +731,26 @@ AlifObject _dummyStruct_ = ALIFOBJECT_HEAD_INIT(&_alifSetDummyType_); // 2766
 // الجسر الوحيد إلى set_tableResize من رست: التحجيم نفسه يبقى حيث تخطيط الجدول.
 extern "C" AlifIntT _alifSet_resizeForRust(AlifSetObject* _so, AlifSizeT _minUsed) {
 	return set_tableResize(_so, _minUsed);
+}
+
+// جسور مكرّر المجموعة: تخطيط SetIterObject والقسم الحرج يبقيان هنا.
+extern "C" {
+	AlifObject* alifRustC_objects_setIterGetSet(AlifObject* _si) { return (AlifObject*)((SetIterObject*)_si)->set; }
+	void alifRustC_objects_setIterSetSet(AlifObject* _si, AlifObject* _so) { ((SetIterObject*)_si)->set = (AlifSetObject*)_so; }
+	AlifSizeT alifRustC_objects_setIterGetUsed(AlifObject* _si) { return alifAtomic_loadSize(&((SetIterObject*)_si)->used); }
+	void alifRustC_objects_setIterSetUsed(AlifObject* _si, AlifSizeT _v) { ((SetIterObject*)_si)->used = _v; }
+	AlifSizeT alifRustC_objects_setIterGetPos(AlifObject* _si) { return ((SetIterObject*)_si)->pos; }
+	void alifRustC_objects_setIterSetPos(AlifObject* _si, AlifSizeT _v) { ((SetIterObject*)_si)->pos = _v; }
+	AlifSizeT alifRustC_objects_setIterGetLen(AlifObject* _si) { return ((SetIterObject*)_si)->len; }
+	void alifRustC_objects_setIterSetLen(AlifObject* _si, AlifSizeT _v) { ((SetIterObject*)_si)->len = _v; }
+	void alifRustC_objects_setIterChangedError() {
+		alifErr_setString(_alifExcRuntimeError_, "تم تغيير حجم المميزة اثناء التكرار");
+	}
+	// القسم الحرج: التخزين من المتصل، فلا تخصيص ولا تسريب عند الفشل.
+	void alifRustC_objects_setLockBegin(void* _storage, AlifObject* _o) {
+		alifCriticalSection_begin((AlifCriticalSection*)_storage, _o);
+	}
+	void alifRustC_objects_setLockEnd(void* _storage) {
+		alifCriticalSection_end((AlifCriticalSection*)_storage);
+	}
 }

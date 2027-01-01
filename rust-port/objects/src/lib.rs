@@ -4357,3 +4357,68 @@ pub unsafe extern "C" fn alifRustObjects_tupleIter(seq: *mut c_void) -> *mut c_v
     alifRustC_objects_gcTrack(it);
     it
 }
+
+extern "C" {
+    fn alifRustC_objects_setIterGetSet(si: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setIterSetSet(si: *mut c_void, so: *mut c_void);
+    fn alifRustC_objects_setIterGetUsed(si: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setIterSetUsed(si: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_setIterGetPos(si: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setIterSetPos(si: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_setIterGetLen(si: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_setIterSetLen(si: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_setIterChangedError();
+    fn alifRustC_objects_setLockBegin(storage: *mut c_void, o: *mut c_void);
+    fn alifRustC_objects_setLockEnd(storage: *mut c_void);
+}
+
+/// The scan runs under the set's own critical section, the same span as the C++ body:
+/// the lock is taken before the table and mask are read and released after the key is
+/// new-referenced, so a concurrent mutation cannot move the table under the scan.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setIterNext(self_: *mut c_void) -> *mut c_void {
+    let so = alifRustC_objects_setIterGetSet(self_);
+    if so.is_null() {
+        return core::ptr::null_mut();
+    }
+    let soUsed = alifRustC_objects_setUsed(so);
+    let siUsed = alifRustC_objects_setIterGetUsed(self_);
+    if siUsed != soUsed {
+        alifRustC_objects_setIterChangedError();
+        alifRustC_objects_setIterSetUsed(self_, -1);
+        return core::ptr::null_mut();
+    }
+
+    let mut cs = [0usize; 2];
+    let csPtr = cs.as_mut_ptr() as *mut c_void;
+    alifRustC_objects_setLockBegin(csPtr, so);
+    let mut i = alifRustC_objects_setIterGetPos(self_);
+    let table = alifRustC_objects_setTable(so);
+    let mask = alifRustC_objects_setMask(so) as AlifSizeT;
+    let dummy = alifRustC_objects_setDummy();
+    while i <= mask {
+        let key = alifRustC_objects_setEntryKey(alifRustC_objects_setEntry(table, i as usize));
+        if !key.is_null() && key != dummy {
+            break;
+        }
+        i += 1;
+    }
+    let key = if i <= mask {
+        alifRustC_objects_newref(alifRustC_objects_setEntryKey(alifRustC_objects_setEntry(
+            table,
+            i as usize,
+        )))
+    } else {
+        core::ptr::null_mut()
+    };
+    alifRustC_objects_setLockEnd(csPtr);
+
+    alifRustC_objects_setIterSetPos(self_, i + 1);
+    if key.is_null() {
+        alifRustC_objects_setIterSetSet(self_, core::ptr::null_mut());
+        alifRustC_objects_decref(so);
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_setIterSetLen(self_, alifRustC_objects_setIterGetLen(self_) - 1);
+    key
+}
