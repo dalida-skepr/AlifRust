@@ -905,32 +905,50 @@ static AlifIntT codegen_applyDecorators(AlifCompiler* _c, ASDLExprSeq* decos) {
 
 
 
-static AlifIntT codegen_kwOnlyDefaults(AlifCompiler* _c, Location _loc,
-	ASDLArgSeq* _kwOnlyArgs, ASDLExprSeq* _kwDefaults) {
+// رست: جسم `codegen_kwOnlyDefaults` في rust-port/compiler/src/codegen_kwdefaults.rs.
+//
+// الأغلفة هنا لأن `codegen_visitExpr` و`codegen_addOpI` و`codegen_addOpLoadConstNew`
+// داخليون في وحدة التصريف دي. مفيش فيها فرع: قراءة عنصر، أو تشويه اسم، أو إصدار أمر.
+// العدّ وقرار بناء القاموس في رست. `Location` بتعدّي كمقبض وما بتتقاس في رست.
+extern "C" {
+AlifIntT alifRustCodegen_kwOnlyDefaults(AlifCompiler*, Location*, ASDLArgSeq*, ASDLExprSeq*);
 
-	AlifIntT defaultCount = 0;
-	for (AlifIntT i = 0; i < ASDL_SEQ_LEN(_kwOnlyArgs); i++) {
-		ArgTy arg = ASDL_SEQ_GET(_kwOnlyArgs, i);
-		ExprTy default_ = ASDL_SEQ_GET(_kwDefaults, i);
-		if (default_) {
-			defaultCount++;
-			AlifObject* mangled = _alifCompiler_maybeMangle(_c, arg->arg);
-			if (!mangled) {
-				return -1;
-			}
-			ADDOP_LOAD_CONST_NEW(_c, _loc, mangled);
-			VISIT(_c, Expr, default_);
-		}
-	}
-	if (defaultCount) {
-		ADDOP_I(_c, _loc, BUILD_MAP, defaultCount);
-		return 1;
-	}
-	else {
-		return 0;
-	}
+AlifSizeT alifRustC_codegen_kwArgsLen(ASDLArgSeq* _seq) {
+	return ASDL_SEQ_LEN(_seq);
 }
 
+AlifObject* alifRustC_codegen_kwArgName(ASDLArgSeq* _seq, AlifSizeT _i) {
+	return ASDL_SEQ_GET(_seq, _i)->arg;
+}
+
+ExprTy alifRustC_codegen_kwDefaultAt(ASDLExprSeq* _seq, AlifSizeT _i) {
+	return (ExprTy)ASDL_SEQ_GET(_seq, _i);
+}
+
+AlifObject* alifRustC_codegen_kwMangle(AlifCompiler* _c, AlifObject* _name) {
+	return _alifCompiler_maybeMangle(_c, _name);
+}
+
+AlifIntT alifRustC_codegen_kwLoadConstNew(AlifCompiler* _c, Location* _loc, AlifObject* _o) {
+	// الماكرو بيملك المرجع (بيحرّره في الحالتين) وبيخرج بـERROR لو الإصدار فشل.
+	ADDOP_LOAD_CONST_NEW(_c, *_loc, _o);
+	return SUCCESS;
+}
+
+AlifIntT alifRustC_codegen_kwVisit(AlifCompiler* _c, ExprTy _e) {
+	return codegen_visitExpr(_c, _e);
+}
+
+AlifIntT alifRustC_codegen_kwBuildMap(AlifCompiler* _c, Location* _loc, AlifIntT _count) {
+	return codegen_addOpI(INSTR_SEQUENCE(_c), BUILD_MAP, _count, *_loc);
+}
+}
+
+
+static AlifIntT codegen_kwOnlyDefaults(AlifCompiler* _c, Location _loc,
+	ASDLArgSeq* _kwOnlyArgs, ASDLExprSeq* _kwDefaults) {
+	return alifRustCodegen_kwOnlyDefaults(_c, &_loc, _kwOnlyArgs, _kwDefaults);
+}
 
 
 
