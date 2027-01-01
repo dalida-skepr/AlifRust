@@ -308,15 +308,18 @@ fi
 # أرشيفات رست: الحكم لـcargo لا للوقت. مقارنة mtime بتغلط بعد إعادة تحميل الصندوق
 # (المصادر ترجع بتوقيت أحدث من أرشيف سليم)، وcargo عنده الهاشات وdep-info.
 # كلفته ~٢٥ ثانية للـ١٢ كرْتة، فهو في المرحلة ٤ وحدها لا في المسار السريع.
+ARCHIVES_UNMEASURED=0
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "4" ]; then
-	rc=0
-	sh "$ROOT/scripts/check-stale-objects.sh" --rust-archives || rc=$?
-	if [ $rc -eq 2 ]; then
-		echo "warning: أرشيفات رست لم تُقس (--offline غير متاح أو لا cargo) - ليس PASS" >&2
-	elif [ $rc -ne 0 ]; then
-		echo "FATAL: أرشيف رست أقدم من كوده - أعد البناء قبل القياس" >&2
-		exit 1
-	fi
+rc=0
+sh "$ROOT/scripts/check-stale-objects.sh" --rust-archives || rc=$?
+if [ $rc -eq 2 ]; then
+echo "warning: أرشيفات رست لم تُقس (لا cargo، أو --offline غير متاح، أو كرْتة احتاجت تصريفًا وقت القياس) - ليس PASS" >&2
+# الثنائي لم يُقارن بأرشيفه، فلا يُلام عليه أدناه.
+ARCHIVES_UNMEASURED=1
+elif [ $rc -ne 0 ]; then
+echo "FATAL: أرشيف رست لم يُبنَ قبل القياس - أعد build-release.sh من أوله" >&2
+exit 1
+fi
 fi
 
 # إغلاق الربط: كل رمز تطلبه أرشيفات رست يجب أن يكون معرَّفًا داخل ربط هدفه.
@@ -351,7 +354,14 @@ if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ ! -x "$BIN_A" ]; then
 	echo "FATAL: $BIN_A غير موجود - بناء مقطوع (rm -f في أوله ثم انقطاع)" >&2
 	exit 1
 fi
-NEWEST_A=$(ls -t "$ROOT"/rust-port/*/target/release/*.a 2>/dev/null | head -1 || true)
+# الأرشيفات **المربوطة** فقط: `rust-port/all` و`rust-port/lexer` أرشيفهما لا يظهر في
+# `linuxBuild/Makefile.in`، فمقارنة الثنائي بهما تقول «ربط قديم» على ربط سليم.
+NEWEST_A=""
+for _a in "$ROOT"/rust-port/*/target/release/*.a; do
+	[ -f "$_a" ] || continue
+	grep -q -- "$(basename "$_a")" "$ROOT/linuxBuild/Makefile.in" || continue
+	if [ -z "$NEWEST_A" ] || [ "$_a" -nt "$NEWEST_A" ]; then NEWEST_A="$_a"; fi
+done
 # الحارس لازم يتكلم: حارس بصفر إخراج لا يُعرف أشتغل أم لا، وقد كان معطّلًا فعلًا
 # هنا (مسار نسبي بعد cd). سطر واحد يثبت أنه قارن.
 if [ -z "${NEWEST_A:-}" ]; then
@@ -359,7 +369,7 @@ if [ -z "${NEWEST_A:-}" ]; then
 else
 	echo "build-release: guard - binary $(stat -c %s "$BIN_A" 2>/dev/null || echo 0) bytes, newest archive $NEWEST_A ($(stat -c %s "$NEWEST_A" 2>/dev/null || echo 0) bytes)"
 fi
-if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ -n "${NEWEST_A:-}" ] && [ "$BIN_A" -ot "$NEWEST_A" ]; then
+if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ "$ARCHIVES_UNMEASURED" -eq 0 ] && [ -n "${NEWEST_A:-}" ] && [ "$BIN_A" -ot "$NEWEST_A" ]; then
 	echo "FATAL: $BIN_A أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2
 	exit 1
 fi

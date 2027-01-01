@@ -97,51 +97,21 @@ done
 # الكلفة ~٢٥ ثانية للـ١٢ كرْتة، فهو **ليس في المسار السريع**: يُطلب بـ`--rust-archives`
 # من المرحلة ٤ وحدها. وبدونه لا يُدّعى شيء عن الأرشيفات.
 if [ "${1:-}" = "--rust-archives" ]; then
-	sh "$(dirname -- "$0")/build-in-progress.sh" || exit 2
-	if ! command -v cargo >/dev/null 2>&1; then
-		echo "stale-objects: cargo غير موجود - أرشيفات رست لم تُقس" >&2
-		exit 2
-	fi
-	crates=$(find rust-port -maxdepth 2 -name Cargo.toml -printf '%h\n' 2>/dev/null | sort)
-	rebuilt=0
-	checked=0
-	for c in $crates; do
-		[ -d "$c/target/release" ] || continue
-		checked=$((checked+1))
-		compared=$((compared+1))   # أرشيف مقيس يُحسب، فلا يُقرأ «صفر مقيس» OK ولا العكس
-		before=$(sha256sum "$c"/target/release/lib*.a 2>/dev/null | sha256sum | cut -d' ' -f1)
-		out=$( cd "$c" && cargo build --release --offline 2>&1 )
-		rc=$?
-		if [ $rc -ne 0 ]; then
-			case "$out" in
-				*"attempting to make an HTTP request"*|*"no matching package"*|*"failed to download"*|*"unable to update"*)
-					echo "stale-objects: $c — --offline غير متاح في هذه الشجرة (لا vendor). أرشيفات رست لم تُقس." >&2
-					exit 2 ;;
-			esac
-			echo "stale-objects: FAIL $c — cargo build فشل:" >&2
-			printf '%s\n' "$out" | tail -5 >&2
-			stale=$((stale+1))
-			continue
-		fi
-		if printf '%s\n' "$out" | grep -q '^ *Compiling '; then
-			# الحكم على **محتوى** الأرشيف لا على إعادة التصريف: cargo قد يعيد التصريف
-			# وينتج نفس الأرشيف، وهذا ليس تقادمًا - هو مطابقة. والفشل فقط لما البصمة تتغيّر.
-			after=$(sha256sum "$c"/target/release/lib*.a 2>/dev/null | sha256sum | cut -d' ' -f1)
-			if [ "$before" != "$after" ]; then
-				echo "stale-objects: $c كان متقادمًا فعلًا - أعدت بناءه الآن، البصمة $before → $after" >&2
-				rebuilt=$((rebuilt+1))
-			else
-				echo "stale-objects: $c أُعيد تصريفه والبصمة لم تتغيّر ($after) - الأرشيف يطابق المصدر، ليس متقادمًا"
-			fi
-		fi
-	done
-	if [ "$rebuilt" -gt 0 ]; then
-		echo "stale-objects: $rebuilt كرْتًا من $checked كان متقادمًا فعلًا وأُعيد بناؤه — البصمة اتغيّرت، أعد تشغيل البوابة على البناء الجديد" >&2
-		stale=$((stale+rebuilt))
-	fi
-	if [ "$checked" -eq 0 ]; then
-		echo "stale-objects: لا أرشيف رست في الشجرة - أرشيفات رست لم تُقس" >&2
-	fi
+	sh "$ROOT/scripts/build-in-progress.sh" || exit 2
+	# القياس لا يبني. كان هذا الفرع يبني **كل** كرْتة لها Cargo.toml (١٣)، وفيهم
+	# `rust-port/all` و`rust-port/lexer` وأرشيفهما لا يظهر في `linuxBuild/Makefile.in`؛
+	# فكان يبني أرشيفًا لا يدخل الثنائي، ووقته يصبح أحدث من `freezemodule`، فيفشل حارس
+	# التجميد؛ وبعد الربط يجد أرشيفًا أحدث من الثنائي فيأمر بإعادة البناء - حلقة.
+	# البناء في `scripts/rust-archives.sh` من مرحلة البناء (الميكفايل يبني RUST_ALL_DEPS
+	# قبل freeze_release). هنا سؤال واحد: هل بقيت كرْتة مربوطة تحتاج تصريفًا؟
+	# نعم ⇒ الثنائي سابق لأرشيفه، والجواب «لم يُقس» (2) لا «أعد البناء» (1).
+	rc=0
+	sh "$ROOT/scripts/rust-archives.sh" --check || rc=$?
+	case $rc in
+		0) compared=$((compared+1)) ;;
+		2) echo "stale-objects: أرشيفات رست لم تُقس (لا cargo أو --offline غير متاح)" >&2; exit 2 ;;
+		*) echo "stale-objects: البناء لم يكتمل قبل القياس - كرْتة مربوطة احتاجت تصريفًا بعد الربط؛ شغّل build-release.sh من أوله" >&2; exit 2 ;;
+	esac
 fi
 
 # كائنات مولَّدة: `X_rustc.o` نسخة من `X.o` بعد `objcopy --redefine-sym`، فلا `.cpp`

@@ -19,6 +19,22 @@ INC="-I $SRC/Alif
  -I $SRC/Modules/_io/clinic"
 CXX="${CXX:-c++}"
 
+# cargo قد لا يكون على PATH بعد إعادة تشغيل البيئة، فيموت البناء عند أول `cargo build`
+# بـ"command not found" - فشل يبدو كفشل شيفرة وليس فشل بيئة. نفس الكتلة في
+# build-release.sh:9-21، ومكانها هنا قبل أول نداء (سطر cargo الأول أدناه).
+if ! command -v cargo >/dev/null 2>&1; then
+	export PATH="$HOME/.cargo/bin:$PATH"
+	if [ -d /workspace/toolchain/cargo/bin ]; then
+		export RUSTUP_HOME="${RUSTUP_HOME:-/workspace/toolchain/rustup}"
+		export CARGO_HOME="${CARGO_HOME:-/workspace/toolchain/cargo}"
+		export PATH="/workspace/toolchain/cargo/bin:$PATH"
+	fi
+fi
+if ! command -v cargo >/dev/null 2>&1; then
+	echo "FATAL: cargo غير موجود على PATH - هذه مشكلة بيئة لا شيفرة" >&2
+	exit 1
+fi
+
 echo "== bridges (C++ side)"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/abiport/shim.cpp"   -o "$HERE/abiport/shim.o"
 $CXX -std=c++20 -O2 -w $INC -c "$HERE/parser/bridges.cpp" -o "$HERE/parser/bridges.o"
