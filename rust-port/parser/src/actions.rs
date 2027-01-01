@@ -282,3 +282,45 @@ pub unsafe extern "C" fn alifRustParser_getExprName(e: *mut c_void) -> *const u8
         }
     }
 }
+
+// ---------------------------------------------------------------- seqFlatten
+
+/// `alifParserEngine_seqFlatten` + `getFlattenedSeq_size` (`ActionHelpers.cpp:38,47`):
+/// تسطيح تسلسل من التسلسلات في تسلسل واحد. الباب من اللغة: `statements_rule`
+/// (`AlifParser.cpp:15148`) - أي كتلة عبارات في أي برنامج.
+///
+/// الإثبات (prs-08): عدّاد الـ«صفر» - 47,853 نداءً على الكوربس انتقلت من ++C إلى رست.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_seqFlatten(p: *mut AlifParser, seqs: *mut c_void) -> *mut c_void {
+    let outer = seqs as *const AsdlExprSeq;
+    let outerLen = if seqs.is_null() { 0 } else { (*outer).size };
+    let mut total = 0i64;
+    let mut i = 0i64;
+    while i < outerLen {
+        let inner = *(*outer).elements.add(i as usize) as *const AsdlExprSeq;
+        if !inner.is_null() {
+            total += (*inner).size;
+        }
+        i += 1;
+    }
+    let flat = alifRustP_newGenericSeq(total, (*p).astMem);
+    if flat.is_null() {
+        return core::ptr::null_mut();
+    }
+    let dst = &mut (*(flat as *mut AsdlExprSeq)).typed as *mut [*mut c_void; 1] as *mut *mut c_void;
+    let mut k = 0usize;
+    i = 0;
+    while i < outerLen {
+        let inner = *(*outer).elements.add(i as usize) as *const AsdlExprSeq;
+        if !inner.is_null() {
+            let mut j = 0i64;
+            while j < (*inner).size {
+                *dst.add(k) = *(*inner).elements.add(j as usize);
+                k += 1;
+                j += 1;
+            }
+        }
+        i += 1;
+    }
+    flat
+}

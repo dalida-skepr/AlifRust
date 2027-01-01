@@ -35,30 +35,12 @@ ASDLSeq* alifParserEngine_seqInsertInFront(AlifParser* _p,
 	return newSeq;
 }
 
-static AlifSizeT getFlattenedSeq_size(ASDLSeq* _seqs) { // 69
-	AlifSizeT size = 0;
-	for (AlifSizeT i = 0, l = ASDL_SEQ_LEN(_seqs); i < l; i++) {
-		ASDLSeq* innerSeq = (ASDLSeq*)ASDL_SEQ_GETUNTYPED(_seqs, i);
-		size += ASDL_SEQ_LEN(innerSeq);
-	}
-	return size;
-}
+// الجسمان في رست (`alifRustParser_seqFlatten`، `rust-port/parser/src/actions.rs`). حُذفا في prs-08.
+// الباب: `statements_rule` في `AlifParser.cpp:15148` - كل كتلة عبارات.
+extern "C" void* alifRustParser_seqFlatten(AlifParser*, void*);
 
 ASDLSeq* alifParserEngine_seqFlatten(AlifParser* _p, ASDLSeq* _seqs) { // 81
-	AlifSizeT flatSeqSize = getFlattenedSeq_size(_seqs);
-
-	ASDLSeq* flattenedSeq = (ASDLSeq*)alifNew_genericSeq(flatSeqSize, _p->astMem);
-	if (!flattenedSeq) return nullptr;
-
-	AlifIntT flatSeqIndex = 0;
-	for (AlifSizeT i = 0, l = ASDL_SEQ_LEN(_seqs); i < l; i++) {
-		ASDLSeq* innerSeq = (ASDLSeq*)ASDL_SEQ_GETUNTYPED(_seqs, i);
-		for (AlifSizeT j = 0, li = ASDL_SEQ_LEN(innerSeq); j < li; j++) {
-			ASDL_SEQ_SETUNTYPED(flattenedSeq, flatSeqIndex++, ASDL_SEQ_GETUNTYPED(innerSeq, j));
-		}
-	}
-
-	return flattenedSeq;
+	return (ASDLSeq*)alifRustParser_seqFlatten(_p, (void*)_seqs);
 }
 
 // Creates a new name like first_name.second_name
