@@ -25,6 +25,8 @@ objerr06_compile_entry_paths  deliberate  decision  # بعد نقل رفع ال�
 195_exception_group_star  deliberate  gap  # CALL_INTRINSIC_2 (52) غير موجود في مفتاح ++C إطلاقًا: المرجع يسقط بـSIGSEGV على `خلل*`. المشحَن ينقله في rust-port/eval/bridges.cpp (دلالة قرار نقل: الباقي غير المعالَج يُلفّ في مجموعة جديدة). .expected هو خرج المشحَن.
 objexc_egprep01_remainder  deliberate  gap  # نفس السبب على مسارين: باقٍ يُعاد رفعه مجموعةً، ومعالج يطابق فلا باقٍ. المرجع SIGSEGV. .expected هو خرج المشحَن.
 opc85_class_in_function  deliberate  gap  # LOAD_FROM_DICT_OR_DEREF (85): البورت يبحث في التخطيط ثم يسقط إلى الخلية فيطبع نوع العدد، والمرجع يترك قاموس الصنف نفسه فيطبع <صنف 'فهرس'>. عيب في المرجع (§٤٢ في عيوب-الـ-C++-الأصلية.md)، والشاهد كان مكتوبًا بلا سطر هنا فظهر فرقًا غير مصرَّح به في conformance.sh. .expected هو خرج المشحَن.
+objexc_egprep02_two_handlers  deliberate  gap  # CALL_INTRINSIC_2 (52): معالجان، الثاني يطابق فلا باقٍ. المرجع SIGSEGV. .expected خرج المشحَن.
+objexc_egprep03_handler_raises  deliberate  gap  # CALL_INTRINSIC_2 (52): استثناء من داخل معالج except* يُعاد رفعه مجموعةً. المرجع SIGSEGV. .expected خرج المشحَن.
 t99_hang_big_power deliberate  hang  # hang: ب = 12345678901234567; اطبع(ب ^ 1099511627776) never finishes on either build (rc=124 at 120s). The .expected holds only the line printed before the call, by design.
 #
 # مراجعة 2026-12-31: أسطر MAP_ADD الأربعة تصف عيبًا في المرجع (لا كتلة عنده)، لا عيبًا
