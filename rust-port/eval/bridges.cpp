@@ -1003,6 +1003,64 @@ extern "C" void* alifRustC_eval_intrinsic1(AlifThread* _thread, int _oparg, void
 	return (void*)_alifIntrinsicsUnaryFunctions_[_oparg].func(_thread, (AlifObject*)_value);
 }
 
+// CALL_INTRINSIC_2 (52): المرجع لا يعرف الأمر إطلاقًا - لا كتلة TARGET له في مفتاح
+// ++C ولا جدول دوال ثنائية (كل عناصره معلَّقة)، فالبرنامج الذي يستخدم `خلل*` يسقط
+// هناك بـSIGSEGV. فالدلالة هنا قرار نقل لا مطابقة: نُبقي كل عنصر غير معالَج من
+// قائمة المعالجات (كل عنصر إما عدم أو مجموعة بالباقي)، نفكّ مستوى واحدًا من كل
+// مجموعة، ونلفّ الناتج في مجموعة جديدة. لا باقٍ ← عدم، وهذا ما يجعل `خلل*` يكمل.
+extern "C" void* alifRustC_eval_intrinsic2(AlifThread* _thread, int _oparg, void* _a, void* _b) {
+	if (_oparg != INTRINSIC_PREP_RERAISE_STAR) {
+		_alifErr_format(_thread, _alifExcSystemError_,
+			"وظيفة جوهرية ثنائية غير معروفة %d", _oparg);
+		return nullptr;
+	}
+	AlifObject* excs = (AlifObject*)_b;
+	AlifObject* flat = alifList_new(0);
+	if (flat == nullptr) {
+		return nullptr;
+	}
+	AlifSizeT n = alifList_size(excs);
+	for (AlifSizeT i = 0; i < n; i++) {
+		AlifObject* item = alifList_getItem(excs, i);
+		if (item == nullptr) {
+			ALIF_DECREF(flat);
+			return nullptr;
+		}
+		if (item == ALIF_NONE) {
+			continue;
+		}
+		if (ALIFBASEEXCEPTIONGROUP_CHECK(item)) {
+			AlifObject* inner = ((AlifBaseExceptionGroupObject*)item)->excs;
+			AlifSizeT m = (inner == nullptr) ? 0 : ALIF_SIZE(inner);
+			for (AlifSizeT j = 0; j < m; j++) {
+				AlifObject* leaf = alifSequence_getItem(inner, j);
+				if (leaf == nullptr) {
+					ALIF_DECREF(flat);
+					return nullptr;
+				}
+				if (alifList_append(flat, leaf) < 0) {
+					ALIF_DECREF(leaf);
+					ALIF_DECREF(flat);
+					return nullptr;
+				}
+				ALIF_DECREF(leaf);
+			}
+			continue;
+		}
+		if (alifList_append(flat, item) < 0) {
+			ALIF_DECREF(flat);
+			return nullptr;
+		}
+	}
+	if (alifList_size(flat) == 0) {
+		ALIF_DECREF(flat);
+		return (void*)ALIF_NEWREF(ALIF_NONE);
+	}
+	AlifObject* res = _alifExc_createExceptionGroup("", flat);
+	ALIF_DECREF(flat);
+	return (void*)res;
+}
+
 // LOAD_SPECIAL: the special-method table and its error messages live in AlifEval.cpp.
 extern "C" void* alifRustC_eval_lookupSpecial(AlifThread* _thread, void* _owner, int _oparg, void** _self) {
 	AlifObject* selfOrNull = nullptr;

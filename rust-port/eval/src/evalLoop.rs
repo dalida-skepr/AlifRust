@@ -145,6 +145,7 @@ extern "C" {
     fn alifRustC_eval_instrPtr(frame: *mut AlifInterpreterFrame) -> *mut AlifCodeUnit;
     fn alifRustC_eval_stackPointerOf(frame: *mut AlifInterpreterFrame) -> *mut AlifStackRef;
     fn alifRustC_eval_intrinsic1(t: *mut c_void, oparg: i32, value: *mut c_void) -> *mut c_void;
+    fn alifRustC_eval_intrinsic2(t: *mut c_void, oparg: i32, a: *mut c_void, b: *mut c_void) -> *mut c_void;
     fn alifRustC_eval_lookupSpecial(
         t: *mut c_void,
         owner: *mut c_void,
@@ -2711,6 +2712,32 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 *stackPointer.sub(1) = AlifStackRef {
                     bits: alifRustC_eval_refFromSteal(resObj),
                 };
+            }
+            opcodes::CALL_INTRINSIC_2 => {
+                (*frame).instrPtr = nextInstr;
+                nextInstr = nextInstr.add(1);
+                let bSt = *stackPointer.sub(1);
+                let aSt = *stackPointer.sub(2);
+                (*frame).stackPointer = stackPointer;
+                let resObj = alifRustC_eval_intrinsic2(
+                    thread,
+                    oparg as i32,
+                    Boundary::new(aSt.bits, opcode).ptr(),
+                    Boundary::new(bSt.bits, opcode).ptr(),
+                );
+                stackPointer = (*frame).stackPointer;
+                (*frame).stackPointer = stackPointer;
+                stackRefClose(bSt);
+                stackRefClose(aSt);
+                if resObj.is_null() {
+                    stackPointer = stackPointer.sub(2);
+                    (*frame).stackPointer = stackPointer;
+                    break 'dispatch;
+                }
+                *stackPointer.sub(2) = AlifStackRef {
+                    bits: alifRustC_eval_refFromSteal(resObj),
+                };
+                stackPointer = stackPointer.sub(1);
             }
             opcodes::LOAD_SPECIAL => {
                 (*frame).instrPtr = nextInstr;
