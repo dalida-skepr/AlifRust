@@ -132,3 +132,8 @@ types override:alifType_isSubType
 types override:clear_slots_port
 types override:inherit_special_port
 types override:type_repr_port
+runtime _alifArg_checkPositional   # العدّ في `alifRustArgs_checkPositional`؛ ++C يفوّض ويرجع
+runtime find_keyword               # البحث في `alifRustArgs_findKeyword`؛ ++C يعمل ALIF_NEWREF
+runtime scan_keywords              # العدّ في `alifRustArgs_scanKeywords`؛ ++C يرفع الخطأ
+ustr UStrIter_next      # القرار في `alifRustUStr_iterNext`؛ ++C يعمل uStr_char و ALIF_DECREF
+ustr uStr_subScript
