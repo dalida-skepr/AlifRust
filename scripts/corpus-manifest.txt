@@ -825,6 +825,7 @@ tests/conformance/objnum39_gcd.alif
 tests/conformance/objnum40_int_door.alif
 tests/conformance/objnum41_from_string.alif
 tests/conformance/objnum42_from_double.alif
+tests/conformance/objnum43_float_format.alif
 tests/conformance/objops01_matrix.alif
 tests/conformance/objops02_delete_attr.alif
 tests/conformance/objops03_dict_update.alif
@@ -1070,4 +1071,3 @@ tests/ustr02_hash.alif
 tests/ustr03_compare.alif
 tests/ustr04_utf8.alif
 tests/ustr05_literals.alif
-tests/conformance/objnum43_float_format.alif
