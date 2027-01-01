@@ -22,8 +22,26 @@ void _alifErr_setRaisedException(AlifThread* _thread, AlifObject* _exc) { // 24
 }
 
 
+
+// ==== عدّاد قياس مؤقت (فرع قياس فقط، لا يدخل main) ====
+#include <cstdio>
+#include <cstdlib>
+static unsigned long _errCnt_create = 0, _errCnt_topmost = 0, _errCnt_normnote = 0;
+static void _errCnt_dump(void) {
+	if (getenv("ALIF_ERR_COUNTS") != nullptr) {
+		fprintf(stderr, "ERRCOUNTS create=%lu topmost=%lu normnote=%lu\n",
+			_errCnt_create, _errCnt_topmost, _errCnt_normnote);
+	}
+}
+static void _errCnt_arm(void) {
+	static bool armed = false;
+	if (!armed) { armed = true; atexit(_errCnt_dump); }
+}
+// ==== نهاية العدّاد ====
+
 static AlifObject* _alifErr_createException(AlifObject* _exceptionType,
 	AlifObject* _value) { // 32
+	_errCnt_arm(); _errCnt_create++;
 	AlifObject* exc{};
 
 	if (_value == nullptr or _value == ALIF_NONE) {
@@ -80,6 +98,7 @@ void alifErr_setRaisedException(AlifObject* _exc) { // 111
 
 
 AlifErrStackItem* _alifErr_getTopMostException(AlifThread* _thread) { // 118
+	_errCnt_arm(); _errCnt_topmost++;
 	AlifErrStackItem* excInfo = _thread->excInfo;
 
 	while (excInfo->excValue == nullptr
@@ -93,6 +112,7 @@ AlifErrStackItem* _alifErr_getTopMostException(AlifThread* _thread) { // 118
 
 static AlifObject* getNormalization_failureNote(AlifThread* tstate,
 	AlifObject* exception, AlifObject* value) { // 132
+	_errCnt_arm(); _errCnt_normnote++;
 	AlifObject* args = alifObject_repr(value);
 	if (args == nullptr) {
 		_alifErr_clear(tstate);
