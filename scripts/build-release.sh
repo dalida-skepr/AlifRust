@@ -108,15 +108,54 @@ done
 bash scripts/check-crates-compile.sh || exit 1
 
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "1" ]; then
-	# المسح قبل البناء **دائماً**، لا مع --clean وحده: بعد `git checkout`/`rebase`
-	# تكون كائنات `build/obj` أحدث من مصادرها فيتخطاها make، فتقيس ثنائيًا فيه كود
-	# فرع آخر. حصل فعلًا: `ListObject.o` من فرع آخر بقي في الشجرة. البناء التزايدي
-	# الذي يثق في الوقت هو أصل المرض، وثمن بناء كامل أرخص من رقم ملوَّث.
-	echo "build-release: مسح كل الكائنات والأرشيفات قبل البناء (لا ثقة في الوقت)"
-	find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
-	find rust-port -name '*.o' -delete 2>/dev/null || true
-	find rust-port -name '*.a' -path '*/release/*' -delete 2>/dev/null || true
-	rm -f linuxBuild/build/alif linuxBuild/build/freezemodule
+	# المسح **مرة واحدة لكل حالة شجرة**، لا في كل تشغيل ولا مع --clean وحده.
+	# السبب الأول (يمنع المسح المشروط): بعد `git checkout`/`rebase` تكون كائنات
+	# `build/obj` أحدث من مصادرها فيتخطاها make، فتقيس ثنائيًا فيه كود فرع آخر.
+	# حصل فعلًا: `ListObject.o` من فرع آخر بقي في الشجرة. ومقارنة الأوقات لا تكشف
+	# ذلك: الكائن أحدث من مصدره وهو من كود آخر، و`check-stale-objects.sh` يقارن
+	# الأوقات وحدها. فالمسح الدائم كان يحمي من هذا فعلًا.
+	# والسبب الثاني (يمنع المسح الدائم): حذف كل كائن في كل تشغيل يعني أن بناءً لا
+	# يكتمل في نافذة أمر واحدة لا يكتمل أبدًا - كل محاولة تمسح ما بناه سابقتها،
+	# والتقدّم التراكمي صفر. وهذا يناقض وعد هذا الملف نفسه أعلى الملف: «كل مرحلة
+	# تستأنف من حيث انتهت لأن make تزايدي».
+	# الحسم بحالة الشجرة لا بالوقت: بصمة (HEAD + `git status --porcelain`) تُكتب
+	# **قبل** البناء. تغيّرت الشجرة ⇒ مسح كامل (كائنات ++C ورست والأرشيفات)، ثم
+	# تُكتب البصمة فيستأنف التشغيل التالي نفس الشجرة بلا مسح. عودة إلى شجرة سابقة
+	# لا تفلت: البصمة تحمل آخر شجرة مُسحت، فالعودة إليها تعني بصمة مختلفة ⇒ مسح.
+	# ما لا تغطيه البصمة: ملفات مُولَّدة مُتجاهَلة من git تتغيّر بلا تغيّر البصمة،
+	# و`check-stale-objects.sh` يبقى الفحص الذي يمنع قياس ثنائي قديم.
+	# `--clean` يتجاوز البصمة دائمًا (البلوك أدناه).
+	# البصمة تُكتب داخل مجلد git لا داخل الشجرة: ملف داخل الشجرة يظهر في
+	# `git status`، ولو دخل في البصمة لما استقرّت أبدًا - كل تشغيل يرى الشجرة
+	# متغيّرة فيمسح، وهو العيب نفسه الذي جاء هذا البلوك ليُصلحه. واعتماد ذلك على
+	# سطر في `.gitignore` وحده هشّ: `.gitignore` يتغيّر، والحالة تُحفظ في git.
+	STAMP=""
+	TREE_DIGEST=""
+	if GIT_DIR_ABS=$(git -C "$ROOT" rev-parse --absolute-git-dir 2>/dev/null) && [ -n "$GIT_DIR_ABS" ]; then
+		STAMP="$GIT_DIR_ABS/alif-build-tree-stamp"
+		if command -v sha256sum >/dev/null 2>&1; then
+			TREE_DIGEST=$( { git -C "$ROOT" rev-parse HEAD 2>/dev/null || true; git -C "$ROOT" status --porcelain 2>/dev/null || true; } | sha256sum | cut -d' ' -f1 )
+		else
+			TREE_DIGEST=$( { git -C "$ROOT" rev-parse HEAD 2>/dev/null || true; git -C "$ROOT" status --porcelain 2>/dev/null || true; } | cksum | tr ' ' '-' )
+		fi
+	fi
+	if [ -z "$TREE_DIGEST" ]; then
+		echo "build-release: بلا git - بصمة الشجرة غير متاحة، مسح كامل قبل البناء"
+		SWEEP=1
+	elif [ -f "$STAMP" ] && [ "$(cat "$STAMP" 2>/dev/null || true)" = "$TREE_DIGEST" ]; then
+		echo "build-release: نفس الشجرة التي مُسحت آخر مرة - استئناف بلا مسح"
+		SWEEP=0
+	else
+		echo "build-release: شجرة مختلفة عن آخر مسح - مسح كامل قبل البناء"
+		SWEEP=1
+	fi
+	if [ "$SWEEP" = 1 ]; then
+		find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
+		find rust-port -name '*.o' -delete 2>/dev/null || true
+		find rust-port -name '*.a' -path '*/release/*' -delete 2>/dev/null || true
+		rm -f linuxBuild/build/alif linuxBuild/build/freezemodule
+		printf '%s\n' "$TREE_DIGEST" > "$STAMP" 2>/dev/null || true
+	fi
 	ALIF_PGO="${ALIF_PGO:-0}" bash rust-port/build.sh
 fi
 # المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
