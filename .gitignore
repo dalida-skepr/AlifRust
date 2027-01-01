@@ -52,3 +52,5 @@ source/AlifCore/Include/Main/FrozenModules/Importlib.*.h
 
 *.orig
 *.rej
+dist/
+build/
