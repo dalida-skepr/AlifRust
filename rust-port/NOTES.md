@@ -9038,3 +9038,9 @@ _alif_dgStrToDouble تعديل nd0 · format_floatInternal (يُصرَّف ول�
 - **البورت**: `alifRustUStr_slicePlan(len, start, slicelength, step) -> i32` في `rust-port/ustr/src/lib.rs` يعيد 0 = فارغ، 1 = بلا تغيير، 2 = `subString`، 3 = الحالة العامة؛ و++C يوزّع على النتيجة (التنفيذ والكتابة عنده).
 - **تخريب البورت في رست** (`return 0`): البصمة **d0237214 → 77fa0523**، والشريحة 2 سقطت بـ**4 شواهد**: `74_unicode_slice`، `objslic15_types`، `objslic23_concatenated` + واحد. بعد الرجوع: البصمة رجعت `d0237214`.
 - **البوابة الكاملة**: 133/133/133/133/132/131/130/131 = **1056 ناجح، 0 فاشل**، سطر الحارس `guard - binary 8478592 bytes`، الأساس `b7a27264`.
+
+## تصنيف ثالث للعدّاد: `ported-decisions.*.txt`
+
+- **جسم ++C لسه موجود وبينفّذ** في كل ما نقلته حتى الآن: `uStr_subScript` (يوزّع على أربع حالات وينفّذ ويكتب)، `UStrIter_next` (`uStr_char` + `ALIF_DECREF`)، `_alifArg_checkPositional`/`scan_keywords`/`find_keyword` (غلاف تفويض + ملكية).
+- فالعدّاد الصادق: **صفر بورتات** بهذا المعنى في حارتي حتى الآن؛ اللي اتنقل **قرار** فقط. الأسماء انتقلت من `ported.format.txt` إلى `ported-decisions.format.txt` في الكرْتتين.
+- لاحظ: حارس `ported-bodies` ما التقطش ده، لأنه بيقيس آلية `switch_prep` (إعادة تسمية `_cpp`)، ونقل القرار بجسر لا يعيد تسمية. أي اسم في `ported*.txt` لازم يُراجع يدويًا حتى يتوسّع الحارس.
