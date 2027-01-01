@@ -144,18 +144,12 @@ ASDLIntSeq* alifParserEngine_getCmpOps(AlifParser* _p, ASDLSeq* _seq) { // 206
 	return (ASDLIntSeq*)alifRustParser_getCmpOps(_p, (void*)_seq);
 }
 
+// الجسم في رست (`alifRustParser_getExprs`، `rust-port/parser/src/actions.rs`). حُذف في prs-04.
+// الباب مُثبت قبل النقل بعدّاد مؤقت: `GETEXPRS-REACHED len=1` عند تشغيل `23_function.alif`.
+extern "C" void* alifRustParser_getExprs(AlifParser*, void*);
+
 ASDLExprSeq* alifParserEngine_getExprs(AlifParser* _p, ASDLSeq* _seq) { // 223
-	AlifSizeT len_ = ASDL_SEQ_LEN(_seq);
-
-	ASDLExprSeq* newSeq = alifNew_exprSeq(len_, _p->astMem);
-	if (!newSeq) return nullptr;
-
-	for (AlifSizeT i = 0; i < len_; i++) {
-		CompExprPair* pair_ = (CompExprPair*)ASDL_SEQ_GETUNTYPED(_seq, i);
-		ASDL_SEQ_SET(newSeq, i, pair_->expr);
-	}
-
-	return newSeq;
+	return (ASDLExprSeq*)alifRustParser_getExprs(_p, (void*)_seq);
 }
 
 static ASDLExprSeq* setContext_seq(AlifParser* _p, ASDLExprSeq* _seq, ExprContext_ _ctx) { // 241

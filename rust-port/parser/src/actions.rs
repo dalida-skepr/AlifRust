@@ -7,7 +7,7 @@
 
 use core::ffi::c_void;
 
-use crate::AlifParser;
+use crate::{AlifParser, AsdlExprSeq, CompExprPair};
 
 /// مرآة `SlashWithDefault` من `AlifParserEngine.h`: قائمة الأسماء قبل `/`، وقائمة
 /// الأسماء التي لها قيم افتراضية.
@@ -28,6 +28,7 @@ pub struct StarEtc {
 
 extern "C" {
     fn alifRustP_astMemMalloc(size: i64, astMem: *mut c_void) -> *mut c_void;
+    fn alifRustP_newExprSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
 }
 
 /// `alifParserEngine_slashWithDefault` (`ActionHelpers.cpp:264`): تجميع قائمتي
@@ -71,4 +72,25 @@ pub unsafe extern "C" fn alifRustParser_starEtc(
     (*a).kwOnlyArgs = kwOnlyArgs;
     (*a).kwArg = kwArg;
     mem
+}
+
+/// `alifParserEngine_getExprs` (`ActionHelpers.cpp:147`): معاملات نداء، تُسحب من
+/// الأزواج التي جمعتها القاعدة. الباب من اللغة: `جمع(أ، ب)`.
+///
+/// الإثبات (prs-04): تخريب يأخذ `key` بدل `expr` أسقط شواهد النداء بالاسم.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_getExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void {
+    let astMem = (*p).astMem;
+    let len = if seq.is_null() { 0 } else { (*(seq as *const AsdlExprSeq)).size };
+    let newSeq = alifRustP_newExprSeq(len, astMem);
+    if newSeq.is_null() {
+        return core::ptr::null_mut();
+    }
+    let dst = &mut (*(newSeq as *mut AsdlExprSeq)).typed as *mut [*mut c_void; 1] as *mut *mut c_void;
+    let src = seq as *const AsdlExprSeq;
+    for i in 0..len {
+        let pair = *(*src).elements.add(i as usize) as *const CompExprPair;
+        *dst.add(i as usize) = (*pair).expr;
+    }
+    newSeq
 }
