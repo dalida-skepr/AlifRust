@@ -26,6 +26,7 @@
 ### ٣) حاجة المرجع مش عنده أصلًا — **١٣**
 
 **`MAP_ADD`**: `objdict10_sixteen_entries` · `objargs05_sixteen_keywords` · `objargs06_seventy_keywords` · `210_dict_comprehension`
+**أنواع خطأ مش موجودة في الأصل**: `خطأ_هو_مجلد` · `خطأ_موجود_بالفعل` (مشتقان من `خطأ_نظام_تشغيل`) — بدونهم معالجة أخطاء الملفات مستحيلة
 **`DELETE_GLOBAL`**: `objscope04_global_delete` · **`UNPACK_EX`**: `objlist46_starred_unpack` · **`LOAD_FROM_DICT_OR_DEREF`**: `opc85_class_in_function`
 **عرض القواميس**: `143_dict_values_iter` · `217_dict_views` · `ctrl07_dict_mutate` · `dict04_views` · `objdict01_views` · `dict07_keys_iterable`
 
