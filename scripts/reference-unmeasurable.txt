@@ -1,0 +1,23 @@
+# برامج المرجع نفسه مش قادر يقيسها: رمز الخروج من تشغيل المرجع على الكوربس كله.
+# صيغة السطر: المسار ثم السبب. السبب واحد من اتنين: crash أو timeout. مفيش سبب تالت.
+# القايمة بأسماء، مش رقم: رقم بلا أسماء ادعاء، والقايمة بتتحقق من المانيفست.
+# المصدر: قياس مسلك الـCLI على مرجع من d4d5688c، وتحقّق عندي بالتشغيل: الـ18 كلهم SIGSEGV وt99 مهلة.
+tests/conformance/195_exception_group_star.alif  crash
+tests/conformance/210_dict_comprehension.alif  crash
+tests/conformance/delete_closure_var.alif  crash
+tests/conformance/dict_unpack_inline_crash.alif  crash
+tests/conformance/objexc_egprep01_remainder.alif  crash
+tests/conformance/objexc_egprep02_two_handlers.alif  crash
+tests/conformance/objexc_egprep03_handler_raises.alif  crash
+tests/conformance/objio29_attr_write_on_reader.alif  crash
+tests/conformance/objjson01_open_file_object.alif  crash
+tests/conformance/objlist02_concat_type.alif  crash
+tests/conformance/objlist46_starred_unpack.alif  crash
+tests/conformance/objnum13_float_div_zero.alif  crash
+tests/conformance/objnum14_float_mod_zero.alif  crash
+tests/conformance/objnum15_float_floordiv_zero.alif  crash
+tests/conformance/objnum16_float_pow_negative.alif  crash
+tests/conformance/objnum17_float_pow_overflow.alif  crash
+tests/conformance/objscope01_free_write.alif  crash
+tests/conformance/scope06_global_after_assign.alif  crash
+tests/t99_hang_big_power.alif  timeout

@@ -601,6 +601,25 @@ printf "[%s] declared divergences: %s deliberate line(s) in conformance_known_di
 # التفصيل معدود من التشغيل لا مقروء من الملف: الرقم اللي بيتحسب من الملف مش قياس.
 printf "[%s]   of which: %d reference capability gap(s) · %d port decision(s) · %d hang(s) by design (معدودة من التشغيل)\n" \
   "$LABEL" "$dgap" "$ddec" "$dhang"
+# برامج المرجع نفسه مش قادر يقيسها — قايمة بأسماء لا رقم. كل مسار فيها لازم يكون في
+# المانيفست، وإلا القايمة بتشاور على حاجة مش موجودة والحارس بيفشل بدل ما يطبع رقمًا.
+RU_FILE="scripts/reference-unmeasurable.txt"
+if [ -f "$RU_FILE" ]; then
+    RU_ALL=$(grep -vc '^#' "$RU_FILE" || true)
+    RU_CRASH=$(grep -v '^#' "$RU_FILE" | awk '{print $2}' | grep -c '^crash$' || true)
+    RU_TIME=$(grep -v '^#' "$RU_FILE" | awk '{print $2}' | grep -c '^timeout$' || true)
+    RU_BAD=$(grep -v '^#' "$RU_FILE" | awk '{print $1}' | while read -r _p; do
+        grep -qxF "$_p" scripts/corpus-manifest.txt || echo "$_p"
+    done)
+    RU_OTHER=$(grep -v '^#' "$RU_FILE" | awk '{print $2}' | grep -vcE '^(crash|timeout)$' || true)
+    if [ -n "$RU_BAD" ] || [ "${RU_OTHER:-0}" -ne 0 ]; then
+        echo "[$LABEL] FAIL: reference-unmeasurable.txt — مسار مش في المانيفست أو سبب مش crash/timeout:" >&2
+        [ -n "$RU_BAD" ] && echo "$RU_BAD" | sed 's/^/  /' >&2
+        fail=$((fail + 1))
+    else
+        printf '[%s] reference-unmeasurable=%s (%s crash · %s timeout)\n' "$LABEL" "$RU_ALL" "$RU_CRASH" "$RU_TIME"
+    fi
+fi
 if [ "$known" -gt 0 ]; then
     echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; the reference crashes too, this number can only go down"
 fi
