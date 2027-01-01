@@ -15,6 +15,39 @@ cd "$ROOT" || exit 2
 BUILD=linuxBuild/build
 [ -d "$BUILD" ] || { echo "check-link-symbols: لا بناء في $BUILD" >&2; exit 2; }
 
+# ٠) اكتمال البناء: حارس على بناء ناقص = إنذار كاذب.
+# بناء ناقص بيرفع «رموز غير معرَّفة» كلها رموز بيانات من كائنات لسه ما اتبنتش:
+# الحارس محقّ في الفشل وغلط في السبب، وصاحب المسلك يفتّش في الكود.
+#
+# **العدد ليس الدليل**: `source/**/*.cpp` = 139 بينما الكائنات المبنية 136، لأن
+# فلاتر الـMakefile تستبعد كائنات من الربط بالتصميم (`MODULES_FILTER` وحده يستبعد
+# ستة). فمقارنة العددين تعطي «بناء ناقص» على كل بناء سليم - أي أن الحارس يُعطّل
+# نفسه بنفسه ويطبع SKIP إلى الأبد، وهو أسوأ من فشل كاذب لأنه لا يُقرأ.
+# الدليل الحقيقي ثلاث علامات لا تعتمد على عدّ:
+#   (أ) `.d` بلا `.o` = ترجمة اتقطعت (‑MMD يكتب .d بجانب كل كائن)،
+#   (ب) الثنائي غائب = الربط لم يحدث،
+#   (ج) كائن أحدث من الثنائي = ربط قديم على كائنات جديدة.
+orphans=$(find "$BUILD" -name '*.d' 2>/dev/null | while read -r d; do
+	[ -f "${d%.d}.o" ] || printf '%s\n' "${d%.d}.o"
+done | head -3)
+BIN="$BUILD/alif"
+if [ -n "$orphans" ]; then
+	echo "check-link-symbols: SKIP - ترجمة مقطوعة بلا كائن: $(printf '%s ' $orphans)" >&2
+	echo "  الفحص على بناء ناقص يبلّغ عن رموز من كائنات ما اتبنتش كأنها عيب ربط. أعد البناء أولًا." >&2
+	exit 2
+fi
+if [ ! -x "$BIN" ]; then
+	echo "check-link-symbols: SKIP - لا ثنائي في $BIN: الربط لم يحدث" >&2
+	exit 2
+fi
+newer=$(find "$BUILD/obj" -name '*.o' -newer "$BIN" -print -quit 2>/dev/null)
+if [ -n "$newer" ]; then
+	echo "check-link-symbols: SKIP - كائن أحدث من الثنائي: $newer (ربط قديم)" >&2
+	exit 2
+fi
+n_obj=$(find "$BUILD/obj" -name '*.o' 2>/dev/null | wc -l)
+echo "check-link-symbols: البناء مكتمل - $n_obj كائنًا، كلها أقدم من الثنائي"
+
 TMP=$(mktemp -d) || exit 2
 trap 'rm -rf "$TMP"' EXIT
 

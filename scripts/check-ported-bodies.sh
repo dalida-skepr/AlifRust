@@ -52,6 +52,23 @@ if [ ! -s "$TMPD/defs" ]; then
 	exit 2
 fi
 
+# `override:` صنف آخر له معنى آخر: الرمز يجب ألا يكون موجودًا في الكائن أصلًا.
+# كان يُطرح من العدّاد بلا فحص، فبقيت سبعة أسماء في القوائم لا يسأل عنها حارس:
+# القوائم تقول «منقول» ولا شيء يتحقق. فحصها هنا: الرمز أو نسخته `_cpp` موجودة = فشل.
+grep '^override:' $(printf '%s ' $PORTED_LIST) 2>/dev/null | sed 's/^override://' | sort -u > "$TMPD/override"
+override_bad=0
+if [ -s "$TMPD/override" ]; then
+	nm --defined-only $(cat "$TMPD/objs") 2>/dev/null | awk '{print $NF}' | sort -u > "$TMPD/alldefs"
+	while read -r oname; do
+		[ -n "$oname" ] || continue
+		if grep -qx "$oname" "$TMPD/alldefs" || grep -qx "${oname}_cpp" "$TMPD/alldefs"; then
+			echo "ported-bodies: FAIL - $oname مكتوب override: ورمزه ما زال معرَّفًا في كائن" >&2
+			override_bad=$((override_bad+1))
+		fi
+	done < "$TMPD/override"
+fi
+n_override=$(grep -c '' "$TMPD/override" || true)
+
 # أسماء نقلها عادي ولسه جسم ++C بتاعها معرَّف في كائن.
 join "$TMPD/plain" "$TMPD/defs" > "$TMPD/hits" 2>/dev/null || true
 # خط الأساس: أسماء معلومة بأن لها جسمين اليوم. الفشل على **الجديد** فقط، وإلا صار
@@ -71,7 +88,7 @@ gone=$(comm -13 "$TMPD/hitnames" "$TMPD/base" | grep -c '' || true)
 count=$(grep -c '' "$TMPD/hitnames" || true)
 total=$(grep -c '' "$TMPD/plain" || true)
 base=$(grep -c '' "$TMPD/base" || true)
-echo "ported-bodies: $count من $total اسمًا منقولة نقلًا عاديًا لا يزال جسم ++C لها معرَّفًا (خط الأساس $base، أغلفة مقصودة $wrappers، كرْتات مقيسة $crates)"
+echo "ported-bodies: $count من $total اسمًا منقولة نقلًا عاديًا لا يزال جسم ++C لها معرَّفًا (خط الأساس $base، أغلفة مقصودة $wrappers، كرْتات مقيسة $crates، override مقيس $n_override)"
 fail=0
 # الغلاف مقفول الباب: يُقاس طول جسم ++C لكل اسم في ملف الأغلفة، ويفشل لو تجاوز
 # الحد. غلاف فيه `if` أو تحويل أو تخصيص جسم حقيقي لا يُحتسب، وباب يتوسّع بعد أسبوع.
@@ -105,6 +122,9 @@ if [ "$gone" -gt 0 ]; then
 	fail=1
 fi
 if [ "$wrapfail" -eq 1 ]; then
+	fail=1
+fi
+if [ "$override_bad" -gt 0 ]; then
 	fail=1
 fi
 if [ "$fail" -eq 1 ]; then

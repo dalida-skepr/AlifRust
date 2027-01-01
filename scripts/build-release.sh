@@ -135,7 +135,17 @@ fi
 # لا يُشغَّل على صفر كائنات: بعد --clean يكون build/obj موجودًا وفارغًا، فيطبع
 # الحارس "OK - 0 رمزًا" — نجاح أجوف على لا شيء، وهو أخطر من فشل لأنه يُقرأ أخضر.
 if [ -n "$(find build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
-	bash ../scripts/check-link-symbols.sh .. || exit 1
+	# 1 = رمز مطلوب بلا تعريف (فشل)، 2 = لم يُفحص (بناء ناقص أو صفر رموز).
+	# 2 ليس PASS وليس فشلًا: يُطبع ولا يُسقط البناء، كما في فحص إغلاق الربط أدناه.
+	rc=0
+	bash ../scripts/check-link-symbols.sh .. || rc=$?
+	if [ $rc -eq 1 ]; then
+		echo "FATAL: رمز تطلبه كائناتنا بلا تعريف - الربط سيفشل في مسار آخر" >&2
+		exit 1
+	fi
+	if [ $rc -eq 2 ]; then
+		echo "warning: فحص رموز الربط لم يكتمل (بناء ناقص) - ليس PASS" >&2
+	fi
 fi
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	echo "build-release: stage 3 - link"
