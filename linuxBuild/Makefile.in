@@ -1,19 +1,4 @@
-# cargo يُثبَّت في $HOME/.cargo/bin ولا يكون على PATH في صدفة جديدة، فيسقط# USE_RUST_DTOA: تحويل العشري إلى نص والعكس منقولان إلى رست (rust-port/dtoa).
-# كائن ++C يُستبعد من الربط ولا يُحذف مصدره في هذه الخطوة: التعريفات الأربعة
-# تأتي من bridges.cpp، والملف يبقى على حاله حتى تُثبت الشواهد والبوابة أن نسخة
-# رست تقوم بالعمل. العلامة على الثنائي: `_alif_dgStrToDouble` يُحلّ من bridges.o.
-DTOA_DIR = $(RUSTPORT_DIR)/dtoa
-DTOA_WIRED := $(if $(wildcard $(DTOA_DIR)/Cargo.toml),1,)
-ifeq ($(DTOA_WIRED), 1)
-	DTOA_FILTER = $(OBJ_DIR)/AlifCore/Objects/dtoa/DoubleToASCII.o
-	DTOA_LIBS = $(DTOA_DIR)/bridges.o -Wl,--start-group $(DTOA_DIR)/target/$(CRATE_TARGETDIR)/libalif_dtoa.a -Wl,--end-group
-	DTOA_DEPS = $(DTOA_DIR)/target/$(CRATE_TARGETDIR)/libalif_dtoa.a $(DTOA_DIR)/bridges.o
-else
-	DTOA_FILTER =
-	DTOA_LIBS =
-	DTOA_DEPS =
-endif
-
+# cargo يُثبَّت في $HOME/.cargo/bin ولا يكون على PATH في صدفة جديدة، فيسقط
 # `make release` بالرمز 127 عند أول استدعاء له. يُضاف هنا مرة واحدة بدل أن
 # تكتشفه كل شريحة على حدة. ومسار الأدوات في هذه الشجرة يُقدَّم إن وُجد.
 CARGO_HOME ?= $(HOME)/.cargo
@@ -295,6 +280,21 @@ else
 	OBJECTS_DEPS =
 endif
 
+# USE_RUST_DTOA: تحويل العشري إلى نص والعكس منقولان إلى رست (rust-port/dtoa).
+# كائن ++C يُستبعد من الربط ولا يُحذف مصدره في هذه الخطوة: التعريفات الأربعة
+# تأتي من bridges.cpp، والملف يبقى على حاله حتى تُثبت الشواهد والبوابة أن نسخة
+# رست تقوم بالعمل. العلامة على الثنائي: `_alif_dgStrToDouble` يُحلّ من bridges.o.
+DTOA_DIR = $(RUSTPORT_DIR)/dtoa
+DTOA_WIRED := $(if $(wildcard $(DTOA_DIR)/Cargo.toml),1,)
+ifeq ($(DTOA_WIRED), 1)
+	DTOA_FILTER = $(OBJ_DIR)/AlifCore/Objects/dtoa/DoubleToASCII.o
+	DTOA_LIBS = $(DTOA_DIR)/bridges.o -Wl,--start-group $(DTOA_DIR)/target/$(CRATE_TARGETDIR)/libalif_dtoa.a -Wl,--end-group
+	DTOA_DEPS = $(DTOA_DIR)/target/$(CRATE_TARGETDIR)/libalif_dtoa.a $(DTOA_DIR)/bridges.o
+else
+	DTOA_FILTER =
+	DTOA_LIBS =
+	DTOA_DEPS =
+endif
 # OBJECTS_TARGET names the Rust target for a cross build, the same way
 # USTR_TARGET does. Without it the android link took the host archive and died on
 # "libalif_objects.a ... is incompatible with aarch64linux": a cross build that
