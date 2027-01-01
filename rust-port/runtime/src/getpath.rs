@@ -178,9 +178,19 @@ pub unsafe extern "C" fn alifRustGetPath_funcsToDict(dict: P, warnings: c_int) -
     1
 }
 
-/// `progname_toDict`: على لينكس لا اسم تنفيذي موثوق، فتُكتب `عدم` كما في الأصل.
+/// `progname_toDict`: مسار التنفيذ الحقيقي من `/proc/self/exe` لا من `argv[0]`.
+/// السبب: سكربت `تحديد_المسارات` يشتق `مجلد_التنفيذي` من هذا الحقل ثم يصعد منه
+/// بحثًا عن `library/`؛ لو جاء `عدم` سقط إلى الـcwd، فيعمل الثنائي من جذر الشجرة
+/// وحده ويفشل من أي مجلد آخر. الـcwd احتياط أخير (عبر `عدم`) لا خيار أول.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustGetPath_prognameToDict(dict: P, key: *const c_char) -> c_int {
+    if let Ok(p) = std::fs::read_link("/proc/self/exe") {
+        let mut buf = p.to_string_lossy().into_owned().into_bytes();
+        buf.push(0);
+        if alifRustGetPath_decodeToDict(dict, key, buf.as_ptr() as *const c_char) != 0 {
+            return 1;
+        }
+    }
     none_to_dict(dict, key)
 }
 
