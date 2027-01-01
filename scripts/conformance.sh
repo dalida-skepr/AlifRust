@@ -224,7 +224,9 @@ esac
 for prog in $SETS; do
 	[ -f "$prog" ] || continue
 	name=$(basename "$prog" .alif)
-	if [ -n "$RESULTS" ] && grep -qF "$name|" "$RESULTS"; then
+	# مفتاح الاستئناف هو اسم البرنامج وحده، فبرنامجان بنفس الاسم في tests/ وtests/conformance/
+	# (وهما متطابقان بايت-بايت) يُقاس أحدهما مرة واحدة. أي تكرار بغير التطابق لازم يُقاس يدويًا.
+	if [ -n "$RESULTS" ] && grep -q "^$name|" "$RESULTS"; then
 		resumed=$((resumed + 1))
 		continue
 	fi
@@ -283,7 +285,7 @@ done
 echo
 if [ -n "$RESULTS" ]; then
 	recorded=$(grep -vc '^#' "$RESULTS")
-	total_programs=$(echo "$SETS" | wc -w)
+	total_programs=$(ls $SETS 2>/dev/null | wc -l)
 	echo "[$LABEL] results file: $recorded of $total_programs programs recorded, $resumed resumed, $((total_programs - recorded)) still unmeasured"
 fi
 echo "[$LABEL] same: $same  differ: $differ"
