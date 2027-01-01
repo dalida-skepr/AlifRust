@@ -6701,25 +6701,24 @@ static void uStrIter_dealloc(UStrIterObject* _it) { // 15752
 	alifObject_gcDel(_it);
 }
 
-static AlifObject* UStrIter_next(UStrIterObject* it) { // 15767
-	AlifObject* seq{};
+extern "C" int64_t alifRustUStr_iterNext(AlifObject*, int64_t*);
 
-	seq = it->itSeq;
+static AlifObject* UStrIter_next(UStrIterObject* it) { // 15767
+	/* القرار في رست (`rust-port/ustr/src/lib.rs`)؛ الحرف والتحرير هنا. */
+	AlifObject* seq = it->itSeq;
 	if (seq == nullptr)
 		return nullptr;
-
-	if (it->itIndex < ALIFUSTR_GET_LENGTH(seq)) {
-		AlifIntT kind = ALIFUSTR_KIND(seq);
-		const void* data = ALIFUSTR_DATA(seq);
-		AlifUCS4 chr = ALIFUSTR_READ(kind, data, it->itIndex);
-		it->itIndex++;
-		return uStr_char(chr);
+	int64_t index = (int64_t)it->itIndex;
+	int64_t chr = alifRustUStr_iterNext(seq, &index);
+	it->itIndex = (AlifSizeT)index;
+	if (chr < 0) {
+		it->itSeq = nullptr;
+		ALIF_DECREF(seq);
+		return nullptr;
 	}
-
-	it->itSeq = nullptr;
-	ALIF_DECREF(seq);
-	return nullptr;
+	return uStr_char((AlifUCS4)chr);
 }
+
 
 static AlifObject* uStr_asciiIterNext(UStrIterObject* _it) { // 15791
 	AlifObject* seq = _it->itSeq;

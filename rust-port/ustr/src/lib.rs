@@ -3989,3 +3989,22 @@ mod utf16_tests {
         assert!(utf8_encode_from_u16(&[0xD83D], DecodeErrors::SurrogatePass).is_ok());
     }
 }
+
+/// `UStrIter_next` (`UStrObject.cpp:6705`): الحدّ، وقراءة الحرف، وزيادة الفهرس.
+/// إنشاء الحرف (`uStr_char`) وتحرير المرجع عند النهاية يبقيان في ++C (ملكية).
+/// الإثبات: تخريب `it->itIndex++` في ++C إلى `+= 2` أسقط
+/// `tests/conformance/objgen03_arguments.alif`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_iterNext(seq: P, index: *mut i64) -> i64 {
+    if seq.is_null() {
+        return -1;
+    }
+    let i = *index;
+    if i < directLen(seq) {
+        let (data, kind) = shape(seq);
+        let ch = readUnit(data, kind, i);
+        *index = i + 1;
+        return ch as i64;
+    }
+    -1
+}
