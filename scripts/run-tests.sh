@@ -120,6 +120,36 @@ fi
 # الأجسام لا الـrelocations: `switch-bypass` يعدّ النداءات المعلنة، والطيّ inline
 # يخفيها، فيصير "أخضر" بلا معنى. هذا الحارس يسأل السؤال الصحيح لكل اسم في
 # `ported.txt`: هل لا يزال لجسم ++C وجود؟ الفشل على الجديد فقط، وخط الأساس يُقصّ.
+# حارس رموز البورت: كان يُنادى من `commit-if-green.sh` وحده، فبوابة تُشغَّل يدويًا
+# لا تمرّ عليه. «غير قابل للتطبيق» منه صار 2 لا 0، و2 هنا فشل صريح: بناء لا يحمل
+# البورت لا يُقاس عليه رقم.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-port-symbols.sh ] && [ -f rust-port/types/ported.txt ]; then
+    if ! bash scripts/check-port-symbols.sh "$BIN" rust-port/types/ported.txt > /tmp/port-symbols.$$ 2>&1; then
+        echo "[gate] FAIL: port-symbols guard" >&2
+        tail -5 /tmp/port-symbols.$$ >&2
+        rm -f /tmp/port-symbols.$$
+        exit 1
+    fi
+    rm -f /tmp/port-symbols.$$
+fi
+
+# سجل المنقول تراكمي: اسم غاب عن ported.txt = باب عودة جسم ++C بلا أن يراه أحد.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-txt.sh ]; then
+    if ! sh scripts/check-ported-txt.sh; then
+        echo "[gate] FAIL: ported-txt guard" >&2
+        exit 1
+    fi
+fi
+
+# ربط المنقول: اسم منقول بلا `extern "C"` في تصريحه ++C لا يقابله تعريف رست،
+# والربط يسقط في بناء نظيف فقط. الفحص قبل الربط يوفر النافذة.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-linkage.py ]; then
+    if ! python3 scripts/check-ported-linkage.py; then
+        echo "[gate] FAIL: ported-linkage guard" >&2
+        exit 1
+    fi
+fi
+
 if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-bodies.sh ]; then
     if ! sh scripts/check-ported-bodies.sh; then
         echo "[gate] FAIL: ported-bodies guard" >&2
@@ -221,6 +251,25 @@ hang=0
 # every `shards`-th entry at offset `shard` - so the shards partition the corpus
 # exactly: no program twice, none missing, and the counts add up.
 list=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C sort)
+# المقام من **manifest** لا من `ls` على القرص. الرقم الذي يقارن نفسه بنفسه لا يقول
+# شيئًا: استنساخ قديم أعطى «973» و«1040» مقابل 1067 في يوم واحد، والبوابة كانت
+# خضراء لأن البسط والمقام جاءا من نفس القرص الناقص. المانيفست هو الطرف الثابت.
+if [ ! -f scripts/corpus-manifest.txt ]; then
+    echo "[$LABEL] FAIL: scripts/corpus-manifest.txt غائب - لا مقام موثوق، لا رقم" >&2
+    exit 1
+fi
+_cm=$(mktemp)
+printf '%s\n' $list | LC_ALL=C sort > "$_cm"
+if ! diff -q scripts/corpus-manifest.txt "$_cm" >/dev/null 2>&1; then
+    _missing=$(comm -23 scripts/corpus-manifest.txt "$_cm" | wc -l)
+    _extra=$(comm -13 scripts/corpus-manifest.txt "$_cm" | wc -l)
+    echo "[$LABEL] FAIL: الكوربس يخالف scripts/corpus-manifest.txt - $_missing برنامجًا ناقصًا، $_extra زائدًا" >&2
+    comm -23 scripts/corpus-manifest.txt "$_cm" | head -10 >&2
+    comm -13 scripts/corpus-manifest.txt "$_cm" | head -10 >&2
+    rm -f "$_cm"
+    exit 1
+fi
+rm -f "$_cm"
 set -- $list
 total=$#
 # What was asked for, printed with what was understood: a log then carries both,

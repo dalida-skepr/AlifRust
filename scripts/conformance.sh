@@ -301,6 +301,19 @@ echo
 if [ -n "$RESULTS" ]; then
 	recorded=$(grep -vc '^#' "$RESULTS")
 	total_programs=$(ls $SETS 2>/dev/null | wc -l)
+	# «N/N ناجح» على كوربس ناقص رقم أخضر كاذب: المقام من القرص يكبر ويكبر معه البسط.
+	# المقام الثابت هو scripts/corpus-manifest.txt، وصفر برنامج = فشل لا نجاح.
+	if [ "$total_programs" -eq 0 ]; then
+		echo "[$LABEL] FAIL: صفر برنامج في مجموعة القياس - الكوربس غائب، لا شيء مقيس" >&2
+		exit 1
+	fi
+	if [ -f "$ROOT/scripts/corpus-manifest.txt" ]; then
+		_man=$(grep -c "tests/conformance/" "$ROOT/scripts/corpus-manifest.txt")
+		if [ "$total_programs" -lt "$_man" ]; then
+			echo "[$LABEL] FAIL: $total_programs برنامجًا في مجموعة القياس والمانيفست يسجّل $_man - كوربس ناقص" >&2
+			exit 1
+		fi
+	fi
 	echo "[$LABEL] results file: $recorded of $total_programs programs recorded, $resumed resumed, $((total_programs - recorded)) still unmeasured"
 fi
 echo "[$LABEL] same: $same  differ: $differ"

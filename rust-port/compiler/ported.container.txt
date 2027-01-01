@@ -1,0 +1,4 @@
+# أول أسماء Codegen.cpp المنتقلة إلى رست (مسار تحسين القطع).
+# الحارس scripts/check-ported-bodies.sh يقرأ هذا الملف ويتأكد أن جسم ++C غير معرَّف.
+is_constantSlice
+shouldApplyTwoElement_sliceOptimization

@@ -1,0 +1,25 @@
+# كل رمز انتقل من عائلة الحاويات إلى رست، سطر لكل اسم.
+# الحارس scripts/check-ported-bodies.sh يقرأ هذا الملف ويتأكد أن جسم ++C غير معرَّف.
+# القاعدة: اسم هنا = لا جسم ++C له، وإلا الحارس يفشل.
+# مستثنى بقرار: `alifBytes_fromObject` جسم ++C باقٍ عن قصد - غلاف سطر واحد بينادي
+# `alifRustObjects_bytesFromObject`. ده عكس معنى `ported-bodies-wrappers.txt`، فمكانه مش هنا.
+bytes_richCompare
+tuple_concat
+bytes_newImpl
+_alifBytes_fromList
+_alifBytes_fromIterator
+_alifBytes_fromTuple
+tuple_hash
+_alifBytes_decodeEscape
+_alifBytes_resize
+tuple_iter
+setIter_iterNext
+set_addKey
+set_updateLocal
+set_updateInternal
+make_newSet
+_alifTuple_resize
+tuple_newImpl
+tuple_subTypeNew
+set_ior
+byteArray_setSlice

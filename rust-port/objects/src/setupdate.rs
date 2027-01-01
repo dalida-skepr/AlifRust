@@ -338,3 +338,28 @@ pub unsafe extern "C" fn alifRustObjects_makeNewSet(
     }
     so
 }
+
+// ---- set_ior ------------------------------------------------------------------
+//
+// `|=` itself. A non-set right-hand side is NotImplemented, not an error: the operator
+// protocol turns that into the reference's "عملية غير مدعومة" message. The update is
+// the same `setUpdateInternal` the C-API uses, and the result is a new reference to the
+// left operand.
+
+extern "C" {
+    fn alifRustC_objects_notImplemented() -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setIor(
+    self_: *mut c_void,
+    other: *mut c_void,
+) -> *mut c_void {
+    if alifRustC_objects_anySetCheck(other) == 0 {
+        return alifRustC_objects_notImplemented();
+    }
+    if alifRustObjects_setUpdateInternal(self_, other) != 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_newref(self_)
+}

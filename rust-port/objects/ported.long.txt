@@ -1,0 +1,56 @@
+# كل رمز أخذته كرْتة objects من LongObject.cpp، اسمًا واحدًا في السطر كما في ++C.
+#
+# هذه الكرْتة لا تستعمل إعادة تسمية switch_prep: النقل فيها بشوّاظ رقيقة في ++C
+# (سطر واحد: نداء واحد وإرجاع نتيجته)، والحارس هنا يتحقق من الغياب الكامل فقط
+# للأسماء المحذوفة. الاسم المذكور يعني «الجسم صار في رست»، لا «الاسم اختفى».
+#
+# ما حُذف من ++C بالكامل (الجسم لم يبقَ حتى شوّاظة): l_mod، fast_mod،
+# fast_floorDiv، l_divmod، x_divrem، long_divrem، long_fromBinaryBase،
+# long_fromNonBinaryBase، long_neg، long_abs. وما بقي شوّاظة رقيقة: الباقي.
+_alifLong_asUnsignedLongLongMask
+_alifLong_asUnsignedLongMask
+_alifLong_frexp
+_alifLong_numBits
+_alifLong_sign
+alifLong_asDouble
+alifLong_asInt
+alifLong_asLong
+alifLong_asLongAndOverflow
+alifLong_asLongLong
+alifLong_asSizeT
+alifLong_asUnsignedLong
+alifLong_asUnsignedLongLong
+alifLong_asUnsignedLongLongMask
+alifLong_asUnsignedLongMask
+alifLong_fromDouble
+alifLong_fromString
+alifLong_gcd
+alifNumber_long
+int_bitLengthImpl
+long_abs
+long_and
+long_bool
+long_compare
+long_float
+long_fromStringBase
+long_hash
+long_lShift1
+long_lShiftMethod
+long_neg
+long_or
+long_pow
+long_rShift
+long_rShift1
+long_richCompare
+long_trueDivide
+long_xor
+v_iadd
+v_isub
+l_mod
+fast_mod
+fast_floorDiv
+l_divmod
+x_divrem
+long_divrem
+long_fromBinaryBase
+long_fromNonBinaryBase

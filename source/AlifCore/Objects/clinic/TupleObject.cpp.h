@@ -22,7 +22,7 @@
 
 
 // 73
-static AlifObject* tuple_newImpl(AlifTypeObject*, AlifObject*);
+extern "C" AlifObject* alifRustObjects_tupleNewImpl(AlifObject*, AlifObject*);
 
 static AlifObject* tuple_new(AlifTypeObject* _type,
 	AlifObject* _args, AlifObject* _kwargs) {
@@ -42,7 +42,7 @@ static AlifObject* tuple_new(AlifTypeObject* _type,
 	}
 	iterable = ALIFTUPLE_GET_ITEM(_args, 0);
 skip_optional:
-	returnValue = tuple_newImpl(_type, iterable);
+	returnValue = alifRustObjects_tupleNewImpl((AlifObject*)_type, iterable);
 
 exit:
 	return returnValue;

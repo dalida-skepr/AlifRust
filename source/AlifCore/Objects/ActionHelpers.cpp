@@ -271,21 +271,13 @@ StarEtc* alifParserEngine_starEtc(AlifParser* _p, ArgTy _varArg,
 	return (StarEtc*)alifRustParser_starEtc(_p, (void*)_varArg, (void*)_kwOnlyArgs, (void*)_kwArg);
 }
 
+// الجسم في رست (`alifRustParser_joinSequences`، `rust-port/parser/src/actions.rs`). حُذف في prs-06.
+// الباب: `AlifParser.cpp:2129` - قاعدة `وسيط_مفتاحي_او_نجمة+ "," وسيط_مفتاحي_او_نجمة_مضاعفة+`
+// أي نداء بمجموعتي وسائط مفتاحية (`f(*أ، ب=2)`).
+extern "C" void* alifRustParser_joinSequences(AlifParser*, void*, void*);
+
 ASDLSeq* alifParserEngine_joinSequences(AlifParser* _p, ASDLSeq* _a, ASDLSeq* _b) { // 467
-	AlifSizeT firstLen = ASDL_SEQ_LEN(_a);
-	AlifSizeT secondLen = ASDL_SEQ_LEN(_b);
-	ASDLSeq* newSeq = (ASDLSeq*)alifNew_genericSeq(firstLen + secondLen, _p->astMem);
-	if (!newSeq) return nullptr;
-
-	AlifIntT k_ = 0;
-	for (AlifSizeT i = 0; i < firstLen; i++) {
-		ASDL_SEQ_SETUNTYPED(newSeq, k_++, ASDL_SEQ_GETUNTYPED(_a, i));
-	}
-	for (AlifSizeT i = 0; i < secondLen; i++) {
-		ASDL_SEQ_SETUNTYPED(newSeq, k_++, ASDL_SEQ_GETUNTYPED(_b, i));
-	}
-
-	return newSeq;
+	return (ASDLSeq*)alifRustParser_joinSequences(_p, (void*)_a, (void*)_b);
 }
 
 static ASDLArgSeq* get_names(AlifParser* _p, ASDLSeq* _namesWithDefaults) { // 488

@@ -1,0 +1,16 @@
+# كل اسم ++C نقله كرْت المحلّل (alif-parser) إلى رست، سطر لكل اسم.
+#
+# الفرق عن `rust-port/types/ported.txt`: المحلّل لا يستعمل آلية switch_prep (لا يوجد
+# `<name>_cpp`)، فالبورت يترك **شوّاظ تفويض** بالاسم الأصلي: جسم ++C يُحذف ويبقى سطر
+# تفويض بلا قرار. فالحارس هنا يمنع أن يُعاد جسم ++C لأي اسم في القائمة، ويُثبت
+# «منقولة» بثلاثة: الشوّاظ بلا قرار + عدّاد رست موجب + بوابة خضرا.
+#
+# حدّثه مع كل شريحة: الاسم يُضاف في نفس الالتزام الذي يحذف جسم ++C.
+alifParserEngine_getCmpOps
+alifParserEngine_getKeys
+alifParserEngine_getValues
+alifParserEngine_slashWithDefault
+alifParserEngine_starEtc
+alifParserEngine_getExprs
+alifParserEngine_collectCallSeqs
+alifParserEngine_joinSequences

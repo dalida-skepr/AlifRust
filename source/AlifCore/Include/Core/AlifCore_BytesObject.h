@@ -9,7 +9,7 @@
 
 
 
-ALIFAPI_FUNC(AlifObject*) _alifBytes_decodeEscape(const char*, AlifSizeT, const char*, const char**); // 23
+// التصريح ++C القديم اتشال: الجسم اتنقل لرست، والرمز المصدَّر هو alifRustObjects_bytesDecodeEscape.
 
 // رست: الجسم ++C محذوف.
 extern "C" AlifObject* alifRustObjects_bytesDecodeEscape(const char*, AlifSizeT, const char*, const char**);

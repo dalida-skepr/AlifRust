@@ -39,6 +39,7 @@ extern "C" {
 	AlifIntT alifRustObjects_setUpdateLocal(AlifObject*, AlifObject*);
 	AlifIntT alifRustObjects_setUpdateInternal(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_makeNewSet(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_setIor(AlifObject*, AlifObject*);
 }
 
 
@@ -378,16 +379,6 @@ static AlifObject* set_new(AlifTypeObject* _type,
 }
 
 
-static AlifObject* set_ior(AlifObject* _self, AlifObject* _other) { // 1331
-	if (!ALIFANYSET_CHECK(_other))
-		return ALIF_NOTIMPLEMENTED;
-
-	AlifSetObject* so = ALIFSET_CAST(_self);
-	if (alifRustObjects_setUpdateInternal((AlifObject*)so, _other)) {
-		return nullptr;
-	}
-	return ALIF_NEWREF(so);
-}
 
 
 
@@ -488,7 +479,7 @@ static AlifNumberMethods _asNumber_ = { // 2411
 	//0,                                  /*inplace_rshift*/
 	//.inplaceAnd = set_iand,
 	//.inplaceXor = set_ixor,
-	.inplaceOr = set_ior,
+	.inplaceOr = (BinaryFunc)alifRustObjects_setIor, // رست: الجسم ++C محذوف
 };
 
 

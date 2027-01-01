@@ -23,7 +23,14 @@ fi
 
 echo "gated at:  $(git rev-parse --short "$gated")"
 echo "HEAD:      $(git rev-parse --short HEAD)"
-[ -f linuxBuild/build/alif ] && md5sum linuxBuild/build/alif || echo "binary: MISSING"
+# كان: `[ -f binary ] && md5sum || echo MISSING` تحت `set -eu`. تعبير `A && B || C`
+# ينجح دائمًا لأن C ينجح، فالغائب يُطبع MISSING ويخرج السكربت **ناجحًا** - رقم
+# بوابة بلا ثنائي. الغائب فشل صريح.
+if [ ! -f linuxBuild/build/alif ]; then
+	echo "GATE-ATTRIBUTION: لا ثنائي في linuxBuild/build/alif - لا شيء يُنسب، ولا رقم يُقال" >&2
+	exit 1
+fi
+echo "binary: $(md5sum linuxBuild/build/alif | cut -d' ' -f1)"
 
 changed=$(git diff --name-only "$gated"..HEAD -- '*.cpp' '*.h' '*.hpp' '*.rs' || true)
 if [ -n "$changed" ]; then

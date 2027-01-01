@@ -1,6 +1,7 @@
 // Rust port of AlifCore's compiler. Stage 1: state mirrors, verified against
 // sizeof/offsetof before any logic is written.
 #![allow(non_snake_case, non_camel_case_types, dead_code)]
+mod codegen_slice;
 use core::ffi::c_void;
 
 pub type AlifIntT = i32;

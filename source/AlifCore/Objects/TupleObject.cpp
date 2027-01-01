@@ -19,6 +19,8 @@ extern "C" {
 	AlifHashT alifRustObjects_tupleHash(AlifObject*);
 	AlifObject* alifRustObjects_tupleIter(AlifObject*);
 	AlifIntT _alifTuple_resize(AlifObject**, AlifSizeT);
+	AlifObject* alifRustObjects_tupleNewImpl(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_tupleSubTypeNew(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_tupleConcat(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_tupleAlloc(AlifSizeT);
 	AlifObject* alifRustObjects_tupleEmpty();
@@ -183,20 +185,9 @@ static AlifObject* tuple_concat(AlifObject* _aa, AlifObject* _bb) { // 462
 
 
 
-static AlifObject* tuple_subTypeNew(AlifTypeObject*, AlifObject*); // 690
 
 
-static AlifObject* tuple_newImpl(AlifTypeObject* _type, AlifObject* _iterable) { // 706
-	if (_type != &_alifTupleType_)
-		return tuple_subTypeNew(_type, _iterable);
 
-	if (_iterable == nullptr) {
-		return tuple_getEmpty();
-	}
-	else {
-		return alifSequence_tuple(_iterable);
-	}
-}
 
 static AlifObject* tuple_vectorCall(AlifObject* _type, AlifObject* const* _args,
 	AlifUSizeT _nargsf, AlifObject* _kwnames) { // 721
@@ -210,36 +201,13 @@ static AlifObject* tuple_vectorCall(AlifObject* _type, AlifObject* const* _args,
 	}
 
 	if (nargs) {
-		return tuple_newImpl(ALIFTYPE_CAST(_type), _args[0]);
+		return alifRustObjects_tupleNewImpl((AlifObject*)ALIFTYPE_CAST(_type), _args[0]);
 	}
 	else {
 		return tuple_getEmpty();
 	}
 }
 
-static AlifObject* tuple_subTypeNew(AlifTypeObject* _type, AlifObject* _iterable) { // 742
-	AlifObject* tmp{}, * newobj{}, * item{};
-	AlifSizeT i{}, n{};
-
-	tmp = tuple_newImpl(&_alifTupleType_, _iterable);
-	if (tmp == nullptr)
-		return nullptr;
-	newobj = _type->alloc(_type, n = ALIFTUPLE_GET_SIZE(tmp));
-	if (newobj == nullptr) {
-		ALIF_DECREF(tmp);
-		return nullptr;
-	}
-	for (i = 0; i < n; i++) {
-		item = ALIFTUPLE_GET_ITEM(tmp, i);
-		ALIFTUPLE_SET_ITEM(newobj, i, ALIF_NEWREF(item));
-	}
-	ALIF_DECREF(tmp);
-
-	if (!ALIFOBJECT_GC_IS_TRACKED(newobj)) {
-		ALIFOBJECT_GC_TRACK(newobj);
-	}
-	return newobj;
-}
 
 static AlifSequenceMethods tupleAsSequence = { // 777
 	tuple_length,
@@ -350,6 +318,8 @@ static inline AlifIntT maybe_freeListPush(AlifTupleObject* _op) {
 // The iterator type is static in this object, so its allocation lives here too.
 // جسور التحجيم: تخطيط AlifTupleObject وGC يبقيان هنا.
 extern "C" {
+	AlifObject* alifRustC_objects_tupleType() { return (AlifObject*)&_alifTupleType_; }
+	AlifObject* alifRustC_objects_sequenceTuple(AlifObject* _x) { return alifSequence_tuple(_x); }
 	AlifIntT alifRustC_objects_tupleIsTracked(AlifObject* _t) {
 		return ALIFOBJECT_GC_IS_TRACKED(_t) ? 1 : 0;
 	}
