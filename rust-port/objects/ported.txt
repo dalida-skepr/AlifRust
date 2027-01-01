@@ -1,0 +1,10 @@
+# Every symbol the Rust crate takes over from Errors.cpp, one per line.
+# Bodies are wrappers on the C++ side: the decision lives in Rust.
+_alifErr_restore
+_alifErr_setObject
+_alifErr_setKeyError
+_alifErr_setString
+_alifErr_setHandledException
+_alifErr_chainStackItem
+_alifErr_chainExceptions1
+alifErr_givenExceptionMatches

@@ -1198,3 +1198,10 @@ extern "C" {
 		((AlifThread*)_thread)->excInfo->excValue = (AlifObject*)_v;
 	}
 }
+
+// ===== نقل alifErr_givenExceptionMatches =====
+extern "C" {
+	void* alifRustC_objects_tupleGetItem(void* _t, AlifSizeT _i) {
+		return (void*)ALIFTUPLE_GET_ITEM((AlifObject*)_t, _i);
+	}
+}

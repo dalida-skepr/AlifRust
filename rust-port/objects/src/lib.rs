@@ -4622,3 +4622,41 @@ pub unsafe extern "C" fn alifRustObjects_setAddKey(
     }
     alifRustObjects_setAddEntry(so, key, hash)
 }
+
+// `alifErr_givenExceptionMatches` (Errors.cpp:315): 26 lines, moved whole.
+// Recursion stays recursion: the tuple branch re-enters this same function.
+extern "C" {
+    fn alifRustC_objects_tupleGetItem(t: *mut c_void, i: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_isSubType(a: *mut c_void, b: *mut c_void) -> AlifIntT;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errGivenExceptionMatches(
+    err: *mut c_void,
+    exc: *mut c_void,
+) -> AlifIntT {
+    if err.is_null() || exc.is_null() {
+        return 0;
+    }
+    if alifRustC_objects_isExactTupleOrSub(exc) != 0 {
+        let n = alifRustC_objects_tupleSize(exc);
+        let mut i: AlifSizeT = 0;
+        while i < n {
+            if alifRustObjects_errGivenExceptionMatches(err, alifRustC_objects_tupleGetItem(exc, i)) != 0 {
+                return 1;
+            }
+            i += 1;
+        }
+        return 0;
+    }
+    // `err` might be an instance, so check its class.
+    let mut e = err;
+    if alifRustC_objects_isExceptionInstance(e) != 0 {
+        e = alifRustC_objects_typeOf(e);
+    }
+    if alifRustC_objects_isExceptionClass(e) != 0 && alifRustC_objects_isExceptionClass(exc) != 0 {
+        return alifRustC_objects_isSubType(e, exc);
+    }
+    if e == exc { 1 } else { 0 }
+}
+
