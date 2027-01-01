@@ -652,97 +652,13 @@ AlifObject* alifObject_genericGetAttr(AlifObject* _obj, AlifObject* _name) { // 
 	return _alifObject_genericGetAttrWithDict(_obj, _name, nullptr, 0);
 }
 
+extern "C" AlifIntT alifRustObjects_genericSetAttrWithDict(void*, void*, void*, void*);
+
+// إسناد الصفة العامة انتقل إلى رست فوق مرآة النوع. غلاف فقط.
 AlifIntT _alifObject_genericSetAttrWithDict(AlifObject* _obj, AlifObject* _name,
 	AlifObject* _value, AlifObject* _dict) { // 1705
-	AlifTypeObject* tp = ALIF_TYPE(_obj);
-	AlifObject* descr{};
-	DescrSetFunc f{};
-	AlifIntT res = -1;
-
-	if (!ALIFUSTR_CHECK(_name)) {
-		alifErr_format(_alifExcTypeError_,
-			"اسم الصفة يجب أن يكون نص, وليس '%.200s'",
-			ALIF_TYPE(_name)->name);
-		return -1;
-	}
-
-	if (!alifType_isReady(tp) and alifType_ready(tp) < 0) {
-		return -1;
-	}
-
-	ALIF_INCREF(_name);
-	ALIF_INCREF(tp);
-	descr = _alifType_lookupRef(tp, _name);
-
-	if (descr != nullptr) {
-		f = ALIF_TYPE(descr)->descrSet;
-		if (f != nullptr) {
-			res = f(descr, _obj, _value);
-			goto done;
-		}
-	}
-
-	if (_dict == nullptr) {
-		AlifObject** dictptr{};
-
-		if ((tp->flags & ALIF_TPFLAGS_INLINE_VALUES)) {
-			res = alifObject_storeInstanceAttribute(_obj, _name, _value);
-			goto error_check;
-		}
-
-		if ((tp->flags & ALIF_TPFLAGS_MANAGED_DICT)) {
-			AlifManagedDictPointer* managed_dict = _alifObject_managedDictPointer(_obj);
-			dictptr = (AlifObject**)&managed_dict->dict;
-		}
-		else {
-			dictptr = _alifObject_computedDictPointer(_obj);
-		}
-		if (dictptr == nullptr) {
-			if (descr == nullptr) {
-				if (tp->setAttro == alifObject_genericSetAttr) {
-					alifErr_format(_alifExcAttributeError_,
-						"الكائن '%.100s' لا يملك هذه الصفة '%U' ولا يملك "
-						"__فهرس__ لإضافة صفة جديدة",
-						tp->name, _name);
-				}
-				else {
-					alifErr_format(_alifExcAttributeError_,
-						"الكائن '%.100s' لا يملك هذه الصفة '%U'",
-						tp->name, _name);
-				}
-				_alifObject_setAttributeErrorContext(_obj, _name);
-			}
-			else {
-				alifErr_format(_alifExcAttributeError_,
-					"صفة الكائن '%.100s' '%U' للقراءة-فقط",
-					tp->name, _name);
-			}
-			goto done;
-		}
-		else {
-			res = alifObjectDict_setItem(tp, _obj, dictptr, _name, _value);
-		}
-	}
-	else {
-		ALIF_INCREF(_dict);
-		if (_value == nullptr)
-			res = alifDict_delItem(_dict, _name);
-		else
-			res = alifDict_setItem(_dict, _name, _value);
-		ALIF_DECREF(_dict);
-	}
-error_check:
-	if (res < 0 and alifErr_exceptionMatches(_alifExcKeyError_)) {
-		alifErr_format(_alifExcAttributeError_,
-			"الكائن '%.100s' لا يملك الصفة '%U'",
-			tp->name, _name);
-		_alifObject_setAttributeErrorContext(_obj, _name);
-	}
-done:
-	ALIF_XDECREF(descr);
-	ALIF_DECREF(tp);
-	ALIF_DECREF(_name);
-	return res;
+	return alifRustObjects_genericSetAttrWithDict((void*)_obj, (void*)_name,
+		(void*)_value, (void*)_dict);
 }
 
 

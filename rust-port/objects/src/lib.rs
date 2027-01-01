@@ -3633,3 +3633,114 @@ pub unsafe extern "C" fn alifRustObjects_getOptionalAttr(
     alifRustC_objects_errClear();
     0
 }
+
+// `_alifObject_genericSetAttrWithDict` (AlifObject.cpp:712): 92 lines.
+// INLINE_VALUES = 1<<2 (AlifObject.h:281), MANAGED_DICT = 1<<4 (:283).
+// C++ order: INCREF(name), INCREF(tp), lookupRef, branches, then at the end
+// XDECREF(descr), DECREF(tp), DECREF(name) - in that exact order.
+const ALIF_TPFLAGS_INLINE_VALUES: u64 = 1 << 2;
+const ALIF_TPFLAGS_MANAGED_DICT: u64 = 1 << 4;
+
+extern "C" {
+    fn alifRustC_objects_typeLookupRef(tp: *mut c_void, name: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_storeInstanceAttribute(o: *mut c_void, n: *mut c_void, v: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_managedDictPointer(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_computedDictPointer(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_dictSetItemOnObject(tp: *mut c_void, o: *mut c_void, dp: *mut *mut c_void,
+                                             n: *mut c_void, v: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_dictSetItem(d: *mut c_void, n: *mut c_void, v: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_dictDelItem(d: *mut c_void, n: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_genericSetAttrAddr() -> *mut c_void;
+    fn alifRustC_objects_exceptionMatchesKeyError() -> AlifIntT;
+    fn alifRustC_objects_noSuchAttrError(tp: *mut c_void, name: *mut c_void, generic: AlifIntT);
+    fn alifRustC_objects_readOnlyAttrError(tp: *mut c_void, name: *mut c_void);
+    fn alifRustC_objects_keyErrorAsAttrError(tp: *mut c_void, name: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_genericSetAttrWithDict(
+    obj: *mut c_void,
+    name: *mut c_void,
+    value: *mut c_void,
+    dict: *mut c_void,
+) -> AlifIntT {
+    let tp = alifRustC_objects_typeOf(obj);
+    let mut res: AlifIntT = -1;
+    if alifRustC_objects_isUStr(name) == 0 {
+        alifRustC_objects_getAttrNameTypeError(name);
+        return -1;
+    }
+    if alifRustC_objects_typeIsReady(tp) == 0 && alifRustC_objects_typeReady(tp) < 0 {
+        return -1;
+    }
+    alifRustC_objects_incRef(name);
+    alifRustC_objects_incRef(tp);
+    let descr = alifRustC_objects_typeLookupRef(tp, name);
+    let mut done = false;
+    let mut errorCheck = false;
+
+    if !descr.is_null() {
+        let descrTp = alifRustC_objects_typeOf(descr);
+        let f = (*(descrTp as *const AlifTypeMirror)).descrSet;
+        if !f.is_null() {
+            let call: unsafe extern "C" fn(*mut c_void, *mut c_void, *mut c_void) -> AlifIntT =
+                core::mem::transmute(f);
+            res = call(descr, obj, value);
+            done = true;
+        }
+    }
+
+    if !done {
+        if dict.is_null() {
+            let flags = (*(tp as *const AlifTypeMirror)).flags;
+            if flags & ALIF_TPFLAGS_INLINE_VALUES != 0 {
+                res = alifRustC_objects_storeInstanceAttribute(obj, name, value);
+                errorCheck = true;
+            }
+            else {
+                let dictptr = if flags & ALIF_TPFLAGS_MANAGED_DICT != 0 {
+                    alifRustC_objects_managedDictPointer(obj) as *mut *mut c_void
+                }
+                else {
+                    alifRustC_objects_computedDictPointer(obj) as *mut *mut c_void
+                };
+                if dictptr.is_null() {
+                    if descr.is_null() {
+                        let setAttro = (*(tp as *const AlifTypeMirror)).setAttro;
+                        let generic = if setAttro == alifRustC_objects_genericSetAttrAddr() { 1 } else { 0 };
+                        alifRustC_objects_noSuchAttrError(tp, name, generic);
+                        alifRustC_objects_setAttributeErrorContext(obj, name);
+                    }
+                    else {
+                        alifRustC_objects_readOnlyAttrError(tp, name);
+                    }
+                    done = true;
+                }
+                else {
+                    res = alifRustC_objects_dictSetItemOnObject(tp, obj, dictptr, name, value);
+                    errorCheck = true;
+                }
+            }
+        }
+        else {
+            alifRustC_objects_incRef(dict);
+            res = if value.is_null() {
+                alifRustC_objects_dictDelItem(dict, name)
+            }
+            else {
+                alifRustC_objects_dictSetItem(dict, name, value)
+            };
+            alifRustC_objects_decref(dict);
+            errorCheck = true;
+        }
+    }
+
+    if errorCheck && res < 0 && alifRustC_objects_exceptionMatchesKeyError() != 0 {
+        alifRustC_objects_keyErrorAsAttrError(tp, name);
+        alifRustC_objects_setAttributeErrorContext(obj, name);
+    }
+    alifRustC_objects_xdecref(descr);
+    alifRustC_objects_decref(tp);
+    alifRustC_objects_decref(name);
+    res
+}
