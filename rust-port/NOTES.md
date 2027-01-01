@@ -8978,3 +8978,8 @@ _alif_dgStrToDouble تعديل nd0 · format_floatInternal (يُصرَّف ول�
 ### شواهد `_alifArg_checkPositional` (من الشواهد القائمة، بلا ملف جديد)
 
 سقطت كلها في فحص التمثيل وعدّت بعد البورت: `examples/Statements.alif`، `tests/conf155_div_by_zero.alif`، `tests/conf166_ascii_compare.alif`، `tests/conf174_find_count.alif`، `tests/conf181_longformat.alif`، `tests/conf188_fillnumber.alif` … وإجمالًا **129/129 في الشريحة 3 و128/128 في الشريحة 5**. البورت على `f3b255ad`: البوابة 1038/0 (8 شرائح).
+
+## قاعدتان إلزاميتان في كل شريحة
+
+1. **`va_list` لا يُقرأ من رست**: أي دالة فيها `va_arg` — القرار ينتقل إلى رست، والقراءة (`va_arg`) والكتابة تبقى في ++C، والجسر يأخذ القيم المفكوكة أو يعيد القرار. (`_alifArg_checkPositional` مثال: القرار في `args.rs`، الحلقة في `unpack_stack`.)
+2. **أي ملف `.rs` جديد يُعمل له commit قبل تشغيل البوابة**: حارس `orphan-modules` يرفض الملفات غير المتتبَّعة في git **قبل** تشغيل أي اختبار، فالنتيجة تكون «بوابة حمراء بلا قياس» لا فشل اختبار. خطوة صريحة في قائمة الشريحة: اكتب الملف ← `git add` ← commit ← بعدها البناء والبوابة.
