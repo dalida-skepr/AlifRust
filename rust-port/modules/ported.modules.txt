@@ -1,4 +1,8 @@
 # أسماء ++C التي نقلها كرْت modules إلى رست.
 # posixModule_exec: جسمه في PosixModule.cpp، وهو مستبعد من الربط في بناء
 # وحدات رست (MODULES_FILTER)، والمسار الحالي alifRustPosix_exec.
-posixModule_exec
+
+# posixModule_exec أُخرج من القائمة: جسمه في PosixModule.cpp:2415 كود شغّال كامل
+# (١٩ فرعًا و٣٥ نداءً: environ، all_ins، setup_confNameTables، والطرق)، ومسار
+# رست (alifRustPosix_exec) يغطي جزءًا منه فقط. اسم في قائمة بورت معناه «منقول
+# ومُشهَد»، وليس هذا حاله. يعود للقائمة عندما ينتقل الجسم فعليًا ويبقى غلاف.

@@ -111,6 +111,15 @@ python3 scripts/ast_mirror_gen.py --check || {
 # مولِّد الجسور: كان يُنادى من لا مكان، فبقي أحمر بلا أن يراه أحد - وكان أحمر
 # بسبب مسار بيئة لا بسبب شجرة. مولِّد يكتب ملفًا فاضيًا بلا شكوى هو أسوأ من مولِّد
 # غائب: المرتكب يبدو متسقًا وهو ليس ناتج المولِّد الحالي.
+# جسم المصدر: اسم مسجَّل «منقولًا» وله جسم ++C فيه شغل = العدّاد منفوخ. الحارس
+# كان تقريرًا يخرج 0 على ثلاثة أجسام شغّالة، والتقرير الذي لا يفشل يُقرأ «تمام».
+if [ -f scripts/check-ported-source-bodies.py ]; then
+	python3 scripts/check-ported-source-bodies.py > /tmp/ported-source.log 2>&1 || {
+		echo "FATAL: اسم مسجَّل منقولًا وله جسم ++C يعمل - العدّاد منفوخ" >&2
+		tail -5 /tmp/ported-source.log >&2
+		exit 1
+	}
+fi
 if [ -f scripts/check-bridges-regen.sh ]; then
 	bash scripts/check-bridges-regen.sh || {
 		echo "FATAL: مولِّد الجسور ينتج غير المرتكب - لا تبنِ على ملف منحرف" >&2

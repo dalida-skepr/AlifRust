@@ -153,7 +153,7 @@ fi
 # جسم المصدر: `ported-bodies` يقيس آلية `switch_prep`، والنقل بالجسر لا يعيد
 # تسمية، فالاسم يمرّ وله جسم ++C كامل. هذا يسأل على مستوى المصدر.
 if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-source-bodies.py ]; then
-    if ! python3 scripts/check-ported-source-bodies.py; then
+    if ! python3 scripts/check-ported-source-bodies.py >/dev/null; then
         echo "[gate] FAIL: ported-source-bodies guard" >&2
         exit 1
     fi
@@ -269,13 +269,16 @@ if [ ! -f scripts/corpus-manifest.txt ]; then
 fi
 _cm=$(mktemp)
 printf '%s\n' $list | LC_ALL=C sort > "$_cm"
-if ! diff -q scripts/corpus-manifest.txt "$_cm" >/dev/null 2>&1; then
-    _missing=$(comm -23 scripts/corpus-manifest.txt "$_cm" | wc -l)
-    _extra=$(comm -13 scripts/corpus-manifest.txt "$_cm" | wc -l)
+# `comm` يشترط مدخلًا مرتبًا، والمانيفست يُكتب بأيدي بشر فقد يأتي غير مرتب؛
+# الترتيب هنا يحمي الحارس من أن يفشل بسبب ترتيب سطر لا بسبب كوربس.
+LC_ALL=C sort scripts/corpus-manifest.txt > "$_cm.man"
+if ! diff -q "$_cm.man" "$_cm" >/dev/null 2>&1; then
+    _missing=$(comm -23 "$_cm.man" "$_cm" | wc -l)
+    _extra=$(comm -13 "$_cm.man" "$_cm" | wc -l)
     echo "[$LABEL] FAIL: الكوربس يخالف scripts/corpus-manifest.txt - $_missing برنامجًا ناقصًا، $_extra زائدًا" >&2
-    comm -23 scripts/corpus-manifest.txt "$_cm" | head -10 >&2
-    comm -13 scripts/corpus-manifest.txt "$_cm" | head -10 >&2
-    rm -f "$_cm"
+    comm -23 "$_cm.man" "$_cm" | head -10 >&2
+    comm -13 "$_cm.man" "$_cm" | head -10 >&2
+    rm -f "$_cm" "$_cm.man"
     exit 1
 fi
 rm -f "$_cm"

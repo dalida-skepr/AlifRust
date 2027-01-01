@@ -2,7 +2,6 @@ compiler codegen_call
 compiler is_constantSlice
 compiler shouldApplyTwoElement_sliceOptimization
 eval _alifEval_loadName
-modules posixModule_exec
 objects _alifBytes_decodeEscape
 objects _alifBytes_fromIterator
 objects _alifBytes_fromList
@@ -103,7 +102,6 @@ objects remove_unreachable
 objects safe_mod
 objects safe_multiply
 objects safe_power
-objects setIter_iterNext
 objects set_addKey
 objects set_ior
 objects set_updateInternal
@@ -134,3 +132,8 @@ types override:alifType_isSubType
 types override:clear_slots_port
 types override:inherit_special_port
 types override:type_repr_port
+runtime _alifArg_checkPositional   # العدّ في `alifRustArgs_checkPositional`؛ ++C يفوّض ويرجع
+runtime find_keyword               # البحث في `alifRustArgs_findKeyword`؛ ++C يعمل ALIF_NEWREF
+runtime scan_keywords              # العدّ في `alifRustArgs_scanKeywords`؛ ++C يرفع الخطأ
+ustr UStrIter_next      # القرار في `alifRustUStr_iterNext`؛ ++C يعمل uStr_char و ALIF_DECREF
+ustr uStr_subScript

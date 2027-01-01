@@ -1,0 +1,2 @@
+# قرارات منقولة إلى رست وجسم ++C **لسه موجود وبينفّذ** (لا تُحسب بورتًا في العدّاد).
+UStrIter_next      # القرار في `alifRustUStr_iterNext`؛ ++C يعمل uStr_char و ALIF_DECREF
