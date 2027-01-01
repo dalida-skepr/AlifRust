@@ -15,6 +15,35 @@ extern "C" void* alifRustP_newIdentifierSeq(long long size, void* astMem) {
 }
 
 
+// تصريحات مسبقة: الدوال الساكنة معرَّفة أسفل الملف.
+static AlifIntT make_posOnlyArgs(AlifParser*, ASDLArgSeq*, SlashWithDefault*, ASDLArgSeq**);
+static AlifIntT make_posArgs(AlifParser*, ASDLArgSeq*, ASDLSeq*, ASDLArgSeq**);
+static AlifIntT make_posDefaults(AlifParser*, SlashWithDefault*, ASDLSeq*, ASDLExprSeq**);
+static AlifIntT make_kwArgs(AlifParser*, StarEtc*, ASDLArgSeq**, ASDLExprSeq**);
+
+// جسور prs-14: كل جسر عملية واحدة؛ القرار (الترتيب، فحص كل خطوة، اختيار
+// varArg/kwArg، وبناء العقدة) في رست.
+extern "C" void* alifRustP_newArgSeq(long long size, void* astMem) {
+	return (void*)alifNew_argSeq((AlifSizeT)size, (AlifASTMem*)astMem);
+}
+extern "C" void* alifRustAST_arguments(void* a0, void* a1, void* a2, void* a3, void* a4,
+	void* a5, void* a6, void* a7) {
+	return (void*)alifAST_arguments((ASDLArgSeq*)a0, (ASDLArgSeq*)a1, (ArgTy)a2,
+		(ASDLArgSeq*)a3, (ASDLExprSeq*)a4, (Arg*)a5, (ASDLExprSeq*)a6, (AlifASTMem*)a7);
+}
+extern "C" int alifRustP_makePosOnlyArgs(AlifParser* p, void* a1, void* a2, void** out) {
+	return make_posOnlyArgs(p, (ASDLArgSeq*)a1, (SlashWithDefault*)a2, (ASDLArgSeq**)out);
+}
+extern "C" int alifRustP_makePosArgs(AlifParser* p, void* a1, void* a2, void** out) {
+	return make_posArgs(p, (ASDLArgSeq*)a1, (ASDLSeq*)a2, (ASDLArgSeq**)out);
+}
+extern "C" int alifRustP_makePosDefaults(AlifParser* p, void* a1, void* a2, void** out) {
+	return make_posDefaults(p, (SlashWithDefault*)a1, (ASDLSeq*)a2, (ASDLExprSeq**)out);
+}
+extern "C" int alifRustP_makeKwArgs(AlifParser* p, void* a1, void** out1, void** out2) {
+	return make_kwArgs(p, (StarEtc*)a1, (ASDLArgSeq**)out1, (ASDLExprSeq**)out2);
+}
+
 void* alifParserEngine_dummyName(AlifParser* p, ...) { // 8
 	return &_alifRuntime_.parser.dummyName;
 }
@@ -363,58 +392,23 @@ static AlifIntT make_kwArgs(AlifParser* _p, StarEtc* _starEtc,
 }
 
 // Constructs an arguments_ty object out of all the parsed constructs in the parameters rule
+// الجسم في رست (`alifRustParser_makeArguments`). حُذف في prs-14.
+extern "C" void* alifRustParser_makeArguments(AlifParser*, void*, void*, void*, void*, void*);
+
 ArgumentsTy alifParserEngine_makeArguments(AlifParser* _p,
 	ASDLArgSeq* _slashWithoutDefault, SlashWithDefault* _slashWithDefault,
 	ASDLArgSeq* _plainNames, ASDLSeq* _namesWithDefault, StarEtc* _starEtc) { // 638
 
-	ASDLArgSeq* posOnlyArgs{};
-	if (make_posOnlyArgs(_p, _slashWithoutDefault, _slashWithDefault, &posOnlyArgs) == -1) return nullptr;
-
-	ASDLArgSeq* posArgs{};
-	if (make_posArgs(_p, _plainNames, _namesWithDefault, &posArgs) == -1) return nullptr;
-
-	ASDLExprSeq* posDefaults{};
-	if (make_posDefaults(_p, _slashWithDefault, _namesWithDefault, &posDefaults) == -1) return nullptr;
-
-	ArgTy varArg{};
-	if (_starEtc != nullptr and _starEtc->varArg != nullptr) {
-		varArg = _starEtc->varArg;
-	}
-
-	ASDLArgSeq* kwOnlyArgs{};
-	ASDLExprSeq* kwDefaults{};
-	if (make_kwArgs(_p, _starEtc, &kwOnlyArgs, &kwDefaults) == -1) {
-		return nullptr;
-	}
-
-	ArgTy kwArg{};
-	if (_starEtc != nullptr and _starEtc->kwArg != nullptr) {
-		kwArg = _starEtc->kwArg;
-	}
-
-	return alifAST_arguments(posOnlyArgs, posArgs, varArg, kwOnlyArgs, kwDefaults, kwArg, posDefaults, _p->astMem);
+	return (ArgumentsTy)alifRustParser_makeArguments(_p, (void*)_slashWithoutDefault,
+		(void*)_slashWithDefault, (void*)_plainNames, (void*)_namesWithDefault, (void*)_starEtc);
 }
+
+// الجسم في رست (`alifRustParser_emptyArguments`). حُذف في prs-14.
+extern "C" void* alifRustParser_emptyArguments(AlifParser*);
 
 ArgumentsTy alifParserEngine_emptyArguments(AlifParser* _p) { // 681
 
-	ASDLArgSeq* posOnlyArgs = alifNew_argSeq(0, _p->astMem);
-	if (!posOnlyArgs) return nullptr;
-
-	ASDLArgSeq* posArgs = alifNew_argSeq(0, _p->astMem);
-	if (!posArgs) return nullptr;
-
-	ASDLExprSeq* posDefaults = alifNew_exprSeq(0, _p->astMem);
-	if (!posDefaults) return nullptr;
-
-	ASDLArgSeq* kwOnlyArgs = alifNew_argSeq(0, _p->astMem);
-	if (!kwOnlyArgs) return nullptr;
-
-	ASDLExprSeq* kwDefaults = alifNew_exprSeq(0, _p->astMem);
-	if (!kwDefaults) return nullptr;
-
-
-	return alifAST_arguments(posOnlyArgs, posArgs, nullptr, kwOnlyArgs,
-		kwDefaults, nullptr, posDefaults, _p->astMem);
+	return (ArgumentsTy)alifRustParser_emptyArguments(_p);
 }
 
 // الجسم في رست (`alifRustParser_augOperator`). حُذف في prs-12.

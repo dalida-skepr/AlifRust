@@ -39,11 +39,19 @@ extern "C" {
     fn alifRustP_addTypeCommentToArg(p: *mut AlifParser, arg: *mut c_void, tc: *mut c_void) -> *mut c_void;
     fn alifRustP_newKeywordSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
     fn alifRustP_seqSetUntyped(seq: *mut c_void, i: i32, v: *mut c_void);
-    fn alifRustP_ustrFromFormat2(a: *mut c_void, b: *mut c_void) -> *mut c_void;
-    fn alifRustP_internImmortal(s: *mut c_void) -> *mut c_void;
-    fn alifRustAST_name(a0: *mut c_void, a1: i32, a2: i32, a3: i32, a4: i32,
-                        a5: i32, a6: *mut c_void) -> *mut c_void;
     fn alifRustP_internFromString(s: *const i8) -> *mut c_void;
+    fn alifRustP_newArgSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
+    fn alifRustAST_arguments(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void, a3: *mut c_void,
+                             a4: *mut c_void, a5: *mut c_void, a6: *mut c_void,
+                             a7: *mut c_void) -> *mut c_void;
+    fn alifRustP_makePosOnlyArgs(p: *mut AlifParser, a1: *mut c_void, a2: *mut c_void,
+                                 out: *mut *mut c_void) -> i32;
+    fn alifRustP_makePosArgs(p: *mut AlifParser, a1: *mut c_void, a2: *mut c_void,
+                             out: *mut *mut c_void) -> i32;
+    fn alifRustP_makePosDefaults(p: *mut AlifParser, a1: *mut c_void, a2: *mut c_void,
+                                 out: *mut *mut c_void) -> i32;
+    fn alifRustP_makeKwArgs(p: *mut AlifParser, a1: *mut c_void, out1: *mut *mut c_void,
+                            out2: *mut *mut c_void) -> i32;
     fn alifRustP_newIdentifierSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
     fn alifRustAST_alias(a0: *mut c_void, a1: *mut c_void, a2: i32, a3: i32, a4: i32,
                          a5: i32, a6: *mut c_void) -> *mut c_void;
@@ -644,34 +652,97 @@ pub unsafe extern "C" fn alifRustParser_mapNamesToIds(
     newSeq
 }
 
-// ---------------------------------------------------------------- joinNamesWithDot
+// ---------------------------------------------------------------- emptyArguments / makeArguments
 
-/// `alifParserEngine_joinNamesWithDot` (`ActionHelpers.cpp:47`): اسم مركّب بنقطة
-/// (`أ.ب`) من تعبيرَي اسم. الباب: `من "وحدة" استورد ا.ب` - `AlifParser.cpp:10462`.
-///
-/// أربعة جسور دقيقة، كل واحد لعملية واحدة (`%U.%U`، تدويل الاسم، تسجيله في ذاكرة
-/// الـAST، وبناء عقدة الاسم): القرار في رست، والجسور نقل عمليات لا قرار.
+/// `alifParserEngine_emptyArguments` (`ActionHelpers.cpp:681`): قائمة وسائط فارغة
+/// (`دالة f():`).
 #[no_mangle]
-pub unsafe extern "C" fn alifRustParser_joinNamesWithDot(
+pub unsafe extern "C" fn alifRustParser_emptyArguments(p: *mut AlifParser) -> *mut c_void {
+    eprintln!("EMPTYARGRUST rust=1");
+    let astMem = (*p).astMem;
+    let posOnlyArgs = alifRustP_newArgSeq(0, astMem);
+    if posOnlyArgs.is_null() {
+        return core::ptr::null_mut();
+    }
+    let posArgs = alifRustP_newArgSeq(0, astMem);
+    if posArgs.is_null() {
+        return core::ptr::null_mut();
+    }
+    let posDefaults = alifRustP_newExprSeq(0, astMem);
+    if posDefaults.is_null() {
+        return core::ptr::null_mut();
+    }
+    let kwOnlyArgs = alifRustP_newArgSeq(0, astMem);
+    if kwOnlyArgs.is_null() {
+        return core::ptr::null_mut();
+    }
+    let kwDefaults = alifRustP_newExprSeq(0, astMem);
+    if kwDefaults.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustAST_arguments(
+        posOnlyArgs,
+        posArgs,
+        core::ptr::null_mut(),
+        kwOnlyArgs,
+        kwDefaults,
+        core::ptr::null_mut(),
+        posDefaults,
+        astMem,
+    )
+}
+
+/// `alifParserEngine_makeArguments` (`ActionHelpers.cpp:638`): تركيب عقدة الوسائط من
+/// قوائم التوقيع. الباب: أي `دالة f(س, ص=1, *أ, **ب)`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_makeArguments(
     p: *mut AlifParser,
-    firstName: *mut c_void,
-    secondName: *mut c_void,
+    slashWithoutDefault: *mut c_void,
+    slashWithDefault: *mut c_void,
+    plainNames: *mut c_void,
+    namesWithDefault: *mut c_void,
+    starEtc: *mut c_void,
 ) -> *mut c_void {
-    let n1 = alifRustAST_nameOf(firstName);
-    let n2 = alifRustAST_nameOf(secondName);
-    let s0 = alifRustP_ustrFromFormat2(n1, n2);
-    if s0.is_null() {
+    eprintln!("MAKEARGRUST rust=1");
+    let mut posOnlyArgs: *mut c_void = core::ptr::null_mut();
+    if alifRustP_makePosOnlyArgs(p, slashWithoutDefault, slashWithDefault, &mut posOnlyArgs) == -1 {
         return core::ptr::null_mut();
     }
-    let str_ = alifRustP_internImmortal(s0);
-    if str_.is_null() {
+    let mut posArgs: *mut c_void = core::ptr::null_mut();
+    if alifRustP_makePosArgs(p, plainNames, namesWithDefault, &mut posArgs) == -1 {
         return core::ptr::null_mut();
     }
-    if alifRustP_listAddAlifObj((*p).astMem, str_) < 0 {
+    let mut posDefaults: *mut c_void = core::ptr::null_mut();
+    if alifRustP_makePosDefaults(p, slashWithDefault, namesWithDefault, &mut posDefaults) == -1 {
         return core::ptr::null_mut();
     }
-    let h = &*(firstName as *const ExprHdr);
-    let t = &*(secondName as *const ExprHdr);
-    alifRustAST_name(str_, 1 /* Load */, h.lineNo, h.colOffset, t.endLineNo,
-                     t.endColOffset, (*p).astMem)
+    let mut varArg: *mut c_void = core::ptr::null_mut();
+    if !starEtc.is_null() {
+        let se = &*(starEtc as *const StarEtc);
+        if !se.varArg.is_null() {
+            varArg = se.varArg;
+        }
+    }
+    let mut kwOnlyArgs: *mut c_void = core::ptr::null_mut();
+    let mut kwDefaults: *mut c_void = core::ptr::null_mut();
+    if alifRustP_makeKwArgs(p, starEtc, &mut kwOnlyArgs, &mut kwDefaults) == -1 {
+        return core::ptr::null_mut();
+    }
+    let mut kwArg: *mut c_void = core::ptr::null_mut();
+    if !starEtc.is_null() {
+        let se = &*(starEtc as *const StarEtc);
+        if !se.kwArg.is_null() {
+            kwArg = se.kwArg;
+        }
+    }
+    alifRustAST_arguments(
+        posOnlyArgs,
+        posArgs,
+        varArg,
+        kwOnlyArgs,
+        kwDefaults,
+        kwArg,
+        posDefaults,
+        (*p).astMem,
+    )
 }
