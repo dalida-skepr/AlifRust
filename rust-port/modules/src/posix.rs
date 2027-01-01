@@ -470,5 +470,22 @@ pub unsafe extern "C" fn alifRustPosix_exec(module: P) -> i32 {
     if alifRustC_moduleAddObjectRef(module, cname.as_ptr(), stat_type2) < 0 {
         return -1;
     }
+    // الأنواع البسيطة الثلاثة: أوصافها منقولة إلى posix_def.cpp لأن
+    // PosixModule.cpp غير مربوط في بناء وحدات رست.
+    const SIMPLE: [(i32, &str); 3] = [
+        (0, "حجم_الطرفية"),
+        (1, "نتيجة_الوقت"),
+        (2, "نتيجة_بدون_اسم"),
+    ];
+    for (which, name) in SIMPLE {
+        let t = alifRustC_posixNewSimpleType(which);
+        if t.is_null() {
+            return -1;
+        }
+        let cn = std::ffi::CString::new(name).unwrap();
+        if alifRustC_moduleAddObjectRef(module, cn.as_ptr(), t) < 0 {
+            return -1;
+        }
+    }
     0
 }
