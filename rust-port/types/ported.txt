@@ -3,7 +3,7 @@
 # list disagrees; scripts/check-port-symbols.sh asserts the built binary carries
 # the Rust implementation under the plain name.
 alifType_genericNew
-alifType_isSubType
+override:alifType_isSubType
 alifStaticType_initBuiltin
 
 # override:<name> is a function whose only caller sits in the same object, so a

@@ -976,9 +976,6 @@ static AlifIntT isSubType_withMro(AlifObject* _methResOrder,
 	return res;
 }
 
-AlifIntT alifType_isSubType(AlifTypeObject* a, AlifTypeObject* b) { // 2673
-	return isSubType_withMro(a->mro, a, b);
-}
 
 
 AlifObject* _alifObject_lookupSpecial(AlifObject* _self, AlifObject* _attr) { // 2694
