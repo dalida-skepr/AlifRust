@@ -101,7 +101,10 @@ MAKE_FLAGS="USE_RUST_LEXER=1 USE_RUST_PARSER=1 USE_RUST_COMPILER=1 USE_RUST_EVAL
 # فيلتقط ملفات .d تحت rust-port/*/target/ وبعضها بمسارات من صندوق قديم، ويعلّق make في
 # stat عليها (٤٠ ثانية مقابل ٠٫٠٨ في القياس). نمرّر القائمة من build وحده: تتبّع تعديل
 # الترويسة يبقى للكائنات التي نبنيها، وتُستثنى ملفات cargo التي لا تعنينا.
-DEPS_LOCAL="$(find build -name '*.d' 2>/dev/null | tr '\n' ' ')"
+# على استنساخ نظيف لا وجود لـ`build`، فـ`find` يرجع ١، و`pipefail`+`set -e` يخرجان
+# من السكربت بلا رسالة ولا بناء (rc=1 وأول سطر بعده غائب). نفس صنف `grep` تحت `set -e`.
+mkdir -p build
+DEPS_LOCAL="$(find build -name '*.d' 2>/dev/null | tr '\n' ' ' || true)"
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "2" ]; then
 	echo "build-release: stage 2 - freeze"
 	# < /dev/null ليس تجميلًا: make يقرأ stdin الموروث، ولو وصل إلى طرفية أو أنبوب لا ينتهي
