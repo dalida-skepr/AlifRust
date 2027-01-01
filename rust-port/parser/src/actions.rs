@@ -30,6 +30,11 @@ extern "C" {
     fn alifRustP_astMemMalloc(size: i64, astMem: *mut c_void) -> *mut c_void;
     fn alifRustP_newExprSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
     fn alifRustP_newGenericSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
+    fn alifRustP_alifTrue() -> *mut c_void;
+    fn alifRustP_alifFalse() -> *mut c_void;
+    fn alifRustP_alifNone() -> *mut c_void;
+    fn alifRustP_errUnexpectedAssign(type_: i32, lineNo: i32);
+    static _alifEllipsisObject_: c_void;
     fn alifRustP_dummyName(p: *mut AlifParser) -> *mut c_void;
     fn alifRustP_seqExtractStarExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void;
     fn alifRustP_seqDeleteStarExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void;
@@ -189,4 +194,91 @@ pub unsafe extern "C" fn alifRustParser_joinSequences(
         i += 1;
     }
     newSeq
+}
+
+// ---------------------------------------------------------------- getExprName
+
+/// رأس عقدة التعبير (`class Expr` في `AlifCore_AST.h:315`): النوع، ثم حشو، ثم
+/// الاتحاد (أول مؤشر فيه `V.constant.val`)، ثم الإزاحات.
+#[repr(C)]
+pub struct ExprHdr {
+    pub type_: i32,
+    pub _pad: i32,
+    pub v: *mut c_void,
+    pub lineNo: i32,
+    pub colOffset: i32,
+    pub endLineNo: i32,
+    pub endColOffset: i32,
+}
+
+const BOOL_OP_K: i32 = 1;
+const NAMED_EXPR_K: i32 = 2;
+const BIN_OP_K: i32 = 3;
+const UNARY_OP_K: i32 = 4;
+const IF_EXPR_K: i32 = 5;
+const LAMBDA_K: i32 = 6;
+const DICT_K: i32 = 7;
+const SET_K: i32 = 8;
+const LIST_K: i32 = 9;
+const DICT_COMP_K: i32 = 10;
+const SET_COMP_K: i32 = 11;
+const LIST_COMP_K: i32 = 12;
+const GENERATOR_EXPR_K: i32 = 13;
+const AWAIT_K: i32 = 14;
+const YIELD_K: i32 = 15;
+const YIELD_FROM_K: i32 = 16;
+const COMPARE_K: i32 = 17;
+const CALL_K: i32 = 18;
+const FORMATTED_VAL_K: i32 = 19;
+const JOIN_STR_K: i32 = 20;
+const CONSTANT_K: i32 = 21;
+const ATTRIBUTE_K: i32 = 22;
+const SUB_SCRIPT_K: i32 = 23;
+const STAR_K: i32 = 24;
+const NAME_K: i32 = 25;
+const TUPLE_K: i32 = 26;
+/// `_alifParserEngine_getExprName` (`ActionHelpers.cpp:698`): اسم نوع التعبير كما
+/// يظهر في رسالة «لا يمكن الإسناد لـ …». الباب من اللغة: `لكل 1 في [1,2]:` (هدف
+/// حلقة غير صالح) عبر `RAISE_SYNTAX_ERROR_INVALID_TARGET` في `AlifParser.cpp:8832`.
+///
+/// الحروف مولَّدة من نص ++C نفسه بسكربت (`/tmp/gen_exprname.py`)، لا مكتوبة من
+/// الذاكرة: رسالة الخطأ تُقارن حرفًا بحرف، وكلمة واحدة تكفي لسقوط شاهد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_getExprName(e: *mut c_void) -> *const u8 {
+    let ex = &*(e as *const ExprHdr);
+    match ex.type_ {
+        ATTRIBUTE_K => b"\xd8\xb5\xd9\x81\xd8\xa9\x00".as_ptr(),
+        SUB_SCRIPT_K => b"\xd9\x86\xd8\xb5\x20\xd9\x81\xd8\xb1\xd8\xb9\xd9\x8a\x00".as_ptr(),
+        STAR_K => b"\xd9\x86\xd8\xac\xd9\x85\xd9\x8a\x00".as_ptr(),
+        NAME_K => b"\xd8\xa7\xd8\xb3\xd9\x85\x00".as_ptr(),
+        LIST_K => b"\xd9\x85\xd8\xb5\xd9\x81\xd9\x88\xd9\x81\xd8\xa9\x00".as_ptr(),
+        TUPLE_K => b"\xd9\x85\xd8\xaa\xd8\xb1\xd8\xa7\xd8\xa8\xd8\xb7\xd8\xa9\x00".as_ptr(),
+        LAMBDA_K => b"\xd8\xae\xd8\xb7\xd9\x8a\xd8\xa9\x00".as_ptr(),
+        CALL_K => b"\xd8\xa7\xd8\xb3\xd8\xaa\xd8\xaf\xd8\xb9\xd8\xa7\xd8\xa1\x20\xd8\xaf\xd8\xa7\xd9\x84\xd8\xa9\x00".as_ptr(),
+        BOOL_OP_K | BIN_OP_K | UNARY_OP_K => b"\xd8\xaa\xd8\xb9\xd8\xa8\xd9\x8a\xd8\xb1\x00".as_ptr(),
+        GENERATOR_EXPR_K => b"\xd8\xaa\xd8\xb9\xd8\xa8\xd9\x8a\xd8\xb1\x20\xd8\xaa\xd9\x88\xd9\x84\xd9\x8a\xd8\xaf\xd9\x8a\x00".as_ptr(),
+        YIELD_K | YIELD_FROM_K => b"\xd8\xaa\xd8\xb9\xd8\xa8\xd9\x8a\xd8\xb1\x20\xd8\xa7\xd9\x86\xd8\xaa\xd8\xac\x00".as_ptr(),
+        AWAIT_K => b"\xd8\xaa\xd8\xb9\xd8\xa8\xd9\x8a\xd8\xb1\x20\xd8\xa7\xd9\x86\xd8\xaa\xd8\xb8\xd8\xb1\x00".as_ptr(),
+        LIST_COMP_K => b"\xd9\x85\xd8\xb5\xd9\x81\xd9\x88\xd9\x81\xd8\xa9\x20\xd8\xb6\xd9\x85\xd9\x86\xd9\x8a\xd8\xa9\x00".as_ptr(),
+        SET_COMP_K => b"\xd9\x85\xd9\x85\xd9\x8a\xd8\xb2\xd8\xa9\x20\xd8\xb6\xd9\x85\xd9\x86\xd9\x8a\xd8\xa9\x00".as_ptr(),
+        DICT_COMP_K => b"\xd9\x81\xd9\x87\xd8\xb1\xd8\xb3\x20\xd8\xb6\xd9\x85\xd9\x86\xd9\x8a\x00".as_ptr(),
+        DICT_K => b"\xd9\x81\xd9\x87\xd8\xb1\xd8\xb3\x00".as_ptr(),
+        SET_K => b"\xd8\xb9\xd8\xb1\xd8\xb6\x20\xd9\x85\xd9\x85\xd9\x8a\xd8\xb2\xd8\xa9\x00".as_ptr(),
+        JOIN_STR_K | FORMATTED_VAL_K => b"\xd8\xaa\xd8\xb9\xd8\xa8\xd9\x8a\xd8\xb1\x20\xd9\x86\xd8\xb5\x20\xd9\x85\xd9\x86\xd8\xb3\xd9\x82\x00".as_ptr(),
+        COMPARE_K => b"\xd9\x85\xd9\x82\xd8\xa7\xd8\xb1\xd9\x86\xd8\xa9\x00".as_ptr(),
+        IF_EXPR_K => b"\xd8\xaa\xd8\xb9\xd8\xa8\xd9\x8a\xd8\xb1\x20\xd8\xb4\xd8\xb1\xd8\xb7\xd9\x8a\x00".as_ptr(),
+        NAMED_EXPR_K => b"\xd8\xaa\xd8\xb9\xd8\xa8\xd9\x8a\xd8\xb1\x20\xd8\xa7\xd8\xb3\xd9\x85\xd9\x8a\x00".as_ptr(),
+        CONSTANT_K => {
+            let v = ex.v;
+            if v == alifRustP_alifNone() { return b"\xd8\xb9\xd8\xaf\xd9\x85\x00".as_ptr(); }
+            if v == alifRustP_alifFalse() { return b"\xd8\xae\xd8\xb7\xd8\xa3\x00".as_ptr(); }
+            if v == alifRustP_alifTrue() { return b"\xd8\xb5\xd8\xad\x00".as_ptr(); }
+            if v == &_alifEllipsisObject_ as *const c_void as *mut c_void { return b"\x65\x6c\x6c\x69\x70\x73\x69\x73\x00".as_ptr(); }
+            b"\xd8\xad\xd8\xb1\xd9\x81\x00".as_ptr()
+        }
+        _ => {
+            alifRustP_errUnexpectedAssign(ex.type_, ex.lineNo);
+            core::ptr::null()
+        }
+    }
 }

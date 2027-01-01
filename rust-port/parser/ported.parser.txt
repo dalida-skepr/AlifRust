@@ -14,3 +14,4 @@ alifParserEngine_starEtc
 alifParserEngine_getExprs
 alifParserEngine_collectCallSeqs
 alifParserEngine_joinSequences
+alifParserEngine_getExprName

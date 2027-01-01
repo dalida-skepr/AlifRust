@@ -695,76 +695,13 @@ ResultTokenWithMetadata* alifParserEngine_setupFullFormatSpec(AlifParser* _p,
 	return resultToken_withMetadata(_p, res, _lit->data);
 }
 
+// الجسم في رست (`alifRustParser_getExprName`، `rust-port/parser/src/actions.rs`). حُذف في prs-07.
+// الباب: `RAISE_SYNTAX_ERROR_INVALID_TARGET` في `AlifParser.cpp:8832` - `لكل 1 في [1,2]:`.
+extern "C" const char* alifRustParser_getExprName(void*);
+
+
 const char* _alifParserEngine_getExprName(ExprTy _e) { // 1028
-	switch (_e->type) {
-	case AttributeK:
-		return "صفة";
-	case SubScriptK:
-		return "نص فرعي";
-	case StarK:
-		return "نجمي";
-	case NameK:
-		return "اسم";
-	case ListK:
-		return "مصفوفة";
-	case TupleK:
-		return "مترابطة";
-	case LambdaK:
-		return "خطية";
-	case CallK:
-		return "استدعاء دالة";
-	case BoolOpK:
-	case BinOpK:
-	case UnaryOpK:
-		return "تعبير";
-	case GeneratorExprK:
-		return "تعبير توليدي";
-	case YieldK:
-	case YieldFromK:
-		return "تعبير انتج";
-	case AwaitK:
-		return "تعبير انتظر";
-	case ListCompK:
-		return "مصفوفة ضمنية";
-	case SetCompK:
-		return "مميزة ضمنية";
-	case DictCompK:
-		return "فهرس ضمني";
-	case DictK:
-		return "فهرس";
-	case SetK:
-		return "عرض مميزة";
-	case JoinStrK:
-	case FormattedValK:
-		return "تعبير نص منسق";
-	case ConstantK: {
-		AlifObject* value = _e->V.constant.val;
-		if (value == ALIF_NONE) {
-			return "عدم";
-		}
-		if (value == ALIF_FALSE) {
-			return "خطأ";
-		}
-		if (value == ALIF_TRUE) {
-			return "صح";
-		}
-		if (value == ALIF_ELLIPSIS) {
-			return "ellipsis";
-		}
-		return "حرف";
-	}
-	case CompareK:
-		return "مقارنة";
-	case IfExprK:
-		return "تعبير شرطي";
-	case NamedExprK:
-		return "تعبير اسمي";
-	default:
-		alifErr_format(_alifExcSystemError_,
-			"تعبير غير متوقع في الإسناد %d (السطر %d)",
-			_e->type, _e->lineNo);
-		return nullptr;
-	}
+	return alifRustParser_getExprName((void*)_e);
 }
 
 // الجسم في رست (`alifRustParser_collectCallSeqs`، `rust-port/parser/src/actions.rs`). حُذف في prs-05.
