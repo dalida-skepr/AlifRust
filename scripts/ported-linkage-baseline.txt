@@ -1,0 +1,3 @@
+# تصريحات ++C لأسماء منقولة بلا extern "C" — دين معلوم، يُقصّ ولا يزيد.
+# _alifBytes_decodeEscape: تصريح بلا تعريف في أي كائن (nm على الثنائي) — ميت.
+_alifBytes_decodeEscape

@@ -141,6 +141,15 @@ if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-txt.sh ]; then
     fi
 fi
 
+# ربط المنقول: اسم منقول بلا `extern "C"` في تصريحه ++C لا يقابله تعريف رست،
+# والربط يسقط في بناء نظيف فقط. الفحص قبل الربط يوفر النافذة.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-linkage.py ]; then
+    if ! python3 scripts/check-ported-linkage.py; then
+        echo "[gate] FAIL: ported-linkage guard" >&2
+        exit 1
+    fi
+fi
+
 if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-bodies.sh ]; then
     if ! sh scripts/check-ported-bodies.sh; then
         echo "[gate] FAIL: ported-bodies guard" >&2
