@@ -98,7 +98,9 @@ BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 # حارس تجاوز الجسر: نداء داخلي في كائن ++C بيستدعي جسم ++C بعد إعادة التسمية،
 # فالتخريب على جسم رست لا يثبت شيئًا عن هذا المسار. يُفحص مرة واحدة (الشريحة 0).
 if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-switch-bypass.sh ] && [ -d "$(dirname "$BIN")" ]; then
-    if ! bash scripts/check-switch-bypass.sh "$(dirname "$BIN")"; then
+    # الثنائي يُمرَّر صريحًا: الفحص الثنائي (كل *_cpp له صفر مستدعين) لا يُنفَّذ
+    # بلا ثنائي، وبوابة تشغّل نصف الحارس تقرأ «تمام» على نصف التغطية.
+    if ! bash scripts/check-switch-bypass.sh "$(dirname "$BIN")" "$BIN"; then
         echo "[gate] FAIL: switch-bypass guard" >&2
         exit 1
     fi
