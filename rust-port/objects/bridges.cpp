@@ -1104,3 +1104,10 @@ extern "C" {
 		return alifDict_getItemRef((AlifObject*)_d, (AlifObject*)_n, (AlifObject**)_res);
 	}
 }
+
+// ===== نقل _alifObject_genericGetAttrWithDict =====
+extern "C" {
+	void* alifRustC_objects_materializeManagedDict(void* _o) {
+		return (void*)_alifObject_materializeManagedDict((AlifObject*)_o);
+	}
+}
