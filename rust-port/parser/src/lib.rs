@@ -489,3 +489,58 @@ pub unsafe extern "C" fn alifRustOS_exponentSign(p: *const u8, consumed: *mut i6
         }
     }
 }
+
+// ---------------------------------------------------------------- ActionHelpers: getKeys / getValues
+
+/// مرآة `ASDLExprSeq` من `AlifCore_ASDL.h`: العناصر النوعية هنا مؤشرات، تبدأ عند ١٦.
+#[repr(C)]
+pub struct AsdlExprSeq {
+    pub size: i64,
+    pub elements: *mut *mut c_void,
+    pub typed: [*mut c_void; 1],
+}
+
+/// مرآة `KeyValuePair` من `AlifParserEngine.h:78`: المفتاح ثم القيمة، مؤشران.
+#[repr(C)]
+pub struct KeyValuePair {
+    pub key: *mut c_void,
+    pub val: *mut c_void,
+}
+
+extern "C" {
+    fn alifRustP_newExprSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
+}
+
+/// `alifParserEngine_getKeys` (`ActionHelpers.cpp:244`): مفاتيح عرض قاموس.
+/// الإثبات (prs-02): تخريب على شكل واحد (قاموس بطول ٢ مفتاحه الأول null) أسقط
+/// `dict_unpack_mixed` وحده من 1047.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_getKeys(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void {
+    let astMem = (*p).astMem;
+    let len = if seq.is_null() { 0 } else { (*(seq as *const AsdlExprSeq)).size };
+    let newSeq = alifRustP_newExprSeq(len, astMem);
+    if newSeq.is_null() { return core::ptr::null_mut(); }
+    let dst = &mut (*(newSeq as *mut AsdlExprSeq)).typed as *mut [*mut c_void; 1] as *mut *mut c_void;
+    let src = seq as *const AsdlExprSeq;
+    for i in 0..len {
+        let pair = *(*src).elements.add(i as usize) as *const KeyValuePair;
+        *dst.add(i as usize) = (*pair).key;
+    }
+    newSeq
+}
+
+/// `alifParserEngine_getValues` (`ActionHelpers.cpp:258`): قيم عرض قاموس.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_getValues(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void {
+    let astMem = (*p).astMem;
+    let len = if seq.is_null() { 0 } else { (*(seq as *const AsdlExprSeq)).size };
+    let newSeq = alifRustP_newExprSeq(len, astMem);
+    if newSeq.is_null() { return core::ptr::null_mut(); }
+    let dst = &mut (*(newSeq as *mut AsdlExprSeq)).typed as *mut [*mut c_void; 1] as *mut *mut c_void;
+    let src = seq as *const AsdlExprSeq;
+    for i in 0..len {
+        let pair = *(*src).elements.add(i as usize) as *const KeyValuePair;
+        *dst.add(i as usize) = (*pair).val;
+    }
+    newSeq
+}

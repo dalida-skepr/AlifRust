@@ -235,32 +235,18 @@ KeyValuePair* alifParserEngine_keyValuePair(AlifParser* _p, ExprTy _key, ExprTy 
 	return a_;
 }
 
+// الجسم في رست (`alifRustParser_getKeys`، `rust-port/parser/src/lib.rs`). حُذف في prs-02.
+extern "C" void* alifRustParser_getKeys(AlifParser*, void*);
+
 ASDLExprSeq* alifParserEngine_getKeys(AlifParser* _p, ASDLSeq* _seq) { // 351
-
-	AlifUSizeT len = ASDL_SEQ_LEN(_seq);
-	ASDLExprSeq* newSeq = alifNew_exprSeq(len, _p->astMem);
-	if (!newSeq) return nullptr;
-
-	for (AlifUSizeT i = 0; i < len; i++) {
-		KeyValuePair* pair_ = (KeyValuePair*)ASDL_SEQ_GETUNTYPED(_seq, i);
-		ASDL_SEQ_SET(newSeq, i, pair_->key);
-	}
-
-	return newSeq;
+	return (ASDLExprSeq*)alifRustParser_getKeys(_p, (void*)_seq);
 }
 
+// الجسم في رست (`alifRustParser_getValues`، `rust-port/parser/src/lib.rs`). حُذف في prs-02.
+extern "C" void* alifRustParser_getValues(AlifParser*, void*);
+
 ASDLExprSeq* alifParserEngine_getValues(AlifParser* _p, ASDLSeq* _seq) { // 367
-
-	AlifUSizeT len_ = ASDL_SEQ_LEN(_seq);
-	ASDLExprSeq* newSeq = alifNew_exprSeq(len_, _p->astMem);
-	if (!newSeq) return nullptr;
-
-	for (AlifUSizeT i = 0; i < len_; i++) {
-		KeyValuePair* pair_ = (KeyValuePair*)ASDL_SEQ_GETUNTYPED(_seq, i);
-		ASDL_SEQ_SET(newSeq, i, pair_->val);
-	}
-
-	return newSeq;
+	return (ASDLExprSeq*)alifRustParser_getValues(_p, (void*)_seq);
 }
 
 NameDefaultPair* alifParserEngine_nameDefaultPair(AlifParser* _p,
