@@ -8938,3 +8938,9 @@ _alif_dgStrToDouble تعديل nd0 · format_floatInternal (يُصرَّف ول�
 - الإثبات: تخريب `get_integer` (`*result = accumulator + 1`) مع بناء مستأنف وربط مؤكَّد (`FormatterUStr.o` 04:09:59، الثنائي 04:10:05) **ما حرّكش البصمة**: 04d1ec6b قبل وبعد.
 - الإجراء: حُجبت الثلاثة تحت `#ifndef ALIF_RUST_RUNTIME` (النسخة غير الرستية تبقى كما هي)، وأُعيد البناء: البصمة **04d1ec6b** نفسها بالبايت، والبوابة الكاملة 8 شرائح: 131/131/129/129/128/127/128/128 = **1031 ناجح، 0 فاشل**.
 - الأساس: main `d8b903d`.
+
+## `format_stringInternal` و`_alifLong_formatAdvancedWriter`: ميتان في بناء رست
+
+- `format_stringInternal` (`FormatterUStr.cpp:677`، 96 سطرًا): مستدعاه الوحيد سطر ~1279 جوّه `#ifndef ALIF_RUST_RUNTIME`، والمنطق الحيّ في `rust-port/runtime/src/formatspec.rs:289` (`format_string_internal`) يُستدعى من التوزيع سطر 370. حُجب تحت `#ifndef ALIF_RUST_RUNTIME`، والبصمة **قبل = بعد = `87e1b28a`** (8455304 بايت) ⇒ الـ96 سطرًا لم تكن في الثنائي.
+- `_alifLong_formatAdvancedWriter`: جسم ++C سطر 1373 **محجوب أصلاً** بـ`#ifndef ALIF_RUST_RUNTIME` (1372-1470)؛ النسخة الحيّة سطر 1526 في فرع رست تنادي `alifRustFormat_longWriter`، والمنطق في `formatspec.rs` (~391). **لا يحتاج أي تعديل** — التنسيق الفعلي هناك، لا في الـ150 سطرًا.
+- الأساس: main `5a57bd37`. البوابة الكاملة بعد الحجب: 8 شرائح، 129/129/130/129/130/131/130/130 = **1038 ناجح، 0 فاشل**.
