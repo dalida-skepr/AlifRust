@@ -624,3 +624,9 @@ int32_t alifRustC_fmtLayoutOffsets(uint64_t* _out, int32_t _n) {
 
 
 }
+
+/* نصّان متساويان: `_alifUStr_equal` لها ربط ++C (ليست extern "C")، فهذا جسر
+   الاسم الوحيد لرست. تعريف واحد فقط هنا (حارس التكرار). */
+extern "C" int32_t alifRustC_argsUStrEqual(void* _a, void* _b) {
+	return (int32_t)_alifUStr_equal((AlifObject*)_a, (AlifObject*)_b);
+}
