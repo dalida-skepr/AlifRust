@@ -87,22 +87,62 @@ for o in $(find rust-port -name '*.o' 2>/dev/null); do
 	fi
 done
 
-# أرشيفات رست: `.a` أقدم من أي `.rs` أو `Cargo.toml` في حزمته = أرشيف من شجرة أخرى.
-# `make` لا يعيد بناء الحزمة دائمًا (cargo يقرر بنفسه)، فحارس الكائنات وحده لا يرى هذا.
-# الأرشيف الذي يدخل الربط هو `target/<profile>/lib*.a` وحده. أرشيفات `target/*/deps/`
-# وسيطة بتتولد بالبناء ولا تدخل الربط، فمقارنتها بالمصدر تعطي فشلًا وهميًا في كل
-# بناء - وحارس بيصرخ على الفاضي بيتقفل بعد أسبوع. والمقارنة بالملفات لا بالمجلدات:
-# mtime مجلد `src` بيتغيّر لما أي ملف جواه يتلمس، حتى لو ده مش ملف بناء.
-for a in $(find rust-port -path '*/target/*/lib*.a' 2>/dev/null); do
-	case "$a" in */deps/*) continue;; esac
-	crate=$(echo "$a" | sed -E 's|(.*)/target/[^/]+/.*|\1|')
-	[ -d "$crate/src" ] || continue
-	newer=$(find "$crate/src" -type f -newer "$a" -print -quit 2>/dev/null)
-	if [ -n "$newer" ]; then
-		echo "stale-objects: $a أقدم من $newer" >&2
-		stale=$((stale+1))
+# أرشيفات رست: **الحكم لـcargo لا للوقت**.
+# كان الحارس يستنتج «البناء قديم» من `source.mtime > archive.mtime`. الاستنتاج باطل
+# لما الوقت نفسه هو المشكوك فيه: إعادة تحميل الصندوق بترجّع الملفات من لقطة بتوقيتات
+# أحدث، فالمصادر تبان أحدث من أرشيف سليم. قِيس فعلًا: ١٢ أرشيفًا «متقادمًا»، وcargo
+# لكل واحد رجّع `Finished` في ٢-٣ ثوانٍ بلا `Compiling` وبلا كتابة أرشيف، والبصمة لم
+# تتغيّر. **cargo عنده الهاشات وdep-info، فحكمه هو المرجع.**
+#
+# الكلفة ~٢٥ ثانية للـ١٢ كرْتة، فهو **ليس في المسار السريع**: يُطلب بـ`--rust-archives`
+# من المرحلة ٤ وحدها. وبدونه لا يُدّعى شيء عن الأرشيفات.
+if [ "${1:-}" = "--rust-archives" ]; then
+	sh "$(dirname -- "$0")/build-in-progress.sh" || exit 2
+	if ! command -v cargo >/dev/null 2>&1; then
+		echo "stale-objects: cargo غير موجود - أرشيفات رست لم تُقس" >&2
+		exit 2
 	fi
-done
+	crates=$(find rust-port -maxdepth 2 -name Cargo.toml -printf '%h\n' 2>/dev/null | sort)
+	rebuilt=0
+	checked=0
+	for c in $crates; do
+		[ -d "$c/target/release" ] || continue
+		checked=$((checked+1))
+		compared=$((compared+1))   # أرشيف مقيس يُحسب، فلا يُقرأ «صفر مقيس» OK ولا العكس
+		before=$(sha256sum "$c"/target/release/lib*.a 2>/dev/null | sha256sum | cut -d' ' -f1)
+		out=$( cd "$c" && cargo build --release --offline 2>&1 )
+		rc=$?
+		if [ $rc -ne 0 ]; then
+			case "$out" in
+				*"attempting to make an HTTP request"*|*"no matching package"*|*"failed to download"*|*"unable to update"*)
+					echo "stale-objects: $c — --offline غير متاح في هذه الشجرة (لا vendor). أرشيفات رست لم تُقس." >&2
+					exit 2 ;;
+			esac
+			echo "stale-objects: FAIL $c — cargo build فشل:" >&2
+			printf '%s\n' "$out" | tail -5 >&2
+			stale=$((stale+1))
+			continue
+		fi
+		if printf '%s\n' "$out" | grep -q '^ *Compiling '; then
+			# الحكم على **محتوى** الأرشيف لا على إعادة التصريف: cargo قد يعيد التصريف
+			# وينتج نفس الأرشيف، وهذا ليس تقادمًا - هو مطابقة. والفشل فقط لما البصمة تتغيّر.
+			after=$(sha256sum "$c"/target/release/lib*.a 2>/dev/null | sha256sum | cut -d' ' -f1)
+			if [ "$before" != "$after" ]; then
+				echo "stale-objects: $c كان متقادمًا فعلًا - أعدت بناءه الآن، البصمة $before → $after" >&2
+				rebuilt=$((rebuilt+1))
+			else
+				echo "stale-objects: $c أُعيد تصريفه والبصمة لم تتغيّر ($after) - الأرشيف يطابق المصدر، ليس متقادمًا"
+			fi
+		fi
+	done
+	if [ "$rebuilt" -gt 0 ]; then
+		echo "stale-objects: $rebuilt كرْتًا من $checked كان متقادمًا فعلًا وأُعيد بناؤه — البصمة اتغيّرت، أعد تشغيل البوابة على البناء الجديد" >&2
+		stale=$((stale+rebuilt))
+	fi
+	if [ "$checked" -eq 0 ]; then
+		echo "stale-objects: لا أرشيف رست في الشجرة - أرشيفات رست لم تُقس" >&2
+	fi
+fi
 
 # كائنات مولَّدة: `X_rustc.o` نسخة من `X.o` بعد `objcopy --redefine-sym`، فلا `.cpp`
 # يقابلها بالاسم، وكانت تخرج من الفحص أعلاه. مقياسها ثلاثة: مصدر `X.cpp`، والكائن
