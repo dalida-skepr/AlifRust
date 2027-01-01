@@ -90,9 +90,14 @@ if [ -f scripts/known_crashes.txt ]; then
 fi
 BIN="$(cd "$(dirname "$BIN")" && pwd)/$(basename "$BIN")"
 
+# شرط كل حارس هنا كان `[ -x scripts/... ]`، وكل ملفات الحُرّاس مودها في الفهرس
+# 100644: `-x` على ملف غير قابل للتنفيذ **دايمًا خطأ**، فالكتلة كلها ما كانتش بتشتغل
+# في استخراج نضيف. الحارس بيتنادى بـ`sh`/`bash`/`python3` صريحًا، فالسؤال الصحيح
+# «هل الملف موجود؟» لا «هل هو قابل للتنفيذ؟». والفرق مش شكلي: نداء حارس بشرط مستحيل
+# أخطر من غياب النداء، لأن غيابه بيبان بالعين وهو بيبان كأنه شغّال.
 # حارس تجاوز الجسر: نداء داخلي في كائن ++C بيستدعي جسم ++C بعد إعادة التسمية،
 # فالتخريب على جسم رست لا يثبت شيئًا عن هذا المسار. يُفحص مرة واحدة (الشريحة 0).
-if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-switch-bypass.sh ] && [ -d "$(dirname "$BIN")" ]; then
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-switch-bypass.sh ] && [ -d "$(dirname "$BIN")" ]; then
     if ! bash scripts/check-switch-bypass.sh "$(dirname "$BIN")"; then
         echo "[gate] FAIL: switch-bypass guard" >&2
         exit 1
@@ -101,7 +106,7 @@ fi
 
 # رمز `extern "C"` معرَّف مرتين لا يُنتج خطأ ربط: `-Wl,--allow-multiple-definition`
 # في سطر الربط يختار واحدًا بهدوء. الجديد وحده يُفشل، والقائم في خط الأساس.
-if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-duplicate-symbols.sh ]; then
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-duplicate-symbols.sh ]; then
     if ! sh scripts/check-duplicate-symbols.sh; then
         echo "[gate] FAIL: duplicate-symbols guard" >&2
         exit 1
@@ -110,7 +115,7 @@ fi
 
 # كائن أقدم من مصدره = بوابة تقيس باينري قديم. وأثر تعارض متتبَّع (`*.orig`/`*.rej`)
 # = حل تعارض لم يُنظَّف. الاثنان يمرّان صامتين بلا هذا الفحص.
-if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-stale-objects.sh ]; then
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-stale-objects.sh ]; then
     if ! sh scripts/check-stale-objects.sh; then
         echo "[gate] FAIL: stale-objects guard" >&2
         exit 1
@@ -123,7 +128,7 @@ fi
 # حارس رموز البورت: كان يُنادى من `commit-if-green.sh` وحده، فبوابة تُشغَّل يدويًا
 # لا تمرّ عليه. «غير قابل للتطبيق» منه صار 2 لا 0، و2 هنا فشل صريح: بناء لا يحمل
 # البورت لا يُقاس عليه رقم.
-if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-port-symbols.sh ] && [ -f rust-port/types/ported.txt ]; then
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-port-symbols.sh ] && [ -f rust-port/types/ported.txt ]; then
     if ! bash scripts/check-port-symbols.sh "$BIN" rust-port/types/ported.txt > /tmp/port-symbols.$$ 2>&1; then
         echo "[gate] FAIL: port-symbols guard" >&2
         tail -5 /tmp/port-symbols.$$ >&2
@@ -134,7 +139,7 @@ if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-port-symbols.sh ] && [ -f rust-
 fi
 
 # سجل المنقول تراكمي: اسم غاب عن ported.txt = باب عودة جسم ++C بلا أن يراه أحد.
-if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-txt.sh ]; then
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-ported-txt.sh ]; then
     if ! sh scripts/check-ported-txt.sh; then
         echo "[gate] FAIL: ported-txt guard" >&2
         exit 1
@@ -143,7 +148,7 @@ fi
 
 # ربط المنقول: اسم منقول بلا `extern "C"` في تصريحه ++C لا يقابله تعريف رست،
 # والربط يسقط في بناء نظيف فقط. الفحص قبل الربط يوفر النافذة.
-if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-linkage.py ]; then
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-ported-linkage.py ]; then
     if ! python3 scripts/check-ported-linkage.py; then
         echo "[gate] FAIL: ported-linkage guard" >&2
         exit 1
@@ -152,14 +157,14 @@ fi
 
 # جسم المصدر: `ported-bodies` يقيس آلية `switch_prep`، والنقل بالجسر لا يعيد
 # تسمية، فالاسم يمرّ وله جسم ++C كامل. هذا يسأل على مستوى المصدر.
-if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-source-bodies.py ]; then
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-ported-source-bodies.py ]; then
     if ! python3 scripts/check-ported-source-bodies.py >/dev/null; then
         echo "[gate] FAIL: ported-source-bodies guard" >&2
         exit 1
     fi
 fi
 
-if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-bodies.sh ]; then
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-ported-bodies.sh ]; then
     if ! sh scripts/check-ported-bodies.sh; then
         echo "[gate] FAIL: ported-bodies guard" >&2
         exit 1
@@ -169,7 +174,7 @@ fi
 # ملف رست موجود ولا يصرّفه `lib.rs` = إضافة صامتة. التعارض يوقف الدمج، أما الملف
 # الجديد فيدخل الشجرة بلا أن يراه شيء. والملف غير المتتبَّع أسوأ: يقيس مسار على كود
 # ليس في التسليم.
-if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-orphan-modules.sh ]; then
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-orphan-modules.sh ]; then
     if ! sh scripts/check-orphan-modules.sh; then
         echo "[gate] FAIL: orphan-modules guard" >&2
         exit 1
