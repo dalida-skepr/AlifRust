@@ -192,31 +192,11 @@ AlifObject* ALIF_HOT_FUNCTION alifErr_occurred(void) { // 304
 }
 
 
+extern "C" AlifIntT alifRustObjects_errGivenExceptionMatches(void*, void*);
+
+// مطابقة الخطأ انتقلت إلى رست. غلاف فقط.
 AlifIntT alifErr_givenExceptionMatches(AlifObject* _err, AlifObject* _exc) { // 315
-	if (_err == nullptr or _exc == nullptr) {
-		return 0;
-	}
-	if (ALIFTUPLE_CHECK(_exc)) {
-		AlifSizeT i{}, n{};
-		n = alifTuple_size(_exc);
-		for (i = 0; i < n; i++) {
-			/* Test recursively */
-			if (alifErr_givenExceptionMatches(
-				_err, ALIFTUPLE_GET_ITEM(_exc, i))) {
-				return 1;
-			}
-		}
-		return 0;
-	}
-	/* err might be an instance, so check its class. */
-	if (ALIFEXCEPTIONINSTANCE_CHECK(_err))
-		_err = ALIFEXCEPTIONINSTANCE_CLASS(_err);
-
-	if (ALIFEXCEPTIONCLASS_CHECK(_err) and ALIFEXCEPTIONCLASS_CHECK(_exc)) {
-		return alifType_isSubType((AlifTypeObject*)_err, (AlifTypeObject*)_exc);
-	}
-
-	return _err == _exc;
+	return alifRustObjects_errGivenExceptionMatches((void*)_err, (void*)_exc);
 }
 
 AlifIntT _alifErr_exceptionMatches(AlifThread* _thread, AlifObject* _exc) { // 347

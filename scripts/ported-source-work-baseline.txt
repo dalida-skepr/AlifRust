@@ -1,3 +1,2 @@
 # أسماء مسجَّلة «منقولة» ولها جسم ++C فيه شغل — دَين معلوم، يُقصّ ولا يزيد.
-alifErr_givenExceptionMatches
 l_divmod
