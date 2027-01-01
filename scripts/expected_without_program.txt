@@ -1,0 +1,14 @@
+# برامج لها .expected وما لهاش .alif بالتصميم: اختبارات واجهة سطر الأوامر
+# تُغذّى بأعلام أو مدخل قياسي، فلا برنامج ملفّي تقيسه الحلقة.
+tests/cli01_version.expected
+tests/cli02_help.expected
+tests/cli03_run_file.expected
+tests/cli04_run_file_missing.expected
+tests/cli05_run_file_error.expected
+tests/cli06_text.expected
+tests/cli07_library.expected
+tests/cli08_stdin_empty.expected
+tests/cli09_stdin_program.expected
+tests/cli10_stdin_syntax_error.expected
+tests/cli11_stdin_eof.expected
+tests/cli12_unknown_flag.expected
