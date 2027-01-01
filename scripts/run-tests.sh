@@ -23,7 +23,11 @@ while [ $# -gt 0 ]; do
         --record) record=1; shift ;;
         --shard)
             if [ $# -lt 2 ]; then echo "run-tests: --shard needs a value" >&2; exit 2; fi
-            shard="$2"; shift 2 ;;
+            shard="$2"; shift 2
+            # الحُرّاس في الشارد ٠ يُقرؤون `SHARD` من البيئة، لا `shard` الداخلي. فبلا
+            # هذا السطر كان **كل** شارد يعيد تشغيل الحُرّاس الخمسة (~١٠٠ ثانية)، والفحص
+            # الواحد كان يأخذ ٨٥ ثانية لخمسة عشر اختبارًا بدل ٥.
+            SHARD="$shard"; export SHARD ;;
         --shards)
             if [ $# -lt 2 ]; then echo "run-tests: --shards needs a value" >&2; exit 2; fi
             shards="$2"; shift 2 ;;
