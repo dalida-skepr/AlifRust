@@ -1139,9 +1139,6 @@ extern "C" {
 
 // ---- bytes: escape decoding needs the digit table and the hex test -----------
 extern "C" {
-	AlifIntT alifRustC_objects_digitValue(AlifIntT _ch) {
-		return _alifLongDigitValue_[ALIF_CHARMASK(_ch)];
-	}
 	AlifIntT alifRustC_objects_isXDigit(AlifIntT _ch) { return ALIF_ISXDIGIT(_ch) ? 1 : 0; }
 }
 

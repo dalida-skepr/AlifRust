@@ -546,7 +546,6 @@ extern "C" {
 	void* alifRustC_objects_objRealloc(void* _p, AlifUSizeT _n) { return alifMem_objRealloc(_p, _n); }
 	void alifRustC_objects_objFree(void* _p) { alifMem_objFree(_p); }
 	void alifRustC_objects_newReferenceNoTotal(AlifObject* _o) { _alif_newReferenceNoTotal(_o); }
-	void alifRustC_objects_setSize(AlifObject* _o, AlifSizeT _n) { ALIF_SET_SIZE(_o, _n); }
 	void alifRustC_objects_bytesSetHash(AlifObject* _o, AlifHashT _h) { ((AlifBytesObject*)_o)->hash = _h; }
 	AlifObject* alifRustC_objects_bytesFromStringAndSize(const char* _s, AlifSizeT _n) {
 		return alifBytes_fromStringAndSize(_s, _n);
