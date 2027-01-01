@@ -230,30 +230,13 @@ extern "C" int64_t alifRustC_impListSize(void* _l) { return (int64_t)ALIFLIST_GE
 extern "C" void* alifRustC_impNone(void) { return (void*)ALIF_NONE; }
 #endif
 
-#ifndef ALIF_RUST_RUNTIME
-static AlifIntT _modulesByIndex_set(AlifInterpreter* interp,
-	AlifSizeT index, AlifObject* module) { // 450
-	if (MODULES_BY_INDEX(interp) == nullptr) {
-		MODULES_BY_INDEX(interp) = alifList_new(0);
-		if (MODULES_BY_INDEX(interp) == nullptr) {
-			return -1;
-		}
-	}
-
-	while (ALIFLIST_GET_SIZE(MODULES_BY_INDEX(interp)) <= index) {
-		if (alifList_append(MODULES_BY_INDEX(interp), ALIF_NONE) < 0) {
-			return -1;
-		}
-	}
-
-	return alifList_setItem(MODULES_BY_INDEX(interp), index, ALIF_NEWREF(module));
-}
-#else
+/* جسم ++C حُذف: النقل مكتمل والمسار الحيّ هو رست. لم يبق في المصدر إلا
+   الغلاف، فلا يوجد جسمان لسلوك واحد. (بناء بلا ALIF_RUST_RUNTIME يحتاج
+   استعادة الجسم من تاريخ الشجرة.) */
 static AlifIntT _modulesByIndex_set(AlifInterpreter* interp,
 	AlifSizeT index, AlifObject* module) {
 	return (AlifIntT)alifRustRun_importModulesByIndexSet((void*)interp, (int64_t)index, (void*)module);
 }
-#endif
 
 
 
