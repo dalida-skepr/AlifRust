@@ -1,5 +1,5 @@
 #!/bin/sh
-# حارس سجل المنقول: `rust-port/<crate>/ported.txt` سجل **تراكمي** مِلْك مشترك.
+# حارس سجل المنقول: `rust-port/<crate>/ported*.txt` سجلات مِلْك مشترك، ملف لكل مسار.
 #
 # الحالة التي أنشأته: ثلاثة مسارات كتبت نفس الملف `rust-port/objects/ported.txt`
 # بثلاث محتويات (21 و40 و8 أسماء) من ثلاثة فروع. من يدمج الأخير يمسح الأولين
@@ -21,7 +21,7 @@ grep -v '^#' "$BASE" | grep -v '^[[:space:]]*$' | LC_ALL=C sort -u > "$TMPD/base
 
 cur=0
 : > "$TMPD/cur"
-for f in rust-port/*/ported.txt; do
+for f in rust-port/*/ported*.txt; do
 	[ -f "$f" ] || continue
 	cur=$((cur+1))
 	c=$(basename "$(dirname "$f")")
@@ -30,7 +30,7 @@ done
 LC_ALL=C sort -u "$TMPD/cur" > "$TMPD/cur.s"
 
 if [ "$cur" -eq 0 ]; then
-	echo "ported-txt: صفر ملف ported.txt - لا شيء مقيس" >&2
+	echo "ported-txt: صفر ملف ported*.txt - لا شيء مقيس" >&2
 	exit 2
 fi
 

@@ -18,10 +18,10 @@ cd "$ROOT" || exit 2
 if [ -n "${1:-}" ]; then
 	PORTED_LIST="$1"
 else
-	PORTED_LIST=$(ls rust-port/*/ported.txt 2>/dev/null)
+	PORTED_LIST=$(ls rust-port/*/ported*.txt 2>/dev/null)
 fi
 BUILD="${2:-linuxBuild/build}"
-[ -n "$PORTED_LIST" ] || { echo "ported-bodies: لا ملف ported.txt في rust-port/*/ - لا شيء مقيس" >&2; exit 2; }
+[ -n "$PORTED_LIST" ] || { echo "ported-bodies: لا ملف ported*.txt في rust-port/*/ - لا شيء مقيس" >&2; exit 2; }
 for pf in $PORTED_LIST; do
 	[ -f "$pf" ] || { echo "ported-bodies: لا يوجد $pf" >&2; exit 2; }
 done
