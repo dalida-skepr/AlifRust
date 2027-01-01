@@ -54,3 +54,4 @@ source/AlifCore/Include/Main/FrozenModules/Importlib.*.h
 *.rej
 dist/
 build/
+اسطر_المثال.txt
