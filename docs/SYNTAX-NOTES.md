@@ -32,9 +32,16 @@ Iteration is written with `لكل` followed by `في`:
 
 There is no short `ل` form.
 
-## 3. `%` does not exist
+## 3. `%` and `//` do not exist — the operations do
 
-`%` is a syntax error. Division is `\`, and it produces a float:
+`%` and `//` are syntax errors. They are Latin spellings, and this language writes its
+operators with Arabic-script punctuation. The operations themselves are there:
+
+| Written | Meaning | Measured |
+|---|---|---|
+| `\` | division, always a float | `7 \ 2` → `3.5` · `-7 \ 2` → `-3.5` · `6 \ 3` → `2.0` |
+| `\*` | floor division | `7 \* 2` → `3` · `-7 \* 2` → `-4` · `7 \* -2` → `-4` |
+| `\\` | remainder, takes the sign of the divisor | `7 \\ 2` → `1` · `-7 \\ 3` → `2` · `7 \\ -3` → `-2` |
 
 ```alif
 اطبع(7 \ 3)
@@ -44,8 +51,18 @@ There is no short `ل` form.
 2.3333333333333335
 ```
 
-For a remainder you have to compute it: `س - (س \ ع) * ع`. There is no remainder
-operator.
+The remainder follows Python, not C: `-7 \\ 3` is `2`, not `-1`. And `\` stays a
+float even when the division comes out whole, so `6 \ 3` prints `2.0`, not `2`.
+
+Every line in the table above was run on the release binary
+(md5 `6be0d54a9260c657f333498be7aa2e64`) and on the reference binary
+(md5 `c6b7d52a6776c41ccaffe8c3f204af7a`). The output was identical on both.
+
+An earlier version of this file said there was no remainder and told you to compute
+`س - (س \ ع) * ع` by hand. That was wrong, and the workaround was worse than the
+mistake: `\` is a float, so the hand-computed remainder comes back fractional. When a
+Latin symbol fails here, the question is not which operation is missing; it is how the
+operation is spelled.
 
 ## 4. `ك` is reserved
 
@@ -120,6 +137,8 @@ see the note at the end of this file.
 | to string | `نص(عدد)` |
 | dictionary literal | `{"مفتاح": 1}` — `{}` is an empty one |
 | division | `\` (float result) |
+| floor division | `\*` |
+| remainder | `\\` (sign of the divisor) |
 | open a file | `تبادل.افتح("ملف.txt", "ق")` then `.اقرا()` and `.اغلق()` |
 
 ## Verified against the current binary
