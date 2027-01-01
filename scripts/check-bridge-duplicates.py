@@ -23,9 +23,24 @@ RS_ANY = re.compile(r'^\s*(?:pub\s+)?(?:unsafe\s+)?fn\s+(alifRust\w+)', re.M)
 PLATFORM_PAIR = re.compile(r'_(posix|win|win32|linux|darwin)\.cpp$')
 
 
+# مجلدات ليست مصدرًا: `rglob('*')` كان يقرأ كل `.cpp`/`.rs` تحت `target/` و`.git/`
+# أيضًا - ١٣.٢ ثانية على شجرة نظيفة، معظمها في ملفات مولَّدة. تُقطع من المشي بدل
+# أن تُقرأ ثم تُطرح: القراءة هي الكلفة.
+SKIP_DIRS = {'.git', 'target', 'build', 'dist', 'node_modules', '__pycache__',
+             'linuxBuild', 'winBuild'}
+
+
+def _walk(root: Path):
+    import os
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for name in filenames:
+            yield Path(dirpath) / name
+
+
 def scan(root: Path):
     where = {}
-    for p in root.rglob('*'):
+    for p in _walk(root):
         # كل `.cpp` لا ملفات الجسور وحدها: التعريف المكرَّر يظهر في `bridges_numeric.cpp`
         # أو `bridges_abstract.cpp` أو في ملف مصدر عادي، والأداة التي ترى نصف الحالة
         # تُطمئن كذبًا - وهي أسوأ من أداة غائبة.
