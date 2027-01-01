@@ -61,6 +61,7 @@ const SIZE_T_OVERFLOW_MSG: &[u8] =
 /// compared once at init rather than trusted.
 pub(crate) unsafe fn layoutCheck() -> bool {
     alifRustC_objects_longShift() as u32 == ALIFLONG_SHIFT
+        && alifRustC_objects_bufferViewSize() <= BUF_VIEW_SLOT as u64
 }
 
 /// `alifLong_asLongAndOverflow`. `*overflow` is set to 0, -1 or +1: the sign of the value
@@ -371,4 +372,118 @@ pub unsafe extern "C" fn alifRustLong_vIsub(
         i += 1;
     }
     borrow
+}
+
+/// `AlifBuffer` على المكدس: ٨٨ بايت في هذا البناء (أحد عشر حقلًا، آخرها `internal`)،
+/// والحجم الحقيقي يُقارن بهذا الرقم عند الإقلاع في `layoutCheck`، فحقل جديد يُضاف إلى
+/// البنية يُفشل الإقلاع بدل أن يكتب على المكدس.
+const BUF_VIEW_SLOT: usize = 128;
+
+#[repr(C, align(8))]
+struct BufView([u8; BUF_VIEW_SLOT]);
+
+extern "C" {
+    fn alifRustC_objects_longCheckKind(o: *mut c_void, kind: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_newref(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_longCopy(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_numberHasIntSlot(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_numberIntSlot(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_numberHasIndexSlot(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_numUStrCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_numBytesCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_numByteArrayCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_numBytesData(o: *mut c_void) -> *const u8;
+    fn alifRustC_objects_numBytesSize(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_numByteArrayData(o: *mut c_void) -> *const u8;
+    fn alifRustC_objects_numByteArraySize(o: *mut c_void) -> AlifSizeT;
+    fn alifRustC_objects_longFromUStr(o: *mut c_void, base: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_longFromBytesRaw(s: *const u8, n: AlifSizeT, base: AlifIntT) -> *mut c_void;
+    fn alifRustC_objects_getBufferSimple(o: *mut c_void, view: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_bufferReleaseView(view: *mut c_void);
+    fn alifRustC_objects_bufferViewSize() -> u64;
+    fn alifRustC_objects_bufferViewBuf(view: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_bufferViewLen(view: *mut c_void) -> AlifSizeT;
+}
+
+/// `alifNumber_long` — `صحيح(س)`. الترتيب هو الترتيب: العدد الصحيح التام يُعاد كما هو،
+/// ثم سلوت `int_`، ثم سلوت `__مؤشر__`، ثم نص، ثم ثمانيات، ثم مصفوفة ثمانيات، ثم بروتوكول
+/// المخزن، وإلا فارغ.
+///
+/// فرع `int_` ينسخ النوع الفرعي إلى عدد صحيح تام (`_alifLong_copy`) بعد التحقق من النوع،
+/// وفرع `__مؤشر__` يعيد ما يعيده `alifNumber_index` بلا نسخة إضافية: الفرق بينهما في ++C
+/// مقصود، و`alifNumber_index` ينسخ بنفسه حين يلزم.
+///
+/// هذا الباب لا يصنع رسالة خطأ: رسالة `صحيح("zz", 16)` تأتي من `alifLong_fromUStrObject`،
+/// ورسالة `صحيح(عدم)` من `alifObject_getBuffer`، والباب يمرّرها كما هي. تعليقُ الرسالة في
+/// مسار «نوع غلط» في ++C محفوظ كما هو: الرجوع فارغًا بلا استثناء، لا رسالة جديدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_numberLong(o: *mut c_void) -> *mut c_void {
+    if o.is_null() {
+        return core::ptr::null_mut();
+    }
+
+    if alifRustC_objects_longCheckKind(o, 1) != 0 {
+        return alifRustC_objects_newref(o);
+    }
+
+    if alifRustC_objects_numberHasIntSlot(o) != 0 {
+        let result = alifRustC_objects_numberIntSlot(o);
+        if result.is_null() || alifRustC_objects_longCheckKind(result, 1) != 0 {
+            return result;
+        }
+        if alifRustC_objects_longCheckKind(result, 0) == 0 {
+            alifRustC_objects_decref(result);
+            return core::ptr::null_mut();
+        }
+        let copy = alifRustC_objects_longCopy(result);
+        alifRustC_objects_decref(result);
+        return copy;
+    }
+
+    if alifRustC_objects_numberHasIndexSlot(o) != 0 {
+        return alifRustC_objects_numberIndex(o);
+    }
+
+    if alifRustC_objects_numUStrCheck(o) != 0 {
+        return alifRustC_objects_longFromUStr(o, 10);
+    }
+
+    if alifRustC_objects_numBytesCheck(o) != 0 {
+        return alifRustC_objects_longFromBytesRaw(
+            alifRustC_objects_numBytesData(o),
+            alifRustC_objects_numBytesSize(o),
+            10,
+        );
+    }
+
+    if alifRustC_objects_numByteArrayCheck(o) != 0 {
+        return alifRustC_objects_longFromBytesRaw(
+            alifRustC_objects_numByteArrayData(o),
+            alifRustC_objects_numByteArraySize(o),
+            10,
+        );
+    }
+
+    let mut view = BufView([0u8; BUF_VIEW_SLOT]);
+    let view_ptr = view.0.as_mut_ptr() as *mut c_void;
+    if alifRustC_objects_getBufferSimple(o, view_ptr) == 0 {
+        let bytes = crate::alifRustObjects_bytesFromStringAndSize(
+            alifRustC_objects_bufferViewBuf(view_ptr) as *const u8,
+            alifRustC_objects_bufferViewLen(view_ptr),
+        );
+        if bytes.is_null() {
+            alifRustC_objects_bufferReleaseView(view_ptr);
+            return core::ptr::null_mut();
+        }
+        let result = alifRustC_objects_longFromBytesRaw(
+            alifRustC_objects_numBytesData(bytes),
+            alifRustC_objects_numBytesSize(bytes),
+            10,
+        );
+        alifRustC_objects_decref(bytes);
+        alifRustC_objects_bufferReleaseView(view_ptr);
+        return result;
+    }
+
+    core::ptr::null_mut()
 }

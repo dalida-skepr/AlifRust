@@ -362,3 +362,90 @@ pub unsafe extern "C" fn alifRustObjects_byteArraySetSliceLinear(
     }
     res
 }
+
+// ---- byteArray_setSlice -------------------------------------------------------
+//
+// Reached from the language through `م.اطل(ث"...")`: extend asks for a slice that
+// spans the whole array. A value that is not the array itself must expose the buffer
+// protocol; `مصفوفة_ثمانية` does not, so the reference's TypeError stands as it is.
+
+#[repr(C)]
+pub struct AlifBuffer {
+    pub buf: *mut c_void,
+    pub obj: *mut c_void,
+    pub len: AlifSizeT,
+    pub itemSize: AlifSizeT,
+    pub readonly: AlifIntT,
+    pub nDim: AlifIntT,
+    pub format: *mut c_char,
+    pub shape: *mut AlifSizeT,
+    pub strides: *mut AlifSizeT,
+    pub subOffsets: *mut AlifSizeT,
+    pub internal: *mut c_void,
+}
+
+extern "C" {
+    fn alifRustC_objects_bufferSimple() -> AlifIntT;
+    fn alifRustC_objects_getBufferView(x: *mut c_void, view: *mut c_void, flags: AlifIntT) -> AlifIntT;
+    fn alifRustC_objects_bufferReleaseView(view: *mut c_void);
+    fn alifRustC_objects_byteArraySetSliceTypeError(v: *mut c_void);
+    fn alifRustC_objects_byteArrayFromStringAndSize(s: *const u8, size: AlifSizeT) -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_byteArraySetSlice(
+    self_: *mut c_void,
+    lo: AlifSizeT,
+    hi: AlifSizeT,
+    values: *mut c_void,
+) -> AlifIntT {
+    let mut lo = lo;
+    let mut hi = hi;
+    let mut vbytes: AlifBuffer = core::mem::zeroed();
+    vbytes.len = -1;
+
+    if values == self_ {
+        let copy = alifRustC_objects_byteArrayFromStringAndSize(
+            alifRustC_objects_baBytes(self_) as *const u8,
+            alifRustC_objects_baSize(self_),
+        );
+        if copy.is_null() {
+            return -1;
+        }
+        let err = alifRustObjects_byteArraySetSlice(self_, lo, hi, copy);
+        alifRustC_objects_decref(copy);
+        return err;
+    }
+
+    let bytes: *mut c_char;
+    let needed: AlifSizeT;
+    if values.is_null() {
+        bytes = core::ptr::null_mut();
+        needed = 0;
+    } else {
+        let viewPtr = &mut vbytes as *mut AlifBuffer as *mut c_void;
+        if alifRustC_objects_getBufferView(values, viewPtr, alifRustC_objects_bufferSimple()) != 0 {
+            alifRustC_objects_byteArraySetSliceTypeError(values);
+            return -1;
+        }
+        needed = vbytes.len;
+        bytes = vbytes.buf as *mut c_char;
+    }
+
+    if lo < 0 {
+        lo = 0;
+    }
+    if hi < lo {
+        hi = lo;
+    }
+    let selfSize = alifRustC_objects_baSize(self_);
+    if hi > selfSize {
+        hi = selfSize;
+    }
+
+    let res = alifRustObjects_byteArraySetSliceLinear(self_, lo, hi, bytes, needed);
+    if vbytes.len != -1 {
+        alifRustC_objects_bufferReleaseView(&mut vbytes as *mut AlifBuffer as *mut c_void);
+    }
+    res
+}

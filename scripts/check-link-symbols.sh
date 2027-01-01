@@ -42,4 +42,9 @@ if [ "$n" -gt 0 ]; then
 	head -20 "$TMP/missing" >&2
 	exit 1
 fi
-echo "check-link-symbols: OK - $(wc -l < "$TMP/undef") رمزًا مطلوبًا، كلها معرَّفة"
+n=$(wc -l < "$TMP/undef")
+if [ "$n" -eq 0 ]; then
+	echo "check-link-symbols: لا شيء مقيس - صفر رمز مطلوب (لا كائنات ++C في البناء)" >&2
+	exit 2
+fi
+echo "check-link-symbols: OK - $n رمزًا مطلوبًا، كلها معرَّفة"

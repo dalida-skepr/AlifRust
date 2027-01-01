@@ -115,83 +115,32 @@ static AlifObject* getNormalization_failureNote(AlifThread* tstate,
 
 
 
+// شيمات: نص الرسالة العربية، والدالة المتغيرة الوسائط، والاثنان static، ومفتاح التتبع.
+extern "C" void alifRustC_objects_errFormatNotClass(void* _thread, void* _exception) {
+	_alifErr_format((AlifThread*)_thread, _alifExcSystemError_,
+		"_alifErr_setObject: "
+		"الخطأ %R ليس صنف فرعي من خطأ_اساس",
+		(AlifObject*)_exception);
+}
+
+extern "C" void* alifRustC_objects_normalizationFailureNote(void* _thread,
+	void* _exception, void* _value) {
+	return (void*)getNormalization_failureNote((AlifThread*)_thread,
+		(AlifObject*)_exception, (AlifObject*)_value);
+}
+
+extern "C" void alifRustC_objects_traceSetObject(void* _value, void* _context) {
+	if (alifTraceSetObject()) {
+		fprintf(stderr, "[setObject] value=%p context=%p\n", (void*)_value, (void*)_context);
+	}
+}
+
+extern "C" void alifRustObjects_errSetObject(void*, void*, void*);
+
+// ضبط الخطأ انتقل إلى رست. غلاف فقط.
 void _alifErr_setObject(AlifThread* _thread,
 	AlifObject* _exception, AlifObject* _value) { // 154
-	AlifObject* excValue{};
-	AlifObject* tb = nullptr;
-
-	if (_exception != nullptr and
-		not ALIFEXCEPTIONCLASS_CHECK(_exception)) {
-		_alifErr_format(_thread, _alifExcSystemError_,
-			"_alifErr_setObject: "
-			"الخطأ %R ليس صنف فرعي من خطأ_اساس",
-			_exception);
-		return;
-	}
-	/* Normalize the exception */
-	AlifIntT isSubclass = 0;
-	if (_value != nullptr and ALIFEXCEPTIONINSTANCE_CHECK(_value)) {
-		isSubclass = alifObject_isSubclass((AlifObject*)ALIF_TYPE(_value), _exception);
-		if (isSubclass < 0) {
-			return;
-		}
-	}
-	ALIF_XINCREF(_value);
-	if (!isSubclass) {
-		_alifErr_clear(_thread);
-
-		AlifObject* fixedValue = _alifErr_createException(_exception, _value);
-		if (fixedValue == nullptr) {
-			AlifObject* exc = _alifErr_getRaisedException(_thread);
-
-			AlifObject* note = getNormalization_failureNote(_thread, _exception, _value);
-			ALIF_XDECREF(_value);
-			if (note != nullptr) {
-				_alifException_addNote(exc, note);
-				ALIF_DECREF(note);
-			}
-			_alifErr_setRaisedException(_thread, exc);
-			return;
-		}
-		ALIF_XSETREF(_value, fixedValue);
-	}
-
-	excValue = _alifErr_getTopMostException(_thread)->excValue;
-	if (alifTraceSetObject()) {
-		fprintf(stderr, "[setObject] value=%p context=%p\n", (void*)_value, (void*)excValue);
-	}
-	if (excValue != nullptr and excValue != ALIF_NONE) {
-		ALIF_INCREF(excValue);
-		if (excValue != _value) {
-			AlifObject* o_ = excValue, * context{};
-			AlifObject* slowObj = o_;
-			AlifIntT slowUpdateToggle = 0;
-			while ((context = alifException_getContext(o_))) {
-				ALIF_DECREF(context);
-				if (context == _value) {
-					alifException_setContext(o_, nullptr);
-					break;
-				}
-				o_ = context;
-				if (o_ == slowObj) {
-					break;
-				}
-				if (slowUpdateToggle) {
-					slowObj = alifException_getContext(slowObj);
-					ALIF_DECREF(slowObj);
-				}
-				slowUpdateToggle = not slowUpdateToggle;
-			}
-			alifException_setContext(_value, excValue);
-		}
-		else {
-			ALIF_DECREF(excValue);
-		}
-	}
-	if (ALIFEXCEPTIONINSTANCE_CHECK(_value)) {
-		tb = alifException_getTraceback(_value);
-	}
-	_alifErr_restore(_thread, ALIF_NEWREF(ALIF_TYPE(_value)), _value, tb);
+	alifRustObjects_errSetObject((void*)_thread, (void*)_exception, (void*)_value);
 }
 
 
@@ -205,25 +154,16 @@ void alifErr_setObject(AlifObject* _exception, AlifObject* _value) { // 246
 	_alifErr_setObject(thread, _exception, _value);
 }
 
-void _alifErr_setKeyError(AlifObject* _arg) { // 257
-	AlifThread* thread = _alifThread_get();
-	AlifObject* exc = alifObject_callOneArg(_alifExcKeyError_, _arg);
-	if (!exc) {
-		/* caller will expect error to be set anyway */
-		return;
-	}
+extern "C" void alifRustObjects_errSetKeyError(void*);
+extern "C" void alifRustObjects_errSetString(void*, void*, const char*);
 
-	_alifErr_setObject(thread, (AlifObject*)ALIF_TYPE(exc), exc);
-	ALIF_DECREF(exc);
+void _alifErr_setKeyError(AlifObject* _arg) { // 257
+	alifRustObjects_errSetKeyError((void*)_arg);
 }
 
 void _alifErr_setString(AlifThread* _thread, AlifObject* _exception,
 	const char* _string) { // 285
-	AlifObject* value = alifUStr_fromString(_string);
-	if (value != nullptr) {
-		_alifErr_setObject(_thread, _exception, value);
-		ALIF_DECREF(value);
-	}
+	alifRustObjects_errSetString((void*)_thread, (void*)_exception, _string);
 }
 
 
@@ -334,8 +274,10 @@ void alifErr_clear(void) { // 529
 }
 
 
+extern "C" void alifRustObjects_errSetHandledException(void*, void*);
+
 void _alifErr_setHandledException(AlifThread* _thread, AlifObject* _exc) { // 593
-	ALIF_XSETREF(_thread->excInfo->excValue, ALIF_XNEWREF(_exc == ALIF_NONE ? nullptr : _exc));
+	alifRustObjects_errSetHandledException((void*)_thread, (void*)_exc);
 }
 
 void alifErr_setHandledException(AlifObject* _exc) { // 599
@@ -344,35 +286,18 @@ void alifErr_setHandledException(AlifObject* _exc) { // 599
 }
 
 
+extern "C" void alifRustObjects_errChainExceptions1(void*);
+
 void _alifErr_chainExceptions1(AlifObject* _exc) { // 686
-	if (_exc == nullptr) {
-		return;
-	}
-	AlifThread* thread = _alifThread_get();
-	if (_alifErr_occurred(thread)) {
-		AlifObject* exc2 = _alifErr_getRaisedException(thread);
-		alifException_setContext(exc2, _exc);
-		_alifErr_setRaisedException(thread, exc2);
-	}
-	else {
-		_alifErr_setRaisedException(thread, _exc);
-	}
+	alifRustObjects_errChainExceptions1((void*)_exc);
 }
 
 
 
+extern "C" void alifRustObjects_errChainStackItem(void);
+
 void _alifErr_chainStackItem(void) { // 710
-	AlifThread* tstate = _alifThread_get();
-
-	AlifErrStackItem* exc_info = tstate->excInfo;
-	if (exc_info->excValue == nullptr or exc_info->excValue == ALIF_NONE) {
-		return;
-	}
-
-	AlifObject* exc = _alifErr_getRaisedException(tstate);
-
-	_alifErr_setObject(tstate, (AlifObject*)ALIF_TYPE(exc), exc);
-	ALIF_DECREF(exc);
+	alifRustObjects_errChainStackItem();
 }
 
 

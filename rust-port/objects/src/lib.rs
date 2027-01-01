@@ -4422,3 +4422,189 @@ pub unsafe extern "C" fn alifRustObjects_setIterNext(self_: *mut c_void) -> *mut
     alifRustC_objects_setIterSetLen(self_, alifRustC_objects_setIterGetLen(self_) - 1);
     key
 }
+
+// `_alifErr_setObject` (Errors.cpp:118): 154 lines, moved whole.
+// Order kept exactly: class check -> subclass check -> XINCREF -> normalize
+// (clear, createException, note on failure) -> context chain walk -> traceback -> restore.
+extern "C" {
+    fn alifRustC_objects_errClearThread(thread: *mut c_void);
+    fn alifRustC_objects_isExceptionClass(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_isExceptionInstance(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_isSubclass(o: *mut c_void, cls: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_errGetRaisedException(thread: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_errTopMostExcValue(thread: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_exceptionAddNote(exc: *mut c_void, note: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_exceptionGetContext(o: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_exceptionSetContext(o: *mut c_void, c: *mut c_void);
+    fn alifRustC_objects_errFormatNotClass(thread: *mut c_void, exc: *mut c_void);
+    fn alifRustC_objects_normalizationFailureNote(thread: *mut c_void, exc: *mut c_void, v: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_traceSetObject(v: *mut c_void, ctx: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errSetObject(
+    thread: *mut c_void,
+    exception: *mut c_void,
+    value: *mut c_void,
+) {
+    let mut v = value;
+    let mut tb: *mut c_void = core::ptr::null_mut();
+
+    if !exception.is_null() && alifRustC_objects_isExceptionClass(exception) == 0 {
+        alifRustC_objects_errFormatNotClass(thread, exception);
+        return;
+    }
+    let mut is_subclass: AlifIntT = 0;
+    if !v.is_null() && alifRustC_objects_isExceptionInstance(v) != 0 {
+        is_subclass = alifRustC_objects_isSubclass(alifRustC_objects_typeOf(v), exception);
+        if is_subclass < 0 {
+            return;
+        }
+    }
+    if !v.is_null() {
+        alifRustC_objects_incref(v);
+    }
+    if is_subclass == 0 {
+        alifRustC_objects_errClearThread(thread);
+        let fixed_value = alifRustC_objects_errCreateException(exception, v);
+        if fixed_value.is_null() {
+            let exc = alifRustC_objects_errGetRaisedException(thread);
+            let note = alifRustC_objects_normalizationFailureNote(thread, exception, v);
+            alifRustC_objects_xdecref(v);
+            if !note.is_null() {
+                alifRustC_objects_exceptionAddNote(exc, note);
+                alifRustC_objects_decref(note);
+            }
+            alifRustC_objects_errSetRaisedException(thread, exc);
+            return;
+        }
+        let old = v;
+        v = fixed_value;
+        alifRustC_objects_xdecref(old);
+    }
+
+    let exc_value = alifRustC_objects_errTopMostExcValue(thread);
+    alifRustC_objects_traceSetObject(v, exc_value);
+    if !exc_value.is_null() && exc_value != alifRustC_objects_noneObj() {
+        alifRustC_objects_incref(exc_value);
+        if exc_value != v {
+            let mut o_ = exc_value;
+            let mut slow_obj = o_;
+            let mut slow_toggle: AlifIntT = 0;
+            loop {
+                let context = alifRustC_objects_exceptionGetContext(o_);
+                if context.is_null() {
+                    break;
+                }
+                alifRustC_objects_decref(context);
+                if context == v {
+                    alifRustC_objects_exceptionSetContext(o_, core::ptr::null_mut());
+                    break;
+                }
+                o_ = context;
+                if o_ == slow_obj {
+                    break;
+                }
+                if slow_toggle != 0 {
+                    slow_obj = alifRustC_objects_exceptionGetContext(slow_obj);
+                    alifRustC_objects_decref(slow_obj);
+                }
+                slow_toggle = if slow_toggle == 0 { 1 } else { 0 };
+            }
+            alifRustC_objects_exceptionSetContext(v, exc_value);
+        }
+        else {
+            alifRustC_objects_decref(exc_value);
+        }
+    }
+    if alifRustC_objects_isExceptionInstance(v) != 0 {
+        tb = alifRustC_objects_excTraceback(v);
+    }
+    let t = alifRustC_objects_typeOf(v);
+    alifRustC_objects_incref(t);
+    alifRustObjects_errRestore(thread, t, v, tb);
+}
+
+// `_alifErr_setKeyError` (Errors.cpp:157) و`_alifErr_setString` (Errors.cpp:169).
+extern "C" {
+    fn alifRustC_objects_threadGet() -> *mut c_void;
+    fn alifRustC_objects_keyErrorObj() -> *mut c_void;
+    fn alifRustC_objects_callOneArg(f: *mut c_void, a: *mut c_void) -> *mut c_void;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errSetKeyError(arg: *mut c_void) {
+    let thread = alifRustC_objects_threadGet();
+    let exc = alifRustC_objects_callOneArg(alifRustC_objects_keyErrorObj(), arg);
+    if exc.is_null() {
+        // المتصل بيتوقع أن الخطأ مضبوط على أي حال.
+        return;
+    }
+    alifRustObjects_errSetObject(thread, alifRustC_objects_typeOf(exc), exc);
+    alifRustC_objects_decref(exc);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errSetString(
+    thread: *mut c_void,
+    exception: *mut c_void,
+    s: *const core::ffi::c_char,
+) {
+    let value = alifRustC_objects_uStrFromString(s);
+    if !value.is_null() {
+        alifRustObjects_errSetObject(thread, exception, value);
+        alifRustC_objects_decref(value);
+    }
+}
+
+// `_alifErr_setHandledException` (Errors.cpp:286) و`_alifErr_chainStackItem` (:313)
+// و`_alifErr_chainExceptions1` (:?): 29 سطرًا.
+extern "C" {
+    fn alifRustC_objects_errOccurredThread(thread: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_excInfoValue(thread: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setExcInfoValue(thread: *mut c_void, v: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errSetHandledException(thread: *mut c_void, exc: *mut c_void) {
+    // ALIF_XSETREF(excInfo->excValue, ALIF_XNEWREF(exc == ALIF_NONE ? nullptr : exc))
+    let new_value = if exc.is_null() || exc == alifRustC_objects_noneObj() {
+        core::ptr::null_mut()
+    }
+    else {
+        alifRustC_objects_incref(exc);
+        exc
+    };
+    let old = alifRustC_objects_excInfoValue(thread);
+    alifRustC_objects_setExcInfoValue(thread, new_value);
+    alifRustC_objects_xdecref(old);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errChainStackItem() {
+    let tstate = alifRustC_objects_threadGet();
+    let held = alifRustC_objects_excInfoValue(tstate);
+    if held.is_null() || held == alifRustC_objects_noneObj() {
+        return;
+    }
+    let exc = alifRustC_objects_errGetRaisedException(tstate);
+    alifRustObjects_errSetObject(tstate, alifRustC_objects_typeOf(exc), exc);
+    alifRustC_objects_decref(exc);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_errChainExceptions1(exc: *mut c_void) {
+    if exc.is_null() {
+        return;
+    }
+    let thread = alifRustC_objects_threadGet();
+    if !alifRustC_objects_errOccurredThread(thread).is_null() {
+        let exc2 = alifRustC_objects_errGetRaisedException(thread);
+        alifRustC_objects_exceptionSetContext(exc2, exc);
+        alifRustC_objects_errSetRaisedException(thread, exc2);
+    }
+    else {
+        alifRustC_objects_errSetRaisedException(thread, exc);
+    }
+}
+

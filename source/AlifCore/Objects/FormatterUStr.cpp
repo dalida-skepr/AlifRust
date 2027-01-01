@@ -674,6 +674,9 @@ static void free_localeInfo(LocaleInfo* _localeInfo) { // 752
 /*********** string formatting ******************************************/
 /************************************************************************/
 
+/* مستدعاه الوحيد (سطر ~1279) جوّه #ifndef ALIF_RUST_RUNTIME، فهو ميت في بناء رست:
+   حجبه لا يحرّك بصمة الثنائي. */
+#ifndef ALIF_RUST_RUNTIME
 static AlifIntT format_stringInternal(AlifObject* _value,
 	const InternalFormatSpec* _format,
 	AlifUStrWriter* _writer) { // 764
@@ -770,6 +773,8 @@ done:
 /************************************************************************/
 
 #ifndef ALIF_RUST_RUNTIME
+#endif /* ALIF_RUST_RUNTIME */
+
 static AlifIntT format_longInternal(AlifObject* _value, const InternalFormatSpec* _format,
 	AlifUStrWriter* _writer) { // 863
 	int result = -1;

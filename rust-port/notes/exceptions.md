@@ -199,3 +199,48 @@ make release USE_RUST_*=1 …
 
 - البوابة بعد الإرجاع لم تُعَد في نافذة؛ **الدليل البديل أن البصمة `f4d134d8` هي نفس بايتات الثنائي الذي عدّى ٩١٦/٠/١٠ على ٩٢٦.**
 - ويندوز: غير مثبت.
+
+## سجل الشيمات المقصودة في مسار الخطأ
+
+الشيم هو `extern "C"` مكتوب في **ملف C++ الذي يعرّف الرمز** (لا في ملفات الجسور)، ويُستدعى من رست.
+السبب في كل بند واحد من ثلاثة: الرمز `static`، أو الدالة متغيرة الوسائط، أو النص العربي للرسالة لازم
+يفضل في C++. **حد أقصى: جسم الشيم سطر واحد، وكل شيم مسجَّل هنا ومحسوب في الحارس.**
+
+| الشيم | في | السبب | الشريحة |
+|---|---|---|---|
+| `alifRustC_objects_errCreateException` | `Errors.cpp` | `_alifErr_createException` **static** (`Errors.cpp:25`) - لا يُربط من الجسور | `slice/errRestore2` |
+| `alifRustC_objects_normalizationFailureNote` | `Errors.cpp` | `getNormalization_failureNote` **static** | `slice/errSetObject` |
+| `alifRustC_objects_errFormatNotClass` | `Errors.cpp` | `_alifErr_format` **متغيرة الوسائط** + نص `SystemError` العربي | `slice/errSetObject` |
+| `alifRustC_objects_traceSetObject` | `Errors.cpp` | `alifTraceSetObject` **static inline** + `fprintf`؛ مفتاح `ALIF_RUST_TRACE` محفوظ لا متروك | `slice/errSetObject` |
+
+**قاعدة مشتقة:** دالة جسمها `static` في ملفها تفضل `static`، والشيم بيتكتب عندها في نفس الملف.
+تعريف الرمز في ملف الجسور كان هيبقى `undefined reference` عند الربط، مش خطأ ترجمة.
+
+## الخيط الحالي ليس الخيط المعامل
+
+`alifRustC_objects_errClear()` القديم بينادي `_alifErr_clear(alifThread_get())` - أي **الخيط الحالي**.
+`_alifErr_setObject(thread, ...)` بتاخد الخيط **كمعامل**، والاثنان مش نفس الحاجة دائمًا (نداء من خيط
+غير الخيط المسجَّل، أو نداء بخطأ محفوظ لخيط تاني). في الشريحة `slice/errSetObject` أضفت جسرًا منفصلًا
+`alifRustC_objects_errClearThread(thread)` **ولم أبنِ على القديم**.
+
+**القاعدة:** أي جسر بيغطي دالة بتاخد `AlifThread*` لازم يمرّر الخيط المعامل، وممنوع يستخدم
+`alifThread_get()` بدلًا عنه. الجسور القديمة اللي فيها `alifThread_get()` تُراجع عند أول استخدام في
+مسار بياخد الخيط كمعامل.
+
+## بند مفتوح بعد الإصدار: تكراران في خط الأساس
+
+`alifRustC_objects_decref` و`alifRustC_objects_isUStr` معرَّفان مرتين:
+
+| الرمز | التعريف الأول | التعريف الثاني |
+|---|---|---|
+| `alifRustC_objects_decref` | `rust-port/objects/bridges.cpp:739` | `source/AlifCore/Objects/AlifObject.cpp:948` |
+| `alifRustC_objects_isUStr` | `rust-port/objects/bridges.cpp:763` | `source/AlifCore/Objects/AlifObject.cpp:947` |
+
+**الحالة:** مقبولان في `scripts/duplicate-symbols-baseline.txt` (خط الأساس ٣٠ بعد شيل
+`alifRustC_bytesSize`)، والأجسام متطابقة حرفيًا (`ALIF_DECREF` و`ALIFUSTR_CHECK`). الحارس بيقبلهم
+بقرار مسجّل.
+
+**القرار:** بند **نظافة بعد الإصدار، مش قبل التسليم** - لا يُلمس الآن.
+
+**ملاحظة:** في `bridges.cpp:253` تعليق بيقول «لا تعريف هنا: AlifObject.cpp يعرّف ... بنفس الجسم»،
+والنسخة لسه موجودة في ٧٣٩. فالتعليق سبق التنفيذ - لو حد رجع للبند ده يبدأ من السطر ٧٣٩ مش من التعليق.

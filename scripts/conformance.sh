@@ -57,10 +57,42 @@ case "$CAND" in /*) ;; *) CAND="$ORIG/$CAND" ;; esac
 if [ -n "$THIRD" ]; then
 	case "$THIRD" in /*) ;; *) THIRD="$ORIG/$THIRD" ;; esac
 fi
+# RESUME: السويب الكامل لا يدخل نافذة أمر واحدة، والسكربت كان يبدأ من الصفر كل مرة.
+# ALIF_CONF_RESULTS=path يفعّل الاستئناف: سطر لكل برنامج مع md5 الثنائي والالتزام،
+# وملف نتائج لثنائي أو التزام مختلف يُرفض صراحة. أي برنامج بلا سطر = غير مقيس.
+RESULTS="${ALIF_CONF_RESULTS:-}"
+resumed=0
+if [ -n "$RESULTS" ]; then
+	CAND_MD5=$(md5sum "$CAND" | awk '{print $1}')
+	CAND_COMMIT=$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo "?")
+	HEADER="# binary=$CAND_MD5 commit=$CAND_COMMIT"
+	if [ -f "$RESULTS" ]; then
+		first=$(head -1 "$RESULTS")
+		if [ "$first" != "$HEADER" ]; then
+			echo "conformance: ملف النتائج لثنائي/التزام مختلف - لا جمع بين تشغيلين" >&2
+			echo "  في الملف: $first" >&2
+			echo "  الحالي:   $HEADER" >&2
+			exit 3
+		fi
+	else
+		echo "$HEADER" > "$RESULTS"
+	fi
+fi
+
 for b in "$REF" "$CAND" $THIRD; do
 	[ -x "$b" ] || { echo "conformance: no executable at $b" >&2; exit 2; }
 done
 
+# نسخة واحدة في المرة: بعض البرامج تكتب على مسارات مطلقة (/tmp/alif_objio25.txt)،
+# وعزل المجلد يحمي المسارات النسبية وحدها. تشغيلان متزامنان تخانقا مرة على نفس
+# الملف وطلعا فرقين وهميين كلّفوا bisect كامل. القفل على اسم التسمية، فتشغيل
+# بتسمية تانية مسموح ومقصود (ثنائي آخر).
+LOCKFILE="${TMPDIR:-/tmp}/alif-conformance-$LABEL.lock"
+exec 9>"$LOCKFILE"
+if ! flock -n 9; then
+	echo "conformance: نسخة أخرى تعمل بنفس التسمية ($LABEL) - القفل $LOCKFILE مشغول" >&2
+	exit 4
+fi
 WORK=$(mktemp -d) || exit 2
 trap 'rm -rf "$WORK"' EXIT
 DIFFS="/tmp/alif-conformance-$LABEL"
@@ -160,7 +192,8 @@ run_one() {
 		while IFS= read -r mod; do
 			cp "$ROOT/tests/conformance/$mod.alif" "$dir/" 2>/dev/null
 		done
-	( cd "$dir" && timeout 60 "$bin" "$(basename "$prog")" >out.txt 2>err.txt </dev/null; echo "rc=$?" >rc.txt )
+	mkdir -p "$dir/tmp"
+	( cd "$dir" && TMPDIR="$dir/tmp" timeout 60 "$bin" "$(basename "$prog")" >out.txt 2>err.txt </dev/null; echo "rc=$?" >rc.txt )
 	sed "s|$dir|<run>|g" "$dir/out.txt" | norm >"$dir/out.norm"
 	sed "s|$dir|<run>|g" "$dir/err.txt" | norm >"$dir/err.norm"
 }
@@ -202,6 +235,16 @@ esac
 for prog in $SETS; do
 	[ -f "$prog" ] || continue
 	name=$(basename "$prog" .alif)
+	# مفتاح الاستئناف مسار البرنامج بالنسبة للجذر، لا اسمه المجرّد: برنامجان بنفس
+	# الاسم في tests/ وtests/conformance/ برنامجان مختلفان ولا يجوز أن يُحسب أحدهما
+	# عن الآخر.
+	key=${prog#"$ROOT"/}
+	# مفتاح الاستئناف هو اسم البرنامج وحده، فبرنامجان بنفس الاسم في tests/ وtests/conformance/
+	# (وهما متطابقان بايت-بايت) يُقاس أحدهما مرة واحدة. أي تكرار بغير التطابق لازم يُقاس يدويًا.
+	if [ -n "$RESULTS" ] && grep -qF "$key|" "$RESULTS"; then
+		resumed=$((resumed + 1))
+		continue
+	fi
 	a="$WORK/$name/ref"
 	b="$WORK/$name/cand"
 	run_one "$REF" "$prog" "$a"
@@ -220,6 +263,7 @@ for prog in $SETS; do
 	if cmp -s "$a/out.cmp" "$b/out.cmp" && cmp -s "$a/err.cmp" "$b/err.cmp" && cmp -s "$a/rc.txt" "$b/rc.txt"; then
 		same=$((same + 1))
 		echo "same $name"
+		[ -n "$RESULTS" ] && echo "$key|same" >> "$RESULTS"
 	else
 		differ=$((differ + 1))
 		failed_list="$failed_list $name"
@@ -232,6 +276,7 @@ for prog in $SETS; do
 			diff -u "$a/out.cmp" "$b/out.cmp" | sed 's/^/stdout /'
 			diff -u "$a/err.cmp" "$b/err.cmp" | sed 's/^/stderr /'
 		} >"$DIFFS/$name.diff"
+		[ -n "$RESULTS" ] && echo "$key|diff|$(sed -n '2p' "$DIFFS/$name.diff" 2>/dev/null)" >> "$RESULTS"
 		head -20 "$DIFFS/$name.diff" | sed 's/^/    /'
 	fi
 	if [ -n "$THIRD" ]; then
@@ -253,6 +298,11 @@ for prog in $SETS; do
 done
 
 echo
+if [ -n "$RESULTS" ]; then
+	recorded=$(grep -vc '^#' "$RESULTS")
+	total_programs=$(ls $SETS 2>/dev/null | wc -l)
+	echo "[$LABEL] results file: $recorded of $total_programs programs recorded, $resumed resumed, $((total_programs - recorded)) still unmeasured"
+fi
 echo "[$LABEL] same: $same  differ: $differ"
 if [ -n "$THIRD" ]; then
 	echo "[$LABEL] the third binary differs from the reference on $third_differ of them"

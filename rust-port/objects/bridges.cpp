@@ -736,7 +736,6 @@ extern "C" {
 		return (char*)alifMem_dataRealloc(_p, _n);
 	}
 	void alifRustC_objects_dataFree(char* _p) { alifMem_dataFree(_p); }
-	void alifRustC_objects_decref(AlifObject* _o) { ALIF_DECREF(_o); }
 	void alifRustC_objects_baNegSizeError() {
 		alifErr_setString(_alifExcSystemError_,
 			"تم تمرير حجم بالقيمة السالبة لـ alifByteArray_fromStringAndSize");
@@ -760,7 +759,6 @@ extern "C" {
 		return _alifByteArray_setSliceForRust((AlifByteArrayObject*)_self, _lo, _hi, _it);
 	}
 	AlifIntT alifRustC_objects_checkBuffer(AlifObject* _o) { return alifObject_checkBuffer(_o); }
-	AlifIntT alifRustC_objects_isUStr(AlifObject* _o) { return ALIFUSTR_CHECK(_o) ? 1 : 0; }
 	void alifRustC_objects_baRangeError() {
 		alifErr_setString(_alifExcValueError_, "الثمانية يجب أن تكون في المدى(0, 256)");
 	}
@@ -1150,4 +1148,53 @@ extern "C" {
 		it->seq = (AlifTupleObject*)_seq;
 	}
 	void alifRustC_objects_gcTrack(AlifObject* _o) { ALIFOBJECT_GC_TRACK(_o); }
+}
+
+// ===== نقل _alifErr_setObject =====
+extern "C" {
+	void alifRustC_objects_errClearThread(void* _thread) { _alifErr_clear((AlifThread*)_thread); }
+	AlifIntT alifRustC_objects_isExceptionClass(void* _o) {
+		return (_o != nullptr and ALIFEXCEPTIONCLASS_CHECK((AlifObject*)_o)) ? 1 : 0;
+	}
+	AlifIntT alifRustC_objects_isExceptionInstance(void* _o) {
+		return (_o != nullptr and ALIFEXCEPTIONINSTANCE_CHECK((AlifObject*)_o)) ? 1 : 0;
+	}
+	AlifIntT alifRustC_objects_isSubclass(void* _o, void* _cls) {
+		return alifObject_isSubclass((AlifObject*)_o, (AlifObject*)_cls);
+	}
+	void* alifRustC_objects_errGetRaisedException(void* _thread) {
+		return (void*)_alifErr_getRaisedException((AlifThread*)_thread);
+	}
+	void* alifRustC_objects_errTopMostExcValue(void* _thread) {
+		return (void*)_alifErr_getTopMostException((AlifThread*)_thread)->excValue;
+	}
+	AlifIntT alifRustC_objects_exceptionAddNote(void* _exc, void* _note) {
+		return _alifException_addNote((AlifObject*)_exc, (AlifObject*)_note);
+	}
+	void* alifRustC_objects_exceptionGetContext(void* _o) {
+		return (void*)alifException_getContext((AlifObject*)_o);
+	}
+	void alifRustC_objects_exceptionSetContext(void* _o, void* _c) {
+		alifException_setContext((AlifObject*)_o, (AlifObject*)_c);
+	}
+}
+
+// ===== نقل _alifErr_setKeyError و _alifErr_setString =====
+extern "C" {
+	void* alifRustC_objects_threadGet(void) { return (void*)alifThread_get(); }
+	void* alifRustC_objects_keyErrorObj(void) { return (void*)_alifExcKeyError_; }
+}
+
+// ===== نقل _alifErr_setHandledException و _alifErr_chainStackItem و _alifErr_chainExceptions1 =====
+extern "C" {
+	void* alifRustC_objects_errOccurredThread(void* _thread) {
+		return (void*)_alifErr_occurred((AlifThread*)_thread);
+	}
+	void* alifRustC_objects_excInfoValue(void* _thread) {
+		return (void*)((AlifThread*)_thread)->excInfo->excValue;
+	}
+	// ضبط خام بلا عدّ مراجع: العدّ يتعمل في رست عشان ترتيب XSETREF/XNEWREF يفضل مرئي.
+	void alifRustC_objects_setExcInfoValue(void* _thread, void* _v) {
+		((AlifThread*)_thread)->excInfo->excValue = (AlifObject*)_v;
+	}
 }
