@@ -35,6 +35,7 @@ extern "C" {
 	AlifIntT alifRustObjects_setUpdateDictLockHeld(AlifObject*, AlifObject*);
 	AlifIntT alifRustObjects_setUpdateIterableLockHeld(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_setIterNext(AlifObject*);
+	AlifIntT alifRustObjects_setAddKey(AlifSetObject*, AlifObject*);
 }
 
 
@@ -135,13 +136,6 @@ static AlifIntT set_discardEntry(AlifSetObject* _so, AlifObject* _key, AlifHashT
 	return alifRustObjects_setDiscardEntry(_so, _key, _hash);
 }
 
-static AlifIntT set_addKey(AlifSetObject* _so, AlifObject* _key) { // 366
-	AlifHashT hash = alifObject_hashFast(_key);
-	if (hash == -1) {
-		return -1;
-	}
-	return set_addEntry(_so, _key, hash);
-}
 
 static AlifIntT set_containsKey(AlifSetObject* _so, AlifObject* _key) {
 	// شوّاظ إلى alifRustObjects_setContainsKey (رست).
@@ -465,7 +459,7 @@ static AlifObject* set_ior(AlifObject* _self, AlifObject* _other) { // 1331
 
 
 static AlifObject* set_addImpl(AlifSetObject* _so, AlifObject* _key) { // 2154
-	if (set_addKey(_so, _key))
+	if (alifRustObjects_setAddKey(_so, _key))
 		return nullptr;
 	return ALIF_NONE;
 }
@@ -661,7 +655,7 @@ AlifIntT alifSet_add(AlifObject* _anySet, AlifObject* _key) { // 2658
 
 	AlifIntT rv_{};
 	ALIF_BEGIN_CRITICAL_SECTION(_anySet);
-	rv_ = set_addKey((AlifSetObject*)_anySet, _key);
+	rv_ = alifRustObjects_setAddKey((AlifSetObject*)_anySet, _key);
 	ALIF_END_CRITICAL_SECTION();
 	return rv_;
 }

@@ -4608,3 +4608,17 @@ pub unsafe extern "C" fn alifRustObjects_errChainExceptions1(exc: *mut c_void) {
     }
 }
 
+
+/// `set_addKey`: hash first, and a failed hash is the whole answer — the entry is never
+/// touched, which is what makes a key whose `__hash__` raises a no-op for the set.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setAddKey(
+    so: *mut c_void,
+    key: *mut c_void,
+) -> AlifIntT {
+    let hash = alifRustC_objects_hashFast(key);
+    if hash == -1 {
+        return -1;
+    }
+    alifRustObjects_setAddEntry(so, key, hash)
+}
