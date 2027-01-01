@@ -544,7 +544,8 @@ if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	_prev_gate=$(sed -n 's/^gate=//p' "$ROOT/linuxBuild/build/.gate-passed" 2>/dev/null | head -1)
 	{
 		echo "head=$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || echo unknown)"
-		echo "inputs=$(build_inputs_digest)"
+		# `inputs=` بيتكتب من `run-tests.sh` وحده: هو اللي بيعيد كتابة الختم كامل بعد
+		# البوابة، فكتابته هنا بتسيب سطرين في نفس الملف. كاتب واحد.
 		echo "bin=$(sha256sum "$ROOT/linuxBuild/build/alif" 2>/dev/null | cut -d' ' -f1)"
 		echo "gate=${_prev_gate:-unknown}"
 		echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"

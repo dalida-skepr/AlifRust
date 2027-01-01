@@ -595,7 +595,6 @@ if [ -f "$GATE_REC" ]; then
 		{
 			echo "head=$GATE_HEAD"
 			echo "inputs=$GATE_INPUTS"
-	echo "inputs=$GATE_INPUTS"
 			echo "bin=$GATE_BIN"
 			echo "shards=$shards"
 			_i=0
