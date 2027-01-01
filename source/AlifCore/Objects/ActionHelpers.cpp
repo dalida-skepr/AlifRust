@@ -261,27 +261,20 @@ NameDefaultPair* alifParserEngine_nameDefaultPair(AlifParser* _p,
 	return a_;
 }
 
+// الجسم في رست (`alifRustParser_slashWithDefault`، `rust-port/parser/src/actions.rs`). حُذف في prs-03.
+extern "C" void* alifRustParser_slashWithDefault(AlifParser*, void*, void*);
+
 SlashWithDefault* alifParserEngine_slashWithDefault(AlifParser* _p,
 	ASDLArgSeq* _plainNames, ASDLSeq* _namesWithDefaults) { // 441
-	SlashWithDefault *a = (SlashWithDefault*)alifASTMem_malloc(_p->astMem, sizeof(SlashWithDefault));
-	if (!a) {
-		return nullptr;
-	}
-	a->plainNames = _plainNames;
-	a->namesWithDefaults = _namesWithDefaults;
-	return a;
+	return (SlashWithDefault*)alifRustParser_slashWithDefault(_p, (void*)_plainNames, (void*)_namesWithDefaults);
 }
+
+// الجسم في رست (`alifRustParser_starEtc`، `rust-port/parser/src/actions.rs`). حُذف في prs-03.
+extern "C" void* alifRustParser_starEtc(AlifParser*, void*, void*, void*);
 
 StarEtc* alifParserEngine_starEtc(AlifParser* _p, ArgTy _varArg,
 	ASDLSeq* _kwOnlyArgs, ArgTy _kwArg) { // 454
-	StarEtc* a_ = (StarEtc*)alifASTMem_malloc(_p->astMem, sizeof(StarEtc));
-	if (!a_) return nullptr;
-
-	a_->varArg = _varArg;
-	a_->kwOnlyArgs = _kwOnlyArgs;
-	a_->kwArg = _kwArg;
-
-	return a_;
+	return (StarEtc*)alifRustParser_starEtc(_p, (void*)_varArg, (void*)_kwOnlyArgs, (void*)_kwArg);
 }
 
 ASDLSeq* alifParserEngine_joinSequences(AlifParser* _p, ASDLSeq* _a, ASDLSeq* _b) { // 467
