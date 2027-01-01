@@ -859,8 +859,29 @@ static AlifObject* reload_singlephaseExtension(AlifThread* _thread,
 
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" void* alifRustC_impCacheGet(void* _info) {
+	AlifExtModuleLoaderInfo* i = (AlifExtModuleLoaderInfo*)_info;
+	return (void*)_extensions_cacheGet(i->path, i->name);
+}
+extern "C" const char* alifRustC_impNameAsUtf8(void* _info) {
+	return alifUStr_asUTF8(((AlifExtModuleLoaderInfo*)_info)->name);
+}
+extern "C" int32_t alifRustC_impCheckSubinterp(const char* _n) {
+	return (int32_t)_alifImport_checkSubinterpIncompatibleExtensionAllowed(_n);
+}
+extern "C" void* alifRustC_impReloadSinglephase(void* _t, void* _c, void* _i) {
+	return (void*)reload_singlephaseExtension((AlifThread*)_t, (ExtensionsCacheValue*)_c, (AlifExtModuleLoaderInfo*)_i);
+}
+
+extern "C" void* alifRustRun_importFindExtension(void*, void*, void*);
+#endif
+
 static AlifObject* import_findExtension(AlifThread* tstate,
 	AlifExtModuleLoaderInfo* info, ExtensionsCacheValue** p_cached) { // 1885
+#ifdef ALIF_RUST_RUNTIME
+	return (AlifObject*)alifRustRun_importFindExtension((void*)tstate, (void*)info, (void*)p_cached);
+#else
 	/* Only single-phase init modules will be in the cache. */
 	ExtensionsCacheValue* cached
 		= _extensions_cacheGet(info->path, info->name);
@@ -887,6 +908,7 @@ static AlifObject* import_findExtension(AlifThread* tstate,
 	//}
 
 	return mod;
+#endif
 }
 
 
