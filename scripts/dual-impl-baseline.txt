@@ -1,0 +1,7 @@
+# مواضع التنفيذ المزدوج المعروفة قبل الحارس (تُصفَّر بمسح الجسم، لا تُزوَّد)
+source/AlifCore/Objects/DictObject.cpp 2
+source/AlifCore/Objects/FormatterUStr.cpp 3
+source/AlifCore/Objects/GetPath.cpp 1
+source/AlifCore/Objects/Import.cpp 2
+source/AlifCore/Objects/ListObject.cpp 11
+source/AlifCore/Objects/PathConfig.cpp 1

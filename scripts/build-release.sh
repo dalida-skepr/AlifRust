@@ -120,6 +120,13 @@ if [ -f scripts/check-ported-source-bodies.py ]; then
 		exit 1
 	}
 fi
+if [ -f scripts/check-dual-impl.sh ]; then
+	bash scripts/check-dual-impl.sh || {
+		echo "build-release: FAIL - تنفيذ مزدوج جديد (#ifdef ALIF_RUST_RUNTIME مع #else بجسم)" >&2
+		exit 1
+	}
+fi
+
 if [ -f scripts/check-bridges-regen.sh ]; then
 	bash scripts/check-bridges-regen.sh || {
 		echo "FATAL: مولِّد الجسور ينتج غير المرتكب - لا تبنِ على ملف منحرف" >&2
