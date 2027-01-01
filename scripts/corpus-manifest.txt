@@ -242,6 +242,7 @@ tests/conformance/224_list_alias.alif
 tests/conformance/225_slice_copy.alif
 tests/conformance/226_dict_alias.alif
 tests/conformance/227_dict_ctor_dict.alif
+tests/conformance/227b_dict_ctor_dict_caught.alif
 tests/conformance/228_exception_handlers.alif
 tests/conformance/229_replace_delete_empty.alif
 tests/conformance/22_while.alif
@@ -489,6 +490,11 @@ tests/conformance/dunder04_dict_key.alif
 tests/conformance/dunder05_remove_by_value.alif
 tests/conformance/dunder06_set_membership.alif
 tests/conformance/dunder07_eq_builtin_types.alif
+tests/conformance/enc01_ascii_error.alif
+tests/conformance/enc02_utf8_error.alif
+tests/conformance/enc03_valid_bytes.alif
+tests/conformance/enc04_ignore.alif
+tests/conformance/enc05_unknown_handler.alif
 tests/conformance/eq01_container_equality.alif
 tests/conformance/err01_attr.alif
 tests/conformance/err02_call.alif
@@ -1121,4 +1127,3 @@ tests/ustr02_hash.alif
 tests/ustr03_compare.alif
 tests/ustr04_utf8.alif
 tests/ustr05_literals.alif
-tests/conformance/227b_dict_ctor_dict_caught.alif
