@@ -294,3 +294,47 @@ pub unsafe extern "C" fn alifRustObjects_setUpdateInternal(
     alifRustC_objects_setLockEnd(csPtr);
     rv
 }
+
+// ---- make_newSet --------------------------------------------------------------
+//
+// The constructor's initial state, in the reference's order: a zero-fill table on the
+// object's own `smallTable`, mask = ALIFSET_MINSIZE - 1, hash -1, finger 0, no weakrefs,
+// and only then the iterable. The iterable is filled through `set_updateLocal`, so a
+// `مميزة(قاموس)` takes the dict path there and not a second, different one here.
+
+extern "C" {
+    fn alifRustC_objects_typeAlloc(tp: *mut c_void, n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_setMinSize() -> AlifSizeT;
+    fn alifRustC_objects_setMaskSet(so: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_setTableSet(so: *mut c_void, t: *mut c_void);
+    fn alifRustC_objects_setSmallTable(so: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setHashSet(so: *mut c_void, h: AlifSizeT);
+    fn alifRustC_objects_setFingerSet(so: *mut c_void, v: usize);
+    fn alifRustC_objects_setWeakRefListSet(so: *mut c_void, w: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_makeNewSet(
+    tp: *mut c_void,
+    iterable: *mut c_void,
+) -> *mut c_void {
+    let so = alifRustC_objects_typeAlloc(tp, 0);
+    if so.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_setFillSet(so, 0);
+    alifRustC_objects_setUsedSet(so, 0);
+    alifRustC_objects_setMaskSet(so, alifRustC_objects_setMinSize() - 1);
+    alifRustC_objects_setTableSet(so, alifRustC_objects_setSmallTable(so));
+    alifRustC_objects_setHashSet(so, -1);
+    alifRustC_objects_setFingerSet(so, 0);
+    alifRustC_objects_setWeakRefListSet(so, core::ptr::null_mut());
+
+    if !iterable.is_null() {
+        if alifRustObjects_setUpdateLocal(so, iterable) != 0 {
+            alifRustC_objects_decref(so);
+            return core::ptr::null_mut();
+        }
+    }
+    so
+}
