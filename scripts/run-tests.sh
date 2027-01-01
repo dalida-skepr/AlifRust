@@ -205,7 +205,9 @@ if [ -x build/freezemodule ] || [ -x linuxBuild/build/freezemodule ]; then
 	# أحدث من أداة التجميد يعني وحدات مجمّدة قديمة تُخبز في الثنائي، فالقياس ممنوع.
 	STALE_A=$(find rust-port -path '*/target/release/*.a' -newer "$FREEZE_BIN" -print -quit 2>/dev/null || true)
 	if [ -n "${STALE_A:-}" ]; then
-		echo "FATAL: $FREEZE_BIN أقدم من $STALE_A - أعد بناء أداة التجميد قبل القياس" >&2
+		echo "FATAL: $FREEZE_BIN أقدم من $STALE_A - أداة التجميد أقدم من أرشيف رست، ووحدات مجمَّدة من كود قديم تُخبز في الثنائي" >&2
+		echo "  شغّل build-release.sh --stage=3 (بيعيد ربطها وحده) أو make freeze_release قبل القياس." >&2
+		echo "  ملاحظة: --stage=1 و--stage=2 لوحدهم لا يعيدان الربط بالتصميم، فـ--stage=1 ثم بوابة = نفس الرفض." >&2
 		exit 1
 	fi
 fi

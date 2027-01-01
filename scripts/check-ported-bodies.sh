@@ -51,8 +51,25 @@ nm --defined-only -A $(cat "$TMPD/objs") 2>/dev/null \
 	| sort -u > "$TMPD/defs"
 # `nm` فاشل يُبلَع بـ`2>/dev/null`، فيصير `count=0` و«0 من N … OK». صفر تعريفات
 # ++C مستخرَجة = القياس لم يحدث، لا أن البورت اكتمل.
-if [ ! -s "$TMPD/defs" ]; then
-	echo "ported-bodies: صفر تعريف ++C مستخرج من $BUILD - nm لم يقرأ شيئًا، لا شيء مقيس" >&2
+# الإشارة التانية: الاسم المجرّد في كائن **غير** `*_switch.o`.
+# `_cpp` بيتولد من خريطة `switch_prep`؛ وخريطة مسلك فاضية معناها أن الاسم لا يُعاد
+# تسميته أبدًا، فيبقى جسمه بالاسم المجرّد والحارس لا يراه. الحالة الحقيقية:
+# `_alifEval_importName` معرَّف في `AlifEval.o` ومسجَّل منقولًا في `ported.eval.txt`،
+# والحارس طبع OK. و`*_switch.o` مستثنى لأنه **يملك** الاسم المجرّد بالتصميم.
+find "$BUILD" -name '*.o' ! -name '*_switch.o' > "$TMPD/objs_noswitch" 2>/dev/null || : > "$TMPD/objs_noswitch"
+if [ -s "$TMPD/objs_noswitch" ]; then
+	# shellcheck disable=SC2046
+	# `-C` يفكّ التسمية: جسم ++C بيظهر مُشوَّهًا (`_Z18_alifEval_loadNamev`)، ومقارنته
+	# بالاسم المسجَّل في القائمة تحتاج الاسم المفكوك. و`_cpp` بتتولد غير مشوَّهة بالتصميم.
+	nm -C --defined-only -A $(cat "$TMPD/objs_noswitch") 2>/dev/null \
+		| sed -e 's/(.*$//' \
+		| awk 'NF >= 3 && $(NF-1) ~ /^[TtWw]$/ {print $NF, $1}' | sort -u > "$TMPD/plaindefs"
+else
+	: > "$TMPD/plaindefs"
+fi
+
+if [ ! -s "$TMPD/defs" ] && [ ! -s "$TMPD/plaindefs" ]; then
+	echo "ported-bodies: صفر تعريف ++C مستخرج من $BUILD (لا _cpp ولا اسم مجرّد) - nm لم يقرأ شيئًا، لا شيء مقيس" >&2
 	exit 2
 fi
 
@@ -75,24 +92,51 @@ n_override=$(grep -c '' "$TMPD/override" || true)
 
 # أسماء نقلها عادي ولسه جسم ++C بتاعها معرَّف في كائن.
 join "$TMPD/plain" "$TMPD/defs" > "$TMPD/hits" 2>/dev/null || true
+join "$TMPD/plain" "$TMPD/plaindefs" >> "$TMPD/hits" 2>/dev/null || true
+[ -s "$TMPD/hits" ] && sort -u "$TMPD/hits" -o "$TMPD/hits" || : > "$TMPD/hits"
 # خط الأساس: أسماء معلومة بأن لها جسمين اليوم. الفشل على **الجديد** فقط، وإلا صار
 # الحارس عقبة تُعطَّل بدل أن تكون حاجزًا. وخط الأساس يُقصّ: اسم اختفى جسمه من خط
 # الأساس = الإصلاح وصل، والخط يجب أن ينزل معه.
 BASE="${PORTED_BODIES_BASELINE:-scripts/ported-bodies-baseline.txt}"
-[ -f "$BASE" ] && grep -v '^#' "$BASE" | grep -v '^[[:space:]]*$' | sort -u > "$TMPD/base" || : > "$TMPD/base"
+# الحقل الأول وحده: خط الأساس يحمل سببًا بعد الاسم، و`comm` يقارن السطر كاملًا،
+# فتعليق في السطر يجعل الاسم «جديدًا» و«مفقودًا» في الوقت نفسه.
+[ -f "$BASE" ] && grep -v '^#' "$BASE" | awk 'NF{print $1}' | sort -u > "$TMPD/base" || : > "$TMPD/base"
 cut -d' ' -f1 "$TMPD/hits" | sort -u > "$TMPD/hitnames.all"
 # أغلفة مقصودة: الجسم ++C يبقى لأن الرست تناديه. تُطرح من العدّ وتُذكر صريحًا،
 # وإلا صار الحارس يطالب بحذف ما لا يجوز حذفه.
 WRAP="${PORTED_BODIES_WRAPPERS:-scripts/ported-bodies-wrappers.txt}"
-[ -f "$WRAP" ] && grep -v '^#' "$WRAP" | grep -v '^[[:space:]]*$' | sort -u > "$TMPD/wrap" || : > "$TMPD/wrap"
-comm -23 "$TMPD/hitnames.all" "$TMPD/wrap" > "$TMPD/hitnames"
+[ -f "$WRAP" ] && grep -v '^#' "$WRAP" | awk 'NF{print $1}' | sort -u > "$TMPD/wrap" || : > "$TMPD/wrap"
+comm -23 "$TMPD/hitnames.all" "$TMPD/wrap" > "$TMPD/candidates"
 wrappers=$(comm -12 "$TMPD/hitnames.all" "$TMPD/wrap" | grep -c '' || true)
+
+# «الجسم موجود» ليست مخالفة: هي الحالة الطبيعية لأي اسم منقول لا يزال ++C يناديه.
+# الحارس كان يعدّها فأنتج ٥٤ إنذارًا، أغلبها أغلفة سطر واحد تنادي رست — وضوضاء
+# بهذا الحجم تقتل الإشارة: جسم حقيقي واحد يغرق في ثلاثة وخمسين كاذبًا.
+# التصنيف يُقاس من المصدر لا من الاسم: شيم = يفوّض إلى `alifRust*` بلا تفرّع
+# (‏`if`/`for`/`while`/`switch`/`case`/`?:`) وبثلاث عبارات أو أقل. أي تفرّع واحد
+# يجعل الجسم حقيقيًا ويبقى أحمر. والضابط: `UStrIter_next` (٣ قرارات) و`l_divmod`
+# (فرع حقيقي) يجب أن يبقيا حقيقيين دائمًا.
+if [ -s "$TMPD/candidates" ] && [ -f scripts/ported-body-kind.py ]; then
+	python3 scripts/ported-body-kind.py < "$TMPD/candidates" > "$TMPD/kinds" 2>/dev/null || : > "$TMPD/kinds"
+	awk -F'\t' '$2=="real" || $2=="missing" {print $1}' "$TMPD/kinds" | sort -u > "$TMPD/hitnames"
+	shims=$(awk -F'\t' '$2=="shim"' "$TMPD/kinds" | grep -c '' || true)
+	# مصنِّف غائب أو فاشل = لا تمييز = العودة إلى السلوك القديم مع إعلانه، لا OK صامت.
+	if [ ! -s "$TMPD/kinds" ]; then
+		echo "ported-bodies: مصنِّف الأجسام لم يعمل - الأغلفة لم تُستثنَ، والقياس بلا تمييز" >&2
+		cp "$TMPD/candidates" "$TMPD/hitnames"
+		shims=0
+	fi
+else
+	cp "$TMPD/candidates" "$TMPD/hitnames"
+	shims=0
+fi
 new=$(comm -23 "$TMPD/hitnames" "$TMPD/base" | grep -c '' || true)
 gone=$(comm -13 "$TMPD/hitnames" "$TMPD/base" | grep -c '' || true)
 count=$(grep -c '' "$TMPD/hitnames" || true)
+inbase=$(comm -12 "$TMPD/hitnames" "$TMPD/base" | grep -c '' || true)
 total=$(grep -c '' "$TMPD/plain" || true)
 base=$(grep -c '' "$TMPD/base" || true)
-echo "ported-bodies: $count من $total اسمًا منقولة نقلًا عاديًا لا يزال جسم ++C لها معرَّفًا (خط الأساس $base، أغلفة مقصودة $wrappers، كرْتات مقيسة $crates، override مقيس $n_override)"
+echo "ported-bodies: $count من $total اسمًا منقولة نقلًا عاديًا لا يزال جسم ++C حقيقي لها (خط الأساس $base، أغلفة تفويض مستثناة $shims، أغلفة مقصودة $wrappers، كرْتات مقيسة $crates، override مقيس $n_override)"
 fail=0
 # الغلاف مقفول الباب: يُقاس طول جسم ++C لكل اسم في ملف الأغلفة، ويفشل لو تجاوز
 # الحد. غلاف فيه `if` أو تحويل أو تخصيص جسم حقيقي لا يُحتسب، وباب يتوسّع بعد أسبوع.
@@ -120,10 +164,12 @@ if [ "$new" -gt 0 ]; then
 	comm -23 "$TMPD/hitnames" "$TMPD/base" | sed 's/^/  /' >&2
 	fail=1
 fi
+# اتجاه التحسين ينبّه ولا يفشل. كل شريحة تُنقل تُفرغ اسمًا من الخط؛ لو صار ذلك
+# فشلًا لاحتاجت كل شريحة خطوة يدوية توقف البوابة، فيصير خط الأساس اقترانًا لا
+# سجلًا. الاتجاه الآخر - جسم حقيقي جديد - يبقى فشلًا: الحماية تفشل، والتحسين ينبّه.
 if [ "$gone" -gt 0 ]; then
-	echo "ported-bodies: FAIL - أسماء في خط الأساس لم يبق لها جسم ++C - أنزل الخط:" >&2
+	echo "ported-bodies: WARN - أسماء في خط الأساس لم يبق لها جسم ++C - احذفها من $BASE:" >&2
 	comm -13 "$TMPD/hitnames" "$TMPD/base" | sed 's/^/  /' >&2
-	fail=1
 fi
 if [ "$wrapfail" -eq 1 ]; then
 	fail=1
@@ -135,4 +181,4 @@ if [ "$fail" -eq 1 ]; then
 	echo "  fix: احذف جسم ++C، ثم انقل الاسم إلى override: في ملف ported.txt الخاص بالكرْتة" >&2
 	exit 1
 fi
-echo "ported-bodies: OK - لا اسم جديد منقول نقلًا عاديًا له جسم ++C معرَّف"
+echo "ported-bodies: OK - لا جسم ++C حقيقي جديد لاسم منقول (غطّى $total اسمًا من $crates ملفًا، بمسارَي _cpp والاسم المجرّد؛ أغلفة تفويض مستثناة $shims، أجسام حقيقية $count منها $inbase في خط الأساس)"
