@@ -28,7 +28,6 @@ extern "C" {
     fn alifRustC_objects_isSpace(ch: AlifIntT) -> AlifIntT;
     fn alifRustC_objects_overflowError() -> *mut c_void;
     fn alifRustC_objects_inplaceDivrem1(z: *mut u32, a: *const u32, size: crate::AlifSizeT, n: u32) -> u32;
-    fn alifRustC_objects_xDivrem(a: *mut c_void, b: *mut c_void, rem: *mut *mut c_void) -> *mut c_void;
     fn alifRustC_objects_floatFromDouble(v: f64) -> *mut c_void;
     fn alifRustC_objects_arithmeticError() -> *mut c_void;
     fn alifRustC_objects_longAsInt64(o: *mut c_void, out: *mut i64) -> AlifIntT;
@@ -2134,7 +2133,7 @@ pub unsafe extern "C" fn alifRustLongArith_longTrueDivide(vv: *mut c_void, ww: *
         }
     } else {
         let mut rem: *mut c_void = core::ptr::null_mut();
-        let div = alifRustC_objects_xDivrem(x, b, &mut rem);
+        let div = alifRustLongArith_xDivrem(x, b, &mut rem);
         alifRustC_objects_decref(x);
         x = div;
         if x.is_null() {

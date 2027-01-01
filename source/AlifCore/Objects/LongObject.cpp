@@ -22,7 +22,6 @@
 #define WITH_ALIFLONG_MODULE 1 // 32
 
 static AlifLongObject* long_neg(AlifLongObject*); // 35
-static AlifLongObject* x_divrem(AlifLongObject*, AlifLongObject*, AlifLongObject**);
 static AlifObject* long_long(AlifObject*);
 static AlifObject* long_lShiftInt64(AlifLongObject*, int64_t);
 
@@ -1953,160 +1952,9 @@ AlifObject* alifLong_fromUStrObject(AlifObject* u, AlifIntT base) { // 3126
 
 
 /* forward */
-static AlifLongObject* x_divrem(AlifLongObject*, AlifLongObject*, AlifLongObject**); // 3155
 static AlifObject* long_long(AlifObject*);
 
-static AlifIntT long_divrem(AlifLongObject* _a, AlifLongObject* _b,
-	AlifLongObject** _pDiv, AlifLongObject** _pRem) { // 3163
-	AlifSizeT sizeA = _alifLong_digitCount(_a), sizeB = _alifLong_digitCount(_b);
-	AlifLongObject* z_{};
 
-	if (sizeB == 0) {
-		alifErr_setString(_alifExcArithmeticError_, "القسمة على صفر");
-		return -1;
-	}
-	if (sizeA < sizeB or
-		(sizeA == sizeB and
-			_a->longValue.digit[sizeA - 1] < _b->longValue.digit[sizeB - 1])) {
-		*_pRem = (AlifLongObject*)long_long((AlifObject*)_a);
-		if (*_pRem == nullptr) {
-			return -1;
-		}
-		*_pDiv = (AlifLongObject*)_alifLong_getZero();
-		return 0;
-	}
-	if (sizeB == 1) {
-		digit rem = 0;
-		z_ = divrem1(_a, _b->longValue.digit[0], &rem);
-		if (z_ == nullptr)
-			return -1;
-		*_pRem = (AlifLongObject*)alifLong_fromLong((long)rem);
-		if (*_pRem == nullptr) {
-			ALIF_DECREF(z_);
-			return -1;
-		}
-	}
-	else {
-		z_ = x_divrem(_a, _b, _pRem);
-		*_pRem = maybe_smallLong(*_pRem);
-		if (z_ == nullptr)
-			return -1;
-	}
-	if ((_alifLong_isNegative(_a)) != (_alifLong_isNegative(_b))) {
-		_alifLong_negate(&z_);
-		if (z_ == nullptr) {
-			ALIF_CLEAR(*_pRem);
-			return -1;
-		}
-	}
-	if (_alifLong_isNegative(_a) and !_alifLong_isZero(*_pRem)) {
-		_alifLong_negate(_pRem);
-		if (*_pRem == nullptr) {
-			ALIF_DECREF(z_);
-			ALIF_CLEAR(*_pRem);
-			return -1;
-		}
-	}
-	*_pDiv = maybe_smallLong(z_);
-	return 0;
-}
-
-static AlifLongObject* x_divrem(AlifLongObject* _v1,
-	AlifLongObject* _w1, AlifLongObject** _pRem) { // 3270
-	AlifLongObject* v_{}, * w_{}, * a_{};
-	AlifSizeT i_{}, k_{}, sizeV{}, sizeW{};
-	AlifIntT d_{};
-	digit wm1_{}, wm2_{}, carry{}, q_{}, r_{}, vTop{}, * v0_{}, * vk_{}, * w0_{}, * ak_{};
-	twodigits vv_{};
-	sdigit zhi_{};
-	stwodigits z_{};
-
-	sizeV = _alifLong_digitCount(_v1);
-	sizeW = _alifLong_digitCount(_w1);
-	v_ = _alifLong_new(sizeV + 1);
-	if (v_ == nullptr) {
-		*_pRem = nullptr;
-		return nullptr;
-	}
-	w_ = _alifLong_new(sizeW);
-	if (w_ == nullptr) {
-		ALIF_DECREF(v_);
-		*_pRem = nullptr;
-		return nullptr;
-	}
-	d_ = ALIFLONG_SHIFT - bit_lengthDigit(_w1->longValue.digit[sizeW - 1]);
-	carry = v_lShift(w_->longValue.digit, _w1->longValue.digit, sizeW, d_);
-	carry = v_lShift(v_->longValue.digit, _v1->longValue.digit, sizeV, d_);
-	if (carry != 0 or v_->longValue.digit[sizeV - 1] >= w_->longValue.digit[sizeW - 1]) {
-		v_->longValue.digit[sizeV] = carry;
-		sizeV++;
-	}
-
-	k_ = sizeV - sizeW;
-	a_ = _alifLong_new(k_);
-	if (a_ == nullptr) {
-		ALIF_DECREF(w_);
-		ALIF_DECREF(v_);
-		*_pRem = nullptr;
-		return nullptr;
-	}
-	v0_ = v_->longValue.digit;
-	w0_ = w_->longValue.digit;
-	wm1_ = w0_[sizeW - 1];
-	wm2_ = w0_[sizeW - 2];
-	for (vk_ = v0_ + k_, ak_ = a_->longValue.digit + k_; vk_-- > v0_;) {
-
-
-		//SIGCHECK({
-		//		ALIF_DECREF(a_);
-		//		ALIF_DECREF(w_);
-		//		ALIF_DECREF(v_);
-		//		*_pRem = nullptr;
-		//		return nullptr;
-		//});
-
-		vTop = vk_[sizeW];
-		vv_ = ((twodigits)vTop << ALIFLONG_SHIFT) | vk_[sizeW - 1];
-
-		q_ = (digit)(vv_ / wm1_);
-		r_ = (digit)(vv_ % wm1_);
-		while ((twodigits)wm2_ * q_ > (((twodigits)r_ << ALIFLONG_SHIFT)
-			| vk_[sizeW - 2])) {
-			--q_;
-			r_ += wm1_;
-			if (r_ >= ALIFLONG_BASE)
-				break;
-		}
-
-		zhi_ = 0;
-		for (i_ = 0; i_ < sizeW; ++i_) {
-
-			z_ = (sdigit)vk_[i_] + zhi_ -
-				(stwodigits)q_ * (stwodigits)w0_[i_];
-			vk_[i_] = (digit)z_ & ALIFLONG_MASK;
-			zhi_ = (sdigit)ALIF_ARITHMETIC_RIGHT_SHIFT(stwodigits,
-				z_, ALIFLONG_SHIFT);
-		}
-
-		if ((sdigit)vTop + zhi_ < 0) {
-			carry = 0;
-			for (i_ = 0; i_ < sizeW; ++i_) {
-				carry += vk_[i_] + w0_[i_];
-				vk_[i_] = carry & ALIFLONG_MASK;
-				carry >>= ALIFLONG_SHIFT;
-			}
-			--q_;
-		}
-
-		*--ak_ = q_;
-	}
-
-	carry = v_rShift(w0_, v0_, sizeW, d_);
-	ALIF_DECREF(v_);
-
-	*_pRem = long_normalize(w_);
-	return long_normalize(a_);
-}
 
 // 3408
 #if DBL_MANT_DIG == 53
@@ -2706,14 +2554,13 @@ static AlifObject* long_div(AlifObject* _a, AlifObject* _b) { // 4490
    الشواهد: اطبع(7 \ 2) = 3.5، اطبع(1 \ 3) = 0.3333333333333333، اطبع(7 \ 0) = خطأ حسابي. */
 extern "C" AlifObject* alifRustLongArith_longTrueDivide(AlifObject* _v, AlifObject* _w);
 
-/* جسور مساعدة لهذه الشريحة: دالتان `static` في هذا الملف، وثلاثة رموز من النواة. */
+/* جسر مساعد لهذه الشريحة: دالة `static` في هذا الملف، ورمزان من النواة.
+   `alifRustC_objects_xDivrem` حُذف: `long_trueDivide` الرستي صار ينادي
+   `alifRustLongArith_xDivrem` مباشرةً، فالجسم ++C لـ`x_divrem` و`long_divrem` (ميت)
+   خرجا معه. */
 extern "C" uint32_t alifRustC_objects_inplaceDivrem1(uint32_t* _z, const uint32_t* _a,
 	AlifSizeT _size, uint32_t _n) {
 	return inplace_divrem1(_z, (digit*)_a, _size, _n);
-}
-
-extern "C" void* alifRustC_objects_xDivrem(void* _a, void* _b, void** _rem) {
-	return (void*)x_divrem((AlifLongObject*)_a, (AlifLongObject*)_b, (AlifLongObject**)_rem);
 }
 
 extern "C" void* alifRustC_objects_floatFromDouble(double _v) { return alifFloat_fromDouble(_v); }
