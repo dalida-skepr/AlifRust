@@ -509,12 +509,6 @@ extern "C" {
 // `version`، والبوابة تقيس المخرج لا السباق. المنقول هو منطق المقارنة فقط.
 extern "C" {
 	AlifIntT alifRustC_dict_isDict(AlifObject* _o) { return ALIFDICT_CHECK(_o) ? 1 : 0; }
-	// بحث القاموس يبقى في ++C (أقفال ومفاتيح)، والجسر قراءة نتيجة لا قرار.
-	AlifSizeT alifRustC_dict_lookupThreadSafe(AlifObject* _mp, AlifObject* _key,
-		AlifSizeT _hash, AlifObject** _value) {
-		return alifDict_lookupThreadSafe((AlifDictObject*)_mp, _key, (AlifHashT)_hash, _value);
-	}
-	void alifRustC_dict_setKeyError(AlifObject* _key) { _alifErr_setKeyError(_key); }
 	AlifSizeT alifRustC_dict_size(AlifObject* _o) { return alifDict_size(_o); }
 
 	AlifIntT alifRustC_dict_next(AlifObject* _o, AlifSizeT* _pos,

@@ -2011,6 +2011,13 @@ static AlifObject* dict_repr(AlifObject* _self) { // 3218
 #ifdef ALIF_RUST_RUNTIME
 extern "C" AlifSizeT alifRustDict_length(AlifObject*);
 extern "C" AlifObject* alifRustDict_subscript(AlifObject*, AlifObject*);
+// بحث القاموس يبقى في ++C (أقفال ومفاتيح)، والجسر قراءة نتيجة لا قرار. يُعرَّف هنا
+// لأن `alifDict_lookupThreadSafe` ملفّية لا تراها ملفات الجسور.
+extern "C" AlifSizeT alifRustC_dict_lookupThreadSafe(AlifObject* _mp, AlifObject* _key,
+	AlifSizeT _hash, AlifObject** _value) {
+	return alifDict_lookupThreadSafe((AlifDictObject*)_mp, _key, (AlifHashT)_hash, _value);
+}
+extern "C" void alifRustC_dict_setKeyError(AlifObject* _key) { _alifErr_setKeyError(_key); }
 // `used` حقل داخلي لا تراه ملفات الجسور، فيُقرأ من هنا: قراءة واحدة بلا تفريع.
 extern "C" AlifSizeT alifRustC_dict_usedLoad(AlifObject* _o) {
 	return alifAtomic_loadSizeRelaxed(&((AlifDictObject*)_o)->used);
