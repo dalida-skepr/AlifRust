@@ -111,6 +111,13 @@ if [ "$STAGE" = "all" ] || [ "$STAGE" = "2" ]; then
 	# يقف عند 0.0% CPU بسجل فارغ بلا خطأ - وهذا يُقرأ خطأً كصندوق بطيء. التجويع ليس بطئًا.
 	make -j"$(nproc)" freeze_release $MAKE_FLAGS DEPS="$DEPS_LOCAL" < /dev/null
 fi
+# فحص رموز الربط: cargo مقتول في منتصف البناء يترك أرشيفًا جزئيًا أحدث من مصدره،
+# فيمرّ من فحص التقادم ويُربط بلا شكوى حتى يسقط في هدف آخر (freezemodule). الفحص
+# يقارن الطلب بالتعريف، فلا يعتمد على زمن ملف ولا على هدف واحد. موضعه بعد stage 2
+# لأن كائنات ++C لا تكون موجودة قبلها.
+if [ -d build/obj ]; then
+	bash ../scripts/check-link-symbols.sh .. || exit 1
+fi
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
 	echo "build-release: stage 3 - link"
 	# لا حذف للثنائي هنا: `make` يعيد الربط لأن الأرشيف والكائنات من متطلبات
