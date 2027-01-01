@@ -10,9 +10,6 @@
 extern "C" void* alifRustP_internFromString(const char* s) {
 	return (void*)alifUStr_internFromString(s);
 }
-extern "C" void* alifRustAST_alias(void* a0, void* a1, int a2, int a3, int a4, int a5, void* a6) {
-	return (void*)alifAST_alias((Identifier)a0, (Identifier)a1, a2, a3, a4, a5, (AlifASTMem*)a6);
-}
 extern "C" void* alifRustP_newIdentifierSeq(long long size, void* astMem) {
 	return (void*)alifNew_identifierSeq((AlifSizeT)size, (AlifASTMem*)astMem);
 }
