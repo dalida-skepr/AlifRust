@@ -62,6 +62,9 @@ done
 # يفشل لو اتعمل ALIF_PGO=1 والبروفايل مرفوض، فالثنائي المشحون هنا **غير PGO** ومكتوب
 # كذلك في التقرير. يتغيّر لـ1 بعد ما يتولّد eval.profdata بنفس toolchain الـCI.
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "1" ]; then
+	# فحص تصريف قبل البناء: خطأ تصريف في كرْت لا يظهر في `check-link-symbols`
+	# (الذي يرى الرموز وحدها)، وكان كوميت فيه تعريف مزدوج يمرّ إلى `main`.
+	bash scripts/check-crates-compile.sh || exit 1
 	ALIF_PGO="${ALIF_PGO:-0}" bash rust-port/build.sh
 fi
 # المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
