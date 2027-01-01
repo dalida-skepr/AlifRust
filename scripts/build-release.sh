@@ -246,7 +246,12 @@ if [ -n "$(find build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
 	# 1 = رمز مطلوب بلا تعريف (فشل)، 2 = لم يُفحص (بناء ناقص أو صفر رموز).
 	# 2 ليس PASS وليس فشلًا: يُطبع ولا يُسقط البناء، كما في فحص إغلاق الربط أدناه.
 	rc=0
-	bash ../scripts/check-link-symbols.sh .. || rc=$?
+	# مسار مطلق ووسيط مطلق. السكربت عمل `cd linuxBuild` فوق، فـ`../scripts/...` بيخلّي
+	# `$0` نسبيًا، والحارس يحسب `ROOT` منه فيبقى `..`؛ و`$ROOT/scripts/build-in-progress.sh`
+	# من جذر الشجرة يعني والد المستودع ⇒ `cannot open ../scripts/build-in-progress.sh`،
+	# والحارس يخرج ٢ («لم يُقس») على شجرة سليمة. نفس العيب وقع في `check-link-closure.sh`
+	# واتصلّح بحساب `script_dir` قبل أي `cd`. القاعدة: أي نداء حارس، المسار مطلق والوسيط مطلق.
+	bash "$ROOT/scripts/check-link-symbols.sh" "$ROOT" || rc=$?
 	if [ $rc -eq 1 ]; then
 		echo "FATAL: رمز تطلبه كائناتنا بلا تعريف - الربط سيفشل في مسار آخر" >&2
 		exit 1
