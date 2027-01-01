@@ -3029,11 +3029,13 @@ error:
 }
 
 
+/* `long_float` انتقلت إلى Rust: `alifRustLongArith_longFloat` في `long_arith.rs` — نفس التحويل،
+   ونفس شرط `-1.0` مع خطأ معلَّق.
+   الشواهد: tests/conformance/objnum36_float_from_int. */
+extern "C" AlifObject* alifRustLongArith_longFloat(AlifObject* _v);
+
 static AlifObject* long_float(AlifObject* _v) { // 5848
-	double result{};
-	result = alifLong_asDouble(_v);
-	if (result == -1.0 and alifErr_occurred()) return nullptr;
-	return alifFloat_fromDouble(result);
+	return alifRustLongArith_longFloat(_v);
 }
 
 

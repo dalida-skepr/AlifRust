@@ -73,6 +73,8 @@ extern "C" {
     fn alifRustC_objects_decimalConsts(out: *mut u64);
     fn alifRustC_objects_longFromInt64(v: i64) -> *mut c_void;
     fn alifRustLong_numBits(v: *mut c_void) -> i64;
+    fn alifRustLong_asDouble(v: *mut c_void) -> f64;
+    fn alifRustC_objects_errOccurred() -> AlifIntT;
     fn alifRustLong_compare(a: *mut c_void, b: *mut c_void) -> crate::AlifSizeT;
     fn alifRustC_objects_longIsNonNegativeCompact(o: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_longInvmod(a: *mut c_void, n: *mut c_void) -> *mut c_void;
@@ -754,6 +756,17 @@ pub unsafe extern "C" fn alifRustLongArith_longAbs(v: *mut c_void) -> *mut c_voi
     } else {
         alifRustC_objects_longLongOf(v)
     }
+}
+
+/// `long_float`: التحويل إلى double. الفشل يُعلَن بالخطأ المضبوط لا بالقيمة وحدها،
+/// فـ`-1.0` نتيجة صحيحة ما لم يكن هناك خطأ معلَّق.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longFloat(v: *mut c_void) -> *mut c_void {
+    let result = alifRustLong_asDouble(v);
+    if result == -1.0 && alifRustC_objects_errOccurred() != 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_floatFromDouble(result)
 }
 
 /// `long_richCompare`: `CHECK_BINOP`، ثم الصفر عندما يكون الطرفان نفس الكائن، ثم `long_compare`،
