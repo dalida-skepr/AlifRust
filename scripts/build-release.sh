@@ -529,6 +529,26 @@ if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ "$ARCHIVES_UNMEASURED" -
 	exit 2
 fi
 
+# تكرار التعريف في أي شيء يدخل الربط: بوابة السلوك لا تراه لأن الثنائي يعمل - بالتعريف
+# الغامي. الحارس كان موجودًا وبلا مستدعٍ، ومحتاج كائنات مبنية، فمكانه هنا لا في run-tests.
+require_guard "$ROOT/scripts/check-link-duplicates.sh"
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
+	guard_rc check-link-duplicates bash "$ROOT/scripts/check-link-duplicates.sh" || {
+		echo "FATAL: رمز معرَّف مرتين في ما يدخل الربط - الرابط بيختار واحدًا بصمت" >&2
+		exit 1
+	}
+fi
+
+# حتمية البناء: نفس المصدر ⇒ نفس البصمة. بيحتاج بناءين، فمكانهما هنا لا في البوابة.
+# rc=2 («لم يُقس»، مفيش toolchain) بيمرّ بتحذير عبر guard_verdict - وهو ليس PASS.
+require_guard "$ROOT/scripts/check-build-determinism.sh"
+if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
+	guard_rc check-build-determinism sh "$ROOT/scripts/check-build-determinism.sh" || {
+		echo "FATAL: بناءان من نفس المصدر ببصمتين - كل رقم مقارن بمرجع بلا معنى" >&2
+		exit 1
+	}
+fi
+
 # حارس استقلال الـcwd: البوابة كلها تشغّل من جذر الشجرة، فثنائي يعمل من الجذر وحده
 # يبقى أخضر عندنا ومكسورًا عند المستخدم. يشغّل برنامجًا واحدًا من مجلد مؤقت.
 require_guard "$ROOT/scripts/check-cwd-independence.sh"

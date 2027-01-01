@@ -5,12 +5,15 @@
 # كان ناقصها، فسقط البناء بـundefined reference عند أول من حاول يقيس. الرقم كان صحيحًا على
 # شجرة لم توجد في أي التزام.
 #
-#   bash scripts/check-gate-attribution.sh <gated-commit>
+#   bash scripts/check-gate-attribution.sh <gated-commit> [binary]
 #
 # يطبع الالتزام الحالي وبصمة الثنائي، ويفشل إذا كانت الشجرة غير نظيفة أو تغيّر أي ملف شيفرة
 # منذ الالتزام المقيس - لأن البصمة حينها لا تخص الالتزام الحالي.
 set -eu
-gated=${1:?usage: check-gate-attribution.sh <gated-commit>}
+gated=${1:?usage: check-gate-attribution.sh <gated-commit> [binary]}
+# مسار الثنائي وسيط لا ثابت: البوابة تقيس ثنائيًا تمرّره، والحارس كان بيفحص
+# linuxBuild/build/alif وحده فيمرّ فاضي على أي بوابة ثنائيها في مسار تاني.
+bin=${2:-linuxBuild/build/alif}
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 
@@ -26,11 +29,12 @@ echo "HEAD:      $(git rev-parse --short HEAD)"
 # كان: `[ -f binary ] && md5sum || echo MISSING` تحت `set -eu`. تعبير `A && B || C`
 # ينجح دائمًا لأن C ينجح، فالغائب يُطبع MISSING ويخرج السكربت **ناجحًا** - رقم
 # بوابة بلا ثنائي. الغائب فشل صريح.
-if [ ! -f linuxBuild/build/alif ]; then
-	echo "GATE-ATTRIBUTION: لا ثنائي في linuxBuild/build/alif - لا شيء يُنسب، ولا رقم يُقال" >&2
+if [ ! -f "$bin" ]; then
+	echo "GATE-ATTRIBUTION: لا ثنائي في $bin - لا شيء يُنسب، ولا رقم يُقال" >&2
 	exit 1
 fi
-echo "binary: $(md5sum linuxBuild/build/alif | cut -d' ' -f1)"
+# الهوية = مدخلات المصدر، البصمة = sha256 للثنائي. md5 يُطبع للتوافق مع السجلات القديمة.
+echo "binary: md5 $(md5sum "$bin" | cut -d' ' -f1) · sha256 $(sha256sum "$bin" | cut -d' ' -f1)"
 
 changed=$(git diff --name-only "$gated"..HEAD -- '*.cpp' '*.h' '*.hpp' '*.rs' || true)
 if [ -n "$changed" ]; then

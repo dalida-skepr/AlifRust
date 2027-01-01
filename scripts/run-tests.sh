@@ -54,7 +54,21 @@ fi
 # الإعداد الفعلي في سطر واحد: الحُرّاس بتشتغل في شارد ٠ وحده (شرط `${SHARD:-0}`)،
 # و`SHARD` بيتصدّر من `--shard` وحده. فبلا `--shard` مع `--shards > 1` كل عملية
 # بتشغّل الحُرّاس كاملة - وده حصل فعلًا وضيّع وقتًا. السطر ده بيكشف الإعداد من اللوج.
-echo "[gate] shard ${SHARD:-0} of $shards · الحرّاس: $([ "${SHARD:-0}" = "0" ] && echo بتشتغل || echo متخطّاة)"
+# الحرّاس المطلوبة: القائمة هنا لا من `ls`، لأن الغياب لازم يبان سطرًا لا يُتخطّى.
+# حارس غايب كان بيتخطّى في صمت (شرط `[ -f ]`)، والسطر القديم كان بيقول «بتشتغل» من
+# `SHARD` وحده. حارس غايب = باب أحمر، مش سطر متخطّى.
+GUARDS_REQUIRED="scripts/check-switch-bypass.sh scripts/check-duplicate-symbols.sh scripts/check-stale-objects.sh scripts/check-port-symbols.sh scripts/check-ported-txt.sh scripts/check-ported-linkage.py scripts/check-ported-source-bodies.py scripts/check-ported-bodies.sh scripts/check-orphan-modules.sh scripts/check-negative-assertions.py scripts/check-win-bridges.py scripts/check-posix-entrypoints.py scripts/check-gate-attribution.sh"
+_g_total=0; _g_have=0; _g_missing=""
+for _g in $GUARDS_REQUIRED; do
+    _g_total=$((_g_total + 1))
+    if [ -f "$_g" ]; then _g_have=$((_g_have + 1)); else _g_missing="$_g_missing $_g"; fi
+done
+echo "[gate] shard ${SHARD:-0} of $shards · الحرّاس: $([ "${SHARD:-0}" = "0" ] && echo بتشتغل || echo متخطّاة) · موجود $_g_have من $_g_total"
+if [ "${SHARD:-0}" = "0" ] && [ -n "$_g_missing" ]; then
+    echo "[gate] MISSING guards:$_g_missing" >&2
+    echo "[gate] FAIL: حارس مطلوب مش موجود - الباب بيفشل بدل ما يتخطّى" >&2
+    exit 1
+fi
 if [ "$shard" -lt 0 ] || [ "$shard" -ge "$shards" ]; then
     echo "run-tests: --shard must be 0..$((shards - 1))" >&2
     exit 2
@@ -89,6 +103,24 @@ if [ -f scripts/known_crashes.txt ]; then
     done < scripts/known_crashes.txt
     if [ "$contradiction" -gt 0 ]; then
         echo "[$LABEL] known_crashes.txt contradicts the corpus in $contradiction place(s): the listing is ignored for a program that has an .expected, so either the entry or the .expected is wrong" >&2
+        exit 1
+    fi
+fi
+
+# نفس التناقض في ملف الانحدارات: سطره بيتقرأ في فرع الانهيار وحده، فبرنامج عنده
+# .expected وبيعدّي بيتجاهل سطره بصمت، والسطر القديم بيفضل للأبد. نفس العيب اللي
+# كلّف كل المسالك في known_crashes.txt، فالحال يُرفض بدل ما يعيش.
+if [ -f scripts/known_port_regressions.txt ]; then
+    rcontra=0
+    while IFS= read -r kr; do
+        case "$kr" in ''|'#'*) continue ;; esac
+        if [ -f "${kr%.alif}.expected" ]; then
+            echo "FAIL [$LABEL] $kr is in scripts/known_port_regressions.txt and also has an .expected" >&2
+            rcontra=$((rcontra + 1))
+        fi
+    done < scripts/known_port_regressions.txt
+    if [ "$rcontra" -gt 0 ]; then
+        echo "[$LABEL] known_port_regressions.txt contradicts the corpus in $rcontra place(s): an entry is only consulted for a crashing run, so an entry beside an .expected is ignored and the stale line stays" >&2
         exit 1
     fi
 fi
@@ -191,6 +223,34 @@ fi
 # أما `0x110000` فثابت لغة. النمط القديم `{6,}` كان يمحو أي ثابت من ست خانات، فيُخفي
 # فرقًا حقيقيًا في أي شاهد يقارن ثابتًا سادس عشريًا كبيرًا - و`292_chr_bounds` نفسه
 # يطبع `0x110000` ويُقارن به.
+# جسور لينكس لازم تكون في مشروع ويندوز: الملف اللي مش في المشروع بيسيب رموزه غير
+# محلولة عند ربط ويندوز، وعيب الكود المنقول بريء. ثابت ورخيص، فمكانه البوابة.
+# الحارس كان موجودًا وبلا مستدعٍ، وكان بيرجّع rc=1 على main يوم وَصْلِه.
+if [ "${SHARD:-0}" = "0" ]; then
+    if ! python3 scripts/check-win-bridges.py; then
+        echo "[gate] FAIL: win-bridges guard" >&2
+        exit 1
+    fi
+fi
+
+# كل رمز تناديه posix.rs لازم يتحلّ في الثنائي المُقاس. الرخيص الوحيد اللي بيسأل
+# عن الربط الحقيقي بلا بناء.
+if [ "${SHARD:-0}" = "0" ]; then
+    if ! python3 scripts/check-posix-entrypoints.py "$BIN"; then
+        echo "[gate] FAIL: posix-entrypoints guard" >&2
+        exit 1
+    fi
+fi
+
+# رقم البوابة لازم يُنسب لالتزام: شجرة فيها شيفرة غير ملتزمة = بصمة لا تخص أي التزام،
+# والرقم صحيح على شجرة مش موجودة في أي كوميت.
+if [ "${SHARD:-0}" = "0" ]; then
+    if ! bash scripts/check-gate-attribution.sh HEAD "$BIN"; then
+        echo "[gate] FAIL: gate-attribution guard" >&2
+        exit 1
+    fi
+fi
+
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{10,\}|<addr>|g" -e "s|0xADDR|<addr>|g"; }
 
 # أداة التجميد تُبنى بـtest -x وحده، فتبقى قديمة لو وُجدت: وحدات مجمّدة قديمة
@@ -280,6 +340,9 @@ knowndiff=0
 regress=0
 hang=0
 div=0
+dgap=0
+ddec=0
+dhang=0
 # tests/ و examples/ و tests/conformance/: برنامج يشغّله المستخدم برنامج تشغّله
 # البوابة. مجموعة المطابقة كانت خارج هذا النمط، فلم يقسها شيء.
 # A gate nobody can run whole is not a gate: 852 programs do not fit in one
@@ -482,6 +545,13 @@ for t in "$@"; do
             # يُعدّ هنا لا في الملف: برنامج معلن يكون مقصيًا أو انهيارًا ما كانش بيتنفّذ،
             # فطرح عدد سطور الملف من الناجح كان بيقلل «مطابق للمرجع» بلا سبب.
             div=$((div + 1))
+            # التفصيل يتعدّ في التشغيل: سطر الملف بيوصف الملف، وبرنامج معلن مقصي أو
+            # انهيار ما كانش بيتنفّذ كان بيتحسب في التفصيل بلا سبب.
+            case "$(awk -v n="$name" '$1 == n && $2 == "deliberate" { print $3; exit }' scripts/conformance_known_diffs.txt 2>/dev/null)" in
+                gap) dgap=$((dgap + 1)) ;;
+                decision) ddec=$((ddec + 1)) ;;
+                hang) dhang=$((dhang + 1)) ;;
+            esac
             echo "DELIBERATE-DIVERGENCE [$LABEL] $t (intentional, see scripts/conformance_known_diffs.txt; the line stays)"
         elif awk '{print $1}' scripts/conformance_known_diffs.txt 2>/dev/null \
             | grep -qx "$name"; then
@@ -525,14 +595,12 @@ fi
 # العدّ من عمود التصنيف لا من كلمة 'deliberate' وحدها: سطر التعليق في رأس الملف يحمل
 # الكلمة، فكان العدّ يزيد واحدًا عن الحقيقة (١٥ بدل ١٤).
 DECLARED=$(grep -cE '^[a-zA-Z0-9_]+ +deliberate +' scripts/conformance_known_diffs.txt 2>/dev/null || true)
-DECL_GAP=$(grep -cE '^[a-zA-Z0-9_]+ +deliberate +gap' scripts/conformance_known_diffs.txt 2>/dev/null || true)
-DECL_DEC=$(grep -cE '^[a-zA-Z0-9_]+ +deliberate +decision' scripts/conformance_known_diffs.txt 2>/dev/null || true)
-DECL_HANG=$(grep -cE '^[a-zA-Z0-9_]+ +deliberate +hang' scripts/conformance_known_diffs.txt 2>/dev/null || true)
 printf "[%s] declared divergences: %s deliberate line(s) in conformance_known_diffs.txt - their .expected is the port's output, not the reference's\n" \
   "$LABEL" "${DECLARED:-0}"
 # التمييز اللي يهم القارئ: فجوة قدرة في المرجع ليست قرارًا منّا، والاثنان يُعدّان انحرافًا.
-printf "[%s]   of which: %s reference capability gap(s) · %s port decision(s) · %s hang(s) by design\n" \
-  "$LABEL" "${DECL_GAP:-0}" "${DECL_DEC:-0}" "${DECL_HANG:-0}"
+# التفصيل معدود من التشغيل لا مقروء من الملف: الرقم اللي بيتحسب من الملف مش قياس.
+printf "[%s]   of which: %d reference capability gap(s) · %d port decision(s) · %d hang(s) by design (معدودة من التشغيل)\n" \
+  "$LABEL" "$dgap" "$ddec" "$dhang"
 if [ "$known" -gt 0 ]; then
     echo "[$LABEL] KNOWN CRASHES: $known - see scripts/known_crashes.txt; the reference crashes too, this number can only go down"
 fi
@@ -543,7 +611,9 @@ fi
 if [ "$shards" -gt 1 ]; then
     # سطر واحد، لا اثنان: تحذير مكرر بيتقرا مرة وبعدين بيتخطّى، والتحذير المتخطّى أسوأ
     # من مفيش تحذير لأنه بيعلّم إن التحذيرات ضجة. والرقم اللي ولّد القاعدة في السطر نفسه.
-    echo "[$LABEL] SHARDED RUN (shard $((shard + 1))/$shards، $ran من $total) - مش رقم بوابة: الرقم من تشغيل واحد كامل (--shards 1). مجموع الشوارد تقديري: ١٢ شارد = ١٠٦٩، والسليم ١٠٦٧."
+    # لا رقم مكتوب بالإيد هنا: التقدير القديم («١٢ شارد = ١٠٦٩») بقي على ١٠٦٩ والمقام
+# صار ١١٢٤. اللي يتطبع هو المقام الحقيقي وتوزيع الشارد، لا ذكرى.
+echo "[$LABEL] SHARDED RUN (shard $((shard + 1))/$shards، $ran من $total) - مش رقم بوابة: الرقم من تشغيل واحد كامل (--shards 1)."
 fi
 # علامة البوابة. الشارد بيسجّل نفسه في ملف، والختم بيتجمّع لما كل الشوارد تكمّل.
 # السبب: تشغيل كامل واحد ~٤٨٠ ثانية، ونافذة النداء ١١٨ ثانية - فشرط «تشغيل كامل
@@ -576,6 +646,44 @@ GATE_REC="$GATE_DIR/.gate-shard-$shard.rec"
 
 # التجميع: كل الشوارد ٠..N-1 موجودة، نفس الرأس والبصمة والمقام، وفشل صفر.
 # إعادة تشغيل شارد بتستبدل ملفه، فما بيتجمّعش مرتين.
+# جرد المستدعين: حارس في الشجرة ما بيناديهوش أي مكان هو تغطية على الورق، وأسوأ من
+# غياب الحارس لأنه بيوهم بالتغطية. يُحسب من الشجرة وقت البوابة، لا من قائمة مكتوبة
+# بالإيد بتقدم. المسموح بلا مستدعٍ يُعلن في scripts/guards-exceptions.txt بسبب مكتوب.
+if [ "${SHARD:-0}" = "0" ]; then
+    _inv=$(mktemp)
+    for _f in scripts/*.sh scripts/*.py .github/workflows/*.yml .github/workflows/*.yaml; do
+        [ -f "$_f" ] && cat "$_f" >> "$_inv"
+    done
+    _gcalled=0; _gci=0; _gexc=0; _gunc=""
+    for _f in scripts/check-*; do
+        [ -f "$_f" ] || continue
+        _b=$(basename "$_f")
+        _nall=$(grep -cF "$_b" "$_inv" 2>/dev/null || true)
+        _nself=$(grep -cF "$_b" "$_f" 2>/dev/null || true)
+        case " $GUARDS_REQUIRED " in
+            *" scripts/$_b "*)
+                _gcalled=$((_gcalled + 1)) ;;
+            *)
+                if [ "${_nall:-0}" -gt "${_nself:-0}" ]; then
+                    _gci=$((_gci + 1))
+                elif grep -qE "^$_b([[:space:]]|$)" scripts/guards-exceptions.txt 2>/dev/null; then
+                    _gexc=$((_gexc + 1))
+                else
+                    _gunc="$_gunc $_b"
+                fi ;;
+        esac
+    done
+    rm -f "$_inv"
+    _guncn=0; [ -n "$_gunc" ] && _guncn=$(printf '%s\n' $_gunc | wc -l)
+    printf '[%s] guards: called=%d · ci-only=%d · uncalled=%d · exceptions=%d\n' \
+        "$LABEL" "$_gcalled" "$_gci" "$_guncn" "$_gexc"
+    if [ "$_guncn" -gt 0 ]; then
+        echo "[$LABEL] FAIL: حرّاس بلا أي مستدعٍ ولا استثناء معلن:$_gunc" >&2
+        echo "[$LABEL]   لكل واحد: يتوصّل، أو يتمسح، أو يتكتب في scripts/guards-exceptions.txt بسبب" >&2
+        exit 1
+    fi
+fi
+
 if [ -f "$GATE_REC" ]; then
 	_sp=0; _sf=0; _ss=0; _sc=0; _sh=0; _st=0; _dv=0; _bad=""; _i=0
 	while [ "$_i" -lt "$shards" ]; do
