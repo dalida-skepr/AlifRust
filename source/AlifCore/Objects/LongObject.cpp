@@ -2709,8 +2709,13 @@ static AlifObject* long_absMethod(AlifObject* _v) { // 5226
 	return (AlifObject*)long_abs(ALIFLONG_CAST(_v));
 }
 
+/* `long_bool` انتقلت إلى Rust: `alifRustLongArith_longBool` في `long_arith.rs` —
+   الصدق يعني «ليس صفرًا» فقط، بلا خطأ وبلا تخصيص.
+   الشواهد: tests/conformance/objnum37_truthiness. */
+extern "C" AlifIntT alifRustLongArith_longBool(AlifObject* _v);
+
 static AlifIntT long_bool(AlifObject* _v) { // 5212
-	return !_alifLong_isZero(ALIFLONG_CAST(_v));
+	return alifRustLongArith_longBool(_v);
 }
 
 

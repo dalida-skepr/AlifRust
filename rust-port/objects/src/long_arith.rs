@@ -758,6 +758,12 @@ pub unsafe extern "C" fn alifRustLongArith_longAbs(v: *mut c_void) -> *mut c_voi
     }
 }
 
+/// `long_bool`: الصدق يعني «ليس صفرًا» فقط؛ لا خطأ ولا تخصيص.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longBool(v: *mut c_void) -> AlifIntT {
+    if alifRustC_objects_longIsZero(v) == 0 { 1 } else { 0 }
+}
+
 /// `long_float`: التحويل إلى double. الفشل يُعلَن بالخطأ المضبوط لا بالقيمة وحدها،
 /// فـ`-1.0` نتيجة صحيحة ما لم يكن هناك خطأ معلَّق.
 #[no_mangle]
