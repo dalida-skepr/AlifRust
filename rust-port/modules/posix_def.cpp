@@ -148,6 +148,25 @@ static AlifStructSequenceField _rustUnameFields_[] = {
 	{nullptr}
 };
 
+static AlifStructSequenceField _rustStatVfsFields_[] = {
+	{"f_bsize", nullptr},
+	{"f_frsize", nullptr},
+	{"f_blocks", nullptr},
+	{"f_bfree", nullptr},
+	{"f_bavail", nullptr},
+	{"f_files", nullptr},
+	{"f_ffree", nullptr},
+	{"f_favail", nullptr},
+	{"f_flag", nullptr},
+	{"f_namemax", nullptr},
+	{"f_fsid", nullptr},
+	{nullptr, nullptr}
+};
+
+static AlifStructSequenceDesc _rustStatVfsDesc_ = {
+	"نظام_التشغيل.نتيجة_حالة_ملف_النظام_الافتراضي", nullptr, _rustStatVfsFields_, 10
+};
+
 static AlifStructSequenceDesc _rustTerminalDesc_ = {"نظام_التشغيل.حجم_الطرفية", nullptr, _rustTerminalFields_, 2};
 static AlifStructSequenceDesc _rustTimesDesc_ = {"نظام_التشغيل.نتيجة_الوقت", nullptr, _rustTimesFields_, 5};
 static AlifStructSequenceDesc _rustUnameDesc_ = {"نظام_التشغيل.نتيجة_بدون_اسم", nullptr, _rustUnameFields_, 5};
@@ -157,6 +176,7 @@ AlifObject* alifRustC_posixNewSimpleType(int32_t _which) {
 	case 0: return (AlifObject*)alifStructSequence_newType(&_rustTerminalDesc_);
 	case 1: return (AlifObject*)alifStructSequence_newType(&_rustTimesDesc_);
 	case 2: return (AlifObject*)alifStructSequence_newType(&_rustUnameDesc_);
+	case 3: return (AlifObject*)alifStructSequence_newType(&_rustStatVfsDesc_);
 	}
 	return nullptr;
 }
