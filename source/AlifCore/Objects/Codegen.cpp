@@ -14,6 +14,13 @@
 
 #define NEED_OPCODE_METADATA
 #include "AlifCore_OpcodeMetaData.h"
+
+// رست: الدالتان منقولتان في rust-port/compiler/src/codegen_slice.rs.
+extern "C" {
+	bool is_constantSlice(ExprTy);
+	bool shouldApplyTwoElement_sliceOptimization(ExprTy);
+}
+
 #undef NEED_OPCODE_METADATA
 
 
@@ -5038,23 +5045,9 @@ static AlifIntT codegen_visitExpr(AlifCompiler* _c, ExprTy _e) {
 
 
 
-static bool is_constantSlice(ExprTy _s) {
-	return _s->type == ExprK_::SliceK and
-		(_s->V.slice.lower == nullptr or
-			_s->V.slice.lower->type == ExprK_::ConstantK) and
-		(_s->V.slice.upper == nullptr or
-			_s->V.slice.upper->type == ExprK_::ConstantK) and
-		(_s->V.slice.step == nullptr or
-			_s->V.slice.step->type == ExprK_::ConstantK);
-}
 
 
 
-static bool shouldApplyTwoElement_sliceOptimization(ExprTy _s) {
-	return !is_constantSlice(_s) and
-		_s->type == ExprK_::SliceK and
-		_s->V.slice.step == nullptr;
-}
 
 
 

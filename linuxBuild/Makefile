@@ -115,7 +115,7 @@ COMPILER_DIR = $(RUSTPORT_DIR)/compiler
 ifeq ($(USE_RUST_COMPILER), 1)
 	RUSTC_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o
 	RUSTC_OBJ = $(BUILD_DIR)/AlifCompile_rustc.o
-	RUSTC_LIBS = -Wl,--allow-multiple-definition $(COMPILER_DIR)/bridges.o $(COMPILER_DIR)/bridges_extra.o $(COMPILER_DIR)/bridges_extra_gen.o $(COMPILER_DIR)/symtable_bridges.o $(RUSTC_OBJ) $(COMPILER_DIR)/compiler_switch.o -Wl,--start-group $(COMPILER_LIBDIR)/libalif_compiler.a -Wl,--end-group
+	RUSTC_LIBS = -Wl,--allow-multiple-definition $(COMPILER_DIR)/bridges.o $(COMPILER_DIR)/bridges_extra.o $(COMPILER_DIR)/bridges_extra_gen.o $(COMPILER_DIR)/symtable_bridges.o $(COMPILER_DIR)/bridges_codegen.o $(RUSTC_OBJ) $(COMPILER_DIR)/compiler_switch.o -Wl,--start-group $(COMPILER_LIBDIR)/libalif_compiler.a -Wl,--end-group
 	RUSTC_PREP = $(COMPILER_DIR)/switch_prep.sh $(OBJ_DIR)/AlifCore/Objects/AlifCompile.o $(RUSTC_OBJ) "$(CPP)" $(CPPFLAGS) $(INCLUDES)
 else
 	RUSTC_FILTER =
@@ -345,7 +345,7 @@ RUST_ALL_DEPS = \
 	$(LEXER_LIBDIR)/libalif_lexer_abi.a $(RUSTPORT_DIR)/abiport/shim.o \
 	$(PARSER_LIBDIR)/libalif_parser.a $(RUSTPORT_DIR)/parser/bridges.o $(RUSTPORT_DIR)/parser/shim.o \
 	$(COMPILER_LIBDIR)/libalif_compiler.a $(RUSTPORT_DIR)/compiler/bridges.o \
-	$(RUSTPORT_DIR)/compiler/bridges_extra.o $(RUSTPORT_DIR)/compiler/bridges_extra_gen.o \
+	$(RUSTPORT_DIR)/compiler/bridges_extra.o $(RUSTPORT_DIR)/compiler/bridges_extra_gen.o $(RUSTPORT_DIR)/compiler/bridges_codegen.o \
 	$(RUSTPORT_DIR)/compiler/symtable_bridges.o \
 	$(EVAL_LIBDIR)/libalif_eval.a $(RUSTPORT_DIR)/eval/bridges.o \
 	$(RUSTPORT_DIR)/eval/eval_switch.o \
@@ -424,6 +424,9 @@ $(COMPILER_DIR)/bridges_extra_gen.o: $(COMPILER_DIR)/bridges_extra_gen.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 $(COMPILER_DIR)/symtable_bridges.o: $(COMPILER_DIR)/symtable_bridges.cpp
+	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
+
+$(COMPILER_DIR)/bridges_codegen.o: $(COMPILER_DIR)/bridges_codegen.cpp
 	@$(CPP) $(CPPFLAGS) $(INCLUDES) -c $< -o $@
 
 $(RUSTPORT_DIR)/%/shim.o: $(RUSTPORT_DIR)/%/shim.cpp
