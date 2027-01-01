@@ -76,9 +76,15 @@ while read -r name; do
     fi
 done < "$LIST"
 rm -f "$NM"
+# كل الأسماء غائبة كان يُطبع ويخرج **0**: «غير قابل للتطبيق» يمرّ كنجاح، فلا أحد
+# يعرف أن هذا البناء لا يحمل البورت. التصنيف يبقى ظاهرًا، لكنه ليس نجاحًا: 2.
 if [ "$bad" -eq "$n" ] && [ "$n" -gt 0 ]; then
-    echo "port symbols: not applicable - this configuration does not carry the port ($n names absent)"
-    exit 0
+    echo "port symbols: NOT APPLICABLE - this configuration does not carry the port ($n of $n names absent); nothing was measured"
+    exit 2
+fi
+if [ "$n" -eq 0 ]; then
+    echo "port symbols: NOT MEASURED - the port list is empty; nothing was measured" >&2
+    exit 2
 fi
 if [ "$known" -gt 0 ]; then
     echo "port symbols: $n checked, $bad bad, $known known dead (scripts/known_dead_ports.txt)"

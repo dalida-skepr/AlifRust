@@ -11,15 +11,30 @@ set -u
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd) || exit 2
 cd "$ROOT" || exit 2
 
-PORTED="${1:-rust-port/types/ported.txt}"
+# القائمة **مشتقّة**: كل `rust-port/*/ported.txt`، لا `types` وحدها. الحارس كان
+# يقيس كرْتة واحدة ويطبع OK كأنه حكم على البورت كله - و`types` هي الملف الوحيد من
+# نوعه في الشجرة، فكانت `parser`/`compiler`/`eval`/`objects`/`modules` بلا حارس
+# أصلًا. القاعدة: الحارس يعلن ما قاسه، ولا يقول OK عن ما لم يره.
+if [ -n "${1:-}" ]; then
+	PORTED_LIST="$1"
+else
+	PORTED_LIST=$(ls rust-port/*/ported.txt 2>/dev/null)
+fi
 BUILD="${2:-linuxBuild/build}"
-[ -f "$PORTED" ] || { echo "ported-bodies: لا يوجد $PORTED" >&2; exit 2; }
+[ -n "$PORTED_LIST" ] || { echo "ported-bodies: لا ملف ported.txt في rust-port/*/ - لا شيء مقيس" >&2; exit 2; }
+for pf in $PORTED_LIST; do
+	[ -f "$pf" ] || { echo "ported-bodies: لا يوجد $pf" >&2; exit 2; }
+done
+crates=$(printf '%s\n' $PORTED_LIST | wc -l)
 [ -d "$BUILD" ] || { echo "ported-bodies: لا يوجد $BUILD - ابنِ أولًا" >&2; exit 2; }
 
 TMPD=$(mktemp -d) || exit 2
 trap 'rm -rf "$TMPD"' EXIT INT TERM
 
-grep -v '^#' "$PORTED" | grep -v '^override:' | grep -v '^[[:space:]]*$' | sort -u > "$TMPD/plain"
+for pf in $PORTED_LIST; do
+	grep -v '^#' "$pf" | grep -v '^override:' | grep -v '^[[:space:]]*$'
+done | sort -u > "$TMPD/plain"
+[ -s "$TMPD/plain" ] || { echo "ported-bodies: صفر اسم منقول في $crates كرْتة - لا شيء مقيس" >&2; exit 2; }
 
 find "$BUILD" -name '*.o' > "$TMPD/objs"
 [ -s "$TMPD/objs" ] || { echo "ported-bodies: لا كائنات في $BUILD - ابنِ أولًا" >&2; exit 2; }
@@ -30,6 +45,12 @@ nm --defined-only -A $(cat "$TMPD/objs") 2>/dev/null \
 	| awk '$2 ~ /^[TtWw]$/ && $3 ~ /_cpp$/ {print $3, $1}' \
 	| sed 's/_cpp / /' \
 	| sort -u > "$TMPD/defs"
+# `nm` فاشل يُبلَع بـ`2>/dev/null`، فيصير `count=0` و«0 من N … OK». صفر تعريفات
+# ++C مستخرَجة = القياس لم يحدث، لا أن البورت اكتمل.
+if [ ! -s "$TMPD/defs" ]; then
+	echo "ported-bodies: صفر تعريف ++C مستخرج من $BUILD - nm لم يقرأ شيئًا، لا شيء مقيس" >&2
+	exit 2
+fi
 
 # أسماء نقلها عادي ولسه جسم ++C بتاعها معرَّف في كائن.
 join "$TMPD/plain" "$TMPD/defs" > "$TMPD/hits" 2>/dev/null || true
@@ -50,7 +71,7 @@ gone=$(comm -13 "$TMPD/hitnames" "$TMPD/base" | grep -c '' || true)
 count=$(grep -c '' "$TMPD/hitnames" || true)
 total=$(grep -c '' "$TMPD/plain" || true)
 base=$(grep -c '' "$TMPD/base" || true)
-echo "ported-bodies: $count من $total اسمًا منقولة نقلًا عاديًا لا يزال جسم ++C لها معرَّفًا (خط الأساس $base، أغلفة مقصودة $wrappers)"
+echo "ported-bodies: $count من $total اسمًا منقولة نقلًا عاديًا لا يزال جسم ++C لها معرَّفًا (خط الأساس $base، أغلفة مقصودة $wrappers، كرْتات مقيسة $crates)"
 fail=0
 # الغلاف مقفول الباب: يُقاس طول جسم ++C لكل اسم في ملف الأغلفة، ويفشل لو تجاوز
 # الحد. غلاف فيه `if` أو تحويل أو تخصيص جسم حقيقي لا يُحتسب، وباب يتوسّع بعد أسبوع.
@@ -87,7 +108,7 @@ if [ "$wrapfail" -eq 1 ]; then
 	fail=1
 fi
 if [ "$fail" -eq 1 ]; then
-	echo "  fix: احذف جسم ++C، ثم انقل الاسم إلى override: في $PORTED" >&2
+	echo "  fix: احذف جسم ++C، ثم انقل الاسم إلى override: في ملف ported.txt الخاص بالكرْتة" >&2
 	exit 1
 fi
 echo "ported-bodies: OK - لا اسم جديد منقول نقلًا عاديًا له جسم ++C معرَّف"

@@ -120,6 +120,19 @@ fi
 # الأجسام لا الـrelocations: `switch-bypass` يعدّ النداءات المعلنة، والطيّ inline
 # يخفيها، فيصير "أخضر" بلا معنى. هذا الحارس يسأل السؤال الصحيح لكل اسم في
 # `ported.txt`: هل لا يزال لجسم ++C وجود؟ الفشل على الجديد فقط، وخط الأساس يُقصّ.
+# حارس رموز البورت: كان يُنادى من `commit-if-green.sh` وحده، فبوابة تُشغَّل يدويًا
+# لا تمرّ عليه. «غير قابل للتطبيق» منه صار 2 لا 0، و2 هنا فشل صريح: بناء لا يحمل
+# البورت لا يُقاس عليه رقم.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-port-symbols.sh ] && [ -f rust-port/types/ported.txt ]; then
+    if ! bash scripts/check-port-symbols.sh "$BIN" rust-port/types/ported.txt > /tmp/port-symbols.$$ 2>&1; then
+        echo "[gate] FAIL: port-symbols guard" >&2
+        tail -5 /tmp/port-symbols.$$ >&2
+        rm -f /tmp/port-symbols.$$
+        exit 1
+    fi
+    rm -f /tmp/port-symbols.$$
+fi
+
 if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-bodies.sh ]; then
     if ! sh scripts/check-ported-bodies.sh; then
         echo "[gate] FAIL: ported-bodies guard" >&2
