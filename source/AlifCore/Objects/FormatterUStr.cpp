@@ -1629,6 +1629,6 @@ int32_t alifRustC_fmtLongStrDigitsError(int32_t _max) {
 }
 
 AlifObject* alifRustC_fmtUStrFromBytes(const uint8_t* _p, int64_t _n) {
-	return alifUStr_fromKindAndData(AlifUStrKind_::AlifUStr_1Byte_Kind, _p, (AlifSizeT)_n);
+	return alifUStr_decodeUTF8((const char*)_p, (AlifSizeT)_n, nullptr);
 }
 }
