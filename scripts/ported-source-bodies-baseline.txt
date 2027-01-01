@@ -1,0 +1,7 @@
+# أسماء مسجَّلة منقولة ولها جسم ++C قائم في المصدر — دَين معلوم، يُقصّ ولا يزيد.
+# الأغلفة والموزّعات وقت الترجمة (#ifdef ALIF_RUST_RUNTIME) والنداء الواحد ليست دَينًا.
+_alifEval_loadName
+_modulesByIndex_set
+apply_staticSwaps
+l_divmod
+posixModule_exec
