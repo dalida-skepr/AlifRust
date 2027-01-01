@@ -1151,3 +1151,32 @@ extern "C" {
 	}
 	void alifRustC_objects_gcTrack(AlifObject* _o) { ALIFOBJECT_GC_TRACK(_o); }
 }
+
+// ===== نقل _alifErr_setObject =====
+extern "C" {
+	void alifRustC_objects_errClearThread(void* _thread) { _alifErr_clear((AlifThread*)_thread); }
+	AlifIntT alifRustC_objects_isExceptionClass(void* _o) {
+		return (_o != nullptr and ALIFEXCEPTIONCLASS_CHECK((AlifObject*)_o)) ? 1 : 0;
+	}
+	AlifIntT alifRustC_objects_isExceptionInstance(void* _o) {
+		return (_o != nullptr and ALIFEXCEPTIONINSTANCE_CHECK((AlifObject*)_o)) ? 1 : 0;
+	}
+	AlifIntT alifRustC_objects_isSubclass(void* _o, void* _cls) {
+		return alifObject_isSubclass((AlifObject*)_o, (AlifObject*)_cls);
+	}
+	void* alifRustC_objects_errGetRaisedException(void* _thread) {
+		return (void*)_alifErr_getRaisedException((AlifThread*)_thread);
+	}
+	void* alifRustC_objects_errTopMostExcValue(void* _thread) {
+		return (void*)_alifErr_getTopMostException((AlifThread*)_thread)->excValue;
+	}
+	AlifIntT alifRustC_objects_exceptionAddNote(void* _exc, void* _note) {
+		return _alifException_addNote((AlifObject*)_exc, (AlifObject*)_note);
+	}
+	void* alifRustC_objects_exceptionGetContext(void* _o) {
+		return (void*)alifException_getContext((AlifObject*)_o);
+	}
+	void alifRustC_objects_exceptionSetContext(void* _o, void* _c) {
+		alifException_setContext((AlifObject*)_o, (AlifObject*)_c);
+	}
+}
