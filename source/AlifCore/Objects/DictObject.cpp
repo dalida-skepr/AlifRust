@@ -2008,8 +2008,20 @@ static AlifObject* dict_repr(AlifObject* _self) { // 3218
 }
 
 
+#ifdef ALIF_RUST_RUNTIME
+extern "C" AlifSizeT alifRustDict_length(AlifObject*);
+// `used` حقل داخلي لا تراه ملفات الجسور، فيُقرأ من هنا: قراءة واحدة بلا تفريع.
+extern "C" AlifSizeT alifRustC_dict_usedLoad(AlifObject* _o) {
+	return alifAtomic_loadSizeRelaxed(&((AlifDictObject*)_o)->used);
+}
+#endif
+
 static AlifSizeT dict_length(AlifObject* _self) { // 3228
+#ifdef ALIF_RUST_RUNTIME
+	return alifRustDict_length(_self);
+#else
 	return alifAtomic_loadSizeRelaxed(&((AlifDictObject*)_self)->used);
+#endif
 }
 
 static AlifObject* dict_subscript(AlifObject* _self, AlifObject* _key) { // 3234

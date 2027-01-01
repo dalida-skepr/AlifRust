@@ -11,6 +11,7 @@ use crate::{alifRustBool_fromLong, AlifIntT, AlifSizeT};
 
 extern "C" {
     fn alifRustC_dict_isDict(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_dict_usedLoad(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_dict_size(o: *mut c_void) -> AlifSizeT;
     fn alifRustC_dict_next(
         o: *mut c_void,
@@ -22,6 +23,14 @@ extern "C" {
     fn alifRustC_objects_richCompareBool(a: *mut c_void, b: *mut c_void, op: AlifIntT) -> AlifIntT;
     fn alifRustC_objects_errOccurred() -> AlifIntT;
     fn alifRustC_objects_notImplementedBorrowed() -> *mut c_void;
+}
+
+/// `dict_length` (`DictObject.cpp:3228`): سلوت `طول` للقاموس — قراءة `used`.
+/// هذا هو المسار الذي يمشيه `طول(قاموس)` فعلًا؛ `alifDict_size` مسار آخر (kwargs
+/// والتفكيك) ولا يمرّ منه الشاهد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustDict_length(o: *mut c_void) -> AlifSizeT {
+    alifRustC_dict_usedLoad(o)
 }
 
 const ALIF_EQ: AlifIntT = 2;
