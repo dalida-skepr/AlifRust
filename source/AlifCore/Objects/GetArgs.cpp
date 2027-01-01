@@ -1492,14 +1492,14 @@ static AlifIntT _parser_init(void* _arg) { // 1944
 }
 
 
-static AlifIntT parser_init(AlifArgParser* _parser) { // 2021
+AlifIntT parser_init(AlifArgParser* _parser) { // 2021
 	return _alifOnceFlag_callOnce(&_parser->once, &_parser_init, _parser);
 }
 
 
 extern "C" int64_t alifRustArgs_findKeyword(AlifObject*, AlifObject*);
 
-static AlifObject* find_keyword(AlifObject* kwnames,
+AlifObject* find_keyword(AlifObject* kwnames,
 	AlifObject* const* kwstack, AlifObject* key) { // 2048
 	/* البحث في رست (`rust-port/runtime/src/args.rs`)؛ زيادة المرجع هنا. */
 	int64_t i = alifRustArgs_findKeyword(kwnames, key);
@@ -1750,173 +1750,15 @@ static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nar
 
 
 
+extern "C" void* alifRustArgs_unpackKeywords(void* const*, int64_t, void*, void*, void*, int32_t, int32_t, int32_t, int32_t, void**);
+
 AlifObject* const* _alifArg_unpackKeywords(AlifObject* const* args, AlifSizeT nargs,
 	AlifObject* kwargs, AlifObject* kwnames, AlifArgParser* parser, AlifIntT minpos, AlifIntT maxpos,
 	AlifIntT minkw, AlifIntT varpos, AlifObject** buf) { // 2313
-	AlifObject* kwtuple{};
-	AlifObject* keyword{};
-	AlifIntT i{}, posonly{}, minposonly{}, maxargs{};
-	AlifIntT reqlimit = minkw ? maxpos + minkw : minpos;
-	AlifSizeT nkwargs{};
-	AlifObject* const* kwstack = nullptr;
-
-	if (parser == nullptr) {
-		alifErr_badInternalCall();
-		return nullptr;
-	}
-
-	if (kwnames != nullptr and !ALIFTUPLE_CHECK(kwnames)) {
-		alifErr_badInternalCall();
-		return nullptr;
-	}
-
-	if (args == nullptr and nargs == 0) {
-		args = buf;
-	}
-
-	if (parser_init(parser) < 0) {
-		return nullptr;
-	}
-
-	kwtuple = parser->kwTuple;
-	posonly = parser->pos;
-	minposonly = ALIF_MIN(posonly, minpos);
-	maxargs = posonly + (AlifIntT)ALIFTUPLE_GET_SIZE(kwtuple);
-
-	if (kwargs != nullptr) {
-		nkwargs = ALIFDICT_GET_SIZE(kwargs);
-	}
-	else if (kwnames != nullptr) {
-		nkwargs = ALIFTUPLE_GET_SIZE(kwnames);
-		kwstack = args + nargs;
-	}
-	else {
-		nkwargs = 0;
-	}
-	if (nkwargs == 0 and minkw == 0 and minpos <= nargs and (varpos || nargs <= maxpos)) {
-		/* Fast path. */
-		return args;
-	}
-	if (!varpos and nargs + nkwargs > maxargs) {
-		alifErr_format(_alifExcTypeError_,
-			"%.150s%s تحتاج على الأكثر %d معامل%s (%zd المعطى)",
-			(parser->fname == nullptr) ? "دالة" : parser->fname,
-			(parser->fname == nullptr) ? "" : "()",
-			maxargs,
-			(maxargs == 1) ? "" : "ات",
-			nargs + nkwargs);
-		return nullptr;
-	}
-	if (!varpos and nargs > maxpos) {
-		if (maxpos == 0) {
-			alifErr_format(_alifExcTypeError_,
-				"%.200s%s لا تحتاج إلى أي معاملات مكانية",
-				(parser->fname == nullptr) ? "دالة" : parser->fname,
-				(parser->fname == nullptr) ? "" : "()");
-		}
-		else {
-			alifErr_format(_alifExcTypeError_,
-				"%.200s%s تحتاج %s %d معامل%s مكانية (المعطى %zd)",
-				(parser->fname == nullptr) ? "دالة" : parser->fname,
-				(parser->fname == nullptr) ? "" : "()",
-				(minpos < maxpos) ? "على الأكثر" : "تماماً",
-				maxpos,
-				(maxpos == 1) ? "" : "ات",
-				nargs);
-		}
-		return nullptr;
-	}
-	if (nargs < minposonly) {
-		alifErr_format(_alifExcTypeError_,
-			"%.200s%s تحتاج %s %d معامل%s مكاني (%zd المعطى)",
-			(parser->fname == nullptr) ? "دالة" : parser->fname,
-			(parser->fname == nullptr) ? "" : "()",
-			(varpos or minposonly < maxpos) ? "على الأقل" : "تماماً",
-			minposonly,
-			minposonly == 1 ? "" : "ات",
-			nargs);
-		return nullptr;
-	}
-
-	if (varpos) {
-		nargs = ALIF_MIN(maxpos, nargs);
-	}
-
-	/* copy tuple args */
-	for (i = 0; i < nargs; i++) {
-		buf[i] = args[i];
-	}
-
-	/* copy keyword args using kwtuple to drive process */
-	for (i = ALIF_MAX((int)nargs, posonly); i < maxargs; i++) {
-		AlifObject* current_arg{};
-		if (nkwargs) {
-			keyword = ALIFTUPLE_GET_ITEM(kwtuple, i - posonly);
-			if (kwargs != nullptr) {
-				if (alifDict_getItemRef(kwargs, keyword, &current_arg) < 0) {
-					return nullptr;
-				}
-			}
-			else {
-				current_arg = find_keyword(kwnames, kwstack, keyword);
-			}
-		}
-		else if (i >= reqlimit) {
-			break;
-		}
-		else {
-			current_arg = nullptr;
-		}
-
-		buf[i] = current_arg;
-
-		if (current_arg) {
-			ALIF_DECREF(current_arg);
-			--nkwargs;
-		}
-		else if (i < minpos or (maxpos <= i and i < reqlimit)) {
-			/* Less arguments than required */
-			keyword = ALIFTUPLE_GET_ITEM(kwtuple, i - posonly);
-			alifErr_format(_alifExcTypeError_, "%.200s%s معامل مطلوب "
-				"مفقود '%S' (الموقع %d)",
-				(parser->fname == nullptr) ? "دالة" : parser->fname,
-				(parser->fname == nullptr) ? "" : "()",
-				keyword, (AlifIntT)(i + 1));
-			return nullptr;
-		}
-	}
-
-	if (nkwargs > 0) {
-		/* make sure there are no arguments given by name and position */
-		for (i = posonly; i < nargs; i++) {
-			AlifObject* current_arg{};
-			keyword = ALIFTUPLE_GET_ITEM(kwtuple, i - posonly);
-			if (kwargs != nullptr) {
-				if (alifDict_getItemRef(kwargs, keyword, &current_arg) < 0) {
-					return nullptr;
-				}
-			}
-			else {
-				current_arg = find_keyword(kwnames, kwstack, keyword);
-			}
-			if (current_arg) {
-				ALIF_DECREF(current_arg);
-				/* arg present in tuple and in dict */
-				alifErr_format(_alifExcTypeError_,
-					"معامل لـ %.200s%s معطى بالأسم ('%S') "
-					"والموقع (%d)",
-					(parser->fname == nullptr) ? "دالة" : parser->fname,
-					(parser->fname == nullptr) ? "" : "()",
-					keyword, (AlifIntT)(i + 1));
-				return nullptr;
-			}
-		}
-
-		//errorUnexpected_keywordArg(kwargs, kwnames, kwtuple, parser->fname);
-		return nullptr;
-	}
-
-	return buf;
+	/* المنطق كله في رست (`rust-port/runtime/src/args.rs`)، والرسائل في الجسر بنفس حرفيات ++C. */
+	return (AlifObject* const*)alifRustArgs_unpackKeywords((void* const*)args, (int64_t)nargs,
+		(void*)kwargs, (void*)kwnames, (void*)parser, (int32_t)minpos, (int32_t)maxpos,
+		(int32_t)minkw, (int32_t)varpos, (void**)buf);
 }
 
 

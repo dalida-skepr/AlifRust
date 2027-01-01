@@ -634,3 +634,62 @@ extern "C" int32_t alifRustC_argsUStrEqual(void* _a, void* _b) {
 extern "C" void alifRustC_argsSetSystemError(const char* _msg) {
 	alifErr_setString(_alifExcSystemError_, _msg);
 }
+
+/* --- جسور `_alifArg_unpackKeywords` (المنطق في رست، ورسائل الخطأ هنا بنفس حرفيات ++C) --- */
+extern "C" void alifRustC_argsBadInternalCall(void) { alifErr_badInternalCall(); }
+extern "C" int alifRustC_argsTupleCheck(void* _o) { return ALIFTUPLE_CHECK((AlifObject*)_o) ? 1 : 0; }
+extern "C" int64_t alifRustC_argsTupleSize(void* _o) { return (int64_t)ALIFTUPLE_GET_SIZE((AlifObject*)_o); }
+extern "C" void* alifRustC_argsTupleItem(void* _o, int64_t _i) {
+	return (void*)ALIFTUPLE_GET_ITEM((AlifObject*)_o, (AlifSizeT)_i);
+}
+extern "C" int64_t alifRustC_argsDictSize(void* _o) { return (int64_t)ALIFDICT_GET_SIZE((AlifObject*)_o); }
+extern "C" int alifRustC_argsDictGetItemRef(void* _d, void* _k, void** _out) {
+	return (int)alifDict_getItemRef((AlifObject*)_d, (AlifObject*)_k, (AlifObject**)_out);
+}
+AlifIntT parser_init(AlifArgParser*);
+extern "C" int alifRustC_argsParserInit(void* _p) { return (int)parser_init((AlifArgParser*)_p); }
+extern "C" void* alifRustC_argsParserKwTuple(void* _p) { return (void*)((AlifArgParser*)_p)->kwTuple; }
+extern "C" int32_t alifRustC_argsParserPos(void* _p) { return ((AlifArgParser*)_p)->pos; }
+extern "C" const char* alifRustC_argsParserFname(void* _p) { return ((AlifArgParser*)_p)->fname; }
+extern "C" void alifRustC_argsDecRef(void* _o) { ALIF_DECREF((AlifObject*)_o); }
+
+extern "C" void alifRustC_argsUnpackError(int _code, int _sel, const char* _fname,
+		void* _keyword, int64_t _n1, int64_t _n2) {
+	const char* fn = _fname ? _fname : "دالة";
+	const char* par = _fname ? "()" : "";
+	switch (_code) {
+	case 1:
+		alifErr_format(_alifExcTypeError_,
+			"%.150s%s تحتاج على الأكثر %d معامل%s (%zd المعطى)",
+			fn, par, (AlifIntT)_n1, (_n1 == 1) ? "" : "ات", (AlifSizeT)_n2);
+		break;
+	case 2:
+		alifErr_format(_alifExcTypeError_, "%.200s%s لا تحتاج إلى أي معاملات مكانية", fn, par);
+		break;
+	case 3:
+		alifErr_format(_alifExcTypeError_, "%.200s%s تحتاج %s %d معامل%s مكانية (المعطى %zd)",
+			fn, par, _sel ? "على الأكثر" : "تماماً", (AlifIntT)_n1,
+			(_n1 == 1) ? "" : "ات", (AlifSizeT)_n2);
+		break;
+	case 4:
+		alifErr_format(_alifExcTypeError_, "%.200s%s تحتاج %s %d معامل%s مكاني (%zd المعطى)",
+			fn, par, _sel ? "على الأقل" : "تماماً", (AlifIntT)_n1,
+			(_n1 == 1) ? "" : "ات", (AlifSizeT)_n2);
+		break;
+	case 5:
+		alifErr_format(_alifExcTypeError_, "%.200s%s معامل مطلوب مفقود '%S' (الموقع %d)",
+			fn, par, (AlifObject*)_keyword, (AlifIntT)_n1);
+		break;
+	case 6:
+		alifErr_format(_alifExcTypeError_, "معامل لـ %.200s%s معطى بالأسم ('%S') والموقع (%d)",
+			fn, par, (AlifObject*)_keyword, (AlifIntT)_n1);
+		break;
+	default:
+		break;
+	}
+}
+
+AlifObject* find_keyword(AlifObject*, AlifObject* const*, AlifObject*);
+extern "C" void* alifRustC_argsFindKeyword(void* _kwnames, void* const* _kwstack, void* _key) {
+	return (void*)find_keyword((AlifObject*)_kwnames, (AlifObject* const*)_kwstack, (AlifObject*)_key);
+}

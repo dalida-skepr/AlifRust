@@ -88,3 +88,152 @@ pub unsafe extern "C" fn alif_args_scan_keywords(
     *ptotal = i as i32;
     0
 }
+
+extern "C" {
+    fn alifRustC_argsBadInternalCall();
+    fn alifRustC_argsTupleCheck(o: P) -> i32;
+    fn alifRustC_argsTupleSize(o: P) -> i64;
+    fn alifRustC_argsTupleItem(o: P, i: i64) -> P;
+    fn alifRustC_argsDictSize(o: P) -> i64;
+    fn alifRustC_argsDictGetItemRef(d: P, k: P, out: *mut P) -> i32;
+    fn alifRustC_argsParserInit(p: P) -> i32;
+    fn alifRustC_argsParserKwTuple(p: P) -> P;
+    fn alifRustC_argsParserPos(p: P) -> i32;
+    fn alifRustC_argsParserFname(p: P) -> *const i8;
+    fn alifRustC_argsDecRef(o: P);
+    fn alifRustC_argsUnpackError(code: i32, sel: i32, fname: *const i8, keyword: P, n1: i64, n2: i64);
+    fn alifRustC_argsFindKeyword(kwnames: P, kwstack: *const P, key: P) -> P;
+}
+
+/// `_alifArg_unpackKeywords` (`GetArgs.cpp:2313`): توزيع المعاملات على المخزن
+/// بترتيب `kwTuple`، مع المسار السريع ورسائل الخطأ. الرسائل نفس حرفيات ++C
+/// (تُبنى في الجسر) لأن الكوربس يقارن stderr بايت ببايت.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustArgs_unpackKeywords(
+    args: *const P,
+    nargs0: i64,
+    kwargs: P,
+    kwnames: P,
+    parser: P,
+    minpos: i32,
+    maxpos: i32,
+    minkw: i32,
+    varpos: i32,
+    buf: *mut P,
+) -> *const P {
+    let mut args = args;
+    let mut nargs = nargs0;
+    let reqlimit: i32 = if minkw != 0 { maxpos + minkw } else { minpos };
+    let mut nkwargs: i64 = 0;
+    let mut kwstack: *const P = core::ptr::null();
+
+    if parser.is_null() {
+        alifRustC_argsBadInternalCall();
+        return core::ptr::null();
+    }
+    if !kwnames.is_null() && alifRustC_argsTupleCheck(kwnames) == 0 {
+        alifRustC_argsBadInternalCall();
+        return core::ptr::null();
+    }
+    if args.is_null() && nargs == 0 {
+        args = buf as *const P;
+    }
+    if alifRustC_argsParserInit(parser) < 0 {
+        return core::ptr::null();
+    }
+    let kwtuple = alifRustC_argsParserKwTuple(parser);
+    let posonly = alifRustC_argsParserPos(parser);
+    let minposonly = if posonly < minpos { posonly } else { minpos };
+    let maxargs = posonly + alifRustC_argsTupleSize(kwtuple) as i32;
+    let fname = alifRustC_argsParserFname(parser);
+
+    if !kwargs.is_null() {
+        nkwargs = alifRustC_argsDictSize(kwargs);
+    } else if !kwnames.is_null() {
+        nkwargs = alifRustC_argsTupleSize(kwnames);
+        kwstack = args.offset(nargs as isize);
+    } else {
+        nkwargs = 0;
+    }
+    if nkwargs == 0 && minkw == 0 && minpos as i64 <= nargs && (varpos != 0 || nargs <= maxpos as i64) {
+        return args;
+    }
+    if varpos == 0 && nargs + nkwargs > maxargs as i64 {
+        alifRustC_argsUnpackError(1, 0, fname, core::ptr::null_mut(), maxargs as i64, nargs + nkwargs);
+        return core::ptr::null();
+    }
+    if varpos == 0 && nargs > maxpos as i64 {
+        if maxpos == 0 {
+            alifRustC_argsUnpackError(2, 0, fname, core::ptr::null_mut(), 0, 0);
+        } else {
+            let sel = if minpos < maxpos { 1 } else { 0 };
+            alifRustC_argsUnpackError(3, sel, fname, core::ptr::null_mut(), maxpos as i64, nargs);
+        }
+        return core::ptr::null();
+    }
+    if nargs < minposonly as i64 {
+        let sel = if varpos != 0 || minposonly < maxpos { 1 } else { 0 };
+        alifRustC_argsUnpackError(4, sel, fname, core::ptr::null_mut(), minposonly as i64, nargs);
+        return core::ptr::null();
+    }
+    if varpos != 0 && (maxpos as i64) < nargs {
+        nargs = maxpos as i64;
+    }
+
+    let mut i: i64 = 0;
+    while i < nargs {
+        *buf.offset(i as isize) = *args.offset(i as isize);
+        i += 1;
+    }
+
+    let mut i: i32 = if nargs > posonly as i64 { nargs as i32 } else { posonly };
+    while i < maxargs {
+        let mut current: P = core::ptr::null_mut();
+        let mut keyword: P = core::ptr::null_mut();
+        if nkwargs != 0 {
+            keyword = alifRustC_argsTupleItem(kwtuple, (i - posonly) as i64);
+            if !kwargs.is_null() {
+                if alifRustC_argsDictGetItemRef(kwargs, keyword, &mut current) < 0 {
+                    return core::ptr::null();
+                }
+            } else {
+                current = alifRustC_argsFindKeyword(kwnames, kwstack, keyword);
+            }
+        } else if i >= reqlimit {
+            break;
+        }
+        *buf.offset(i as isize) = current;
+        if !current.is_null() {
+            alifRustC_argsDecRef(current);
+            nkwargs -= 1;
+        } else if i < minpos || (maxpos <= i && i < reqlimit) {
+            keyword = alifRustC_argsTupleItem(kwtuple, (i - posonly) as i64);
+            alifRustC_argsUnpackError(5, 0, fname, keyword, (i + 1) as i64, 0);
+            return core::ptr::null();
+        }
+        i += 1;
+    }
+
+    if nkwargs > 0 {
+        let mut j: i32 = posonly;
+        while j < nargs as i32 {
+            let mut current: P = core::ptr::null_mut();
+            let keyword = alifRustC_argsTupleItem(kwtuple, (j - posonly) as i64);
+            if !kwargs.is_null() {
+                if alifRustC_argsDictGetItemRef(kwargs, keyword, &mut current) < 0 {
+                    return core::ptr::null();
+                }
+            } else {
+                current = alifRustC_argsFindKeyword(kwnames, kwstack, keyword);
+            }
+            if !current.is_null() {
+                alifRustC_argsDecRef(current);
+                alifRustC_argsUnpackError(6, 0, fname, keyword, (j + 1) as i64, 0);
+                return core::ptr::null();
+            }
+            j += 1;
+        }
+        return core::ptr::null();
+    }
+    buf as *const P
+}
