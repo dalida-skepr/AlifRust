@@ -30,85 +30,46 @@ void _alifOS_resetGetOpt(void) { // 52
 }
 
 
+extern "C" int32_t alifRustOS_getOpt(int64_t, const int32_t* const*, int32_t*);
+
 AlifIntT _alifOS_getOpt(AlifSizeT _argc, wchar_t* const* _argv, AlifIntT* _longIndex) { // 60
-	wchar_t* ptr{};
-	wchar_t option{};
+	/* المنطق كله في رست (`rust-port/runtime/src/getopt.rs`)؛ الرسائل هنا بنفس حرفيات ++C. */
+	return (AlifIntT)alifRustOS_getOpt((int64_t)_argc, (const int32_t* const*)_argv, (int32_t*)_longIndex);
+}
 
-	if (*_optPtr_ == '\0') {
-		if (_alifOSOptInd_ >= _argc) {
-			return -1;
-		}
-	#ifdef _WINDOWS
-		else if (wcscmp(_argv[_alifOSOptInd_], L"/?") == 0) {
-			++_alifOSOptInd_;
-			return L'م';
-		}
-	#endif
-		else if (_argv[_alifOSOptInd_][0] != L'-' or _argv[_alifOSOptInd_][1] == L'\0') {
-			return -1;
-		}
-		else if (wcscmp(_argv[_alifOSOptInd_], L"--نسخة") == 0) {
-			++_alifOSOptInd_;
-			return L'ن';
-		}
-		else if (wcscmp(_argv[_alifOSOptInd_], L"--مساعدة") == 0) {
-			++_alifOSOptInd_;
-			return L'م';
-		}
-
-		_optPtr_ = &_argv[_alifOSOptInd_++][1];
+/* --- جسور رست لـ`_alifOS_getOpt` (الحالة ملفّية هنا، فالملاذ في هذا الملف) --- */
+extern "C" int64_t alifRustC_osOptInd(void) { return (int64_t)_alifOSOptInd_; }
+extern "C" void alifRustC_osSetOptInd(int64_t _v) { _alifOSOptInd_ = (AlifSizeT)_v; }
+extern "C" const wchar_t* alifRustC_osOptPtr(void) { return _optPtr_; }
+extern "C" void alifRustC_osSetOptPtr(const wchar_t* _p) { _optPtr_ = _p; }
+extern "C" void alifRustC_osSetOptArg(const wchar_t* _p) { _alifOSOptArg_ = _p; }
+extern "C" const wchar_t* alifRustC_osShortOpts(void) { return SHORT_OPTS; }
+extern "C" int alifRustC_osLongOpt(int32_t _i, const wchar_t** _name, int32_t* _hasArg, int32_t* _val) {
+	const LongOption* o = &_longOpts_[_i];
+	if (!o->name) {
+		return 0;
 	}
-
-	if ((option = *_optPtr_++) == L'\0') {
-		return -1;
+	*_name = o->name;
+	*_hasArg = o->hasArg;
+	*_val = o->val;
+	return 1;
+}
+extern "C" int32_t alifRustC_osSpecialOpt(const wchar_t* _a) {
+	if (wcscmp(_a, L"--نسخة") == 0) {
+		return (int32_t)L'ن';
 	}
-
-	if (option == L'-') {
-		// Parse long option.
-		if (*_optPtr_ == L'\0') {
-			fprintf(stderr, "يتوقع وجود خيار طويل\n");
-			return -1;
-		}
-		*_longIndex = 0;
-		const LongOption* opt;
-		for (opt = &_longOpts_[*_longIndex]; opt->name; opt = &_longOpts_[++(*_longIndex)]) {
-			if (!wcscmp(opt->name, _optPtr_))
-				break;
-		}
-		if (!opt->name) {
-			fprintf(stderr, "خيار غير معروف %ls\n", _argv[_alifOSOptInd_ - 1]);
-			return '_';
-		}
-		_optPtr_ = L"";
-		if (!opt->hasArg) {
-			return opt->val;
-		}
-		if (_alifOSOptInd_ >= _argc) {
-			fprintf(stderr, "يتوقع وجود وسيط للخيار %ls\n", _argv[_alifOSOptInd_ - 1]);
-			return '_';
-		}
-		_alifOSOptArg_ = _argv[_alifOSOptInd_++];
-		return opt->val;
+	if (wcscmp(_a, L"--مساعدة") == 0) {
+		return (int32_t)L'م';
 	}
-
-	if ((ptr = (wchar_t*)wcschr(SHORT_OPTS, option)) == nullptr) {
-		fwprintf(stderr, L"خيار غير معروف: -%wc\n", (wchar_t)option);
-		return '-';
-	}
-
-	if (*(ptr + 1) == L':') {
-		if (*_optPtr_ != L'\0') {
-			_alifOSOptArg_ = _optPtr_;
-			_optPtr_ = L"";
-		}
-		else {
-			if (_alifOSOptInd_ >= _argc) {
-				return '-';
-			}
-
-			_alifOSOptArg_ = _argv[_alifOSOptInd_++];
-		}
-	}
-
-	return option;
+	return 0;
+}
+extern "C" void alifRustC_osErrLong(void) { fprintf(stderr, "يتوقع وجود خيار طويل\n"); }
+extern "C" void alifRustC_osErrUnknownLong(const wchar_t* _a) {
+	fprintf(stderr, "خيار غير معروف %ls\n", _a);
+}
+extern "C" void alifRustC_osErrArgExpected(const wchar_t* _a) {
+	fprintf(stderr, "يتوقع وجود وسيط للخيار %ls\n", _a);
+}
+extern "C" void alifRustC_osErrUnknownShort(wchar_t _c) {
+	fwprintf(stderr, L"خيار غير معروف: -%wc\n", _c);
 }
