@@ -20,7 +20,9 @@ if [ "$out" != "$want" ]; then
 	echo "cwd-independence: FAIL - الثنائي لا يعمل من مجلد خارج الشجرة" >&2
 	echo "  من $TMPD كان المتوقع خرج $PROG، والخرج الفعلي:" >&2
 	printf '%s\n' "$out" | head -3 >&2
-	echo "  السبب المعروف: جذر المكتبة يُشتق من الـcwd لا من مسار التنفيذ (rust-port/runtime/src/getpath.rs: exec_prefix = null)" >&2
+	echo "  المشتبه الحيّ: program_full_path المبني من alifRustC_cfgStr(config, F_EXECUTABLE) في" >&2
+	echo "  rust-port/runtime/src/pathconfig.rs:118 — لو فاضي أو نسبي، كل اشتقاق مسار يرجع للـcwd." >&2
+	echo "  (exec_prefix = null ليس السبب: المرجع نفسه يُبنى بـ EXEC_PREFIX nullptr ويعمل.)" >&2
 	exit 1
 fi
 echo "cwd-independence: OK - الثنائي عمل من مجلد مؤقت بمسارات مطلقة"
