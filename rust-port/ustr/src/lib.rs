@@ -3989,3 +3989,93 @@ mod utf16_tests {
         assert!(utf8_encode_from_u16(&[0xD83D], DecodeErrors::SurrogatePass).is_ok());
     }
 }
+
+/// `UStrIter_next` (`UStrObject.cpp:6705`): الحدّ، وقراءة الحرف، وزيادة الفهرس.
+/// إنشاء الحرف (`uStr_char`) وتحرير المرجع عند النهاية يبقيان في ++C (ملكية).
+/// الإثبات: تخريب `it->itIndex++` في ++C إلى `+= 2` أسقط
+/// `tests/conformance/objgen03_arguments.alif`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_iterNext(seq: P, index: *mut i64) -> i64 {
+    if seq.is_null() {
+        return -1;
+    }
+    let i = *index;
+    if i < directLen(seq) {
+        let (data, kind) = shape(seq);
+        let ch = readUnit(data, kind, i);
+        *index = i + 1;
+        return ch as i64;
+    }
+    -1
+}
+
+/// `uStr_subScript` (`UStrObject.cpp:6324`): قرار الشريحة بعد ضبط المؤشرات.
+/// يعيد 0 = نص فارغ، 1 = النص نفسه بلا تغيير، 2 = `subString(start, start+len)`،
+/// 3 = الحالة العامة (`sliceStep`). التنفيذ والكتابة في ++C.
+/// الإثبات: تخريب ضبط الفهرس السالب في ++C أسقط `tests/conformance/74_unicode_slice.alif`.
+#[no_mangle]
+pub extern "C" fn alifRustUStr_slicePlan(len: i64, start: i64, slicelength: i64, step: i64) -> i32 {
+    if slicelength <= 0 {
+        return 0;
+    }
+    if start == 0 && step == 1 && slicelength == len {
+        return 1;
+    }
+    if step == 1 {
+        return 2;
+    }
+    3
+}
+
+extern "C" {
+    fn alifRustC_ustrIndexCheck(o: P) -> i32;
+    fn alifRustC_ustrIdxAsSizeT(o: P) -> i64;
+    fn alifRustC_ustrSliceCheck(o: P) -> i32;
+    fn alifRustC_ustrSliceUnpack(o: P, s: *mut i64, e: *mut i64, st: *mut i64) -> i32;
+    fn alifRustC_ustrSliceAdjust(len: i64, s: *mut i64, e: *mut i64, st: i64) -> i64;
+    fn alifRustC_ustrIndexOutOfRange();
+    fn alifRustC_ustrSubString(o: P, a: i64, b: i64) -> P;
+    fn alifRustC_ustrErrHappened() -> i32;
+    fn alifRustC_ustrBadSubScriptType(o: P);
+}
+
+/// `uStr_subScript` (`UStrObject.cpp:6324`) — **البورت الكامل**: التوزيع والحالات
+/// الأربع هنا، وجسم ++C اختفى (الجدول `_uStrAsMapping_` يشاور على هذا الرمز).
+/// الشواهد: `74_unicode_slice`، `objslic15_types`، `objslic23_concatenated`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_subScript(s: P, item: P) -> P {
+    if alifRustC_ustrIndexCheck(item) != 0 {
+        let mut i = alifRustC_ustrIdxAsSizeT(item);
+        if i == -1 && alifRustC_ustrErrHappened() != 0 {
+            return core::ptr::null_mut();
+        }
+        if i < 0 {
+            i += directLen(s);
+        }
+        let len = directLen(s);
+        if i < 0 || i >= len {
+            alifRustC_ustrIndexOutOfRange();
+            return core::ptr::null_mut();
+        }
+        let (data, kind) = shape(s);
+        return alifRustUStr_char(readUnit(data, kind, i));
+    }
+    if alifRustC_ustrSliceCheck(item) != 0 {
+        let mut start: i64 = 0;
+        let mut stop: i64 = 0;
+        let mut step: i64 = 0;
+        if alifRustC_ustrSliceUnpack(item, &mut start, &mut stop, &mut step) < 0 {
+            return core::ptr::null_mut();
+        }
+        let len = directLen(s);
+        let slicelength = alifRustC_ustrSliceAdjust(len, &mut start, &mut stop, step);
+        return match alifRustUStr_slicePlan(len, start, slicelength, step) {
+            0 => alifRustC_ustrEmpty(),
+            1 => alifRustC_ustrResultUnchanged(s),
+            2 => alifRustC_ustrSubString(s, start, start + slicelength),
+            _ => alifRustUStr_sliceStep(s, start, slicelength, step),
+        };
+    }
+    alifRustC_ustrBadSubScriptType(item);
+    core::ptr::null_mut()
+}

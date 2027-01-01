@@ -575,3 +575,28 @@ int32_t alifRustC_ustrWriterPrepare(void* _w, int64_t _len, uint32_t _maxChar) {
 // --allow-multiple-definition يخفيه على لينكس. الجسمان متطابقان سلوكيًا
 // (الفرق حصرًا في تحويل (void*) صريح واسم معامل)، فلا قرار سلوك هنا:
 // يملك modules/bridges.cpp الأسماء على المنصتين.
+
+/* جسور `uStr_subScript` الكاملة (القرار والتنفيذ في `alifRustUStr_subScript`).
+   كلها من الـAPI العام، فتُعرَّف هنا مرة واحدة (الملف ده بيتصرّف مرة واحدة). */
+extern "C" int32_t alifRustC_ustrIndexCheck(AlifObject* _o) { return _alifIndex_check(_o) ? 1 : 0; }
+extern "C" int64_t alifRustC_ustrIdxAsSizeT(AlifObject* _o) {
+	return (int64_t)alifNumber_asSizeT(_o, _alifExcIndexError_);
+}
+extern "C" int32_t alifRustC_ustrSliceCheck(AlifObject* _o) { return ALIFSLICE_CHECK(_o) ? 1 : 0; }
+extern "C" int32_t alifRustC_ustrSliceUnpack(AlifObject* _o, int64_t* _s, int64_t* _e, int64_t* _st) {
+	return (int32_t)alifSlice_unpack(_o, (AlifSizeT*)_s, (AlifSizeT*)_e, (AlifSizeT*)_st);
+}
+extern "C" int64_t alifRustC_ustrSliceAdjust(int64_t _len, int64_t* _s, int64_t* _e, int64_t _st) {
+	return (int64_t)alifSlice_adjustIndices((AlifSizeT)_len, (AlifSizeT*)_s, (AlifSizeT*)_e, (AlifSizeT)_st);
+}
+extern "C" void* alifRustC_ustrSubString(AlifObject* _o, int64_t _a, int64_t _b) {
+	return (void*)alifUStr_subString(_o, (AlifSizeT)_a, (AlifSizeT)_b);
+}
+extern "C" int32_t alifRustC_ustrErrHappened(void) { return alifErr_occurred() ? 1 : 0; }
+extern "C" void alifRustC_ustrBadSubScriptType(AlifObject* _o) {
+	alifErr_format(_alifExcTypeError_, "مؤشرات النص يجب أن تكون اعداد صحيحة, وليس '%.200s'",
+		ALIF_TYPE(_o)->name);
+}
+extern "C" void alifRustC_ustrIndexOutOfRange(void) {
+	alifErr_setString(_alifExcIndexError_, "مؤشر النص خارج النطاق");
+}

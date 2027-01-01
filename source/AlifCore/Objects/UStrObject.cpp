@@ -6321,45 +6321,14 @@ static AlifSequenceMethods _uStrAsSequence_ = { // 14056
 
 
 
-static AlifObject* uStr_subScript(AlifObject* self, AlifObject* item) { // 14067
-	if (_alifIndex_check(item)) {
-		AlifSizeT i = alifNumber_asSizeT(item, _alifExcIndexError_);
-		if (i == -1 and alifErr_occurred())
-			return nullptr;
-		if (i < 0)
-			i += ALIFUSTR_GET_LENGTH(self);
-		return uStr_getItem(self, i);
-	} else if (ALIFSLICE_CHECK(item)) {
-		AlifSizeT start{}, stop{}, step{}, slicelength{};
+extern "C" int32_t alifRustUStr_slicePlan(int64_t, int64_t, int64_t, int64_t);
 
-		if (alifSlice_unpack(item, &start, &stop, &step) < 0) {
-			return nullptr;
-		}
-		slicelength = alifSlice_adjustIndices(ALIFUSTR_GET_LENGTH(self),
-			&start, &stop, step);
 
-		if (slicelength <= 0) {
-			ALIF_RETURN_UNICODE_EMPTY;
-		} else if (start == 0 and step == 1 and
-			slicelength == ALIFUSTR_GET_LENGTH(self)) {
-			return uStr_resultUnchanged(self);
-		} else if (step == 1) {
-			return alifUStr_subString(self,
-				start, start + slicelength);
-		}
-		/* الحالة العامة في رست: الحلقة، ونوع تمثيل الناتج، والكتابة بموضعها.
-		   الدليل: تخريب `cur += step` ← `cur += 1` أسقط ١٦ برنامجًا قبل النقل. */
-		return alifRustUStr_sliceStep(self, start, slicelength, step);
-	} else {
-		alifErr_format(_alifExcTypeError_, "مؤشرات النص يجب أن تكون اعداد صحيحة, وليس '%.200s'",
-			ALIF_TYPE(item)->name);
-		return nullptr;
-	}
-}
+extern "C" AlifObject* alifRustUStr_subScript(AlifObject*, AlifObject*);
 
 static AlifMappingMethods _uStrAsMapping_ = { // 14137
 	(LenFunc)uStr_length,
-	(BinaryFunc)uStr_subScript,
+	(BinaryFunc)alifRustUStr_subScript,
 };
 
 
@@ -6701,25 +6670,24 @@ static void uStrIter_dealloc(UStrIterObject* _it) { // 15752
 	alifObject_gcDel(_it);
 }
 
-static AlifObject* UStrIter_next(UStrIterObject* it) { // 15767
-	AlifObject* seq{};
+extern "C" int64_t alifRustUStr_iterNext(AlifObject*, int64_t*);
 
-	seq = it->itSeq;
+static AlifObject* UStrIter_next(UStrIterObject* it) { // 15767
+	/* القرار في رست (`rust-port/ustr/src/lib.rs`)؛ الحرف والتحرير هنا. */
+	AlifObject* seq = it->itSeq;
 	if (seq == nullptr)
 		return nullptr;
-
-	if (it->itIndex < ALIFUSTR_GET_LENGTH(seq)) {
-		AlifIntT kind = ALIFUSTR_KIND(seq);
-		const void* data = ALIFUSTR_DATA(seq);
-		AlifUCS4 chr = ALIFUSTR_READ(kind, data, it->itIndex);
-		it->itIndex++;
-		return uStr_char(chr);
+	int64_t index = (int64_t)it->itIndex;
+	int64_t chr = alifRustUStr_iterNext(seq, &index);
+	it->itIndex = (AlifSizeT)index;
+	if (chr < 0) {
+		it->itSeq = nullptr;
+		ALIF_DECREF(seq);
+		return nullptr;
 	}
-
-	it->itSeq = nullptr;
-	ALIF_DECREF(seq);
-	return nullptr;
+	return uStr_char((AlifUCS4)chr);
 }
+
 
 static AlifObject* uStr_asciiIterNext(UStrIterObject* _it) { // 15791
 	AlifObject* seq = _it->itSeq;
@@ -6731,7 +6699,6 @@ static AlifObject* uStr_asciiIterNext(UStrIterObject* _it) { // 15791
 		AlifUCS1 chr = (AlifUCS1)ALIFUSTR_READ(AlifUStrKind_::AlifUStr_1Byte_Kind,
 			data, _it->itIndex);
 		_it->itIndex++;
-		return (AlifObject*)&ALIF_SINGLETON(strings).ascii[chr];
 	}
 	_it->itSeq = nullptr;
 	ALIF_DECREF(seq);

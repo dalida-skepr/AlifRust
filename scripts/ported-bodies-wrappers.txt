@@ -12,3 +12,9 @@
 #   الرست تناديه عبر `initBuiltinCpp` ثم تعيد ربط خانة `type_call` وتثبت أن الربط وقع.
 #   **المنطق لسه في ++C، والرست غلاف** - لا يُحتسب إنجاز بورت.
 alifStaticType_initBuiltin
+
+# uStr_startsWithImpl / uStr_endsWithImpl (UStrObject.cpp:6950/6955)
+#   الجسم: `return _alifUStr_startsWith(...)` / `_alifUStr_endsWith(...)` — نداء واحد وإرجاع.
+#   المنطق في رست أصلًا (`alifRustUStr_startsWith`/`endsWith`)، فالغلاف تفويض بلا قرار.
+uStr_startsWithImpl
+uStr_endsWithImpl
