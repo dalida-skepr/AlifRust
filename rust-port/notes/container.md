@@ -54,8 +54,9 @@
 
 `set_ior` ومغلّفات التحديث (`set_updateInternal`/`set_updateLocal`/`setUpdateDict_lockHeld`/
 `setUpdateIterable_lockHeld`) — وهي الطريق الفعلي من `|=`. ثم `ByteArrayObject.cpp` (544 سطرًا،
-صفر شوّاظ). `set_tableResize` يبقى في ++C: تخطيط الجدول، ورست تناديه عبر
-`_alifSet_resizeForRust`. و`tuple_hash`/`tuple_concat`/`_alifTuple_resize`/المكرّرات تبقى
+صفر شوّاظ). **`set_tableResize` قرار نهائي: يبقى في ++C** — تخطيط الجدول (`smallTable`/`fill`/`used`/`mask`
+و`SetEntry`) مرآته في ++C، ورست تناديه عبر `_alifSet_resizeForRust`. لا يُعاد فتح القرار ولا
+يُدرج في قائمة المتبقي مرة أخرى؛ السبب أن نقل التحجيم يفرض مرآة تخطيط ثانية تنحرف عن الأصل. و`tuple_hash`/`tuple_concat`/`_alifTuple_resize`/المكرّرات تبقى
 مسجّلة بالسبب حتى يأتي شاهد من المجموعة.
 
 ## سلوك بنيوي: المجموعات على مسار الإقلاع
