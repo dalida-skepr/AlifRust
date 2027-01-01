@@ -51,6 +51,10 @@ if [ "$shards" -lt 1 ]; then
     echo "run-tests: --shards must be at least 1" >&2
     exit 2
 fi
+# الإعداد الفعلي في سطر واحد: الحُرّاس بتشتغل في شارد ٠ وحده (شرط `${SHARD:-0}`)،
+# و`SHARD` بيتصدّر من `--shard` وحده. فبلا `--shard` مع `--shards > 1` كل عملية
+# بتشغّل الحُرّاس كاملة - وده حصل فعلًا وضيّع وقتًا. السطر ده بيكشف الإعداد من اللوج.
+echo "[gate] shard ${SHARD:-0} of $shards · الحرّاس: $([ "${SHARD:-0}" = "0" ] && echo بتشتغل || echo متخطّاة)"
 if [ "$shard" -lt 0 ] || [ "$shard" -ge "$shards" ]; then
     echo "run-tests: --shard must be 0..$((shards - 1))" >&2
     exit 2
@@ -515,6 +519,8 @@ if [ "$regress" -gt 0 ]; then
     echo "[$LABEL]   not tolerated: these are bugs waiting on a fix, not crashes of the language"
 fi
 if [ "$shards" -gt 1 ]; then
-    echo "[$LABEL] shard $((shard + 1))/$shards: ran $ran of $total programs - this is a shard count, not a corpus total"
+    # سطر واحد، لا اثنان: تحذير مكرر بيتقرا مرة وبعدين بيتخطّى، والتحذير المتخطّى أسوأ
+    # من مفيش تحذير لأنه بيعلّم إن التحذيرات ضجة. والرقم اللي ولّد القاعدة في السطر نفسه.
+    echo "[$LABEL] SHARDED RUN (shard $((shard + 1))/$shards، $ran من $total) - مش رقم بوابة: الرقم من تشغيل واحد كامل (--shards 1). مجموع الشوارد تقديري: ١٢ شارد = ١٠٦٩، والسليم ١٠٦٧."
 fi
 [ "$fail" -eq 0 ]
