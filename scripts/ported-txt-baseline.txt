@@ -11,7 +11,6 @@ objects _alifLong_frexp
 objects _alifLong_numBits
 objects _alifLong_sign
 objects _alifTuple_resize
-objects alifBytes_fromObject
 objects alifLong_asDouble
 objects alifLong_asInt
 objects alifLong_asLong
