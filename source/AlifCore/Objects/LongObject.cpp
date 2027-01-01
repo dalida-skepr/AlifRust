@@ -954,78 +954,14 @@ long long alifLong_asLongLong(AlifObject* vv) { // 1491
 	return alifRustLong_asLongLong(vv);
 }
 
+/* `alifNumber_long` انتقلت إلى Rust: `alifRustLong_numberLong` في `long.rs` — نفس الترتيب:
+   عدد صحيح تام كما هو، ثم سلوت `int_` (مع نسخة النوع الفرعي)، ثم `__مؤشر__`، ثم نص،
+   ثم ثمانيات، ثم مصفوفة ثمانيات، ثم بروتوكول المخزن.
+   الشواهد: tests/conformance/objnum40_int_door. */
+extern "C" AlifObject* alifRustLong_numberLong(AlifObject* _o);
+
 AlifObject* alifNumber_long(AlifObject* o) { // 1505
-	AlifObject* result{};
-	AlifNumberMethods* m;
-	AlifBuffer view{};
-
-	if (o == nullptr) {
-		//return null_error();
-		return nullptr; //* alif
-	}
-
-	if (ALIFLONG_CHECKEXACT(o)) {
-		return ALIF_NEWREF(o);
-	}
-	m = ALIF_TYPE(o)->asNumber;
-	if (m and m->int_) { /* This should include subclasses of int */
-		result = m->int_(o);
-		if (!result or ALIFLONG_CHECKEXACT(result)) {
-			return result;
-		}
-
-		if (!ALIFLONG_CHECK(result)) {
-			//alifErr_format(_alifExc_typeError,
-			//	"__int__ returned non-int (type %.200s)",
-			//	ALIF_TYPE(result)->name);
-			ALIF_DECREF(result);
-			return nullptr;
-		}
-		//if (alifErr_warnFormat(_alifExcDeprecationWarning_, 1,
-		//	"__int__ returned non-int (type %.200s).  "
-		//	"The ability to return an instance of a strict subclass of int "
-		//	"is deprecated, and may be removed in a future version of Alif.",
-		//	ALIF_TYPE(result)->name)) {
-		//	ALIF_DECREF(result);
-		//	return nullptr;
-		//}
-		ALIF_SETREF(result, _alifLong_copy((AlifLongObject*)result));
-		return result;
-	}
-	if (m and m->index) {
-		return alifNumber_index(o);
-	}
-
-	if (ALIFUSTR_CHECK(o))
-		return alifLong_fromUStrObject(o, 10);
-
-	if (ALIFBYTES_CHECK(o))
-		return _alifLong_fromBytes(ALIFBYTES_AS_STRING(o),
-			ALIFBYTES_GET_SIZE(o), 10);
-
-	if (ALIFBYTEARRAY_CHECK(o))
-		return _alifLong_fromBytes(ALIFBYTEARRAY_AS_STRING(o),
-			ALIFBYTEARRAY_GET_SIZE(o), 10);
-
-	if (alifObject_getBuffer(o, &view, ALIFBUF_SIMPLE) == 0) {
-		AlifObject* bytes{};
-
-		/* Copy to NUL-terminated buffer. */
-		bytes = alifBytes_fromStringAndSize((const char*)view.buf, view.len);
-		if (bytes == nullptr) {
-			alifBuffer_release(&view);
-			return nullptr;
-		}
-		result = _alifLong_fromBytes(ALIFBYTES_AS_STRING(bytes),
-			ALIFBYTES_GET_SIZE(bytes), 10);
-		ALIF_DECREF(bytes);
-		alifBuffer_release(&view);
-		return result;
-	}
-
-	//return type_error("int() argument must be a string, a bytes-like object "
-	//	"or a real number, not '%.200s'", o);
-	return nullptr; //* alif
+	return alifRustLong_numberLong(o);
 }
 
 extern "C" unsigned long long alifRustLong_asUnsignedLongLong(AlifObject*);

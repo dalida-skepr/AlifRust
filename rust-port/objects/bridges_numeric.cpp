@@ -84,3 +84,40 @@ extern "C" {
 	AlifIntT alifRustC_objects_isSpace(AlifIntT _c) { return ALIF_ISSPACE(_c) ? 1 : 0; }
 	AlifObject* alifRustC_objects_valueError() { return _alifExcValueError_; }
 }
+
+// alifNumber_long: the conversion door. Every entry below is one call or one field read;
+// the ordering and the branches live in Rust (`alifRustLong_numberLong`). The slot table
+// and the `AlifBuffer` layout are C++ data, so Rust asks for them instead of mirroring them.
+extern "C" {
+	AlifIntT alifRustC_objects_numberHasIntSlot(AlifObject* _o) {
+		AlifNumberMethods* m = ALIF_TYPE(_o)->asNumber;
+		return (m and m->int_) ? 1 : 0;
+	}
+	AlifObject* alifRustC_objects_numberIntSlot(AlifObject* _o) {
+		return ALIF_TYPE(_o)->asNumber->int_(_o);
+	}
+	AlifIntT alifRustC_objects_numberHasIndexSlot(AlifObject* _o) {
+		AlifNumberMethods* m = ALIF_TYPE(_o)->asNumber;
+		return (m and m->index) ? 1 : 0;
+	}
+	AlifIntT alifRustC_objects_numUStrCheck(AlifObject* _o) { return ALIFUSTR_CHECK(_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_numBytesCheck(AlifObject* _o) { return ALIFBYTES_CHECK(_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_numByteArrayCheck(AlifObject* _o) { return ALIFBYTEARRAY_CHECK(_o) ? 1 : 0; }
+	const char* alifRustC_objects_numBytesData(AlifObject* _o) { return ALIFBYTES_AS_STRING(_o); }
+	AlifSizeT alifRustC_objects_numBytesSize(AlifObject* _o) { return ALIFBYTES_GET_SIZE(_o); }
+	const char* alifRustC_objects_numByteArrayData(AlifObject* _o) { return ALIFBYTEARRAY_AS_STRING(_o); }
+	AlifSizeT alifRustC_objects_numByteArraySize(AlifObject* _o) { return ALIFBYTEARRAY_GET_SIZE(_o); }
+	AlifObject* alifRustC_objects_longFromUStr(AlifObject* _o, AlifIntT _base) {
+		return alifLong_fromUStrObject(_o, _base);
+	}
+	AlifObject* alifRustC_objects_longFromBytesRaw(const char* _s, AlifSizeT _n, AlifIntT _base) {
+		return _alifLong_fromBytes(_s, _n, _base);
+	}
+	AlifIntT alifRustC_objects_getBufferSimple(AlifObject* _o, void* _view) {
+		return alifObject_getBuffer(_o, (AlifBuffer*)_view, ALIFBUF_SIMPLE);
+	}
+	void alifRustC_objects_bufferReleaseView(void* _view) { alifBuffer_release((AlifBuffer*)_view); }
+	unsigned long long alifRustC_objects_bufferViewSize(void) { return (unsigned long long)sizeof(AlifBuffer); }
+	void* alifRustC_objects_bufferViewBuf(void* _view) { return ((AlifBuffer*)_view)->buf; }
+	AlifSizeT alifRustC_objects_bufferViewLen(void* _view) { return ((AlifBuffer*)_view)->len; }
+}
