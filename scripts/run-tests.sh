@@ -735,6 +735,8 @@ if [ -f "$GATE_REC" ]; then
 		echo "[$LABEL] gate: الختم ما اتكتبش - شوارد ناقصة أو غير متسقة:$_bad" >&2
 	elif [ "$_sf" -ne 0 ]; then
 		echo "[$LABEL] gate: الختم ما اتكتبش - $_sf فاشلًا في الشوارد" >&2
+	elif [ "${DECLARED:-0}" -ne "$((_dv+_sh))" ]; then
+		echo "[$LABEL] gate: الختم ما اتكتبش - declared=${DECLARED:-0} · divergent+hang=$((_dv+_sh)) (MISMATCH): سطر معلن مش معدود أو معدود مش معلن" >&2
 	elif [ "$((_sp+_sf+_ss+_sc+_sh))" -ne "$_st" ] || [ "$_st" -eq 0 ]; then
 		echo "[$LABEL] gate: الختم ما اتكتبش - مجموع $((_sp+_sf+_ss+_sc+_sh)) من $_st (ناجح $_sp · فاشل $_sf · مقصي $_ss · انهيار $_sc · تعليق $_sh)" >&2
 	else
@@ -761,7 +763,7 @@ if [ -f "$GATE_REC" ]; then
 			echo "divergent=$_dv"
 			echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		} > "$GATE_DIR/.gate-passed" 2>/dev/null \
-			&& echo "[$LABEL] declared=${DECLARED:-0} = divergent $_dv + hang $_sh (الملف = المعدود + التعليق)" \
+			&& { if [ "${DECLARED:-0}" -eq "$((_dv+_sh))" ]; then echo "[$LABEL] declared=${DECLARED:-0} · divergent+hang=$((_dv+_sh)) · MATCH"; else echo "[$LABEL] MISMATCH: declared=${DECLARED:-0} · divergent+hang=$((_dv+_sh))"; fi; } \
 			&& echo "[$LABEL] gate: الختم اتكتب - $shards شارد، $((_sp+_sf+_ss+_sc+_sh)) من $_st (ناجح $_sp · فاشل $_sf · مقصي $_ss · انهيار $_sc · تعليق $_sh) — **رقمين منفصلين: مطابق للمرجع $((_sp-_dv)) · تباعد متعمّد $_dv**"
 	fi
 fi
