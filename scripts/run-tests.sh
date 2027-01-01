@@ -209,7 +209,21 @@ if [ -x build/freezemodule ] || [ -x linuxBuild/build/freezemodule ]; then
 	# كان الفحص نفسه لا الاختبارات. `find -newer -quit` بيقف عند أول أرشيف أحدث،
 	# فالتكلفة في الحالة السليمة أرشيف واحد بدل آلاف. المعنى لم يتغيّر: أرشيف رست
 	# أحدث من أداة التجميد يعني وحدات مجمّدة قديمة تُخبز في الثنائي، فالقياس ممنوع.
-	STALE_A=$(find rust-port -path '*/target/release/*.a' -newer "$FREEZE_BIN" -print -quit 2>/dev/null || true)
+	# الأرشيفات **اللي بتدخل الثنائي** فقط: `rust-port/all` و`rust-port/lexer`
+	# أرشيفهما (`libalif_all.a` / `libalif_lex.a`) مش مذكور في الميكفايل أصلًا،
+	# فمقارنة أداة التجميد بيه بتقارنها بحاجة مش بتُربط بيها. وأي `cargo build`
+	# عابر في `rust-port/all` بيجدّد وقته ⇒ `FATAL: freezemodule أقدم من
+	# libalif_all.a` كل مرة، وأداة التجميد ما بتُعادش بناها (`test -x` في هدف
+	# `frozen`)، فالحالة دائمة والبوابة ما بتشتغلش خالص.
+	# نفس القاعدة مطبَّقة في `rust-archives.sh` و`build-release.sh`: الاسم لازم
+	# يكون في `linuxBuild/Makefile.in`. والوقوف عند أول أرشيف يبقي التكلفة
+	# أرشيفًا واحدًا في الحالة السليمة.
+	STALE_A=""
+	for _a in $(find rust-port -path '*/target/release/*.a' -newer "$FREEZE_BIN" 2>/dev/null); do
+		grep -q -- "$(basename "$_a")" linuxBuild/Makefile.in || continue
+		STALE_A=$_a
+		break
+	done
 	if [ -n "${STALE_A:-}" ]; then
 		echo "FATAL: $FREEZE_BIN أقدم من $STALE_A - أداة التجميد أقدم من أرشيف رست، ووحدات مجمَّدة من كود قديم تُخبز في الثنائي" >&2
 		echo "  شغّل build-release.sh --stage=3 (بيعيد ربطها وحده) أو make freeze_release قبل القياس." >&2
