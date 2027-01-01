@@ -133,6 +133,14 @@ if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-port-symbols.sh ] && [ -f rust-
     rm -f /tmp/port-symbols.$$
 fi
 
+# سجل المنقول تراكمي: اسم غاب عن ported.txt = باب عودة جسم ++C بلا أن يراه أحد.
+if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-txt.sh ]; then
+    if ! sh scripts/check-ported-txt.sh; then
+        echo "[gate] FAIL: ported-txt guard" >&2
+        exit 1
+    fi
+fi
+
 if [ "${SHARD:-0}" = "0" ] && [ -x scripts/check-ported-bodies.sh ]; then
     if ! sh scripts/check-ported-bodies.sh; then
         echo "[gate] FAIL: ported-bodies guard" >&2
