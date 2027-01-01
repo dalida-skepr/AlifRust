@@ -3521,44 +3521,94 @@ static AlifIntT codegen_dict(AlifCompiler* _c, ExprTy _e) {
 
 
 
-static AlifIntT codegen_compare(AlifCompiler* _c, ExprTy _e) {
-	Location loc = LOC(_e);
-	AlifSizeT i{}, n{};
+// رست: جسم `codegen_compare` في rust-port/compiler/src/codegen_compare_chain.rs.
+//
+// الأغلفة هنا لأن `codegen_checkCompare` و`codegen_visitExpr` و`codegen_addOpNoArg`
+// و`codegen_addOpI` و`codegen_addOpJ` و`_alifInstructionSequence_newLabel` و`useLabel`
+// داخليون في وحدة التصريف دي. مفيش فيها قرار: قراءة حقل، أو إصدار أمر، أو حجز/تحرير
+// مقبض تسمية. القرار (فرع السلسلة، الترتيب، مكان التسميتين) في رست.
+extern "C" {
+AlifIntT alifRustCodegen_compare(AlifCompiler*, ExprTy);
 
-	RETURN_IF_ERROR(codegen_checkCompare(_c, _e));
-	VISIT(_c, Expr, _e->V.compare.left);
-	n = ASDL_SEQ_LEN(_e->V.compare.ops) - 1;
-	if (n == 0) {
-		VISIT(_c, Expr, (ExprTy)ASDL_SEQ_GET(_e->V.compare.comparators, 0));
-		ADDOP_COMPARE(_c, loc, ASDL_SEQ_GET(_e->V.compare.ops, 0));
-	}
-	else {
-		NEW_JUMP_TARGET_LABEL(_c, cleanup);
-		for (i = 0; i < n; i++) {
-			VISIT(_c, Expr,
-				(ExprTy)ASDL_SEQ_GET(_e->V.compare.comparators, i));
-			ADDOP_I(_c, loc, SWAP, 2);
-			ADDOP_I(_c, loc, COPY, 2);
-			ADDOP_COMPARE(_c, loc, ASDL_SEQ_GET(_e->V.compare.ops, i));
-			ADDOP_I(_c, loc, COPY, 1);
-			ADDOP(_c, loc, TO_BOOL);
-			ADDOP_JUMP(_c, loc, POP_JUMP_IF_FALSE, cleanup);
-			ADDOP(_c, loc, POP_TOP);
-		}
-		VISIT(_c, Expr, (ExprTy)ASDL_SEQ_GET(_e->V.compare.comparators, n));
-		ADDOP_COMPARE(_c, loc, ASDL_SEQ_GET(_e->V.compare.ops, n));
-		NEW_JUMP_TARGET_LABEL(_c, end);
-		ADDOP_JUMP(_c, _noLocation_, JUMP_NO_INTERRUPT, end);
-
-		USE_LABEL(_c, cleanup);
-		ADDOP_I(_c, loc, SWAP, 2);
-		ADDOP(_c, loc, POP_TOP);
-
-		USE_LABEL(_c, end);
-	}
-	return SUCCESS;
+AlifIntT alifRustC_codegen_cmpCheck(AlifCompiler* _c, ExprTy _e) {
+	return codegen_checkCompare(_c, _e);
 }
 
+ExprTy alifRustC_codegen_cmpLeft(ExprTy _e) {
+	return _e->V.compare.left;
+}
+
+AlifSizeT alifRustC_codegen_cmpOpsLen(ExprTy _e) {
+	return ASDL_SEQ_LEN(_e->V.compare.ops);
+}
+
+AlifIntT alifRustC_codegen_cmpOpAt(ExprTy _e, AlifSizeT _i) {
+	return (AlifIntT)ASDL_SEQ_GET(_e->V.compare.ops, _i);
+}
+
+ExprTy alifRustC_codegen_cmpGet(ExprTy _e, AlifSizeT _i) {
+	return (ExprTy)ASDL_SEQ_GET(_e->V.compare.comparators, _i);
+}
+
+void alifRustC_codegen_chainTable(AlifIntT* _out) {
+	_out[0] = (AlifIntT)SWAP;
+	_out[1] = (AlifIntT)COPY;
+	_out[2] = (AlifIntT)TO_BOOL;
+	_out[3] = (AlifIntT)POP_JUMP_IF_FALSE;
+	_out[4] = (AlifIntT)JUMP_NO_INTERRUPT;
+	_out[5] = (AlifIntT)POP_TOP;
+}
+
+Location* alifRustC_codegen_chainLocOf(ExprTy _e) {
+	return new Location(LOC(_e));
+}
+
+void alifRustC_codegen_chainLocFree(Location* _loc) {
+	delete _loc;
+}
+
+Location* alifRustC_codegen_chainNoLocation() {
+	return new Location(_noLocation_);
+}
+
+AlifIntT alifRustC_codegen_chainVisit(AlifCompiler* _c, ExprTy _e) {
+	return codegen_visitExpr(_c, _e);
+}
+
+AlifIntT alifRustC_codegen_chainAddOp(AlifCompiler* _c, AlifIntT _op, Location* _loc) {
+	return codegen_addOpNoArg(INSTR_SEQUENCE(_c), _op, *_loc);
+}
+
+AlifIntT alifRustC_codegen_chainAddOpI(AlifCompiler* _c, AlifIntT _op, AlifSizeT _arg, Location* _loc) {
+	return codegen_addOpI(INSTR_SEQUENCE(_c), _op, _arg, *_loc);
+}
+
+JumpTargetLabel* alifRustC_codegen_labelNew(AlifCompiler* _c) {
+	JumpTargetLabel label = _alifInstructionSequence_newLabel(INSTR_SEQUENCE(_c));
+	if (!IS_JUMP_TARGET_LABEL(label)) {
+		return nullptr;
+	}
+	return new JumpTargetLabel(label);
+}
+
+void alifRustC_codegen_labelFree(JumpTargetLabel* _l) {
+	delete _l;
+}
+
+AlifIntT alifRustC_codegen_addOpJump(AlifCompiler* _c, Location* _loc, AlifIntT _op,
+	JumpTargetLabel* _l) {
+	return codegen_addOpJ(INSTR_SEQUENCE(_c), *_loc, _op, *_l);
+}
+
+AlifIntT alifRustC_codegen_useLabel(AlifCompiler* _c, JumpTargetLabel* _l) {
+	return _alifInstructionSequence_useLabel(INSTR_SEQUENCE(_c), _l->id);
+}
+}
+
+
+static AlifIntT codegen_compare(AlifCompiler* _c, ExprTy _e) {
+	return alifRustCodegen_compare(_c, _e);
+}
 
 
 
