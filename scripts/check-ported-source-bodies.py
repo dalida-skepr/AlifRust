@@ -96,7 +96,9 @@ def trivial(body):
     stmts = [s for s in stmts if not s.startswith("//")]
     if not stmts:
         return True
-    if len(stmts) == 1 and stmts[0].startswith("return"):
+    # نداء واحد فقط (`return f(...)` أو `f(...)`) = تفويض. `clear_slots_port` مثلًا
+    # جسمه `clear_slots(_type, _self);` بلا `return`، فكان يُحسب جسمًا كاملًا.
+    if len(stmts) == 1 and re.match(r"(return\s+)?[A-Za-z_]\w*\s*\(.*\)$", stmts[0], re.S):
         return True
     # موزّع وقت الترجمة: فرعان كلاهما `return`، وأحدهما محروس بـALIF_RUST_RUNTIME.
     # في بناء رست لا يُصرَّف إلا نداء رست، فالجسم ++C غير موجود في الثنائي.
