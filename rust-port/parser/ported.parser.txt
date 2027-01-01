@@ -27,3 +27,5 @@ alifParserEngine_compExprPair
 alifParserEngine_keyValuePair
 alifParserEngine_keywordOrStarred
 alifParserEngine_augOperator
+alifParserEngine_aliasForStar
+alifParserEngine_mapNamesToIds

@@ -6,6 +6,18 @@
 #include "AlifCore_State.h"
 
 
+// جسور prs-13: عملية واحدة لكل جسر، والقرار في رست.
+extern "C" void* alifRustP_internFromString(const char* s) {
+	return (void*)alifUStr_internFromString(s);
+}
+extern "C" void* alifRustAST_alias(void* a0, void* a1, int a2, int a3, int a4, int a5, void* a6) {
+	return (void*)alifAST_alias((Identifier)a0, (Identifier)a1, a2, a3, a4, a5, (AlifASTMem*)a6);
+}
+extern "C" void* alifRustP_newIdentifierSeq(long long size, void* astMem) {
+	return (void*)alifNew_identifierSeq((AlifSizeT)size, (AlifASTMem*)astMem);
+}
+
+
 void* alifParserEngine_dummyName(AlifParser* p, ...) { // 8
 	return &_alifRuntime_.parser.dummyName;
 }
@@ -65,33 +77,23 @@ AlifIntT alifParserEngine_seqCountDots(ASDLSeq* _seq) { // 138
 	return alifRustParser_seqCountDots((void*)_seq);
 }
 
+// الجسم في رست (`alifRustParser_aliasForStar`). حُذف في prs-13.
+extern "C" void* alifRustParser_aliasForStar(AlifParser*, int, int, int, int, void*);
+
 AliasTy alifParserEngine_aliasForStar(AlifParser* _p,
 	AlifIntT _lineNo, AlifIntT _colOffset, AlifIntT _endLineNo,
 	AlifIntT _endColOffset, AlifASTMem* _astMem) { // 160
 
-	AlifObject* str_ = alifUStr_internFromString("*");
-	if (!str_) return nullptr;
-
-	if (alifASTMem_listAddAlifObj(_p->astMem, str_) < 0) {
-		ALIF_DECREF(str_);
-		return nullptr;
-	}
-	return alifAST_alias(str_, nullptr, _lineNo, _colOffset, _endLineNo, _endColOffset, _astMem);
+	return (AliasTy)alifRustParser_aliasForStar(_p, _lineNo, _colOffset, _endLineNo, _endColOffset, (void*)_astMem);
 }
+
+// الجسم في رست (`alifRustParser_mapNamesToIds`). حُذف في prs-13.
+extern "C" void* alifRustParser_mapNamesToIds(AlifParser*, void*);
 
 ASDLIdentifierSeq* alifParserEngine_mapNamesToIds(AlifParser* _p,
 	ASDLExprSeq* _seq) { // 175
 
-	AlifUSizeT len_ = ASDL_SEQ_LEN(_seq);
-	ASDLIdentifierSeq* newSeq = alifNew_identifierSeq(len_, _p->astMem);
-	if (!newSeq) return nullptr;
-
-	for (AlifUSizeT i = 0; i < len_; i++) {
-		ExprTy a_ = ASDL_SEQ_GET(_seq, i);
-		ASDL_SEQ_SET(newSeq, i, a_->V.name.name);
-	}
-
-	return newSeq;
+	return (ASDLIdentifierSeq*)alifRustParser_mapNamesToIds(_p, (void*)_seq);
 }
 
 // الجسم في رست (`alifRustParser_compExprPair`). حُذف في prs-12.

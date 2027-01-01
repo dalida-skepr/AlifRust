@@ -41,10 +41,14 @@ extern "C" {
     fn alifRustP_seqSetUntyped(seq: *mut c_void, i: i32, v: *mut c_void);
     fn alifRustP_ustrFromFormat2(a: *mut c_void, b: *mut c_void) -> *mut c_void;
     fn alifRustP_internImmortal(s: *mut c_void) -> *mut c_void;
-    fn alifRustP_listAddAlifObj(astMem: *mut c_void, o: *mut c_void) -> i32;
-    fn alifRustAST_nameOf(e: *mut c_void) -> *mut c_void;
     fn alifRustAST_name(a0: *mut c_void, a1: i32, a2: i32, a3: i32, a4: i32,
                         a5: i32, a6: *mut c_void) -> *mut c_void;
+    fn alifRustP_internFromString(s: *const i8) -> *mut c_void;
+    fn alifRustP_newIdentifierSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
+    fn alifRustAST_alias(a0: *mut c_void, a1: *mut c_void, a2: i32, a3: i32, a4: i32,
+                         a5: i32, a6: *mut c_void) -> *mut c_void;
+    fn alifRustP_listAddAlifObj(astMem: *mut c_void, o: *mut c_void) -> i32;
+    fn alifRustAST_nameOf(e: *mut c_void) -> *mut c_void;
     fn alifRustP_seqExtractStarExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void;
     fn alifRustP_seqDeleteStarExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void;
     fn alifRustAST_call(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void,
@@ -593,6 +597,51 @@ pub unsafe extern "C" fn alifRustParser_augOperator(
     }
     (*a).type_ = type_;
     a as *mut c_void
+}
+
+// ---------------------------------------------------------------- aliasForStar / mapNamesToIds
+
+/// `alifParserEngine_aliasForStar` (`ActionHelpers.cpp:160`): مستعار النجمة في
+/// `من "وحدة" استورد *`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_aliasForStar(
+    p: *mut AlifParser,
+    lineNo: i32,
+    colOffset: i32,
+    endLineNo: i32,
+    endColOffset: i32,
+    astMem: *mut c_void,
+) -> *mut c_void {
+    let s = alifRustP_internFromString(b"*\x00".as_ptr() as *const i8);
+    if s.is_null() {
+        return core::ptr::null_mut();
+    }
+    if alifRustP_listAddAlifObj((*p).astMem, s) < 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustAST_alias(s, core::ptr::null_mut(), lineNo, colOffset, endLineNo, endColOffset, astMem)
+}
+
+/// `alifParserEngine_mapNamesToIds` (`ActionHelpers.cpp:175`): تحويل تسلسل تعبيرات
+/// أسماء إلى تسلسل معرّفات (أسماء الاستيراد).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_mapNamesToIds(
+    p: *mut AlifParser,
+    seq: *mut c_void,
+) -> *mut c_void {
+    let len = (*(seq as *const AsdlExprSeq)).size;
+    let newSeq = alifRustP_newIdentifierSeq(len, (*p).astMem);
+    if newSeq.is_null() {
+        return core::ptr::null_mut();
+    }
+    let dst = (*(newSeq as *mut AsdlExprSeq)).elements;
+    let src = (*(seq as *const AsdlExprSeq)).elements;
+    let mut i = 0i64;
+    while i < len {
+        *dst.add(i as usize) = alifRustAST_nameOf(*src.add(i as usize));
+        i += 1;
+    }
+    newSeq
 }
 
 // ---------------------------------------------------------------- joinNamesWithDot
