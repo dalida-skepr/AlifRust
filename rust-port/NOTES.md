@@ -4343,9 +4343,9 @@ and the generated Makefile. Read the workflow before believing a Makefile commen
 
 ### بوابة رموز المكتبات الثابتة
 
-- `scripts/check-staticlib-symbols.sh`: يجمع كل رمز `alifRust*` تحتاجه كائنات
-  البناء (في `linuxBuild/build/obj` وفي `rust-port`) ثم يتحقق أن كائنًا أو
-  مكتبة ثابتة تعرّفه، ويفشل مسمّيًا الناقص.
+- `scripts/check-link-symbols.sh`: يقارن كل رمز تطلبه كائنات البناء (في
+  `linuxBuild/build/obj` وفي `rust-port`) بما يعرّفه كائن أو مكتبة ثابتة، ويفشل
+  مسمّيًا الناقص. يغطّي `alifRust*` وغيره، وموصول في `build-release.sh`.
 - السبب: cargo يعتبر الحزمة حديثة أحيانًا بينما `libalif_*.a` أقدم من المصدر بعد
   دمج، فيظهر العطل كـ«undefined reference to alifRust...» من داخل الرابط بعد
   دقائق من البناء. الفحص يقرأ الرموز فعليًا بدل الاعتماد على بصمة cargo.

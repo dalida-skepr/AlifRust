@@ -159,8 +159,10 @@ before a measurement remains a cheap extra guard.
 - If the numbers look 5-6x slower than they should: check `nm build/obj/Alif/Alif.o | grep mcount` (stale profiling objects left in the tree).
 - Stale Rust staticlib: cargo can consider a crate fresh while `target/release/lib*.a` predates the merged
   source, and the link then fails with undefined references to symbols that are plainly in the `.rs` file.
-  `scripts/check-rust-staticlibs.sh` nm's the string crate for every symbol its C++ callers declare and names
-  what is missing; run it after any merge that touches a crate, before believing a link error.
+  `scripts/check-link-symbols.sh` compares what the objects request against what the objects and archives
+  define, over the whole build rather than one crate, and `scripts/check-link-closure.sh` checks the same
+  closure per link target; both run inside `build-release.sh`, so a stale archive is caught without anyone
+  having to remember to look.
 - CLI path: `USE_RUST_CLI=1` makes the entry point in `source/Alif/alif.cpp` dispatch to the `alif-cli` crate
   (`rust-port/cli`), and `ALIF_CPP_CLI=1` selects the C++ entry, which stays compiled in the same object. Run
   `rust-port/build.sh` for the crate and its bridges, and `rust-port/cli/check.sh` for the gate. Remove
@@ -1795,7 +1797,7 @@ Three times in one day a real problem surfaced only because the Windows link ref
 
 ## `--allow-multiple-definition` يختار واحدًا بهدوء، فلا تُصدِّق رابطًا صامتًا
 
-جسران بنفس الاسم وتوقيعين مختلفين يمرّان في ربط لينكس بلا خطأ: الرابط يأخذ واحدًا ويترك الآخر. النتيجة دلالة لين كاملة تُقرأ غلط (مؤشر استثناء يُقرأ كـ«نوع» ⇒ `ValueError` بدل `OverflowError`). القاعدة: **افحص التوقيعات لا الأسماء** — `scripts/check-bridge-signatures.sh` يفشل لو حمل اسم واحد توقيعين، ويسمّي الملفين. ولا تشيل `--allow-multiple-definition`؛ هو آلية `*_switch.o`، وشيله يعطي `multiple definition of main`.
+جسران بنفس الاسم وتوقيعين مختلفين يمرّان في ربط لينكس بلا خطأ: الرابط يأخذ واحدًا ويترك الآخر. النتيجة دلالة لين كاملة تُقرأ غلط (مؤشر استثناء يُقرأ كـ«نوع» ⇒ `ValueError` بدل `OverflowError`). القاعدة: **افحص التوقيعات لا الأسماء** — `scripts/check-bridge-signatures.py` يفشل لو حمل اسم واحد توقيعين، ويسمّي الملفين. ولا تشيل `--allow-multiple-definition`؛ هو آلية `*_switch.o`، وشيله يعطي `multiple definition of main`.
 
 ## A failing report prints the first differing position, not only the verdict
 
