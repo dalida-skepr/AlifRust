@@ -12,6 +12,11 @@
 
 
 
+extern "C" AlifIntT alifRustRun_ioBuffering(void*, AlifIntT, AlifIntT*, AlifIntT*);
+
+extern "C" AlifIntT alifRustRun_ioDecodeMode(const char*, AlifIntT, const char*,
+	const char*, const char*, AlifIntT*, char*, AlifIntT);
+
 static AlifObject* _io_openImpl(AlifObject* _module, AlifObject* _file, const char* _mode,
 	AlifIntT _buffering, const char* _encoding, const char* _errors,
 	const char* _newline, AlifIntT _closefd, AlifObject* _opener) { // 199
@@ -44,110 +49,15 @@ static AlifObject* _io_openImpl(AlifObject* _module, AlifObject* _file, const ch
 		goto error;
 	}
 
-	/* Decode mode */
-	//* alif  //* todo
-	for (i = 0; i < strlen(_mode); i++) {
-		unsigned char c = (unsigned char)_mode[i];
-		if (c == 216 or c == 217) {
-			continue;
-		}
-
-		switch (c) {
-		case 172: // 'ج' جديد
-			creating = 1;
-			break;
-		case 'x':
-			creating = 1;
-			break;
-		case 130: // 'ق' قراءة
-			reading = 1;
-			break;
-		case 'r':
-			reading = 1;
-			break;
-		case 131: // 'ك' كتابة
-			writing = 1;
-			break;
-		case 'w':
-			writing = 1;
-			break;
-		case 182: // 'ض' إضافة
-			appending = 1;
-			break;
-		case 'a':
-			appending = 1;
-			break;
-		case '+':
-			updating = 1;
-			break;
-		case 't':
-			text = 1;
-			break;
-		case 171: // 'ث' ثنائي
-			binary = 1;
-			break;
-		case 'b':
-			binary = 1;
-			break;
-		default:
-			goto invalid_mode;
-		}
-
-		/* c must not be duplicated */
-		if (strchr(_mode + i + 1, c)) {
-invalid_mode:
-			alifErr_format(_alifExcValueError_, "مُدخل غير صحيح: '%s'", _mode);
+	/* فكّ النمط والتحقق من الوسائط: المنطق كله في رست. */
+	{
+		AlifIntT flags[7] = {0, 0, 0, 0, 0, 0, 0};
+		if (alifRustRun_ioDecodeMode(_mode, _buffering, _encoding, _errors, _newline,
+				flags, rawmode, (AlifIntT)sizeof(rawmode)) < 0) {
 			goto error;
 		}
-	}
-	//* alif
-
-	m = rawmode;
-	if (creating)  *(m++) = 'x';
-	if (reading)   *(m++) = 'r';
-	if (writing)   *(m++) = 'w';
-	if (appending) *(m++) = 'a';
-	if (updating)  *(m++) = '+';
-	*m = '\0';
-
-	/* Parameters validation */
-	if (text and binary) {
-		alifErr_setString(_alifExcValueError_,
-			"can't have text and binary mode at once");
-		goto error;
-	}
-
-	if (creating + reading + writing + appending > 1) {
-		alifErr_setString(_alifExcValueError_,
-			"يجب أن يمتلك واحد فقط من هذه الخيارات جديد/قراءة/كتابة/إضافة");
-		goto error;
-	}
-
-	if (binary and _encoding != nullptr) {
-		alifErr_setString(_alifExcValueError_,
-			"binary mode doesn't take an encoding argument");
-		goto error;
-	}
-
-	if (binary and _errors != nullptr) {
-		alifErr_setString(_alifExcValueError_,
-			"binary mode doesn't take an errors argument");
-		goto error;
-	}
-
-	if (binary and _newline != nullptr) {
-		alifErr_setString(_alifExcValueError_,
-			"binary mode doesn't take a newline argument");
-		goto error;
-	}
-
-	if (binary and _buffering == 1) {
-		//if (alifErr_warnEx(_alifExcRuntimeWarning_,
-		//	"line buffering (buffering=1) isn't supported in "
-		//	"binary mode, the default buffer size will be used",
-		//	1) < 0) {
-		//	goto error;
-		//}
+		creating = flags[0]; reading = flags[1]; writing = flags[2];
+		appending = flags[3]; updating = flags[4]; text = flags[5]; binary = flags[6];
 	}
 
 	/* Create the Raw file stream */
@@ -177,38 +87,15 @@ invalid_mode:
 	if (modeobj == nullptr)
 		goto error;
 
-	/* buffering */
-	if (_buffering < 0) {
-		AlifObject* res = alifObject_callMethodNoArgs(raw, &ALIF_ID(_isAttyOpenOnly));
-		if (res == nullptr)
+	/* سياسة التخزين: المنطق كله في رست. */
+	{
+		AlifIntT newBuffering = _buffering;
+		AlifIntT newLineBuffering = 0;
+		if (alifRustRun_ioBuffering(raw, _buffering, &newBuffering, &newLineBuffering) < 0) {
 			goto error;
-		isatty = alifObject_isTrue(res);
-		ALIF_DECREF(res);
-		if (isatty < 0)
-			goto error;
-	}
-
-	if (_buffering == 1 or isatty) {
-		_buffering = -1;
-		lineBuffering = 1;
-	}
-	else
-		lineBuffering = 0;
-
-	if (_buffering < 0) {
-		AlifObject* blkSizeObj{};
-		blkSizeObj = alifObject_getAttr(raw, &ALIF_ID(_blksize));
-		if (blkSizeObj == nullptr)
-			goto error;
-		_buffering = alifLong_asLong(blkSizeObj);
-		ALIF_DECREF(blkSizeObj);
-		if (_buffering == -1 and alifErr_occurred())
-			goto error;
-	}
-	if (_buffering < 0) {
-		alifErr_setString(_alifExcValueError_,
-			"invalid buffering size");
-		goto error;
+		}
+		_buffering = newBuffering;
+		lineBuffering = newLineBuffering;
 	}
 
 	/* if not buffering, returns the raw file object */
@@ -350,71 +237,94 @@ do {                                                                     \
 
 
 
-static AlifIntT iomodule_exec(AlifObject* m) { // 650
-	AlifIOState* state = get_ioState(m);
+// ===== نقل iomodule_exec =====
+// الأصناف وأوصافها تبقى في ++C (تخطيطات)، ورست يقرر أي صنف يُسجَّل وبأي أساس
+// وبأي ترتيب عبر الفهارس. `ADD_TYPE` نفسها تبقى هنا لأنها تلمس حالة الوحدة.
+extern "C" {
+	void* alifRustC_ioState(void* _m) { return (void*)get_ioState((AlifObject*)_m); }
 
-	/* DEFAULT_BUFFER_SIZE */
-	if (ALIFMODULE_ADDINTMACRO(m, DEFAULT_BUFFER_SIZE, DEFAULT_BUFFER_SIZE) < 0)
-		return -1;
-
-	state->unsupportedOperation = alifObject_callFunction(
-		(AlifObject*)&_alifTypeType_, "s(OO){}",
-		"UnsupportedOperation", _alifExcOSError_, _alifExcValueError_);
-	if (state->unsupportedOperation == nullptr)
-		return -1;
-	if (alifModule_addObjectRef(m, "UnsupportedOperation",
-		state->unsupportedOperation) < 0) {
-		return -1;
+	AlifObject** alifRustC_ioSlot(void* _st, int32_t _which) {
+		AlifIOState* st = (AlifIOState*)_st;
+		switch (_which) {
+			case 0: return (AlifObject**)&st->alifIncrementalNewlineDecoderType;
+			case 1: return (AlifObject**)&st->alifIOBaseType;
+			case 2: return (AlifObject**)&st->alifTextIOBaseType;
+			case 3: return (AlifObject**)&st->alifBufferedIOBaseType;
+			case 4: return (AlifObject**)&st->alifRawIOBaseType;
+			case 5: return (AlifObject**)&st->alifBufferedWriterType;
+			case 6: return (AlifObject**)&st->alifBufferedReaderType;
+			case 7: return (AlifObject**)&st->alifBufferedRandomType;
+			case 8: return (AlifObject**)&st->alifFileIOType;
+			case 9: return (AlifObject**)&st->alifTextIOWrapperType;
+		}
+		return nullptr;
 	}
 
-	/* BlockingIOError, for compatibility */
-	if (alifModule_addObjectRef(m, "BlockingIOError",
-		(AlifObject*)_alifExcBlockingIOError_) < 0) {
-		return -1;
+	AlifTypeSpec* alifRustC_ioSpec(int32_t _which) {
+		switch (_which) {
+			case 0: return &_nlDecoderSpec_;
+			case 1: return &_ioBaseSpec_;
+			case 2: return &_textIOBaseSpec_;
+			case 3: return &_bufferedIOBaseSpec_;
+			case 4: return &_rawIOBaseSpec_;
+			case 5: return &_bufferedWriterSpec_;
+			case 6: return &_bufferedReaderSpec_;
+			case 7: return &_bufferedRandomSpec_;
+			case 8: return &_fileIOSpec_;
+			case 9: return &_textIOWrapperSpec_;
+		}
+		return nullptr;
 	}
 
-	// Base classes
-	ADD_TYPE(m, state->alifIncrementalNewlineDecoderType, &_nlDecoderSpec_, nullptr);
-	//ADD_TYPE(m, state->alifBytesIOBufferType, &_bytesIOBufSpec_, nullptr);
-	ADD_TYPE(m, state->alifIOBaseType, &_ioBaseSpec_, nullptr);
+	AlifIntT alifRustC_ioAddType(void* _m, int32_t _slot, int32_t _spec, int32_t _baseSlot) {
+		AlifIOState* st = (AlifIOState*)alifRustC_ioState(_m);
+		AlifObject** slot = alifRustC_ioSlot((void*)st, _slot);
+		AlifTypeSpec* spec = alifRustC_ioSpec(_spec);
+		AlifObject* base = nullptr;
+		if (_baseSlot >= 0) {
+			AlifObject** b = alifRustC_ioSlot((void*)st, _baseSlot);
+			if (b == nullptr) { return -1; }
+			base = *b;
+		}
+		if (slot == nullptr || spec == nullptr) { return -1; }
+		AlifObject* type = alifType_fromModuleAndSpec((AlifObject*)_m, spec, base);
+		if (type == nullptr) { return -1; }
+		*slot = type;
+		// الأصل يستخدم `alifModule_addType` لا `addObjectRef`: هي التي تضبط اسم
+		// الصنف بالنسبة للوحدة. استخدام `addObjectRef` كان يترك الأصناف بلا
+		// تسجيل صحيح فينكسر `init_sysStreams` عند الإقلاع.
+		if (alifModule_addType((AlifObject*)_m, (AlifTypeObject*)type) < 0) { return -1; }
+		return 0;
+	}
 
-	// alifIOBaseType subclasses
-	ADD_TYPE(m, state->alifTextIOBaseType, &_textIOBaseSpec_,
-		state->alifIOBaseType);
-	ADD_TYPE(m, state->alifBufferedIOBaseType, &_bufferedIOBaseSpec_,
-		state->alifIOBaseType);
-	ADD_TYPE(m, state->alifRawIOBaseType, &_rawIOBaseSpec_,
-		state->alifIOBaseType);
-
-	// alifBufferedIOBaseType(alifIOBaseType) subclasses
-	//ADD_TYPE(m, state->alifBytesIOType, &_bytesIOSpec_, state->alifBufferedIOBaseType);
-	ADD_TYPE(m, state->alifBufferedWriterType, &_bufferedWriterSpec_,
-		state->alifBufferedIOBaseType);
-	ADD_TYPE(m, state->alifBufferedReaderType, &_bufferedReaderSpec_,
-		state->alifBufferedIOBaseType);
-	//ADD_TYPE(m, state->alifBufferedRWPairType, &_bufferedRWPairSpec_,
-	//	state->alifBufferedIOBaseType);
-	ADD_TYPE(m, state->alifBufferedRandomType, &_bufferedRandomSpec_,
-		state->alifBufferedIOBaseType);
-
-	// alifRawIOBaseType(alifIOBaseType) subclasses
-	ADD_TYPE(m, state->alifFileIOType, &_fileIOSpec_, state->alifRawIOBaseType);
-
-#ifdef HAVE_WINDOWS_CONSOLE_IO
-	ADD_TYPE(m, state->alifWindowsConsoleIOType, &_winConsoleIOSpec_,
-		state->alifRawIOBaseType);
-#endif
-
-	// alifTextIOBaseType(alifIOBaseType) subclasses
-	//ADD_TYPE(m, state->alifStringIOType, &_stringIOSpec_, state->alifTextIOBaseType);
-	ADD_TYPE(m, state->alifTextIOWrapperType, &_textIOWrapperSpec_,
-		state->alifTextIOBaseType);
-
-#undef ADD_TYPE
-	return 0;
+	AlifIntT alifRustC_ioAddIntMacro(void* _m, const char* _name, AlifIntT _v) {
+		return ALIFMODULE_ADDINTMACRO((AlifObject*)_m, _name, _v);
+	}
+	AlifIntT alifRustC_ioAddObjectRef(void* _m, const char* _name, void* _o) {
+		return alifModule_addObjectRef((AlifObject*)_m, _name, (AlifObject*)_o);
+	}
+	void* alifRustC_ioNewUnsupported(void) {
+		return (void*)alifObject_callFunction((AlifObject*)&_alifTypeType_, "s(OO){}",
+			"UnsupportedOperation", _alifExcOSError_, _alifExcValueError_);
+	}
+	void* alifRustC_ioBlockingIOError(void) { return (void*)_alifExcBlockingIOError_; }
+	void* alifRustC_ioSetUnsupported(void* _st, void* _o) {
+		((AlifIOState*)_st)->unsupportedOperation = (AlifObject*)_o;
+		return _o;
+	}
+	void* alifRustC_ioGetUnsupported(void* _st) { return (void*)((AlifIOState*)_st)->unsupportedOperation; }
+	void* alifRustC_ioValueError(void) { return (void*)_alifExcValueError_; }
+	void* alifRustC_ioIsAttyId(void) { return (void*)&ALIF_ID(_isAttyOpenOnly); }
+	void* alifRustC_ioBlksizeId(void) { return (void*)&ALIF_ID(_blksize); }
+	void* alifRustC_ioGetAttr(void* _o, void* _name) { return (void*)alifObject_getAttr((AlifObject*)_o, (AlifObject*)_name); }
 }
 
+extern "C" AlifIntT alifRustRun_ioModuleExec(void*);
 
+static AlifIntT iomodule_exec(AlifObject* m) { // 650
+	/* المنطق كله في `alifRustRun_ioModuleExec`؛ الجسم ++C محذوف لا متروك في #else. */
+	return (AlifIntT)alifRustRun_ioModuleExec((void*)m);
+}
 
 static AlifModuleDefSlot _ioModuleSlots_[] = { // 717
 	{ALIF_MOD_EXEC, (void*)iomodule_exec},

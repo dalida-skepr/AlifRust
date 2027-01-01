@@ -43,3 +43,5 @@ safe_power
 swaptimize
 unary_not
 remove_importLibFrames
+create_builtin
+import_findExtension

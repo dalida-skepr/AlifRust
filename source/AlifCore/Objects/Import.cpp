@@ -1063,66 +1063,48 @@ static AlifIntT is_builtin(AlifObject* _name) { // 2254
 }
 
 
+extern "C" void* alifRustRun_createBuiltin(void*, void*, void*);
+
 static AlifObject* create_builtin(AlifThread* _thread,
 	AlifObject* _name, AlifObject* _spec) { // 2270
-	AlifExtModuleLoaderInfo info{};
-	InitTable* found = nullptr; //* alif
-	AlifModInitFunction p0{}; //* alif
-
-
-	if (_alifExtModule_loaderInfoInitForBuiltin(&info, _name) < 0) {
-		return nullptr;
-	}
-
-	ExtensionsCacheValue* cached = nullptr;
-	AlifObject* mod = import_findExtension(_thread, &info, &cached);
-	if (mod != nullptr) {
-		goto finally;
-	}
-	else if (_alifErr_occurred(_thread)) {
-		goto finally;
-	}
-
-	if (cached != nullptr) {
-		_extensions_cacheDelete(info.path, info.name);
-	}
-
-
-	for (InitTable* p = INITTABLE; p->name != nullptr; p++) {
-		//if (_alifUStr_equalToASCIIString(info.name, p->name)) {
-		if (alifUStr_equalToUTF8(info.name, p->name)) { //* alif
-			found = p;
-		}
-	}
-	if (found == nullptr) {
-		// not found
-		mod = ALIF_NEWREF(ALIF_NONE);
-		goto finally;
-	}
-
-	p0 = (AlifModInitFunction)found->initFunc;
-	if (p0 == nullptr) {
-		mod = import_addModule(_thread, info.name);
-		goto finally;
-	}
-
-	//_alifEval_enableGILTransient(_thread);
-
-	/* Now load it. */
-	mod = import_runExtension(
-		_thread, p0, &info, _spec, get_modulesDict(_thread, true));
-
-	//if (_alifImport_checkGILForModule(mod, info.name) < 0) {
-	//	ALIF_CLEAR(mod);
-	//	goto finally;
-	//}
-
-	finally:
-	_alifExtModule_loaderInfoClear(&info);
-	return mod;
+	/* المنطق كله في `alifRustRun_createBuiltin`؛ الجسم ++C محذوف لا متروك في #else. */
+	return (AlifObject*)alifRustRun_createBuiltin((void*)_thread, (void*)_name, (void*)_spec);
 }
 
 
+
+// ===== نقل create_builtin =====
+// الوصول إلى جدول `INITTABLE` وبنية معلومات المحمّل يبقى هنا: التخطيطات في ++C،
+// والجدول يُسأل بالفهرس لا يُنسخ (القاعدة ٢١).
+extern "C" {
+	void* alifRustC_impInfoNew(void) {
+		return new AlifExtModuleLoaderInfo{};
+	}
+	void alifRustC_impInfoFree(void* _info) {
+		_alifExtModule_loaderInfoClear((AlifExtModuleLoaderInfo*)_info);
+		delete (AlifExtModuleLoaderInfo*)_info;
+	}
+	AlifIntT alifRustC_impInfoInitForBuiltin(void* _info, void* _name) {
+		return _alifExtModule_loaderInfoInitForBuiltin((AlifExtModuleLoaderInfo*)_info, (AlifObject*)_name);
+	}
+	void* alifRustC_impInfoName(void* _info) { return (void*)((AlifExtModuleLoaderInfo*)_info)->name; }
+	void* alifRustC_impInfoPath(void* _info) { return (void*)((AlifExtModuleLoaderInfo*)_info)->path; }
+	AlifIntT alifRustC_impErrOccurred(void* _t) { return _alifErr_occurred((AlifThread*)_t) != nullptr ? 1 : 0; }
+	void alifRustC_impCacheDelete(void* _path, void* _name) {
+		_extensions_cacheDelete((AlifObject*)_path, (AlifObject*)_name);
+	}
+	AlifSizeT alifRustC_impInitTableCount(void) {
+		AlifSizeT n = 0;
+		for (InitTable* p = INITTABLE; p->name != nullptr; p++) { n++; }
+		return n;
+	}
+	const char* alifRustC_impInitTableName(AlifSizeT _i) { return INITTABLE[_i].name; }
+	void* alifRustC_impInitTableInitFunc(AlifSizeT _i) { return (void*)INITTABLE[_i].initFunc; }
+	void* alifRustC_impRunExtension(void* _t, void* _p0, void* _info, void* _spec, void* _modules) {
+		return (void*)import_runExtension((AlifThread*)_t, (AlifModInitFunction)_p0,
+			(AlifExtModuleLoaderInfo*)_info, (AlifObject*)_spec, (AlifObject*)_modules);
+	}
+}
 
 static AlifIntT initBuildin_modulesTable() { // 2419
 

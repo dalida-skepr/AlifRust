@@ -628,3 +628,220 @@ pub unsafe extern "C" fn alifRustText_readlineImpl(self_: P, size: i64) -> P {
     }
     alifRustText_readline(self_, size)
 }
+
+// ===== `iomodule_exec` =====
+// القرار كله هنا: أي صنف يُسجَّل، بأي وصف، وبأي أساس، وبأي ترتيب. الأوصاف نفسها
+// تبقى في ++C لأنها تخطيطات كائنات، وتوصل بالفهرس عبر جسور في `_IOModule.cpp`.
+extern "C" {
+    fn alifRustC_ioState(m: P) -> P;
+    fn alifRustC_ioAddType(m: P, slot: c_int, spec: c_int, baseSlot: c_int) -> c_int;
+    fn alifRustC_ioAddIntMacro(m: P, name: *const i8, v: c_int) -> c_int;
+    fn alifRustC_ioAddObjectRef(m: P, name: *const i8, o: P) -> c_int;
+    fn alifRustC_ioNewUnsupported() -> P;
+    fn alifRustC_ioBlockingIOError() -> P;
+    fn alifRustC_ioSetUnsupported(st: P, o: P) -> P;
+}
+
+/// `(الخانة، الوصف، خانة الأساس)` — الأساس `-1` يعني `عدم`.
+/// الترتيب مهم: كل صنف يحتاج أساسه مسجَّلًا قبله.
+const IO_TYPES: [(c_int, c_int, c_int); 10] = [
+    (0, 0, -1), // مفكّك السطور التزايدي
+    (1, 1, -1), // IOBase
+    (2, 2, 1),  // TextIOBase ← IOBase
+    (3, 3, 1),  // BufferedIOBase ← IOBase
+    (4, 4, 1),  // RawIOBase ← IOBase
+    (5, 5, 3),  // BufferedWriter ← BufferedIOBase
+    (6, 6, 3),  // BufferedReader ← BufferedIOBase
+    (7, 7, 3),  // BufferedRandom ← BufferedIOBase
+    (8, 8, 4),  // FileIO ← RawIOBase
+    (9, 9, 2),  // TextIOWrapper ← TextIOBase
+];
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_ioModuleExec(m: P) -> c_int {
+    let st = alifRustC_ioState(m);
+    if st.is_null() {
+        return -1;
+    }
+    if alifRustC_ioAddIntMacro(m, c"DEFAULT_BUFFER_SIZE".as_ptr(), 8 * 1024) < 0 {
+        return -1;
+    }
+    let unsupported = alifRustC_ioNewUnsupported();
+    if unsupported.is_null() {
+        return -1;
+    }
+    alifRustC_ioSetUnsupported(st, unsupported);
+    if alifRustC_ioAddObjectRef(m, c"UnsupportedOperation".as_ptr(), unsupported) < 0 {
+        return -1;
+    }
+    // للتوافق: نفس صنف الاستثناء المدمج.
+    if alifRustC_ioAddObjectRef(m, c"BlockingIOError".as_ptr(), alifRustC_ioBlockingIOError()) < 0 {
+        return -1;
+    }
+    for (slot, spec, base) in IO_TYPES {
+        if alifRustC_ioAddType(m, slot, spec, base) < 0 {
+            return -1;
+        }
+    }
+    0
+}
+
+// ===== فكّ نمط الفتح والتحقق من الوسائط (`_io_openImpl`، الجزء الأول) =====
+extern "C" {
+    fn alifRustC_ioValueError() -> P;
+    fn alifRustC_errSetString(exc: P, message: *const i8);
+}
+
+unsafe fn value_error(msg: &str) {
+    let c = std::ffi::CString::new(msg).unwrap();
+    alifRustC_errSetString(alifRustC_ioValueError(), c.as_ptr());
+}
+
+/// يفكّ `mode` إلى أعلام، ويبني النمط المطبَّع في `rawmode`، ويتحقق من الوسائط.
+/// الأعلام: `[creating, reading, writing, appending, updating, text, binary]`.
+/// يرجع 0 عند النجاح، و-1 مع استثناء مرفوع.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_ioDecodeMode(
+    mode: *const i8,
+    buffering: c_int,
+    encoding: *const i8,
+    errors: *const i8,
+    newline: *const i8,
+    out: *mut c_int,
+    rawmode: *mut i8,
+    rawcap: c_int,
+) -> c_int {
+    if mode.is_null() || out.is_null() || rawmode.is_null() || rawcap < 6 {
+        return -1;
+    }
+    let bytes = std::ffi::CStr::from_ptr(mode).to_bytes();
+    let mut flags = [0 as c_int; 7];
+    for (i, &c) in bytes.iter().enumerate() {
+        // محارف الاستمرار في الترميز لا تعني شيئًا في النمط.
+        if c == 216 || c == 217 {
+            continue;
+        }
+        let slot = match c {
+            172 | b'x' => 0, // جديد
+            130 | b'r' => 1, // قراءة
+            131 | b'w' => 2, // كتابة
+            182 | b'a' => 3, // إضافة
+            b'+' => 4,
+            b't' => 5,
+            171 | b'b' => 6, // ثنائي
+            _ => {
+                value_error(&format!("مُدخل غير صحيح: '{}'", std::ffi::CStr::from_ptr(mode).to_string_lossy()));
+                return -1;
+            }
+        };
+        // لا يُسمح بتكرار المحرف نفسه في النمط.
+        if bytes[i + 1..].contains(&c) {
+            value_error(&format!("مُدخل غير صحيح: '{}'", std::ffi::CStr::from_ptr(mode).to_string_lossy()));
+            return -1;
+        }
+        flags[slot] = 1;
+    }
+
+    // النمط المطبَّع: ترتيب ثابت كما في الأصل.
+    let mut at = 0usize;
+    for (flag, ch) in [(0usize, b'x'), (1, b'r'), (2, b'w'), (3, b'a'), (4, b'+')] {
+        if flags[flag] != 0 {
+            *rawmode.add(at) = ch as i8;
+            at += 1;
+        }
+    }
+    *rawmode.add(at) = 0;
+
+    let text = flags[5];
+    let binary = flags[6];
+    if text != 0 && binary != 0 {
+        value_error("can't have text and binary mode at once");
+        return -1;
+    }
+    if flags[0] + flags[1] + flags[2] + flags[3] > 1 {
+        value_error("يجب أن يمتلك واحد فقط من هذه الخيارات جديد/قراءة/كتابة/إضافة");
+        return -1;
+    }
+    if binary != 0 && !encoding.is_null() {
+        value_error("binary mode doesn't take an encoding argument");
+        return -1;
+    }
+    if binary != 0 && !errors.is_null() {
+        value_error("binary mode doesn't take an errors argument");
+        return -1;
+    }
+    if binary != 0 && !newline.is_null() {
+        value_error("binary mode doesn't take a newline argument");
+        return -1;
+    }
+    let _ = buffering;
+    for i in 0..7 {
+        *out.add(i) = flags[i];
+    }
+    0
+}
+
+// ===== سياسة التخزين في `_io_openImpl` =====
+extern "C" {
+    fn alifRustC_ioIsAttyId() -> P;
+    fn alifRustC_ioBlksizeId() -> P;
+    fn alifRustC_ioGetAttr(o: P, name: P) -> P;
+    fn alifRustC_ioIsTrue(o: P) -> c_int;
+    fn alifRustC_callMethodNoArgs(o: P, name: P) -> P;
+    fn alifRustC_longAsLongAndOverflow(o: P, overflow: *mut c_int) -> i64;
+    fn alifRustC_errOccurred() -> P;
+    fn alifRustC_decref(o: P);
+}
+
+/// يقرر حجم التخزين الفعلي ونمط السطر. يرجع 0 عند النجاح، و-1 مع استثناء.
+/// `buffering < 0` يعني «افحص isatty»، و`1` يعني تخزين أسطر، و`0` بلا تخزين.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_ioBuffering(
+    raw: P,
+    buffering_in: c_int,
+    out_buffering: *mut c_int,
+    out_line: *mut c_int,
+) -> c_int {
+    if raw.is_null() || out_buffering.is_null() || out_line.is_null() {
+        return -1;
+    }
+    let mut buffering = buffering_in;
+    let mut isatty: c_int = 0;
+    if buffering < 0 {
+        let res = alifRustC_callMethodNoArgs(raw, alifRustC_ioIsAttyId());
+        if res.is_null() {
+            return -1;
+        }
+        isatty = alifRustC_ioIsTrue(res);
+        alifRustC_decref(res);
+        if isatty < 0 {
+            return -1;
+        }
+    }
+
+    let mut line_buffering: c_int = 0;
+    if buffering == 1 || isatty != 0 {
+        buffering = -1;
+        line_buffering = 1;
+    }
+
+    if buffering < 0 {
+        let blk = alifRustC_ioGetAttr(raw, alifRustC_ioBlksizeId());
+        if blk.is_null() {
+            return -1;
+        }
+        let mut overflow: c_int = 0;
+        buffering = alifRustC_longAsLongAndOverflow(blk, &mut overflow) as c_int;
+        alifRustC_decref(blk);
+        if buffering == -1 && !alifRustC_errOccurred().is_null() {
+            return -1;
+        }
+    }
+    if buffering < 0 {
+        value_error("invalid buffering size");
+        return -1;
+    }
+    *out_buffering = buffering;
+    *out_line = line_buffering;
+    0
+}

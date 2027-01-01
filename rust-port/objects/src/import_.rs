@@ -208,3 +208,63 @@ extern "C" {
     fn alifRustErr_setRaisedException(thread: P, exc: P);
     fn alifRustException_getTraceback(exc: P) -> P;
 }
+
+/// `create_builtin(tstate, name, spec)` — يبحث الوحدة في كاش الامتدادات، ثم في
+/// جدول `INITTABLE`، ثم يحمّلها. `finally` في الأصل يصير تنظيفًا واحدًا هنا.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustRun_createBuiltin(thread: P, name: P, spec: P) -> P {
+    let info = alifRustC_impInfoNew();
+    if info.is_null() {
+        return core::ptr::null_mut();
+    }
+    if alifRustC_impInfoInitForBuiltin(info, name) < 0 {
+        alifRustC_impInfoFree(info);
+        return core::ptr::null_mut();
+    }
+    let mut cached: P = core::ptr::null_mut();
+    let mut mod_: P = alifRustRun_importFindExtension(thread, info, &mut cached as *mut P as P);
+    if mod_.is_null() && alifRustC_impErrOccurred(thread) == 0 {
+        if !cached.is_null() {
+            alifRustC_impCacheDelete(alifRustC_impInfoPath(info), alifRustC_impInfoName(info));
+        }
+        let mut found: isize = -1;
+        let count = alifRustC_impInitTableCount();
+        let mut i: isize = 0;
+        while i < count {
+            let entry = alifRustC_impInitTableName(i);
+            if !entry.is_null() && alifRustC_impUStrEqUtf8(alifRustC_impInfoName(info), entry) != 0 {
+                found = i;
+            }
+            i += 1;
+        }
+        if found < 0 {
+            // غير موجود: الأصل يرجع `عدم` بمرجع جديد.
+            mod_ = alifRustC_objects_noneObj();
+            alifRustC_objects_incref(mod_);
+        } else {
+            let p0 = alifRustC_impInitTableInitFunc(found);
+            if p0.is_null() {
+                mod_ = alifRustRun_importAddModule(thread, alifRustC_impInfoName(info));
+            } else {
+                let modules = alifRustC_impModulesDict(thread, 1);
+                mod_ = alifRustC_impRunExtension(thread, p0, info, spec, modules);
+            }
+        }
+    }
+    alifRustC_impInfoFree(info);
+    mod_
+}
+
+extern "C" {
+    fn alifRustC_impInfoNew() -> P;
+    fn alifRustC_impInfoFree(info: P);
+    fn alifRustC_impInfoInitForBuiltin(info: P, name: P) -> i32;
+    fn alifRustC_impInfoName(info: P) -> P;
+    fn alifRustC_impInfoPath(info: P) -> P;
+    fn alifRustC_impErrOccurred(thread: P) -> i32;
+    fn alifRustC_impCacheDelete(path: P, name: P);
+    fn alifRustC_impInitTableCount() -> isize;
+    fn alifRustC_impInitTableName(index: isize) -> *const c_char;
+    fn alifRustC_impInitTableInitFunc(index: isize) -> P;
+    fn alifRustC_impRunExtension(thread: P, p0: P, info: P, spec: P, modules: P) -> P;
+}
