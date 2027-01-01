@@ -244,6 +244,10 @@ USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_OBJDEPS)
 # a job, gate it first - the failure will be an undefined reference, and this
 # comment is the reason.
 USE_RUST_OBJECTS ?= 1
+# النوع: `types_switch.o` (الواجهة) لا يُبنى إلا بهذا العلم، وبدونه الربط يسقط
+# بـ`undefined reference to alifType_isSubType` عند freezemodule. الافتراضي صريح هنا
+# حتى لا يعتمد أي حارس على أعلام يمرّرها المتصل.
+USE_RUST_TYPES ?= 1
 OBJECTS_DIR = $(RUSTPORT_DIR)/objects
 # الشجرة قد تسبق الحزمة (كل ما قبل إدخالها): لا توصيل ولا شرط حين لا Cargo.toml.
 OBJECTS_WIRED := $(if $(and $(filter 1,$(USE_RUST_OBJECTS)),$(wildcard $(OBJECTS_DIR)/Cargo.toml)),1,)
