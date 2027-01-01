@@ -13,7 +13,6 @@ tuple_hash
 _alifBytes_decodeEscape
 _alifBytes_resize
 tuple_iter
-setIter_iterNext
 set_addKey
 set_updateLocal
 set_updateInternal

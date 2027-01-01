@@ -103,7 +103,6 @@ objects remove_unreachable
 objects safe_mod
 objects safe_multiply
 objects safe_power
-objects setIter_iterNext
 objects set_addKey
 objects set_ior
 objects set_updateInternal
