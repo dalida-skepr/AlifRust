@@ -460,6 +460,18 @@ fn alif_main_exit_error(status: AlifStatus) -> ! {
 }
 
 fn alif_main_main(args: &Argv) -> c_int {
+    // بلا أي وسيط ما فيش برنامج يتنفّذ، والخروج بـ2 بلا رسالة بيتقري كعطل لا
+    // كاستخدام غلط. سطران على stderr، ونفس رمز الخروج 2 اللي المرجع بيرجّعه.
+    if args.argc <= 1 {
+        let name = if args.argv.is_null() || unsafe { *args.argv }.is_null() {
+            "alif"
+        } else {
+            unsafe { CStr::from_ptr(*args.argv) }.to_str().unwrap_or("alif")
+        };
+        eprintln!("طريقة_الاستخدام: {} [خيار] ... [-ص نص | -ك مكتبة | ملف | - ] [وسيط] ...", name);
+        eprintln!("لمزيد من المعلومات قم بكتابة `alif -م'.");
+        return 2;
+    }
     // هذه الدالة مسوؤلة عن تهيئة اللغة للبدأ بالتنفيذ
     let status = alif_main_init(args);
     if status.is_exit() {

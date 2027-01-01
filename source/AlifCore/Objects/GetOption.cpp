@@ -61,6 +61,14 @@ extern "C" int32_t alifRustC_osSpecialOpt(const wchar_t* _a) {
 	if (wcscmp(_a, L"--مساعدة") == 0) {
 		return (int32_t)L'م';
 	}
+	// الأسماء اللاتينية المعتادة: أي حد جاي من لغة تانية بيكتب --help أولا.
+	// نفس الخيار ونفس المخرج، فالانحراف لفظي لا سلوكي.
+	if (wcscmp(_a, L"--help") == 0) {
+		return (int32_t)L'م';
+	}
+	if (wcscmp(_a, L"--version") == 0) {
+		return (int32_t)L'ن';
+	}
 	return 0;
 }
 extern "C" void alifRustC_osErrLong(void) { fprintf(stderr, "يتوقع وجود خيار طويل\n"); }
