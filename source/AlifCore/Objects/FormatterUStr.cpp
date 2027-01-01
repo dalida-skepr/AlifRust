@@ -1099,6 +1099,8 @@ static AlifIntT format_longInternal(AlifObject* _value, const InternalFormatSpec
 /************************************************************************/
 
 /* much of this is taken from uStrobject.cpp */
+/* هذا الجسم يُصرَّف ويُربَط ولا يُنفَّذ - المسار الحيّ `alifRustFormat_formatFloatInternal` في رست.
+   أُثبت بالقياس: تخريب `val *= 100` لم يغيّر سلوكًا ولا بصمة، مع تصريف كائن جديد وربط مؤكَّد. */
 static AlifIntT format_floatInternal(AlifObject* _value,
 	const InternalFormatSpec* _format,
 	AlifUStrWriter* writer) { // 1041

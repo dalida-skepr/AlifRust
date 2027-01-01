@@ -8873,3 +8873,53 @@ CellObject ١ · DescrObject ١ · MethodObject ١ · TypeObject ١**.
 
 **حرارة `AlifObject.o` بعد الشريحتين:** ٣,٩٦٢ نداء، منها ٣,٥٣٢ كانا في الدالتين - وكلتاهما
 صارتا غلافين في ++C. المتبقي الأسخن: `alifObject_setAttr` (١٩١).
+
+## 2027-01-01: خلاصة المسار بعد الـrebase على main (271e28f0)
+
+**ملاحظة على هذا الـrebase:** كوميتاتي كانت تُلحق بنودًا في NOTES/CENSUS، وتعارضت مع نسخة main.
+حُلَّت كلها بأخذ **نسخة main** للوثائق، فالبنود المفصّلة لكل شريحة **غير موجودة في الشجرة بعد الـrebase** -
+هذه الخلاصة تلخّصها. (السجل الكامل موجود في كوميتات الفرع قبل الـrebase: 9bec579b..d7cd0b01.)
+
+**منقول بإثبات مزدوج (١٤):** uStr_char · uStr_sliceStep · uStr_repeat · uStr_repr · alifUStr_richCompare ·
+_alifUStr_findMaxChar · alifUStr_fromObject · alifUStr_fsConverter · alifAST_binOp · alifAST_unaryOp ·
+alifAST_augAssign · format_floatShort (قرارات التنسيق) · alifOS_doubleToString (قرارات الصيغة) ·
+_alif_dgStrToDouble إشارة الأسّ.
+
+**مسارات ساخنة تبقى في ++C (٥):** alifAST_call · alifAST_attribute · alifAST_subScript ·
+_alif_dgStrToDouble تعديل nd0 · format_floatInternal (يُصرَّف ولا يُنفَّذ: تخريب في .o جديد وربط مؤكَّد بلا أثر).
+
+**بلا شواهد:** convert_simple رمز p · DoubleToASCII تجميع k · alifImport_resolveNameWithPackageContext · builtin_chr clamp.
+
+**أين يقع الرفض فعلًا (تصحيح):** «تركيب عشري غير صحيح» يُصدره **المحلّل في رست**:
+`rust-port/abiport/src/lib.rs` → `verify_end_of_number` (سطر ٤٠٩، والنداء في ~٨٦٢)، **لا** في
+`alifOS_stringToDouble`. ولذلك تخريب شرط `!*failPos != '\0'` هناك لا يسقط شاهدًا.
+التغطية القائمة لهذه الحالة: `tests/conformance/02_float.alif` (لترال `1.5e300` → خطأ نسقي).
+
+**قواعد مثبتة بالقياس في هذا المسار:**
+1. «صرّفته وربطته ثم لم يتغيّر شيء» إثبات أن الجسم غير منفَّذ؛ قراءة الشروط والأعلام ليست إثباتًا في أي اتجاه.
+2. أي بصمة تُقرأ بعد بناء لازم يكون في اللوج سطر ربط (`guard - binary`)، لا «resuming an existing build».
+3. المُفوِّد المتبقي بعد نقل دالة **دورة** (غلاف ++C ← رست ← غلاف)، لا تكرار: بعد كل نقل `grep -c` للمُفوِّد = صفر و`nm` = ١.
+4. قبل الحكم بأن شرطًا مسؤول عن رفض: خرّبه وتأكد أن شاهدًا **قائمًا** يسقط.
+5. أي نمط بحث في الكوربس يُكتب بـ`-F` أو `-E`؛ grep بلا `-F` أعطى صفرًا مضلِّلًا وأوقف شريحة.
+
+**حالة الشاهد الجديد:** `tests/conformance/291_float_str_errors.alif` + `.expected` (من المرجع بمسار `<repo>`)
+مضافان على هذا الأساس.
+
+## 2027-01-01: `chr clamp` - الشاهد أُضيف، والشرط **غير مرئي في المخرج**
+
+**التغطية كانت صفرًا:** `حرف(` (chr) لم يكن في أي ملف اختبار. أُضيف
+`tests/conformance/292_chr_bounds.alif` (حرف(65) · حرف(0x1F600) · حرف(عدد ضخم) → خطأ)،
+و`.expected` من المرجع بمسار `<repo>`، والثنائي يطابقه.
+
+**القياس:** تخريب اتجاه clamp (`overflow < 0 ? INT_MIN : INT_MAX` → معكوس) **حرّك البصمة**
+(`23fe5b89` → `59db22d6`) **ولم يُغيّر الشاهد**: رسالة الخطأ `معامل chr() ليس في مدى(0x110000)`
+لا تحمل القيمة، فالاتجاهان يعطيان نفس النص. **الخلاصة: الشرط غير مرئي في المخرج** - لا أن الجسم
+غير منفَّذ ولا أن الحالة غير ممثَّلة. لا نقل: لا يوجد شاهد يمكن أن يسقط.
+
+**ملاحظة على حارس switch-bypass في شجرتي (ليست مساري):** بعد بناء كامل وإعادة توليد
+`TypeObject_rustc.o` (03:14:02، أحدث من `TypeObject.o` 03:03:51) والحارس أخضر، البوابة تفشل:
+٥ نداءات داخلية إلى `_cpp` غير مسموحة - `TypeObject_rustc.o:_alifType_lookupRef_cpp` و`alifType_isSubType_cpp`.
+`nm` على `TypeObject.o` يُظهر أن الاثنين **معرَّفان** فيه، و`rust-port/types/ported.txt` يسرد
+`alifType_isSubType` (سطر ٦) و`_alifType_lookupRef` (سطر ١٦) كنقل عادي لا `override:` - فيُعاد تسميتهما.
+**هذا في مسار TypeObject لا في مساري**؛ الخطوة القادمة عندي بناء `--clean` لتحديد إن كان السبب
+كائنات موروثة من شجرة ما قبل الـrebase.

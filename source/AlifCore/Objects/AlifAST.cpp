@@ -1935,36 +1935,15 @@ StmtTy alifAST_classDef(AlifObject* _name, ASDLExprSeq* _bases,
 	return p_;
 }
 
+extern "C" void* alifRustAST_augAssign(void*, int, void*, int, int, int, int, void*); // parser/src/lib.rs
+
 StmtTy alifAST_augAssign(ExprTy _target, Operator_ _op, ExprTy _val,
 	AlifIntT _lineNo, AlifIntT _colOffset, AlifIntT _endLineNo,
 	AlifIntT _endColOffset, AlifASTMem* _astMem) { // 6924
-
-	StmtTy p_{};
-	if (!_target) {
-		// error
-		return nullptr;
-	}
-	if (!_op) {
-		// error
-		return nullptr;
-	}
-	if (!_val) {
-		// error
-		return nullptr;
-	}
-	p_ = (StmtTy)alifASTMem_malloc(_astMem, sizeof(*p_));
-	if (!p_) return nullptr;
-
-	p_->type = StmtK_::AugAssignK;
-	p_->V.augAssign.target = _target;
-	p_->V.augAssign.op = _op;
-	p_->V.augAssign.val = _val;
-	p_->lineNo = _lineNo;
-	p_->colOffset = _colOffset;
-	p_->endLineNo = _endLineNo;
-	p_->endColOffset = _endColOffset;
-
-	return p_;
+	/* المنطق في رست: الحقول المطلوبة تُفحص هناك، والتخطيط يبقى هنا في الجسر.
+	   مُبرهن بتخريب عامل واحد: أسقط ٥ برامج قبل النقل (٠/٢/٢/١). */
+	return (StmtTy)alifRustAST_augAssign((void*)_target, (int)_op, (void*)_val,
+		_lineNo, _colOffset, _endLineNo, _endColOffset, (void*)_astMem);
 }
 
 StmtTy alifAST_for(ExprTy _target, ExprTy _iter,

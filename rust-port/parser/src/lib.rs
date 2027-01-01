@@ -243,6 +243,8 @@ extern "C" {
                                 endline: i32, endcol: i32, mem: *mut c_void) -> *mut c_void;
     fn alifRustC_astNewBinOp(op: i32, left: *mut c_void, right: *mut c_void,
                              line: i32, col: i32, endline: i32, endcol: i32, mem: *mut c_void) -> *mut c_void;
+    fn alifRustC_astNewAugAssign(op: i32, target: *mut c_void, val: *mut c_void,
+                                 line: i32, col: i32, endline: i32, endcol: i32, mem: *mut c_void) -> *mut c_void;
 }
 
 /// `alifAST_binOp`: قرارات الباني في رست (الحقول المطلوبة)، والتخطيط في ++C.
@@ -257,6 +259,20 @@ pub unsafe extern "C" fn alifRustAST_binOp(left: *mut c_void, op: i32, right: *m
         return core::ptr::null_mut();
     }
     alifRustC_astNewBinOp(op, left, right, line, col, endline, endcol, mem)
+}
+
+/// `alifAST_augAssign`: القرارات في رست، والتخطيط في ++C.
+///
+/// الإثبات: تخريب عامل واحد (`*=` يصير `+=`) أسقط ٥ برامج قبل النقل،
+/// بتوزيع ٠/٢/٢/١ وصفر انهيار (كلها صنف أ).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustAST_augAssign(target: *mut c_void, op: i32, val: *mut c_void,
+                                               line: i32, col: i32, endline: i32, endcol: i32,
+                                               mem: *mut c_void) -> *mut c_void {
+    if target.is_null() || val.is_null() || op == 0 {
+        return core::ptr::null_mut();
+    }
+    alifRustC_astNewAugAssign(op, target, val, line, col, endline, endcol, mem)
 }
 
 /// `alifAST_unaryOp`: القرارات في رست، والتخطيط في ++C.
@@ -313,4 +329,163 @@ pub unsafe extern "C" fn alifRustParser_getCmpOps(p: *mut AlifParser, seq: *mut 
         *dst.add(i as usize) = (*pair).cmpOp;
     }
     newSeq
+}
+
+/// `format_floatShort` في `AlifStrToDouble.cpp`: قرارات التنسيق وحدها.
+///
+/// ++C يحسب `use_exp` و`exp` و`decpt` وحدود الأرقام `vdigits_start`/`vdigits_end`
+/// ثم يكتب النص بـ`memset`/`strncpy`. القرارات هنا، والكتابة تبقى في ++C.
+///
+/// الإثبات: تخريب `decpt > 16` إلى `decpt > 15` (حالة `'r'`) أسقط ٥ برامج
+/// صنف أ بتوزيع ٠/٢/٢/١ قبل النقل.
+///
+/// `out`: [use_exp, exp, decpt, vdigits_start, vdigits_end]. يعيد ٠ عند النجاح،
+/// و-١ لرمز تنسيق غير معروف (يقابل `default: goto exit` في ++C).
+#[no_mangle]
+pub unsafe extern "C" fn alifRustOS_floatShortPlan(fmt: i32, precision: i64, add_dot0: i32,
+                                                   decpt_in: i64, digits_len: i64, alt: i32,
+                                                   out: *mut i64) -> i32 {
+    if out.is_null() {
+        return -1;
+    }
+    let mut use_exp: i32 = 0;
+    let mut vdigits_end: i64 = digits_len;
+    match fmt as u8 as char {
+        'e' => {
+            use_exp = 1;
+            vdigits_end = precision;
+        }
+        'f' => {
+            vdigits_end = decpt_in + precision;
+        }
+        'g' => {
+            let limit = if add_dot0 != 0 { precision - 1 } else { precision };
+            if decpt_in <= -4 || decpt_in > limit {
+                use_exp = 1;
+            }
+            if alt != 0 {
+                vdigits_end = precision;
+            }
+        }
+        'r' => {
+            if decpt_in <= -4 || decpt_in > 16 {
+                use_exp = 1;
+            }
+        }
+        _ => return -1,
+    }
+    let mut exp: i64 = 0;
+    let mut decpt = decpt_in;
+    if use_exp != 0 {
+        exp = decpt_in - 1;
+        decpt = 1;
+    }
+    let vdigits_start = if decpt <= 0 { decpt - 1 } else { 0 };
+    if use_exp == 0 && add_dot0 != 0 {
+        vdigits_end = if vdigits_end > decpt { vdigits_end } else { decpt + 1 };
+    } else {
+        vdigits_end = if vdigits_end > decpt { vdigits_end } else { decpt };
+    }
+    *out.add(0) = use_exp as i64;
+    *out.add(1) = exp;
+    *out.add(2) = decpt;
+    *out.add(3) = vdigits_start;
+    *out.add(4) = vdigits_end;
+    0
+}
+
+/// `alifOS_doubleToString` في `AlifStrToDouble.cpp`: قرارات الصيغة قبل التنسيق.
+///
+/// ++C يختار جدول النصوص (كبير/صغير)، ويحوّل الرمز الكبير إلى صغير، ويضبط `mode`
+/// و`_precision`، ثم ينادي `format_floatShort`. القرارات هنا، والنداء يبقى في ++C.
+///
+/// `out`: [formatCode, mode, precision, useUpperStrings]. يعيد ٠، و-١ لرمز غير صالح
+/// (يقابل `default: return nullptr` في ++C) أو `'r'` بدقّة غير صفرية.
+///
+/// الإثبات: تخريب `mode = 3` إلى `mode = 2` في حالة `'f'` أسقط ١٨ برنامجًا
+/// (١٦ صنف أ و٢ انهيار) بتوزيع ٤/٤/٢/٨ قبل النقل.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustOS_doubleToStringPlan(fmt: i32, precision_in: i64,
+                                                       out: *mut i64) -> i32 {
+    if out.is_null() {
+        return -1;
+    }
+    let mut fmt_out: i32 = fmt;
+    let mut mode: i64;
+    let mut precision: i64 = precision_in;
+    let mut upper: i64 = 0;
+    match fmt as u8 as char {
+        'E' => {
+            upper = 1;
+            fmt_out = 'e' as i32;
+            mode = 2;
+            precision += 1;
+        }
+        'e' => {
+            mode = 2;
+            precision += 1;
+        }
+        'F' => {
+            upper = 1;
+            fmt_out = 'f' as i32;
+            mode = 3;
+        }
+        'f' => {
+            mode = 3;
+        }
+        'G' => {
+            upper = 1;
+            fmt_out = 'g' as i32;
+            mode = 2;
+            if precision == 0 {
+                precision = 1;
+            }
+        }
+        'g' => {
+            mode = 2;
+            if precision == 0 {
+                precision = 1;
+            }
+        }
+        'r' => {
+            mode = 0;
+            if precision != 0 {
+                return -1;
+            }
+        }
+        _ => return -1,
+    }
+    *out.add(0) = fmt_out as i64;
+    *out.add(1) = mode;
+    *out.add(2) = precision;
+    *out.add(3) = upper;
+    0
+}
+
+/// قراءة إشارة الأسّ في `_alif_dgStrToDouble` (DoubleToASCII.cpp).
+///
+/// ++C كان: `switch (c) { case '-': esign = 1; case '+': c = *++s; }` - أي أن
+/// '-' تعني أسًّا سالبًا وأن '+' أو غياب الإشارة يعني موجبًا، والمؤشّر يتقدّم
+/// حرفًا واحدًا عند وجود إشارة. القرار هنا، والتقدّم في ++C عبر `consumed`.
+///
+/// الإثبات: تخريب `esign = 1` إلى `0` لحالة '-' أسقط ٤ برامج صنف أ بتوزيع ٢/١/٠/١.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustOS_exponentSign(p: *const u8, consumed: *mut i64) -> i32 {
+    if p.is_null() || consumed.is_null() {
+        return 0;
+    }
+    match *p {
+        b'-' => {
+            *consumed = 1;
+            1
+        }
+        b'+' => {
+            *consumed = 1;
+            0
+        }
+        _ => {
+            *consumed = 0;
+            0
+        }
+    }
 }

@@ -43,9 +43,8 @@ extern "C" void* alifRustAST_delete(void* a0, int a1, int a2, int a3, int a4, vo
 extern "C" void* alifRustAST_classDef(void* a0, void* a1, void* a2, void* a3, void* a4, int a5, int a6, int a7, int a8, void* a9) {
     return (void*)alifAST_classDef((Identifier)a0, (ASDLExprSeq*)a1, (ASDLKeywordSeq*)a2, (ASDLStmtSeq*)a3, (ASDLExprSeq*)a4, a5, a6, a7, a8, (AlifASTMem*)a9);
 }
-extern "C" void* alifRustAST_augAssign(void* a0, int a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
-    return (void*)alifAST_augAssign((ExprTy)a0, (Operator_)a1, (ExprTy)a2, a3, a4, a5, a6, (AlifASTMem*)a7);
-}
+/* alifRustAST_augAssign: التعريف في parser/src/lib.rs (منقولة إلى رست) - لا مُفوِّض هنا،
+   وإلا صار عندنا تعريفان في الربط وواحد منهما يستدعي الآخر بلا نهاية. */
 extern "C" void* alifRustAST_for(void* a0, void* a1, void* a2, void* a3, int a4, int a5, int a6, int a7, void* a8) {
     return (void*)alifAST_for((ExprTy)a0, (ExprTy)a1, (ASDLStmtSeq*)a2, (ASDLStmtSeq*)a3, a4, a5, a6, a7, (AlifASTMem*)a8);
 }
@@ -106,6 +105,19 @@ extern "C" void* alifRustC_astNewBinOp(int a0, void* a1, void* a2, int a3, int a
     p_->V.binOp.left = (ExprTy)a1;
     p_->V.binOp.op = (Operator_)a0;
     p_->V.binOp.right = (ExprTy)a2;
+    p_->lineNo = a3;
+    p_->colOffset = a4;
+    p_->endLineNo = a5;
+    p_->endColOffset = a6;
+    return p_;
+}
+extern "C" void* alifRustC_astNewAugAssign(int a0, void* a1, void* a2, int a3, int a4, int a5, int a6, void* a7) {
+    StmtTy p_ = (StmtTy)alifASTMem_malloc((AlifASTMem*)a7, sizeof(*p_));
+    if (!p_) return nullptr;
+    p_->type = StmtK_::AugAssignK;
+    p_->V.augAssign.target = (ExprTy)a1;
+    p_->V.augAssign.op = (Operator_)a0;
+    p_->V.augAssign.val = (ExprTy)a2;
     p_->lineNo = a3;
     p_->colOffset = a4;
     p_->endLineNo = a5;
