@@ -2084,43 +2084,13 @@ err:
 }
 
 
+extern "C" int32_t alifRustArgs_checkPositional(const char*, int64_t, int64_t, int64_t);
+
 AlifIntT _alifArg_checkPositional(const char* name, AlifSizeT nargs,
 	AlifSizeT min, AlifSizeT max) { // 2778
-	if (nargs < min) {
-		//if (name != nullptr)
-		//	alifErr_format(
-		//		_alifExcTypeError_,
-		//		"%.200s expected %s%zd argument%s, got %zd",
-		//		name, (min == max ? "" : "at least "), min, min == 1 ? "" : "s", nargs);
-		//else
-		//	alifErr_format(
-		//		_alifExcTypeError_,
-		//		"unpacked tuple should have %s%zd element%s,"
-		//		" but has %zd",
-		//		(min == max ? "" : "at least "), min, min == 1 ? "" : "s", nargs);
-		return 0;
-	}
-
-	if (nargs == 0) {
-		return 1;
-	}
-
-	if (nargs > max) {
-		//if (name != nullptr)
-		//	alifErr_format(
-		//		_alifExcTypeError_,
-		//		"%.200s expected %s%zd argument%s, got %zd",
-		//		name, (min == max ? "" : "at most "), max, max == 1 ? "" : "s", nargs);
-		//else
-		//	alifErr_format(
-		//		_alifExcTypeError_,
-		//		"unpacked tuple should have %s%zd element%s,"
-		//		" but has %zd",
-		//		(min == max ? "" : "at most "), max, max == 1 ? "" : "s", nargs);
-		return 0;
-	}
-
-	return 1;
+	/* العدّ في رست (`rust-port/runtime/src/args.rs`)؛ حلقة va_arg تبقى هنا. */
+	return (AlifIntT)alifRustArgs_checkPositional(name, (int64_t)nargs,
+		(int64_t)min, (int64_t)max);
 }
 
 
