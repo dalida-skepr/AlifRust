@@ -32,6 +32,7 @@ extern AlifObject _dummyStruct_;
 AlifSliceObject* _alifBuildSlice_consume2(AlifObject*, AlifObject*, AlifObject*);
 
 extern "C" {
+	AlifIntT alifRustObjects_richCompareBool(void*, void*, AlifIntT);
 	AlifObject* alifRustC_objects_none() { return ALIF_NONE; }
 
 	// ALIF_NEWREF, callable from Rust.
@@ -313,7 +314,7 @@ extern "C" {
 	AlifHashT alifRustC_objects_hashFast(AlifObject* _o) { return alifObject_hashFast(_o); }
 
 	AlifIntT alifRustC_objects_richCompareBool(AlifObject* _a, AlifObject* _b, AlifIntT _op) {
-		return alifObject_richCompareBool(_a, _b, _op);
+		return alifRustObjects_richCompareBool(_a, _b, _op);
 	}
 	AlifIntT alifRustC_objects_eqOp() { return ALIF_EQ; }
 
@@ -1074,4 +1075,14 @@ extern "C" {
 			"الكائن '%.100s' لا يملك الصفة '%U'",
 			((AlifTypeObject*)_tp)->name, (AlifObject*)_name);
 	}
+}
+
+// ===== نقل alifObject_richCompareBool =====
+extern "C" {
+	void* alifRustC_objects_richCompare(void* _v, void* _w, AlifIntT _op) {
+		return (void*)alifObject_richCompare((AlifObject*)_v, (AlifObject*)_w, _op);
+	}
+	AlifIntT alifRustC_objects_isBool(void* _o) { return ALIFBOOL_CHECK((AlifObject*)_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_isTrueCall(void* _o) { return alifObject_isTrue((AlifObject*)_o); }
+	void* alifRustC_objects_trueObj(void) { return (void*)ALIF_TRUE; }
 }
