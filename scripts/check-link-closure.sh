@@ -37,12 +37,18 @@ while [ $# -gt 0 ]; do
 done
 case "$only" in ""|lexer|full) ;; *) echo "--profile يقبل lexer أو full" >&2; exit 64 ;; esac
 
-root=$(cd "$(dirname "$0")/.." && pwd)
+# مجلد السكربت **مطلق قبل أي cd**: النداء من `linuxBuild` بمسار نسبي
+# (`../scripts/check-link-closure.sh`) كان يجعل `dirname "$0"` = `../scripts`،
+# وبعد `cd "$root"` صار `../scripts` يشير إلى **والد المستودع** — فالنداء التالي
+# فشل بـ`cannot open ../scripts/build-in-progress.sh`، والحارس خرج ٢ («لم يُقس»)
+# في كل بناء. والمسار النسبي بعد `cd` عيب متكرر في هذه الحراس.
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 2
+root=$(CDPATH= cd -- "$script_dir/.." && pwd) || exit 2
 cd "$root" || exit 2
 
 # كاتج البناء بيتغيّر تحت إيد الحارس: `nm` على كائن نصف مكتوب بيرجّع صفرًا لرمز
 # معرَّف في المصدر، فيُقرأ «مفيش دليل» كأنه حكم. يُرفض القياس وقت بناء شغّال (2 = لم يُقس).
-sh "$(dirname -- "$0")/build-in-progress.sh" || exit 2
+sh "$script_dir/build-in-progress.sh" || exit 2
 
 PROFILE_NAMES=(lexer full)
 PROFILE_FLAGS=("USE_RUST_LEXER=1"

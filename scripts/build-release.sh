@@ -325,10 +325,12 @@ fi
 # الفشل (رمز بلا تعريف) يُسقط البناء؛ الرفض/التخطي (٢) يُطبع ولا يُسقطه، لأن
 # «لم يُفحص» ليس «فيه عيب» - لكنه ليس نجاحًا أيضًا.
 # المسار نسبي من linuxBuild: السطر أعلاه cd linuxBuild، وهذا الفحص يعمل من هناك.
-require_guard ../scripts/check-link-closure.sh
+require_guard "$ROOT/scripts/check-link-closure.sh"
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; then
-	bash ../scripts/check-link-closure.sh --profile full
-	rc=$?
+	# `|| rc=$?` لا `rc=$?`: مع `set -e` كان خروج الحارس ٢ («لم يُقس») يقتل
+	# السكربت **بعد بناء ناجح**، فيُقرأ `rc=2` على نجاح. الرفض يُطبع ولا يُسقط.
+	rc=0
+	bash "$ROOT/scripts/check-link-closure.sh" --profile full || rc=$?
 	if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ $rc -eq 1 ]; then
 		echo "FATAL: رمز تطلبه أرشيفات رست بلا تعريف في ربط هدفه - الربط سيفشل في مسار آخر" >&2
 		exit 1

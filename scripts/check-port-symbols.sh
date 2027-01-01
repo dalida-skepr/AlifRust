@@ -12,22 +12,33 @@
 # internal references), so this runs next to the stale-object and opcode-emission
 # checks: the family where the build succeeds and nothing was actually ported.
 #
-# Usage: scripts/check-port-symbols.sh <binary> <ported.txt>
+# Usage: scripts/check-port-symbols.sh [binary] [ported.txt]
+# الوسيطان اختياريان بقيم افتراضية: `${1:?binary}` كان يقتل الحارس برسالة
+# `line N: 1: binary` لمجرد أن المتغيّر الذي يمرّره المنادي صار فاضيًا (إزاحة
+# سطر في المنادي كفت). حارس يعتمد على **موضع** وسيط في سطر نداء هشّ: الخطأ لازم
+# يسمّي الملف الغائب لا رقم الوسيط.
 set -eu
+GUARD_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 2
 
 # كاتج البناء بيتغيّر تحت إيد الحارس: `nm` على كائن نصف مكتوب بيرجّع صفرًا لرمز
 # معرَّف في المصدر، فيُقرأ «مفيش دليل» كأنه حكم. يُرفض القياس وقت بناء شغّال (2 = لم يُقس).
-sh "$(dirname -- "$0")/build-in-progress.sh" || exit 2
-BIN=${1:?binary}
-LIST=${2:?ported list}
-[ -f "$BIN" ] || { echo "no binary at $BIN" >&2; exit 1; }
-[ -f "$LIST" ] || { echo "no ported list at $LIST" >&2; exit 1; }
+sh "$GUARD_DIR/build-in-progress.sh" || exit 2
+BIN=${1:-}
+LIST=${2:-}
+if [ -z "$BIN" ] || [ ! -f "$BIN" ]; then
+	echo "no binary at '${BIN:-(لم يُمرَّر)}' - مرّر مسار الثنائي كوسيط أول، أو ابنِ linuxBuild/build/alif" >&2
+	exit 1
+fi
+if [ -z "$LIST" ] || [ ! -f "$LIST" ]; then
+	echo "no ported list at '${LIST:-(لم يُمرَّر)}' - مرّر ملف ported*.txt كوسيط تانٍ" >&2
+	exit 1
+fi
 # A configuration-aware gate: if the binary does not carry the port at all (the
 # release build has no USE_RUST_TYPES), saying "7 bad" teaches people to ignore
 # the gate. Every name missing its _cpp twin at once means the port is not in
 # this configuration, and that is reported as such, not as a failure.
 NM=$(mktemp)
-KNOWNF="$(dirname "$0")/known_dead_ports.txt"
+KNOWNF="$GUARD_DIR/known_dead_ports.txt"
 known=0
 # A dead port listed in known_dead_ports.txt is reported, not failed: a red gate
 # that refuses every lane is a gate people route around. The list is required to
