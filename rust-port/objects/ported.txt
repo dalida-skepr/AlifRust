@@ -1,0 +1,44 @@
+# أسماء ++C التي نقلها كرْت objects إلى رست: اسم واحد في كل سطر، بالاسم كما
+# في ++C. الحارس scripts/check-ported-bodies.sh يقرأ هذا الملف ويتأكد أن جسم
+# ++C لم يبق معرَّفًا في الكائنات — فبمجرد دخول الاسم هنا يصير الرجوع عنه
+# ممنوعًا آليًا، لا اعتمادًا على تذكّر أحد.
+_modulesByIndex_set
+add_const
+apply_staticSwaps
+astFold_arguments
+astFold_body
+astFold_comprehension
+astFold_expr
+astFold_keyword
+astFold_stmt
+astfold_mod
+basicBlock_optimizeLoadConst
+calculate_stackDepth
+check_complexity
+foldTuple_onConstants
+fold_binOp
+fold_compare
+fold_iter
+fold_subScr
+fold_tuple
+fold_unaryOp
+get_constValue
+inline_smallOrNoLinenoBlocks
+jump_thread
+label_exceptionTargets
+loads_const
+make_const
+make_constTuple
+next_swappableInstruction
+normalize_jumps
+optimize_format
+optimize_loadConst
+remove_redundantJumps
+remove_redundantNops
+remove_redundantNopsAndPairs
+remove_unreachable
+safe_mod
+safe_multiply
+safe_power
+swaptimize
+unary_not
