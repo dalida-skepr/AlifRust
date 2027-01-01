@@ -2060,7 +2060,8 @@ extern "C" int32_t alifRustArgs_checkPositional(const char*, int64_t, int64_t, i
 
 AlifIntT _alifArg_checkPositional(const char* name, AlifSizeT nargs,
 	AlifSizeT min, AlifSizeT max) { // 2778
-	/* العدّ في رست (`rust-port/runtime/src/args.rs`)؛ حلقة va_arg تبقى هنا. */
+	/* شيم تفويض: العدّ كله في رست (`rust-port/runtime/src/args.rs`)، ولا حلقة va_arg هنا —
+	   حلقات va_arg في هذا الملف تخص دوالً أخرى (vGetArgs1 وما شابه). */
 	return (AlifIntT)alifRustArgs_checkPositional(name, (int64_t)nargs,
 		(int64_t)min, (int64_t)max);
 }
