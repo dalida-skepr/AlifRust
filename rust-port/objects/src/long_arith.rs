@@ -75,6 +75,8 @@ extern "C" {
     fn alifRustLong_numBits(v: *mut c_void) -> i64;
     fn alifRustLong_asDouble(v: *mut c_void) -> f64;
     fn alifRustC_objects_errOccurred() -> AlifIntT;
+    fn alifRustC_objects_refcnt(o: *mut c_void) -> isize;
+    fn alifRustLong_asLong(o: *mut c_void) -> core::ffi::c_long;
     fn alifRustLong_compare(a: *mut c_void, b: *mut c_void) -> crate::AlifSizeT;
     fn alifRustC_objects_longIsNonNegativeCompact(o: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_longInvmod(a: *mut c_void, n: *mut c_void) -> *mut c_void;
@@ -756,6 +758,249 @@ pub unsafe extern "C" fn alifRustLongArith_longAbs(v: *mut c_void) -> *mut c_voi
     } else {
         alifRustC_objects_longLongOf(v)
     }
+}
+
+/// `alifLong_gcd`: خوارزمية ليمر، بإزالة أولية للعلامة وتبديل ليضمن `0 <= b <= a`،
+/// ثم حلقة إقليدية على الأعداد التي تفي بخانتين، وأخيرًا إقليدس العادي على `long`.
+/// النقل حرفي: كل ملكية مرجع وكل مسار فشل كما في ++C.
+unsafe fn gcd_fail(
+    a: *mut c_void,
+    b: *mut c_void,
+    c: *mut c_void,
+    d: *mut c_void,
+) -> *mut c_void {
+    alifRustC_objects_decref(a);
+    alifRustC_objects_decref(b);
+    alifRustC_objects_xdecref(c);
+    alifRustC_objects_xdecref(d);
+    core::ptr::null_mut()
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLongArith_longGcd(
+    a_arg: *mut c_void,
+    b_arg: *mut c_void,
+) -> *mut c_void {
+    use crate::AlifSizeT;
+
+    let mut a: *mut c_void = a_arg;
+    let mut b: *mut c_void = b_arg;
+    let mut c: *mut c_void = core::ptr::null_mut();
+    let mut d: *mut c_void = core::ptr::null_mut();
+    let mut r: *mut c_void = core::ptr::null_mut();
+
+    let mut x: i64 = 0;
+    let mut y: i64 = 0;
+    let mut q: i64;
+    let mut s: i64;
+    let mut t: i64;
+    let mut c_carry: i64;
+    let mut d_carry: i64;
+    let mut aa: i64;
+    let mut bb: i64;
+    let mut cc: i64;
+    let mut dd: i64;
+    let mut tmp: i64;
+    let mut n_bits: AlifIntT;
+    let mut k: AlifIntT;
+    let mut size_a: AlifSizeT;
+    let mut size_b: AlifSizeT;
+    let mut alloc_a: AlifSizeT;
+    let mut alloc_b: AlifSizeT;
+
+    let shift = LONG_SHIFT as i64;
+    let mask = LONG_MASK as i64;
+
+    'outer: {
+        if alifRustC_objects_longDigitCount(a) <= 2 && alifRustC_objects_longDigitCount(b) <= 2 {
+            alifRustC_objects_newref(a);
+            alifRustC_objects_newref(b);
+            break 'outer;
+        }
+
+        a = alifRustLongArith_longAbs(a);
+        if a.is_null() {
+            return core::ptr::null_mut();
+        }
+        b = alifRustLongArith_longAbs(b);
+        if b.is_null() {
+            alifRustC_objects_decref(a);
+            return core::ptr::null_mut();
+        }
+        if alifRustLong_compare(a, b) < 0 {
+            r = a;
+            a = b;
+            b = r;
+        }
+
+        alloc_a = alifRustC_objects_longDigitCount(a);
+        alloc_b = alifRustC_objects_longDigitCount(b);
+
+        loop {
+            size_a = alifRustC_objects_longDigitCount(a);
+            if size_a <= 2 {
+                break;
+            }
+            let da = alifRustC_objects_longDigits(a);
+            let db = alifRustC_objects_longDigits(b);
+            n_bits = alifRustC_objects_bitLengthDigit(*da.offset((size_a - 1) as isize));
+            size_b = alifRustC_objects_longDigitCount(b);
+            if size_b == 0 {
+                if size_a < alloc_a {
+                    r = alifRustC_objects_longCopy(a);
+                    alifRustC_objects_decref(a);
+                } else {
+                    r = a;
+                }
+                alifRustC_objects_decref(b);
+                alifRustC_objects_xdecref(c);
+                alifRustC_objects_xdecref(d);
+                return r;
+            }
+            x = ((*da.offset((size_a - 1) as isize) as i64) << (2 * shift - n_bits as i64))
+                | ((*da.offset((size_a - 2) as isize) as i64) << (shift - n_bits as i64))
+                | ((*da.offset((size_a - 3) as isize) as i64) >> n_bits);
+            y = (if size_b >= size_a - 2 {
+                (*db.offset((size_a - 3) as isize) as i64) >> n_bits
+            } else {
+                0
+            }) | (if size_b >= size_a - 1 {
+                (*db.offset((size_a - 2) as isize) as i64) << (shift - n_bits as i64)
+            } else {
+                0
+            }) | (if size_b >= size_a {
+                (*db.offset((size_a - 1) as isize) as i64) << (2 * shift - n_bits as i64)
+            } else {
+                0
+            });
+
+            aa = 1;
+            bb = 0;
+            cc = 0;
+            dd = 1;
+            k = 0;
+            loop {
+                if y - cc == 0 {
+                    break;
+                }
+                q = (x + (aa - 1)) / (y - cc);
+                s = bb + q * dd;
+                t = x - q * y;
+                if s > t {
+                    break;
+                }
+                x = y;
+                y = t;
+                tmp = aa + q * cc;
+                aa = dd;
+                bb = cc;
+                cc = s;
+                dd = tmp;
+                k += 1;
+            }
+
+            if k == 0 {
+                if alifRustLongArith_lMod(a, b, &mut r) < 0 {
+                    return gcd_fail(a, b, c, d);
+                }
+                alifRustC_objects_decref(a);
+                a = b;
+                b = r;
+                alloc_a = alloc_b;
+                alloc_b = alifRustC_objects_longDigitCount(b);
+                continue;
+            }
+
+            if k & 1 != 0 {
+                tmp = -aa;
+                aa = -bb;
+                bb = tmp;
+                tmp = -cc;
+                cc = -dd;
+                dd = tmp;
+            }
+
+            if !c.is_null() {
+                alifRustC_objects_longSetSignAndCount(c, 1, size_a);
+            } else if alifRustC_objects_refcnt(a) == 1 {
+                c = alifRustC_objects_newref(a);
+            } else {
+                alloc_a = size_a;
+                c = alifRustC_objects_longNew(size_a);
+                if c.is_null() {
+                    return gcd_fail(a, b, c, d);
+                }
+            }
+
+            if !d.is_null() {
+                alifRustC_objects_longSetSignAndCount(d, 1, size_a);
+            } else if alifRustC_objects_refcnt(b) == 1 && size_a <= alloc_b {
+                d = alifRustC_objects_newref(b);
+                alifRustC_objects_longSetSignAndCount(d, 1, size_a);
+            } else {
+                alloc_b = size_a;
+                d = alifRustC_objects_longNew(size_a);
+                if d.is_null() {
+                    return gcd_fail(a, b, c, d);
+                }
+            }
+
+            let mut a_digit = alifRustC_objects_longDigits(a);
+            let mut b_digit = alifRustC_objects_longDigits(b);
+            let mut c_digit = alifRustC_objects_longDigits(c);
+            let mut d_digit = alifRustC_objects_longDigits(d);
+            let a_end = alifRustC_objects_longDigits(a).offset(size_a as isize);
+            let b_end = alifRustC_objects_longDigits(b).offset(size_b as isize);
+            c_carry = 0;
+            d_carry = 0;
+            while b_digit < b_end {
+                c_carry += (aa * *a_digit as i64) - (bb * *b_digit as i64);
+                d_carry += (dd * *b_digit as i64) - (cc * *a_digit as i64);
+                b_digit = b_digit.add(1);
+                a_digit = a_digit.add(1);
+                *c_digit = (c_carry & mask) as u32;
+                *d_digit = (d_carry & mask) as u32;
+                c_digit = c_digit.add(1);
+                d_digit = d_digit.add(1);
+                c_carry >>= shift;
+                d_carry >>= shift;
+            }
+            while a_digit < a_end {
+                c_carry += aa * *a_digit as i64;
+                d_carry -= cc * *a_digit as i64;
+                a_digit = a_digit.add(1);
+                *c_digit = (c_carry & mask) as u32;
+                *d_digit = (d_carry & mask) as u32;
+                c_digit = c_digit.add(1);
+                d_digit = d_digit.add(1);
+                c_carry >>= shift;
+                d_carry >>= shift;
+            }
+
+            alifRustC_objects_newref(c);
+            alifRustC_objects_newref(d);
+            alifRustC_objects_decref(a);
+            alifRustC_objects_decref(b);
+            a = alifRustC_objects_longNormalize(c);
+            b = alifRustC_objects_longNormalize(d);
+        }
+        alifRustC_objects_xdecref(c);
+        alifRustC_objects_xdecref(d);
+    }
+
+    let xl: i64 = alifRustLong_asLong(a) as i64;
+    let yl: i64 = alifRustLong_asLong(b) as i64;
+    x = if xl < 0 { -xl } else { xl };
+    y = if yl < 0 { -yl } else { yl };
+    alifRustC_objects_decref(a);
+    alifRustC_objects_decref(b);
+
+    while y != 0 {
+        t = y;
+        y = x % y;
+        x = t;
+    }
+    alifRustC_objects_longFromLong(x as isize)
 }
 
 /// `long_bool`: الصدق يعني «ليس صفرًا» فقط؛ لا خطأ ولا تخصيص.
