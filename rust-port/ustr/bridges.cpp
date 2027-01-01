@@ -13,6 +13,7 @@
 #include "AlifCore_Errors.h"
 #include "AlifCore_Format.h"
 #include "AlifCore_Object.h"
+#include "AlifCore_BytesObject.h"
 #include "AlifCore_Hash.h"
 #include "AlifCore_UStrObject.h"
 #include "UStrObject.h"
