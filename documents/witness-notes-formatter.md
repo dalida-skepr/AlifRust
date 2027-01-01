@@ -319,3 +319,22 @@ nm linuxBuild/build/obj/<path>.o | grep <name>
 5. جسم `unicode_decodeUTF8` — سطر واحد بينادي `alifRustUStr_decodeUTF8Entry`.
 
 **كلها في ملف المسلك ده فقط، ومفيش ملف تاني اتلمس.** (وفيه تعديل سادس سبق واندمج في `main` مع `79dc1518`: جسم `uStr_encodeUtf8`.)
+
+## 🔴 عيب موجود في `main`: مكرّر النص الآسكي بيرجّع `nullptr` دايمًا
+
+**الشاهد**: `لكل حرف في "abc": اطبع(حرف)` ⇒ **ولا حرف عندنا**، والمرجع بيطبع `a` `b` `c`.
+`لكل حرف في "مرحبا"` و`لكل حرف في "𝄞a"` ⇒ **SAME** (المسار غير الآسكي سليم).
+
+**السبب**: `uStr_asciiIterNext` (`UStrObject.cpp`، `uStr_iter` بيتختار نوع `_alifUStrASCIIIterType_`
+لما `ALIFUSTR_IS_COMPACT_ASCII`) جسمه ناقص: بيقرأ الحرف ويقدّم `itIndex`، وبعدين **بيصفّر `itSeq`،
+بيعمل `DECREF`، و`return nullptr`** — فما بيرجّعش محرف أبدًا.
+
+**مؤكَّد في `e497fa54` المجمَّد**: `git show e497fa54:source/AlifCore/Objects/UStrObject.cpp` فيه نفس الجسم الناقص
+⇒ **مش من نقل المسلك**.
+
+**ليه الحواجز ما شافتهوش**: مفيش اختبار في الكوربس بيلف على نص **آسكي ضيق** (`.expected` بتاعته مش موجودة أصلًا).
+
+**حالة النقل**: محاولة نقل `uStr_iter` اترجعت. **`UStrObject.o` مستبعَد من الربط** (`USTR_FILTER`)،
+و`switch_prep` بيعيد تسمية أي `extern "C"` في `UStrObject_rustc.o` ⇒ الجسور لازم تكون في
+`rust-port/ustr/bridges.cpp`. و`class UStrIterObject` معرَّفة جوه `.cpp` بلا ترويسة، فجسر التخطيط
+مالوش مكان نضيف. **منتظر قرار: نقل الصنف لترويسة · ملف جسور بتأكيد تخطيط · تسييب `uStr_iter` ++C.**
