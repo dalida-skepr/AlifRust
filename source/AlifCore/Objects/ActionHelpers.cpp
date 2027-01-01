@@ -214,16 +214,13 @@ ASDLExprSeq* alifParserEngine_getValues(AlifParser* _p, ASDLSeq* _seq) { // 367
 	return (ASDLExprSeq*)alifRustParser_getValues(_p, (void*)_seq);
 }
 
+// الجسم في رست (`alifRustParser_nameDefaultPair`، `rust-port/parser/src/actions.rs`). حُذف في prs-10.
+// الباب: `دالة f(س=1)` - `AlifParser.cpp:9626` وما بعدها (وسائط التوقيع).
+extern "C" void* alifRustParser_nameDefaultPair(AlifParser*, void*, void*, void*);
+
 NameDefaultPair* alifParserEngine_nameDefaultPair(AlifParser* _p,
 	ArgTy _arg, ExprTy _value, AlifPToken* _tc) { // 428
-
-	NameDefaultPair* a_ = (NameDefaultPair*)alifASTMem_malloc(_p->astMem, sizeof(NameDefaultPair));
-	if (!a_) return nullptr;
-
-	a_->arg = alifParserEngine_addTypeCommentToArg(_p, _arg, _tc);
-	a_->value = _value;
-
-	return a_;
+	return (NameDefaultPair*)alifRustParser_nameDefaultPair(_p, (void*)_arg, (void*)_value, (void*)_tc);
 }
 
 // الجسم في رست (`alifRustParser_slashWithDefault`، `rust-port/parser/src/actions.rs`). حُذف في prs-03.
@@ -438,16 +435,8 @@ AugOperator* alifParserEngine_augOperator(AlifParser* _p, Operator_ _type) { // 
 	return a_;
 }
 
-static AlifIntT seqNumber_ofStarExprs(ASDLSeq* _seq) { // 777
-	AlifIntT n_ = 0;
-	for (AlifSizeT i = 0, l = ASDL_SEQ_LEN(_seq); i < l; i++) {
-		KeywordOrStar* k_ = (KeywordOrStar*)ASDL_SEQ_GETUNTYPED(_seq, i);
-		if (!k_->isKeyword) {
-			n_++;
-		}
-	}
-	return n_;
-}
+// `seqNumber_ofStarExprs` انتقلت إلى رست مع `seqExtractStarExprs` (prs-10):
+// `seqNumber_ofStarExprs` في `rust-port/parser/src/actions.rs`.
 
 
 StmtTy alifParserEngine_functionDefDecorators(AlifParser* _p,
@@ -499,42 +488,20 @@ KeywordOrStar* alifParserEngine_keywordOrStarred(AlifParser* _p,
 	return a_;
 }
 
+// الجسم في رست (`alifRustParser_seqExtractStarExprs`، `rust-port/parser/src/actions.rs`). حُذف في prs-10.
+// الباب: `f(*أ، ب=2)` - قاعدة الوسائط المفتاحية (`AlifParser.cpp:2462`).
+extern "C" void* alifRustParser_seqExtractStarExprs(AlifParser*, void*);
+
 ASDLExprSeq* alifParserEngine_seqExtractStarExprs(AlifParser* _p, ASDLSeq* _kwArgs) { // 791
-	AlifIntT newLen = seqNumber_ofStarExprs(_kwArgs);
-	if (newLen == 0) return nullptr;
-
-	ASDLExprSeq* newSeq = alifNew_exprSeq(newLen, _p->astMem);
-	if (!newSeq) return nullptr;
-
-	AlifIntT index = 0;
-	for (AlifSizeT i = 0, len = ASDL_SEQ_LEN(_kwArgs); i < len; i++) {
-		KeywordOrStar* k_ = (KeywordOrStar*)ASDL_SEQ_GETUNTYPED(_kwArgs, i);
-		if (!k_->isKeyword) {
-			ASDL_SEQ_SET(newSeq, index++, (ExprTy)k_->element);
-		}
-	}
-
-	return newSeq;
+	return (ASDLExprSeq*)alifRustParser_seqExtractStarExprs(_p, (void*)_kwArgs);
 }
 
+// الجسم في رست (`alifRustParser_seqDeleteStarExprs`، `rust-port/parser/src/actions.rs`). حُذف في prs-10.
+// الباب: `f(*أ، ب=2)` - قاعدة الوسائط المفتاحية (`AlifParser.cpp:2463`).
+extern "C" void* alifRustParser_seqDeleteStarExprs(AlifParser*, void*);
+
 ASDLKeywordSeq* alifParserEngine_seqDeleteStarExprs(AlifParser* _p, ASDLSeq* _kwArgs) { // 814
-
-	AlifSizeT len = ASDL_SEQ_LEN(_kwArgs);
-	AlifSizeT newLen = len - seqNumber_ofStarExprs(_kwArgs);
-	if (newLen == 0) return nullptr;
-
-	ASDLKeywordSeq* newSeq = alifNew_keywordSeq(newLen, _p->astMem);
-	if (!newSeq) return nullptr;
-
-	AlifIntT index_ = 0;
-	for (AlifSizeT i = 0; i < len; i++) {
-		KeywordOrStar* k_ = (KeywordOrStar*)ASDL_SEQ_GETUNTYPED(_kwArgs, i);
-		if (k_->isKeyword) {
-			ASDL_SEQ_SET(newSeq, index_++, (Keyword*)k_->element);
-		}
-	}
-
-	return newSeq;
+	return (ASDLKeywordSeq*)alifRustParser_seqDeleteStarExprs(_p, (void*)_kwArgs);
 }
 
 

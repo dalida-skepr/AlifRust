@@ -17,3 +17,6 @@ alifParserEngine_joinSequences
 alifParserEngine_getExprName
 alifParserEngine_seqFlatten
 alifParserEngine_seqCountDots
+alifParserEngine_nameDefaultPair
+alifParserEngine_seqExtractStarExprs
+alifParserEngine_seqDeleteStarExprs

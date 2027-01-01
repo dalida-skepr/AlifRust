@@ -101,9 +101,13 @@ pub extern "C" fn alifRustParser_layout(out: *mut usize) {
 extern "C" {
     fn alifRustP_fillToken(p: *mut AlifParser) -> AlifIntT;
     fn alifRustP_nameToken(p: *mut AlifParser) -> *mut c_void;
-    fn alifRustP_parserNew(tok: *mut c_void, startRule: AlifIntT, flags: AlifIntT,
-        featureVersion: AlifIntT, errCode: *mut AlifIntT, astMem: *mut c_void) -> *mut c_void;
-    fn alifRustP_parserFree(p: *mut c_void);
+    // التوقيعان مطابقان حرفيًا لتعريفيهما في `bridges.cpp` (و++C هو الحقيقة):
+    // `alifRustP_parserNew` يأخذ `void*` للرابع، و`alifRustP_parserFree` يأخذ
+    // `AlifParser*`. أي اختلاف هنا يرفع `clashing_extern_declarations` ولا يوقّع شيئًا
+    // على x86-64، أي عيب صامت.
+    fn alifRustP_parserNew(tok: *mut c_void, startRule: i32, flags: i32,
+        featureVersion: i32, errCode: *mut c_void, astMem: *mut c_void) -> *mut AlifParser;
+    fn alifRustP_parserFree(p: *mut AlifParser);
     fn alifRustP_numberToken(p: *mut AlifParser) -> *mut c_void;
     fn alifRustP_expectToken(p: *mut AlifParser, type_: AlifIntT) -> *mut c_void;
     fn alifRustP_lastNonWhitespace(p: *mut AlifParser) -> *mut c_void;
@@ -210,11 +214,11 @@ pub unsafe extern "C" fn alifRustParser_atom1(p: *mut AlifParser) -> *mut c_void
 /// Driver used by the harness: build a parser over a string and run one rule on it.
 #[no_mangle]
 pub unsafe extern "C" fn alifRustParser_runAtomName(tok: *mut c_void, astMem: *mut c_void) -> *mut c_void {
-    let p = alifRustP_parserNew(tok, 257, 0, 4, core::ptr::null_mut(), astMem) as *mut AlifParser;
+    let p = alifRustP_parserNew(tok, 257, 0, 4, core::ptr::null_mut(), astMem);
     if p.is_null() { return core::ptr::null_mut(); }
     alifRustP_initKeywords(p);
     let res = alifRustParser_atom1(p);
-    alifRustP_parserFree(p as *mut c_void);
+    alifRustP_parserFree(p);
     res
 }
 

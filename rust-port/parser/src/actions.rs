@@ -36,6 +36,8 @@ extern "C" {
     fn alifRustP_errUnexpectedAssign(type_: i32, lineNo: i32);
     static _alifEllipsisObject_: c_void;
     fn alifRustP_dummyName(p: *mut AlifParser) -> *mut c_void;
+    fn alifRustP_addTypeCommentToArg(p: *mut AlifParser, arg: *mut c_void, tc: *mut c_void) -> *mut c_void;
+    fn alifRustP_newKeywordSeq(size: i64, astMem: *mut c_void) -> *mut c_void;
     fn alifRustP_seqExtractStarExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void;
     fn alifRustP_seqDeleteStarExprs(p: *mut AlifParser, seq: *mut c_void) -> *mut c_void;
     fn alifRustAST_call(a0: *mut c_void, a1: *mut c_void, a2: *mut c_void,
@@ -351,4 +353,117 @@ pub unsafe extern "C" fn alifRustParser_seqCountDots(seq: *mut c_void) -> i32 {
         i += 1;
     }
     dots
+}
+
+// ------------------------------------------------- nameDefaultPair / star seqs
+
+/// مرآة `KeywordOrStar` من `AlifParserEngine.h:109`: العنصر، ثم هل هو كلمة مفتاحية.
+#[repr(C)]
+pub struct KeywordOrStar {
+    pub element: *mut c_void,
+    pub isKeyword: i32,
+}
+
+/// مرآة `NameDefaultPair` من `AlifParserEngine.h:84`.
+#[repr(C)]
+pub struct NameDefaultPair {
+    pub arg: *mut c_void,
+    pub value: *mut c_void,
+}
+
+/// `alifParserEngine_nameDefaultPair` (`ActionHelpers.cpp:428`): زوج «اسم=قيمة» في
+/// توقيع دالة. الباب: `دالة f(س=1)`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_nameDefaultPair(
+    p: *mut AlifParser,
+    arg: *mut c_void,
+    value: *mut c_void,
+    tc: *mut c_void,
+) -> *mut c_void {
+    let a = alifRustP_astMemMalloc(core::mem::size_of::<NameDefaultPair>() as i64, (*p).astMem)
+        as *mut NameDefaultPair;
+    if a.is_null() {
+        return core::ptr::null_mut();
+    }
+    (*a).arg = alifRustP_addTypeCommentToArg(p, arg, tc);
+    (*a).value = value;
+    a as *mut c_void
+}
+
+/// `seqNumber_ofStarExprs` (`ActionHelpers.cpp:441`): عدد العناصر غير المفتاحية.
+unsafe fn seqNumber_ofStarExprs(kwArgs: *mut c_void) -> i64 {
+    let seq = kwArgs as *const AsdlExprSeq;
+    let len = if kwArgs.is_null() { 0 } else { (*seq).size };
+    let mut n = 0i64;
+    let mut i = 0i64;
+    while i < len {
+        let k = *(*seq).elements.add(i as usize) as *const KeywordOrStar;
+        if (*k).isKeyword == 0 {
+            n += 1;
+        }
+        i += 1;
+    }
+    n
+}
+
+/// `alifParserEngine_seqExtractStarExprs` (`ActionHelpers.cpp:502`): استخراج
+/// التعبيرات النجمية (`*أ`) من تسلسل وسائط. الباب: `f(*أ، ب=2)`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_seqExtractStarExprs(
+    p: *mut AlifParser,
+    kwArgs: *mut c_void,
+) -> *mut c_void {
+    let newLen = seqNumber_ofStarExprs(kwArgs);
+    if newLen == 0 {
+        return core::ptr::null_mut();
+    }
+    let newSeq = alifRustP_newExprSeq(newLen, (*p).astMem);
+    if newSeq.is_null() {
+        return core::ptr::null_mut();
+    }
+    let seq = kwArgs as *const AsdlExprSeq;
+    let len = (*seq).size;
+    let dst = (*(newSeq as *mut AsdlExprSeq)).elements;
+    let mut index = 0i64;
+    let mut i = 0i64;
+    while i < len {
+        let k = *(*seq).elements.add(i as usize) as *const KeywordOrStar;
+        if (*k).isKeyword == 0 {
+            *dst.add(index as usize) = (*k).element;
+            index += 1;
+        }
+        i += 1;
+    }
+    newSeq
+}
+
+/// `alifParserEngine_seqDeleteStarExprs` (`ActionHelpers.cpp:520`): حذف التعبيرات
+/// النجمية من التسلسل، وإبقاء الوسائط المفتاحية. الباب: `f(*أ، ب=2)`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustParser_seqDeleteStarExprs(
+    p: *mut AlifParser,
+    kwArgs: *mut c_void,
+) -> *mut c_void {
+    let seq = kwArgs as *const AsdlExprSeq;
+    let len = if kwArgs.is_null() { 0 } else { (*seq).size };
+    let newLen = len - seqNumber_ofStarExprs(kwArgs);
+    if newLen == 0 {
+        return core::ptr::null_mut();
+    }
+    let newSeq = alifRustP_newKeywordSeq(newLen, (*p).astMem);
+    if newSeq.is_null() {
+        return core::ptr::null_mut();
+    }
+    let dst = (*(newSeq as *mut AsdlExprSeq)).elements;
+    let mut index = 0i64;
+    let mut i = 0i64;
+    while i < len {
+        let k = *(*seq).elements.add(i as usize) as *const KeywordOrStar;
+        if (*k).isKeyword != 0 {
+            *dst.add(index as usize) = (*k).element;
+            index += 1;
+        }
+        i += 1;
+    }
+    newSeq
 }
