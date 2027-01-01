@@ -1,0 +1,6 @@
+# أسماء ++C التي نقلها كرْت runtime إلى رست (سطر لكل اسم، بالاسم كما في ++C).
+# كل اسم هنا له جسر `alifRustArgs_*` في `src/args.rs`، والجسم ++C المتبقي غلاف
+# تفويض قصير (بلا قرار) — والحارس `check-ported-bodies` هو من يحكم.
+_alifArg_checkPositional
+scan_keywords
+find_keyword
