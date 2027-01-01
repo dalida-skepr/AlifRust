@@ -35,5 +35,20 @@ for exp in tests/conformance/*.expected tests/*.expected; do
 	bad=$((bad + 1))
 	echo "MISMATCH $t: the .expected is not what the reference prints"
 done
-echo "checked=$checked mismatched=$bad"
+# المقام من القرص لا يكفي: لو مجلد الكوربس غاب، الحلقة لا تجد شيئًا وتطبع
+# `checked=0 mismatched=0` وتخرج **ناجحة**. الحارس الذي يقيس صفرًا ليس حارسًا ناجحًا.
+total=$(ls -1 tests/conformance/*.expected tests/*.expected 2>/dev/null | wc -l)
+echo "checked=$checked mismatched=$bad expected_files=$total"
+if [ "$total" -eq 0 ]; then
+	echo "check-expected-source: FAIL - لا ملفات .expected على القرص: الكوربس غائب، لا شيء مقيس" >&2
+	exit 1
+fi
+if [ "$checked" -eq 0 ]; then
+	echo "check-expected-source: FAIL - صفر برنامج مقيس، لا شيء مقيس" >&2
+	exit 1
+fi
+if [ "$checked" -lt "$total" ]; then
+	echo "check-expected-source: FAIL - $checked مقيسًا من $total ملف توقّع: $(($total - $checked)) برنامجًا بلا .alif فلا يُقاس" >&2
+	exit 1
+fi
 [ "$bad" -eq 0 ] || exit 1

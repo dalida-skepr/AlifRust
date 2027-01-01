@@ -221,6 +221,25 @@ hang=0
 # every `shards`-th entry at offset `shard` - so the shards partition the corpus
 # exactly: no program twice, none missing, and the counts add up.
 list=$(ls tests/*.alif examples/*.alif tests/conformance/*.alif 2>/dev/null | LC_ALL=C sort)
+# المقام من **manifest** لا من `ls` على القرص. الرقم الذي يقارن نفسه بنفسه لا يقول
+# شيئًا: استنساخ قديم أعطى «973» و«1040» مقابل 1067 في يوم واحد، والبوابة كانت
+# خضراء لأن البسط والمقام جاءا من نفس القرص الناقص. المانيفست هو الطرف الثابت.
+if [ ! -f scripts/corpus-manifest.txt ]; then
+    echo "[$LABEL] FAIL: scripts/corpus-manifest.txt غائب - لا مقام موثوق، لا رقم" >&2
+    exit 1
+fi
+_cm=$(mktemp)
+printf '%s\n' $list | LC_ALL=C sort > "$_cm"
+if ! diff -q scripts/corpus-manifest.txt "$_cm" >/dev/null 2>&1; then
+    _missing=$(comm -23 scripts/corpus-manifest.txt "$_cm" | wc -l)
+    _extra=$(comm -13 scripts/corpus-manifest.txt "$_cm" | wc -l)
+    echo "[$LABEL] FAIL: الكوربس يخالف scripts/corpus-manifest.txt - $_missing برنامجًا ناقصًا، $_extra زائدًا" >&2
+    comm -23 scripts/corpus-manifest.txt "$_cm" | head -10 >&2
+    comm -13 scripts/corpus-manifest.txt "$_cm" | head -10 >&2
+    rm -f "$_cm"
+    exit 1
+fi
+rm -f "$_cm"
 set -- $list
 total=$#
 # What was asked for, printed with what was understood: a log then carries both,
