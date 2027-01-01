@@ -472,10 +472,11 @@ pub unsafe extern "C" fn alifRustPosix_exec(module: P) -> i32 {
     }
     // الأنواع البسيطة الثلاثة: أوصافها منقولة إلى posix_def.cpp لأن
     // PosixModule.cpp غير مربوط في بناء وحدات رست.
-    const SIMPLE: [(i32, &str); 3] = [
+    const SIMPLE: [(i32, &str); 4] = [
         (0, "حجم_الطرفية"),
         (1, "نتيجة_الوقت"),
         (2, "نتيجة_بدون_اسم"),
+        (3, "نتيجة_حالة_ملف_النظام_الافتراضي"),
     ];
     for (which, name) in SIMPLE {
         let t = alifRustC_posixNewSimpleType(which);
