@@ -2011,6 +2011,7 @@ static AlifObject* dict_repr(AlifObject* _self) { // 3218
 #ifdef ALIF_RUST_RUNTIME
 extern "C" AlifSizeT alifRustDict_length(AlifObject*);
 extern "C" AlifObject* alifRustDict_subscript(AlifObject*, AlifObject*);
+extern "C" AlifIntT alifRustDict_assSub(AlifObject*, AlifObject*, AlifObject*);
 // جسر `lookupThreadSafe` موجود أصلًا في `rust-port/objects/bridges_dict.cpp`، فلا
 // يُكرَّر هنا. الباقي جسر واحد: رفع `خطأ_مفتاح` كما هو.
 extern "C" void alifRustC_dict_setKeyError(AlifObject* _key) { _alifErr_setKeyError(_key); }
@@ -2065,10 +2066,14 @@ static AlifObject* dict_subscript(AlifObject* _self, AlifObject* _key) { // 3234
 }
 
 static AlifIntT dict_assSub(AlifObject* _mp, AlifObject* _v, AlifObject* _w) { // 3269
+#ifdef ALIF_RUST_RUNTIME
+	return alifRustDict_assSub(_mp, _v, _w);
+#else
 	if (_w == nullptr)
 		return alifDict_delItem(_mp, _v);
 	else
 		return alifDict_setItem(_mp, _v, _w);
+#endif
 }
 
 static AlifMappingMethods _dictAsMapping_ = { // 3278

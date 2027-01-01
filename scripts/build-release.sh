@@ -62,6 +62,18 @@ done
 # يفشل لو اتعمل ALIF_PGO=1 والبروفايل مرفوض، فالثنائي المشحون هنا **غير PGO** ومكتوب
 # كذلك في التقرير. يتغيّر لـ1 بعد ما يتولّد eval.profdata بنفس toolchain الـCI.
 if [ "$STAGE" = "all" ] || [ "$STAGE" = "1" ]; then
+	# فحص تصريف قبل البناء: خطأ تصريف في كرْت لا يظهر في `check-link-symbols`
+	# (الذي يرى الرموز وحدها)، وكان كوميت فيه تعريف مزدوج يمرّ إلى `main`.
+	bash scripts/check-crates-compile.sh || exit 1
+	# المسح قبل البناء **دائماً**، لا مع --clean وحده: بعد `git checkout`/`rebase`
+	# تكون كائنات `build/obj` أحدث من مصادرها فيتخطاها make، فتقيس ثنائيًا فيه كود
+	# فرع آخر. حصل فعلًا: `ListObject.o` من فرع آخر بقي في الشجرة. البناء التزايدي
+	# الذي يثق في الوقت هو أصل المرض، وثمن بناء كامل أرخص من رقم ملوَّث.
+	echo "build-release: مسح كل الكائنات والأرشيفات قبل البناء (لا ثقة في الوقت)"
+	find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
+	find rust-port -name '*.o' -delete 2>/dev/null || true
+	find rust-port -name '*.a' -path '*/release/*' -delete 2>/dev/null || true
+	rm -f linuxBuild/build/alif linuxBuild/build/freezemodule
 	ALIF_PGO="${ALIF_PGO:-0}" bash rust-port/build.sh
 fi
 # المسح اختياري كما في بناء المرجع: حذف كل كائن في كل تشغيل يعني أن بناءً لا
@@ -73,6 +85,11 @@ if [ "$CLEAN" = 1 ]; then
 	find linuxBuild/build/obj -name "*.o" -delete 2>/dev/null || true
 	rm -f linuxBuild/build/alif
 	rm -f linuxBuild/build/freezemodule
+	# كائنات وأرشيفات رست كذلك: `--clean` كان يمسح كائنات ++C وحدها، فـ`types_switch.o`
+	# وأرشيف كريت يبقيان من بناء سابق، والربط "ينجح" على شجرة دافية. المقياس الذي لا
+	# يمسح كل شيء لا يستحق اسم "من الصفر".
+	find rust-port -name '*.o' -delete 2>/dev/null || true
+	find rust-port -name '*.a' -path '*/release/*' -delete 2>/dev/null || true
 elif [ -d linuxBuild/build/obj ] && [ -n "$(find linuxBuild/build/obj -name '*.o' -print -quit 2>/dev/null)" ]; then
 	echo "build-release: resuming an existing build (pass --clean for a from-zero build)"
 fi

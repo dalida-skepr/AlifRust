@@ -35,6 +35,10 @@ extern "C" {
 	AlifIntT alifRustObjects_setUpdateDictLockHeld(AlifObject*, AlifObject*);
 	AlifIntT alifRustObjects_setUpdateIterableLockHeld(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_setIterNext(AlifObject*);
+	AlifIntT alifRustObjects_setAddKey(AlifSetObject*, AlifObject*);
+	AlifIntT alifRustObjects_setUpdateLocal(AlifObject*, AlifObject*);
+	AlifIntT alifRustObjects_setUpdateInternal(AlifObject*, AlifObject*);
+	AlifObject* alifRustObjects_makeNewSet(AlifObject*, AlifObject*);
 }
 
 
@@ -135,13 +139,6 @@ static AlifIntT set_discardEntry(AlifSetObject* _so, AlifObject* _key, AlifHashT
 	return alifRustObjects_setDiscardEntry(_so, _key, _hash);
 }
 
-static AlifIntT set_addKey(AlifSetObject* _so, AlifObject* _key) { // 366
-	AlifHashT hash = alifObject_hashFast(_key);
-	if (hash == -1) {
-		return -1;
-	}
-	return set_addEntry(_so, _key, hash);
-}
 
 static AlifIntT set_containsKey(AlifSetObject* _so, AlifObject* _key) {
 	// شوّاظ إلى alifRustObjects_setContainsKey (رست).
@@ -324,90 +321,23 @@ static AlifIntT setUpdate_lockHeld(AlifSetObject* _so, AlifObject* _other) { // 
 }
 
 // set_update for a `_so` that is only visible to the current thread
-static AlifIntT set_updateLocal(AlifSetObject* _so, AlifObject* _other) { // 999
-	if (ALIFANYSET_CHECK(_other)) {
-		AlifIntT rv_{};
-		ALIF_BEGIN_CRITICAL_SECTION(_other);
-		rv_ = setMerge_lockHeld(_so, _other);
-		ALIF_END_CRITICAL_SECTION();
-		return rv_;
-	}
-	else if (ALIFDICT_CHECKEXACT(_other)) {
-		AlifIntT rv_{};
-		ALIF_BEGIN_CRITICAL_SECTION(_other);
-		rv_ = setUpdateDict_lockHeld(_so, _other);
-		ALIF_END_CRITICAL_SECTION();
-		return rv_;
-	}
-	return setUpdateIterable_lockHeld(_so, _other);
-}
 
 
-static AlifIntT set_updateInternal(AlifSetObject* _so, AlifObject* _other) { // 1019
-	if (ALIFANYSET_CHECK(_other)) {
-		if (ALIF_IS((AlifObject*)_so, _other)) {
-			return 0;
-		}
-		AlifIntT rv{};
-		ALIF_BEGIN_CRITICAL_SECTION2(_so, _other);
-		rv = setMerge_lockHeld(_so, _other);
-		ALIF_END_CRITICAL_SECTION2();
-		return rv;
-	}
-	else if (ALIFDICT_CHECKEXACT(_other)) {
-		AlifIntT rv{};
-		ALIF_BEGIN_CRITICAL_SECTION2(_so, _other);
-		rv = setUpdateDict_lockHeld(_so, _other);
-		ALIF_END_CRITICAL_SECTION2();
-		return rv;
-	}
-	else {
-		AlifIntT rv{};
-		ALIF_BEGIN_CRITICAL_SECTION(_so);
-		rv = setUpdateIterable_lockHeld(_so, _other);
-		ALIF_END_CRITICAL_SECTION();
-		return rv;
-	}
-}
 
 
-static AlifObject* make_newSet(AlifTypeObject* _type, AlifObject* _iterable) { // 1077
-	AlifSetObject* so_{};
-
-	so_ = (AlifSetObject*)_type->alloc(_type, 0);
-	if (so_ == nullptr)
-		return nullptr;
-
-	so_->fill = 0;
-	so_->used = 0;
-	so_->mask = ALIFSET_MINSIZE - 1;
-	so_->table = so_->smallTable;
-	so_->hash = -1;
-	so_->finger = 0;
-	so_->weakRefList = nullptr;
-
-	if (_iterable != nullptr) {
-		if (set_updateLocal(so_, _iterable)) {
-			ALIF_DECREF(so_);
-			return nullptr;
-		}
-	}
-
-	return (AlifObject*)so_;
-}
 
 
 
 static AlifObject* make_newFrozenSet(AlifTypeObject* _type,
 	AlifObject* _iterable) { // 1122
 	if (_type != &_alifFrozenSetType_) {
-		return make_newSet(_type, _iterable);
+		return alifRustObjects_makeNewSet((AlifObject*)_type, _iterable);
 	}
 
 	if (_iterable != nullptr and ALIFFROZENSET_CHECKEXACT(_iterable)) {
 		return ALIF_NEWREF(_iterable);
 	}
-	return make_newSet(_type, _iterable);
+	return alifRustObjects_makeNewSet((AlifObject*)_type, _iterable);
 }
 
 static AlifObject* frozenSet_new(AlifTypeObject* _type,
@@ -444,7 +374,7 @@ static AlifObject* frozenSet_vectorCall(AlifObject* _type, AlifObject* const* _a
 
 static AlifObject* set_new(AlifTypeObject* _type,
 	AlifObject* _args, AlifObject* _kwds) { // 1166
-	return make_newSet(_type, nullptr);
+	return alifRustObjects_makeNewSet((AlifObject*)_type, nullptr);
 }
 
 
@@ -453,7 +383,7 @@ static AlifObject* set_ior(AlifObject* _self, AlifObject* _other) { // 1331
 		return ALIF_NOTIMPLEMENTED;
 
 	AlifSetObject* so = ALIFSET_CAST(_self);
-	if (set_updateInternal(so, _other)) {
+	if (alifRustObjects_setUpdateInternal((AlifObject*)so, _other)) {
 		return nullptr;
 	}
 	return ALIF_NEWREF(so);
@@ -465,7 +395,7 @@ static AlifObject* set_ior(AlifObject* _self, AlifObject* _other) { // 1331
 
 
 static AlifObject* set_addImpl(AlifSetObject* _so, AlifObject* _key) { // 2154
-	if (set_addKey(_so, _key))
+	if (alifRustObjects_setAddKey(_so, _key))
 		return nullptr;
 	return ALIF_NONE;
 }
@@ -512,10 +442,10 @@ static AlifObject* set_vectorCall(AlifObject *type, AlifObject * const*args,
 	}
 
 	if (nargs) {
-		return make_newSet(ALIFTYPE_CAST(type), args[0]);
+		return alifRustObjects_makeNewSet((AlifObject*)ALIFTYPE_CAST(type), args[0]);
 	}
 
-	return make_newSet(ALIFTYPE_CAST(type), nullptr);
+	return alifRustObjects_makeNewSet((AlifObject*)ALIFTYPE_CAST(type), nullptr);
 }
 
 static AlifMethodDef _setMethods_[] = { // 2410
@@ -608,11 +538,11 @@ AlifTypeObject _alifFrozenSetType_ = { // 2539
 
 
 AlifObject* alifSet_new(AlifObject* _iterable) { // 2588
-	return make_newSet(&_alifSetType_, _iterable);
+	return alifRustObjects_makeNewSet((AlifObject*)&_alifSetType_, _iterable);
 }
 
 AlifObject* alifFrozenSet_new(AlifObject* _iterable) { // 2594
-	return make_newSet(&_alifFrozenSetType_, _iterable);
+	return alifRustObjects_makeNewSet((AlifObject*)&_alifFrozenSetType_, _iterable);
 }
 
 
@@ -661,7 +591,7 @@ AlifIntT alifSet_add(AlifObject* _anySet, AlifObject* _key) { // 2658
 
 	AlifIntT rv_{};
 	ALIF_BEGIN_CRITICAL_SECTION(_anySet);
-	rv_ = set_addKey((AlifSetObject*)_anySet, _key);
+	rv_ = alifRustObjects_setAddKey((AlifSetObject*)_anySet, _key);
 	ALIF_END_CRITICAL_SECTION();
 	return rv_;
 }
@@ -711,7 +641,7 @@ AlifIntT _alifSet_update(AlifObject* _set, AlifObject* _iterable) { // 2740
 		//ALIFERR_BADINTERNALCALL();
 		return -1;
 	}
-	return set_updateInternal((AlifSetObject*)_set, _iterable);
+	return alifRustObjects_setUpdateInternal(_set, _iterable);
 }
 
 
@@ -735,6 +665,16 @@ extern "C" AlifIntT _alifSet_resizeForRust(AlifSetObject* _so, AlifSizeT _minUse
 
 // جسور مكرّر المجموعة: تخطيط SetIterObject والقسم الحرج يبقيان هنا.
 extern "C" {
+	AlifIntT alifRustC_objects_anySetCheck(AlifObject* _o) { return ALIFANYSET_CHECK(_o) ? 1 : 0; }
+	AlifIntT alifRustC_objects_setMinSize() { return ALIFSET_MINSIZE; }
+	AlifObject* alifRustC_objects_typeAlloc(AlifTypeObject* _t, AlifSizeT _n) { return _t->alloc(_t, _n); }
+	void alifRustC_objects_setMaskSet(AlifSetObject* _so, AlifSizeT _v) { _so->mask = _v; }
+	void alifRustC_objects_setTableSet(AlifSetObject* _so, void* _t) { _so->table = (SetEntry*)_t; }
+	void* alifRustC_objects_setSmallTable(AlifSetObject* _so) { return (void*)_so->smallTable; }
+	void alifRustC_objects_setHashSet(AlifSetObject* _so, AlifHashT _h) { _so->hash = _h; }
+	void alifRustC_objects_setWeakRefListSet(AlifSetObject* _so, void* _w) { _so->weakRefList = (AlifObject*)_w; }
+	AlifIntT alifRustC_objects_isSame(AlifObject* _a, AlifObject* _b) { return ALIF_IS(_a, _b) ? 1 : 0; }
+	AlifIntT alifRustC_objects_dictCheckExact(AlifObject* _o) { return ALIFDICT_CHECKEXACT(_o) ? 1 : 0; }
 	AlifObject* alifRustC_objects_setIterGetSet(AlifObject* _si) { return (AlifObject*)((SetIterObject*)_si)->set; }
 	void alifRustC_objects_setIterSetSet(AlifObject* _si, AlifObject* _so) { ((SetIterObject*)_si)->set = (AlifSetObject*)_so; }
 	AlifSizeT alifRustC_objects_setIterGetUsed(AlifObject* _si) { return alifAtomic_loadSize(&((SetIterObject*)_si)->used); }

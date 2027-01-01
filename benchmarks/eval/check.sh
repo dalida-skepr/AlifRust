@@ -18,10 +18,10 @@ EVAL="$BUILD/alif_eval"
 build_both() {
     ( cd "$ROOT/linuxBuild" && ./configure >/dev/null ) || return 1
     rm -f "$BUILD/alif"
-    ( cd "$ROOT/linuxBuild" && make release USE_RUST_TYPES=1 -j4 >/tmp/alif-gate-cpp.log 2>&1 ) || { echo "C++ build FAILED"; tail -15 /tmp/alif-gate-cpp.log; return 1; }
+    ( cd "$ROOT/linuxBuild" && make release -j4 >/tmp/alif-gate-cpp.log 2>&1 ) || { echo "C++ build FAILED"; tail -15 /tmp/alif-gate-cpp.log; return 1; }
     cp -f "$BUILD/alif" "$CPP"
     rm -f "$BUILD/alif"
-    ( cd "$ROOT/linuxBuild" && USE_RUST_EVAL=1 USE_RUST_TYPES=1 make release -j4 >/tmp/alif-gate-eval.log 2>&1 ) || { echo "USE_RUST_EVAL build FAILED"; tail -15 /tmp/alif-gate-eval.log; return 1; }
+    ( cd "$ROOT/linuxBuild" && USE_RUST_EVAL=1 make release -j4 >/tmp/alif-gate-eval.log 2>&1 ) || { echo "USE_RUST_EVAL build FAILED"; tail -15 /tmp/alif-gate-eval.log; return 1; }
     cp -f "$BUILD/alif" "$EVAL"
     # The Rust entry point must really be in the binary, or the flag silently did
     # nothing. Read the symbols into a variable first: under `set -o pipefail`,

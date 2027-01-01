@@ -228,6 +228,8 @@ extern "C" {
 pub const COLON: AlifIntT = 11;
 
 
+pub mod actions;
+
 #[path = "rules.rs"]
 pub mod rules;
 

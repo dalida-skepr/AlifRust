@@ -144,18 +144,12 @@ ASDLIntSeq* alifParserEngine_getCmpOps(AlifParser* _p, ASDLSeq* _seq) { // 206
 	return (ASDLIntSeq*)alifRustParser_getCmpOps(_p, (void*)_seq);
 }
 
+// الجسم في رست (`alifRustParser_getExprs`، `rust-port/parser/src/actions.rs`). حُذف في prs-04.
+// الباب مُثبت قبل النقل بعدّاد مؤقت: `GETEXPRS-REACHED len=1` عند تشغيل `23_function.alif`.
+extern "C" void* alifRustParser_getExprs(AlifParser*, void*);
+
 ASDLExprSeq* alifParserEngine_getExprs(AlifParser* _p, ASDLSeq* _seq) { // 223
-	AlifSizeT len_ = ASDL_SEQ_LEN(_seq);
-
-	ASDLExprSeq* newSeq = alifNew_exprSeq(len_, _p->astMem);
-	if (!newSeq) return nullptr;
-
-	for (AlifSizeT i = 0; i < len_; i++) {
-		CompExprPair* pair_ = (CompExprPair*)ASDL_SEQ_GETUNTYPED(_seq, i);
-		ASDL_SEQ_SET(newSeq, i, pair_->expr);
-	}
-
-	return newSeq;
+	return (ASDLExprSeq*)alifRustParser_getExprs(_p, (void*)_seq);
 }
 
 static ASDLExprSeq* setContext_seq(AlifParser* _p, ASDLExprSeq* _seq, ExprContext_ _ctx) { // 241
@@ -261,27 +255,20 @@ NameDefaultPair* alifParserEngine_nameDefaultPair(AlifParser* _p,
 	return a_;
 }
 
+// الجسم في رست (`alifRustParser_slashWithDefault`، `rust-port/parser/src/actions.rs`). حُذف في prs-03.
+extern "C" void* alifRustParser_slashWithDefault(AlifParser*, void*, void*);
+
 SlashWithDefault* alifParserEngine_slashWithDefault(AlifParser* _p,
 	ASDLArgSeq* _plainNames, ASDLSeq* _namesWithDefaults) { // 441
-	SlashWithDefault *a = (SlashWithDefault*)alifASTMem_malloc(_p->astMem, sizeof(SlashWithDefault));
-	if (!a) {
-		return nullptr;
-	}
-	a->plainNames = _plainNames;
-	a->namesWithDefaults = _namesWithDefaults;
-	return a;
+	return (SlashWithDefault*)alifRustParser_slashWithDefault(_p, (void*)_plainNames, (void*)_namesWithDefaults);
 }
+
+// الجسم في رست (`alifRustParser_starEtc`، `rust-port/parser/src/actions.rs`). حُذف في prs-03.
+extern "C" void* alifRustParser_starEtc(AlifParser*, void*, void*, void*);
 
 StarEtc* alifParserEngine_starEtc(AlifParser* _p, ArgTy _varArg,
 	ASDLSeq* _kwOnlyArgs, ArgTy _kwArg) { // 454
-	StarEtc* a_ = (StarEtc*)alifASTMem_malloc(_p->astMem, sizeof(StarEtc));
-	if (!a_) return nullptr;
-
-	a_->varArg = _varArg;
-	a_->kwOnlyArgs = _kwOnlyArgs;
-	a_->kwArg = _kwArg;
-
-	return a_;
+	return (StarEtc*)alifRustParser_starEtc(_p, (void*)_varArg, (void*)_kwOnlyArgs, (void*)_kwArg);
 }
 
 ASDLSeq* alifParserEngine_joinSequences(AlifParser* _p, ASDLSeq* _a, ASDLSeq* _b) { // 467
@@ -788,38 +775,16 @@ const char* _alifParserEngine_getExprName(ExprTy _e) { // 1028
 	}
 }
 
+// الجسم في رست (`alifRustParser_collectCallSeqs`، `rust-port/parser/src/actions.rs`). حُذف في prs-05.
+// الباب: قاعدة `وسيطات` في `AlifParser.cpp:2433` - أي نداء دالة بمعاملات.
+extern "C" void* alifRustParser_collectCallSeqs(AlifParser*, void*, void*,
+	int, int, int, int, void*);
+
 ExprTy alifParserEngine_collectCallSeqs(AlifParser* _p, ASDLExprSeq* _a, ASDLSeq* _b,
 	AlifIntT _lineNo, AlifIntT _colOffset, AlifIntT _endLineNo,
 	AlifIntT _endColOffset, AlifASTMem* _astMem) { // 1111
-
-	AlifSizeT argsLen = ASDL_SEQ_LEN(_a);
-	AlifSizeT totalLen = argsLen;
-
-	if (_b == nullptr) {
-		return alifAST_call((ExprTy)alifParserEngine_dummyName(_p), _a, nullptr,
-			_lineNo, _colOffset, _endLineNo, _endColOffset, _astMem);
-	}
-
-	ASDLExprSeq* stars = alifParserEngine_seqExtractStarExprs(_p, _b);
-	ASDLKeywordSeq* keywords = alifParserEngine_seqDeleteStarExprs(_p, _b);
-
-	if (stars) totalLen += ASDL_SEQ_LEN(stars);
-
-	ASDLExprSeq* args = alifNew_exprSeq(totalLen, _astMem);
-	if (args == nullptr) {
-		return nullptr;
-	}
-
-	AlifSizeT i = 0;
-	for (i = 0; i < argsLen; i++) {
-		ASDL_SEQ_SET(args, i, ASDL_SEQ_GET(_a, i));
-	}
-	for (; i < totalLen; i++) {
-		ASDL_SEQ_SET(args, i, ASDL_SEQ_GET(stars, i - argsLen));
-	}
-
-	return alifAST_call((ExprTy)alifParserEngine_dummyName(_p), args, keywords,
-		_lineNo, _colOffset, _endLineNo, _endColOffset, _astMem);
+	return (ExprTy)alifRustParser_collectCallSeqs(_p, (void*)_a, (void*)_b,
+		_lineNo, _colOffset, _endLineNo, _endColOffset, (void*)_astMem);
 }
 
 ExprTy _alifParserEngine_getInvalidTarget(ExprTy e, TargetsType_ targets_type) { // 1146

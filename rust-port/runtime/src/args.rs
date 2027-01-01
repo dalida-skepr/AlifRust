@@ -51,3 +51,37 @@ pub unsafe extern "C" fn alifRustArgs_scanKeywords(
     *ptotal = i as i32;
     0
 }
+
+type P = *mut core::ffi::c_void;
+
+extern "C" {
+    fn alifRustC_tupleGetSize(t: P) -> i64;
+    fn alifRustC_tupleGetItem(t: P, i: i64) -> P;
+    fn alifRustC_argsUStrEqual(a: P, b: P) -> i32;
+}
+
+/// `find_keyword` (`GetArgs.cpp:1515`): فهرس الكلمة المفتاحية في `kwnames` أو -1.
+/// البحث بالهوية أولًا ثم بمساواة نصية — نفس ترتيب ++C. زيادة المرجع
+/// (`ALIF_NEWREF`) تبقى في ++C لأنها ملكية.
+///
+/// الإثبات: تخريب الدالة في ++C (`return nullptr`) أسقط الشريحتين 3 و5
+/// بالكامل (129/129 و128/128) والبصمة d29f16d8 → f150b267.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustArgs_findKeyword(kwnames: P, key: P) -> i64 {
+    let n = alifRustC_tupleGetSize(kwnames);
+    let mut i: i64 = 0;
+    while i < n {
+        if alifRustC_tupleGetItem(kwnames, i) == key {
+            return i;
+        }
+        i += 1;
+    }
+    i = 0;
+    while i < n {
+        if alifRustC_argsUStrEqual(alifRustC_tupleGetItem(kwnames, i), key) != 0 {
+            return i;
+        }
+        i += 1;
+    }
+    -1
+}

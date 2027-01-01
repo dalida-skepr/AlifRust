@@ -637,3 +637,81 @@ unsafe fn from_string_error(
     alifRustC_objects_decref(str_obj);
     core::ptr::null_mut()
 }
+
+extern "C" {
+    fn alifRustC_objects_longFromLong(v: c_long) -> *mut c_void;
+    fn alifRustC_objects_longNew(size: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_longSetDigit(o: *mut c_void, i: AlifSizeT, v: u32);
+    fn alifRustC_objects_frexp(x: f64, expo: *mut AlifIntT) -> f64;
+    fn alifRustC_objects_ldexp(x: f64, e: AlifIntT) -> f64;
+    fn alifRustC_objects_valueError() -> *mut c_void;
+}
+
+const FROM_DOUBLE_INF_MSG: &[u8] =
+    "لا يمكن تحويل عدد عشري لا نهائي إلى عدد صحيح\0".as_bytes();
+const FROM_DOUBLE_NAN_MSG: &[u8] =
+    "لا يمكن تحويل عدد عشري (ليس عدد) لعدد صحيح\0".as_bytes();
+
+/// `alifLong_fromDouble` — من عدد عشري إلى عدد صحيح: مسار سريع عبر `long` حين تقع القيمة
+/// داخل مداه، ثم رفض اللانهاية و«ليس عددًا»، ثم استخراج الخانات من `frac`/`expo`.
+///
+/// الاستخراج هو نفسه: `frexp` يقسم القيمة إلى كسر وأُس، وعدد الخانات
+/// `(expo - 1) / ALIFLONG_SHIFT + 1`، ثم حلقة تنازلية تكتب كل خانة وتنقل الفائض
+/// بـ`ldexp`. لا تخصيص هنا إلا عبر `longNew`، والكتابة في الخانات عبر جسر واحد.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustLong_fromDouble(d_val: f64) -> *mut c_void {
+    let int_max = (c_long::MAX as u64 + 1) as f64;
+    if -int_max < d_val && d_val < int_max {
+        return alifRustC_objects_longFromLong(d_val as c_long);
+    }
+
+    let mut d = d_val;
+    if d.is_infinite() {
+        alifRustC_objects_errSetString(
+            alifRustC_objects_overflowError(),
+            FROM_DOUBLE_INF_MSG.as_ptr() as *const core::ffi::c_char,
+        );
+        return core::ptr::null_mut();
+    }
+    if d.is_nan() {
+        alifRustC_objects_errSetString(
+            alifRustC_objects_valueError(),
+            FROM_DOUBLE_NAN_MSG.as_ptr() as *const core::ffi::c_char,
+        );
+        return core::ptr::null_mut();
+    }
+
+    let mut neg: AlifIntT = 0;
+    if d < 0.0 {
+        neg = 1;
+        d = -d;
+    }
+
+    let mut expo: AlifIntT = 0;
+    let mut frac = alifRustC_objects_frexp(d, &mut expo);
+    let shift = ALIFLONG_SHIFT as AlifIntT;
+    let ndig: AlifIntT = (expo - 1) / shift + 1;
+
+    let v = alifRustC_objects_longNew(ndig as AlifSizeT);
+    if v.is_null() {
+        return core::ptr::null_mut();
+    }
+
+    frac = alifRustC_objects_ldexp(frac, (expo - 1) % shift + 1);
+    let mut i = ndig;
+    loop {
+        i -= 1;
+        if i < 0 {
+            break;
+        }
+        let bits = frac as u32;
+        alifRustC_objects_longSetDigit(v, i as AlifSizeT, bits);
+        frac = frac - bits as f64;
+        frac = alifRustC_objects_ldexp(frac, shift);
+    }
+
+    if neg != 0 {
+        alifRustC_objects_longFlipSign(v);
+    }
+    v
+}

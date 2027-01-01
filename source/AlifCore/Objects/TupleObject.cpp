@@ -18,6 +18,7 @@
 extern "C" {
 	AlifHashT alifRustObjects_tupleHash(AlifObject*);
 	AlifObject* alifRustObjects_tupleIter(AlifObject*);
+	AlifIntT _alifTuple_resize(AlifObject**, AlifSizeT);
 	AlifObject* alifRustObjects_tupleConcat(AlifObject*, AlifObject*);
 	AlifObject* alifRustObjects_tupleAlloc(AlifSizeT);
 	AlifObject* alifRustObjects_tupleEmpty();
@@ -287,58 +288,6 @@ AlifTypeObject _alifTupleType_ = { // 865
 };
 
 
-AlifIntT _alifTuple_resize(AlifObject** _pv, AlifSizeT _newSize) { // 922
-	AlifTupleObject* v_{};
-	AlifTupleObject* sv_{};
-	AlifSizeT i_{};
-	AlifSizeT oldSize{};
-
-	v_ = (AlifTupleObject*)*_pv;
-	if (v_ == nullptr or !ALIF_IS_TYPE(v_, &_alifTupleType_) or
-		(ALIF_SIZE(v_) != 0 and ALIF_REFCNT(v_) != 1)) {
-		*_pv = 0;
-		ALIF_XDECREF(v_);
-		//ALIFERR_BADINTERNALCALL();
-		return -1;
-	}
-
-	oldSize = ALIF_SIZE(v_);
-	if (oldSize == _newSize) {
-		return 0;
-	}
-	if (_newSize == 0) {
-		ALIF_DECREF(v_);
-		*_pv = tuple_getEmpty();
-		return 0;
-	}
-	if (oldSize == 0) {
-		ALIF_DECREF(v_);
-		*_pv = alifTuple_new(_newSize);
-		return *_pv == nullptr ? -1 : 0;
-	}
-
-	if (ALIFOBJECT_GC_IS_TRACKED(v_)) {
-		ALIFOBJECT_GC_UNTRACK(v_);
-	}
-	for (i_ = _newSize; i_ < oldSize; i_++) {
-		ALIF_CLEAR(v_->item[i_]);
-	}
-	_ALIFREFTRACERTRACK((AlifObject*)v_, AlifRefTracerEvent_::Alif_RefTracer_Destroy);
-
-	sv_ = ALIFOBJECT_GC_RESIZE(AlifTupleObject, v_, _newSize);
-	if (sv_ == nullptr) {
-		*_pv = nullptr;
-		alifObject_gcDel(v_);
-		return -1;
-	}
-	_alif_newReferenceNoTotal((AlifObject*)sv_);
-	if (_newSize > oldSize)
-		memset(&sv_->item[oldSize], 0,
-			sizeof(*sv_->item) * (_newSize - oldSize));
-	*_pv = (AlifObject*)sv_;
-	ALIFOBJECT_GC_TRACK(sv_);
-	return 0;
-}
 
 
 
@@ -399,6 +348,24 @@ static inline AlifIntT maybe_freeListPush(AlifTupleObject* _op) {
 }
 
 // The iterator type is static in this object, so its allocation lives here too.
+// جسور التحجيم: تخطيط AlifTupleObject وGC يبقيان هنا.
+extern "C" {
+	AlifIntT alifRustC_objects_tupleIsTracked(AlifObject* _t) {
+		return ALIFOBJECT_GC_IS_TRACKED(_t) ? 1 : 0;
+	}
+	void alifRustC_objects_tupleClearSlot(AlifObject* _t, AlifSizeT _i) {
+		ALIF_CLEAR(((AlifTupleObject*)_t)->item[_i]);
+	}
+	AlifObject* alifRustC_objects_tupleGcResize(AlifObject* _t, AlifSizeT _n) {
+		return (AlifObject*)ALIFOBJECT_GC_RESIZE(AlifTupleObject, (AlifTupleObject*)_t, _n);
+	}
+	void alifRustC_objects_tupleGcDel(AlifObject* _t) { alifObject_gcDel(_t); }
+	void alifRustC_objects_tupleNullSlotsTail(AlifObject* _t, AlifSizeT _from, AlifSizeT _to) {
+		memset(&((AlifTupleObject*)_t)->item[_from], 0,
+			sizeof(AlifObject*) * (_to - _from));
+	}
+}
+
 extern "C" AlifObject* alifRustC_objects_tupleIterNew() {
 	return (AlifObject*)ALIFOBJECT_GC_NEW(AlifTupleIterObject, &_alifTupleIterType_);
 }

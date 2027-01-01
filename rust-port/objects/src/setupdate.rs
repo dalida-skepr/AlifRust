@@ -225,3 +225,116 @@ pub unsafe extern "C" fn alifRustObjects_setUpdateIterableLockHeld(
     alifRustC_objects_decref(it);
     0
 }
+
+// ---- set_updateLocal ----------------------------------------------------------
+//
+// The dispatch behind `مميزة(س)` and `س.تحديث(...)`: another set merges, an exact dict
+// contributes its keys, anything else is iterated. Only the first two take the lock,
+// and they take it on the *other* object — the target is already held by the caller.
+// The iterable path takes no lock at all, exactly as the C++ left it.
+
+extern "C" {
+    fn alifRustC_objects_anySetCheck(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_dictCheckExact(o: *mut c_void) -> AlifIntT;
+    fn alifRustC_objects_setLockBegin(storage: *mut c_void, o: *mut c_void);
+    fn alifRustC_objects_setLockEnd(storage: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setUpdateLocal(
+    so: *mut c_void,
+    other: *mut c_void,
+) -> AlifIntT {
+    let mut cs = [0usize; 2];
+    let csPtr = cs.as_mut_ptr() as *mut c_void;
+    if alifRustC_objects_anySetCheck(other) != 0 {
+        alifRustC_objects_setLockBegin(csPtr, other);
+        let rv = alifRustObjects_setMergeLockHeld(so, other);
+        alifRustC_objects_setLockEnd(csPtr);
+        return rv;
+    } else if alifRustC_objects_dictCheckExact(other) != 0 {
+        alifRustC_objects_setLockBegin(csPtr, other);
+        let rv = alifRustObjects_setUpdateDictLockHeld(so, other);
+        alifRustC_objects_setLockEnd(csPtr);
+        return rv;
+    }
+    alifRustObjects_setUpdateIterableLockHeld(so, other)
+}
+
+// ---- set_updateInternal -------------------------------------------------------
+//
+// Same three-way dispatch as `set_updateLocal`, with two differences that are why both
+// exist: a self-merge is a no-op here, and only the iterable branch takes the target's
+// lock. The two `CRITICAL_SECTION2` spans around the merge and dict paths are empty in
+// the reference — `alifCriticalSection2_begin/end` are commented out in
+// `CriticalSection.h`, so those braces never locked anything. Reproducing that is
+// deliberate: inventing a lock here would change behaviour the reference never had.
+
+extern "C" {
+    fn alifRustC_objects_isSame(a: *mut c_void, b: *mut c_void) -> AlifIntT;
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_setUpdateInternal(
+    so: *mut c_void,
+    other: *mut c_void,
+) -> AlifIntT {
+    if alifRustC_objects_anySetCheck(other) != 0 {
+        if alifRustC_objects_isSame(so, other) != 0 {
+            return 0;
+        }
+        return alifRustObjects_setMergeLockHeld(so, other);
+    } else if alifRustC_objects_dictCheckExact(other) != 0 {
+        return alifRustObjects_setUpdateDictLockHeld(so, other);
+    }
+    let mut cs = [0usize; 2];
+    let csPtr = cs.as_mut_ptr() as *mut c_void;
+    alifRustC_objects_setLockBegin(csPtr, so);
+    let rv = alifRustObjects_setUpdateIterableLockHeld(so, other);
+    alifRustC_objects_setLockEnd(csPtr);
+    rv
+}
+
+// ---- make_newSet --------------------------------------------------------------
+//
+// The constructor's initial state, in the reference's order: a zero-fill table on the
+// object's own `smallTable`, mask = ALIFSET_MINSIZE - 1, hash -1, finger 0, no weakrefs,
+// and only then the iterable. The iterable is filled through `set_updateLocal`, so a
+// `مميزة(قاموس)` takes the dict path there and not a second, different one here.
+
+extern "C" {
+    fn alifRustC_objects_typeAlloc(tp: *mut c_void, n: AlifSizeT) -> *mut c_void;
+    fn alifRustC_objects_setMinSize() -> AlifSizeT;
+    fn alifRustC_objects_setMaskSet(so: *mut c_void, v: AlifSizeT);
+    fn alifRustC_objects_setTableSet(so: *mut c_void, t: *mut c_void);
+    fn alifRustC_objects_setSmallTable(so: *mut c_void) -> *mut c_void;
+    fn alifRustC_objects_setHashSet(so: *mut c_void, h: AlifSizeT);
+    fn alifRustC_objects_setFingerSet(so: *mut c_void, v: usize);
+    fn alifRustC_objects_setWeakRefListSet(so: *mut c_void, w: *mut c_void);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustObjects_makeNewSet(
+    tp: *mut c_void,
+    iterable: *mut c_void,
+) -> *mut c_void {
+    let so = alifRustC_objects_typeAlloc(tp, 0);
+    if so.is_null() {
+        return core::ptr::null_mut();
+    }
+    alifRustC_objects_setFillSet(so, 0);
+    alifRustC_objects_setUsedSet(so, 0);
+    alifRustC_objects_setMaskSet(so, alifRustC_objects_setMinSize() - 1);
+    alifRustC_objects_setTableSet(so, alifRustC_objects_setSmallTable(so));
+    alifRustC_objects_setHashSet(so, -1);
+    alifRustC_objects_setFingerSet(so, 0);
+    alifRustC_objects_setWeakRefListSet(so, core::ptr::null_mut());
+
+    if !iterable.is_null() {
+        if alifRustObjects_setUpdateLocal(so, iterable) != 0 {
+            alifRustC_objects_decref(so);
+            return core::ptr::null_mut();
+        }
+    }
+    so
+}

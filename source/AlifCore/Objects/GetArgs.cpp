@@ -1507,27 +1507,14 @@ static AlifIntT parser_init(AlifArgParser* _parser) { // 2021
 }
 
 
+extern "C" int64_t alifRustArgs_findKeyword(AlifObject*, AlifObject*);
+
 static AlifObject* find_keyword(AlifObject* kwnames,
 	AlifObject* const* kwstack, AlifObject* key) { // 2048
-	AlifSizeT i{}, nkwargs{};
-
-	nkwargs = ALIFTUPLE_GET_SIZE(kwnames);
-	for (i = 0; i < nkwargs; i++) {
-		AlifObject* kwname = ALIFTUPLE_GET_ITEM(kwnames, i);
-		if (kwname == key) {
-			return ALIF_NEWREF(kwstack[i]);
-		}
-	}
-
-	for (i = 0; i < nkwargs; i++) {
-		AlifObject* kwname = ALIFTUPLE_GET_ITEM(kwnames, i);
-		if (_alifUStr_equal(kwname, key)) {
-			return ALIF_NEWREF(kwstack[i]);
-		}
-	}
-	return nullptr;
+	/* البحث في رست (`rust-port/runtime/src/args.rs`)؛ زيادة المرجع هنا. */
+	int64_t i = alifRustArgs_findKeyword(kwnames, key);
+	return (i < 0) ? nullptr : ALIF_NEWREF(kwstack[i]);
 }
-
 
 
 static AlifIntT vGetArgsKeywordsFast_impl(AlifObject* const* args, AlifSizeT nargs,

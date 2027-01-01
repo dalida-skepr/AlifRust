@@ -70,6 +70,20 @@ endif
 # alifTokenizer_get_cpp, so both lexers remain reachable.
 RUSTPORT_DIR = ../rust-port
 RUSTLEX_DIR = $(RUSTPORT_DIR)/abiport
+# الأعلام التي يُبنى بها الإصدار، كافتراضٍ **قبل** كل `ifeq` يقرأها. make يقيّم
+# `ifeq` بالترتيب، فمتغيّر يُضبط بعد الشرط لا يراه. وبلا هذه الافتراضات يبني
+# `make release` مجرّدًا شجرةً نصفها رست ونصفها ++C: `ALIF_RUST_RUNTIME` مفعّل
+# افتراضيًا فيستبدل أجسام ++C بنداءات رست، بينما كريتات الـparser/compiler/ustr
+# لا تُبنى ولا تُربط، فيسقط الربط بعشرات `undefined reference`. أي رقم بوابة من
+# بناء كهذا ليس رقمًا. القيم هنا مطابقة لـ`MAKE_FLAGS` في `scripts/build-release.sh`.
+USE_RUST_LEXER ?= 1
+USE_RUST_PARSER ?= 1
+USE_RUST_COMPILER ?= 1
+USE_RUST_EVAL ?= 1
+USE_RUST_CLI ?= 1
+USE_RUST_USTR ?= 1
+USE_RUST_MODULES ?= 1
+
 ifeq ($(USE_RUST_LEXER), 1)
 	RUSTLEX_FILTER = $(OBJ_DIR)/AlifCore/Objects/AlifLexer.o
 	RUSTLEX_OBJ = $(BUILD_DIR)/AlifLexer_rustlex.o
@@ -143,6 +157,11 @@ else
 	RUSTE_LIBS =
 	RUSTE_PREP = true
 endif
+
+# الافتراضي **قبل** `ifeq` الذي يقرأه: make يقيّم `ifeq` بالترتيب، فمتغيّر يُضبط
+# بعده لا يراه الشرط. بدون هذا السطر `TYPES_DEPS` تبقى فارغة و`types_switch.o` لا
+# يُبنى، فيسقط الربط بـ`undefined reference to alifType_isSubType`.
+USE_RUST_TYPES ?= 1
 
 # USE_RUST_TYPES=1: the type object's creation and allocation surface, ported.
 # TypeObject.o is filtered out of the link and TypeObject_rustc.o takes its place,
@@ -244,10 +263,6 @@ USTR_DEPS = $(USTR_LIBDIR)/libalif_ustr.a $(USTR_OBJDEPS)
 # a job, gate it first - the failure will be an undefined reference, and this
 # comment is the reason.
 USE_RUST_OBJECTS ?= 1
-# النوع: `types_switch.o` (الواجهة) لا يُبنى إلا بهذا العلم، وبدونه الربط يسقط
-# بـ`undefined reference to alifType_isSubType` عند freezemodule. الافتراضي صريح هنا
-# حتى لا يعتمد أي حارس على أعلام يمرّرها المتصل.
-USE_RUST_TYPES ?= 1
 OBJECTS_DIR = $(RUSTPORT_DIR)/objects
 # الشجرة قد تسبق الحزمة (كل ما قبل إدخالها): لا توصيل ولا شرط حين لا Cargo.toml.
 OBJECTS_WIRED := $(if $(and $(filter 1,$(USE_RUST_OBJECTS)),$(wildcard $(OBJECTS_DIR)/Cargo.toml)),1,)
@@ -265,6 +280,21 @@ else
 	OBJECTS_DEPS =
 endif
 
+# USE_RUST_DTOA: تحويل العشري إلى نص والعكس منقولان إلى رست (rust-port/dtoa).
+# كائن ++C يُستبعد من الربط ولا يُحذف مصدره في هذه الخطوة: التعريفات الأربعة
+# تأتي من bridges.cpp، والملف يبقى على حاله حتى تُثبت الشواهد والبوابة أن نسخة
+# رست تقوم بالعمل. العلامة على الثنائي: `_alif_dgStrToDouble` يُحلّ من bridges.o.
+DTOA_DIR = $(RUSTPORT_DIR)/dtoa
+DTOA_WIRED := $(if $(wildcard $(DTOA_DIR)/Cargo.toml),1,)
+ifeq ($(DTOA_WIRED), 1)
+	DTOA_FILTER = $(OBJ_DIR)/AlifCore/Objects/dtoa/DoubleToASCII.o
+	DTOA_LIBS = $(DTOA_DIR)/bridges.o -Wl,--start-group $(DTOA_DIR)/target/$(CRATE_TARGETDIR)/libalif_dtoa.a -Wl,--end-group
+	DTOA_DEPS = $(DTOA_DIR)/target/$(CRATE_TARGETDIR)/libalif_dtoa.a $(DTOA_DIR)/bridges.o
+else
+	DTOA_FILTER =
+	DTOA_LIBS =
+	DTOA_DEPS =
+endif
 # OBJECTS_TARGET names the Rust target for a cross build, the same way
 # USTR_TARGET does. Without it the android link took the host archive and died on
 # "libalif_objects.a ... is incompatible with aarch64linux": a cross build that

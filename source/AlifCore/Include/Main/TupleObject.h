@@ -24,7 +24,9 @@ public:
 };
 
 
+extern "C" {
 ALIFAPI_FUNC(AlifIntT) _alifTuple_resize(AlifObject**, AlifSizeT); // 13
+}
 
 // 16
 #define ALIFTUPLE_CAST(_op) ALIF_CAST(AlifTupleObject*, (_op))

@@ -15302,6 +15302,9 @@ extern "C" void* alifRustP_newIntSeq(long long size, void* astMem) {
 extern "C" void* alifRustP_newExprSeq(long long size, void* astMem) {
     return (void*)alifNew_exprSeq((AlifSizeT)size, (AlifASTMem*)astMem);
 }
+extern "C" void* alifRustP_astMemMalloc(long long size, void* astMem) {
+    return alifASTMem_malloc((AlifASTMem*)astMem, (AlifUSizeT)size);
+}
 extern "C" void alifRustP_seqSetUntyped(void* seq, int i, void* v) {
     ASDL_SEQ_SETUNTYPED((ASDLSeq*)seq, i, v);
 }
