@@ -6321,6 +6321,8 @@ static AlifSequenceMethods _uStrAsSequence_ = { // 14056
 
 
 
+extern "C" int32_t alifRustUStr_slicePlan(int64_t, int64_t, int64_t, int64_t);
+
 static AlifObject* uStr_subScript(AlifObject* self, AlifObject* item) { // 14067
 	if (_alifIndex_check(item)) {
 		AlifSizeT i = alifNumber_asSizeT(item, _alifExcIndexError_);
@@ -6338,14 +6340,12 @@ static AlifObject* uStr_subScript(AlifObject* self, AlifObject* item) { // 14067
 		slicelength = alifSlice_adjustIndices(ALIFUSTR_GET_LENGTH(self),
 			&start, &stop, step);
 
-		if (slicelength <= 0) {
-			ALIF_RETURN_UNICODE_EMPTY;
-		} else if (start == 0 and step == 1 and
-			slicelength == ALIFUSTR_GET_LENGTH(self)) {
-			return uStr_resultUnchanged(self);
-		} else if (step == 1) {
-			return alifUStr_subString(self,
-				start, start + slicelength);
+		switch (alifRustUStr_slicePlan((int64_t)ALIFUSTR_GET_LENGTH(self),
+				(int64_t)start, (int64_t)slicelength, (int64_t)step)) {
+			case 0: ALIF_RETURN_UNICODE_EMPTY;
+			case 1: return uStr_resultUnchanged(self);
+			case 2: return alifUStr_subString(self, start, start + slicelength);
+			default: break;
 		}
 		/* الحالة العامة في رست: الحلقة، ونوع تمثيل الناتج، والكتابة بموضعها.
 		   الدليل: تخريب `cur += step` ← `cur += 1` أسقط ١٦ برنامجًا قبل النقل. */

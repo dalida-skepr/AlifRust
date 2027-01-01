@@ -4008,3 +4008,21 @@ pub unsafe extern "C" fn alifRustUStr_iterNext(seq: P, index: *mut i64) -> i64 {
     }
     -1
 }
+
+/// `uStr_subScript` (`UStrObject.cpp:6324`): قرار الشريحة بعد ضبط المؤشرات.
+/// يعيد 0 = نص فارغ، 1 = النص نفسه بلا تغيير، 2 = `subString(start, start+len)`،
+/// 3 = الحالة العامة (`sliceStep`). التنفيذ والكتابة في ++C.
+/// الإثبات: تخريب ضبط الفهرس السالب في ++C أسقط `tests/conformance/74_unicode_slice.alif`.
+#[no_mangle]
+pub extern "C" fn alifRustUStr_slicePlan(len: i64, start: i64, slicelength: i64, step: i64) -> i32 {
+    if slicelength <= 0 {
+        return 0;
+    }
+    if start == 0 && step == 1 && slicelength == len {
+        return 1;
+    }
+    if step == 1 {
+        return 2;
+    }
+    3
+}
