@@ -139,3 +139,14 @@ extern "C" {
 			_base, _str);
 	}
 }
+
+// alifLong_fromDouble: the digit write and the two C math functions the extraction uses.
+// `frexp` and `ldexp` are one call each; a Rust-side re-derivation of them would be a
+// second definition of the split that this conversion depends on bit for bit.
+extern "C" {
+	void alifRustC_objects_longSetDigit(AlifObject* _o, AlifSizeT _i, uint32_t _v) {
+		((AlifLongObject*)_o)->longValue.digit[_i] = _v;
+	}
+	double alifRustC_objects_frexp(double _x, AlifIntT* _expo) { return frexp(_x, (int*)_expo); }
+	double alifRustC_objects_ldexp(double _x, AlifIntT _e) { return ldexp(_x, _e); }
+}

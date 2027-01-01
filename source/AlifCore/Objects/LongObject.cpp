@@ -299,50 +299,14 @@ AlifObject* alifLong_fromUnsignedLongLong(unsigned long long _ival) { // 366
 
 
 
+/* `alifLong_fromDouble` انتقلت إلى Rust: `alifRustLong_fromDouble` في `long.rs` — المسار
+   السريع، ثم رفض اللانهاية و«ليس عددًا»، ثم استخراج الخانات بـ`frexp`/`ldexp`.
+   الشواهد: tests/conformance/objnum42_from_double. */
+extern "C" AlifObject* alifRustLong_fromDouble(double _dVal);
+
 AlifObject* alifLong_fromDouble(double _dVal) { // 382
-	const double intMax = (unsigned long)LONG_MAX + 1;
-	if (-intMax < _dVal and _dVal < intMax) {
-		return alifLong_fromLong((long)_dVal);
-	}
-
-	AlifLongObject* v{};
-	double frac{};
-	AlifIntT i{}, ndig{}, expo{}, neg{};
-	neg = 0;
-	if (isinf(_dVal)) {
-		alifErr_setString(_alifExcOverflowError_,
-			"لا يمكن تحويل عدد عشري لا نهائي إلى عدد صحيح");
-		return nullptr;
-	}
-	if (isnan(_dVal)) {
-		alifErr_setString(_alifExcValueError_,
-			"لا يمكن تحويل عدد عشري (ليس عدد) لعدد صحيح");
-		return nullptr;
-	}
-	if (_dVal < 0.0) {
-		neg = 1;
-		_dVal = -_dVal;
-	}
-	frac = frexp(_dVal, (int*)&expo); /* dval = frac*2**expo; 0.0 <= frac < 1.0 */
-	ndig = (expo - 1) / ALIFLONG_SHIFT + 1; /* Number of 'digits' in result */
-	v = _alifLong_new(ndig);
-	if (v == nullptr) return nullptr;
-	frac = ldexp(frac, (expo - 1) % ALIFLONG_SHIFT + 1);
-	for (i = ndig; --i >= 0; ) {
-		digit bits = (digit)frac;
-		v->longValue.digit[i] = bits;
-		frac = frac - (double)bits;
-		frac = ldexp(frac, ALIFLONG_SHIFT);
-	}
-	if (neg) {
-		_alifLong_flipSign(v);
-	}
-	return (AlifObject*)v;
+	return alifRustLong_fromDouble(_dVal);
 }
-
-
-
-
 
 // 446
 #define ALIF_ABS_LONG_MIN       (0-(unsigned long)LONG_MIN)
