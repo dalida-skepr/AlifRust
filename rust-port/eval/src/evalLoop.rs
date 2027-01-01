@@ -84,6 +84,17 @@ extern "C" {
     fn alifRustC_eval_recursionRemaining(t: *mut c_void) -> i64;
     fn alifRustC_eval_setRecursionRemaining(t: *mut c_void, v: i64);
     fn alifRustC_eval_bumpCppRecursion(t: *mut c_void);
+    fn alifRustC_eval_defaultsLen(func: *mut c_void) -> i64;
+    fn alifRustC_eval_stackRefIsNull(localsPlus: *mut c_void, idx: i64) -> i32;
+    fn alifRustC_eval_stackRefBorrowIsNull(localsPlus: *mut c_void, idx: i64) -> i32;
+    fn alifRustC_eval_missingArguments(
+        t: *mut c_void,
+        func: *mut c_void,
+        localsPlus: *mut c_void,
+        missing: i64,
+        defcount: i64,
+    );
+    fn alifRustC_eval_copyDefaultAt(func: *mut c_void, localsPlus: *mut c_void, m: i64, i: i64);
     fn alifRustC_eval_recursionCounterAddr(t: *mut c_void) -> *mut i32;
     fn alifRustC_eval_namesBase(f: *mut AlifInterpreterFrame, len: *mut i64) -> *mut *mut c_void;
     fn alifRustC_eval_checkExceptStarTypeValid(t: *mut c_void, ty: *mut c_void) -> i32;
@@ -885,6 +896,46 @@ unsafe fn loadGlobalStackRef(
         }
     }
     *writeto = alifRustC_eval_refFromSteal(res);
+}
+
+/// المرحلة ٧ من `initialize_locals`: عدّ الناقص من الوسائط الموضعية، ثم نسخ
+/// القيم الافتراضية في أماكن الإطار. القرار هنا، والرسالة تفضل في ++C.
+///
+/// `coArgCount` يُمرَّر من القشرة لأن `co` ملكها؛ و`n` هو عدد ما نُسخ فعلًا.
+/// ترجع ٠ عند النجاح و-1 عند الفشل، زي جسم ++C بالحرف.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustEval_initializeLocalsDefaults(
+    thread: *mut c_void,
+    func: *mut c_void,
+    localsPlus: *mut c_void,
+    argCount: i64,
+    n: i64,
+    coArgCount: i64,
+) -> i32 {
+    let defcount = alifRustC_eval_defaultsLen(func);
+    let m = coArgCount - defcount;
+    let mut missing: i64 = 0;
+    let mut i = argCount;
+    while i < m {
+        if alifRustC_eval_stackRefIsNull(localsPlus, i) != 0 {
+            missing += 1;
+        }
+        i += 1;
+    }
+    if missing != 0 {
+        alifRustC_eval_missingArguments(thread, func, localsPlus, missing, defcount);
+        return -1;
+    }
+    let mut i = if n > m { n - m } else { 0 };
+    if defcount != 0 {
+        while i < defcount {
+            if alifRustC_eval_stackRefBorrowIsNull(localsPlus, m + i) != 0 {
+                alifRustC_eval_copyDefaultAt(func, localsPlus, m, i);
+            }
+            i += 1;
+        }
+    }
+    0
 }
 
 unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(

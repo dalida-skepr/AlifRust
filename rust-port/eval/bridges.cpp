@@ -1445,3 +1445,36 @@ extern "C" int alifRustC_eval_peekOpcode(AlifInterpreterFrame* _frame) {
 extern "C" AlifObject* alifRustC_eval_buildSlice(AlifObject* _start, AlifObject* _stop, AlifObject* _step) {
 	return alifSlice_new(_start, _stop, _step);
 }
+
+// المرحلة ٧ من `initialize_locals`: القيم الافتراضية. القرار في رست، والرسالة هنا.
+// `missing_arguments` ثابتة داخل AlifEval.cpp، فالبورت بينادي الغلاف المصدَّر هناك.
+extern "C" void alifEval_missingArguments(AlifThread* _thread, void* _co,
+		long _missing, long _defcount, void* _localsPlus, void* _qualname);
+extern "C" long alifRustC_eval_defaultsLen(void* _func) {
+	AlifFunctionObject* f = (AlifFunctionObject*)_func;
+	return (f->defaults == nullptr) ? 0 : (long)ALIFTUPLE_GET_SIZE(f->defaults);
+}
+
+// `ALIFSTACKREF_ISNULL` معناها bits == 1 بالظبط؛ و`borrow == nullptr` معناها
+// bits ∈ {0,1}. الفرق عند bits == 0 (مؤشر فارغ حقيقي) هو اللي يخلي الجسرين
+// الاتنين لازمين: الأولى تعدّ الناقص، والتانية تسأل قبل نسخ الافتراضي.
+extern "C" int alifRustC_eval_stackRefIsNull(void* _localsPlus, long _idx) {
+	return ALIFSTACKREF_ISNULL(((AlifStackRef*)_localsPlus)[_idx]) ? 1 : 0;
+}
+
+extern "C" int alifRustC_eval_stackRefBorrowIsNull(void* _localsPlus, long _idx) {
+	return (alifStackRef_asAlifObjectBorrow(((AlifStackRef*)_localsPlus)[_idx]) == nullptr) ? 1 : 0;
+}
+
+extern "C" void alifRustC_eval_missingArguments(AlifThread* _thread, void* _func,
+		void* _localsPlus, long _missing, long _defcount) {
+	AlifFunctionObject* f = (AlifFunctionObject*)_func;
+	alifEval_missingArguments(_thread, (AlifCodeObject*)f->code, (AlifSizeT)_missing,
+		(AlifSizeT)_defcount, (AlifStackRef*)_localsPlus, f->qualname);
+}
+
+extern "C" void alifRustC_eval_copyDefaultAt(void* _func, void* _localsPlus, long _m, long _i) {
+	AlifFunctionObject* f = (AlifFunctionObject*)_func;
+	((AlifStackRef*)_localsPlus)[_m + _i] =
+		ALIFSTACKREF_FROMALIFOBJECTNEW(ALIFTUPLE_GET_ITEM(f->defaults, _i));
+}

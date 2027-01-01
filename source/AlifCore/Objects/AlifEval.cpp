@@ -458,6 +458,13 @@ static void missing_arguments(AlifThread* _thread, AlifCodeObject* _co,
 }
 
 
+// غلاف لجسر رست: `missing_arguments` ثابتة في هذا الملف، والرسالة تبقى هنا.
+extern "C" void alifEval_missingArguments(AlifThread* _thread, void* _co,
+		long _missing, long _defcount, void* _localsPlus, void* _qualname) {
+	missing_arguments(_thread, (AlifCodeObject*)_co, (AlifSizeT)_missing,
+		(AlifSizeT)_defcount, (AlifStackRef*)_localsPlus, (AlifObject*)_qualname);
+}
+
 static void tooMany_positional(AlifThread* _thread, AlifCodeObject* _co,
 	AlifSizeT _given, AlifObject* _defaults,
 	AlifStackRef* _localsPlus, AlifObject* _qualname) { // 1209
