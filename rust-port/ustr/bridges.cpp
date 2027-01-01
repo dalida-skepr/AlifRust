@@ -600,3 +600,8 @@ extern "C" void alifRustC_ustrBadSubScriptType(AlifObject* _o) {
 extern "C" void alifRustC_ustrIndexOutOfRange(void) {
 	alifErr_setString(_alifExcIndexError_, "مؤشر النص خارج النطاق");
 }
+
+/* مخصص الذاكرة نفسه اللي بيحرّر بيه ++C: `alifMem_dataAlloc`/`alifMem_dataFree`. */
+extern "C" void* alifRustC_ustrMemAlloc(size_t _n) {
+	return alifMem_dataAlloc(_n);
+}

@@ -4079,3 +4079,61 @@ pub unsafe extern "C" fn alifRustUStr_subScript(s: P, item: P) -> P {
     alifRustC_ustrBadSubScriptType(item);
     core::ptr::null_mut()
 }
+
+extern "C" {
+    fn alifRustC_ustrMemAlloc(n: usize) -> *mut core::ffi::c_void;
+}
+
+const KIND_1BYTE: i32 = 1;
+const KIND_2BYTE: i32 = 2;
+const KIND_4BYTE: i32 = 4;
+
+/// `uStr_asKind` (`UStrObject.cpp:2463`): تحويل بيانات نص من نوع إلى آخر.
+/// التخصيص بنفس مخصص ++C (`alifMem_dataAlloc`) فالتحرير يفضل متطابقًا.
+#[export_name = "_Z11uStr_asKindiPKvli"]
+pub unsafe extern "C" fn alif_ustr_as_kind(
+    skind: i32,
+    data: *const core::ffi::c_void,
+    len: i64,
+    kind: i32,
+) -> *mut core::ffi::c_void {
+    match kind {
+        KIND_2BYTE => {
+            let result = alifRustC_ustrMemAlloc(len as usize * 2);
+            if result.is_null() {
+                return core::ptr::null_mut();
+            }
+            let src = data as *const u8;
+            let dst = result as *mut u16;
+            let mut i: i64 = 0;
+            while i < len {
+                *dst.offset(i as isize) = *src.offset(i as isize) as u16;
+                i += 1;
+            }
+            result
+        }
+        KIND_4BYTE => {
+            let result = alifRustC_ustrMemAlloc(len as usize * 4);
+            if result.is_null() {
+                return core::ptr::null_mut();
+            }
+            let dst = result as *mut u32;
+            let mut i: i64 = 0;
+            if skind == KIND_2BYTE {
+                let src = data as *const u16;
+                while i < len {
+                    *dst.offset(i as isize) = *src.offset(i as isize) as u32;
+                    i += 1;
+                }
+            } else {
+                let src = data as *const u8;
+                while i < len {
+                    *dst.offset(i as isize) = *src.offset(i as isize) as u32;
+                    i += 1;
+                }
+            }
+            result
+        }
+        _ => core::ptr::null_mut(),
+    }
+}

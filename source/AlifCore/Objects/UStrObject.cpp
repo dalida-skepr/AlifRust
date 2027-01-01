@@ -1427,50 +1427,9 @@ AlifObject* _alifUStr_copy(AlifObject* _uStr) { // 2436
 }
 
 
-static void* uStr_asKind(AlifIntT _sKind, void const* _data,
-	AlifSizeT _len, AlifIntT _kind) { // 2463
-	void* result{};
-
-	switch (_kind) {
-	case AlifUStrKind_::AlifUStr_2Byte_Kind:
-		result = alifMem_dataAlloc(_len * sizeof(AlifUCS2)); //* alif
-		if (!result) {
-			//return alifErr_noMemory();
-			return nullptr; //* alif
-		}
-		ALIFUSTR_CONVERT_BYTES(
-			AlifUCS1, AlifUCS2,
-			(const AlifUCS1*)_data,
-			((const AlifUCS1*)_data) + _len,
-			result);
-		return result;
-	case AlifUStrKind_::AlifUStr_4Byte_Kind:
-		result = alifMem_dataAlloc(_len * sizeof(AlifUCS4)); //* alif
-		if (!result) {
-			//return alifErr_noMemory();
-			return nullptr; //* alif
-		}
-		if (_sKind == AlifUStrKind_::AlifUStr_2Byte_Kind) {
-			ALIFUSTR_CONVERT_BYTES(
-				AlifUCS2, AlifUCS4,
-				(const AlifUCS2*)_data,
-				((const AlifUCS2*)_data) + _len,
-				result);
-		}
-		else {
-			ALIFUSTR_CONVERT_BYTES(
-				AlifUCS1, AlifUCS4,
-				(const AlifUCS1*)_data,
-				((const AlifUCS1*)_data) + _len,
-				result);
-		}
-		return result;
-	default:
-		ALIF_UNREACHABLE();
-		return nullptr;
-	}
-}
-
+/* الجسم في رست (`rust-port/ustr/src/lib.rs`) — الاسم المُشوَّه يُصدَّر بـ`#[export_name]`،
+   والتخصيص عبر `alifMem_dataAlloc` نفسه فتحرير المستدعي يفضل متطابقًا. */
+void* uStr_asKind(AlifIntT _sKind, void const* _data, AlifSizeT _len, AlifIntT _kind);
 
 #define MAX_INTMAX_CHARS (5 + (sizeof(intmax_t)*8-1) / 3) // 2576
 
