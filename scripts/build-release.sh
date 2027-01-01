@@ -373,9 +373,13 @@ if [ -z "${NEWEST_A:-}" ]; then
 else
 	echo "build-release: guard - binary $(stat -c %s "$BIN_A" 2>/dev/null || echo 0) bytes, newest archive $NEWEST_A ($(stat -c %s "$NEWEST_A" 2>/dev/null || echo 0) bytes)"
 fi
+# `-ot` قرينة لا حكم: أرشيف أحدث من الثنائي معناه **حالة** غير متسقة (بُني أرشيف بعد
+# الربط)، لا أن الثنائي «قديم». الحالة غير المتسقة = 2 (لم يُقس) لا 1 (قديم) - وإلا
+# صار كل قياس يجدّد `mtime` أرشيفًا يُنتج «أعد البناء» على ربط سليم، وهي الحلقة نفسها.
 if { [ "$STAGE" = "all" ] || [ "$STAGE" = "3" ]; } && [ "$ARCHIVES_UNMEASURED" -eq 0 ] && [ -n "${NEWEST_A:-}" ] && [ "$BIN_A" -ot "$NEWEST_A" ]; then
-	echo "FATAL: $BIN_A أقدم من $NEWEST_A - ربط قديم، لا تقيس هذا الثنائي" >&2
-	exit 1
+	echo "REFUSED: $NEWEST_A أحدث من $BIN_A - أُعيد بناء أرشيف بعد الربط، والقياس على هذا الثنائي غير صالح (2 = لم يُقس)" >&2
+	echo "  السبب المعتاد: خطوة قياس بنت. أعد build-release.sh من أوله؛ ولا تلمس mtime لتمرير حارس." >&2
+	exit 2
 fi
 
 # حارس استقلال الـcwd: البوابة كلها تشغّل من جذر الشجرة، فثنائي يعمل من الجذر وحده

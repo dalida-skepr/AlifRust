@@ -20,7 +20,9 @@ cd "$ROOT" || exit 2
 MODE=${1:-}
 MK=linuxBuild/Makefile.in
 
-if ! command -v cargo >/dev/null 2>&1; then
+# `--check` ما بيبناش، فما بيحتاجش cargo. طلبه هنا كان بيخلّي القياس يتوقف لأداة
+# مش مستعملة فيه.
+if [ "$MODE" != "--check" ] && ! command -v cargo >/dev/null 2>&1; then
 	echo "rust-archives: cargo غير موجود على PATH - مشكلة بيئة لا شيفرة" >&2
 	exit 2
 fi
@@ -42,6 +44,7 @@ for c in rust-port/*/Cargo.toml; do
 		continue
 	fi
 	linked=$((linked+1))
+	[ "$MODE" = "--check" ] && continue
 	out=$( cd "$d" && cargo build --release --offline 2>&1 )
 	rc=$?
 	if [ $rc -ne 0 ]; then
@@ -70,11 +73,46 @@ if [ "$linked" -eq 0 ]; then
 	exit 2
 fi
 if [ "$MODE" = "--check" ]; then
-	if [ "$compiled" -gt 0 ]; then
-		echo "rust-archives: $compiled من $linked كرْتة احتاجت تصريفًا وقت القياس - البناء لم يكتمل قبل القياس؛ شغّل build-release.sh من أوله (الميكفايل يبني RUST_ALL_DEPS قبل freeze_release)" >&2
-		exit 1
+	# القياس لا يبني: `cargo build` كان بيجدّد `mtime` الأرشيف **بعد** الربط، فيصير
+	# الثنائي «أقدم من أرشيفه» على ربط سليم - والحارس نفسه كان يطبع «صفر كرْتة احتاجت
+	# تصريفًا» في نفس التشغيل. القياس اللي بيغيّر اللي بيقيسه مرفوض.
+	# هنا يُقرأ **حال**: الأرشيف موجود؟ أحدث من مصادره؟ أحدث من الثنائي؟ وكل حالة غير
+	# متسقة = 2 (لم يُقس)، لا 1 (قديم) ولا 0 (سليم).
+	BIN=${2:-linuxBuild/build/alif}
+	if [ ! -f "$BIN" ]; then
+		echo "rust-archives: لا $BIN - لا شيء مقيس" >&2
+		exit 2
 	fi
-	echo "rust-archives: $linked أرشيفًا مقيسًا، صفر كرْتة احتاجت تصريفًا، تخطّي $skipped كرْتة غير مربوطة"
+	bad=0
+	for c in rust-port/*/Cargo.toml; do
+		[ -f "$c" ] || continue
+		d=$(dirname "$c")
+		lib=$(awk -F'"' '/^\[lib\]/{f=1} f && /^name *=/{print $2; exit}' "$c")
+		[ -n "$lib" ] || continue
+		arch="lib$(printf '%s' "$lib" | tr '-' '_').a"
+		grep -q -- "$arch" "$MK" || continue
+		a=$(ls "$d"/target/release/"$arch" "$d"/target/*/release/"$arch" 2>/dev/null | head -1)
+		if [ -z "$a" ] || [ ! -f "$a" ]; then
+			echo "rust-archives: $d - لا $arch على القرص، البناء لم يجرِ" >&2
+			bad=$((bad+1))
+			continue
+		fi
+		newer=$(find "$d/src" "$c" -newer "$a" -print -quit 2>/dev/null)
+		if [ -n "$newer" ]; then
+			echo "rust-archives: $d - $newer أحدث من $arch، البناء لم يكتمل قبل القياس" >&2
+			bad=$((bad+1))
+			continue
+		fi
+		if [ "$a" -nt "$BIN" ]; then
+			echo "rust-archives: $a أحدث من الثنائي - أُعيد بناء الأرشيف بعد الربط، والقياس غير صالح" >&2
+			bad=$((bad+1))
+		fi
+	done
+	if [ "$bad" -gt 0 ]; then
+		echo "rust-archives: $bad من $linked كرْتة حالتها غير متسقة - لم يُقس (2)" >&2
+		exit 2
+	fi
+	echo "rust-archives: $linked أرشيفًا، حالتها متسقة مع $BIN، صفر بناء بعد الربط، تخطّي $skipped كرْتة غير مربوطة"
 	exit 0
 fi
 echo "rust-archives: $linked كرْتة مربوطة مبنيّة ($compiled احتاجت تصريفًا)، تخطّي $skipped كرْتة غير مربوطة"
