@@ -410,6 +410,10 @@ AlifObject* alifRustC_excValueError(void) {
 	return _alifExcValueError_;
 }
 
+AlifObject* alifRustC_excUnicodeError(void) {
+	return _alifExcUnicodeError_;
+}
+
 /* ---- الضم (join) ---- */
 
 int alifRustC_ustrCheckExact(AlifObject* _o) {

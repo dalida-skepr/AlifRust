@@ -130,6 +130,7 @@ extern "C" {
     // ---- الحشو (fill) ----
     fn alifRustC_ustrModifiable(o: P) -> i32;
     fn alifRustC_excValueError() -> P;
+    fn alifRustC_excUnicodeError() -> P;
 }
 
 /// الإزاحتان التي يعرفهما رست للطول والبصمة. تُقارنان بإزاحتي ++C قبل أول استعمال.
@@ -470,6 +471,18 @@ unsafe fn rustHashBuffer(data: *const u8, len: i64) -> i64 {
 /// النص الفارغ يعطي النص الفارغ، وبايت لاتيني واحد يعطي محرفه من الذاكرة،
 /// وكل ASCII يُنسخ كما هو، وغير ذلك يُفكّ إلى وحدات ثم يُبنى بأضيق نوع يسعها.
 /// أي تسلسل غير صالح يعطي nullptr كما يعطيه المرجع.
+static USTR_UTF8_ERR: &[u8] = "لا يمكن فكّ ترميز 'utf-8': بايت غير صالح\0".as_bytes();
+
+/// يرفع `خطأ_ترميز` ويرجّع مؤشرًا فارغًا. الرجوع بلا استثناء كان يخلّي
+/// المستدعي في ++C يرفع `خطأ_نظام: قام بالإرجاع بدون ضبط خطأ`.
+unsafe fn ustr_decodeError() -> P {
+    alifRustC_errSetString(
+        alifRustC_excUnicodeError(),
+        USTR_UTF8_ERR.as_ptr() as *const c_char,
+    );
+    null_mut()
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
     s: *const u8,
@@ -523,7 +536,7 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
             (b0, 1usize)
         } else if b0 >= 0xC2 && b0 <= 0xDF {
             if j + 1 >= bytes.len() || (bytes[j + 1] & 0xC0) != 0x80 {
-                return null_mut();
+                return ustr_decodeError();
             }
             (((b0 & 0x1F) << 6) | (bytes[j + 1] as u32 & 0x3F), 2)
         } else if b0 >= 0xE0 && b0 <= 0xEF {
@@ -531,7 +544,7 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
                 || (bytes[j + 1] & 0xC0) != 0x80
                 || (bytes[j + 2] & 0xC0) != 0x80
             {
-                return null_mut();
+                return ustr_decodeError();
             }
             (
                 ((b0 & 0x0F) << 12)
@@ -545,7 +558,7 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
                 || (bytes[j + 2] & 0xC0) != 0x80
                 || (bytes[j + 3] & 0xC0) != 0x80
             {
-                return null_mut();
+                return ustr_decodeError();
             }
             (
                 ((b0 & 0x07) << 18)
@@ -555,7 +568,7 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
                 4,
             )
         } else {
-            return null_mut();
+            return ustr_decodeError();
         };
         if ch > maxChar {
             maxChar = ch;
@@ -573,7 +586,7 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8(
     let maxCharArg = if maxChar < 127 { 127 } else { maxChar };
     let out = alifRustC_ustrNew(all.len() as i64, maxCharArg);
     if out.is_null() {
-        return null_mut();
+        return ustr_decodeError();
     }
     let kind = alifRustC_ustrKind(out);
     let data = alifRustC_ustrDataMut(out);
