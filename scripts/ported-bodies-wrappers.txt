@@ -12,3 +12,15 @@
 #   الرست تناديه عبر `initBuiltinCpp` ثم تعيد ربط خانة `type_call` وتثبت أن الربط وقع.
 #   **المنطق لسه في ++C، والرست غلاف** - لا يُحتسب إنجاز بورت.
 alifStaticType_initBuiltin
+
+# alifErr_exceptionMatches  (٤ أسطر، Errors.cpp:354)
+#   الجسم: `AlifThread* thread = _alifThread_get(); return _alifErr_exceptionMatches(thread, _exc);`
+#   لا قرار فيه: خيط حالي + نداء واحد. الحرارة العالية (٥٠ ذكرًا) حرارة على غلاف.
+#   **لا يُحتسب إنجاز بورت.**
+alifErr_exceptionMatches
+
+# _alifErr_exceptionMatches  (٣ أسطر، Errors.cpp:347)
+#   الجسم: `return alifErr_givenExceptionMatches(_alifErr_occurred(_thread), _exc);`
+#   غلاف: نداءان بلا فرع. القرار كله في `alifErr_givenExceptionMatches` و`_alifErr_occurred`.
+#   **لا يُحتسب إنجاز بورت.**
+_alifErr_exceptionMatches
