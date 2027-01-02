@@ -71,7 +71,12 @@ fi
 norm() { sed -e "s|$ROOT|<repo>|g" -e "s|0x[0-9a-fA-F]\{6,\}|<addr>|g"; }
 bad=0
 checked=0
-for exp in tests/conformance/*.expected tests/builtins/*.expected tests/*.expected; do
+# النطاق: كل مجلد فيه برامج بيشغّلها المستخدم أو البوابة — conformance · builtins · examples
+# (الأمثلة المشحونة: لو واحد فيهم اتغيّر ومحدش شاف، المستخدم هو اللي بيكتشفها) · tests.
+# ⚠ `tests/reference-crashes/` **بره النطاق بالتصميم**: المرجع بينهار على الستّة (قياس
+# ٢٠٢٧-٠١-٠٢: ٦×rc=139، والبورت بيرجّع ٠)، فمفيش توقّع قابل للاشتقاق منه. والبوابة
+# ما بتشغّلهمش أصلًا. الاستثناء مكتوب هنا مش صامت، ومذكور في expected-source-open.txt.
+for exp in tests/conformance/*.expected tests/builtins/*.expected examples/*.expected tests/*.expected; do
 	[ -f "$exp" ] || continue
 	t="${exp%.expected}.alif"
 	[ -f "$t" ] || continue
@@ -90,7 +95,7 @@ for exp in tests/conformance/*.expected tests/builtins/*.expected tests/*.expect
 done
 # المقام من القرص لا يكفي: لو مجلد الكوربس غاب، الحلقة لا تجد شيئًا وتطبع
 # `checked=0 mismatched=0` وتخرج **ناجحة**. الحارس الذي يقيس صفرًا ليس حارسًا ناجحًا.
-total=$(ls -1 tests/conformance/*.expected tests/builtins/*.expected tests/*.expected 2>/dev/null | wc -l)
+total=$(ls -1 tests/conformance/*.expected tests/builtins/*.expected examples/*.expected tests/*.expected 2>/dev/null | wc -l)
 want_checked=$((total - excluded))
 echo "checked=$checked mismatched=$bad expected_files=$total excluded=$excluded want_checked=$want_checked"
 if [ "$total" -eq 0 ]; then

@@ -25,3 +25,9 @@ numfmt05_int_percent  bug  formatter  # نفس السبب — % على صحيح
 conf328_int_percent  bug  formatter  # نفس السبب — % على صحيح
 objfmt08_latin_spec_spellings  bug  formatter  # نفس السبب — d/x/o/b
 objnum10_format_unknown  bug  formatter  # نفس السبب — d/x
+
+# --- بره النطاق بالتصميم: tests/reference-crashes/ (٦ برامج) ---
+# المرجع بينهار عليهم كلهم (قياس ٢٠٢٧-٠١-٠٢: ٦×SIGSEGV/rc=139)، والبورت بيرجّع ٠.
+# فمفيش توقّع قابل للاشتقاق من المرجع، والبوابة ما بتشغّلش المجلد ده أصلًا (مش في
+# glob بتاعها). مش عيب ومش دَين: دول شواهد انهيار المرجع. لو يوم دخلوا كوربس البوابة،
+# لازم يدخلوا scripts/reference-unmeasurable.txt بسبب مكتوب — مش يتسجّلوا هنا.
