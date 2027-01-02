@@ -310,6 +310,9 @@ static AlifIntT alifMain_runStdin(AlifConfig* _config) { // 542
 	//AlifIntT run = alifMain_runModule(L"_alifRepl", 0);
 	//return (run != 0);
 
+	// الصمت مع رمز خروج 2 بيتقري عطل، ورسالة المساعدة كانت بتوعد بتنفيذ من
+	// الطرفية. النص مطابق حرفيًا لنص `alif_main_run_stdin` في rust-port/cli.
+	fprintf(stderr, "- : قراءة البرنامج من المدخلات غير مدعومة في هذه النسخة — اكتب البرنامج في ملف، أو مرّره بـ -ص.\n");
 	return 2; //* alif //* delete
 }
 
