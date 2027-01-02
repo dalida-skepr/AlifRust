@@ -422,10 +422,12 @@ pub unsafe extern "C" fn alifRustFormat_longWriter(
         'ه' => 'e' as u32,
         'ف' => 'f' as u32,
         'ط' => 'g' as u32,
-        // ++C: switch على الحروف العربية وحدها، وdefault يضبط خطأ «رمز تنسيق
-        // غير معروف». التمرير هنا كان يجعل الحروف اللاتينية (d f x o b e) و'%'
-        // تصل إلى التوزيع فتُقبل، بينما المرجع يرفضها. انظر
-        // documents/port-gaps.md وجدول الفروق المرفق بتقرير 29 ديسمبر.
+        // الحروف اللاتينية مقبولة: المرجع القانوني (7ec2ace6) بيقبل
+        // d · o · b · x · e · f · g · % على الصحيح، والقياس على الستّة اللي
+        // كانت دَينًا أثبته. التوزيع تحت بيتصرّف فيها.
+        other if matches!(other, 'b' | 'c' | 'd' | 'o' | 'x' | 'n' | 'e' | 'f' | 'g' | '%') => {
+            other as u32
+        }
         other => {
             alifRustC_fmtUnknownType(other as u32, obj);
             return -1;

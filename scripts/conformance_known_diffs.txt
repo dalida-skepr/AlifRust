@@ -148,3 +148,13 @@ numfmt06_hex_digits  deliberate  decision  # hex Arabic-Indic digits — see the
 # بتشتغل في الاتنين، والنص القابل للترميز بالكامل مع اسم غلط بيرجع بلا شكوى.
 enc10_ucs1_encoder  deliberate  decision  # handler names — see the block above
 enc11_handler_names  deliberate  decision  # handler names — see the block above
+
+# --- الحروف اللاتينية في مواصفة الصيغة + الهكس ASCII (٢٠٢٧-٠١-٠٢) ---
+# المرجع القانوني (7ec2ace6) بيقبل d · o · b · x · e · f · g · % على الصحيح،
+# والبورت بقى بيقبلهم ويطابقه فيهم. الفرق الوحيد المتبقّي هو الهكس: المرجع بيطبع
+# أرقامًا عربية-هندية («حح») والبورت بيطبع ff (قرار مسجَّل فوق في كتلة الهكس).
+# البرنامجان اللي مافيهمش هكس (numfmt05 · conf328) مطابقان للمرجع بالحرف.
+235_format_specifiers  deliberate  decision  # latin spec letters + hex ASCII — see the block above
+objfmt08_latin_spec_spellings  deliberate  decision  # latin spec letters + hex ASCII — see the block above
+objnum10_format_unknown  deliberate  decision  # latin spec letters + hex ASCII — see the block above
+conf430_format_specifiers  deliberate  decision  # latin spec letters + hex ASCII — see the block above
