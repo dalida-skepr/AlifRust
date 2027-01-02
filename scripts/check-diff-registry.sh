@@ -35,6 +35,9 @@ _key() {
 		md5sum "$REF" | cut -d' ' -f1
 		git -C "$ROOT" ls-files -s -- tests 2>/dev/null | sha256sum | cut -d' ' -f1
 		sha256sum "$KD" "$OPEN" 2>/dev/null | sha256sum | cut -d' ' -f1
+		# الحارس نفسه جزء من المفتاح: لو اتغير منطق الفحص أو نطاق الملفات، الكاش البايت
+		# بيدّي «ok» على فحص مش هو اللي اتعمل.
+		sha256sum scripts/check-expected-source.sh scripts/check-diff-registry.sh 2>/dev/null | sha256sum | cut -d' ' -f1
 	} | sha256sum | cut -d' ' -f1
 }
 KEY="$(_key)"
