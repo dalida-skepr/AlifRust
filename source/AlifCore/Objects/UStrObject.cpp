@@ -316,7 +316,7 @@ static AlifObject* _alifUStr_fromUCS1(const AlifUCS1*, AlifSizeT);
 static AlifObject* _alifUStr_fromUCS2(const AlifUCS2*, AlifSizeT);
 static AlifObject* _alifUStr_fromUCS4(const AlifUCS4*, AlifSizeT); // 463
 
-static AlifObject* uStr_encodeCallErrorhandler(const char*,
+AlifObject* uStr_encodeCallErrorhandler(const char*,
 	AlifObject**, const char*, const char*, AlifObject*,
 	AlifObject**, AlifSizeT, AlifSizeT, AlifSizeT*); // 469
 
@@ -410,7 +410,7 @@ static AlifObject* uStr_resultUnchanged(AlifObject* _uStr) { // 758
 	}
 }
 
-static char* backSlash_replace(AlifBytesWriter* _writer, char* _str,
+char* backSlash_replace(AlifBytesWriter* _writer, char* _str,
 	AlifObject* _uStr, AlifSizeT _collStart, AlifSizeT _collEnd) { // 771
 	AlifSizeT size{}, i_{};
 	AlifUCS4 ch_{};
@@ -474,7 +474,7 @@ static char* backSlash_replace(AlifBytesWriter* _writer, char* _str,
 
 
 
-static char* xmlCharRef_replace(AlifBytesWriter* _writer, char* _str,
+char* xmlCharRef_replace(AlifBytesWriter* _writer, char* _str,
 	AlifObject* _uStr, AlifSizeT _collStart, AlifSizeT _collEnd) { // 837
 	AlifSizeT size{}, i_{};
 	AlifUCS4 ch_{};
@@ -4083,7 +4083,7 @@ onError:
 
 
 
-static AlifObject* uStr_encodeCallErrorhandler(const char* errors,
+AlifObject* uStr_encodeCallErrorhandler(const char* errors,
 	AlifObject** errorHandler, const char* encoding, const char* reason,
 	AlifObject* unicode, AlifObject** exceptionObject, AlifSizeT startpos,
 	AlifSizeT endpos, AlifSizeT* newpos) { // 6988
@@ -4159,7 +4159,7 @@ onError:
 }
 
 /* raises a UnicodeEncodeError */
-static void raise_encodeException(AlifObject** _exceptionObject,
+void raise_encodeException(AlifObject** _exceptionObject,
 	const char* _encoding, AlifObject* _unicode, AlifSizeT _startpos,
 	AlifSizeT _endpos, const char* _reason) { // 6991
 	make_encodeException(_exceptionObject,
