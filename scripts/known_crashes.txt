@@ -44,25 +44,9 @@
 # the same reason as the entry above: the right error class is not settled, and
 # the program will show as skipped the moment it stops crashing.
 #
-# objscope01_free_write: a function that reads and writes a name from an
-# enclosing scope - the ordinary counter, ع += 1 where ع is a global or an
-# enclosing local - segfaults with no output (rc 139) in BOTH builds. Measured:
-# ع += 1, ع -= 1, ع = ع + 1 all crash, at module level and nested, one level and
-# three; plain ع = 5 inside the function does NOT crash (it just shadows), a
-# read-only reference does not crash, and mutating a captured list with اضف does
-# not crash. So the defect is the read-modify-write of a free name, which is the
-# most ordinary thing a user does with a counter. Measured extension: every augmented
-# assignment operator crashes the same way on a free name, not just += - ع -= 1, ع *= 2 and
-# ع \*= 2 all give rc 139 on both builds, so the defect is the read-modify-write itself rather
-# than one operator's handler. No .expected: the intended
-# semantics (does the outer name change, or is it shadowed like plain
-# assignment?) is a language decision, and pinning either reading now would be a
-# guess.
-# Measured extension 2026-12-30: declaring the name with نطاق does not change the crash. With
-# نطاق ع inside the nested function, a read returns the outer value (objscope02_nonlocal_read,
-# exit 0), and ع += 1 after it still gives rc 139 in both builds - so the declaration parses and
-# has no effect on the defect.
-tests/conformance/objscope01_free_write.alif
+# objscope01_free_write — انتهى: كان بينهار في البنّائين، وبقى يرفع
+# خطأ_اسم بعد إصلاح المحلي غير المرتبط (الفحص على _alifStackRefNull_).
+# شاهد الآن: tests/conformance/objscope01_free_write.expected
 
 # The float arithmetic family: every guard on the float path is missing, while the
 # integer path raises خطأ_حسابي "القسمة على صفر" for all three division forms

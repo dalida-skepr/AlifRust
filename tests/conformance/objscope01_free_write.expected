@@ -1,0 +1,6 @@
+التتبع العكسي للخطأ (المعروض اولا مستدعى اخرا):
+  الملف "<repo>/tests/conformance/objscope01_free_write.alif", السطر 7, في <وحدة>
+    زد()
+  الملف "<repo>/tests/conformance/objscope01_free_write.alif", السطر 6, في زد
+    ع += 1
+خطأ_اسم: الاسم 'ع' غير معرف — أو اتستخدم قبل إسناده

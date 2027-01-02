@@ -166,3 +166,4 @@ tshk07_vocalized_kasra  deliberate  decision  # tashkeel in a name — same rule
 tshk08_vocalized_sukun  deliberate  decision  # tashkeel in a name — same rule as tshk05 (sukun)
 tshk09_vocalized_in_expression  deliberate  decision  # tashkeel inside an expression keeps the generic wording on purpose — the rule needs an assignment position
 closure01_unbound_local  deliberate  gap  # DELIBERATE DIVERGENCE: reading a local before it is assigned; the reference segfaults (rc=139), the port raises خطأ_اسم with a traceback. .expected is the port's output.
+objscope01_free_write  deliberate  gap  # DELIBERATE DIVERGENCE: read-then-write of an enclosing name; the reference segfaults (rc=139), the port raises خطأ_اسم. .expected is the port's output.
