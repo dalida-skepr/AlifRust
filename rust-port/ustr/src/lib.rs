@@ -954,6 +954,47 @@ pub unsafe extern "C" fn alifRustUStr_char(ch: u32) -> P {
 }
 
 /// `alifUStr_fromOrdinal`: مدى chr والرسالة نفسها، ثم `uStr_char`.
+/// `_alif_normalizeEncoding`: الاسم إلى حروف صغيرة، والعلامات إلى `_` واحدة.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_normalizeEncoding(
+    encoding: *const c_char,
+    lower: *mut c_char,
+    lower_len: u64,
+) -> i32 {
+    let l_end = (lower_len as usize).wrapping_sub(1);
+    let mut e: usize = 0;
+    let mut l: usize = 0;
+    let mut punct = false;
+    loop {
+        let c = *encoding.add(e) as u8;
+        if c == 0 {
+            break;
+        }
+        // نفس شرط ++C: حرف أو رقم لاتيني، أو حرف عربي في الثمانية الثانية، أو '.'
+        let arabic = (128..=138).contains(&c) || (161..=191).contains(&c);
+        if c.is_ascii_alphanumeric() || arabic || c == b'.' {
+            if punct && l != 0 {
+                if l == l_end {
+                    return 0;
+                }
+                *lower.add(l) = b'_' as c_char;
+                l += 1;
+            }
+            punct = false;
+            if l == l_end {
+                return 0;
+            }
+            *lower.add(l) = c.to_ascii_lowercase() as c_char;
+            l += 1;
+        } else {
+            punct = true;
+        }
+        e += 1;
+    }
+    *lower.add(l) = 0;
+    1
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustUStr_fromOrdinal(ordinal: i32) -> P {
     if ordinal < 0 || ordinal > 0x10FFFF {

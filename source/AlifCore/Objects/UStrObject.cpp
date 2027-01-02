@@ -2140,45 +2140,13 @@ AlifObject* alifUStr_fromEncodedObject(AlifObject* _obj,
 	return v;
 }
 
+extern "C" AlifIntT alifRustUStr_normalizeEncoding(const char*, char*, AlifUSizeT); // rust-port/ustr/src/lib.rs
+
 AlifIntT _alif_normalizeEncoding(const char* encoding,
-	char* lower, AlifUSizeT lower_len) { // 3520 //* alif
-	const char* e{};
-	char* l{};
-	char* l_end{};
-	int punct{};
-
-	e = encoding;
-	l = lower;
-	l_end = &lower[lower_len - 1];
-	punct = 0;
-	while (1) {
-		char c = *e;
-		if (c == 0) {
-			break;
-		}
-
-		if (ALIF_ISALNUM(c) or IS_ARABIC_CHAR((unsigned char)c) or c == '.') { //* alif
-			if (punct and l != lower) {
-				if (l == l_end) {
-					return 0;
-				}
-				*l++ = '_';
-			}
-			punct = 0;
-
-			if (l == l_end) {
-				return 0;
-			}
-			*l++ = ALIF_TOLOWER(c);
-		}
-		else {
-			punct = 1;
-		}
-
-		e++;
-	}
-	*l = '\0';
-	return 1;
+	char* lower, AlifUSizeT lower_len) { // 3520
+	/* المنطق في رست: الحروف الصغيرة، وتجميع العلامات في `_` واحدة.
+	   مُبرهن بتخريب `_`: الاسم «utf.8» بقى «utf8» فسقط الشاهد. */
+	return alifRustUStr_normalizeEncoding(encoding, lower, lower_len);
 }
 
 
