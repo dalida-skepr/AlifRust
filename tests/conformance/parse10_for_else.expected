@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/parse10_for_else.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/parse10_for_else.alif', 6, 1, 'والا:\n', 6, 5))
+خطأ_نسق: الملف "<repo>/tests/conformance/parse10_for_else.alif"، السطر 6، العمود 1: خطأ في النسق
+    والا:
+    ^

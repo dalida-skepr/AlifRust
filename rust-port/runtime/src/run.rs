@@ -571,16 +571,10 @@ pub unsafe extern "C" fn alifRustRun_printExceptionFileAndLine(ctx: P, value: P)
         filename = v;
     }
 
-    let line = alifRustC_runUStrFromFormatLine(filename, 0);
+    /* لا سطر معروف لهذا الاستثناء (أخطاء الترجمة/النسق): السطر في ++C كان
+       يُحسب من الاستثناء، والنقل ثبّت الصفر فطُبع «السطر 0» دائمًا. والرسالة
+       نفسها تحمل المسار والسطر والعمود، فنتخطّى السطر هنا بدل طباعة صفر. */
     alifRustC_runDecRef(filename);
-    if line.is_null() {
-        return -1;
-    }
-    if alifRustC_runFileWriteRaw(line, f) < 0 {
-        alifRustC_runXDecRef(line);
-        return -1;
-    }
-    alifRustC_runDecRef(line);
     0
 }
 

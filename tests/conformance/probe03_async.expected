@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/probe03_async.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/probe03_async.alif', 9, 11, '\tس = انتظر\n', 9, 12))
+خطأ_نسق: الملف "<repo>/tests/conformance/probe03_async.alif"، السطر 9، العمود 11: خطأ في النسق
+    	س = انتظر
+              ^

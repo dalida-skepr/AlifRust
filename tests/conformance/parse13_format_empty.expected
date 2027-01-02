@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/parse13_format_empty.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/parse13_format_empty.alif', 3, 9, 'اطبع(م"{}")\n', 3, 10))
+خطأ_نسق: الملف "<repo>/tests/conformance/parse13_format_empty.alif"، السطر 3، العمود 9: خطأ في النسق
+    اطبع(م"{}")
+            ^

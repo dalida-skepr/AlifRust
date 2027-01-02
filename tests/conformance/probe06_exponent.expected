@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/probe06_exponent.alif", السطر 0
-خطأ_نسق: ('تركيب عشري غير صحيح', ('<repo>/tests/conformance/probe06_exponent.alif', 3, 6, 'اطبع(1e3)', 3, 6))
+خطأ_نسق: الملف "<repo>/tests/conformance/probe06_exponent.alif"، السطر 3، العمود 6: تركيب عشري غير صحيح
+    اطبع(1e3)
+       ^

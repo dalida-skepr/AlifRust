@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/t1_fstring_debug.alif", السطر 0
-خطأ_نسق: ('خطأ في المحلل غير معروف', ('<repo>/tests/t1_fstring_debug.alif', 7, 1, 'اطبع(م"{س=}")\n', 7, 0))
+خطأ_نسق: الملف "<repo>/tests/t1_fstring_debug.alif"، السطر 7، العمود 1: خطأ في المحلل غير معروف
+    اطبع(م"{س=}")
+    ^

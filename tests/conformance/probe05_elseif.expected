@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/probe05_elseif.alif", السطر 0
-خطأ_نسق: ("متوقع ':'", ('<repo>/tests/conformance/probe05_elseif.alif', 6, 6, 'والا اذا س == 2:\n', 6, 9))
+خطأ_نسق: الملف "<repo>/tests/conformance/probe05_elseif.alif"، السطر 6، العمود 6: متوقع ':'
+    والا اذا س == 2:
+         ^

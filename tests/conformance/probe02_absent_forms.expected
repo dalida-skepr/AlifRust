@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/probe02_absent_forms.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/probe02_absent_forms.alif', 4, 7, '\tاخيرا:\n', 4, 8))
+خطأ_نسق: الملف "<repo>/tests/conformance/probe02_absent_forms.alif"، السطر 4، العمود 7: خطأ في النسق
+    	اخيرا:
+          ^

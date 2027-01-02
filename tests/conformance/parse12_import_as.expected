@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/parse12_import_as.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/parse12_import_as.alif', 3, 16, 'استورد الوقت ك و\n', 3, 17))
+خطأ_نسق: الملف "<repo>/tests/conformance/parse12_import_as.alif"، السطر 3، العمود 16: خطأ في النسق
+    استورد الوقت ك و
+                   ^

@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/parse17_end_keyword.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/parse17_end_keyword.alif', 3, 11, 'اطبع("ا", نهاية="!")\n', 3, 16))
+خطأ_نسق: الملف "<repo>/tests/conformance/parse17_end_keyword.alif"، السطر 3، العمود 11: خطأ في النسق
+    اطبع("ا", نهاية="!")
+              ^

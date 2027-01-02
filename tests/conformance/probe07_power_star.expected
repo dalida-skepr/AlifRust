@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/probe07_power_star.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/probe07_power_star.alif', 3, 8, 'اطبع(2 ** 3)\n', 3, 10))
+خطأ_نسق: الملف "<repo>/tests/conformance/probe07_power_star.alif"، السطر 3، العمود 8: خطأ في النسق
+    اطبع(2 ** 3)
+           ^

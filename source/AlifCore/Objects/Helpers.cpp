@@ -9,6 +9,38 @@
 /* ----------------- Errors ----------------- */
 
 
+/* تلميح قصير لأخطاء شائعة: '/' استمرار سطر في ألف لا قسمة، والتعليق '#' لا '//'. */
+static const char* _syntaxErrorHint(const char* _line, AlifIntT _col) {
+	AlifIntT i = 0;
+	if (_line == nullptr) {
+		return nullptr;
+	}
+	while (_line[i] != '\0' and i < _col - 1) {
+		i++;
+	}
+	if (_line[i] == '/') {
+		return "القسمة بـ'\\'، و'/' استمرار سطر، والتعليق بـ'#'";
+	}
+	return nullptr;
+}
+
+/* عدد المحارف قبل العمود، لضبط المؤشر تحت الحرف الصحيح مع النص العربي. */
+static AlifSizeT _syntaxErrorCaretIndent(const char* _line, AlifIntT _col) {
+	AlifSizeT chars = 0;
+	AlifIntT bytes = 0;
+	if (_line == nullptr) {
+		return 0;
+	}
+	while (_line[bytes] != '\0' and bytes < _col - 1) {
+		unsigned char c = (unsigned char)_line[bytes];
+		if ((c & 0xC0) != 0x80) {
+			chars++;
+		}
+		bytes++;
+	}
+	return chars;
+}
+
 static AlifIntT _syntaxError_range(TokenState* _tok, const char* _format,
 	AlifIntT _colOffset, AlifIntT endColOffset, va_list _vargs) { // 10
 
@@ -46,11 +78,51 @@ static AlifIntT _syntaxError_range(TokenState* _tok, const char* _format,
 		goto error;
 	}
 
-	args = alif_buildValue("(O(OiiNii))", errmsg, _tok->fn, _tok->lineNo,
-		_colOffset, errtext, _tok->lineNo, endColOffset);
-	if (args) {
-		alifErr_setObject(_alifExcSyntaxError_, args);
-		ALIF_DECREF(args);
+	/* رسالة نسق بشرية: لا tuple ولا أرقام بايتات في نص المستخدم.
+	   السطر والعمود، ثم سطر المصدر، ثم مؤشر تحت العمود، ثم تلميح قصير
+	   للأخطاء الشائعة. */
+	{
+		const char* lineUtf8 = alifUStr_asUTF8(errtext);
+		const char* msgUtf8 = alifUStr_asUTF8(errmsg);
+		const char* hint = _syntaxErrorHint(lineUtf8, _colOffset);
+		AlifSizeT caret = _syntaxErrorCaretIndent(lineUtf8, _colOffset);
+		/* سطر المصدر قد يحمل سطرًا جديدًا في آخره؛ نقطعه وإلا ظهر سطر فاضٍ بين النص والمؤشر. */
+		char* lineTrim = nullptr;
+		if (lineUtf8 != nullptr) {
+			size_t n = strcspn(lineUtf8, "\r\n");
+			lineTrim = (char*)alifMem_dataAlloc(n + 1);
+			if (lineTrim != nullptr) {
+				memcpy(lineTrim, lineUtf8, n);
+				lineTrim[n] = '\0';
+			}
+		}
+		char* pad = (char*)alifMem_dataAlloc((caret + 1) * sizeof(char));
+		AlifObject* human{};
+
+		if (pad == nullptr) {
+			goto error;
+		}
+		memset(pad, ' ', caret);
+		pad[caret] = '\0';
+
+		const char* fileUtf8 = _tok->fn != nullptr ? alifUStr_asUTF8(_tok->fn) : nullptr;
+		human = alifUStr_fromFormat(
+			"%s%s%sالسطر %d، العمود %d: %s%s%s\n    %s\n    %s^",
+			fileUtf8 ? "الملف \"" : "", fileUtf8 ? fileUtf8 : "",
+			fileUtf8 ? "\"، " : "",
+			_tok->lineNo, _colOffset,
+			msgUtf8 ? msgUtf8 : "خطأ في النسق",
+			hint ? " — " : "", hint ? hint : "",
+			lineTrim ? lineTrim : "",
+			pad);
+		alifMem_dataFree(pad);
+		if (lineTrim != nullptr) {
+			alifMem_dataFree(lineTrim);
+		}
+		if (human) {
+			alifErr_setObject(_alifExcSyntaxError_, human);
+			ALIF_DECREF(human);
+		}
 	}
 
 error:

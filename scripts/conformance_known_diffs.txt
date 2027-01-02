@@ -88,3 +88,36 @@ errno03_eisdir  deliberate  gap  # DELIBERATE DIVERGENCE: EISDIR raises خطأ_�
 errno07_eexist  deliberate  gap  # DELIBERATE DIVERGENCE: EEXIST raises خطأ_موجود_بالفعل (FileExistsError), a type this port adds because the reference has none. .expected is the port's output.
 errno05_enametoolong  deliberate  gap  # DELIBERATE DIVERGENCE: errno messages are Arabic and carry the path; the reference prints strerror. .expected is the port's output.
 objio19_bad_path  deliberate  gap  # DELIBERATE DIVERGENCE: errno messages are Arabic and carry the path, and EISDIR raises خطأ_هو_مجلد. .expected is the port's output.
+
+# --- رسالة النسق البشرية (الباتشات 49e1c53f/c2432775) ---
+# الميكانيزم واحد لكل السطور التالية، فالسبب مكتوب مرة واحدة هنا لا ٢٥ مرة:
+# المرجع يطبع tuple خامًا بأرقام بايتات بلا سطر ولا عمود مقروءين
+# (('خطأ في النسق', ('file', 1, 9, 'اطبع(6 / 2)', 1, 0))).
+# البورت يطبع: الملف، السطر، العمود، ثم سطر المصدر بمؤشر تحته، ثم تلميحًا
+# للأخطاء الشائعة. كل برنامج تحت هذا العنوان يمرّ على نفس الصيغة الجديدة،
+# و .expected هو خرج البورت.
+conf455_decimal_dot_attr  deliberate  decision  # human syntax message — see the block above
+numbug01_leading_zero  deliberate  decision  # human syntax message — see the block above
+numbug02_leading_zero_two_digits  deliberate  decision  # human syntax message — see the block above
+numbug03_leading_zero_099  deliberate  decision  # human syntax message — see the block above
+numbug04_leading_zero_0010  deliberate  decision  # human syntax message — see the block above
+parse01_decimal_dot_attr  deliberate  decision  # human syntax message — see the block above
+parse10_for_else  deliberate  decision  # human syntax message — see the block above
+parse12_import_as  deliberate  decision  # human syntax message — see the block above
+parse13_format_empty  deliberate  decision  # human syntax message — see the block above
+parse14_quoted_key  deliberate  decision  # human syntax message — see the block above
+parse16_dict_comprehension  deliberate  decision  # human syntax message — see the block above
+parse17_end_keyword  deliberate  decision  # human syntax message — see the block above
+printkw08_pos_after_kw  deliberate  decision  # human syntax message — see the block above
+probe02_absent_forms  deliberate  decision  # human syntax message — see the block above
+probe03_async  deliberate  decision  # human syntax message — see the block above
+probe04_fstring  deliberate  decision  # human syntax message — see the block above
+probe05_elseif  deliberate  decision  # human syntax message — see the block above
+probe06_exponent  deliberate  decision  # human syntax message — see the block above
+probe07_power_star  deliberate  decision  # human syntax message — see the block above
+probe08_slash  deliberate  decision  # human syntax message — see the block above
+prs07_invalid_assign_target  deliberate  decision  # human syntax message — see the block above
+t1_fstring_debug  deliberate  decision  # human syntax message — see the block above
+t2_syntax_error  deliberate  decision  # human syntax message — see the block above
+t3_indent_error  deliberate  decision  # human syntax message — see the block above
+t4_octal_error  deliberate  decision  # human syntax message — see the block above

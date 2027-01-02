@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/probe08_slash.alif", السطر 0
-خطأ_نسق: ('حرف غير متوقع بعد حرف استمرار السطر', ('<repo>/tests/conformance/probe08_slash.alif', 4, 9, 'اطبع(7 / 2)\n', 4, 0))
+خطأ_نسق: الملف "<repo>/tests/conformance/probe08_slash.alif"، السطر 4، العمود 9: حرف غير متوقع بعد حرف استمرار السطر — القسمة بـ'\'، و'/' استمرار سطر، والتعليق بـ'#'
+    اطبع(7 / 2)
+            ^

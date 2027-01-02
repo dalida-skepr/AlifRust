@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/numbug01_leading_zero.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/numbug01_leading_zero.alif', 5, 7, 'اطبع(01)\n', 5, 8))
+خطأ_نسق: الملف "<repo>/tests/conformance/numbug01_leading_zero.alif"، السطر 5، العمود 7: خطأ في النسق
+    اطبع(01)
+          ^

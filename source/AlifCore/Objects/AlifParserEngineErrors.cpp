@@ -292,14 +292,51 @@ void* _alifParserEngine_raiseErrorKnownLocation(AlifParser* _p, AlifObject* _err
 		}
 	}
 
-	tmp = alif_buildValue("(OnnNnn)", _p->tok->fn, _lineno, colNumber, errorLine, _endLineno, endColNumber);
-	if (!tmp) {
-		goto error;
-	}
-	value = alifTuple_pack(2, errstr, tmp);
-	ALIF_DECREF(tmp);
-	if (!value) {
-		goto error;
+	/* رسالة بشرية: السطر والعمود، ثم سطر المصدر، ثم مؤشر. لا tuple ولا أرقام بايتات. */
+	{
+		const char* msgUtf8 = alifUStr_asUTF8(errstr);
+		const char* lineUtf8 = alifUStr_asUTF8(errorLine);
+		const char* hint = nullptr;
+		AlifSizeT caret = colNumber > 0 ? (AlifSizeT)(colNumber - 1) : 0;
+		char* pad{};
+
+		/* تلميح واحد فقط، مشتق من الرسالة نفسها لا من تخمين المحرف. */
+		if (msgUtf8 != nullptr and strstr(msgUtf8, "استمرار السطر") != nullptr) {
+			hint = " — القسمة بـ'\\'، و'/' استمرار سطر، والتعليق بـ'#'";
+		}
+		/* سطر المصدر قد يحمل سطرًا جديدًا في آخره؛ نقطعه وإلا ظهر سطر فاضٍ بين النص والمؤشر. */
+		char* lineTrim = nullptr;
+		if (lineUtf8 != nullptr) {
+			size_t n = strcspn(lineUtf8, "\r\n");
+			lineTrim = (char*)alifMem_dataAlloc(n + 1);
+			if (lineTrim != nullptr) {
+				memcpy(lineTrim, lineUtf8, n);
+				lineTrim[n] = '\0';
+			}
+		}
+		pad = (char*)alifMem_dataAlloc((caret + 1) * sizeof(char));
+		if (pad == nullptr) {
+			goto error;
+		}
+		memset(pad, ' ', caret);
+		pad[caret] = '\0';
+		const char* fileUtf8 = _p->tok->fn != nullptr ? alifUStr_asUTF8(_p->tok->fn) : nullptr;
+		value = alifUStr_fromFormat(
+			"%s%s%sالسطر %ld، العمود %ld: %s%s\n    %s\n    %s^",
+			fileUtf8 ? "الملف \"" : "", fileUtf8 ? fileUtf8 : "",
+			fileUtf8 ? "\"، " : "",
+			(long)_lineno, (long)colNumber,
+			msgUtf8 ? msgUtf8 : "خطأ في النسق",
+			hint ? hint : "",
+			lineTrim ? lineTrim : "",
+			pad);
+		alifMem_dataFree(pad);
+		if (lineTrim != nullptr) {
+			alifMem_dataFree(lineTrim);
+		}
+		if (!value) {
+			goto error;
+		}
 	}
 	alifErr_setObject(_errtype, value);
 

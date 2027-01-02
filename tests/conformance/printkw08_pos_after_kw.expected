@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/printkw08_pos_after_kw.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/printkw08_pos_after_kw.alif', 2, 23, 'اطبع("ا", الفاصل="-", "ب")\n', 2, 26))
+خطأ_نسق: الملف "<repo>/tests/conformance/printkw08_pos_after_kw.alif"، السطر 2، العمود 23: خطأ في النسق
+    اطبع("ا", الفاصل="-", "ب")
+                          ^

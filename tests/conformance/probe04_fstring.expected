@@ -1,2 +1,3 @@
-  الملف "<repo>/tests/conformance/probe04_fstring.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('<repo>/tests/conformance/probe04_fstring.alif', 4, 6, 'اطبع(f"قيمة {س}")\n', 4, 7))
+خطأ_نسق: الملف "<repo>/tests/conformance/probe04_fstring.alif"، السطر 4، العمود 6: خطأ في النسق
+    اطبع(f"قيمة {س}")
+         ^

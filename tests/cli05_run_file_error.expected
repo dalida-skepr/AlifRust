@@ -3,6 +3,7 @@ exit: 1
 stdout:
 <eof>
 stderr:
-  الملف "<repo>/tests/cli_fixtures/err.alif", السطر 0
-خطأ_نسق: ("'(' لم يتم إغلاق القوس", ('<repo>/tests/cli_fixtures/err.alif', 1, 5, 'اطبع(\n', 1, 0))
+خطأ_نسق: الملف "<repo>/tests/cli_fixtures/err.alif"، السطر 1، العمود 5: '(' لم يتم إغلاق القوس
+    اطبع(
+        ^
 <eof>
