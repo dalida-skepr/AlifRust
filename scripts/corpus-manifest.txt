@@ -1145,3 +1145,4 @@ tests/conformance/fs03_dirname.alif
 tests/conformance/ord02_chr_edges.alif
 tests/conformance/numfmt06_hex_digits.alif
 tests/conformance/enc09_encoding_names.alif
+tests/conformance/enc10_ucs1_encoder.alif

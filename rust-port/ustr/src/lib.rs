@@ -4697,8 +4697,302 @@ pub unsafe extern "C" fn alifRustUStr_decodeUTF8Entry(
 // مسار سريع للنص ذي البايت الواحد (نسخ مباشر إلى ثمانيات)، وإلا المُرمِّز
 // العام `uStr_encodeUcs1` بحد 256 عبر جسر.
 extern "C" {
-    fn alifRustCUStr_bytesFromStringAndSize(s: *const c_char, n: i64) -> P;
     fn alifRustC_ustrEncodeUcs1(o: P, errors: *const c_char, max_char: u32) -> P;
+}
+
+
+// ---- نقل `uStr_encodeUcs1` (`UStrObject.cpp:4207`) ----
+//
+// المُرمِّز العام: يكتب ما دون `limit` مباشرة، وعلى أول رمز خارج المدى يشغّل
+// معالج الخطأ نفسه الذي يشغّله ++C (صيغة `errors`). المساعدات الأربع في ++C
+// (`uStr_encodeCallErrorhandler` · `backSlash_replace` · `xmlCharRef_replace` ·
+// `raise_encodeException`) تُنادَى عبر جسور، و`AlifBytesWriter` كتلة غير شفّافة.
+
+#[repr(C, align(8))]
+struct BytesWriterRaw([u8; 576]);
+
+extern "C" {
+    fn alifRustCUStr_encodeCallErrorhandler(
+        errors: *const c_char,
+        errorHandler: *mut *mut c_void,
+        encoding: *const c_char,
+        reason: *const c_char,
+        unicode: P,
+        exc: *mut *mut c_void,
+        start: i64,
+        end: i64,
+        newpos: *mut i64,
+    ) -> P;
+    fn alifRustCUStr_backslashReplace(
+        writer: *mut c_void,
+        s: *mut u8,
+        unicode: P,
+        start: i64,
+        end: i64,
+    ) -> *mut u8;
+    fn alifRustCUStr_xmlCharRefReplace(
+        writer: *mut c_void,
+        s: *mut u8,
+        unicode: P,
+        start: i64,
+        end: i64,
+    ) -> *mut u8;
+    fn alifRustCUStr_raiseEncodeException(
+        exc: *mut *mut c_void,
+        encoding: *const c_char,
+        unicode: P,
+        start: i64,
+        end: i64,
+        reason: *const c_char,
+    );
+    fn alifRustCUStr_bytesWriterPrepare(writer: *mut c_void, s: *mut u8, n: i64) -> *mut u8;
+    fn alifRustCUStr_bytesWriterWriteBytes(
+        writer: *mut c_void,
+        ptr: *mut u8,
+        data: *const c_char,
+        n: i64,
+    ) -> *mut u8;
+    fn alifRustCUStr_bytesWriterFinish(writer: *mut c_void, s: *mut u8) -> P;
+    fn alifRustCUStr_bytesWriterDealloc(writer: *mut c_void);
+    fn alifRustCUStr_bytesWriterSetOverallocate(writer: *mut c_void, v: i32);
+    fn alifRustCUStr_bytesWriterAddMinSize(writer: *mut c_void, delta: i64);
+    fn alifRustCUStr_bytesFromStringAndSize(s: *const c_char, n: i64) -> P;
+}
+
+const EH_UNKNOWN: i32 = 0;
+const EH_STRICT: i32 = 1;
+const EH_SURROGATE_ESCAPE: i32 = 2;
+const EH_REPLACE: i32 = 3;
+const EH_IGNORE: i32 = 4;
+const EH_BACKSLASH: i32 = 5;
+const EH_XML: i32 = 7;
+
+/// مسار الخطأ: تفريغ الكاتب والمراجع، ثم `nullptr` — نفس ترتيب `onError` في ++C.
+unsafe fn encodeUcs1_error(
+    w: *mut c_void,
+    rep: *mut c_void,
+    error_handler_obj: *mut c_void,
+    exc: *mut c_void,
+) -> P {
+    if !rep.is_null() {
+        alifRustC_xdecref(rep as P);
+    }
+    alifRustCUStr_bytesWriterDealloc(w);
+    if !error_handler_obj.is_null() {
+        alifRustC_xdecref(error_handler_obj as P);
+    }
+    if !exc.is_null() {
+        alifRustC_xdecref(exc as P);
+    }
+    null_mut()
+}
+
+/// فرع `default` (ومن عنده ينزل `surrogateescape`): نداء المعالج ثم كتابة البديل.
+unsafe fn encodeUcs1_call_handler(
+    w: *mut c_void,
+    s: *mut u8,
+    unicode: P,
+    errors: *const c_char,
+    encoding: *const c_char,
+    reason: *const c_char,
+    limit: u32,
+    size: i64,
+    collstart: i64,
+    collend: i64,
+    error_handler_obj: *mut *mut c_void,
+    exc: *mut *mut c_void,
+    pos: &mut i64,
+    rep_out: *mut P,
+) -> *mut u8 {
+    let mut newpos: i64 = 0;
+    let rep = alifRustCUStr_encodeCallErrorhandler(
+        errors,
+        error_handler_obj,
+        encoding,
+        reason,
+        unicode,
+        exc,
+        collstart,
+        collend,
+        &mut newpos,
+    );
+    *rep_out = rep;
+    if rep.is_null() {
+        return null_mut();
+    }
+    let mut s = s;
+    if newpos < collstart {
+        alifRustCUStr_bytesWriterSetOverallocate(w, 1);
+        s = alifRustCUStr_bytesWriterPrepare(w, s, collstart - newpos);
+        if s.is_null() {
+            return null_mut();
+        }
+    } else {
+        alifRustCUStr_bytesWriterAddMinSize(w, -(newpos - collstart));
+        alifRustCUStr_bytesWriterSetOverallocate(w, if newpos < size { 1 } else { 0 });
+    }
+    if alifRustC_bytesSize(rep) >= 0 && alifRustC_bytesData(rep).is_null() == false {
+        // فرع `ALIFBYTES_CHECK(rep)`: نسخ بايتات النتيجة كما هي.
+        let n = alifRustC_bytesSize(rep);
+        s = alifRustCUStr_bytesWriterWriteBytes(w, s, alifRustC_bytesData(rep), n);
+    } else {
+        let ok = if limit == 256 {
+            alifRustC_ustrKind(rep) == 1
+        } else {
+            alifRustC_ustrIsAscii(rep) != 0
+        };
+        if !ok {
+            return null_mut();
+        }
+        s = alifRustCUStr_bytesWriterWriteBytes(
+            w,
+            s,
+            alifRustC_ustrData(rep) as *const c_char,
+            alifRustC_ustrLen(rep),
+        );
+    }
+    if s.is_null() {
+        return null_mut();
+    }
+    *pos = newpos;
+    alifRustC_xdecref(rep);
+    *rep_out = null_mut();
+    s
+}
+
+/// `uStr_encodeUcs1`: `limit` 256 يعني latin-1، و128 يعني ascii.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_encodeUcs1(
+    unicode: P,
+    errors: *const c_char,
+    limit: u32,
+) -> P {
+    let encoding: *const c_char = if limit == 256 {
+        c"latin-1".as_ptr()
+    } else {
+        c"ascii".as_ptr()
+    };
+    let reason: *const c_char = if limit == 256 {
+        c"الرمز ليس ضمن المدى(256)".as_ptr()
+    } else {
+        c"الرمز ليس ضمن المدى(128)".as_ptr()
+    };
+
+    let size = alifRustC_ustrLen(unicode);
+    if size == 0 {
+        return alifRustCUStr_bytesFromStringAndSize(core::ptr::null(), 0);
+    }
+
+    let mut writer: BytesWriterRaw = core::mem::zeroed();
+    let w: *mut c_void = &mut writer as *mut BytesWriterRaw as *mut c_void;
+    alifRustC_bytesWriterInit(w);
+    let mut s = alifRustC_bytesWriterAlloc(w, size);
+    if s.is_null() {
+        return null_mut();
+    }
+
+    let mut pos: i64 = 0;
+    let mut error_handler: i32 = EH_UNKNOWN;
+    let mut error_handler_obj: *mut c_void = null_mut();
+    let mut exc: *mut c_void = null_mut();
+    let mut rep: P = null_mut();
+
+    while pos < size {
+        let mut ch = alifRustC_ustrReadChar(unicode, pos);
+        if ch < limit {
+            *s = ch as u8;
+            s = s.add(1);
+            pos += 1;
+            continue;
+        }
+
+        let collstart = pos;
+        let mut collend = collstart + 1;
+        while collend < size && alifRustC_ustrReadChar(unicode, collend) >= limit {
+            collend += 1;
+        }
+        alifRustCUStr_bytesWriterSetOverallocate(w, if collend < size { 1 } else { 0 });
+        if error_handler == EH_UNKNOWN {
+            error_handler = alifRustC_ustrGetErrorHandler(errors);
+        }
+
+        match error_handler {
+            EH_STRICT => {
+                alifRustCUStr_raiseEncodeException(&mut exc, encoding, unicode, collstart, collend, reason);
+                return encodeUcs1_error(w, rep, error_handler_obj, exc);
+            }
+            EH_REPLACE => {
+                let mut i = collstart;
+                while i < collend {
+                    *s = b'?';
+                    s = s.add(1);
+                    i += 1;
+                }
+                pos = collend;
+            }
+            EH_IGNORE => {
+                pos = collend;
+            }
+            EH_BACKSLASH => {
+                alifRustCUStr_bytesWriterAddMinSize(w, -(collend - collstart));
+                s = alifRustCUStr_backslashReplace(w, s, unicode, collstart, collend);
+                if s.is_null() {
+                    return encodeUcs1_error(w, rep, error_handler_obj, exc);
+                }
+                pos = collend;
+            }
+            EH_XML => {
+                alifRustCUStr_bytesWriterAddMinSize(w, -(collend - collstart));
+                s = alifRustCUStr_xmlCharRefReplace(w, s, unicode, collstart, collend);
+                if s.is_null() {
+                    return encodeUcs1_error(w, rep, error_handler_obj, exc);
+                }
+                pos = collend;
+            }
+            EH_SURROGATE_ESCAPE => {
+                let mut i = collstart;
+                while i < collend {
+                    ch = alifRustC_ustrReadChar(unicode, i);
+                    if ch < 0xdc80 || ch > 0xdcff {
+                        break;
+                    }
+                    *s = (ch - 0xdc00) as u8;
+                    s = s.add(1);
+                    pos += 1;
+                    i += 1;
+                }
+                if i >= collend {
+                    continue;
+                }
+                // ++C بينزل من هنا على `default` بنفس `collstart` المحدَّث.
+                let collstart = pos;
+                s = encodeUcs1_call_handler(
+                    w, s, unicode, errors, encoding, reason, limit, size, collstart, collend,
+                    &mut error_handler_obj, &mut exc, &mut pos, &mut rep,
+                );
+                if s.is_null() {
+                    return encodeUcs1_error(w, rep, error_handler_obj, exc);
+                }
+            }
+            _ => {
+                s = encodeUcs1_call_handler(
+                    w, s, unicode, errors, encoding, reason, limit, size, collstart, collend,
+                    &mut error_handler_obj, &mut exc, &mut pos, &mut rep,
+                );
+                if s.is_null() {
+                    return encodeUcs1_error(w, rep, error_handler_obj, exc);
+                }
+            }
+        }
+    }
+
+    if !error_handler_obj.is_null() {
+        alifRustC_xdecref(error_handler_obj as P);
+    }
+    if !exc.is_null() {
+        alifRustC_xdecref(exc as P);
+    }
+    alifRustCUStr_bytesWriterFinish(w, s)
 }
 
 #[no_mangle]

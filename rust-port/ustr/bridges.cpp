@@ -681,3 +681,63 @@ AlifObject* uStr_encodeUcs1(AlifObject*, const char*, AlifUCS4);
 extern "C" void* alifRustC_ustrEncodeUcs1(void* _o, const char* _errors, uint32_t _maxChar) {
 	return (void*)uStr_encodeUcs1((AlifObject*)_o, _errors, (AlifUCS4)_maxChar);
 }
+
+/* --- مُرمِّز UCS1 (`uStr_encodeUcs1`) ---
+   المساعدات الأربع كانت `static` وبقت عامة، والجسور تحت أغلفة رقيقة حولها بلا
+   منطق جديد. `AlifBytesWriter` كتلة بايتات غير شفّافة لرست، فكل تعامل معها من هنا. */
+AlifObject* uStr_encodeCallErrorhandler(const char*, AlifObject**, const char*, const char*,
+	AlifObject*, AlifObject**, AlifSizeT, AlifSizeT, AlifSizeT*);
+char* backSlash_replace(AlifBytesWriter*, char*, AlifObject*, AlifSizeT, AlifSizeT);
+char* xmlCharRef_replace(AlifBytesWriter*, char*, AlifObject*, AlifSizeT, AlifSizeT);
+void raise_encodeException(AlifObject**, const char*, AlifObject*, AlifSizeT, AlifSizeT, const char*);
+
+extern "C" void* alifRustCUStr_encodeCallErrorhandler(const char* _errors, void** _errorHandler,
+	const char* _encoding, const char* _reason, void* _unicode, void** _exc,
+	int64_t _start, int64_t _end, int64_t* _newpos) {
+	return (void*)uStr_encodeCallErrorhandler(_errors, (AlifObject**)_errorHandler, _encoding,
+		_reason, (AlifObject*)_unicode, (AlifObject**)_exc,
+		(AlifSizeT)_start, (AlifSizeT)_end, (AlifSizeT*)_newpos);
+}
+
+extern "C" char* alifRustCUStr_backslashReplace(void* _writer, char* _str, void* _unicode,
+	int64_t _start, int64_t _end) {
+	return backSlash_replace((AlifBytesWriter*)_writer, _str, (AlifObject*)_unicode,
+		(AlifSizeT)_start, (AlifSizeT)_end);
+}
+
+extern "C" char* alifRustCUStr_xmlCharRefReplace(void* _writer, char* _str, void* _unicode,
+	int64_t _start, int64_t _end) {
+	return xmlCharRef_replace((AlifBytesWriter*)_writer, _str, (AlifObject*)_unicode,
+		(AlifSizeT)_start, (AlifSizeT)_end);
+}
+
+extern "C" void alifRustCUStr_raiseEncodeException(void** _exc, const char* _encoding,
+	void* _unicode, int64_t _start, int64_t _end, const char* _reason) {
+	raise_encodeException((AlifObject**)_exc, _encoding, (AlifObject*)_unicode,
+		(AlifSizeT)_start, (AlifSizeT)_end, _reason);
+}
+
+extern "C" void* alifRustCUStr_bytesWriterPrepare(void* _writer, void* _str, int64_t _n) {
+	return _alifBytesWriter_prepare((AlifBytesWriter*)_writer, _str, (AlifSizeT)_n);
+}
+
+extern "C" void* alifRustCUStr_bytesWriterWriteBytes(void* _writer, void* _ptr,
+	const char* _data, int64_t _n) {
+	return _alifBytesWriter_writeBytes((AlifBytesWriter*)_writer, _ptr, _data, (AlifSizeT)_n);
+}
+
+extern "C" void* alifRustCUStr_bytesWriterFinish(void* _writer, void* _str) {
+	return _alifBytesWriter_finish((AlifBytesWriter*)_writer, _str);
+}
+
+extern "C" void alifRustCUStr_bytesWriterDealloc(void* _writer) {
+	_alifBytesWriter_dealloc((AlifBytesWriter*)_writer);
+}
+
+extern "C" void alifRustCUStr_bytesWriterSetOverallocate(void* _writer, int32_t _v) {
+	((AlifBytesWriter*)_writer)->overAllocate = _v;
+}
+
+extern "C" void alifRustCUStr_bytesWriterAddMinSize(void* _writer, int64_t _delta) {
+	((AlifBytesWriter*)_writer)->minSize += (AlifSizeT)_delta;
+}
