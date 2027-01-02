@@ -835,3 +835,7 @@ extern "C" int32_t alifRustCUStr_writerWriteCharInline(void* _w, uint32_t _ch) {
 extern "C" void* alifRustCUStr_writerFinish(void* _w) {
 	return (void*)_alifUStrWriter_finish((AlifUStrWriter*)_w);
 }
+
+extern "C" void alifRustCUStr_writerDealloc(void* _w) {
+	_alifUStrWriter_dealloc((AlifUStrWriter*)_w);
+}

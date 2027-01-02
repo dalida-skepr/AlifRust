@@ -1151,3 +1151,7 @@ tests/conformance/enc12_utf32_encoder.alif
 tests/conformance/enc13_utf16_encoder.alif
 tests/conformance/resv01_reserved_as_name.alif
 tests/conformance/resv02_reserved_in_expression.alif
+tests/conformance/esc01_backslash_flag.alif
+tests/conformance/esc02_seen_newline.alif
+tests/conformance/esc03_reh_carriage.alif
+tests/conformance/esc04_escape_forms.alif
