@@ -1,4 +1,4 @@
-# Syntax notes: the seven things that stop you in the first hour
+# Syntax notes: the eight things that stop you in the first hour
 
 Every item below was reproduced against the current binary. Each one is a real error
 you will hit, with the exact message you get.
@@ -164,6 +164,28 @@ from English usually is not a name. The error you get is the generic `خطأ_ا�
 names what you wrote, not what exists. So when you need a built-in, ask or look it up
 rather than guess: a wrong guess and a wrong name produce the same message.
 
+## 8. `^` is power, not `**`
+
+Exponentiation is `^`:
+
+```alif
+اطبع(2 ^ 10)
+```
+```
+1024
+```
+
+`**` is not an operator, and there is no `قوة` function and no `اس` keyword:
+
+```
+اطبع(2 ** 10)     ⇒  خطأ_نسق: … العمود 8: خطأ في النسق
+اطبع(قوة(2, 10))  ⇒  خطأ_اسم: الاسم 'قوة' غير معرف
+اطبع(2 اس 10)     ⇒  خطأ_نسق: … العمود 8: خطأ في النسق
+```
+
+Two different failures for the same wrong guess: `**` is a syntax error, `قوة` is an
+unknown name. Neither message mentions `^`.
+
 ## Quick reference
 
 | You want | Write |
@@ -182,6 +204,7 @@ rather than guess: a wrong guess and a wrong name produce the same message.
 | length | `طول(س)` |
 | to string | `نص(عدد)` |
 | dictionary literal | `{"مفتاح": 1}` — `{}` is an empty one |
+| power | `^` — not `**`, not `قوة` |
 | division | `\` (float result) |
 | floor division | `\*` |
 | remainder | `\\` (sign of the divisor) |
