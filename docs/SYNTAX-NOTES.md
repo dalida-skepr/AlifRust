@@ -1,4 +1,4 @@
-# Syntax notes: the six things that stop you in the first hour
+# Syntax notes: the seven things that stop you in the first hour
 
 Every item below was reproduced against the current binary. Each one is a real error
 you will hit, with the exact message you get.
@@ -14,7 +14,9 @@ i = 5
 
 ```
   الملف "t.alif", السطر 0
-خطأ_نسق: ('خطأ في النسق', ('t.alif', 1, 1, 'i = 5\n', 1, 2))
+خطأ_نسق: الملف "t.alif"، السطر 1، العمود 1: خطأ في النسق
+    i = 5
+    ^
 ```
 
 Use `س`, `ع`, `عدد`, `مؤقت` — anything Arabic. The same applies to attribute access:
@@ -73,7 +75,9 @@ operation is spelled.
 ```
 
 ```
-خطأ_نسق: ('خطأ في النسق', ('t.alif', 1, 1, 'ك = 5\n', 1, 2))
+خطأ_نسق: الملف "t.alif"، السطر 1، العمود 1: اسم محجوز: 'ك' — مش ممكن يتستخدم كاسم متغير
+    ك = 5
+    ^
 ```
 
 This one costs people time because `ك` is the natural Arabic abbreviation for "كمية"
@@ -89,7 +93,9 @@ tokenizer rejects it:
 ```
 
 ```
-خطأ_نسق: ('خطأ في النسق', ('t.alif', 1, 1, 'عدّ = {}\n', 1, 2))
+خطأ_نسق: الملف "t.alif"، السطر 1، العمود 3: خطأ في النسق
+    عدّ = {}
+      ^
 ```
 
 `عد = {}` is fine. Write identifiers without harakat.
@@ -120,6 +126,44 @@ inside a method body, and between the attribute and the method. If you were told
 blank line inside a class body breaks the parse, that does not reproduce on `0.1.0` —
 see the note at the end of this file.
 
+## 7. `توقف` and `استمر`, not `اكسر` and `كمل`
+
+`break` is `توقف`, `continue` is `استمر`:
+
+```alif
+لكل س في [0, 1, 2]:
+	اذا س == 1:
+		توقف
+	اطبع(س)
+```
+```
+0
+```
+
+```alif
+لكل س في [0, 1, 2, 3, 4, 5]:
+	اذا س == 2:
+		استمر
+	اطبع(س)
+```
+```
+0 1 3 4 5
+```
+
+The literal translations do not exist, and the error does not hint that something else
+does:
+
+```
+اكسر    ⇒  خطأ_اسم: الاسم 'اكسر' غير معرف
+كمل      ⇒  خطأ_اسم: الاسم 'كمل' غير معرف
+استمرار ⇒  خطأ_اسم: الاسم 'استمرار' غير معرف
+```
+
+**The general rule**: every built-in name in Alif is Arabic, and a literal translation
+from English usually is not a name. The error you get is the generic `خطأ_اسم` — it
+names what you wrote, not what exists. So when you need a built-in, ask or look it up
+rather than guess: a wrong guess and a wrong name produce the same message.
+
 ## Quick reference
 
 | You want | Write |
@@ -127,6 +171,8 @@ see the note at the end of this file.
 | print | `اطبع(...)` |
 | a block | indentation, tabs or spaces, consistent |
 | loop over a range | `لكل س في مدى(1, 11):` |
+| break out of a loop | `توقف` — not `اكسر` |
+| skip to the next iteration | `استمر` — not `كمل` or `استمرار` |
 | if / else | `إذا ...:` / `وإلا:` |
 | function | `دالة اسم(بارام):` … `ارجع` |
 | class | `صنف اسم:` … `دالة اسم(نفسي, ...):` |
@@ -143,7 +189,11 @@ see the note at the end of this file.
 
 ## Verified against the current binary
 
-Every error message above was produced by running the snippet. One reported trap did
-**not** reproduce: blank lines inside a class body parse correctly in all four positions
-tested. It is recorded here rather than silently dropped, because if it comes back it
-should come back as a known defect, not as folklore.
+Every error message above was produced by running the snippet on this binary. One
+reported trap did **not** reproduce: blank lines inside a class body parse correctly in
+all four positions tested. It is recorded here rather than silently dropped, because if
+it comes back it should come back as a known defect, not as folklore.
+
+The error messages in items 1, 4 and 5 were re-taken from the current binary: it now
+prints the file, the line, the column, the source line and a caret under the position,
+instead of the raw tuple older copies of this file showed.
