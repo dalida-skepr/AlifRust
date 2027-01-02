@@ -383,6 +383,50 @@ void _alifParserEngine_setSyntaxError(AlifParser* _p, AlifPToken* _lastToken) { 
 	}
 	// Unknown error (generic case)
 
+	/* اسم محجوز في موضع اسم: 'ك' و'و' حرف واحد فتبدوان كأي اسم، والرسالة العامة
+	   «خطأ في النسق» لا تقول إن الكلمة محجوزة، فيظن المستخدم أن الصياغة غلط
+	   ويغيّر سطرًا آخر. الشرط أن الكلمة من جدول المحجوزات **وأنها في موضع اسم**
+	   (التالي إسناد)، وإلا بقيت الرسالة العامة: نفس الكلمة في موضع تعبير خطأ
+	   آخر، واستبدال رسالة عامة برسالة غلط أسوأ من الأول. */
+	{
+		AlifIntT idx = -1;
+		for (AlifIntT i = 0; i < _p->fill; i++) {
+			if (_p->tokens[i] == _lastToken) {
+				idx = i;
+				break;
+			}
+		}
+		/* «موضع اسم» = الكلمة تبدأ عبارة (أول توكن، أو بعد سطر/مسافة/فاصلة منقوطة).
+		   الكلمة نفسها آخر توكن في المخزن عند الخطأ، فلا يمكن قراءة التالي؛ والتوكن
+		   السابق متاح. الكلمة داخل تعبير (اطبع(ك)) لا تبدأ عبارة فتبقى رسالتها عامة. */
+		AlifIntT prevType = -1;
+		if (idx > 0) {
+			prevType = _p->tokens[idx - 1]->type;
+		}
+		/* الحارس الثاني: بعد الكلمة لازم '=' فعليًا. كلمة محجوزة تبدأ عبارة وتليها ':'
+		   هي بداية كتلة (والا:) لا اسمًا، ورسالتها العامة أصحّ من «اسم محجوز». */
+		AlifIntT assignFollows = 0;
+		if (_lastToken->endColOffset > 0 and _p->tok->lineStart != nullptr) {
+			const char* after = _p->tok->lineStart + _lastToken->endColOffset;
+			while (*after == ' ' or *after == '\t') {
+				after++;
+			}
+			assignFollows = (*after == '=');
+		}
+		if (idx >= 0 and _lastToken->type >= 501 and _lastToken->type <= 602
+			and (idx == 0 or prevType == NEWLINE or prevType == INDENT
+				or prevType == DEDENT)
+			and assignFollows
+			and _lastToken->bytes != nullptr) {
+			const char* word = ALIFBYTES_AS_STRING(_lastToken->bytes);
+			if (word != nullptr) {
+				RAISE_SYNTAX_ERROR_KNOWN_LOCATION(_lastToken,
+					"اسم محجوز: '%s' — مش ممكن يتستخدم كاسم متغير", word);
+				return;
+			}
+		}
+	}
+
 	RAISE_SYNTAX_ERROR_KNOWN_LOCATION(_lastToken, "خطأ في النسق");
 
 	_alifParserEngine_tokenizeFullSourceToCheckForErrors(_p);

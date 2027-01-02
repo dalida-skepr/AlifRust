@@ -158,3 +158,5 @@ enc11_handler_names  deliberate  decision  # handler names — see the block abo
 objfmt08_latin_spec_spellings  deliberate  decision  # latin spec letters + hex ASCII — see the block above
 objnum10_format_unknown  deliberate  decision  # latin spec letters + hex ASCII — see the block above
 conf430_format_specifiers  deliberate  decision  # latin spec letters + hex ASCII — see the block above
+resv01_reserved_as_name  deliberate  decision  # human syntax message — see the block above; here the port also names the reserved word ('ك') instead of the generic «خطأ في النسق»
+resv02_reserved_in_expression  deliberate  decision  # human syntax message — see the block above; the generic wording is kept on purpose for a reserved word inside an expression

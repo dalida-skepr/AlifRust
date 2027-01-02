@@ -1149,3 +1149,5 @@ tests/conformance/enc10_ucs1_encoder.alif
 tests/conformance/enc11_handler_names.alif
 tests/conformance/enc12_utf32_encoder.alif
 tests/conformance/enc13_utf16_encoder.alif
+tests/conformance/resv01_reserved_as_name.alif
+tests/conformance/resv02_reserved_in_expression.alif

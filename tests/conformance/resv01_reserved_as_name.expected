@@ -1,0 +1,3 @@
+خطأ_نسق: الملف "<repo>/tests/conformance/resv01_reserved_as_name.alif"، السطر 4، العمود 1: اسم محجوز: 'ك' — مش ممكن يتستخدم كاسم متغير
+    ك = 5
+    ^
