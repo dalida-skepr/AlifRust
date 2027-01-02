@@ -125,6 +125,14 @@ AlifObject* alifRustC_osErrorArabic(const char* _msg) {
 	return nullptr;
 }
 
+/* نفس الشيء لكن بنوع مشتق من errno: ENOENT ⇒ خطأ_ملف_غير_موجود وهكذا. */
+extern "C" AlifObject* alifExc_forErrno(int);
+
+AlifObject* alifRustC_osErrorArabicErrno(int _errno, const char* _msg) {
+	alifErr_setString(alifExc_forErrno(_errno), _msg);
+	return nullptr;
+}
+
 AlifObject* alifRustC_dirDot(void) {
 	return alifUStr_fromString(".");
 }

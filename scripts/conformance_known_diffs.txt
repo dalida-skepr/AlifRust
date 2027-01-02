@@ -86,3 +86,5 @@ objnum40_int_door  deliberate  gap  # DELIBERATE DIVERGENCE: the int-parse messa
 objnum41_from_string  deliberate  gap  # DELIBERATE DIVERGENCE: the int-parse message names no internal type (was AlifIntT()) and offers عشري() only when the text looks like a fraction. .expected is the port's output.
 errno03_eisdir  deliberate  gap  # DELIBERATE DIVERGENCE: EISDIR raises خطأ_هو_مجلد (IsADirectoryError), a type this port adds because the reference has none. .expected is the port's output.
 errno07_eexist  deliberate  gap  # DELIBERATE DIVERGENCE: EEXIST raises خطأ_موجود_بالفعل (FileExistsError), a type this port adds because the reference has none. .expected is the port's output.
+errno05_enametoolong  deliberate  gap  # DELIBERATE DIVERGENCE: errno messages are Arabic and carry the path; the reference prints strerror. .expected is the port's output.
+objio19_bad_path  deliberate  gap  # DELIBERATE DIVERGENCE: errno messages are Arabic and carry the path, and EISDIR raises خطأ_هو_مجلد. .expected is the port's output.

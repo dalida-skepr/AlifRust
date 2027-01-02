@@ -482,21 +482,25 @@ pub unsafe extern "C" fn alifRustPosix_remove(_module: P, args: *const P, nargs:
         return null_mut();
     };
     let target = std::path::Path::new(std::ffi::OsStr::from_bytes(cpath.as_bytes()));
-    let outcome: Result<(), &str> = match std::fs::symlink_metadata(target) {
-        Err(_) => Err("المسار غير موجود"),
-        Ok(m) if m.is_dir() => std::fs::remove_dir(target).map_err(|_| "المجلد غير فارغ أو لا يمكن حذفه"),
-        Ok(_) => std::fs::remove_file(target).map_err(|_| "تعذّر حذف الملف"),
+    // نحتفظ بـerrno مع الرسالة: النوع المشتق يعتمد عليه، وفقدانه يخلّي
+    // `خلل خطأ_ملف_غير_موجود` يفشل بصمت.
+    let outcome: Result<(), (i32, &str)> = match std::fs::symlink_metadata(target) {
+        Err(e) => Err((e.raw_os_error().unwrap_or(0), "المسار غير موجود")),
+        Ok(m) if m.is_dir() => std::fs::remove_dir(target)
+            .map_err(|e| (e.raw_os_error().unwrap_or(0), "المجلد غير فارغ أو لا يمكن حذفه")),
+        Ok(_) => std::fs::remove_file(target)
+            .map_err(|e| (e.raw_os_error().unwrap_or(0), "تعذّر حذف الملف")),
     };
     match outcome {
         Ok(()) => {
             release(&held);
             alifRustC_none()
         }
-        Err(why) => {
+        Err((code, why)) => {
             let msg = format!("احذف: {}: {}", why, cpath.to_string_lossy());
             let cmsg = std::ffi::CString::new(msg).unwrap_or_default();
             release(&held);
-            alifRustC_osErrorArabic(cmsg.as_ptr())
+            alifRustC_osErrorArabicErrno(code, cmsg.as_ptr())
         }
     }
 }

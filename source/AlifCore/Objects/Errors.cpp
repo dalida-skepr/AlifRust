@@ -270,6 +270,36 @@ extern "C" AlifObject* alifExc_notADirectoryError(void);
 extern "C" AlifObject* alifExc_isADirectoryError(void);
 extern "C" AlifObject* alifExc_fileExistsError(void);
 
+// نوع الخطأ المناسب لـerrno. المرجع يرمي OSError العام دائمًا؛ إحنا نرمي النوع
+// المخصص حيث يوجد، وإلا يبقى `خلل خطأ_ملف_غير_موجود` لا يمسك شيئًا أبدًا.
+// نص عربي للأخطاء التي يراها المستخدم كثيرًا. nullptr يعني «لا ترجمة، استخدم strerror».
+static const char* alifErr_arabicErrno(AlifIntT _errno) {
+	switch (_errno) {
+		case ENOENT: return "الملف أو المجلد غير موجود";
+		case EACCES: return "لا توجد صلاحية للوصول";
+		case ENOTDIR: return "أحد أجزاء المسار ليس مجلدًا";
+		case EISDIR: return "المسار مجلد وليس ملفًا";
+		case EEXIST: return "الملف موجود بالفعل";
+		case ENOTEMPTY: return "المجلد غير فارغ";
+		case EPERM: return "العملية غير مسموحة";
+		case ELOOP: return "روابط رمزية في حلقة";
+		case ENAMETOOLONG: return "اسم المسار طويل جدًا";
+		case EROFS: return "نظام الملفات للقراءة فقط";
+		default: return nullptr;
+	}
+}
+
+extern "C" AlifObject* alifExc_forErrno(int _errno) {
+	switch (_errno) {
+		case ENOENT: return alifExc_fileNotFoundError();
+		case EACCES: return alifExc_permissionError();
+		case ENOTDIR: return alifExc_notADirectoryError();
+		case EISDIR: return alifExc_isADirectoryError();
+		case EEXIST: return alifExc_fileExistsError();
+		default: return _alifExcOSError_;
+	}
+}
+
 AlifObject* alifErr_setFromErrnoWithFilenameObject(AlifObject* _exc,
 	AlifObject* _fileNameObject) { // 783
 	return alifErr_setFromErrnoWithFilenameObjects(_exc, _fileNameObject, nullptr);
@@ -282,14 +312,7 @@ AlifObject* alifErr_setFromErrnoWithFilenameObjects(AlifObject* exc,
 	AlifObject* v{}, * args{};
 	AlifIntT i = errno;
 	if (exc == _alifExcOSError_) {
-		switch (i) {
-			case ENOENT: exc = alifExc_fileNotFoundError(); break;
-			case EACCES: exc = alifExc_permissionError(); break;
-			case ENOTDIR: exc = alifExc_notADirectoryError(); break;
-			case EISDIR: exc = alifExc_isADirectoryError(); break;
-			case EEXIST: exc = alifExc_fileExistsError(); break;
-			default: break;
-		}
+		exc = alifExc_forErrno(i);
 	}
 #ifdef _WINDOWS
 	WCHAR* s_buf = nullptr;
@@ -302,8 +325,16 @@ AlifObject* alifErr_setFromErrnoWithFilenameObjects(AlifObject* exc,
 
 #ifndef _WINDOWS
 	if (i != 0) {
-		const char* s = strerror(i);
-		message = alifUStr_decodeLocale(s, "surrogateescape");
+		// رسالة عربية للأخطاء الشائعة: لغة عربية لا يصح أن يلقى أول خطأ
+		// يقابله المستخدم بالإنجليزية الخام. غير المعروف يرجع لـstrerror.
+		const char* s = alifErr_arabicErrno(i);
+		if (s != nullptr) {
+			message = alifUStr_fromString(s);
+		}
+		else {
+			s = strerror(i);
+			message = alifUStr_decodeLocale(s, "surrogateescape");
+		}
 	}
 	else {
 		/* Sometimes errno didn't get set */
@@ -350,6 +381,18 @@ AlifObject* alifErr_setFromErrnoWithFilenameObjects(AlifObject* exc,
 		LocalFree(s_buf);
 	#endif
 		return nullptr;
+	}
+
+	if (message != nullptr and filenameObject != nullptr) {
+		// المسار داخل نص الرسالة: بدونه الرسالة تقول «غير موجود» ولا تقول أيّ شيء.
+		AlifObject* withPath = alifUStr_fromFormat("%U: %R", message, filenameObject);
+		if (withPath != nullptr) {
+			ALIF_DECREF(message);
+			message = withPath;
+		}
+		else {
+			alifErr_clear();
+		}
 	}
 
 	if (filenameObject != nullptr) {
