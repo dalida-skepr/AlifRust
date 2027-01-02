@@ -123,3 +123,19 @@ t3_indent_error  deliberate  decision  # human syntax message — see the block 
 t4_octal_error  deliberate  decision  # human syntax message — see the block above
 objerr04_error_location_chain  deliberate  decision  # human syntax message — see the block above
 t19_targem_no_error  deliberate  decision  # human syntax message — see the block above
+
+# --- الهكس وحده بيطبع أرقامًا عربية-هندية (٢٠٢٧-٠١-٠٢) ---
+# المرجع: `م` (ثماني) و`ث` (ثنائي) بيطبعوا أرقامًا لاتينية، و`س` (هكس) وحده بيطبع
+# عربية-هندية — ٢٥٥ ست عشري بيطلع «حح» بدل ff. ده عدم اتساق في المرجع نفسه مش تصميم،
+# فالتصحيح ff، والـ.expected هو خرج البورت. كل برنامج تحت هذا العنوان بيمرّ على نفس
+# المسار، فالسبب مكتوب مرة واحدة هنا.
+21_bin  deliberate  decision  # hex Arabic-Indic digits — see the block above
+conf181_longformat  deliberate  decision  # hex Arabic-Indic digits — see the block above
+conf188_fillnumber  deliberate  decision  # hex Arabic-Indic digits — see the block above
+conf194_long_format_binary  deliberate  decision  # hex Arabic-Indic digits — see the block above
+base_guard  deliberate  decision  # hex Arabic-Indic digits — see the block above
+objfmt11_arabic_spec_letters  deliberate  decision  # hex Arabic-Indic digits — see the block above
+objfmt13_single_char_control  deliberate  decision  # hex Arabic-Indic digits — see the block above
+objfmt16_hex_letters  deliberate  decision  # hex Arabic-Indic digits — see the block above
+spec_radix_padding  deliberate  decision  # hex Arabic-Indic digits — see the block above
+lng01_hex_arabic_digits  deliberate  decision  # hex Arabic-Indic digits — see the block above
