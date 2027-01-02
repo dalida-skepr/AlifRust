@@ -167,6 +167,28 @@ if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-type-registry.sh ]; then
     fi
 fi
 
+# `check-expected-manifest.sh` كان موجودًا ومش متوصّل بالبوابة. باتشين ألحقوا سطرين
+# في آخر `expected-manifest.sha256` بدل ما يعيدوا تسجيله: الهاشات نفسها صح والترتيب
+# غلط، والفحص رجّع rc=1 على الشجرة المدموجة — **والبوابة عدّت خضرا**، لأن الفحص
+# ما كانش بيتنادى. حارس ما بيتنادىش بيطمّن، فهو أسوأ من مفيش حارس.
+# rc=2 يعني «ما قدرش يقيس» (مفيش مانيفست) ⇒ غير مقيس في الختم، مش FAIL.
+_em="n/a"
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-expected-manifest.sh ]; then
+    _emout=$(bash scripts/check-expected-manifest.sh 2>&1); _emrc=$?
+    if [ "$_emrc" -eq 0 ]; then
+        _em="ok/$(printf '%s\n' "$_emout" | sed -n 's/.*matches: \([0-9]*\) files.*/\1/p' | tail -1)"
+    elif [ "$_emrc" -eq 2 ]; then
+        _em="unmeasured"
+        echo "[gate] expected-manifest: unmeasured (مفيش مانيفست) - ليس PASS وليس FAIL" >&2
+    else
+        printf '%s\n' "$_emout" >&2
+        _em="FAIL"
+        echo "[gate] FAIL: expected-manifest guard — .expected اتغيّر بلا إعادة اشتقاق، أو سطر مانيفست ناقص من كوميته" >&2
+        exit 1
+    fi
+    echo "[gate] expected-manifest=$_em"
+fi
+
 # رمز `extern "C"` معرَّف مرتين لا يُنتج خطأ ربط: `-Wl,--allow-multiple-definition`
 # في سطر الربط يختار واحدًا بهدوء. الجديد وحده يُفشل، والقائم في خط الأساس.
 if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-duplicate-symbols.sh ]; then
@@ -797,6 +819,7 @@ if [ -f "$GATE_REC" ]; then
 			echo "matched=$((_sp-_dv))"
 			echo "divergent=$_dv"
 			echo "expected-source=$_esrc"
+		echo "expected-manifest=$_em"
 		echo "type-registry=$_trout"
 			echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		} > "$GATE_DIR/.gate-passed" 2>/dev/null \
