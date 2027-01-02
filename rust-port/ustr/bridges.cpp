@@ -741,3 +741,52 @@ extern "C" void alifRustCUStr_bytesWriterSetOverallocate(void* _writer, int32_t 
 extern "C" void alifRustCUStr_bytesWriterAddMinSize(void* _writer, int64_t _delta) {
 	((AlifBytesWriter*)_writer)->minSize += (AlifSizeT)_delta;
 }
+
+/* --- نقل `_alifUStr_encodeUTF32` --- */
+extern "C" void* alifRustCUStr_bytesDataMut(void* _o) {
+	return (void*)ALIFBYTES_AS_STRING((AlifObject*)_o);
+}
+
+extern "C" int32_t alifRustCUStr_bytesResize(void** _o, int64_t _n) {
+	return (int32_t)_alifBytes_resize((AlifObject**)_o, (AlifSizeT)_n);
+}
+
+extern "C" int32_t alifRustCUStr_bytesCheck(void* _o) {
+	return ALIFBYTES_CHECK((AlifObject*)_o) ? 1 : 0;
+}
+
+extern "C" int32_t alifRustCUStr_byteArrayCheck(void* _o) {
+	return ALIFBYTEARRAY_CHECK((AlifObject*)_o) ? 1 : 0;
+}
+
+extern "C" void* alifRustCUStr_byteArrayData(void* _o) {
+	return (void*)ALIFBYTEARRAY_AS_STRING((AlifObject*)_o);
+}
+
+extern "C" int64_t alifRustCUStr_byteArraySize(void* _o) {
+	return (int64_t)ALIFBYTEARRAY_GET_SIZE((AlifObject*)_o);
+}
+
+/* --- تحضير نقل موزّعَي الترميز (`alifUStr_decode` · `alifUStr_asEncodedString`) --- */
+extern "C" void* alifRustCUStr_decodeUTF8Stateful(const char* _s, int64_t _size,
+	const char* _errors, int64_t* _consumed) {
+	return (void*)alifUStr_decodeUTF8Stateful(_s, (AlifSizeT)_size, _errors, (AlifSizeT*)_consumed);
+}
+
+extern "C" void* alifRustCUStr_decodeUTF16(const char* _s, int64_t _size,
+	const char* _errors, int32_t* _byteOrder) {
+	return (void*)alifUStr_decodeUTF16(_s, (AlifSizeT)_size, _errors, (AlifIntT*)_byteOrder);
+}
+
+extern "C" void* alifRustCUStr_decodeUTF32(const char* _s, int64_t _size,
+	const char* _errors, int32_t* _byteOrder) {
+	return (void*)alifUStr_decodeUTF32(_s, (AlifSizeT)_size, _errors, (AlifIntT*)_byteOrder);
+}
+
+extern "C" void* alifRustCUStr_codecDecodeText(void* _bytes, const char* _encoding, const char* _errors) {
+	return (void*)_alifCodec_decodeText((AlifObject*)_bytes, _encoding, _errors);
+}
+
+extern "C" void* alifRustCUStr_codecEncodeText(void* _uStr, const char* _encoding, const char* _errors) {
+	return (void*)_alifCodec_encodeText((AlifObject*)_uStr, _encoding, _errors);
+}

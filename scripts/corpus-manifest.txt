@@ -1147,3 +1147,5 @@ tests/conformance/numfmt06_hex_digits.alif
 tests/conformance/enc09_encoding_names.alif
 tests/conformance/enc10_ucs1_encoder.alif
 tests/conformance/enc11_handler_names.alif
+tests/conformance/enc12_utf32_encoder.alif
+tests/conformance/enc13_utf16_encoder.alif

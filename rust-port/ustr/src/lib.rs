@@ -4701,6 +4701,389 @@ extern "C" {
 }
 
 
+
+// ---- نقل `_alifUStr_encodeUTF32` (`UStrObject.cpp:3252`) ----
+//
+// الكتابة بعرض ٣٢ بت، وترتيب البايت حسب `byteorder` (0 = BOM أصلي، ١ = -le،
+// -1 = -be)، والمحارف البديلة مرفوضة في العروض ٢ و٤. المعالج عبر جسر.
+
+extern "C" {
+    fn alifRustCUStr_bytesDataMut(o: P) -> *mut u8;
+    fn alifRustCUStr_bytesResize(o: *mut P, n: i64) -> i32;
+    fn alifRustCUStr_bytesCheck(o: P) -> i32;
+    fn alifRustCUStr_byteArrayCheck(o: P) -> i32;
+    fn alifRustCUStr_byteArrayData(o: P) -> *mut u8;
+    fn alifRustCUStr_byteArraySize(o: P) -> i64;
+}
+
+#[inline]
+unsafe fn utf32_read_unit(data: *const u8, kind: i32, i: i64) -> u32 {
+    match kind {
+        1 => *data.offset(i as isize) as u32,
+        2 => *(data as *const u16).offset(i as isize) as u32,
+        _ => *(data as *const u32).offset(i as isize),
+    }
+}
+
+/// `STRINGLIB(utf32Encode)`: يرجّع عدد الوحدات المستهلكة، ويقدّم `out`.
+unsafe fn utf32_encode_units(
+    data: *const u8,
+    kind: i32,
+    len: i64,
+    out: &mut *mut u32,
+    native_ordering: bool,
+) -> i64 {
+    let mut i: i64 = 0;
+    while i < len {
+        let ch = utf32_read_unit(data, kind, i);
+        if kind > 1 && (0xd800..=0xdfff).contains(&ch) {
+            // محرف بديل: نرجع المستهلَك حتى قبله، والنداء بيرفع المعالج.
+            return len - (len - i + 1);
+        }
+        let v = if native_ordering { ch } else { ch.swap_bytes() };
+        **out = v;
+        *out = (*out).add(1);
+        i += 1;
+    }
+    len
+}
+
+/// `_alifUStr_encodeUTF32`: `byteorder` 0 يعني BOM أصلي، ١ يعني -le، -1 يعني -be.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_encodeUTF32(str: P, errors: *const c_char, byteorder: i32) -> P {
+    // ALIF_LITTLE_ENDIAN: الترتيب الأصلي هو <= 0
+    let native_ordering = byteorder <= 0;
+    let kind = alifRustC_ustrKind(str);
+    let data = alifRustC_ustrData(str) as *const u8;
+    let len = alifRustC_ustrLen(str);
+
+    let nsize = len + if byteorder == 0 { 1 } else { 0 };
+    let mut v = alifRustCUStr_bytesFromStringAndSize(core::ptr::null(), nsize * 4);
+    if v.is_null() {
+        return null_mut();
+    }
+    let mut out = alifRustCUStr_bytesDataMut(v) as *mut u32;
+    if byteorder == 0 {
+        *out = 0xFEFF;
+        out = out.add(1);
+    }
+    if len == 0 {
+        return v;
+    }
+
+    let encoding: *const c_char = if byteorder == -1 {
+        c"utf-32-le".as_ptr()
+    } else if byteorder == 1 {
+        c"utf-32-be".as_ptr()
+    } else {
+        c"utf-32".as_ptr()
+    };
+
+    if kind == 1 {
+        utf32_encode_units(data, kind, len, &mut out, native_ordering);
+        return v;
+    }
+
+    let mut error_handler_obj: *mut c_void = null_mut();
+    let mut exc: *mut c_void = null_mut();
+    let mut pos: i64 = 0;
+    while pos < len {
+        pos += utf32_encode_units(
+            data.add((pos * kind as i64) as usize),
+            kind,
+            len - pos,
+            &mut out,
+            native_ordering,
+        );
+        if pos == len {
+            break;
+        }
+
+        let mut newpos: i64 = 0;
+        let rep = alifRustCUStr_encodeCallErrorhandler(
+            errors,
+            &mut error_handler_obj,
+            encoding,
+            c"surrogates not allowed".as_ptr(),
+            str,
+            &mut exc,
+            pos,
+            pos + 1,
+            &mut newpos,
+        );
+        if rep.is_null() {
+            return encode32_error(v, rep, error_handler_obj, exc);
+        }
+
+        let mut repsize: i64;
+        let mut moreunits: i64;
+        if alifRustCUStr_bytesCheck(rep) != 0 {
+            repsize = alifRustC_bytesSize(rep);
+            if repsize & 3 != 0 {
+                return encode32_error(v, rep, error_handler_obj, exc);
+            }
+            moreunits = repsize / 4;
+        } else {
+            repsize = alifRustC_ustrLen(rep);
+            moreunits = repsize;
+            if alifRustC_ustrIsAscii(rep) == 0 {
+                return encode32_error(v, rep, error_handler_obj, exc);
+            }
+        }
+        moreunits += pos - newpos;
+        pos = newpos;
+
+        if moreunits > 0 {
+            let base = alifRustCUStr_bytesDataMut(v) as *mut u32;
+            let outpos = out.offset_from(base) as i64;
+            let size = alifRustC_bytesSize(v);
+            if alifRustCUStr_bytesResize(&mut v, size + 4 * moreunits) < 0 {
+                return encode32_error(v, rep, error_handler_obj, exc);
+            }
+            out = (alifRustCUStr_bytesDataMut(v) as *mut u32).offset(outpos as isize);
+        }
+
+        if alifRustCUStr_bytesCheck(rep) != 0 {
+            core::ptr::copy_nonoverlapping(
+                alifRustC_bytesData(rep) as *const u8,
+                out as *mut u8,
+                repsize as usize,
+            );
+            out = (out as *mut u8).add(repsize as usize) as *mut u32;
+        } else {
+            utf32_encode_units(
+                alifRustC_ustrData(rep) as *const u8,
+                1,
+                repsize,
+                &mut out,
+                native_ordering,
+            );
+        }
+        alifRustC_xdecref(rep);
+    }
+
+    let base = alifRustCUStr_bytesDataMut(v);
+    let nsize_bytes = (out as *mut u8).offset_from(base) as i64;
+    if nsize_bytes != alifRustC_bytesSize(v) {
+        alifRustCUStr_bytesResize(&mut v, nsize_bytes);
+    }
+    if !error_handler_obj.is_null() {
+        alifRustC_xdecref(error_handler_obj as P);
+    }
+    if !exc.is_null() {
+        alifRustC_xdecref(exc as P);
+    }
+    v
+}
+
+/// مسار الخطأ: تحرير البديل والمعالج والاستثناء والنتيجة، ثم `nullptr`.
+unsafe fn encode32_error(
+    v: P,
+    rep: P,
+    error_handler_obj: *mut c_void,
+    exc: *mut c_void,
+) -> P {
+    if !rep.is_null() {
+        alifRustC_xdecref(rep);
+    }
+    if !error_handler_obj.is_null() {
+        alifRustC_xdecref(error_handler_obj as P);
+    }
+    if !exc.is_null() {
+        alifRustC_xdecref(exc as P);
+    }
+    if !v.is_null() {
+        alifRustC_xdecref(v);
+    }
+    null_mut()
+}
+
+
+// ---- نقل `_alifUStr_encodeUTF16` (`UStrObject.cpp:3551`) ----
+//
+// الكتابة بعرض ١٦ بت: بايت واحد ⇒ وحدة، و٢/٤ بت ⇒ رفض المحارف البديلة، وما فوق
+// `0x10000` ⇒ زوج بديلين. الترتيب حسب `byteorder` (0 = BOM أصلي، سالب = -le،
+// موجب = -be).
+
+/// `STRINGLIB(utf16Encode)`: يرجّع عدد الوحدات المستهلكة، ويقدّم `out`.
+unsafe fn utf16_encode_units(
+    data: *const u8,
+    kind: i32,
+    len: i64,
+    out: &mut *mut u16,
+    native_ordering: bool,
+) -> i64 {
+    let mut i: i64 = 0;
+    while i < len {
+        let ch = utf32_read_unit(data, kind, i);
+        if kind > 1 && (0xd800..=0xdfff).contains(&ch) {
+            return len - (len - i + 1);
+        }
+        if kind == 4 && ch >= 0x10000 {
+            let v = ch - 0x10000;
+            let hi = (0xd800 + (v >> 10)) as u16;
+            let lo = (0xdc00 + (v & 0x3ff)) as u16;
+            let (hi, lo) = if native_ordering {
+                (hi, lo)
+            } else {
+                (hi.swap_bytes(), lo.swap_bytes())
+            };
+            **out = hi;
+            *out = (*out).add(1);
+            **out = lo;
+            *out = (*out).add(1);
+        } else {
+            let v = if native_ordering {
+                ch as u16
+            } else {
+                (ch as u16).swap_bytes()
+            };
+            **out = v;
+            *out = (*out).add(1);
+        }
+        i += 1;
+    }
+    len
+}
+
+/// `_alifUStr_encodeUTF16`: `byteorder` 0 يعني BOM أصلي، سالب يعني -le، موجب يعني -be.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_encodeUTF16(str: P, errors: *const c_char, byteorder: i32) -> P {
+    // ALIF_LITTLE_ENDIAN: الترتيب الأصلي هو <= 0
+    let native_ordering = byteorder <= 0;
+    let kind = alifRustC_ustrKind(str);
+    let data = alifRustC_ustrData(str) as *const u8;
+    let len = alifRustC_ustrLen(str);
+
+    let mut pairs: i64 = 0;
+    if kind == 4 {
+        let mut i: i64 = 0;
+        while i < len {
+            if utf32_read_unit(data, kind, i) >= 0x10000 {
+                pairs += 1;
+            }
+            i += 1;
+        }
+    }
+    let nsize = len + pairs + if byteorder == 0 { 1 } else { 0 };
+    let mut v = alifRustCUStr_bytesFromStringAndSize(core::ptr::null(), nsize * 2);
+    if v.is_null() {
+        return null_mut();
+    }
+    let mut out = alifRustCUStr_bytesDataMut(v) as *mut u16;
+    if byteorder == 0 {
+        *out = 0xFEFF;
+        out = out.add(1);
+    }
+    if len == 0 {
+        return v;
+    }
+
+    if kind == 1 {
+        utf16_encode_units(data, kind, len, &mut out, native_ordering);
+        return v;
+    }
+
+    let encoding: *const c_char = if byteorder < 0 {
+        c"utf-16-le".as_ptr()
+    } else if byteorder > 0 {
+        c"utf-16-be".as_ptr()
+    } else {
+        c"utf-16".as_ptr()
+    };
+
+    let mut error_handler_obj: *mut c_void = null_mut();
+    let mut exc: *mut c_void = null_mut();
+    let mut pos: i64 = 0;
+    while pos < len {
+        pos += utf16_encode_units(
+            data.add((pos * kind as i64) as usize),
+            kind,
+            len - pos,
+            &mut out,
+            native_ordering,
+        );
+        if pos == len {
+            break;
+        }
+
+        let mut newpos: i64 = 0;
+        let rep = alifRustCUStr_encodeCallErrorhandler(
+            errors,
+            &mut error_handler_obj,
+            encoding,
+            c"surrogates not allowed".as_ptr(),
+            str,
+            &mut exc,
+            pos,
+            pos + 1,
+            &mut newpos,
+        );
+        if rep.is_null() {
+            return encode32_error(v, rep, error_handler_obj, exc);
+        }
+
+        let mut repsize: i64;
+        let mut moreunits: i64;
+        if alifRustCUStr_bytesCheck(rep) != 0 {
+            repsize = alifRustC_bytesSize(rep);
+            if repsize & 1 != 0 {
+                return encode32_error(v, rep, error_handler_obj, exc);
+            }
+            moreunits = repsize / 2;
+        } else {
+            repsize = alifRustC_ustrLen(rep);
+            moreunits = repsize;
+            if alifRustC_ustrIsAscii(rep) == 0 {
+                return encode32_error(v, rep, error_handler_obj, exc);
+            }
+        }
+        moreunits += pos - newpos;
+        pos = newpos;
+
+        if moreunits > 0 {
+            let base = alifRustCUStr_bytesDataMut(v) as *mut u16;
+            let outpos = out.offset_from(base) as i64;
+            let size = alifRustC_bytesSize(v);
+            if alifRustCUStr_bytesResize(&mut v, size + 2 * moreunits) < 0 {
+                return encode32_error(v, rep, error_handler_obj, exc);
+            }
+            out = (alifRustCUStr_bytesDataMut(v) as *mut u16).offset(outpos as isize);
+        }
+
+        if alifRustCUStr_bytesCheck(rep) != 0 {
+            core::ptr::copy_nonoverlapping(
+                alifRustC_bytesData(rep) as *const u8,
+                out as *mut u8,
+                repsize as usize,
+            );
+            out = (out as *mut u8).add(repsize as usize) as *mut u16;
+        } else {
+            utf16_encode_units(
+                alifRustC_ustrData(rep) as *const u8,
+                1,
+                repsize,
+                &mut out,
+                native_ordering,
+            );
+        }
+        alifRustC_xdecref(rep);
+    }
+
+    let base = alifRustCUStr_bytesDataMut(v);
+    let nsize_bytes = (out as *mut u8).offset_from(base) as i64;
+    if nsize_bytes != alifRustC_bytesSize(v) {
+        alifRustCUStr_bytesResize(&mut v, nsize_bytes);
+    }
+    if !error_handler_obj.is_null() {
+        alifRustC_xdecref(error_handler_obj as P);
+    }
+    if !exc.is_null() {
+        alifRustC_xdecref(exc as P);
+    }
+    v
+}
+
 // ---- نقل `uStr_encodeUcs1` (`UStrObject.cpp:4207`) ----
 //
 // المُرمِّز العام: يكتب ما دون `limit` مباشرة، وعلى أول رمز خارج المدى يشغّل
