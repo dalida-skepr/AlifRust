@@ -121,3 +121,5 @@ t1_fstring_debug  deliberate  decision  # human syntax message — see the block
 t2_syntax_error  deliberate  decision  # human syntax message — see the block above
 t3_indent_error  deliberate  decision  # human syntax message — see the block above
 t4_octal_error  deliberate  decision  # human syntax message — see the block above
+objerr04_error_location_chain  deliberate  decision  # human syntax message — see the block above
+t19_targem_no_error  deliberate  decision  # human syntax message — see the block above
