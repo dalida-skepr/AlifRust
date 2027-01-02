@@ -122,7 +122,21 @@ extern "C" void* alifRustC_eval_getItem(void* _container, void* _sub) {
 // AlifEval.cpp exposes a call-through instead.
 extern "C" void* alifRustC_eval_binaryOpTable(int _oparg, void* _lhs, void* _rhs);
 
+extern "C" int alifRustC_objects_nullOperandGuard(void);
+extern "C" size_t alifRustC_objects_nullStackRefBits(void);
+
 extern "C" void* alifRustC_eval_binaryOp(int _oparg, void* _lhs, void* _rhs) {
+	// نفس حارس `alifRustAbstract_binaryOp1`، بس على المسار اللي بيعدّي جدول
+	// `_alifEvalBinaryOps_` بدل `binary_op1`: `ع += 1` على اسم غير مرتبط بيوصل
+	// هنا، والجدول بينده `alifNumber_inplaceAdd` اللي بيسأل `typeOf` على قيمة
+	// غير مرتبطة ⇒ قراءة عند 0x18. الحارس في `binaryOp1` وحده ما بيغطّيش المسار
+	// ده — مقيس: مع تعطيل فحص المحلي، `objscope01_free_write` فضل rc=139.
+	// الشبكة تحت الفحص لازم تغطي كل مسار الفحص بيمرّ عليه.
+	size_t _nb = alifRustC_objects_nullStackRefBits();
+	if (_lhs == NULL || (size_t)_lhs == _nb || _rhs == NULL || (size_t)_rhs == _nb) {
+		alifRustC_objects_nullOperandGuard();
+		return NULL;
+	}
 	return alifRustC_eval_binaryOpTable(_oparg, _lhs, _rhs);
 }
 
