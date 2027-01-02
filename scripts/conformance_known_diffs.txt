@@ -160,3 +160,8 @@ objnum10_format_unknown  deliberate  decision  # latin spec letters + hex ASCII 
 conf430_format_specifiers  deliberate  decision  # latin spec letters + hex ASCII — see the block above
 resv01_reserved_as_name  deliberate  decision  # human syntax message — see the block above; here the port also names the reserved word ('ك') instead of the generic «خطأ في النسق»
 resv02_reserved_in_expression  deliberate  decision  # human syntax message — see the block above; the generic wording is kept on purpose for a reserved word inside an expression
+tshk05_vocalized_shadda  deliberate  decision  # tashkeel in a name — the port names the word and says «اكتبه بدون حركات» instead of the generic «خطأ في النسق»
+tshk06_vocalized_damma  deliberate  decision  # tashkeel in a name — same rule as tshk05 (damma)
+tshk07_vocalized_kasra  deliberate  decision  # tashkeel in a name — same rule as tshk05 (kasra)
+tshk08_vocalized_sukun  deliberate  decision  # tashkeel in a name — same rule as tshk05 (sukun)
+tshk09_vocalized_in_expression  deliberate  decision  # tashkeel inside an expression keeps the generic wording on purpose — the rule needs an assignment position

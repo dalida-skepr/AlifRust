@@ -398,7 +398,60 @@ void _alifParserEngine_setSyntaxError(AlifParser* _p, AlifPToken* _lastToken) { 
 	}
 	// Unknown error (generic case)
 
-	/* اسم محجوز في موضع اسم: 'ك' و'و' حرف واحد فتبدوان كأي اسم، والرسالة العامة
+	/* اسم فيه حركة تشكيل: الحركة ليست جزءًا من المُعرِّف، فتقع الرسالة العامة
+	   والمؤشر على حرف لا يُرى. الشرط أن تكون في موضع إسناد (بعد الكلمة '='
+	   إسناد في نفس السطر)، وإلا بقيت الرسالة العامة: نفس الحركة داخل تعبير
+	   خطأ آخر، واستبدال رسالة عامة برسالة غلط أسوأ من الأول. */
+	if (_lastToken->colOffset >= 0 and _p->tok->lineStart != nullptr) {
+		const char* p = _p->tok->lineStart + _lastToken->colOffset;
+		/* حركات العربية: U+064B..U+065F تُرمَّز 0xD9 ثم 0x8B..0x9F */
+		if ((unsigned char)p[0] == 0xD9 and (unsigned char)p[1] >= 0x8B
+			and (unsigned char)p[1] <= 0x9F) {
+			const char* q = p + 2;
+			AlifIntT hasAssign = 0;
+			while (*q != '\0' and *q != '\n') {
+				if (*q == '=' and q[1] != '='
+					and (q == _p->tok->lineStart or (q[-1] != '!' and q[-1] != '<'
+						and q[-1] != '>' and q[-1] != '='))) {
+					hasAssign = 1;
+					break;
+				}
+				q++;
+			}
+			if (hasAssign) {
+				const char* wStart = _p->tok->lineStart;
+				const char* r = _p->tok->lineStart;
+				while (r < p) {
+					if (*r == ' ' or *r == '\t' or *r == '(' or *r == ')' or *r == ','
+						or *r == ':' or *r == '=' or *r == '[' or *r == ']') {
+						wStart = r + 1;
+					}
+					r++;
+				}
+				const char* wEnd = p + 2;
+				while (*wEnd != '\0' and *wEnd != '\n' and *wEnd != ' ' and *wEnd != '\t'
+					and *wEnd != '(' and *wEnd != ')' and *wEnd != ',' and *wEnd != ':'
+					and *wEnd != '=') {
+					wEnd++;
+				}
+				{
+					AlifSizeT wlen = wEnd - wStart;
+					char* word = (char*)alifMem_dataAlloc(wlen + 1);
+					if (word != nullptr) {
+						memcpy(word, wStart, wlen);
+						word[wlen] = '\0';
+						RAISE_SYNTAX_ERROR_KNOWN_LOCATION(_lastToken,
+							"اسم فيه تشكيل: '%s' — اكتبه بدون حركات", word);
+						alifMem_dataFree(word);
+						return;
+					}
+				}
+			}
+		}
+	}
+
+	/* اسم محجوز في موضع اسم
+: 'ك' و'و' حرف واحد فتبدوان كأي اسم، والرسالة العامة
 	   «خطأ في النسق» لا تقول إن الكلمة محجوزة، فيظن المستخدم أن الصياغة غلط
 	   ويغيّر سطرًا آخر. الشرط أن الكلمة من جدول المحجوزات **وأنها في موضع اسم**
 	   (التالي إسناد)، وإلا بقيت الرسالة العامة: نفس الكلمة في موضع تعبير خطأ

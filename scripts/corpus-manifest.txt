@@ -1155,3 +1155,12 @@ tests/conformance/esc01_backslash_flag.alif
 tests/conformance/esc02_seen_newline.alif
 tests/conformance/esc03_reh_carriage.alif
 tests/conformance/esc04_escape_forms.alif
+tests/conformance/tshk01_unvocalized_assign.alif
+tests/conformance/tshk02_unvocalized_index.alif
+tests/conformance/tshk03_unvocalized_increment.alif
+tests/conformance/tshk04_unvocalized_string.alif
+tests/conformance/tshk05_vocalized_shadda.alif
+tests/conformance/tshk06_vocalized_damma.alif
+tests/conformance/tshk07_vocalized_kasra.alif
+tests/conformance/tshk08_vocalized_sukun.alif
+tests/conformance/tshk09_vocalized_in_expression.alif
