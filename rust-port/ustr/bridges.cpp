@@ -790,3 +790,48 @@ extern "C" void* alifRustCUStr_codecDecodeText(void* _bytes, const char* _encodi
 extern "C" void* alifRustCUStr_codecEncodeText(void* _uStr, const char* _encoding, const char* _errors) {
 	return (void*)_alifCodec_encodeText((AlifObject*)_uStr, _encoding, _errors);
 }
+
+/* --- تحضير نقل `alifUStr_decodeUStrEscapeInternal` ---
+   الكاتب `AlifUStrWriter` كتلة غير شفّافة لرست؛ كل تعامل مع حقولها من هنا. */
+extern "C" void alifRustCUStr_writerInit(void* _w) {
+	_alifUStrWriter_init((AlifUStrWriter*)_w);
+}
+
+extern "C" int32_t alifRustCUStr_writerPrepare(void* _w, int64_t _length, uint32_t _maxChar) {
+	return (int32_t)alifUStrWriter_prepareInternal((AlifUStrWriter*)_w, (AlifSizeT)_length, (AlifUCS4)_maxChar);
+}
+
+extern "C" void alifRustCUStr_writerSetMinLength(void* _w, int64_t _n) {
+	((AlifUStrWriter*)_w)->minLength = (AlifSizeT)_n;
+}
+
+extern "C" int64_t alifRustCUStr_writerPos(void* _w) {
+	return (int64_t)((AlifUStrWriter*)_w)->pos;
+}
+
+extern "C" void alifRustCUStr_writerSetPos(void* _w, int64_t _pos) {
+	((AlifUStrWriter*)_w)->pos = (AlifSizeT)_pos;
+}
+
+extern "C" uint32_t alifRustCUStr_writerMaxChar(void* _w) {
+	return (uint32_t)((AlifUStrWriter*)_w)->maxChar;
+}
+
+/* `ALIFUSTR_WRITE(kind, data, pos, ch)`: كتابة وحدة واحدة حسب عرض النوع. */
+extern "C" void alifRustCUStr_writerWriteUnit(void* _w, int64_t _pos, uint32_t _ch) {
+	AlifUStrWriter* w = (AlifUStrWriter*)_w;
+	switch (w->kind) {
+	case 1: ((AlifUCS1*)w->data)[_pos] = (AlifUCS1)_ch; break;
+	case 2: ((AlifUCS2*)w->data)[_pos] = (AlifUCS2)_ch; break;
+	case 4: ((AlifUCS4*)w->data)[_pos] = (AlifUCS4)_ch; break;
+	default: ALIF_UNREACHABLE();
+	}
+}
+
+extern "C" int32_t alifRustCUStr_writerWriteCharInline(void* _w, uint32_t _ch) {
+	return (int32_t)alifUStrWriter_writeChar((AlifUStrWriter*)_w, (AlifUCS4)_ch);
+}
+
+extern "C" void* alifRustCUStr_writerFinish(void* _w) {
+	return (void*)_alifUStrWriter_finish((AlifUStrWriter*)_w);
+}
