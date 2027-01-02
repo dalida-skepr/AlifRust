@@ -5084,6 +5084,319 @@ pub unsafe extern "C" fn alifRustUStr_encodeUTF16(str: P, errors: *const c_char,
     v
 }
 
+
+// ---- نقل `alifUStr_decodeUStrEscapeInternal` (`UStrObject.cpp:3563`) ----
+//
+// فكّ هروب النص: \xXX · \uXXXX · \UXXXXXXXX · \OOO الثماني · \N{name} (معطّل) ·
+// وثلاث سلوكيات خاصة بألف: `\\` بيضبط راية، و`\س` سطر جديد، و`\ر` نقل-رجعي.
+
+#[repr(C, align(8))]
+struct UStrWriterRaw([u8; 96]);
+
+extern "C" {
+    fn alifRustCUStr_writerInit(w: *mut c_void);
+    fn alifRustCUStr_writerPrepare(w: *mut c_void, length: i64, maxChar: u32) -> i32;
+    fn alifRustCUStr_writerSetMinLength(w: *mut c_void, n: i64);
+    fn alifRustCUStr_writerPos(w: *mut c_void) -> i64;
+    fn alifRustCUStr_writerSetPos(w: *mut c_void, pos: i64);
+    fn alifRustCUStr_writerMaxChar(w: *mut c_void) -> u32;
+    fn alifRustCUStr_writerWriteUnit(w: *mut c_void, pos: i64, ch: u32);
+    fn alifRustCUStr_writerWriteCharInline(w: *mut c_void, ch: u32) -> i32;
+    fn alifRustCUStr_writerFinish(w: *mut c_void) -> P;
+    fn alifRustCUStr_writerDealloc(w: *mut c_void);
+}
+
+/// كتابة محرف مع توسيع الكاتب لو خرج عن سعته.
+unsafe fn esc_write_char(w: *mut c_void, ch: u32) -> i32 {
+    let pos = alifRustCUStr_writerPos(w);
+    if ch <= alifRustCUStr_writerMaxChar(w) {
+        alifRustCUStr_writerWriteUnit(w, pos, ch);
+        alifRustCUStr_writerSetPos(w, pos + 1);
+        0
+    } else {
+        alifRustCUStr_writerWriteCharInline(w, ch)
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_decodeUStrEscapeInternal(
+    str_in: *const c_char,
+    size: i64,
+    errors: *const c_char,
+    consumed: *mut i64,
+    first_invalid_escape: *mut *const c_char,
+) -> P {
+    let mut starts = str_in;
+    let mut s = str_in;
+    let mut error_handler: *mut c_void = null_mut();
+    let mut exc: *mut c_void = null_mut();
+    let mut escape = false;
+
+    if !first_invalid_escape.is_null() {
+        *first_invalid_escape = core::ptr::null();
+    }
+
+    if size == 0 {
+        if !consumed.is_null() {
+            *consumed = 0;
+        }
+        return alifRustC_ustrEmpty();
+    }
+
+    let mut writer: UStrWriterRaw = core::mem::zeroed();
+    let w: *mut c_void = &mut writer as *mut UStrWriterRaw as *mut c_void;
+    alifRustCUStr_writerInit(w);
+    alifRustCUStr_writerSetMinLength(w, size);
+    if alifRustCUStr_writerPrepare(w, size, 127) < 0 {
+        return esc_error_path(w, &mut error_handler, &mut exc, true);
+    }
+
+    let mut end = str_in.add(size as usize);
+    let mut message: *const c_char = core::ptr::null();
+
+    'outer: while s < end {
+        let mut c = *s as u8;
+        s = s.add(1);
+        let mut ch: u32;
+        let count: i32;
+
+        if c != b'\\' {
+            if esc_write_char(w, c as u32) < 0 {
+                return esc_error_path(w, &mut error_handler, &mut exc, true);
+            }
+            continue;
+        }
+
+        let startinpos = s.offset_from(starts) as i64 - 1;
+        if s >= end {
+            message = c"\\ at end of string".as_ptr();
+            // incomplete بلا consumed ⇒ مسار الخطأ
+            if !consumed.is_null() {
+                *consumed = startinpos;
+                break;
+            }
+            let endinpos0 = s.offset_from(starts) as i64;
+            if esc_call_handler(w, errors, &mut error_handler, &mut exc, &mut starts, &mut end,
+                                startinpos, endinpos0, message, &mut s) < 0 {
+                return esc_error_path(w, &mut error_handler, &mut exc, true);
+            }
+            continue;
+        }
+        c = *s as u8;
+        s = s.add(1);
+
+        match c {
+            b'\n' => continue,
+            b'\\' => { if esc_write_char(w, b'\\' as u32) < 0 { return esc_error_path(w, &mut error_handler, &mut exc, true); } }
+            b'\'' => { if esc_write_char(w, b'\'' as u32) < 0 { return esc_error_path(w, &mut error_handler, &mut exc, true); } }
+            b'"' => { if esc_write_char(w, b'"' as u32) < 0 { return esc_error_path(w, &mut error_handler, &mut exc, true); } }
+            b'b' => { if esc_write_char(w, 8) < 0 { return esc_error_path(w, &mut error_handler, &mut exc, true); } }
+            b'f' => { if esc_write_char(w, 12) < 0 { return esc_error_path(w, &mut error_handler, &mut exc, true); } }
+            b't' => { if esc_write_char(w, 9) < 0 { return esc_error_path(w, &mut error_handler, &mut exc, true); } }
+            b'n' => { if esc_write_char(w, 10) < 0 { return esc_error_path(w, &mut error_handler, &mut exc, true); } }
+            b'r' => { if esc_write_char(w, 13) < 0 { return esc_error_path(w, &mut error_handler, &mut exc, true); } }
+            b'v' => { if esc_write_char(w, 11) < 0 { return esc_error_path(w, &mut error_handler, &mut exc, true); } }
+            b'a' => { if esc_write_char(w, 7) < 0 { return esc_error_path(w, &mut error_handler, &mut exc, true); } }
+            b'0'..=b'7' => {
+                ch = (c - b'0') as u32;
+                if s < end && (b'0'..=b'7').contains(&(*s as u8)) {
+                    ch = (ch << 3) + (*s as u8 - b'0') as u32;
+                    s = s.add(1);
+                    if s < end && (b'0'..=b'7').contains(&(*s as u8)) {
+                        ch = (ch << 3) + (*s as u8 - b'0') as u32;
+                        s = s.add(1);
+                    }
+                }
+                if ch > 0o377 {
+                    if !first_invalid_escape.is_null() && (*first_invalid_escape).is_null() {
+                        *first_invalid_escape = s.sub(3);
+                    }
+                }
+                if esc_write_char(w, ch) < 0 {
+                    return esc_error_path(w, &mut error_handler, &mut exc, true);
+                }
+            }
+            b'x' | b'u' | b'U' => {
+                let (n, msg) = match c {
+                    b'x' => (2, c"truncated \\xXX escape".as_ptr()),
+                    b'u' => (4, c"truncated \\uXXXX escape".as_ptr()),
+                    _ => (8, c"truncated \\UXXXXXXXX escape".as_ptr()),
+                };
+                message = msg;
+                ch = 0;
+                let mut left = n;
+                while left > 0 {
+                    if s >= end {
+                        if !consumed.is_null() {
+                            *consumed = startinpos;
+                            break 'outer;
+                        }
+                        let endinpos = s.offset_from(starts) as i64;
+                        if esc_call_handler(w, errors, &mut error_handler, &mut exc, &mut starts,
+                                            &mut end, startinpos, endinpos,
+                                            message, &mut s) < 0 {
+                            return esc_error_path(w, &mut error_handler, &mut exc, true);
+                        }
+                        continue 'outer;
+                    }
+                    let d = *s as u8;
+                    ch <<= 4;
+                    if d.is_ascii_digit() {
+                        ch += (d - b'0') as u32;
+                    } else if (b'a'..=b'f').contains(&d) {
+                        ch += (d - b'a' + 10) as u32;
+                    } else if (b'A'..=b'F').contains(&d) {
+                        ch += (d - b'A' + 10) as u32;
+                    } else {
+                        let endinpos = s.offset_from(starts) as i64;
+                        if esc_call_handler(w, errors, &mut error_handler, &mut exc, &mut starts,
+                                            &mut end, startinpos, endinpos,
+                                            message, &mut s) < 0 {
+                            return esc_error_path(w, &mut error_handler, &mut exc, true);
+                        }
+                        continue 'outer;
+                    }
+                    s = s.add(1);
+                    left -= 1;
+                }
+                if ch > 0x10FFFF {
+                    message = c"illegal Unicode character".as_ptr();
+                    let endinpos = s.offset_from(starts) as i64;
+                    if esc_call_handler(w, errors, &mut error_handler, &mut exc, &mut starts,
+                                        &mut end, startinpos, endinpos,
+                                        message, &mut s) < 0 {
+                        return esc_error_path(w, &mut error_handler, &mut exc, true);
+                    }
+                    continue 'outer;
+                }
+                if ch == 92 {
+                    escape = true;
+                    continue;
+                }
+                if ch == 1587 && escape {
+                    escape = false;
+                    if esc_write_char(w, 10) < 0 {
+                        return esc_error_path(w, &mut error_handler, &mut exc, true);
+                    }
+                    continue;
+                }
+                if ch == 1585 && escape {
+                    escape = false;
+                    if esc_write_char(w, 13) < 0 {
+                        return esc_error_path(w, &mut error_handler, &mut exc, true);
+                    }
+                    continue;
+                }
+                if esc_write_char(w, ch) < 0 {
+                    return esc_error_path(w, &mut error_handler, &mut exc, true);
+                }
+            }
+            b'N' => {
+                message = c"malformed \\N character escape".as_ptr();
+                if s >= end {
+                    if !consumed.is_null() {
+                        *consumed = startinpos;
+                        break 'outer;
+                    }
+                }
+                if *s as u8 == b'{' {
+                    s = s.add(1);
+                    let start = s;
+                    while s < end && *s as u8 != b'}' {
+                        s = s.add(1);
+                    }
+                    if s >= end {
+                        if !consumed.is_null() {
+                            *consumed = startinpos;
+                            break 'outer;
+                        }
+                    }
+                    let namelen = s.offset_from(start) as i64;
+                    if namelen > 0 {
+                        s = s.add(1);
+                        // مسار الأسماء معطّل في ++C (ucnhash غير متاح): يكتب 0xffffffff عبر الكاتب،
+                        // فيفشل الكاتب نفسه. نقل المسار كما هو، لا استبداله بخطأ جديد.
+                        if namelen <= i32::MAX as i64 {
+                            if esc_write_char(w, 0xffff_ffff) < 0 {
+                                return esc_error_path(w, &mut error_handler, &mut exc, true);
+                            }
+                            continue 'outer;
+                        }
+                        message = c"unknown Unicode character name".as_ptr();
+                    }
+                }
+                let endinpos = s.offset_from(starts) as i64;
+                if esc_call_handler(w, errors, &mut error_handler, &mut exc, &mut starts,
+                                    &mut end, startinpos, endinpos,
+                                    message, &mut s) < 0 {
+                    return esc_error_path(w, &mut error_handler, &mut exc, true);
+                }
+                continue 'outer;
+            }
+            _ => {
+                if !first_invalid_escape.is_null() && (*first_invalid_escape).is_null() {
+                    *first_invalid_escape = s.sub(1);
+                }
+                if esc_write_char(w, b'\\' as u32) < 0 {
+                    return esc_error_path(w, &mut error_handler, &mut exc, true);
+                }
+                if esc_write_char(w, c as u32) < 0 {
+                    return esc_error_path(w, &mut error_handler, &mut exc, true);
+                }
+            }
+        }
+    }
+
+    if !error_handler.is_null() {
+        alifRustC_xdecref(error_handler as P);
+    }
+    if !exc.is_null() {
+        alifRustC_xdecref(exc as P);
+    }
+    alifRustCUStr_writerFinish(w)
+}
+
+/// نداء معالج الأخطاء على الكاتب؛ يرجّع 0 للنجاح و-1 للفشل.
+unsafe fn esc_call_handler(
+    w: *mut c_void,
+    errors: *const c_char,
+    error_handler: &mut *mut c_void,
+    exc: &mut *mut c_void,
+    starts: &mut *const c_char,
+    end: &mut *const c_char,
+    startinpos: i64,
+    endinpos: i64,
+    message: *const c_char,
+    s: &mut *const c_char,
+) -> i32 {
+    let mut sp = startinpos;
+    let mut ep = endinpos;
+    let rc = alifRustC_ustrDecodeCallErrorHandlerWriter(
+        errors, error_handler, c"unicodeescape".as_ptr(), message,
+        starts, end, &mut sp, &mut ep, exc, s, w,
+    );
+    if rc != 0 { -1 } else { 0 }
+}
+
+/// مسار `onError`: تفريغ الكاتب والمراجع.
+unsafe fn esc_error_path(
+    w: *mut c_void,
+    error_handler: &mut *mut c_void,
+    exc: &mut *mut c_void,
+    dealloc: bool,
+) -> P {
+    if dealloc {
+        alifRustCUStr_writerDealloc(w);
+    }
+    if !(*error_handler).is_null() {
+        alifRustC_xdecref(*error_handler as P);
+    }
+    if !(*exc).is_null() {
+        alifRustC_xdecref(*exc as P);
+    }
+    null_mut()
+}
+
 // ---- نقل `uStr_encodeUcs1` (`UStrObject.cpp:4207`) ----
 //
 // المُرمِّز العام: يكتب ما دون `limit` مباشرة، وعلى أول رمز خارج المدى يشغّل
