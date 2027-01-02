@@ -331,6 +331,14 @@ extern "C" void alifRustC_eval_errClear(AlifThread* _thread) {
 }
 
 // GETITEM(FRAME_CO_NAMES, oparg)
+// اسم المحلي غير المرتبط، من `localsPlusNames` (مش `names`: فهارس LOAD_FAST
+// تشير إلى الأولى وفهارس LOAD_NAME إلى الثانية).
+extern "C" void alifRustC_eval_unboundLocal(AlifInterpreterFrame* _frame, int _i) {
+	AlifObject* name = ALIFTUPLE_GET_ITEM(_alifFrame_getCode(_frame)->localsPlusNames, _i);
+	alifErr_format(_alifExcNameError_,
+		"الاسم '%U' غير معرف — أو اتستخدم قبل إسناده", name);
+}
+
 extern "C" void* alifRustC_eval_codeName(AlifInterpreterFrame* _frame, int _i) {
 	return (void*)ALIFTUPLE_GET_ITEM(_alifFrame_getCode(_frame)->names, _i);
 }

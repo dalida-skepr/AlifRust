@@ -1,0 +1,8 @@
+التتبع العكسي للخطأ (المعروض اولا مستدعى اخرا):
+  الملف "<repo>/tests/conformance/closure01_unbound_local.alif", السطر 6, في <وحدة>
+    اطبع(خارج())
+  الملف "<repo>/tests/conformance/closure01_unbound_local.alif", السطر 5, في خارج
+    ارجع زيد()
+  الملف "<repo>/tests/conformance/closure01_unbound_local.alif", السطر 4, في زيد
+    ع = ع + 1
+خطأ_اسم: الاسم 'ع' غير معرف — أو اتستخدم قبل إسناده

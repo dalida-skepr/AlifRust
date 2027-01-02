@@ -59,6 +59,7 @@ extern "C" {
     fn alifRustC_eval_excMatchesStopIter(t: *mut c_void) -> i32;
     fn alifRustC_eval_errClear(t: *mut c_void);
     fn alifRustC_eval_codeName(frame: *mut AlifInterpreterFrame, i: i32) -> *mut c_void;
+    fn alifRustC_eval_unboundLocal(frame: *mut AlifInterpreterFrame, i: i32);
     fn alifRustC_eval_listAppendTakeRef(list: *mut c_void, v: *mut c_void) -> i32;
     fn alifRustC_eval_asObjectSteal(bits: usize) -> *mut c_void;
     fn alifRustC_eval_isExactDict(o: *mut c_void) -> i32;
@@ -1285,7 +1286,17 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
             opcodes::LOAD_FAST => {
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);
-                let v = stackRefDup(*(*frame).localsPlus().add(oparg));
+                // «غير مرتبط» في هذا التنفيذ = `_alifStackRefNull_` (bits=1)، لا
+                // الصفر. الفحص على الصفر ما بيمسكش الحالة، فالخانة بتعدّي
+                // لـBINARY_OP وتتفكّ لمؤشر صفر (سيغفولت عند addr=0x18).
+                let local = *(*frame).localsPlus().add(oparg);
+                if local.bits == alifRustC_eval_nullBits() {
+                    (*frame).stackPointer = stackPointer;
+                    alifRustC_eval_unboundLocal(frame, oparg as i32);
+                    stackPointer = (*frame).stackPointer;
+                    break 'dispatch;
+                }
+                let v = stackRefDup(local);
                 *stackPointer = v;
                 stackPointer = stackPointer.add(1);
             }
@@ -1299,8 +1310,9 @@ unsafe fn runInner<const COUNTING: bool, const TRACING: bool, const WIDE: bool>(
                 (*frame).instrPtr = nextInstr;
                 nextInstr = nextInstr.add(1);
                 let local = *(*frame).localsPlus().add(oparg);
-                if local.bits == 0 {
+                if local.bits == alifRustC_eval_nullBits() {
                     (*frame).stackPointer = stackPointer;
+                    alifRustC_eval_unboundLocal(frame, oparg as i32);
                     stackPointer = (*frame).stackPointer;
                     break 'dispatch;
                 }

@@ -1164,3 +1164,4 @@ tests/conformance/tshk06_vocalized_damma.alif
 tests/conformance/tshk07_vocalized_kasra.alif
 tests/conformance/tshk08_vocalized_sukun.alif
 tests/conformance/tshk09_vocalized_in_expression.alif
+tests/conformance/closure01_unbound_local.alif
