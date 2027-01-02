@@ -79,5 +79,7 @@ extern "C" void alifRustC_osErrArgExpected(const wchar_t* _a) {
 	fprintf(stderr, "يتوقع وجود وسيط للخيار %ls\n", _a);
 }
 extern "C" void alifRustC_osErrUnknownShort(wchar_t _c) {
-	fwprintf(stderr, L"خيار غير معروف: -%wc\n", _c);
+	// `%wc` مش محدد تنسيق صالح في C: fwprintf كان بيطبع "%wc" حرفيًا في رسالة
+	// «خيار غير معروف». الصح للحرف العريض `%lc`.
+	fwprintf(stderr, L"خيار غير معروف: -%lc\n", _c);
 }
