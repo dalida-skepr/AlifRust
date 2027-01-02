@@ -1,4 +1,4 @@
-# Syntax notes: the eight things that stop you in the first hour
+# Syntax notes: the nine things that stop you in the first hour
 
 Every item below was reproduced against the current binary. Each one is a real error
 you will hit, with the exact message you get.
@@ -186,6 +186,37 @@ Exponentiation is `^`:
 Two different failures for the same wrong guess: `**` is a syntax error, `قوة` is an
 unknown name. Neither message mentions `^`.
 
+## 9. `خلل الخطأ` catches everything — `خطأ_نظام` catches almost nothing
+
+```alif
+حاول:
+	اطبع(غير_معرف)
+خلل خطأ_نظام ك خ:
+	اطبع("خطأ_نظام مسكه")
+خلل الخطأ ك خ:
+	اطبع("مسكه خلل الخطأ")
+```
+```
+مسكه خلل الخطأ
+```
+
+The `خطأ_نظام` handler never runs. That is the whole trap: the name reads like "any
+error from the system", so it looks like a safety net, and it is not one.
+
+| raised | `خلل خطأ_نظام` catches it? | `خلل الخطأ` catches it? |
+|---|---|---|
+| `خطأ_اسم` (unknown name) | **no** | yes |
+| `خطأ_اثناء_التشغيل` (dict changed during iteration) | **no** | yes |
+
+`خطأ_اسم`, `خطأ_اثناء_التشغيل` and `خطأ_نظام` are **siblings under `الخطأ`**, not a
+chain. `خطأ_نظام` is the narrow internal-error type (`SystemError`), not a parent.
+
+**A handler that never fires is worse than a wrong message**: the program keeps running
+with nothing caught, and fails later somewhere unrelated to the cause.
+
+**What to write**: `خلل الخطأ` if you want to catch anything. If you want one kind,
+name it: `خلل (خطأ_اسم, خطأ_اثناء_التشغيل) ك خ:`.
+
 ## Quick reference
 
 | You want | Write |
@@ -193,6 +224,7 @@ unknown name. Neither message mentions `^`.
 | print | `اطبع(...)` |
 | a block | indentation, tabs or spaces, consistent |
 | loop over a range | `لكل س في مدى(1, 11):` |
+| catch any error | `خلل الخطأ` — `خطأ_نظام` catches almost nothing |
 | break out of a loop | `توقف` — not `اكسر` |
 | skip to the next iteration | `استمر` — not `كمل` or `استمرار` |
 | if / else | `إذا ...:` / `وإلا:` |
