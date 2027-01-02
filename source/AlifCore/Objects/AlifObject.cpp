@@ -582,7 +582,7 @@ static AlifTypeObject* staticTypes[] = {
 	&_alifDictItemsType_,
 	&_alifDictIterItemType_,
 	&_alifDictIterKeyType_,
-	//&_alifDictIterValueType_,
+	&_alifDictIterValueType_,
 	&_alifDictKeysType_,
 	//&_alifDictProxyType_,
 	&_alifDictRevIterItemType_,

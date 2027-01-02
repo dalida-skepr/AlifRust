@@ -1,7 +1,8 @@
-# ف.قيم() and ف.مفاتيح() return objects that cannot be iterated, so both loops are caught below
-# (DEFECT-PIN) and the program keeps going; direct iteration over the dict is the form that works.
-# What should fail: a values or keys view that starts iterating without a re-derivation, a wrong
-# value under a key, or a direct iteration that skips or repeats a key.
+# ف.قيم() and ف.مفاتيح() both iterate in the port. The reference raises خطأ_نوع for
+# both views (DELIBERATE DIVERGENCE, see conformance_known_diffs). The try blocks stay
+# so a regression to the old behaviour lands as a caught error line, not a crash.
+# What should fail: a values or keys view that stops iterating, a wrong value under a
+# key, or a direct iteration that skips or repeats a key.
 ف = {"ا": 1, "ب": 2}
 حاول:
 	لكل قيمة في ف.قيم():

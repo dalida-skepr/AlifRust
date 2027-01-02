@@ -3224,15 +3224,8 @@ static AlifObject* dict_itemsImpl(AlifDictObject* _self) { // 6564
 }
 
 
-// مكرّر القيم لسه مش مبني: مساعد التكرار بيرجّع مراجع مستعارة والحلقة بتموت
-// (rc=139). الرسالة بتقول البديل بدل ما تسيب `لكل` تدخل مسار الفهرسة.
+// مكرّر القيم: نفس مسار `مفاتيح()` بالحرف، بنوع مكرّر القيم الموجود أصلًا.
 static AlifObject* dictValues_iter(AlifObject* _self) {
-	alifErr_setString(_alifExcTypeError_,
-		"'قيم_فهرس' مش قابلة للتكرار بعد — استخدم مصفوفة(ق.قيم())");
-	return nullptr;
-}
-
-static AlifObject* dictValues_iterOld(AlifObject* _self) {
 	AlifDictViewObject* dv = (AlifDictViewObject*)_self;
 	if (dv->dict == nullptr)
 		return ALIF_NONE;

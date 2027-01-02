@@ -44,6 +44,7 @@ ALIFAPI_DATA(AlifTypeObject) _alifDictItemsType_;
 
 
 ALIFAPI_DATA(AlifTypeObject) _alifDictIterKeyType_; // 90
+ALIFAPI_DATA(AlifTypeObject) _alifDictIterValueType_; // مكرّر قيم الفهرس
 
 ALIFAPI_DATA(AlifTypeObject) _alifDictIterItemType_; // 92
 
