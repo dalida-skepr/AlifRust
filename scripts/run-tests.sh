@@ -155,8 +155,10 @@ fi
 # المكرّر يوصل صفر. العيب ده ما بيبانش في بوابة: سيغفولت بعد وقت تشغيل، مش سطر
 # فاشل. فحص ساكن، تكلفته صفر (ما بينفّذش أي برنامج).
 # rc=2 يعني «ما قدرش يقيس» (تعريفات أو لستة غايبة) ⇒ غير مقيس في الختم، مش FAIL.
+_trout="n/a"
 if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-type-registry.sh ]; then
-    sh scripts/check-type-registry.sh .; _tr=$?
+    _trout=$(sh scripts/check-type-registry.sh . 2>&1); _tr=$?
+    printf '%s\n' "$_trout"
     if [ "$_tr" -eq 2 ]; then
         echo "[gate] type-registry: unmeasured (التعريفات أو اللستة غايبة) - ليس PASS وليس FAIL" >&2
     elif [ "$_tr" -ne 0 ]; then
@@ -795,6 +797,7 @@ if [ -f "$GATE_REC" ]; then
 			echo "matched=$((_sp-_dv))"
 			echo "divergent=$_dv"
 			echo "expected-source=$_esrc"
+		echo "type-registry=$_trout"
 			echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		} > "$GATE_DIR/.gate-passed" 2>/dev/null \
 			&& { if [ "${DECLARED:-0}" -eq "$((_dv+_sh))" ]; then echo "[$LABEL] declared=${DECLARED:-0} · divergent+hang=$((_dv+_sh)) · MATCH"; else echo "[$LABEL] MISMATCH: declared=${DECLARED:-0} · divergent+hang=$((_dv+_sh))"; fi; } \
