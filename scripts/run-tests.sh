@@ -149,6 +149,22 @@ if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-switch-bypass.sh ] && [ -d "$(d
     fi
 fi
 
+# كل `AlifTypeObject _alif…Type_` معرّف لازم يكون مسجّل في لستة الأنواع الساكنة في
+# AlifObject.cpp، وإلا `alifType_ready` ما بيشتغلش عليه و`tp_dealloc` يفضل NULL،
+# و`alif_dealloc` بينده `(*dealloc)(_op)` بلا فحص NULL ⇒ سيغفولت لحظة ما عدّاد
+# المكرّر يوصل صفر. العيب ده ما بيبانش في بوابة: سيغفولت بعد وقت تشغيل، مش سطر
+# فاشل. فحص ساكن، تكلفته صفر (ما بينفّذش أي برنامج).
+# rc=2 يعني «ما قدرش يقيس» (تعريفات أو لستة غايبة) ⇒ غير مقيس في الختم، مش FAIL.
+if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-type-registry.sh ]; then
+    sh scripts/check-type-registry.sh .; _tr=$?
+    if [ "$_tr" -eq 2 ]; then
+        echo "[gate] type-registry: unmeasured (التعريفات أو اللستة غايبة) - ليس PASS وليس FAIL" >&2
+    elif [ "$_tr" -ne 0 ]; then
+        echo "[gate] FAIL: type-registry guard" >&2
+        exit 1
+    fi
+fi
+
 # رمز `extern "C"` معرَّف مرتين لا يُنتج خطأ ربط: `-Wl,--allow-multiple-definition`
 # في سطر الربط يختار واحدًا بهدوء. الجديد وحده يُفشل، والقائم في خط الأساس.
 if [ "${SHARD:-0}" = "0" ] && [ -f scripts/check-duplicate-symbols.sh ]; then

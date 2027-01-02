@@ -11,7 +11,11 @@ root="${1:-.}"
 cd "$root" || exit 2
 defs=$(grep -rhoE '^AlifTypeObject (_alif[A-Za-z0-9_]*Type_) = \{' source/ 2>/dev/null \
 	| awk '{print $2}' | sort -u)
-[ -n "$defs" ] || { echo "check-type-registry: مفيش تعريفات أنواع — المسار غلط؟" >&2; exit 2; }
+[ -n "$defs" ] || { echo "check-type-registry: unmeasured (مفيش تعريفات أنواع — المسار غلط؟)" >&2; exit 2; }
+# القايمة المعروفة جزء من الحارس: من غيرها ما نقدرش نميّز «دَين مكتوب» من
+# «نوع جديد»، فالنتيجة غير مقيسة مش فاشلة — حارس بيفشل لأن مرجعه غايب بيعلّم
+# الناس إزاي يعطّلوه.
+[ -f scripts/type-registry-baseline.txt ] || { echo "check-type-registry: unmeasured (scripts/type-registry-baseline.txt غايبة)" >&2; exit 2; }
 total=0
 bad=0
 known=0
@@ -39,5 +43,5 @@ if [ "$bad" -ne 0 ]; then
 	echo "check-type-registry: $bad من $total نوع معرّف وغير مسجّل" >&2
 	exit 1
 fi
-echo "check-type-registry: $total نوع — مسجّلين $((total - known - bad)) · في القايمة المعروفة $known · جديد وغير مسجّل $bad"
+echo "type-registry: $total نوع · مسجّل $((total - known - bad)) · قايمة $known · جديد $bad"
 exit 0
