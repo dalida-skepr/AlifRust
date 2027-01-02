@@ -733,8 +733,23 @@ if [ -f "$GATE_REC" ]; then
 		_dv=$((_dv+_dvv))
 		_i=$((_i+1))
 	done
+	# تقاطع السجل مع التشغيل: كل .expected بيختلف عن المرجع لازم يكون معترَفًا بيه
+	# (قرار في conformance_known_diffs.txt أو دَين في expected-source-open.txt).
+	# في التشغيل الكامل بس (٤٣ ثانية)، والمرجع غايب ⇒ unmeasured مش FAIL.
+	# بوابة الشوارد الثمانية مش بوابة دمج: التقاطع مش بيتقاس فيها.
+	_esrc="n/a"
+	if [ "$shards" -eq 1 ]; then
+		bash scripts/check-diff-registry.sh
+		case $? in
+			0) _esrc=ok ;;
+			2) _esrc=unmeasured ;;
+			*) _esrc=bad ;;
+		esac
+	fi
 	if [ -n "$_bad" ]; then
 		echo "[$LABEL] gate: الختم ما اتكتبش - شوارد ناقصة أو غير متسقة:$_bad" >&2
+	elif [ "$_esrc" = "bad" ]; then
+		echo "[$LABEL] gate: الختم ما اتكتبش - توقّع بيختلف عن المرجع ومش معترَف بيه في السجلين (شوف check-diff-registry فوق)" >&2
 	elif [ "$_sf" -ne 0 ]; then
 		echo "[$LABEL] gate: الختم ما اتكتبش - $_sf فاشلًا في الشوارد" >&2
 	elif [ "${DECLARED:-0}" -ne "$((_dv+_sh))" ]; then
@@ -763,6 +778,7 @@ if [ -f "$GATE_REC" ]; then
 			echo "gate=$_sp/$_sf/$_ss"
 			echo "matched=$((_sp-_dv))"
 			echo "divergent=$_dv"
+			echo "expected-source=$_esrc"
 			echo "when=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 		} > "$GATE_DIR/.gate-passed" 2>/dev/null \
 			&& { if [ "${DECLARED:-0}" -eq "$((_dv+_sh))" ]; then echo "[$LABEL] declared=${DECLARED:-0} · divergent+hang=$((_dv+_sh)) · MATCH"; else echo "[$LABEL] MISMATCH: declared=${DECLARED:-0} · divergent+hang=$((_dv+_sh))"; fi; } \
