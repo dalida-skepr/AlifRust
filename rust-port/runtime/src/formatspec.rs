@@ -1149,6 +1149,11 @@ unsafe fn binary_bytes(o: P, base: i32, alternate: i32, is_ascii: i32) -> Option
         2 => 1,
         _ => return None,
     };
+    // قرار: الهكس ASCII دايمًا — `ff` مش `حح`. المرجع بيحوّل الأرقام ١٠–١٥ إلى
+    // حرف عربي واحد (كلهم `ح`)، والبادئة إلى `س` بدل `0x`، فالخرج غلط مش قرار
+    // ترميز. الباقي (عشري · ثماني · ثنائي) زي ما هو. مسجَّل `deliberate` في
+    // scripts/conformance_known_diffs.txt.
+    let is_ascii = if base == 16 { 1 } else { is_ascii };
     let shift = alifRustC_fmtLongShift() as u32;
     let size_a = alifRustC_fmtLongSizeA(o);
     let negative = alifRustC_fmtLongIsNegative(o) != 0;

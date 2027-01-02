@@ -139,3 +139,4 @@ objfmt13_single_char_control  deliberate  decision  # hex Arabic-Indic digits �
 objfmt16_hex_letters  deliberate  decision  # hex Arabic-Indic digits — see the block above
 spec_radix_padding  deliberate  decision  # hex Arabic-Indic digits — see the block above
 lng01_hex_arabic_digits  deliberate  decision  # hex Arabic-Indic digits — see the block above
+numfmt06_hex_digits  deliberate  decision  # hex Arabic-Indic digits — see the block above

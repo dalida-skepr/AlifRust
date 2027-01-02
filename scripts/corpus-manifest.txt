@@ -1143,3 +1143,4 @@ tests/conformance/fs01_exists.alif
 tests/conformance/fs02_remove.alif
 tests/conformance/fs03_dirname.alif
 tests/conformance/ord02_chr_edges.alif
+tests/conformance/numfmt06_hex_digits.alif
