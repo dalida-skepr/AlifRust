@@ -300,9 +300,24 @@ void* _alifParserEngine_raiseErrorKnownLocation(AlifParser* _p, AlifObject* _err
 		AlifSizeT caret = colNumber > 0 ? (AlifSizeT)(colNumber - 1) : 0;
 		char* pad{};
 
-		/* تلميح واحد فقط، مشتق من الرسالة نفسها لا من تخمين المحرف. */
+		/* تلميح واحد فقط. الأول من نص الرسالة، والثاني من محرف المصدر عند العمود:
+		   '%' ليست عملية في ألف، والباقي بـ'\\' — ورسالتها العامة لا تقول ذلك. */
 		if (msgUtf8 != nullptr and strstr(msgUtf8, "استمرار السطر") != nullptr) {
 			hint = " — القسمة بـ'\\'، و'/' استمرار سطر، والتعليق بـ'#'";
+		}
+		else if (lineUtf8 != nullptr and colNumber > 0) {
+			/* نمشي بالمحارف لا بالبايتات، فالنص عربي. */
+			AlifSizeT want = colNumber - 1;
+			AlifSizeT seen = 0;
+			const char* p = lineUtf8;
+			while (*p != '\0' and seen < want) {
+				unsigned char ch = (unsigned char)*p;
+				p += ((ch & 0xC0) == 0x80) ? 1 : (((ch & 0xE0) == 0xC0) ? 2 : (((ch & 0xF0) == 0xE0) ? 3 : (((ch & 0xF8) == 0xF0) ? 4 : 1)));
+				seen++;
+			}
+			if (*p == '%') {
+				hint = " — '%' مش موجود — الباقي بـ'\\'";
+			}
 		}
 		/* سطر المصدر قد يحمل سطرًا جديدًا في آخره؛ نقطعه وإلا ظهر سطر فاضٍ بين النص والمؤشر. */
 		char* lineTrim = nullptr;
