@@ -17,6 +17,8 @@ extern "C" {
     fn alifRustC_objects_decref(o: *mut c_void);
     fn alifRustC_objects_errOccurred() -> AlifIntT;
     fn alifRustC_objects_notImplementedBorrowed() -> *mut c_void;
+    fn alifRustC_objects_nullOperandGuard() -> AlifIntT;
+    fn alifRustC_objects_nullStackRefBits() -> usize;
     fn alifRustC_objects_none() -> *mut c_void;
     fn alifRustC_objects_isSubType(a: *mut c_void, b: *mut c_void) -> AlifIntT;
     fn alifRustC_objects_typeError2(op: *const u8, t1: *const u8, t2: *const u8);
@@ -168,6 +170,13 @@ pub unsafe extern "C" fn alifRustAbstract_binaryOp1(
     w: *mut c_void,
     op_slot: AlifIntT,
 ) -> *mut c_void {
+    // قيمة «غير مرتبطة» مش كائن: `typeOf` عليها بتفكّ وسمها وتقرا عند 0x18.
+    // الحارس هنا بيمسك الفئة كلها — أي مسار بيوصّل قيمة غير مرتبطة لعملية.
+    let nullBits = alifRustC_objects_nullStackRefBits();
+    if v.is_null() || v as usize == nullBits || w.is_null() || w as usize == nullBits {
+        alifRustC_objects_nullOperandGuard();
+        return core::ptr::null_mut();
+    }
     let tv = typeOf(v);
     let tw = typeOf(w);
 

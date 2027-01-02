@@ -522,6 +522,20 @@ extern "C" {
 
 	// مستعار: ++C كان يُعيد ALIF_NOTIMPLEMENTED بلا مرجع جديد، والمفرد خالد.
 	AlifObject* alifRustC_objects_notImplementedBorrowed() { return ALIF_NOTIMPLEMENTED; }
+// حارس الفئة: قيمة «غير مرتبطة» (`_alifStackRefNull_`) مش كائن. `typeOf` عليها
+// بتفكّ وسمها وتقرا عند 0x18 — انهيار مؤجَّل. أي مسار بيوصّل قيمة غير مرتبطة
+// لعملية حسابية بيفشل هنا بصوت عالي، والرسالة بتقول إن العيب في المفسّر مش في
+// برنامج المستخدم.
+extern "C" int alifRustC_objects_nullOperandGuard(void) {
+	alifErr_setString(_alifExcSystemError_,
+		"قيمة غير مرتبطة وصلت لعملية حسابية — عيب في المفسّر، مش في البرنامج");
+	return -1;
+}
+
+extern "C" size_t alifRustC_objects_nullStackRefBits(void) {
+	return (size_t)_alifStackRefNull_.bits;
+}
+
 }
 
 // RangeObject.cpp: the length arithmetic reads two things and allocates nothing, so these
