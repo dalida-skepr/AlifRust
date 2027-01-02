@@ -167,3 +167,8 @@ tshk08_vocalized_sukun  deliberate  decision  # tashkeel in a name — same rule
 tshk09_vocalized_in_expression  deliberate  decision  # tashkeel inside an expression keeps the generic wording on purpose — the rule needs an assignment position
 closure01_unbound_local  deliberate  gap  # DELIBERATE DIVERGENCE: reading a local before it is assigned; the reference segfaults (rc=139), the port raises خطأ_اسم with a traceback. .expected is the port's output.
 objscope01_free_write  deliberate  gap  # DELIBERATE DIVERGENCE: read-then-write of an enclosing name; the reference segfaults (rc=139), the port raises خطأ_اسم. .expected is the port's output.
+tshk10_vocalized_function_name  deliberate  decision  # tashkeel in a name — widened to a name position in a definition header (دالة), same wording as tshk05
+tshk11_vocalized_class_name  deliberate  decision  # tashkeel in a name — widened to a class header (صنف)
+tshk12_vocalized_parameter  deliberate  decision  # tashkeel in a name — widened to a parameter in a function header
+tshk13_vocalized_except_binding  deliberate  decision  # tashkeel in a name — widened to the name after ك in a خلل header
+tshk14_vocalized_in_body  deliberate  decision  # the header ends at the depth-0 ':', so a vocalized name in a one-line body keeps the generic wording on purpose

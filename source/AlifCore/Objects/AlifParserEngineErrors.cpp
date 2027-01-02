@@ -399,26 +399,66 @@ void _alifParserEngine_setSyntaxError(AlifParser* _p, AlifPToken* _lastToken) { 
 	// Unknown error (generic case)
 
 	/* اسم فيه حركة تشكيل: الحركة ليست جزءًا من المُعرِّف، فتقع الرسالة العامة
-	   والمؤشر على حرف لا يُرى. الشرط أن تكون في موضع إسناد (بعد الكلمة '='
-	   إسناد في نفس السطر)، وإلا بقيت الرسالة العامة: نفس الحركة داخل تعبير
-	   خطأ آخر، واستبدال رسالة عامة برسالة غلط أسوأ من الأول. */
+	   والمؤشر على حرف لا يُرى. الشرط أن يكون الاسم في موضع اسم: بعد '=' إسناد،
+	   أو داخل رأس تعريف (دالة/صنف/خلل) قبل ':' الذي ينهي الرأس. اسم مشكَّل داخل
+	   تعبير يبقى على الرسالة العامة: استبدال رسالة عامة برسالة غلط أسوأ. */
 	if (_lastToken->colOffset >= 0 and _p->tok->lineStart != nullptr) {
 		const char* p = _p->tok->lineStart + _lastToken->colOffset;
 		/* حركات العربية: U+064B..U+065F تُرمَّز 0xD9 ثم 0x8B..0x9F */
 		if ((unsigned char)p[0] == 0xD9 and (unsigned char)p[1] >= 0x8B
 			and (unsigned char)p[1] <= 0x9F) {
+			AlifIntT namePos = 0;
 			const char* q = p + 2;
-			AlifIntT hasAssign = 0;
 			while (*q != '\0' and *q != '\n') {
 				if (*q == '=' and q[1] != '='
 					and (q == _p->tok->lineStart or (q[-1] != '!' and q[-1] != '<'
 						and q[-1] != '>' and q[-1] != '='))) {
-					hasAssign = 1;
+					namePos = 1;
 					break;
 				}
 				q++;
 			}
-			if (hasAssign) {
+			if (!namePos) {
+				const char* s = _p->tok->lineStart;
+				while (*s == ' ' or *s == '\t') {
+					s++;
+				}
+				/* دالة، صنف، خلل — بايتات مأخوذة من المصدر لا مكتوبة من الذاكرة */
+				static const char* declKw[] = {"\xD8\xAF\xD8\xA7\xD9\x84\xD8\xA9",
+					"\xD8\xB5\xD9\x86\xD9\x81", "\xD8\xAE\xD9\x84\xD9\x84"};
+				AlifIntT isDecl = 0;
+				for (AlifIntT k = 0; k < 3; k++) {
+					AlifSizeT kl = strlen(declKw[k]);
+					if (memcmp(s, declKw[k], kl) == 0
+						and (s[kl] == ' ' or s[kl] == '\t')) {
+						isDecl = 1;
+						break;
+					}
+				}
+				if (isDecl) {
+					/* نهاية الرأس: أول ':' على عمق أقواس صفر */
+					const char* h = s;
+					AlifIntT depth = 0;
+					while (*h != '\0' and *h != '\n') {
+						if (*h == '(') {
+							depth++;
+						}
+						else if (*h == ')') {
+							if (depth > 0) {
+								depth--;
+							}
+						}
+						else if (*h == ':' and depth == 0) {
+							break;
+						}
+						h++;
+					}
+					if (p < h) {
+						namePos = 1;
+					}
+				}
+			}
+			if (namePos) {
 				const char* wStart = _p->tok->lineStart;
 				const char* r = _p->tok->lineStart;
 				while (r < p) {

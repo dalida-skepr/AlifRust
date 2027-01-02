@@ -1165,3 +1165,8 @@ tests/conformance/tshk07_vocalized_kasra.alif
 tests/conformance/tshk08_vocalized_sukun.alif
 tests/conformance/tshk09_vocalized_in_expression.alif
 tests/conformance/closure01_unbound_local.alif
+tests/conformance/tshk10_vocalized_function_name.alif
+tests/conformance/tshk11_vocalized_class_name.alif
+tests/conformance/tshk12_vocalized_parameter.alif
+tests/conformance/tshk13_vocalized_except_binding.alif
+tests/conformance/tshk14_vocalized_in_body.alif
