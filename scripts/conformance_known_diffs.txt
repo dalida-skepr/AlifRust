@@ -140,3 +140,11 @@ objfmt16_hex_letters  deliberate  decision  # hex Arabic-Indic digits — see th
 spec_radix_padding  deliberate  decision  # hex Arabic-Indic digits — see the block above
 lng01_hex_arabic_digits  deliberate  decision  # hex Arabic-Indic digits — see the block above
 numfmt06_hex_digits  deliberate  decision  # hex Arabic-Indic digits — see the block above
+
+# --- أسماء معالجات الخطأ: الرسالة بتسمّي المقبول (٢٠٢٧-٠١-٠٢) ---
+# المرجع بيرمي «قام بالإرجاع بدون ضبط خطأ» على اسم معالج غير معروف، وهي رسالة
+# داخلية مبتقولش للكاتب إن القدرة موجودة باسم replace/ignore. البورت بيرمي
+# خطأ_قيمة بيسمّي الأسماء المقبولة. القدرة نفسها ما اتغيّرتش: الأسماء الإنجليزية
+# بتشتغل في الاتنين، والنص القابل للترميز بالكامل مع اسم غلط بيرجع بلا شكوى.
+enc10_ucs1_encoder  deliberate  decision  # handler names — see the block above
+enc11_handler_names  deliberate  decision  # handler names — see the block above

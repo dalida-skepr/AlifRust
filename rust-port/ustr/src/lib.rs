@@ -4766,6 +4766,7 @@ const EH_REPLACE: i32 = 3;
 const EH_IGNORE: i32 = 4;
 const EH_BACKSLASH: i32 = 5;
 const EH_XML: i32 = 7;
+const EH_OTHER: i32 = 8;
 
 /// مسار الخطأ: تفريغ الكاتب والمراجع، ثم `nullptr` — نفس ترتيب `onError` في ++C.
 unsafe fn encodeUcs1_error(
@@ -4914,6 +4915,40 @@ pub unsafe extern "C" fn alifRustUStr_encodeUcs1(
         alifRustCUStr_bytesWriterSetOverallocate(w, if collend < size { 1 } else { 0 });
         if error_handler == EH_UNKNOWN {
             error_handler = alifRustC_ustrGetErrorHandler(errors);
+        }
+        if error_handler == EH_OTHER {
+            // المرجع بيرمي «قام بالإرجاع بدون ضبط خطأ» هنا، وهي رسالة مبتقولش
+            // للكاتب إن الحل اسمه `replace`. الرسالة دي بتسمّي المقبول، وبتتبني
+            // في مخزن ثابت (لا تخصيص في مسار الخطأ).
+            let mut buf = [0u8; 320];
+            let mut n = 0usize;
+            let push = |buf: &mut [u8; 320], n: &mut usize, bytes: &[u8]| {
+                for b in bytes {
+                    if *n + 1 < buf.len() {
+                        buf[*n] = *b;
+                        *n += 1;
+                    }
+                }
+            };
+            push(&mut buf, &mut n, "معالج أخطاء غير معروف: '".as_bytes());
+            if !errors.is_null() {
+                let mut i = 0isize;
+                loop {
+                    let c = *errors.offset(i) as u8;
+                    if c == 0 {
+                        break;
+                    }
+                    if n + 1 < buf.len() {
+                        buf[n] = c;
+                        n += 1;
+                    }
+                    i += 1;
+                }
+            }
+            push(&mut buf, &mut n, "' — الأسماء المقبولة: strict · replace · ignore · backslashreplace · surrogatepass · surrogateescape · xmlcharrefreplace".as_bytes());
+            buf[n] = 0;
+            alifRustC_errSetString(alifRustC_excValueError(), buf.as_ptr() as *const c_char);
+            return encodeUcs1_error(w, rep, error_handler_obj, exc);
         }
 
         match error_handler {
