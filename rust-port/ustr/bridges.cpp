@@ -420,8 +420,11 @@ int alifRustC_ustrCheckExact(AlifObject* _o) {
 	return ALIFUSTR_CHECKEXACT(_o) ? 1 : 0;
 }
 
+extern "C" AlifObject* alifRustUStr_fromOrdinal(int32_t); // rust-port/ustr/src/lib.rs
+
 AlifObject* alifRustC_ustrFromOrdinal(int32_t _ordinal) {
-	return alifUStr_fromOrdinal((AlifIntT)_ordinal);
+	/* `alifUStr_fromOrdinal` نفسها صارت غلافًا لرست، فالنداء المباشر بيوفّر دورة. */
+	return alifRustUStr_fromOrdinal(_ordinal);
 }
 
 // [removed duplicate: alifRustC_incref lives in modules/bridges.cpp or UStrObject.cpp]

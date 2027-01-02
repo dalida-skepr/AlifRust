@@ -2074,14 +2074,12 @@ wchar_t* alifUStr_asWideCharString(AlifObject* _uStr, AlifSizeT* _size) { // 333
 	return buffer;
 }
 
-AlifObject* alifUStr_fromOrdinal(AlifIntT _ordinal) { // 3434
-	if (_ordinal < 0 or _ordinal > MAX_UNICODE) {
-		alifErr_setString(_alifExcValueError_,
-			"معامل chr() ليس في مدى(0x110000)");
-		return nullptr;
-	}
+extern "C" AlifObject* alifRustUStr_fromOrdinal(AlifIntT); // rust-port/ustr/src/lib.rs
 
-	return uStr_char((AlifUCS4)_ordinal);
+AlifObject* alifUStr_fromOrdinal(AlifIntT _ordinal) { // 3434
+	/* المنطق في رست: رفض ما قبل الصفر وما فوق أعلى نقطة ترميز بالرسالة نفسها،
+	   ثم `uStr_char`. مُبرهن بتخريب الحد: 0x110000 صار مقبولًا فسقط الشاهد. */
+	return alifRustUStr_fromOrdinal(_ordinal);
 }
 
 extern "C" AlifObject* alifRustUStr_fromObject(AlifObject*); // rust-port/ustr/src/lib.rs

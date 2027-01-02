@@ -953,6 +953,19 @@ pub unsafe extern "C" fn alifRustUStr_char(ch: u32) -> P {
     u
 }
 
+/// `alifUStr_fromOrdinal`: مدى chr والرسالة نفسها، ثم `uStr_char`.
+#[no_mangle]
+pub unsafe extern "C" fn alifRustUStr_fromOrdinal(ordinal: i32) -> P {
+    if ordinal < 0 || ordinal > 0x10FFFF {
+        alifRustC_errSetString(
+            alifRustC_excValueError() as P,
+            c"معامل chr() ليس في مدى(0x110000)".as_ptr(),
+        );
+        return null_mut();
+    }
+    alifRustUStr_char(ordinal as u32)
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn alifRustUStr_fromStringAndSize(u: *const c_char, size: i64) -> P {
     if size < 0 {
