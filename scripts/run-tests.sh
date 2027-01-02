@@ -70,7 +70,9 @@ if [ "${SHARD:-0}" = "0" ] && [ -n "$_g_missing" ]; then
     exit 1
 fi
 if [ "$shard" -lt 0 ] || [ "$shard" -ge "$shards" ]; then
-    echo "run-tests: --shard must be 0..$((shards - 1))" >&2
+    echo "run-tests: --shard must be 0..$((shards - 1)) — الشوارد تبدأ من ٠ مش ١" >&2
+    echo "run-tests: --shards $shards يعني --shard 0 … $((shards - 1)) (٨ قيم لـ٨ شوارد)" >&2
+    echo "run-tests: شارد ناقص = الختم ما بيتكتبش، والباقي بيتشغّل كأنه تمام. القيمة الغلط بتوقف هنا." >&2
     exit 2
 fi
 if [ -z "$BIN" ]; then
